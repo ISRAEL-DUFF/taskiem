@@ -611,6 +611,43 @@ func TestUSSDFailedRunSMS(t *testing.T) {
 	if len(msgs) != 1 || msgs[0]["message"] != "Sorry, "+ref+" failed." {
 		t.Fatalf("failure SMS: %v", msgs)
 	}
+
+	// With Africa's Talking gone, publishing says no SMS can be sent (and
+	// still publishes), and the owners hear once that one was not.
+	alerted := func() (n int) {
+		t.Helper()
+		if err := r.w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'ussd_sms_failed'`, r.tenant).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := alerted(); n != 0 {
+		t.Fatalf("%d alerts for an SMS that went", n)
+	}
+	ready := func() string {
+		t.Helper()
+		return toJSON(r.owner.must(200, "POST", "/v1/readiness", map[string]any{"definition": json.RawMessage(failing)}))
+	}
+	if got := ready(); strings.Contains(got, "SMS is coming") {
+		t.Fatalf("connected: %s", got)
+	}
+	if _, err := r.w.env.DB.Admin.Exec(context.Background(), `DELETE FROM connections WHERE tenant_id = $1 AND connector = 'africastalking'`, r.tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got := ready(); !strings.Contains(got, "SMS is coming") || !strings.Contains(got, `"connector":"africastalking"`) || strings.Contains(got, `"blocking":true`) {
+		t.Fatalf("not connected: %s", got)
+	}
+	for _, sid := range []string{"F2", "F3"} {
+		r.dial(t, 0, sid, ussdPhone, "*2#", "0*1")
+	}
+	r.wait()
+	r.w.env.Drain(t)
+	if err := r.edges[0].USSDTick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := alerted(); n != 1 {
+		t.Fatalf("%d alerts for two SMS that did not go, want 1", n)
+	}
 }
 
 // An aggregator that sends only the latest input: the path is kept in

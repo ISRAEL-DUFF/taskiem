@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,5 +156,20 @@ func TestScheduleFireBeyondQuotaIsSkipped(t *testing.T) {
 	}
 	if n := w.runCount(t, wf); n != 0 {
 		t.Errorf("%d scheduled runs beyond the quota", n)
+	}
+	// The owner is told, once however many fires are missed.
+	if _, err := w.DB.Admin.Exec(ctx, `UPDATE triggers SET next_fire_at = $2 WHERE workflow_id = $1`, wf, due.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var told int
+	var body string
+	if err := w.DB.Admin.QueryRow(ctx, `SELECT count(*), COALESCE(min(body), '') FROM alerts WHERE tenant_id = $1 AND kind = 'schedule_missed'`, w.Tenant).Scan(&told, &body); err != nil {
+		t.Fatal(err)
+	}
+	if told != 1 || !strings.Contains(body, "“wf” should have started") {
+		t.Errorf("told %d times: %q", told, body)
 	}
 }

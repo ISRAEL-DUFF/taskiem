@@ -127,7 +127,7 @@ void main() {
     ], _now)[11], 500000);
   });
 
-  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet, void Function(VoiceTab)? onVoice}) async {
+  Future<List<String>> open(WidgetTester t, {bool needsWay = false, TkMode mode = TkMode.light, VoidCallback? onWallet, void Function(VoiceTab)? onVoice, String? notYours}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
@@ -195,7 +195,9 @@ void main() {
               'runs': {'total': 12, 'failed': 1},
             }),
             '/v1/approvals' => ok({
-              'approvals': [_approval],
+              'approvals': [
+                {..._approval, 'not_yours': ?notYours},
+              ],
             }),
             '/v1/form-requests' => ok({'requests': []}),
             '/v1/workflows' => ok({
@@ -210,6 +212,8 @@ void main() {
                   },
                   'recent': [1, 1, 0],
                 },
+                // Stopped: not among those running.
+                {'id': 'W2', 'name': 'Old reminder', 'active_version': 1, 'prod': 'stopped'},
               ],
             }),
             '/v1/voice/commands' => ok({
@@ -335,6 +339,7 @@ void main() {
     expect(find.text('Next: invite a teammate'), findsOneWidget, reason: 'set-up as one row, its next step');
     expect(find.textContaining('WhatsApp or Telegram'), findsNothing, reason: 'done');
     expect(find.text('Morning reminder\nEvery weekday at 09:00'), findsOneWidget);
+    expect(find.textContaining('Old reminder'), findsNothing);
     expect(find.text('ran 2 times'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 
@@ -399,6 +404,13 @@ void main() {
     expect(asked, contains('POST /v1/chat/actions/sales.today/run'));
     expect(find.text('Sales today: ₦45,000 from 3 sales.'), findsOneWidget);
     expect(find.text("Today's sales"), findsWidgets, reason: 'the answer\'s title');
+  });
+
+  testWidgets('an approval they asked for is shown, with no Approve', (t) async {
+    await open(t, notYours: 'You asked for this: someone else must decide it');
+    expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
+    expect(find.textContaining('somebody else decides it'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
   });
 
   testWidgets('the amount to approve is read whole at any text size', (t) async {

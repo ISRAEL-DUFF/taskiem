@@ -141,7 +141,7 @@ test("Forms: one is deleted, its answers are kept, and it can come back", async 
   let asked = "";
   page.once("dialog", (d) => ((asked = d.message()), void d.dismiss()));
   await table.getByRole("button", { name: "Delete Ask for supplies" }).click();
-  expect(asked).toContain("The answers you have are kept");
+  expect(asked).toContain("The answers you have stay until");
   await expect(table.getByTestId("form-row")).toHaveCount(2);
 
   // From its own page, back to the list without it; a draft from its row.

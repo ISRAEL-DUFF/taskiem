@@ -159,6 +159,25 @@ func (s *Store) CheckVote(ctx context.Context, ref RunRef, step string, v Vote) 
 	return err
 }
 
+// CheckVoteTx is CheckVote inside tx (the tenant in scope), which it
+// leaves as it was: for a list of approvals read in one transaction.
+func (s *Store) CheckVoteTx(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v Vote) error {
+	if v.Decision != "approved" && v.Decision != "rejected" {
+		return fmt.Errorf("decision must be approved or rejected, got %q: %w", v.Decision, ErrNotAllowed)
+	}
+	v.StepUp, v.Audit = StepUpPasskey, nil
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	var res VoteResult
+	err = s.vote(ctx, sp, ref, step, v, &res)
+	if undone := sp.Rollback(ctx); undone != nil {
+		return undone
+	}
+	return err
+}
+
 func (s *Store) vote(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v Vote, res *VoteResult) error {
 	if _, err := lockRun(ctx, tx, ref.ID); err != nil {
 		return err

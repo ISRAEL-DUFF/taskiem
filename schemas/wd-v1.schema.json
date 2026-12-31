@@ -1301,6 +1301,13 @@
               "type": "string",
               "pattern": "^(reject|fail|escalate:[a-z][a-z0-9_]{0,62})$"
             },
+            "on_reject": {
+              "enum": [
+                "stop",
+                "continue"
+              ],
+              "description": "What a rejection (a person's, or the timeout's) does to what comes after: stop skips every step that needs this one, and what follows the branch or parallel it is in; in a foreach, only the rest of that item. continue, and leaving it out, carry on: a step's own when reads the decision."
+            },
             "subject": {
               "$ref": "#/$defs/values",
               "description": "Data shown to approvers; recorded with each decision."

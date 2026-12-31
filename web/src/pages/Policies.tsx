@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { get, post, put, type PolicyVersion } from "../api";
+import { get, post, put, type PolicySaved, type PolicyVersion } from "../api";
 import { useAuth } from "../auth";
+import { RejectReason } from "../reviews";
 import { Badge, ErrorBox, Field, Json, JsonInput, PageHeader, fmtTime, useAction, useLoad } from "../ui";
+import { toast } from "../toast";
 
 const example = {
   rules: [
@@ -13,17 +15,38 @@ const example = {
   on_timeout: "escalate:head_of_operations",
 };
 
+/** What a save came to, in words. */
+function savedWords(s: PolicySaved): string {
+  if (s.unchanged) return `Nothing changed: ${s.name} version ${s.version} already says exactly this.`;
+  if (s.state === "pending") return `Version ${s.version} of ${s.name} is saved and waits for a second person. Those who can approve it were told.`;
+  return `Version ${s.version} of ${s.name} is saved and active for new runs.`;
+}
+
 /**
  * Approval policies (spec 9.1): reusable rules an approval step names. The
  * first rule whose condition holds for the approval's subject sets who
  * approves, in which order, and with what step-up.
  */
 export function Policies() {
-  const { can, me } = useAuth();
+  const { can } = useAuth();
   const { data, error, reload } = useLoad(() => get<{ policies: PolicyVersion[] }>("/v1/policies"), []);
   const [name, setName] = useState("");
   const [doc, setDoc] = useState<unknown>(example);
+  const [bad, setBad] = useState(false);
+  const [saved, setSaved] = useState<PolicySaved | null>(null);
+  const [rejecting, setRejecting] = useState<PolicyVersion | null>(null);
   const act = useAction();
+  // Saved, the name and the box are cleared, so a second press saves
+  // nothing twice.
+  const save = () =>
+    act.run(async () => {
+      const r = await put<PolicySaved>(`/v1/policies/${name}`, { document: doc });
+      setSaved(r);
+      setName("");
+      setDoc({ ...example });
+      reload();
+      toast(r.unchanged ? "Nothing changed" : "Policy saved");
+    }, false);
   const manage = can("policy.manage");
   return (
     <>
@@ -44,7 +67,7 @@ export function Policies() {
             </strong>
             <Badge value={p.state} />
             <span className="hint">
-              by {p.created_by} {fmtTime(p.created_at)}
+              by {p.created_by_name || (p.created_by.startsWith("git:") ? "Git" : "somebody no longer here")} {fmtTime(p.created_at)}
             </span>
           </div>
           <Json value={p.document} />
@@ -54,17 +77,17 @@ export function Policies() {
                 Edit as new version
               </button>
             )}
-            {manage && p.state === "pending" && p.created_by !== me?.user?.id && (
+            {manage && p.state === "pending" && !p.yours && (
               <>
                 <button className="primary" disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/policies/${p.name}/versions/${p.version}/approve`), reload()), "Approved")}>
                   Approve
                 </button>
-                <button className="danger" disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/policies/${p.name}/versions/${p.version}/reject`), reload()), "Rejected")}>
+                <button className="danger" disabled={act.busy} onClick={() => setRejecting(p)}>
                   Reject
                 </button>
               </>
             )}
-            {p.state === "pending" && <span className="hint">Waiting for a second person to approve it.</span>}
+            {p.state === "pending" && <span className="hint">{p.yours ? "Waiting for a second person: you saved it, so somebody else approves it. They were told." : "Waiting for a second person to approve it."}</span>}
           </div>
         </section>
       ))}
@@ -77,15 +100,32 @@ export function Policies() {
             <input className="mono" value={name} onChange={(e) => setName(e.target.value)} placeholder="high_value_disbursement" />
           </Field>
           <Field label="Policy (JSON)">
-            <JsonInput value={doc} onChange={setDoc} rows={16} />
+            <JsonInput value={doc} onChange={setDoc} onBad={setBad} rows={16} />
           </Field>
-          <button className="primary" disabled={act.busy || !name || doc === undefined} onClick={() => void act.run(async () => (await put(`/v1/policies/${name}`, { document: doc }), reload()), "Policy saved")}>
+          <button className="primary" disabled={act.busy || !name || doc === undefined || bad} onClick={() => void save()}>
             Save
           </button>
+          {saved && (
+            <div className={saved.warnings ? "warning" : "notice"} role="status" data-testid="policy-saved">
+              <strong>{savedWords(saved)}</strong>
+              {saved.warnings?.map((w) => <p key={w}>{w}</p>)}
+            </div>
+          )}
         </section>
       )}
         </div>
       </div>
+      {rejecting && (
+        <RejectReason
+          what={`${rejecting.name} v${rejecting.version}`}
+          onClose={() => setRejecting(null)}
+          onReject={async (comment) => {
+            await post(`/v1/policies/${rejecting.name}/versions/${rejecting.version}/reject`, comment ? { comment } : {});
+            setRejecting(null);
+            reload();
+          }}
+        />
+      )}
     </>
   );
 }

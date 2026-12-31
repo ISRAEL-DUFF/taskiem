@@ -316,6 +316,58 @@ func TestApprovalTimeoutEscalatesThenRejects(t *testing.T) {
 	}
 }
 
+// on_reject: stop: a no skips what needs the approval, through the branch
+// or parallel it is in, and in a foreach only the rest of its item; left
+// out, the steps after it run, as every definition saved before it expects.
+func TestRejectedApprovalStops(t *testing.T) {
+	ask := func(id, more string) string {
+		return `{"id":"` + id + `","type":"approval","config":{"role":"officer"` + more + `}}`
+	}
+	const stop = `,"on_reject":"stop"`
+	send := func(id, needs string) string {
+		return `{"id":"` + id + `","type":"connector","connector":"termii@1","action":"send_sms","needs":[` + needs + `]}`
+	}
+	for name, c := range map[string]struct {
+		steps, inst, decision string
+		run, skip             []string
+	}{
+		"left out": {ask("ok", "") + "," + send("a", `"ok"`), "ok", "rejected", []string{"a"}, nil},
+		"continue": {ask("ok", `,"on_reject":"continue"`) + "," + send("a", `"ok"`), "ok", "rejected", []string{"a"}, nil},
+		"approved": {ask("ok", stop) + "," + send("a", `"ok"`), "ok", "approved", []string{"a"}, nil},
+		"stop":     {ask("ok", stop) + "," + send("a", `"ok"`) + "," + send("b", `"a"`) + "," + send("beside", ""), "ok", "rejected", []string{"beside"}, []string{"a", "b"}},
+		"in a branch": {`{"id":"big","type":"branch","config":{"paths":[{"name":"yes","when":"=true","steps":[` + ask("ok", stop) + `]}]}},` + send("a", `"big"`),
+			"ok", "rejected", nil, []string{"a"}},
+		"in a parallel": {`{"id":"both","type":"parallel","config":{"branches":[{"name":"x","steps":[` + ask("ok", stop) + `]},{"name":"y","steps":[{"id":"t","type":"transform","config":{"output":1}}]}]}},` + send("a", `"both"`),
+			"ok", "rejected", nil, []string{"a"}},
+		"in a foreach": {`{"id":"each","type":"foreach","config":{"items":"=[1]","steps":[` + ask("ok", stop) + "," + send("pay", `"ok"`) + `]}},` + send("a", `"each"`),
+			"each[0].ok", "rejected", []string{"a"}, []string{"each[0].pay"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSim(t, wdDoc(c.steps, ""), map[string]any{})
+			s.external(history.ApprovalDecided, c.inst, 0, history.ApprovalDecidedPayload{Decision: c.decision, DecidedBy: "u2"}, history.OriginAPI)
+			for _, id := range c.run {
+				if !s.has(history.StepScheduled, id) {
+					t.Errorf("%s should run: %s", id, s.types())
+				}
+			}
+			for _, id := range c.skip {
+				if s.has(history.StepScheduled, id) || !s.has(history.StepSkipped, id) {
+					t.Errorf("%s should be skipped: %s", id, s.types())
+				}
+			}
+			if len(c.run) == 0 && s.last().Type != history.RunCompleted {
+				t.Errorf("the run should end: %s", s.types())
+			}
+		})
+	}
+	// The timeout that counts as a no stops too.
+	s := newSim(t, wdDoc(`{"id":"ok","type":"approval","config":{"role":"officer","timeout":"1h","on_timeout":"reject","on_reject":"stop"}},`+send("a", `"ok"`), ""), map[string]any{})
+	s.fire("ok", "approval_timeout")
+	if !s.has(history.StepSkipped, "a") {
+		t.Errorf("a timeout is a no: %s", s.types())
+	}
+}
+
 func TestCompensationInReverseOrder(t *testing.T) {
 	s := newSim(t, wdDoc(`
 	  {"id":"debit","type":"connector","connector":"bank@1","action":"debit","compensate":{"action":"refund","input":{"ref":"=steps.debit.output.ref"}}},

@@ -10,7 +10,7 @@
   "connectors": ["notify@1"],
   "params": [
     {"name": "command", "type": "command", "title": "Its word", "description": "What people type to use it, after /. Letters, numbers and dashes.", "required": true, "default": "tell-team", "example": "tell-team"},
-    {"name": "role", "type": "string", "title": "Who hears it", "description": "The role whose members hear it, such as staff.", "required": false, "default": "owner", "example": "owner", "picker": "role"}
+    {"name": "role", "type": "string", "title": "Who hears it", "description": "The role whose members hear it, such as staff.", "required": false, "default": "owner", "example": "owner", "picker": "any_role"}
   ],
   "definition": {
     "schema": "wd/v1",

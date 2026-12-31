@@ -3,12 +3,14 @@ package ingest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -136,6 +138,7 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 	}
 	fireAt := at.UTC().Format(time.RFC3339)
 	fired := true
+	missed := ""
 	unpaid := runtime.UnpaidRefused
 	if sweep {
 		// The business's own money on its way to its bank (Receive money's
@@ -158,7 +161,7 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 			// Its connections cannot run it: this fire is skipped, as one
 			// beyond a limit is, rather than retried every lease.
 			c.Logger.Warn("schedule fire skipped: capability", "tenant", tenant, "trigger", id, "scheduled_time", fireAt, "err", ce.Error())
-			fired = false
+			fired, missed = false, "connection"
 		} else if le, ok := runtime.IsLimit(err); !ok {
 			return false, err
 		} else {
@@ -167,10 +170,15 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 			// moves on, rather than retrying every lease until it lifts.
 			c.Logger.Warn("schedule fire skipped: tenant limit", "tenant", tenant, "trigger", id, "scheduled_time", fireAt, "limit", le.Limit, "err", le.Message)
 			telemetry.Ingest.WithLabelValues("schedule", "refused").Inc()
-			fired = false
+			fired, missed = false, le.Limit
 		}
 	} else if late := c.now().Sub(at).Seconds(); late >= 0 {
 		telemetry.SchedulerLateness.WithLabelValues("schedule").Observe(late)
+	}
+	if missed != "" && env == "prod" {
+		if err := c.tellMissed(ctx, tenant, wf, missed, at); err != nil {
+			c.Logger.Warn("telling the owner of a missed schedule", "tenant", tenant, "trigger", id, "err", err)
+		}
 	}
 	from := c.now()
 	if at.After(from) {
@@ -185,6 +193,42 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 		return err
 	})
 	return fired, err
+}
+
+// AlertScheduleMissed is the kind of the alert an owner gets when a
+// workflow did not start at its time.
+const AlertScheduleMissed = "schedule_missed"
+
+// tellMissed tells the owners that a scheduled workflow did not start, and
+// why: once a week for each reason (for a connection, each workflow), not
+// at every fire missed.
+func (c *Cron) tellMissed(ctx context.Context, tenant, wf uuid.UUID, reason string, at time.Time) error {
+	lagos, err := time.LoadLocation(DefaultTimezone)
+	if err != nil {
+		return err
+	}
+	y, week := c.now().In(lagos).ISOWeek()
+	dedup := fmt.Sprintf("%s:%d-%d", reason, y, week)
+	why, link := "Your plan's limit was reached. Others on a schedule are missed too until there is room. The limits are under Settings.", "/settings"
+	switch reason {
+	case "billing":
+		why, link = "Your Taskiem plan is not paid, so workflows on a schedule do not start. Pay on the Billing page and they start again at their next time.", "/billing"
+	case "max_queued_runs":
+		why = "Too much was already waiting to run. Others on a schedule are missed too until some of it has finished."
+	case "connection":
+		dedup = wf.String() + ":" + dedup
+		why, link = "A service it uses is not connected. Connect it, and it starts at its next time.", "/connections"
+	}
+	return db.InTenantTx(ctx, c.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM workflows WHERE id = $1`, wf).Scan(&name); err != nil {
+			return err
+		}
+		_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: AlertScheduleMissed, Dedup: dedup, Title: "A scheduled workflow did not start",
+			Body: fmt.Sprintf("“%s” should have started on %s, Lagos time, and did not. %s What was missed is not run later: start it yourself if you still need it.", name, at.In(lagos).Format("2 January at 15:04"), why),
+			Link: link, Detail: map[string]any{"workflow_id": wf, "reason": reason, "scheduled_time": at.UTC().Format(time.RFC3339)}})
+		return err
+	})
 }
 
 // disable parks a schedule that has no next fire time: next_fire_at

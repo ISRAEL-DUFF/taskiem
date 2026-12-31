@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/catalogue"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/connpkg"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 )
 
@@ -538,6 +539,10 @@ type installInfo struct {
 	InstalledBy string            `json:"installed_by"`
 	InstalledAt time.Time         `json:"installed_at"`
 	UpdatedAt   *time.Time        `json:"updated_at,omitempty"`
+	// InstalledByName is who installed it, in words; UsedBy the live
+	// workflows with a step on it.
+	InstalledByName string          `json:"installed_by_name,omitempty"`
+	UsedBy          []connectionUse `json:"used_by"`
 }
 
 func (s *Server) listInstalls(w http.ResponseWriter, r *http.Request) {
@@ -588,6 +593,11 @@ func (s *Server) listInstalls(w http.ResponseWriter, r *http.Request) {
 			if l := latest[in.Ref]; l != "" && wasmconn.Newer(l, in.Version) {
 				in.Latest = l
 			}
+			in.InstalledByName = matching.ActorName(r.Context(), tx, principalFrom(r.Context()).TenantID, in.InstalledBy)
+			if in.UsedBy, err = connectorUses(r.Context(), tx, in.Ref); err != nil {
+				return err
+			}
+			in.UsedBy = nonNil(in.UsedBy)
 		}
 		return lrows.Err()
 	})

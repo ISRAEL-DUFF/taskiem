@@ -198,7 +198,7 @@ func Check(p *Page, env Env) []Problem {
 		case "table":
 			for j, c := range b.Columns {
 				found, ok := col(fmt.Sprintf("%s/columns/%d/column", at, j), c.Column, "shows the column")
-				if ok && c.Naira && found.Type != "integer" && found.Type != "number" {
+				if ok && c.IsMoney() && found.Type != "integer" && found.Type != "number" {
 					ps.add(fmt.Sprintf("%s/columns/%d/naira", at, j), "%s shows %s as money, but it does not hold numbers.", name, columnTitle(found))
 				}
 				if ok && c.Edit && (found.Type != "boolean" || found.Personal || IsRecords(t.Name)) {

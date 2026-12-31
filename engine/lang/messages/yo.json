@@ -15,6 +15,26 @@
       "same": true,
       "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
     },
+    "ready.ignored_no": {
+      "text": "“{step}” yóò ṣẹlẹ̀ kódà bí ìdáhùn sí “{approval}” bá jẹ́ rárá. Láti dá a dúró, ẹ ṣí “{approval}” kí ẹ yan “Stop here” lábẹ́ “If the answer is no”.",
+      "reviewed": false
+    },
+    "ready.host": {
+      "text": "Ẹ gba {host} láàyè: ìgbésẹ̀ kan ń pè é, àwọn iṣẹ́ àdáṣe yín kò sì lè dé ibẹ̀ síbẹ̀. Olówó tàbí admin ló ń fi kún un lábẹ́ Allowed hosts nínú Settings, tí apá ìmọ̀ ẹ̀rọ bá hàn.",
+      "reviewed": false
+    },
+    "wa.build.offer_anyway": {
+      "text": "{warnings}\n\nṢé kí n tẹ *{name}* jáde bẹ́ẹ̀ náà? Ẹ fèsì *yes* tàbí *no*.",
+      "reviewed": false
+    },
+    "ready.no_approval": {
+      "text": "“{step}” máa ń fi owó ránṣẹ́, a kò sì ní béèrè lọ́wọ́ ẹnikẹ́ni kọ́kọ́. Ìgbésẹ̀ “Ask for approval” ṣáájú rẹ̀ yóò dá owó náà dúró títí ènìyàn yóò fi sọ bẹ́ẹ̀ni. Àwọn ìwọ̀n inú “What staff may pay” kò kan iṣẹ́ àdáṣe.",
+      "reviewed": false
+    },
+    "wa.build.offer_unapproved": {
+      "text": "{payments}\n\nṢé kí n tẹ *{name}* jáde bẹ́ẹ̀ náà, kí ó lè sanwó láì béèrè lọ́wọ́ ẹnikẹ́ni? Ẹ fèsì *yes* tàbí *no*.",
+      "reviewed": false
+    },
     "wa.order_paid.denied": {
       "text": "Ẹni tó ń bójú tó owó {org} nìkan ló lè so ìfiránṣẹ́ mọ́ ìbéèrè. Ẹ lè sàmì sí i pé wọ́n san owó ọwọ́.",
       "reviewed": false,
@@ -2291,6 +2311,34 @@
       "text": "O kò gba ìròyìn láti ọ̀dọ̀ ẹnikẹ́ni níbí.",
       "reviewed": false
     },
+    "ready.form_site": {
+      "text": "Àwọn tó bá fi fọ́ọ̀mù náà ránṣẹ́ yóò dúró lórí ojú ìwé ọpẹ́, torí a kò tíì fi hàn pé {site} jẹ́ tìrẹ. Fi hàn lójú ìwé Storefront, lábẹ́ “On your website”.",
+      "reviewed": false
+    },
+    "ready.form_member_file": {
+      "text": "“{field}” ń béèrè fáìlì, àwọn ọmọ ẹgbẹ́ rẹ kò sì tíì lè fi fáìlì ránṣẹ́ nínú fọ́ọ̀mù. Yọ ìbéèrè náà kúrò, tàbí jẹ́ kí ẹnikẹ́ni tó ní ìjápọ̀ kún fọ́ọ̀mù náà.",
+      "reviewed": false
+    },
+    "ready.form_step_file": {
+      "text": "“{field}” ń béèrè fáìlì, àwọn tí ò ń béèrè lọ́wọ́ wọn níbí kò sì tíì lè fi fáìlì ránṣẹ́. Yọ ìbéèrè náà kúrò, tàbí béèrè lọ́wọ́ wọn nípa nọ́ńbà fóònù tàbí ímeèlì.",
+      "reviewed": false
+    },
+    "ready.form_once_phone": {
+      "text": "“One answer per phone number” kò ṣe nǹkan kan níbí: ẹnì kan náà lè dáhùn lẹ́ẹ̀kan sí i. Ó ń ṣiṣẹ́ nìkan nígbà tí a bá fi kóòdù ránṣẹ́ sí fóònù wọn, lábẹ́ “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_email": {
+      "text": "“One answer per email address” kò ṣe nǹkan kan níbí: ẹnì kan náà lè dáhùn lẹ́ẹ̀kan sí i. Ó ń ṣiṣẹ́ nìkan nígbà tí a bá fi kóòdù ránṣẹ́ sí ímeèlì wọn, lábẹ́ “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_member": {
+      "text": "“One answer per” kò ṣe nǹkan kan níbí: ọmọ ẹgbẹ́ kan náà lè dáhùn lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "ready.form_no_answer": {
+      "text": "Àwọn tó fi fọ́ọ̀mù náà ránṣẹ́ máa ń dúró fún ìdáhùn fún ìṣẹ́jú àáyá 30, kò sì ní fún wọn. Yan “A thank-you message” lábẹ́ “They see”.",
+      "reviewed": false
+    },
     "ready.chat_id": {
       "text": "Fọ́ọ̀mù náà ń béèrè {field}, èyí tí àwọn ènìyàn kò mọ̀. Béèrè nọ́mbà fóònù wọn dípò rẹ̀, kí o sì fi Message a person ránṣẹ́ sí wọn: wọn yóò gbà á lórí WhatsApp tàbí Telegram pẹ̀lú títẹ̀ kan, tàbí nípasẹ̀ àtẹ̀jíṣẹ́.",
       "reviewed": false
@@ -2300,7 +2348,7 @@
       "reviewed": false
     },
     "ready.connection_disabled": {
-      "text": "Ìsopọ̀ {service} yín ti wà ní pípa; ẹ tàn án tàbí kí ẹ so ó pọ̀ lẹ́ẹ̀kan sí i.",
+      "text": "Ìsopọ̀ {service} yín ti wà ní pípa; ẹ so ó pọ̀ lẹ́ẹ̀kan sí i.",
       "reviewed": false
     },
     "ready.connection_expired": {
@@ -2311,8 +2359,20 @@
       "text": "Ẹ so {service} pọ̀.",
       "reviewed": false
     },
+    "ready.start_missing": {
+      "text": "A kò tíì so {service} pọ̀, nítorí náà kò sí ohun tó máa ti ibẹ̀ wá bẹ̀rẹ̀ iṣẹ́ yìí.",
+      "reviewed": false
+    },
+    "ready.ussd_sms": {
+      "text": "Àkójọ náà ń sọ fún àwọn tó ń pè pé SMS ń bọ̀, ṣùgbọ́n a kò tíì so {service} pọ̀, tàbí ó nílò kí a tún un so pọ̀, nítorí náà kò sí èyí tí yóò lè lọ. So ó pọ̀, tàbí yọ SMS kúrò nínú àkójọ náà.",
+      "reviewed": false
+    },
     "ready.paystack_transfer": {
       "text": "Paystack gbọ́dọ̀ tan Pay with Transfer fún iṣẹ́ yìí: béèrè lọ́wọ́ àwọn olùrànlọ́wọ́ Paystack. Títí di ìgbà náà, àwọn oníbàárà kò lè san owó nípa ìgbéranṣẹ́ sí àwọn nọ́mbà àkọ́ọ́lẹ̀ tí ó ṣí.",
+      "reviewed": false
+    },
+    "ready.own_tables": {
+      "text": "Èyí ń lo àwọn tábìlì ti iṣẹ́ yín, ẹ kò sì tíì ní ìkankan. Ẹ ṣe tábìlì tó ń lò ní ojú ìwé Tables.",
       "reviewed": false
     },
     "ready.role": {
@@ -3253,6 +3313,22 @@
       "text": "Ẹ kò lè pinnu ìfọwọ́sí nínú {org} (ó nílò approval.decide).",
       "reviewed": false
     },
+    "wa.approval.first_payment": {
+      "text": "*Ìgbà àkọ́kọ́ tí ẹ máa sanwó sí àkáǹtì yìí nìyí.* Iṣẹ́ yín kò tíì sanwó sí i rí. Ẹ bá ẹni tí ẹ fẹ́ sanwó fún yẹ nọ́mbà àkáǹtì àti orúkọ wò, lórí fóònù tàbí lójúkojú, kí ẹ tó fọwọ́ sí i.",
+      "reviewed": false
+    },
+    "wa.approval.asked_by": {
+      "text": "{who} ló béèrè.",
+      "reviewed": false
+    },
+    "wa.approval.buttons_until": {
+      "text": "Àwọn bọ́tìnnì yìí ń ṣiṣẹ́ títí di {time}. Lẹ́yìn náà, ẹ fi *approvals* ránṣẹ́ láti gba tuntun.",
+      "reviewed": false
+    },
+    "wa.approval.waits_until": {
+      "text": "Ìbéèrè náà fúnra rẹ̀ yóò parí ní {time}.",
+      "reviewed": false
+    },
     "wa.approval.expires": {
       "text": "Ìbéèrè yìí yóò parí ní {time}.",
       "reviewed": false
@@ -3779,7 +3855,7 @@
       "reviewed": false
     },
     "wa.build.setting_saved": {
-      "text": "Mo ti fi {name} pamọ́.",
+      "text": "Mo ti fi {name} pamọ́: {value}.",
       "reviewed": false
     },
     "wa.build.still_drafting": {
@@ -4149,7 +4225,7 @@
       "reviewed": false
     },
     "wa.tablemake.denied": {
-      "text": "O kò lè ṣe tàbí yí tábìlì padà ní {org} (ó nílò table.edit).",
+      "text": "O kò lè ṣe tàbí yí tábìlì padà ní {org}. Béèrè lọ́wọ́ oní-òwò tí o bá nílò rẹ̀.",
       "reviewed": false
     },
     "wa.tablemake.pick": {
@@ -5202,11 +5278,15 @@
       "reviewed": false
     },
     "wa.outcome.body": {
-      "text": "Iṣẹ́ tí ẹ bẹ̀rẹ̀ láti WhatsApp ti parí.",
+      "text": "Iṣẹ́ tí ẹ bẹ̀rẹ̀ ti parí.",
       "reviewed": false
     },
     "wa.outcome.cancelled": {
       "text": "A fagilé {workflow} nínú {env}.",
+      "reviewed": false
+    },
+    "wa.outcome.refused": {
+      "text": "Wọ́n kọ̀: {workflow} ({env}).",
       "reviewed": false
     },
     "wa.outcome.completed": {
@@ -5303,6 +5383,10 @@
     },
     "wa.publish.in_app": {
       "text": "Ẹgbẹ́ yín ń ṣàyẹ̀wò àwọn àyípadà nínú Git, nítorí náà ẹ tẹ̀ ẹ́ jáde nínú app: {link}",
+      "reviewed": false
+    },
+    "wa.publish.not_in_prod": {
+      "text": "A ti tẹ *{name}* jáde, ṣùgbọ́n kò tíì máa ṣiṣẹ́: àyíká prod yín ń gba ohun tí ẹ bá gbé sókè sí i nìkan. Ẹ gbé e sókè níbí: {link}",
       "reviewed": false
     },
     "wa.publish.not_ready": {
@@ -5428,6 +5512,10 @@
     },
     "wa.run.confirm": {
       "text": "Ṣé kí n bẹ̀rẹ̀ {workflow} (ẹ̀yà {version}) nínú {env}?\n\nẸ dáhùn *yes* láti bẹ̀rẹ̀ rẹ̀ tàbí *cancel*.",
+      "reviewed": false
+    },
+    "wa.run.left_out": {
+      "text": "A kò béèrè èyí níbí, nítorí a lè fi í sílẹ̀: {names}. Láti kún un, ẹ bẹ̀rẹ̀ rẹ̀ lórí wẹ́ẹ̀bù: {link}",
       "reviewed": false
     },
     "wa.run.confirm_inputs": {
@@ -5781,7 +5869,7 @@
       "reviewed": false
     },
     "wa.shop.denied_table": {
-      "text": "Yíyí àwọn ọjà padà tún nílò table.edit, èyí tí ipò rẹ ní {org} kò ní.",
+      "text": "Yíyí àwọn ọjà padà tún nílò ẹ̀tọ́ láti yí tábìlì padà, èyí tí ipò rẹ ní {org} kò ní.",
       "reviewed": false
     },
     "wa.shop.hours_how": {
@@ -5881,7 +5969,7 @@
       "reviewed": false
     },
     "wa.shop.no_table_edit": {
-      "text": "Ojú-ìwé rẹ kò ní àkójọ ọjà: ṣíṣe ọ̀kan nílò table.edit, èyí tí ipò rẹ kò ní.",
+      "text": "Ojú-ìwé rẹ kò ní àkójọ ọjà: ṣíṣe ọ̀kan nílò ẹ̀tọ́ láti yí tábìlì padà, èyí tí ipò rẹ kò ní.",
       "reviewed": false
     },
     "wa.shop.no_tables": {
@@ -6969,7 +7057,7 @@
       "reviewed": false
     },
     "wa.table.denied_edit": {
-      "text": "Ẹ kò lè fi ìlà kún tábìlì nínú {org} (ó nílò table.edit).",
+      "text": "Ẹ kò lè fi ìlà kún tábìlì nínú {org}. Béèrè lọ́wọ́ oní-òwò tí o bá nílò rẹ̀.",
       "reviewed": false
     },
     "wa.table.denied_now": {
@@ -6977,7 +7065,7 @@
       "reviewed": false
     },
     "wa.table.denied_read": {
-      "text": "Ẹ kò lè rí àwọn tábìlì dátà nínú {org} (ó nílò table.read).",
+      "text": "Ẹ kò lè rí àwọn tábìlì dátà nínú {org}. Béèrè lọ́wọ́ oní-òwò tí o bá nílò rẹ̀.",
       "reviewed": false
     },
     "wa.table.find_head": {
@@ -7013,7 +7101,7 @@
       "reviewed": false
     },
     "wa.rows.denied": {
-      "text": "Ẹ kò lè yí àwọn ìlà padà nínú {org} (ó nílò table.edit).",
+      "text": "Ẹ kò lè yí àwọn ìlà padà nínú {org}. Béèrè lọ́wọ́ oní-òwò tí o bá nílò rẹ̀.",
       "reviewed": false
     },
     "wa.rows.table_gone": {
@@ -7093,7 +7181,7 @@
       "reviewed": false
     },
     "wa.file.denied": {
-      "text": "Ẹ kò lè mú àkójọ wọ inú tábìlì nínú {org} (ó nílò table.edit).",
+      "text": "Ẹ kò lè mú àkójọ wọ inú tábìlì nínú {org}. Béèrè lọ́wọ́ oní-òwò tí o bá nílò rẹ̀.",
       "reviewed": false
     },
     "wa.file.unsupported": {
@@ -7190,6 +7278,10 @@
     },
     "wa.file.already": {
       "text": "A ti fi àwọn ìlà {file} kún *{table}* tẹ́lẹ̀, nítorí náà kò sí ohun tí a fi kún un lẹ́ẹ̀mejì.",
+      "reviewed": false
+    },
+    "wa.file.new_ids": {
+      "text": "{count} ní id tí kò sí ní {table}, nítorí náà wọ́n wọlé gẹ́gẹ́ bí ìlà tuntun.",
       "reviewed": false
     },
     "wa.file.slack": {
@@ -7782,10 +7874,6 @@
       "text": "Èwo?\n{list}\nẸ fi nọ́mbà rẹ̀ ránṣẹ́, tàbí *cancel*.",
       "reviewed": false
     },
-    "wa.table.which_find": {
-      "text": "Èwo?\n{list}\nẸ fi *find*, orúkọ rẹ̀ ní kíkún àti ohun tí ẹ ń wá ránṣẹ́.",
-      "reviewed": false
-    },
     "wa.too_fast": {
       "text": "Ẹ ń fi ọ̀rọ̀ ránṣẹ́ jù. Ẹ dúró fún ìṣẹ́jú kan, kí ẹ tún gbìyànjú.",
       "reviewed": false
@@ -8030,8 +8118,24 @@
       "text": "Taskiem kò ní iṣẹ́ tí a ń pè ní {service}. Ṣàyẹ̀wò orúkọ náà, bí *connect paystack*.",
       "reviewed": false
     },
+    "connect.which": {
+      "text": "Èwo ni? Fi ọ̀kan nínú ìwọ̀nyí ránṣẹ́:\n{list}",
+      "reviewed": false
+    },
+    "connect.built_in": {
+      "text": "{service} jẹ́ apá kan Taskiem: kò sí ohun tí a ń so pọ̀.",
+      "reviewed": false
+    },
+    "connect.no_sign_in": {
+      "text": "A ń so {service} pọ̀ nípa wíwọlé sí i, a kò sì tíì ṣètò rẹ̀ lórí Taskiem yìí. Kò sí ohun tí a ó lẹ̀.",
+      "reviewed": false
+    },
     "connect.done": {
       "text": "{service} ti so pọ̀ mọ́ *{org}*.",
+      "reviewed": false
+    },
+    "connect.second": {
+      "text": "Ìsopọ̀ {service} ti di {count} báyìí: {names}. Tuntun náà ni *{name}*. Workflow tí kò bá sọ èyí tó ń lò yóò dúró ní ìgbésẹ̀ yẹn títí o fi yan. Láti fi ẹyọ kan sílẹ̀, yọ èkejì kúrò lórí wẹ́ẹ̀bù, lábẹ́ Connections.",
       "reviewed": false
     },
     "connect.carry_on": {
@@ -8046,8 +8150,16 @@
       "text": "Tẹ bọ́tìnnì náà láti so {service} pọ̀. Tẹ kọ́kọ́rọ́ náà sínú fọ́ọ̀mù, kì í ṣe nínú ìjíròrò yìí: Taskiem yóò ṣàyẹ̀wò rẹ̀ pẹ̀lú {service} kí ó tó fi pamọ́.",
       "reviewed": false
     },
+    "connect.form_unchecked": {
+      "text": "Tẹ bọ́tìnì náà láti so {service} pọ̀. Tẹ kọ́kọ́rọ́ náà sínú fọ́ọ̀mù, má ṣe sínú ìjíròrò yìí. Taskiem kò lè bi {service} bóyá ó tọ́, nítorí náà fara balẹ̀ dà á kọ.",
+      "reviewed": false
+    },
     "connect.form_intro": {
       "text": "Da ìkọ̀ọ̀kan kọ láti {service} kí o sì lẹ̀ ẹ́ síbí. Taskiem yóò ṣàyẹ̀wò rẹ̀ pẹ̀lú {service} kí ó tó fi pamọ́.",
+      "reviewed": false
+    },
+    "connect.form_intro_unchecked": {
+      "text": "Da ohun kọ̀ọ̀kan kọ láti {service} kí o sì lẹ̀ ẹ́ síbí pẹ̀lú ìfarabalẹ̀: Taskiem kò lè bi {service} bóyá ó tọ́.",
       "reviewed": false
     },
     "connect.form_cta": {
@@ -8297,6 +8409,10 @@
       "text": "Bèèrè lọ́wọ́ {role} kan láti fọwọ́ sí i",
       "reviewed": false
     },
+    "wd.approval.stop": {
+      "text": "{approval}. Bí ìdáhùn bá jẹ́ rárá, ohunkóhun tó tẹ̀ lé e kò ní ṣẹlẹ̀",
+      "reviewed": false
+    },
     "wd.approval.timeout": {
       "text": "{approval} (yóò dúró tó {duration})",
       "reviewed": false
@@ -8499,6 +8615,10 @@
     },
     "wd.schedule.raw_local": {
       "text": "Lórí ètò {cron} (àkókò {tz})",
+      "reviewed": false
+    },
+    "wd.schedule.yearly": {
+      "text": "Lọ́dọọdún ní {date} ní {time} (àkókò {tz})",
       "reviewed": false
     },
     "wd.schedule.weekdays": {

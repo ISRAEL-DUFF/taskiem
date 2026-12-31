@@ -549,6 +549,9 @@ func (g *gen) step(outer scope, earlier []string, depth int) obj {
 			c.set("timeout", g.duration())
 			c.set("on_timeout", pick(g, "reject", "fail", "escalate:head_of_ops"))
 		}
+		if g.chance(0.4) {
+			c.set("on_reject", pick(g, "stop", "continue"))
+		}
 		if g.chance(0.6) {
 			c.set("subject", g.values(sc, 2))
 		}

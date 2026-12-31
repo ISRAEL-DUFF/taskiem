@@ -21,9 +21,9 @@ category: productivity
 auth:
   type: custom
   fields:
-    - { key: service_account_json, label: "Service account key (JSON); share each spreadsheet with its client_email", secret: true, required: false }
+    - { key: service_account_json, label: Service account key, help: "The whole JSON file Google gives for a service account. Share each spreadsheet with the address the file calls client_email.", secret: true, required: false }
     - { key: subject, label: "Workspace user to act as (service accounts with domain-wide delegation only)", required: false }
-    - { key: client_id, label: OAuth client id (refresh-token connections), required: false }
+    - { key: client_id, label: OAuth client ID, required: false }
     - { key: client_secret, label: OAuth client secret, secret: true, required: false }
     - { key: refresh_token, label: OAuth refresh token, secret: true, required: false }
     - { key: scopes, label: "Scopes for service accounts (default https://www.googleapis.com/auth/spreadsheets)", required: false }

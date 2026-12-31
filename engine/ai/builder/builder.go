@@ -171,7 +171,13 @@ type Proposal struct {
 type Need struct {
 	// Kind is connection, variable, secret, table, role, saved (a saved
 	// thing the workflow reads, by name), or field (a form
-	// field asking for a chat id: problem chat_id).
+	// field asking for a chat id: problem chat_id), or approval (a step
+	// that sends money out with nobody asked before it, by its id:
+	// problem no_approval; or one that acts though the approval before it
+	// was refused: problem ignored_no; neither blocks), or host (a web
+	// address a step calls that is not on the business's list: problem
+	// not_allowed, never blocking), or form (something chosen on a form
+	// that will do nothing: problem does_nothing, never blocking).
 	Kind string `json:"kind"`
 	// Name is the connection's, variable's, secret's, table's or role's
 	// name; "" for a connection a step does not name (the only one of its

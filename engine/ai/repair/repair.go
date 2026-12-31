@@ -355,6 +355,12 @@ func explain(cl Classification, f Failure) string {
 	}
 	switch cl.Class {
 	case Transient:
+		if cl.Why == NotInTime {
+			if f.Step == "" {
+				return "The run took longer than the workflow's Run timeout allows, so it was stopped. Look at what it was waiting for. If it needs longer, change Run timeout under the workflow's Settings and publish, then start it again."
+			}
+			return step + " waited as long as it may, and what it waited for did not come" + reason + ". If people need longer, change its time limit and publish, then start it again."
+		}
 		return step + " failed because the provider was temporarily unavailable" + reason + ". Nothing in the workflow needs to change: retry from the failed step once the provider has recovered."
 	case Credential:
 		return step + " could not authenticate with " + nonEmpty(f.Connector, "the provider") + reason + ". Reconnect the connection, then retry from the failed step."

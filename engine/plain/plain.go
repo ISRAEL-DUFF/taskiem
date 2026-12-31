@@ -172,13 +172,26 @@ var rules = []rule{
 	{re: regexp.MustCompile(`(?i)\b(401|unauthori[sz]ed|invalid (api )?key|invalid_token|forbidden)\b`), say: func(_ []string, step string) string {
 		return step + ": the service refused the connection's key. Connect it again with the right key."
 	}, fix: func([]string, string) Fix { return Fix{Label: "Open connections", Path: "/connections"} }},
+	{re: regexp.MustCompile(`needs a timeout: how long to wait`), say: func(_ []string, step string) string {
+		return step + " needs to know how long to wait. Open it and fill in “How long to wait”."
+	}, fix: func(_ []string, id string) Fix { return stepFix(id) }},
+	{re: regexp.MustCompile(`needs [a-z_]+: the payment to follow`), say: func(_ []string, step string) string {
+		return step + " needs the payment to follow. Open it and choose what an earlier step gives."
+	}, fix: func(_ []string, id string) Fix { return stepFix(id) }},
 	{re: regexp.MustCompile(`(?i)(context deadline exceeded|timed? ?out|i/o timeout)`), say: func(_ []string, step string) string {
 		return step + ": the service did not answer in time."
+	}},
+	{re: regexp.MustCompile(`egress denied: (\S+): host is not on the allow-list`), say: func(m []string, step string) string {
+		return step + ": your workflows may not reach " + m[1] + " yet. An owner or an admin adds it under Allowed hosts in Settings."
 	}},
 	{re: regexp.MustCompile(`(?i)(connection refused|no such host|egress: .* (refused|not allowed))`), say: func(_ []string, step string) string {
 		return step + ": Taskiem could not reach the service."
 	}},
 }
+
+// settingBoxes are the boxes for a time on the editor's Settings tab, by
+// their place in the definition.
+var settingBoxes = map[string]string{"/settings/timeout": "Run timeout", "/settings/retention": "Retention after the run ends"}
 
 var technical = regexp.MustCompile(`/steps/[^\s:]+|wd-test/v1|wd/v1|\$\.[A-Za-z0-9_.\[\]]+`)
 
@@ -191,6 +204,15 @@ func Problem(path, message string, steps Steps) (string, Fix) {
 	step := "This workflow"
 	if name != "" {
 		step = "“" + name + "”"
+	}
+	if strings.HasSuffix(path, "/steps") && strings.Contains(message, "minItems") {
+		if path == "/steps" {
+			return "Add a step first: this workflow does nothing yet.", Fix{}
+		}
+		return upper(step + " has a path with no step in it. Add one, or remove the path."), stepFix(id)
+	}
+	if box := settingBoxes[path]; box != "" && strings.Contains(message, "does not match pattern") {
+		return box + " under Run settings needs a number and a letter: 30m for 30 minutes, 12h for 12 hours, 3d for 3 days.", Fix{}
 	}
 	for _, r := range rules {
 		m := r.re.FindStringSubmatch(message)

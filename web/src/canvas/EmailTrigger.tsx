@@ -119,6 +119,7 @@ export function EmailAddressCard({ workflow }: { workflow: string }) {
           )}
           <ErrorBox error={act.error} />
           {note && <p className="hint">{note}</p>}
+          {can("workflow.edit") && <p className="hint">Trying it is a real run: the workflow does its steps with a made-up email, so messages in them are sent and money in them moves.</p>}
           <div className="page-actions">
             {can("workflow.edit") && (
               <button

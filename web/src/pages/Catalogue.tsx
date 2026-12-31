@@ -8,6 +8,7 @@ import { SPLIT_FROM } from "../lib/frame";
 import { KINDS, builtInByKind, capabilityLine, diffLines, major, newestPerMajor, writeLines, type CatalogueEntry, type CatalogueVersion, type Diff, type Install } from "../lib/catalogue";
 import { needsConnection } from "../lib/connections";
 import { Badge, ErrorBox, Modal, PageHeader, fmtTime, useAction, useLoad } from "../ui";
+import { StopConnector } from "./StopConnector";
 
 /** Every service Taskiem connects to: its own connectors, grouped as
  * payments and banking (rails), apps (products) and tools (decision
@@ -20,6 +21,7 @@ export function Catalogue() {
   const installs = useLoad(() => get<{ installs: Install[] }>("/v1/catalogue/installs"), []);
   const [installing, setInstalling] = useState<CatalogueVersion | null>(null);
   const [upgrading, setUpgrading] = useState<Install | null>(null);
+  const [removing, setRemoving] = useState<Install | null>(null);
   const act = useAction();
   const reload = () => (catalogue.reload(), installs.reload());
   return (
@@ -57,16 +59,14 @@ export function Catalogue() {
                     {i.revoke_reason && <div className="hint">Revoked: {i.revoke_reason}. Steps using it fail until you upgrade or uninstall.</div>}
                   </td>
                   <td>
-                    {fmtTime(i.updated_at ?? i.installed_at)} by {i.installed_by}
+                    {fmtTime(i.updated_at ?? i.installed_at)} by {i.installed_by_name || "a member"}
                   </td>
                   {manage && (
                     <td>
                       {i.latest && <button onClick={() => setUpgrading(i)}>Upgrade to {i.latest}</button>}{" "}
                       <button
                         disabled={act.busy}
-                        onClick={() => {
-                          if (window.confirm(`Uninstall ${i.ref}? Workflows that use it stop validating.`)) void act.run(async () => (await del(`/v1/catalogue/installs/${i.connector}/${i.major}`), reload()), "Connector removed");
-                        }}
+                        onClick={() => setRemoving(i)}
                       >
                         Uninstall
                       </button>
@@ -77,6 +77,18 @@ export function Catalogue() {
             </tbody>
           </table>
         </section>
+      )}
+
+      {removing && (
+        <StopConnector
+          title={`Uninstall ${catalogue.data?.connectors.find((c) => c.id === removing.connector)?.name ?? removing.ref}?`}
+          says="Its connections and their keys stay. A workflow with a step on it cannot be published until it is installed again."
+          uses={removing.used_by}
+          action="Uninstall"
+          done="Connector removed"
+          run={async () => (await del(`/v1/catalogue/installs/${removing.connector}/${removing.major}`), reload())}
+          onClose={() => setRemoving(null)}
+        />
       )}
 
       <section className="card" style={{ marginTop: 24 }}>

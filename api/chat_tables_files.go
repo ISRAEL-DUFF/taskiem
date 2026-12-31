@@ -389,34 +389,10 @@ func (s *Server) waFileAskNext(ctx context.Context, c *chat, f *chatFile, t data
 	return s.waFileConfirm(ctx, c, f, header, rows)
 }
 
-// fileRows checks a file's rows against the columns, its numbers' commas
-// and naira signs taken off first.
-func fileRows(header []string, recs [][]string, cols []datatables.Column, mapping map[string]string) ([]any, bool, error) {
-	names, _, err := headerColumns(header, cols, mapping)
-	if err != nil {
-		return nil, false, err
-	}
-	types := map[string]string{}
-	for _, col := range cols {
-		types[col.Name] = col.Type
-	}
-	clean := make([][]string, len(recs))
-	for i, r := range recs {
-		clean[i] = make([]string, len(r))
-		for j, v := range r {
-			if j < len(names) && (types[names[j]] == "number" || types[names[j]] == "integer") {
-				v = datatables.FileNumber(v)
-			}
-			clean[i][j] = v
-		}
-	}
-	return importRecords(header, clean, cols, mapping)
-}
-
 // waFileConfirm checks every row and reads back the count and the first
 // three, personal values masked, for yes.
 func (s *Server) waFileConfirm(ctx context.Context, c *chat, f *chatFile, header []string, recs [][]string) error {
-	rows, _, err := fileRows(header, recs, f.Columns, f.Mapping)
+	rows, _, err := importRecords(header, recs, f.Columns, f.Mapping)
 	if err != nil {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
@@ -451,7 +427,7 @@ func (s *Server) waFileImport(ctx context.Context, c *chat, f *chatFile) error {
 	if !ok || err != nil {
 		return err
 	}
-	rows, hasID, err := fileRows(header, recs, f.Columns, f.Mapping)
+	rows, hasID, err := importRecords(header, recs, f.Columns, f.Mapping)
 	if err != nil {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
@@ -494,6 +470,12 @@ func (s *Server) waFileImport(ctx context.Context, c *chat, f *chatFile) error {
 		return c.say(ctx, s, c.t("wa.table.unavailable"))
 	}
 	importID := importIDFor(t.ID, "", data)
+	var unknown []int64
+	if hasID {
+		if unknown, err = s.unknownRows(tctx, tr, rows); err != nil {
+			return c.say(ctx, s, c.t("wa.file.failed", "reason", tablesChatReason(err)), tableYesButtons(c)...)
+		}
+	}
 	res, err := s.importRows(tctx, tr, rows, hasID, importID)
 	if err != nil {
 		// The session stays: a yes again sends the same keys, and the
@@ -518,6 +500,9 @@ func (s *Server) waFileImport(ctx context.Context, c *chat, f *chatFile) error {
 		msg = c.t("wa.file.already", "table", title, "file", file)
 	default:
 		msg = c.t("wa.file.added", "table", title, "rows", strconv.Itoa(len(rows)), "file", file)
+	}
+	if len(unknown) > 0 {
+		msg += "\n\n" + c.t("wa.file.new_ids", "count", strconv.Itoa(len(unknown)), "table", title)
 	}
 	if f.Sheet != "" {
 		// A copy, once: said, so nobody expects the sheet to follow.

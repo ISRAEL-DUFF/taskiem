@@ -14,7 +14,7 @@ auth:
   type: api_key
   fields:
     # Sandbox and live share one host; the key decides the environment.
-    - { key: api_key, label: Secret key (x-api-key), secret: true }
+    - { key: api_key, label: Secret key, where: Prembly dashboard → API Integrations, secret: true }
     # Made by Taskiem when the connection is saved, never typed: the
     # webhook URL carries it (the verification trigger).
     - key: callback_token

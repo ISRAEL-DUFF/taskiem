@@ -26,6 +26,15 @@ func TestChanges(t *testing.T) {
 	if got := Changes(v1, parseOK(t, good)); len(got) != 1 || got[0] != "Published again, unchanged." {
 		t.Errorf("same: %v", got)
 	}
+	// Moved under an area, and out of it again.
+	moved := parseOK(t, good)
+	moved.Place = &Place{Area: "money"}
+	if got := strings.Join(Changes(v1, moved), " "); got != "Now a tab under Money and invoices." {
+		t.Errorf("moved: %s", got)
+	}
+	if got := strings.Join(Changes(moved, v1), " "); got != "No longer a tab under Money and invoices." {
+		t.Errorf("moved back: %s", got)
+	}
 }
 
 func TestForExport(t *testing.T) {

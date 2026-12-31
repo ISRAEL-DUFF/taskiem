@@ -182,11 +182,12 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
         const TkSlipRule(),
         if (missing.isNotEmpty) TkSlipSmall('No supplier for $missing', size: 14, ink: paper.warn),
         if (a.soleApprover == true) const TkSlipSmall('Only you can approve', size: 14),
+        if ((a.notYours ?? '').isNotEmpty) TkSlipSmall(a.notYours!, size: 14),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [Expanded(child: a.expiresAt == null ? const SizedBox.shrink() : TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14)), const SizedBox(width: 10), time],
         ),
-        _answers,
+        if ((a.notYours ?? '').isEmpty) _answers,
         const SizedBox(height: 3),
       ];
     } else {
@@ -262,6 +263,8 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
       if (o != null && !o.paid) TkSlipSmall('Not paid yet', size: 14, ink: paper.warn),
       if (o != null && o.paid)
         (o.leftKobo ?? 0) > 0 ? TkSlipSmall('${naira(o.leftKobo!)} still to pay', size: 14, ink: paper.warn) : const TkSlipSmall('Paid', size: 14),
+      if (a.firstPayment == true && state == 'open') TkSlipSmall('First payment to this account', size: 14, ink: paper.warn),
+      if ((a.askedBy ?? '').isNotEmpty && state == 'open') TkSlipSmall('Asked by ${a.askedBy}', size: 14),
       if (a.soleApprover == true && state == 'open') const TkSlipSmall('Only you can approve', size: 14),
       if (a.expiresAt != null && state == 'open') TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14),
     ];
@@ -300,7 +303,8 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
                 if (lines.isNotEmpty) ...[const TkSlipRule(), ...lines],
                 if (facts.isNotEmpty) ...[const TkSlipRule(), ...facts],
                 if (done == null) ...[
-                  _answers,
+                  // Theirs to see, not to decide: said, with no buttons.
+                  if ((a.notYours ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: TkSlipSmall(a.notYours!, size: 14)) else _answers,
                   Align(alignment: Alignment.centerRight, child: time),
                   const SizedBox(height: 3),
                 ] else

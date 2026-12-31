@@ -63,6 +63,9 @@ func TestClassify(t *testing.T) {
 		if got.Class != c.want || got.Certain != c.sure {
 			t.Errorf("%s: got %+v, want %s certain=%v", c.name, got, c.want, c.sure)
 		}
+		if (got.Why == repair.NotInTime) != (c.name == "run timeout") {
+			t.Errorf("%s: why %q", c.name, got.Why)
+		}
 	}
 }
 

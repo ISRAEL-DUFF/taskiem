@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/israel-duff/taskiem/connectors/paystack"
+	"github.com/israel-duff/taskiem/connectors/quickbooks"
+	"github.com/israel-duff/taskiem/connectors/zohobooks"
+	"github.com/israel-duff/taskiem/engine/connector"
 )
 
 const payByAnyRail = `{"schema":"wd/v1","id":"wf_payany","version":1,"name":"pay","trigger":{"type":"manual"},"steps":[
@@ -20,12 +23,28 @@ func TestCapabilityStepsDeploy(t *testing.T) {
 	if err := w.env.Registry.Register(paystack.New(paystack.Options{})); err != nil {
 		t.Fatal(err)
 	}
+	for _, c := range []*connector.Connector{quickbooks.New(quickbooks.Options{}), zohobooks.New(zohobooks.Options{})} {
+		if err := w.env.Registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
 	owner := w.tenant(t, "Ada Stores", "ada@ada.test")
+
+	// What is written in the books is done by a books service, and said so.
+	books := `{"schema":"wd/v1","id":"wf_books","version":1,"name":"books","trigger":{"type":"manual"},"steps":[
+	  {"id":"record","type":"capability","uses":"books_customer","input":{"name":"Bola Ade"}}]}`
+	if got := toJSON(owner.must(200, "POST", "/v1/readiness", map[string]any{"definition": json.RawMessage(books)})["needs"]); !strings.Contains(got, `"rails":["quickbooks","zoho_books"]`) ||
+		!strings.Contains(got, "Connect a books service that can find or add a customer in the books.") {
+		t.Errorf("the books need: %s", got)
+	}
 
 	caps := owner.must(200, "GET", "/v1/capabilities", nil)["capabilities"].([]any)
 	found := false
 	for _, c := range caps {
 		m := c.(map[string]any)
+		if m["name"] == "books_customer" && toJSON(m["rails"]) != `["quickbooks@1","zoho_books@1"]` {
+			t.Errorf("the services that keep books: %v", m["rails"])
+		}
 		if m["name"] == "pay_bank" {
 			found = strings.Contains(toJSON(m["rails"]), "paystack@1") && m["title"] == "Pay a bank account"
 		}

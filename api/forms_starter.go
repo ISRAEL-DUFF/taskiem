@@ -135,6 +135,10 @@ func (s *Server) askStarter(ctx context.Context, a forms.ChatAsk) bool {
 	default:
 		body = formAskWords(a.Schema, app)
 	}
+	// The question itself, unless the title says it already.
+	if q := oneQuestion(a.Schema); q != "" && !strings.Contains(strings.ToLower(a.Title), strings.ToLower(q)) {
+		body = whatsapp.SafeText(q) + "\n" + body
+	}
 	m := linkPhoneMessage(a.Tenant, ch.Prefix(""), title, body, buttons)
 	if _, err := ch.Send(ctx, addr, m); err != nil {
 		s.Logger.Warn("forms: asking a run's starter", "tenant", a.Tenant, "err", err)
@@ -144,6 +148,25 @@ func (s *Server) askStarter(ctx context.Context, a forms.ChatAsk) bool {
 		s.armCode(ctx, a, a.Users[0], channel)
 	}
 	return true
+}
+
+// oneQuestion is the words of a form's only question, "" when it has more
+// or its question has no words of its own.
+func oneQuestion(schema map[string]any) string {
+	props, _ := schema["properties"].(map[string]any)
+	if len(props) != 1 {
+		return ""
+	}
+	for _, raw := range props {
+		p, _ := raw.(map[string]any)
+		h, _ := p["x-form"].(map[string]any)
+		if l, _ := h["label"].(string); strings.TrimSpace(l) != "" {
+			return strings.TrimSpace(l)
+		}
+		t, _ := p["title"].(string)
+		return strings.TrimSpace(t)
+	}
+	return ""
 }
 
 // formChoiceAnswer answers a waiting one-choice question from the chat: a

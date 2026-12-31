@@ -71,7 +71,7 @@ func connectorCmd(ctx context.Context, args []string, stdout io.Writer) error {
 func connectorBuild(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("connector build", flag.ContinueOnError)
 	out := fs.String("o", "", "output file (default DIR/connector.wasm)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseAnywhere(fs, args); err != nil {
 		return err
 	}
 	dir := "."
@@ -133,7 +133,7 @@ func describeConnector(w io.Writer, c *connector.Connector) {
 func connectorPush(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("connector push", flag.ContinueOnError)
 	remote := remoteFlags(fs)
-	if err := fs.Parse(args); err != nil {
+	if err := parseAnywhere(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 2 {

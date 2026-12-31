@@ -50,7 +50,7 @@ A fixed set. Each is drawn by Taskiem on the web and in the app, light and dark,
 | Block | Shows | Fed by | Phase |
 | --- | --- | --- | --- |
 | **Heading** | A title and a line of plain words | Nothing | G1 |
-| **Figure** | One number with a label, and a tone (plain, good, warn, bad); an amount in kobo is drawn as naira. It may show its change on the period before ("up 12% on last week"). Up to four sit in a row; one may be marked as the page's lead and is drawn large | A table's or a record view's count or sum under a filter; or one output of a tool | G1 (count, sum), G2 (tool) |
+| **Figure** | One number with a label, and a tone (plain, good, warn, bad); an amount in kobo (or, said so, in naira) is drawn as naira. It may show its change on the period before ("up 12% on last week"). Up to four sit in a row; one may be marked as the page's lead and is drawn large | A table's or a record view's count or sum under a filter; or one output of a tool | G1 (count, sum), G2 (tool) |
 | **List** | Rows, each a title, a line under it and a state; a press opens the row's detail. May be **grouped** by a choice column, as headed sections (Open, Doing, Done) | A table; or a tool's output of type `list` | G1, G2 |
 | **Table** | Rows in columns the owner picks, sortable by a press on a column | A table | G1 |
 | **Detail** | One row as a card: a title, up to twelve labelled lines, its actions. Opens as a sheet from a row | The row pressed | G1 |

@@ -28,6 +28,16 @@ import {
 // way the server reads the card again and opens the board's move tool,
 // filled in, with its own care (POST /v1/pages/{name}/act with to).
 
+/** Why a row's grey buttons are off, in words anyone can read (not only on hover). */
+export function WhyOff({ actions }: { actions?: DrawnAction[] }) {
+  const off = (actions ?? []).filter((a) => a.disabled);
+  return off.map((a) => (
+    <span key={a.index} className="sub pg-why-off">
+      {a.label}: {a.disabled}
+    </span>
+  ));
+}
+
 type Press = (block: string, row: string | undefined, a: DrawnAction) => Promise<void>;
 export type Move = (block: string, row: string, to: string) => Promise<void>;
 
@@ -54,6 +64,8 @@ export function Board({
   const [over, setOver] = useState<string | null>(null);
   // Moving by the keyboard: the card picked up and the column it would go to.
   const [held, setHeld] = useState<{ row: string; title: string; from: string; to: string } | null>(null);
+  // Moving by a press (a finger, a mouse): the card whose columns are offered.
+  const [choosing, setChoosing] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const act = useAction();
   const canMove = !!onMove && !!part.move && !part.move.disabled;
@@ -64,6 +76,7 @@ export function Board({
   const drop = (row: string, from: string, to: string, title: string) => {
     setDragging(null);
     setOver(null);
+    setChoosing(null);
     if (!onMove || from === to) return;
     setSaid(moveWords("dropped", title, labelOf(to)));
     void onMove(part.id, row, to);
@@ -131,7 +144,7 @@ export function Board({
         <>
           {canMove && (
             <p className="hint" id={`${part.id}-how`}>
-              Drag a card to another column, or press its Move button and use the arrow keys. Its tool opens filled in, to say yes to.
+              Drag a card to another column, or press its Move button and pick the column (the arrow keys work too). Its tool opens filled in, to say yes to.
             </p>
           )}
           {part.move?.disabled && <p className="hint">{part.move.disabled}</p>}
@@ -208,7 +221,7 @@ export function Board({
                                   <button
                                     type="button"
                                     className="small pg-card-move"
-                                    aria-pressed={picked}
+                                    aria-pressed={picked || choosing === r.id}
                                     aria-describedby={`${part.id}-how`}
                                     data-testid="page-card-move"
                                     onKeyDown={(e) => key(e, r, lane.value)}
@@ -216,8 +229,10 @@ export function Board({
                                       // A press by pointer or by a screen reader's own key: Enter and Space
                                       // reach onKeyDown first, which prevents this.
                                       if (e.detail === 0) return;
-                                      setHeld(held?.row === r.id ? null : { row: r.id, title: r.title || "This card", from: lane.value, to: lane.value });
-                                      setSaid(moveWords(held?.row === r.id ? "left" : "picked", r.title || "This card", lane.label));
+                                      const put = choosing === r.id;
+                                      setChoosing(put ? null : r.id);
+                                      setHeld(put ? null : { row: r.id, title: r.title || "This card", from: lane.value, to: lane.value });
+                                      setSaid(moveWords(put ? "left" : "picked", r.title || "This card", lane.label));
                                     }}
                                     onBlur={() => held?.row === r.id && setHeld(null)}
                                   >
@@ -226,13 +241,23 @@ export function Board({
                                     <span className="sr-only"> {r.title}</span>
                                   </button>
                                 )}
-                                {picked && held && (
+                                {canMove &&
+                                  choosing === r.id &&
+                                  lanes
+                                    .filter((l) => l.value !== lane.value)
+                                    .map((l) => (
+                                      <button key={l.value} type="button" className="small" data-testid="page-card-to" onClick={() => drop(r.id, lane.value, l.value, r.title || "This card")}>
+                                        To {l.label}
+                                      </button>
+                                    ))}
+                                {picked && held && choosing !== r.id && (
                                   <span className="hint" aria-hidden="true">
                                     {held.to === held.from ? "Choose a column with the arrow keys" : `Going to ${labelOf(held.to)}: press Enter`}
                                   </span>
                                 )}
                               </span>
                             )}
+                            {onPress && <WhyOff actions={r.actions} />}
                           </li>
                         );
                       })}

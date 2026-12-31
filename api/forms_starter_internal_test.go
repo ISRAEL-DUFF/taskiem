@@ -14,3 +14,19 @@ func TestChoiceWords(t *testing.T) {
 		t.Error("choice keys")
 	}
 }
+
+func TestOneQuestion(t *testing.T) {
+	q := func(p ...string) map[string]any {
+		props := map[string]any{}
+		for _, x := range p {
+			props[x] = map[string]any{"type": "string", "title": "Where should we deliver?"}
+		}
+		return map[string]any{"properties": props}
+	}
+	if got := oneQuestion(q("place")); got != "Where should we deliver?" {
+		t.Errorf("one: %q", got)
+	}
+	if got := oneQuestion(q("place", "time")); got != "" {
+		t.Errorf("two: %q", got)
+	}
+}

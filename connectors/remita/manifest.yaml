@@ -16,15 +16,15 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: secret_key, label: "RemitaConnect secret key (Funds Transfer; secretKey header)", secret: true, required: false }
-    - { key: merchant_id, label: Remita merchant id (invoices), secret: false, required: false }
-    - { key: api_key, label: Remita API key (invoices; hashed into every invoice request), secret: true, required: false }
-    - { key: service_type_id, label: Default service type id for invoices, secret: false, required: false }
-    - { key: source_account_number, label: Account to pay transfers from (sent as sourceAccountNumber), secret: false, required: false }
+    - { key: secret_key, label: Secret key for transfers, help: "Needed to send money. For invoices only, leave it empty.", where: Remita → API Credentials, secret: true, required: false }
+    - { key: merchant_id, label: Merchant ID for invoices, help: "Needed with the API key below to make invoices. For transfers only, leave both empty.", where: Remita → API Keys and Webhooks, secret: false, required: false }
+    - { key: api_key, label: API key for invoices, where: Remita → API Keys and Webhooks, secret: true, required: false }
+    - { key: service_type_id, label: Service type for invoices, help: The one used when a step names none., secret: false, required: false }
+    - { key: source_account_number, label: Account number to pay transfers from, secret: false, required: false }
     - { key: source_bank_code, label: Its bank code, secret: false, required: false }
     - { key: source_account_name, label: Its account name, secret: false, required: false }
     - { key: environment, label: "Environment: live (default) or demo", secret: false, required: false }
-    - { key: callback_token, label: "Callback token: a long random value you add to the notification URL as ?token=", secret: true, required: false }
+    - { key: callback_token, label: "Callback token: a long random value; the address you paste in Remita ends in it", secret: true, required: false }
   test: { action: list_banks }
 # Funds Transfer and the other new APIs. Invoice APIs use demo.remita.net
 # (and remitademo.net for cancellation) in the demo environment; Remita's

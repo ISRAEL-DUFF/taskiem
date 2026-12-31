@@ -4,6 +4,7 @@
 // Settings changes them later.
 import type { WorkflowDefinition } from "@sdk/wd";
 import { startFormTrigger } from "../canvas/FormEditor";
+import { MONEY_IN_EVENTS } from "./sources";
 
 export interface TriggerChoice {
   type: WorkflowDefinition["trigger"]["type"];
@@ -18,12 +19,13 @@ const plain =
   (type: WorkflowDefinition["trigger"]["type"], config?: Record<string, unknown>) =>
   (def: WorkflowDefinition): WorkflowDefinition => ({ ...def, trigger: config ? { type, config } : { type } });
 
+// A WhatsApp message is not among them: such a workflow cannot be published
+// yet (engine/ingest/triggers.go, Check). A service's own events can.
 export const TRIGGER_CHOICES: TriggerChoice[] = [
   { type: "schedule", title: "On a schedule", sub: "Every morning, every Monday, on the 1st of the month", icon: "clock", apply: plain("schedule", { cron: "0 9 * * 1-5", timezone: "Africa/Lagos" }) },
-  { type: "capability_event", title: "A payment comes in", sub: "Money lands in your account, whichever bank or provider", icon: "card", apply: plain("capability_event", { events: ["payment.received"] }) },
+  { type: "capability_event", title: "A payment comes in", sub: "Money lands in your account, whichever bank or provider", icon: "card", apply: plain("capability_event", { events: MONEY_IN_EVENTS }) },
   { type: "storefront", title: "An order comes in", sub: "Someone orders on your storefront", icon: "orders", apply: plain("storefront", { action: "order" }) },
   { type: "form", title: "Someone fills in a form", sub: "A form you share by link or QR code", icon: "forms", apply: (def) => startFormTrigger(def) as WorkflowDefinition },
-  { type: "whatsapp", title: "A WhatsApp message comes in", sub: "A customer writes to your WhatsApp number", icon: "chat", apply: plain("whatsapp") },
   { type: "email", title: "An email comes in", sub: "Mail to the workflow's own address", icon: "mail", apply: plain("email", {}) },
   { type: "manual", title: "When you start it", sub: "With a button here, or by asking the assistant", icon: "play", apply: plain("manual") },
   {

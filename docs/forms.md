@@ -26,8 +26,8 @@ The form is part of the workflow: its questions are the workflow's inputs schema
 | `access` | `public`: anyone with the link. `link`: only one-time links the organisation makes. `members`: signed-in members, in the app (`roles` limits it) |
 | `verify` | `phone` or `email`: a 6-digit code sent there before submitting (five tries, 10 minutes) |
 | `pages` | Groups of fields; `show_if` (over earlier pages' answers) hides a page, whose fields are then not asked. With no pages, the form is one page |
-| `after` | `message` (default), `redirect` (only to one of the organisation's verified websites), or `result` (the run's own message, waiting up to 30 seconds). `status: true` gives a status link. When the workflow messages a phone typed in the form (`notify@1` `message`), the page also offers **Get updates on WhatsApp / Telegram** ([updates](updates.md)), and a `redirect` waits for that |
-| `once_per` | `phone`, `email` or `member`: one submission each |
+| `after` | `message` (default), `redirect` (only to one of the organisation's verified websites; the page says the answers were sent, then moves on by itself; publishing warns of an address that is not one of them), or `result` (the run's own message, waiting up to 30 seconds). `status: true` gives a status link. When the workflow messages a phone typed in the form (`notify@1` `message`), the page also offers **Get updates on WhatsApp / Telegram** ([updates](updates.md)), and a `redirect` waits for that |
+| `once_per` | `phone` or `email`, with `verify` on the same: one submission each. `member` is accepted but limits nobody yet, so the editor does not offer it and publishing says so |
 
 **Fields** are the inputs schema, with display hints in `x-form`: `label`, `help`, `placeholder`, `widget` (`textarea`, `consent`), `prefill` (may be set from the link), `hidden`, `from` (`member.name`, `member.email` for members forms), `accept` and `max_mb` for files, `order`. Types: text, number, email, Nigerian phone (`format: phone-ng`), URL, date and time, choices (`enum`, or an array of `enum`), yes or no, consent, and files (`format: file`).
 
@@ -56,7 +56,7 @@ The form is part of the workflow: its questions are the workflow's inputs schema
 ```
 
 - **To:** a person ([device fields §2](spec/device-fields.md#2-who-is-asked)): a phone or email from the run, `role` for members of a role, or `member` for one member (their id, or an expression giving one), who find it under To fill in in the app and on the web (and are alerted), and are asked in WhatsApp or Telegram too where they are linked; or `link`, the person working a business link (its id, the linked business's, or an expression giving one): the linked business's owner finds it under To fill in on their side and answers it through the link ([device fields §15](spec/device-fields.md#15-as-built-d1)). `"starter"` is refused until made tools M4.
-- **The link** goes by the first channel that reaches the person, through the platform's message outbox, and again at each `remind`. It is a one-time link: answered, it is used up; the run cancelled, it is withdrawn.
+- **The link** goes by the first channel that reaches the person, through the platform's message outbox, and again at each `remind`; members (a role, one member, the starter) are reminded by an alert. When the texts are used up the next channel is tried. It is a one-time link: answered, it is used up; the run cancelled, it is withdrawn. A link that could not be sent is said on the run's step in plain words (`unsent` in `GET /v1/runs/{id}`), and the owners are told once a day for each step (alert `form.unsent`).
 - **The step's output** is the answers, with `respondent` and `device` (below). Not answered by the `timeout` (default 7 days): `on_timeout` `fail` fails the step (its `on_error` can handle it); `continue` completes it with `timed_out: true`.
 
 ## Device fields
@@ -123,16 +123,16 @@ A form that sells can **follow up a buyer who left it half-filled** ([storefront
 - **New form** on the Forms page (`workflow.edit`) makes a form and the workflow behind it: its title, a starter question or two, and what happens with each answer (Tell me on WhatsApp or by email, or just keep them). The editor opens on its questions; publishing it gives its link.
 - **Forms** lists every form, each once: how it stands (Taking answers, Paused, Closed, or on but not open: Opens at a time, Ended, Full), who fills it in, its answers this week and in all, and on its row **Edit**, **Answers**, **Pause** or **Resume**, and on a computer **Delete** (on a phone it is on the form's page). A form not published yet is in the list too, with **Finish it** and **Delete**. Past five forms there is a search and a choice of which to show. With Advanced on, the form of each environment has a row of its own.
 - **A form's page** (`/forms/<id>/manage`; `/forms/<id>` is where members fill it in) has its latest answers, what it asks (**See it as people do** shows it), its link and its code for a website, when it is open and its limit, what happens with an answer, and whether changes wait to be published. Closing it, one-time links for link forms (`form.links`, owners and admins) and **Sell something with this form** are here.
-- **Deleting a form** (`DELETE /v1/forms/{id}`, `workflow.publish`; for one never published, its workflow's id): its link and its place on a website stop working, its workflow is taken out of use and it leaves the list. Its answers and its workflow's runs are kept: **Deleted**, among what the list can show, has them. **Bring it back** (`POST /v1/forms/{id}/restore`) opens it again at the same link, with its answers. One that sells is turned off under Fronts first.
+- **Deleting a form** (`DELETE /v1/forms/{id}`, `workflow.publish`; for one never published, its workflow's id): its link and its place on a website stop working, its workflow is taken out of use and it leaves the list. Its answers and its workflow's runs stay as long as any run's (`kept_days`): **Deleted**, among what the list can show, has them. **Bring it back** (`POST /v1/forms/{id}/restore`) opens it again at the same link, with its answers. One that sells is turned off under Fronts first.
 - **Opening times and the limit** hold for every form, a members form too: outside them it says it is not taking answers now.
-- **Submissions** are masked like runs; `pii.reveal` shows them (audited), and file downloads are audited.
+- **Submissions** are deleted with their runs, files too: `GET /v1/forms` gives the days (`kept_days`, for each form and for a new one), and the web says them where answers are kept. They are masked like runs; `pii.reveal` shows them (audited), and file downloads are audited.
 - **Members forms** and **form steps for a role** open in the app.
 
 ## API
 
 | Endpoint | |
 | --- | --- |
-| `GET /v1/forms`, `PATCH /v1/forms/{id}` | The forms; pause, reopen, close, opening times, limit (`workflow.publish`) |
+| `GET /v1/forms`, `PATCH /v1/forms/{id}` | The forms; pause, reopen, close, opening times (closing after opening), limit (`workflow.publish`) |
 | `POST /v1/forms/{id}/links` | One-time links (`form.links`), open or bound to a phone or email; shown once |
 | `GET /v1/form-submissions`, `GET /v1/form-submissions/{id}` | Submissions, masked; `?reveal=true` with `pii.reveal` |
 | `GET /v1/form-files/{id}` | A file's download link (`pii.reveal`, audited) |

@@ -165,7 +165,7 @@ No Xenibase auth and no new account system: members use Taskiem's own sign-in, o
 | `after.mode` | The respondent sees |
 | --- | --- |
 | `message` (default) | A thank-you message (Markdown, no links outside the organisation's verified domains) and the reference |
-| `redirect` | A redirect to a URL on one of the organisation's verified domains. Never anywhere else, so a form cannot become an open redirect |
+| `redirect` | A page saying the answers were sent, which moves on to a URL on one of the organisation's verified domains (a redirect answering the post is stopped by `form-action 'self'`). Never anywhere else, so a form cannot become an open redirect |
 | `result` | The run's answer: the page waits up to 30 seconds for a `respond` step (the synchronous mode of spec 8.2) and shows its message, then falls back to the thank-you message and a status link. A form's result page shows only a submission sent to that form; another form's reference answers as not found |
 
 - **The status link** (optional, `after.status: true`): an unguessable link to a page that shows the latest message the workflow has set with `respond` ("Your application is with our credit team"). It never shows the run's steps or data.

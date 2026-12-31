@@ -131,8 +131,16 @@ export function SellSheet({
       >
         <p className="hint">
           Buyers choose a package, say where it goes and how they pay. Each
-          order comes to you like any order from your page.
+          order comes to you like any order from your page: accept or decline
+          it on Orders.
         </p>
+        {formId && (
+          <p className="hint">
+            Once it sells, you cannot change its questions or make it an
+            ordinary form again. This also publishes your page, with any other
+            change to it that is waiting.
+          </p>
+        )}
         {!frontId && fronts.data && fronts.data.fronts.length > 1 && (
           <Field label="On which page">
             <select

@@ -379,6 +379,9 @@ func (s *Server) installPackage(w http.ResponseWriter, r *http.Request) {
 				if _, err := tx.Exec(ctx, `INSERT INTO publish_requests (tenant_id, workflow_id, version, requested_by) VALUES ($1, $2, 1, $3)`, sub, wf, p.Human()); err != nil {
 					return err
 				}
+				if err := s.tellPublishWaitsTx(ctx, tx, sub, wf, 1, p.Human()); err != nil {
+					return err
+				}
 				out.State = "pending_approval"
 				if err := subAudit(r, tx, sub, "publish_request.create", fmt.Sprintf("%s/1", wf), map[string]any{"via": "partner"}); err != nil {
 					return err

@@ -146,9 +146,11 @@ func TestOpsPayoutFailureAlertEndToEnd(t *testing.T) {
 	s.must(t, 204, owner, "POST", "/v1/egress", map[string]any{"environment": "prod", "host": "127.0.0.1"})
 	s.secret(t, owner, "ops_slack_webhook_url", slackSrv.URL+"/services/T/B/X")
 	_, hook := s.publishFile(t, owner, "ops-payout-failure-alert.wd.json")
-	if hook != "/hooks/"+tenant+"/connectors/iswallet@1/outflow_event?env=prod" {
+	if hook != "/hooks/"+tenant+"/connectors/iswallet@1/outflow_event?connection=main&env=prod" {
 		t.Fatalf("hook %q", hook)
 	}
+	// An address given out before it named its connection still works.
+	hook = strings.Replace(hook, "connection=main&", "", 1)
 
 	isw := newFakeIswallet()
 	send := func(o map[string]any, eventType string) map[string]any {
@@ -214,10 +216,9 @@ func TestISpendCreditExceptionsEndToEnd(t *testing.T) {
 	s.secret(t, owner, "ispend_api_token", "isp_token")
 	s.secret(t, owner, "ops_slack_webhook_url", slackSrv.URL+"/services/T/B/X")
 	_, hook := s.publishFile(t, owner, "ispend-credit-exceptions.wd.json")
-	if hook != "/hooks/"+tenant+"/connectors/iswallet@1/credit_event?env=prod" {
+	if hook != "/hooks/"+tenant+"/connectors/iswallet@1/credit_event?connection=ispend&env=prod" {
 		t.Fatalf("hook %q", hook)
 	}
-	hook += "&connection=ispend"
 	post := func(id, typ string, data map[string]any) map[string]any {
 		body, hdr := creditEvent(id, typ, "w_cust_7", data, "whsec_ispend")
 		return s.must(t, 202, "", "POST", hook, body, hdr...)

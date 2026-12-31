@@ -7,7 +7,9 @@
 // under their permissions; four-eyes publishing and promotion still apply.
 import { Link } from "react-router-dom";
 import { useRunAt } from "../lib/runAt";
-import { get, post } from "../api";
+import type { WorkflowDefinition } from "@sdk/wd";
+import { get, post, type ConnectorInfo } from "../api";
+import { changesOf } from "../lib/repairchanges";
 import { useAuth } from "../auth";
 import { Badge, ErrorBox, Json, fmtTime, useAction, useLoad } from "../ui";
 
@@ -61,26 +63,82 @@ interface Repair {
 }
 
 const CLASS: Record<string, string> = {
-  transient: "Temporary provider failure",
-  credential: "Credentials",
+  transient: "The service was not answering",
+  credential: "Key or sign-in problem",
   data: "Unexpected data",
-  schema_drift: "Provider response changed",
-  logic: "Workflow logic",
-  unknown_outcome: "Uncertain outcome",
+  schema_drift: "The service answers differently now",
+  logic: "How the workflow is built",
+  unknown_outcome: "Not known if it happened",
 };
 
-export function RepairPanel({ run, status }: { run: string; status: string }) {
+const STATUS: Record<string, string> = {
+  analysing: "looking into it",
+  proposed: "fix ready",
+  action: "needs you",
+  withheld: "no fix found",
+  failed: "could not look",
+  superseded: "no longer fits",
+  awaiting_publish: "waiting for approval",
+  awaiting_promotion: "not running yet",
+  published: "published",
+  resumed: "went on",
+};
+
+/** What the fix changes, step by step: what each setting was, and what it will be. */
+function PlainChange({ repair: r }: { repair: Repair }) {
+  const before = useLoad(() => get<{ definition: WorkflowDefinition }>(`/v1/workflows/${r.workflow_id}/versions/${r.version}`), [r.workflow_id, r.version]);
+  const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  if (before.error) return <ErrorBox error={before.error} />;
+  if (!before.data || (!connectors.data && !connectors.error)) return <p className="hint">Loading…</p>;
+  const changes = changesOf(before.data.definition, r.definition as WorkflowDefinition, connectors.data?.connectors ?? []);
+  return (
+    <ul data-testid="repair-changes">
+      {changes.map((c, i) => (
+        <li key={i}>
+          <strong>{c.title}</strong>
+          {c.whole === "added" && ": a new step."}
+          {c.whole === "removed" && ": this step is taken out."}
+          {!c.whole && c.settings.length === 0 && ": this changes. See the technical details."}
+          {c.settings.length > 0 && (
+            <ul>
+              {c.settings.map((s, j) => (
+                <li key={j}>
+                  {s.label}: was {s.was}; will be <strong>{s.will}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function RepairPanel({ run, status, stepName }: { run: string; status: string; stepName: (id: string) => string }) {
   const { can } = useAuth();
   const act = useAction();
   const runAt = useRunAt();
   const relevant = ["failed", "needs_reconciliation", "completed"].includes(status);
   const { data, reload } = useLoad(
-    () => (relevant ? get<{ repairs: Repair[] }>(`/v1/runs/${run}/repairs`) : Promise.resolve({ repairs: [] as Repair[] })),
+    () => (relevant ? get<{ repairs: Repair[]; same_failure?: { run_id: string; status: string } }>(`/v1/runs/${run}/repairs`) : Promise.resolve({ repairs: [] as Repair[], same_failure: undefined })),
     [run, relevant],
     relevant,
   );
   const r = data?.repairs.find((x) => x.status !== "dismissed");
-  if (!r) return null;
+  if (!r) {
+    // An earlier run failed the same way: the fix is kept with it.
+    const same = data?.same_failure;
+    if (!same || status === "completed") return null;
+    return (
+      <div className="notice" data-testid="same-failure">
+        <p>
+          An earlier run of this workflow failed in the same way.{" "}
+          {same.status === "proposed" ? "A fix is waiting there. Accepting it goes on with that run only, not this one." : same.status === "dismissed" ? "Its fix was set aside there." : "What was found is there."}{" "}
+          <Link to={runAt(same.run_id)}>Open that run</Link>
+        </p>
+      </div>
+    );
+  }
   const ev = r.evidence ?? {};
   // A refusal can change the proposal too (superseded by a newer version): reload either way.
   const decide = (path: string) =>
@@ -94,49 +152,50 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
         <h2 className="grow" style={{ margin: 0 }}>
           Proposed fix
         </h2>
-        {r.class && <Badge value={CLASS[r.class] ?? r.class} />}
-        <Badge value={r.status.replace(/_/g, " ")} />
+        {r.class && <Badge value={ev.classification?.why === "it was not done in the time allowed" && r.class === ev.classification.class ? "Not done in time" : (CLASS[r.class] ?? r.class)} />}
+        <Badge value={STATUS[r.status] ?? r.status} />
       </div>
-      {r.status === "analysing" && <p className="hint">Analysing the failure…</p>}
-      {r.explanation && <p>{r.explanation}</p>}
+      {r.status === "analysing" && <p className="hint">Finding out what went wrong…</p>}
+      {r.explanation && <p>{r.status === "withheld" && r.classified_by === "model" ? `What the AI tried, which did not pass: ${r.explanation}` : r.explanation}</p>}
       <p className="hint">
         {r.step && (
           <>
-            Failed step <code>{r.step}</code> ·{" "}
+            Step <strong title={r.step}>{stepName(r.step)}</strong> ·{" "}
           </>
         )}
-        classified by {r.classified_by === "model" ? "the AI" : "rules"}
-        {r.attempts > 0 && ` · ${r.attempts} AI attempt${r.attempts > 1 ? "s" : ""}, ${r.total_tokens.toLocaleString()} tokens`} · {fmtTime(r.created_at)}
+        found by {r.classified_by === "model" ? "the AI" : "Taskiem"}
+        {r.attempts > 0 && ` · the AI tried ${r.attempts === 1 ? "once" : `${r.attempts} times`}`} · {fmtTime(r.created_at)}
       </p>
       {r.error && <div className="notice">{r.error}</div>}
 
       {r.diff && r.diff.length > 0 && (
         <>
           <h3>Change to the workflow</h3>
-          <ul>
-            {r.diff.map((d) => (
-              <li key={d}>
-                <code>{d}</code>
-              </li>
-            ))}
-          </ul>
+          <PlainChange repair={r} />
           <details>
-            <summary>Patched definition</summary>
+            <summary>Technical details</summary>
+            <ul>
+              {r.diff.map((d) => (
+                <li key={d}>
+                  <code>{d}</code>
+                </li>
+              ))}
+            </ul>
             <Json value={r.definition} />
           </details>
         </>
       )}
       {r.status === "proposed" && r.published_since != null && (
         <div className="notice">
-          Version {r.published_since} was published after this run's version {r.version}. Accepting merges this fix onto version {r.published_since} and checks the merge again; the
-          version published is that merge, not version {r.version} with the change above.
+          The workflow has changed since this run: version {r.published_since} was published after version {r.version}. Accepting puts this fix into version {r.published_since}, checks it again and
+          publishes that.
         </div>
       )}
       {ev.merged && (
         <>
-          <h3>Published as a merge</h3>
+          <h3>Put into the newer version</h3>
           <p className="hint">
-            Version {r.draft_version} is this fix merged onto version {ev.merged.onto}. What it changes in version {ev.merged.onto}:
+            Version {r.draft_version} is version {ev.merged.onto} with this fix. What it changes in version {ev.merged.onto}:
           </p>
           <ul>
             {ev.merged.diff.map((d) => (
@@ -150,35 +209,35 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
 
       {ev.shadow && (
         <>
-          <h3>Evidence</h3>
+          <h3>How it was checked</h3>
           <ul className="evidence">
             <li>
-              Shadow run of this run's recorded data (every write mocked): <Badge value={ev.shadow.passed ? "passed" : "failed"} />{" "}
+              Tried again with what this run recorded, with nothing sent: <Badge value={ev.shadow.passed ? "passed" : "failed"} />{" "}
               <span className="hint">
-                {ev.shadow.replayed.length > 0 && `replayed ${ev.shadow.replayed.join(", ")}`}
+                {ev.shadow.replayed.length > 0 && `used again as they were: ${ev.shadow.replayed.map(stepName).join(", ")}`}
               </span>
             </li>
             {ev.regression && (
               <li>
-                Test for the failing case: <Badge value={ev.regression.passed ? "passed" : "failed"} />{" "}
-                {ev.reproduces_failure && <span className="hint">fails on v{r.version}, as the run did</span>}
+                A test of what went wrong: <Badge value={ev.regression.passed ? "passed" : "failed"} />{" "}
+                {ev.reproduces_failure && <span className="hint">version {r.version} fails it, as this run did</span>}
               </li>
             )}
             {ev.model_test && (
               <li>
-                The AI's test: <Badge value={ev.model_test.passed ? "passed" : "failed"} />
+                The AI's own test: <Badge value={ev.model_test.passed ? "passed" : "failed"} />
               </li>
             )}
             <li>
-              Existing tests: {ev.existing_tests?.length ? `${ev.existing_tests.filter((t) => t.passed).length} of ${ev.existing_tests.length} pass` : "none yet"}
+              The workflow's own tests: {ev.existing_tests?.length ? `${ev.existing_tests.filter((t) => t.passed).length} of ${ev.existing_tests.length} pass` : "none yet"}
             </li>
             <li>
-              Resume from the failed step: {ev.resumable ? "safe: completed steps are replayed, not sent again" : "not possible: a completed write would change; publish only"}
+              Going on from the failed step: {ev.resumable ? "safe: what is already done is not done again" : "not possible, because something already sent would change. The fix can be published for new runs only."}
             </li>
           </ul>
           {!!ev.feedback?.length && (
             <details>
-              <summary>Why the last attempt did not pass</summary>
+              <summary>Why the last try did not pass</summary>
               <ul>
                 {ev.feedback.map((f, i) => (
                   <li key={i}>{f}</li>
@@ -189,8 +248,8 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
         </>
       )}
 
-      {r.status === "withheld" && <div className="notice">The AI could not prove a fix in the shadow sandbox, so nothing is proposed. Fix the workflow by hand.</div>}
-      {r.status === "superseded" && <div className="notice">A version published after this run's changed what the fix changes, so it can no longer be applied. Fix the workflow by hand.</div>}
+      {r.status === "withheld" && <div className="notice">The AI found no fix that passed its checks, so it offers none. Change the workflow yourself.</div>}
+      {r.status === "superseded" && <div className="notice">The workflow has changed since, in the same place, so this fix no longer fits. Change the workflow yourself.</div>}
 
       {r.action?.kind === "reconnect" && (
         <p>
@@ -199,9 +258,13 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
       )}
       {r.action?.kind === "reconcile" && (
         <>
-          <h3>What the provider says</h3>
+          <h3>What the service says</h3>
           {r.action.reconcile?.available ? <Json value={r.action.reconcile.result} /> : <p className="hint">{r.action.reconcile?.note}</p>}
-          <p className="hint">Check this against the provider, then resolve the parked step below. The AI never resolves it.</p>
+          {status === "needs_reconciliation" ? (
+            <p className="hint">Check this with the service, then say what happened, above. The AI never does that for you.</p>
+          ) : (
+            <p className="hint">A person has said what happened. There is nothing more to do here.</p>
+          )}
         </>
       )}
       {r.status === "awaiting_publish" && (
@@ -217,10 +280,11 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
         </p>
       )}
 
+      {r.status === "proposed" && !canAccept && <p className="hint">An owner or an admin accepts it.</p>}
       <ErrorBox error={act.error} />
       <div className="toolbar">
         {r.status === "proposed" && canAccept && (
-          <button className="primary" disabled={act.busy} onClick={() => confirm(`${r.published_since != null ? `Merge this fix onto version ${r.published_since}, publish the merge` : "Publish the patched version"} and resume this run from ${r.step ?? "the failed step"}? Publishing follows your organisation's approval rules.`) && decide("accept")}>
+          <button className="primary" disabled={act.busy} onClick={() => confirm(`${r.published_since != null ? `Put this fix into version ${r.published_since}, publish it` : "Publish the changed version"} and go on with this run from ${r.step ? `“${stepName(r.step)}”` : "the failed step"}? If your business has a second person approve what is published, they are asked first.`) && decide("accept")}>
             Accept: publish and resume
           </button>
         )}

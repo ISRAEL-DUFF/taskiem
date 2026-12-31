@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -178,11 +179,17 @@ func (s *Server) answerAs(ctx context.Context, tenant, id uuid.UUID, may func(st
 	}
 	maskDeclared(d, outputs)
 	drawAnswer(&a, d.Tool.Answer, outputs)
+	if !customer && slices.ContainsFunc(a.Lines, func(l answerLine) bool { return l.Value == hiddenValue }) {
+		a.Lines = append(a.Lines, answerLine{Label: "Why " + hiddenValue, Value: "Personal details are not shown in the chat."})
+	}
 	if err := s.mintAnswerButtons(ctx, tenant, env, id, &a, rows, audience); err != nil {
 		return a, err
 	}
 	return a, nil
 }
+
+// hiddenValue stands for a personal value an answer does not show.
+const hiddenValue = "•••"
 
 // maskDeclared masks the outputs declared personal data whatever their
 // names: a phone or an account to its last four, anything else hidden.
@@ -203,13 +210,13 @@ func maskValue(v any) any {
 		if v == nil {
 			return nil
 		}
-		return "•••"
+		return hiddenValue
 	}
 	r := []rune(s)
 	if len(r) > 6 {
 		return "••" + string(r[len(r)-4:])
 	}
-	return "•••"
+	return hiddenValue
 }
 
 // drawAnswer fills a from the tool's answer over outputs (wd.DrawAnswer),
@@ -231,7 +238,7 @@ func strOr(s *string) string {
 // mask, at any depth, without opening it.
 func maskEnvelopes(v any) any {
 	if pii.IsEnvelope(v) {
-		return "•••"
+		return hiddenValue
 	}
 	switch x := v.(type) {
 	case map[string]any:

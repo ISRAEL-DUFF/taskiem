@@ -91,7 +91,7 @@
       }
     },
     "pay_wallet": {
-      "title": "Pay a wallet on the same rail",
+      "title": "Pay a wallet at the same payment company",
       "classes": ["idempotent_write", "reconcilable_write"],
       "input": {
         "type": "object",

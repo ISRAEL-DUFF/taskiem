@@ -12,6 +12,7 @@ import { moneyToday, ordersToday, runWords, triggerWords, waitsForMe } from "../
 import type { Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { greeting, shortWhen } from "../lib/time";
+import { isRunning } from "../lib/lists";
 import { areaOn } from "../lib/areas";
 import { ErrorBox, Item, Items, Skeleton, useCountUp, useLiveRefresh, useLoad } from "../ui";
 import type { FormRequest } from "./FormFill";
@@ -119,7 +120,7 @@ export function Home() {
   const best = day.data?.unit === "hour" ? bestHour(day.data.buckets ?? []) : null;
   const glance = !!counts || !!best || !!week.data || !!workflows.data;
   const setup = onboarding && onboarding.self_serve && !onboarding.complete && !onboarding.dismissed ? onboarding : null;
-  const live = workflows.data?.workflows.filter((w) => w.active_version) ?? [];
+  const live = workflows.data?.workflows.filter(isRunning) ?? [];
 
   const needsYou = (
     <section className="panel" aria-labelledby="needs">

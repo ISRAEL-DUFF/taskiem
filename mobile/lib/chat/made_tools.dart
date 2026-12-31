@@ -826,11 +826,12 @@ Future<MadeStarted?> showMadeToolSheet(
   Map<String, dynamic> initial = const {},
   String? words,
   String? button,
+  String? pressedOn,
   ValueChanged<bool>? onAlwaysAsk,
-}) => showTkOpenSheet<MadeStarted>(context, (_) => MadeToolSheet(auth: auth, tool: tool, initial: initial, words: words, button: button, onAlwaysAsk: onAlwaysAsk));
+}) => showTkOpenSheet<MadeStarted>(context, (_) => MadeToolSheet(auth: auth, tool: tool, initial: initial, words: words, button: button, pressedOn: pressedOn, onAlwaysAsk: onAlwaysAsk));
 
 class MadeToolSheet extends StatefulWidget {
-  const MadeToolSheet({super.key, required this.auth, required this.tool, this.initial = const {}, this.words, this.button, this.onAlwaysAsk});
+  const MadeToolSheet({super.key, required this.auth, required this.tool, this.initial = const {}, this.words, this.button, this.pressedOn, this.onAlwaysAsk});
   final Auth auth;
   final MadeTool tool;
   final Map<String, dynamic> initial;
@@ -842,6 +843,9 @@ class MadeToolSheet extends StatefulWidget {
   /// The button pressed to open it (its token): the start carries it, so a
   /// once button is spent by the run it starts (the confirm keeps it).
   final String? button;
+
+  /// What the button was pressed on (a row's title), named before Yes.
+  final String? pressedOn;
 
   /// An owner switched "Always ask before it runs".
   final ValueChanged<bool>? onAlwaysAsk;
@@ -1290,6 +1294,16 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
                   Text(top.label, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
                   Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: Text(naira(nairaKobo(top.value)!), maxLines: 1, style: tkOpenFigure(size: 27, color: t.text)))),
                 ],
+              ),
+            ),
+          ),
+        if ((widget.pressedOn ?? '').isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: MergeSemantics(
+              child: TkSlipDots(
+                TextSpan(text: 'For', style: tkText(size: 15.5, lineHeight: 1.35, color: t.muted)),
+                TextSpan(text: widget.pressedOn, style: tkText(size: 15.5, weight: 620, lineHeight: 1.35, color: t.text)),
               ),
             ),
           ),

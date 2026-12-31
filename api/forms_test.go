@@ -90,6 +90,13 @@ func TestForms(t *testing.T) {
 		t.Fatalf("view: %v", view)
 	}
 	owner.must(400, "POST", "/v1/forms/"+id+"/submissions", map[string]any{"answers": map[string]any{"days": 0, "reason": "x"}})
+	// How long answers are kept is the runs' real retention, 90 days here.
+	if l := owner.must(200, "GET", "/v1/forms", nil); l["kept_days"] != float64(90) || f["kept_days"] != float64(90) {
+		t.Fatalf("kept: %v %v", l["kept_days"], f["kept_days"])
+	}
+	if e := owner.must(400, "PATCH", "/v1/forms/"+id, map[string]any{"opens_at": time.Now().Add(2 * time.Hour), "closes_at": time.Now().Add(time.Hour)}); !strings.Contains(toJSON(e), "would close before it opens") {
+		t.Fatalf("closes first: %v", e)
+	}
 	sub := owner.must(201, "POST", "/v1/forms/"+id+"/submissions", map[string]any{"answers": map[string]any{"days": 2, "reason": "Wedding", "who": "someone@else.test"}})["submission"].(map[string]any)
 	if sub["status"] != "started" || sub["run_id"] == nil || sub["channel"] != "app" {
 		t.Fatalf("submitted: %v", sub)
@@ -169,7 +176,7 @@ func TestForms(t *testing.T) {
 
 	// Files need a scanner: without one, the form is not deployed.
 	dup := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "cv", "definition": json.RawMessage(filesForm)})
-	if r := owner.must(409, "POST", "/v1/workflows/"+dup["id"].(string)+"/versions/1/publish", nil); !strings.Contains(toJSON(r), "malware scanner") {
+	if r := owner.must(409, "POST", "/v1/workflows/"+dup["id"].(string)+"/versions/1/publish", nil); !strings.Contains(toJSON(r), "check them for viruses") {
 		t.Fatalf("no scanner: %v", r)
 	}
 	w.srv.Forms.Scanner = okScanner{}

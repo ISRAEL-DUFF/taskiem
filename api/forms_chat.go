@@ -133,14 +133,16 @@ func formAskWords(schema map[string]any, app string) string {
 	for _, name := range wd.SchemaOrder(schema) {
 		p, _ := props[name].(map[string]any)
 		why, _ := p["why"].(string)
+		why = strings.TrimSpace(why)
+		because := ""
 		if why != "" {
-			why = ", " + why
+			because = " Why: " + strings.TrimRight(why, ".") + "."
 		}
 		switch wd.DeviceKind(p) {
 		case wd.DeviceLocation:
-			lines = append(lines, "Send your location here (attach, then Location)"+why+".")
+			lines = append(lines, "Send your location here (attach, then Location)."+because)
 		case wd.DevicePhoto:
-			lines = append(lines, "Send a photo here"+why+".")
+			lines = append(lines, "Send a photo here."+because)
 		case wd.DeviceSignature:
 			lines = append(lines, "A signature cannot be given in a chat: it is left out.")
 		case wd.DeviceScan:
@@ -149,9 +151,9 @@ func formAskWords(schema map[string]any, app string) string {
 				lines = append(lines, tr(lang.EN, "wa.form.code_scan_only"))
 			case forms.CodeField(schema, nil) != "":
 				// Nothing else to send first: the code is the next message.
-				lines = append(lines, tr(lang.EN, "wa.form.code_now", "why", strings.TrimPrefix(why, ", ")))
+				lines = append(lines, tr(lang.EN, "wa.form.code_now", "why", why))
 			default:
-				lines = append(lines, tr(lang.EN, "wa.form.code_then", "why", strings.TrimPrefix(why, ", ")))
+				lines = append(lines, tr(lang.EN, "wa.form.code_then", "why", why))
 			}
 		}
 	}

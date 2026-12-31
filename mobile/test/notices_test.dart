@@ -274,6 +274,27 @@ void main() {
     expect(find.text('You rejected this'), findsOneWidget);
   });
 
+  testWidgets('a first payment and who asked are said; one that is not theirs to decide has no buttons', (t) async {
+    Map<String, Object?> pay(Map<String, Object?> more) => {
+      'id': 'ap9', 'channel': 'whatsapp', 'inbound': false, 'kind': 'text', 'text': 'Approval needed', 'created_at': '2026-11-11T13:20:00Z',
+      'approval': {..._payApproval, 'first_payment': true, 'asked_by': 'Obi (operator)', ...more},
+    };
+    // The card in the thread, not what Needs you shows beside it.
+    Finder onCard(String words) => find.descendant(of: find.byKey(const ValueKey('approval-ap9')), matching: find.text(words));
+    await open(t, messages: [pay({})]);
+    await seeInThread(t, find.text('Asked by Obi (operator)'));
+    expect(onCard('First payment to this account'), findsOneWidget);
+    expect(onCard('Asked by Obi (operator)'), findsOneWidget);
+    expect(onCard('Approve'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    const why = 'You asked for this: someone else must decide it';
+    await open(t, messages: [pay({'not_yours': why})]);
+    await seeInThread(t, find.text(why));
+    expect(onCard(why), findsOneWidget);
+    expect(onCard('Approve'), findsNothing);
+    expect(onCard('Reject'), findsNothing);
+  });
+
   testWidgets('one approval, one card: a second send naming it stays its words', (t) async {
     final twice = [
       ..._messages.take(2),

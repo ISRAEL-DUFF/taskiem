@@ -325,6 +325,10 @@ type workflowSummary struct {
 	// FormDeletedAt is when its form was deleted (DELETE /v1/forms/{id}),
 	// until it is published again with one.
 	FormDeletedAt *time.Time `json:"form_deleted_at,omitempty"`
+	// Prod says whether its published version works in prod: running,
+	// stopped (taken out of it, until published again), or not_promoted
+	// (prod takes only what is promoted to it). Empty before a publish.
+	Prod string `json:"prod,omitempty"`
 }
 
 // recentDays is how many days a workflow summary's Recent covers.
@@ -335,6 +339,11 @@ const latestKey = `COALESCE((SELECT definition->>'id' FROM workflow_versions WHE
 // liveTrigger selects a summary's Trigger: the published version's, else
 // the latest draft's.
 const liveTrigger = `COALESCE((SELECT definition->'trigger' FROM workflow_versions WHERE workflow_id = w.id ORDER BY version = w.active_version DESC, version DESC LIMIT 1), 'null')`
+
+// prodState selects a summary's Prod.
+const prodState = `CASE WHEN w.active_version IS NULL THEN ''
+	WHEN EXISTS (SELECT 1 FROM deployments d WHERE d.workflow_id = w.id AND d.environment = 'prod') THEN 'running'
+	WHEN EXISTS (SELECT 1 FROM environments e WHERE e.name = 'prod' AND e.promotion_from IS NULL) THEN 'stopped' ELSE 'not_promoted' END`
 
 func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 	tz := r.URL.Query().Get("tz")
@@ -347,7 +356,7 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []workflowSummary
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at
+		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at, `+prodState+`
 			FROM workflows w LEFT JOIN workflow_versions v ON v.workflow_id = w.id GROUP BY w.id ORDER BY w.name`)
 		if err != nil {
 			return err
@@ -601,8 +610,8 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	var updates []runtime.TemplateUpdate
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at
-			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath, &sum.Trigger, &sum.FormDeletedAt); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at, `+prodState+`
+			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath, &sum.Trigger, &sum.FormDeletedAt, &sum.Prod); err != nil {
 			return err
 		}
 		one := []workflowSummary{sum}
@@ -791,7 +800,11 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if state == "published" {
-				return nil
+				// Stopped: putting it back to work waits as a publish does.
+				back, err := stoppedIn(r.Context(), tx, wf)
+				if err != nil || len(back) == 0 {
+					return err
+				}
 			}
 			// A storefront action another workflow holds would refuse the
 			// publish once approved: said now, with why Replace is not
@@ -812,6 +825,9 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 			if _, err := tx.Exec(r.Context(), `INSERT INTO publish_requests (tenant_id, workflow_id, version, requested_by) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (workflow_id, version) DO UPDATE SET requested_by = EXCLUDED.requested_by, requested_at = now(), status = 'pending', decided_by = NULL, decided_at = NULL`,
 				p.TenantID, wf, v, p.Human()); err != nil {
+				return err
+			}
+			if err := s.tellPublishWaitsTx(r.Context(), tx, p.TenantID, wf, v, p.Human()); err != nil {
 				return err
 			}
 			return auditTx(r, tx, "publish_request.create", fmt.Sprintf("%s/%d", wf, v), nil)
@@ -880,8 +896,9 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 // the version it replaces, and deploys it, with its triggers, to every
 // ungated environment, and to gitEnv when a Git sync for that environment
 // publishes. A version already published (and deployed to gitEnv) reports
-// published=false; one that fails its checks returns errInvalid with the
-// problems.
+// published=false, unless it was stopped (taken out of an ungated
+// environment, which runs no version now): it is checked and put back
+// there. One that fails its checks returns errInvalid with the problems.
 func (s *Server) publishTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, by *uuid.UUID, gitEnv string) (probs []problem, digest string, published bool, err error) {
 	return s.publishToTx(ctx, tx, tenant, wf, v, by, gitEnv, nil)
 }
@@ -900,7 +917,18 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 	}
 	if state == "published" {
 		if gitEnv == "" {
-			return nil, digest, false, nil
+			back, err := stoppedIn(ctx, tx, wf)
+			if err != nil {
+				return nil, "", false, err
+			}
+			if only != nil {
+				back = slices.DeleteFunc(back, func(env string) bool { return !slices.Contains(only, env) })
+			}
+			if len(back) == 0 {
+				return nil, digest, false, nil
+			}
+			probs, err := s.putBackTx(ctx, tx, tenant, wf, v, def, back, by)
+			return probs, digest, err == nil, err
 		}
 		var at *int
 		if err := tx.QueryRow(ctx, `SELECT version FROM deployments WHERE workflow_id = $1 AND environment = $2`, wf, gitEnv).Scan(&at); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -965,7 +993,62 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 			return nil, "", false, err
 		}
 	}
-	return nil, digest, true, nil
+	return nil, digest, true, s.closePublishTx(ctx, tx, tenant, wf, v, by)
+}
+
+// stoppedIn are the ungated environments that run no version of wf: a
+// published workflow was stopped there (undeployTx).
+func stoppedIn(ctx context.Context, tx pgx.Tx, wf uuid.UUID) ([]string, error) {
+	envs, err := deployTargets(ctx, tx, "")
+	if err != nil {
+		return nil, err
+	}
+	at, err := deploymentsOf(ctx, tx, wf)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(envs, func(env string) bool {
+		return slices.ContainsFunc(at, func(d deployment) bool { return d.Environment == env })
+	}), nil
+}
+
+// putBackTx deploys the published version v again to envs, where wf was
+// stopped, after the checks a publish makes. What an owner turned off on
+// its own page, or a form somebody deleted, is not brought back by it.
+func (s *Server) putBackTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, def []byte, envs []string, by *uuid.UUID) ([]problem, error) {
+	var sweepOff, formGone bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE sweep_workflow_id = $1 AND sweep_mode = 'off'),
+		EXISTS (SELECT 1 FROM workflows WHERE id = $1 AND form_deleted_at IS NOT NULL)`, wf).Scan(&sweepOff, &formGone); err != nil {
+		return nil, err
+	}
+	switch {
+	case sweepOff:
+		return nil, fmt.Errorf("%w: sending your money to your bank is turned off. An owner turns it on in Payments, under Send money to your bank automatically", errConflict)
+	case formGone:
+		return nil, fmt.Errorf("%w: its form was deleted, so it stays stopped. Change the workflow, then publish it", errConflict)
+	}
+	if err := publishingOn(ctx, tx); err != nil {
+		return nil, err
+	}
+	if probs := s.checkVersion(ctx, tx, tenant, wf, v, def); len(probs) > 0 {
+		return probs, errInvalid
+	}
+	if probs, err := missingPolicies(ctx, tx, def); err != nil || len(probs) > 0 {
+		if err == nil {
+			err = errInvalid
+		}
+		return probs, err
+	}
+	d, err := wd.Load(def)
+	if err != nil {
+		return nil, err
+	}
+	for _, env := range envs {
+		if err := s.deployTx(ctx, tx, tenant, wf, env, v, d, deployer(by), ""); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
 }
 
 func deployer(by *uuid.UUID) *string {
@@ -1043,6 +1126,11 @@ func (s *Server) tryDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	c, res, err := builder.TryDraft(req.Definition, reg, policies, s.callables(ctx, tenant), req.Trigger, req.Kept)
 	if err != nil {
+		// What is wrong as the check says it, step by step in plain words.
+		if probs := s.checkFor(r, req.Definition); len(probs) > 0 {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "invalid_definition", "error": "It cannot be tested yet. Put this right first:", "problems": probs})
+			return
+		}
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "invalid_definition", "error": err.Error()})
 		return
 	}
@@ -1077,6 +1165,9 @@ type connectorInfo struct {
 	Auth        connector.Auth             `json:"auth"`
 	Actions     map[string]connectorAction `json:"actions"`
 	Triggers    []string                   `json:"triggers"`
+	// TriggerOptions are the settings a trigger takes (config.options), as
+	// JSON Schema, for those that declare them.
+	TriggerOptions map[string]json.RawMessage `json:"trigger_options,omitempty"`
 	// Capabilities are a rail's (rule 16), sorted; absent for the others.
 	Capabilities []string `json:"capabilities,omitempty"`
 	// OAuthLinkable says whether a connector that declares auth.oauth2
@@ -1110,8 +1201,14 @@ func (s *Server) listConnectors(w http.ResponseWriter, r *http.Request) {
 		for name, a := range m.Actions {
 			info.Actions[name] = connectorAction{Title: a.Title, Class: string(a.Class), Input: a.Input, Output: a.Output}
 		}
-		for name := range m.Triggers {
+		for name, t := range m.Triggers {
 			info.Triggers = append(info.Triggers, name)
+			if len(t.Options) > 0 {
+				if info.TriggerOptions == nil {
+					info.TriggerOptions = map[string]json.RawMessage{}
+				}
+				info.TriggerOptions[name] = t.Options
+			}
 		}
 		slices.Sort(info.Triggers)
 		for name := range m.Capabilities {
@@ -1154,6 +1251,23 @@ type triggerInfo struct {
 	// Polled: Taskiem also asks the provider every few minutes (in prod),
 	// so setting the address up in its dashboard is optional (N4).
 	Polled bool `json:"polled,omitempty"`
+	// PollMinutes is how often.
+	PollMinutes int `json:"poll_minutes,omitempty"`
+	// Arrives is how a service's events reach it: paste (URL goes in the
+	// service's dashboard), app (Taskiem's own app at the service), asked
+	// (only Taskiem asking) or given (the connector tells the service the
+	// address; URL goes in the connection).
+	Arrives string `json:"arrives,omitempty"`
+	// Placeholder, when set, is the part of URL to replace with the
+	// connection's own secret, which Taskiem does not show again.
+	Placeholder string `json:"placeholder,omitempty"`
+	// Verification says what to do for the service's events to be taken.
+	Verification string `json:"verification,omitempty"`
+	// Connections, when there is more than one of the service, are their
+	// names: each has its own address, and URL is the first one's.
+	Connections []string `json:"connections,omitempty"`
+	// connection is the one it is about, when it names one.
+	connection *string
 	// Service is the connector's name (Paystack), for a connector event.
 	Service string `json:"service,omitempty"`
 }
@@ -1170,15 +1284,16 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 	var out []triggerInfo
 	var subs []remote.Status
 	addrs := map[string]string{}
+	conns := map[string][]string{} // active connections' names, by environment and service
 	err = s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT id, environment, type, version, path, auth, secret_name, connector, trigger_name, cron, timezone, NULLIF(next_fire_at, 'infinity'), service_code
+		rows, err := tx.Query(r.Context(), `SELECT id, environment, type, version, path, auth, secret_name, connector, trigger_name, cron, timezone, NULLIF(next_fire_at, 'infinity'), service_code, connection
 			FROM triggers WHERE workflow_id = $1 ORDER BY environment`, wf)
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (triggerInfo, error) {
 			var t triggerInfo
-			err := row.Scan(&t.ID, &t.Environment, &t.Type, &t.Version, &t.Path, &t.Auth, &t.SecretName, &t.Connector, &t.Trigger, &t.Cron, &t.Timezone, &t.NextFireAt, &t.ServiceCode)
+			err := row.Scan(&t.ID, &t.Environment, &t.Type, &t.Version, &t.Path, &t.Auth, &t.SecretName, &t.Connector, &t.Trigger, &t.Cron, &t.Timezone, &t.NextFireAt, &t.ServiceCode, &t.connection)
 			return t, err
 		})
 		if err != nil {
@@ -1198,6 +1313,21 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			addrs[env] = public
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows, err = tx.Query(r.Context(), `SELECT environment || ' ' || connector, name FROM connections WHERE status = 'active' ORDER BY name`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var of, name string
+			if err := rows.Scan(&of, &name); err != nil {
+				return err
+			}
+			conns[of] = append(conns[of], name)
 		}
 		return rows.Err()
 	})
@@ -1224,9 +1354,7 @@ func (s *Server) listTriggers(w http.ResponseWriter, r *http.Request) {
 			if reg != nil {
 				if c, ok := reg.Get(*t.Connector); ok {
 					out[i].Service = c.Manifest.Name
-					if spec, ok := c.Manifest.Triggers[*t.Trigger]; ok && spec.Poll != nil && t.Environment == "prod" {
-						out[i].Polled = true
-					}
+					triggerAddress(&out[i], c, p.TenantID, conns[t.Environment+" "+c.Manifest.ID])
 				}
 			}
 		}

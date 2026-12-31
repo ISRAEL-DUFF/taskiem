@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -199,15 +200,24 @@ type policyVersion struct {
 	CreatedAt time.Time       `json:"created_at"`
 	DecidedBy *string         `json:"decided_by"`
 	DecidedAt *time.Time      `json:"decided_at"`
+	// CreatedByName is who saved it, in words; empty when a person no
+	// longer known, or Git, did.
+	CreatedByName string `json:"created_by_name,omitempty"`
+	// Yours is set for the person who saved it, through any API key: they
+	// cannot approve it.
+	Yours bool `json:"yours,omitempty"`
 }
 
-const policyColumns = `name, version, document, state, created_by, created_at, decided_by, decided_at`
+// policyColumns selects a policyVersion; $1 is the caller's user id.
+const policyColumns = `name, version, document, state, created_by, created_at, decided_by, decided_at,
+	COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM users u WHERE u.id::text = taskiem_actor_human(created_by)), ''),
+	taskiem_actor_human(created_by) = $1::text`
 
 func (s *Server) listPolicies(w http.ResponseWriter, r *http.Request) {
 	var out []policyVersion
 	err := s.tx(r, func(tx pgx.Tx) error {
 		// The active version of each policy, and versions waiting for approval.
-		rows, err := tx.Query(r.Context(), `SELECT `+policyColumns+` FROM approval_policies WHERE state IN ('active', 'pending') ORDER BY name, version`)
+		rows, err := tx.Query(r.Context(), `SELECT `+policyColumns+` FROM approval_policies WHERE state IN ('active', 'pending') ORDER BY name, version`, principalFrom(r.Context()).Human().String())
 		if err != nil {
 			return err
 		}
@@ -224,7 +234,7 @@ func (s *Server) listPolicies(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getPolicy(w http.ResponseWriter, r *http.Request) {
 	var out []policyVersion
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT `+policyColumns+` FROM approval_policies WHERE name = $1 ORDER BY version DESC`, chi.URLParam(r, "name"))
+		rows, err := tx.Query(r.Context(), `SELECT `+policyColumns+` FROM approval_policies WHERE name = $2 ORDER BY version DESC`, principalFrom(r.Context()).Human().String(), chi.URLParam(r, "name"))
 		if err != nil {
 			return err
 		}
@@ -257,7 +267,8 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if _, err := policy.Parse(req.Document); err != nil {
+	pol, err := policy.Parse(req.Document)
+	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
 		return
 	}
@@ -269,6 +280,8 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var v int
 	var state string
+	var warnings []string
+	same := false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		g, err := governanceTx(ctx, tx)
@@ -276,6 +289,20 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('policy:' || $1))`, name); err != nil {
+			return err
+		}
+		if warnings, err = policyWarningsTx(ctx, tx, pol); err != nil {
+			return err
+		}
+		// Saved again as it is: no new version. A version waiting for a
+		// second person counts, unless the active one is asked for again.
+		err = tx.QueryRow(ctx, `SELECT version, state FROM approval_policies WHERE name = $1 AND state IN ('active', 'pending') AND document = $2::jsonb
+			AND version = (SELECT max(version) FROM approval_policies WHERE name = $1 AND state IN ('active', 'pending')) LIMIT 1`, name, doc).Scan(&v, &state)
+		if err == nil {
+			same = true
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(version), 0) + 1 FROM approval_policies WHERE name = $1`, name).Scan(&v); err != nil {
@@ -291,13 +318,52 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 			p.TenantID, name, v, doc, state, p.Actor()); err != nil {
 			return err
 		}
+		if state == "pending" {
+			if err := s.tellSecondTx(ctx, tx, p.TenantID, PermPolicyManage, []uuid.UUID{p.Human()}, "policy_waiting", name, "Approval policy "+name+" waits for a second person",
+				fmt.Sprintf("%s saved version %d. It changes nothing until somebody else approves it, on Approval policies.", personTx(ctx, tx, p.Human()), v), "/policies"); err != nil {
+				return err
+			}
+		}
 		return auditTx(r, tx, "policy.write", fmt.Sprintf("%s/%d", name, v), map[string]any{"state": state})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"name": name, "version": v, "state": state})
+	out := map[string]any{"name": name, "version": v, "state": state}
+	if len(warnings) > 0 {
+		out["warnings"] = warnings
+	}
+	if same {
+		out["unchanged"] = true
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// policyWarningsTx is what a valid policy would still trip on: a role
+// nobody holds, and rules that may all miss (the approval then fails).
+func policyWarningsTx(ctx context.Context, tx pgx.Tx, p *policy.Policy) ([]string, error) {
+	var out []string
+	roles := p.Roles()
+	rows, err := tx.Query(ctx, `SELECT DISTINCT m.role FROM memberships m JOIN users u ON u.id = m.user_id AND u.status = 'active' WHERE m.role = ANY ($1)`, roles)
+	if err != nil {
+		return nil, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	for _, role := range roles {
+		if !slices.Contains(held, role) {
+			out = append(out, fmt.Sprintf("Nobody has the role %s, so only an owner can answer for it. Check how it is spelled, or give somebody the role in Team.", role))
+		}
+	}
+	if !p.CatchesAll() {
+		out = append(out, "Every rule has a condition. When none of them fits, the approval fails and the run stops. Add a last rule without \"when\" to catch the rest.")
+	}
+	return out, nil
 }
 
 // decidePolicy approves or rejects a pending policy version. The person who
@@ -315,6 +381,10 @@ func (s *Server) decidePolicy(approve bool) http.HandlerFunc {
 			writeErr(w, http.StatusForbidden, "policy changes are approved by people, not API keys")
 			return
 		}
+		var req struct {
+			Comment string `json:"comment"`
+		}
+		_ = decodeOptional(r, &req)
 		err = s.tx(r, func(tx pgx.Tx) error {
 			ctx := r.Context()
 			var state, author string
@@ -338,7 +408,15 @@ func (s *Server) decidePolicy(approve bool) http.HandlerFunc {
 			if _, err := tx.Exec(ctx, `UPDATE approval_policies SET state = $3, decided_by = $4, decided_at = now() WHERE name = $1 AND version = $2`, name, v, next, p.Actor()); err != nil {
 				return err
 			}
-			return auditTx(r, tx, "policy."+map[bool]string{true: "approve", false: "reject"}[approve], fmt.Sprintf("%s/%d", name, v), nil)
+			asker, _ := uuid.Parse(author)
+			title, body := "Approval policy "+name+" is active", fmt.Sprintf("%s approved version %d, which you saved.", personTx(ctx, tx, p.UserID), v)
+			if !approve {
+				title, body = "Approval policy "+name+" was rejected", fmt.Sprintf("%s rejected version %d, which you saved. %s", personTx(ctx, tx, p.UserID), v, becauseWords(req.Comment))
+			}
+			if err := s.tellAskerTx(ctx, tx, p.TenantID, asker, p.UserID, "policy_decided", name, title, body, "/policies"); err != nil {
+				return err
+			}
+			return auditTx(r, tx, "policy."+map[bool]string{true: "approve", false: "reject"}[approve], fmt.Sprintf("%s/%d", name, v), map[string]any{"comment": req.Comment})
 		})
 		if err != nil {
 			s.fail(w, r, err)
@@ -476,8 +554,25 @@ func (s *Server) createDelegation(w http.ResponseWriter, r *http.Request) {
 		if to == p.UserID {
 			return fmt.Errorf("%w: delegate to someone else", errBadRequest)
 		}
+		// Somebody who cannot answer approvals would never see them, and
+		// they would wait for nobody.
+		able, err := holdersTx(ctx, tx, PermApprovalDecide)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(able, to) {
+			return fmt.Errorf("%w: %s cannot answer approvals, so nobody would answer yours. Choose somebody who can, or ask an owner to give them the Approver role in Team first", errBadRequest, req.To)
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO delegations (id, tenant_id, from_user, to_user, roles, starts_at, ends_at, reason, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, p.TenantID, p.UserID, to, req.Roles, start, req.EndsAt, req.Reason, p.Actor()); err != nil {
+			return err
+		}
+		from := "until "
+		if start.After(time.Now().Add(time.Hour)) {
+			from = "from " + lagosDate(start) + " until "
+		}
+		if err := s.tellAskerTx(ctx, tx, p.TenantID, to, p.UserID, "delegation", id.String(), personTx(ctx, tx, p.UserID)+" handed you their approvals",
+			fmt.Sprintf("You answer approvals for %s in their place %s%s. They come to you on Approvals, and to your chats. The reason: %s", strings.ReplaceAll(strings.Join(req.Roles, " and "), "_", " "), from, lagosDate(req.EndsAt), req.Reason), "/approvals"); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "delegation.create", id.String(), map[string]any{"to": to, "roles": req.Roles, "starts_at": start, "ends_at": req.EndsAt, "reason": req.Reason})
@@ -750,6 +845,12 @@ type publishRequest struct {
 	// Changes is what publishing it changes, in plain words: from the
 	// version live in prod, else the one before it (wdtext.Changes).
 	Changes []string `json:"changes,omitempty" db:"-"`
+	// RequestedByName is who asked, in words. Asked and Wrote are set for
+	// a person who asked for it, or wrote the version: they cannot publish
+	// it, and who asked may take it back.
+	RequestedByName string `json:"requested_by_name,omitempty" db:"-"`
+	Asked           bool   `json:"asked,omitempty" db:"-"`
+	Wrote           bool   `json:"wrote,omitempty" db:"-"`
 }
 
 func (s *Server) listPublishRequests(w http.ResponseWriter, r *http.Request) {
@@ -775,6 +876,13 @@ func (s *Server) listPublishRequests(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			out[i].Changes = wdtext.Changes(was, def, reg, lang.EN)
+			_, author, err := publishNamesTx(r.Context(), tx, q.WorkflowID, q.Version)
+			if err != nil {
+				return err
+			}
+			me := principalFrom(r.Context()).Human()
+			out[i].RequestedByName = personTx(r.Context(), tx, q.RequestedBy)
+			out[i].Asked, out[i].Wrote = q.RequestedBy == me, author == me
 		}
 		return nil
 	})
@@ -786,7 +894,8 @@ func (s *Server) listPublishRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 // decidePublish approves or rejects a pending publish. The person who asked
-// to publish, or who wrote the version, cannot approve it.
+// to publish, or who wrote the version, cannot approve it; who asked may
+// reject it, which takes the request back.
 func (s *Server) decidePublish(approve bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wf, v, err := versionParams(r)
@@ -839,12 +948,23 @@ func (s *Server) decidePublishTx(r *http.Request, tx pgx.Tx, tenant, wf uuid.UUI
 	if status != "pending" {
 		return d, fmt.Errorf("%w: the request is %s", errConflict, status)
 	}
+	// Who asked takes it back.
+	if requester == approver && !approve {
+		if _, err := tx.Exec(ctx, `UPDATE publish_requests SET status = 'withdrawn', decided_by = $3, decided_at = now(), comment = NULLIF($4, '') WHERE workflow_id = $1 AND version = $2`,
+			wf, v, approver, comment); err != nil {
+			return d, err
+		}
+		return d, audit("publish_request.withdraw", map[string]any{"comment": comment})
+	}
 	if requester == approver || (author != nil && *author == approver.String()) {
 		return d, fmt.Errorf("%w: publishing needs a second person: not whoever asked, nor the version's author", errForbidden)
 	}
-	next := "rejected"
+	// Decided before it is published, which closes a request still waiting.
+	if _, err := tx.Exec(ctx, `UPDATE publish_requests SET status = $3, decided_by = $4, decided_at = now(), comment = NULLIF($5, '') WHERE workflow_id = $1 AND version = $2`,
+		wf, v, map[bool]string{true: "approved", false: "rejected"}[approve], approver, comment); err != nil {
+		return d, err
+	}
 	if approve {
-		next = "approved"
 		by := approver
 		var digest string
 		var err error
@@ -855,8 +975,7 @@ func (s *Server) decidePublishTx(r *http.Request, tx pgx.Tx, tenant, wf uuid.UUI
 			return d, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE publish_requests SET status = $3, decided_by = $4, decided_at = now(), comment = NULLIF($5, '') WHERE workflow_id = $1 AND version = $2`,
-		wf, v, next, approver, comment); err != nil {
+	if err := s.tellPublishDecidedTx(ctx, tx, tenant, wf, v, requester, approver, approve, comment); err != nil {
 		return d, err
 	}
 	return d, audit("publish_request."+map[bool]string{true: "approve", false: "reject"}[approve], map[string]any{"comment": comment})

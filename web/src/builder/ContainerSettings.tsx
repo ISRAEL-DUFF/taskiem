@@ -2,7 +2,7 @@
 // condition ("Go the Yes way when"), a choice's paths, what "do these
 // together" waits for, and the list a "for each" goes through.
 import type { Step } from "@sdk/wd";
-import { Field } from "../ui";
+import { Field, FieldGroup } from "../ui";
 import { RulesBuilder, ValuePicker } from "../canvas/PlainPickers";
 import type { Source } from "../lib/plaincanvas";
 
@@ -14,11 +14,22 @@ export function ContainerSettings({ step, sources, onChange }: { step: Step; sou
     const setPaths = (paths: Paths) => onChange({ ...step, config: { ...c, paths } } as Step);
     const rule = (when: string) => (when === "=true" ? "" : when);
     const yes = c.paths[0];
-    if (c.paths.length === 1 && c.default && yes?.name === "yes") {
+    const addPath = (
+      <p className="toolbar">
+        <button type="button" onClick={() => setPaths([...c.paths, { name: `path_${c.paths.length + 1}`, when: "=true", steps: [] }])}>
+          Add a path
+        </button>
+      </p>
+    );
+    // An If, its No path empty or not: a save leaves an empty one out.
+    if (c.paths.length === 1 && yes?.name === "yes") {
       return (
-        <Field label="Go the Yes way when" hint="Otherwise it goes the No way.">
-          <RulesBuilder sources={sources} value={rule(yes.when)} onChange={(when) => setPaths([{ ...yes, when: when || "=true" }])} />
-        </Field>
+        <>
+          <FieldGroup label="Go the Yes way when" hint="Otherwise it goes the No way.">
+            <RulesBuilder sources={sources} value={rule(yes.when)} onChange={(when) => setPaths([{ ...yes, when: when || "=true" }])} />
+          </FieldGroup>
+          {addPath}
+        </>
       );
     }
     return (
@@ -29,16 +40,12 @@ export function ContainerSettings({ step, sources, onChange }: { step: Step; sou
             <Field label="Its name">
               <input value={p.name} onChange={(e) => setPaths(c.paths.map((x, j) => (j === i ? { ...x, name: e.target.value.replace(/[^a-z0-9_]/gi, "_").toLowerCase() || "path" } : x)))} />
             </Field>
-            <Field label="Go this way when">
+            <FieldGroup label="Go this way when">
               <RulesBuilder sources={sources} value={rule(p.when)} onChange={(when) => setPaths(c.paths.map((x, j) => (j === i ? { ...x, when: when || "=true" } : x)))} />
-            </Field>
+            </FieldGroup>
           </fieldset>
         ))}
-        <p className="toolbar">
-          <button type="button" onClick={() => setPaths([...c.paths, { name: `path_${c.paths.length + 1}`, when: "=true", steps: [] }])}>
-            Add a path
-          </button>
-        </p>
+        {addPath}
         <p className="hint">The first path whose condition holds is taken{c.default ? "; when none does, Otherwise." : "."}</p>
       </>
     );

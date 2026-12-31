@@ -7,7 +7,10 @@ import {
   columnErrors,
   csvCell,
   exampleStep,
+  calledSame,
   importError,
+  importedWords,
+  typedName,
   isKept,
   keptNotice,
   matchHeaders,
@@ -52,6 +55,10 @@ describe("data tables", () => {
     expect(cellValue("integer", " 12 ")).toBe(12);
     expect(cellValue("number", "12.5")).toBe(12.5);
     expect(cellValue("integer", "lots")).toBe("lots");
+    expect(cellValue("number", "₦5,000.50")).toBe(5000.5);
+    expect(cellValue("integer", "1,250,000")).toBe(1250000);
+    // Not a thousand: refused as typed, never read as 15.
+    expect(cellValue("number", "1,5")).toBe("1,5");
     expect(cellValue("boolean", "Yes")).toBe(true);
     expect(cellValue("boolean", "0")).toBe(false);
     expect(cellValue("json", '{"a":1}')).toEqual({ a: 1 });
@@ -85,6 +92,21 @@ describe("data tables", () => {
     ]);
   });
 
+  it("says what an import did", () => {
+    expect(importedWords({ rows: 2, already: 0 })).toBe("2 rows came in.");
+    expect(importedWords({ rows: 2, already: 2 })).toBe("These 2 rows were already in, from this same file. Nothing was added twice.");
+    expect(importedWords({ rows: 700, already: 500 })).toBe("200 rows came in. 500 rows were already in, from this same file.");
+    expect(importedWords({ rows: 1, new_ids: [9001], new_id_rows: 1 })).toBe("1 row came in. One row's id was not in the table (9001), so it came in as a new row.");
+  });
+  it("finds a table called the same, and takes the name the owner sees", () => {
+    const t = { id: "1", name: "debtors", title: "People who owe" };
+    expect(calledSame([t], " people who OWE ")).toBe(t);
+    expect(calledSame([t], "People who owe", "1")).toBeUndefined();
+    expect(typedName("People who owe", t)).toBe(true);
+    expect(typedName("debtors", t)).toBe(true);
+    expect(typedName("", { title: "", name: "" })).toBe(false);
+    expect(typedName("people", t)).toBe(false);
+  });
   it("checks an import's header", () => {
     expect(importError(["name", "phone"], cols)).toBeNull();
     expect(importError(["id", "name", "created_at"], cols)).toBeNull();

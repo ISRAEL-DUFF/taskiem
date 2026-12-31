@@ -36,6 +36,13 @@ type TaskiemApproval struct {
 	State string `json:"state"`
 	// SoleApprover: nobody else can decide it.
 	SoleApprover bool `json:"sole_approver,omitempty"`
+	// NotYours is why the person cannot decide it while it is open, as on
+	// the Approvals page; no buttons then.
+	NotYours string `json:"not_yours,omitempty"`
+	// FirstPayment: it pays an account the business has not paid before.
+	FirstPayment bool `json:"first_payment,omitempty"`
+	// AskedBy is who asked, "Obi (operator)", while it is open.
+	AskedBy string `json:"asked_by,omitempty"`
 	// StepUp is the confirmation deciding it asks for (totp or passkey).
 	StepUp    *string    `json:"step_up,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -159,6 +166,12 @@ func (s *Server) attachApprovalCards(ctx context.Context, tx pgx.Tx, p *Principa
 		case isOpen:
 			c.State, c.SoleApprover, c.StepUp, c.StepName, c.ExpiresAt = "open", a.SoleApprover, a.StepUp, a.StepName, a.TimeoutAt
 			subject = raws[k]
+			if c.NotYours, err = s.notYoursTx(ctx, tx, p, a); err != nil {
+				return err
+			}
+			if c.AskedBy, err = runAsker(ctx, tx, p.TenantID, k.run); err != nil {
+				return err
+			}
 		case mine != nil:
 			c.State = *mine
 		default:
@@ -177,6 +190,11 @@ func (s *Server) attachApprovalCards(ctx context.Context, tx pgx.Tx, p *Principa
 				return err
 			}
 			if err == nil {
+				if isOpen {
+					if c.FirstPayment, err = s.firstPayment(ctx, tx, p.TenantID, a.Environment, opened); err != nil {
+						return err
+					}
+				}
 				c.Subject = maskSubjectAccounts(opened)
 				if c.Reorder, err = reorderTx(ctx, tx, p, k.run, opened); err != nil {
 					return err

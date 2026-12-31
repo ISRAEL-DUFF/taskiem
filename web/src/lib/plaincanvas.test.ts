@@ -34,6 +34,15 @@ describe("rules", () => {
     expect(rulesOf(e)?.rules[0]?.right).toBe("Ada's");
     expect(rulesOf(e)?.all).toBe(false);
   });
+  it("compares an amount kept in kobo in naira, with a point as CEL needs", () => {
+    const left = "=double(trigger.fields.amount_kobo) / 100.0";
+    const e = rulesExpr({ all: true, rules: [{ left, op: "more than", right: "100000" }] });
+    expect(e).toBe("=double(trigger.fields.amount_kobo) / 100.0 > 100000.0");
+    expect(rulesOf(e)).toEqual({ all: true, rules: [{ left, op: "more than", right: "100000" }] });
+    expect(rulesOf(rulesExpr({ all: true, rules: [{ left, op: "is", right: "4500.5" }] }))?.rules[0]?.right).toBe("4500.5");
+    // As "Add a rule" leaves it, before anything is typed.
+    expect(rulesOf(rulesExpr({ all: true, rules: [{ left, op: "is", right: "" }] }))?.rules).toHaveLength(1);
+  });
   it("leaves to Advanced what it cannot read", () => {
     for (const e of ["=has(item.x) && item.x != null", "=a == 1 && b == 2 || c == 3", "=size(steps.x.output.rows) > 0"]) expect(rulesOf(e)).toBeNull();
     expect(rulesOf("")).toEqual({ rules: [], all: true });
@@ -56,6 +65,26 @@ describe("values from earlier steps", () => {
     const labels = sourcesFor(def, "pay", connectors).map((s) => s.label);
     expect(labels).toEqual(["What was filled in: Supplier", "What was filled in: amount", "From “Read the sheet”: The rows", "From “approve”: the decision (approved or rejected)"]);
     expect(sourcesFor(def, "pay", connectors)[1]).toMatchObject({ expr: "=trigger.body.amount", number: true });
+  });
+  it("offers what a payment, the AI, a web address, code and a for each give", () => {
+    const steps = [
+      { id: "ask", type: "capability", uses: "collect_link", name: "Payment page" },
+      { id: "ai", type: "ai", needs: ["ask"], config: { output_schema: { properties: { reply: { type: "string" } } } } },
+      { id: "web", type: "http", needs: ["ai"] },
+      { id: "code", type: "code", needs: ["web"] },
+      { id: "each", type: "foreach", needs: ["code"] },
+      { id: "last", type: "transform", needs: ["each"] },
+    ];
+    const caps = [{ name: "collect_link", output: { properties: { url: { type: "string", title: "Link" }, amount_kobo: { type: "integer" } } } }];
+    expect(sourcesFor({ steps }, "last", [], [], caps).map((s) => [s.label, s.expr])).toEqual([
+      ["From “Payment page”: Link", "=steps.ask.output.url"],
+      ["From “Payment page”: amount (₦)", "=double(steps.ask.output.amount_kobo) / 100.0"],
+      ["From “ai”: reply", "=steps.ai.output.reply"],
+      ["From “web”: what it answered", "=steps.web.output.body"],
+      ["From “web”: the answer's status number", "=steps.web.output.status"],
+      ["From “code”: what it gave back", "=steps.code.output"],
+      ["From “each”: what each item gave (a list)", "=steps.each.output"],
+    ]);
   });
 });
 

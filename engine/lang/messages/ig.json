@@ -15,6 +15,26 @@
       "same": true,
       "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
     },
+    "ready.ignored_no": {
+      "text": "“{step}” ga-aga n'ihu ọbụlagodi na azịza “{approval}” bụ mba. Iji jide ya, mepee “{approval}” họrọ “Stop here” n'okpuru “If the answer is no”.",
+      "reviewed": false
+    },
+    "ready.host": {
+      "text": "Kwe ka e ruo {host}: otu nzọụkwụ na-akpọ ya, ma usoro ọrụ gị enweghị ike iru ya ugbu a. Onye nwe ya ma ọ bụ admin na-etinye ya n'okpuru Allowed hosts na Settings, mgbe akụkụ teknụzụ na-egosi.",
+      "reviewed": false
+    },
+    "wa.build.offer_anyway": {
+      "text": "{warnings}\n\nKa m bipụta *{name}* otu ọ dị? Zaa *yes* ma ọ bụ *no*.",
+      "reviewed": false
+    },
+    "ready.no_approval": {
+      "text": "“{step}” na-ezipụ ego, a naghị ajụkwa onye ọ bụla mbụ. Nzọụkwụ “Ask for approval” tupu ya ga-ejide ịkwụ ụgwọ ahụ ruo mgbe mmadụ kwuru ee. Oke dị na “What staff may pay” anaghị emetụta usoro ọrụ.",
+      "reviewed": false
+    },
+    "wa.build.offer_unapproved": {
+      "text": "{payments}\n\nKa m bipụta *{name}* otu ọ dị, ka o nwee ike ịkwụ ụgwọ na-ajụghị onye ọ bụla? Zaa *yes* ma ọ bụ *no*.",
+      "reviewed": false
+    },
     "wa.order_paid.denied": {
       "text": "Naanị onye na-elekọta ego {org} nwere ike ijikọ nnyefe na iwu. Ị nwere ike ịkara ya dị ka a kwụrụ n'ego aka.",
       "reviewed": false,
@@ -2290,6 +2310,34 @@
       "text": "Ọ dịghị onye na-ezitere gị ozi ebe a.",
       "reviewed": false
     },
+    "ready.form_site": {
+      "text": "Ndị zigara fọm ahụ ga-anọ na peeji ekele, n'ihi na e gosibeghị na {site} bụ nke gị. Gosi ya na peeji Storefront, n'okpuru “On your website”.",
+      "reviewed": false
+    },
+    "ready.form_member_file": {
+      "text": "“{field}” na-arịọ faịlụ, ndị otu gị enweghịkwa ike izipu faịlụ na fọm ugbu a. Wepụ ajụjụ ahụ, ma ọ bụ kwe ka onye ọ bụla nwere njikọ ahụ jupụta fọm ahụ.",
+      "reviewed": false
+    },
+    "ready.form_step_file": {
+      "text": "“{field}” na-arịọ faịlụ, ndị ị na-ajụ ebe a enweghịkwa ike izipu faịlụ ugbu a. Wepụ ajụjụ ahụ, ma ọ bụ jụọ ha site na nọmba ekwentị ma ọ bụ email.",
+      "reviewed": false
+    },
+    "ready.form_once_phone": {
+      "text": "“One answer per phone number” anaghị eme ihe ọ bụla ebe a: otu onye nwere ike ịza ọzọ. Ọ na-arụ ọrụ naanị mgbe e zigara koodu na ekwentị ha, n'okpuru “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_email": {
+      "text": "“One answer per email address” anaghị eme ihe ọ bụla ebe a: otu onye nwere ike ịza ọzọ. Ọ na-arụ ọrụ naanị mgbe e zigara koodu na email ha, n'okpuru “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_member": {
+      "text": "“One answer per” anaghị eme ihe ọ bụla ebe a: otu onye otu nwere ike ịza ọzọ.",
+      "reviewed": false
+    },
+    "ready.form_no_answer": {
+      "text": "Ndị zigara fọm ahụ na-eche azịza sekọnd 30, ọ naghịkwa enye ya. Họrọ “A thank-you message” n'okpuru “They see”.",
+      "reviewed": false
+    },
     "ready.chat_id": {
       "text": "Fọm ahụ na-ajụ {field}, nke ndị mmadụ amaghị. Jụọ nọmba ekwentị ha kama nke ahụ ma ziga ha ozi site na Message a person: ha ga-enweta ha na WhatsApp ma ọ bụ Telegram site na otu pịa, ma ọ bụ site na ozi ederede.",
       "reviewed": false
@@ -2299,7 +2347,7 @@
       "reviewed": false
     },
     "ready.connection_disabled": {
-      "text": "Agbanyụọla njikọ {service} gị; gbanye ya ma ọ bụ jikọọ ya ọzọ.",
+      "text": "Agbanyụọla njikọ {service} gị; jikọọ ya ọzọ.",
       "reviewed": false
     },
     "ready.connection_expired": {
@@ -2310,8 +2358,20 @@
       "text": "Jikọọ {service}.",
       "reviewed": false
     },
+    "ready.start_missing": {
+      "text": "Ejikọtabeghị {service}, ya mere ọ dịghị ihe si na ya nwere ike ịmalite ọrụ a ugbu a.",
+      "reviewed": false
+    },
+    "ready.ussd_sms": {
+      "text": "Menu na-agwa ndị na-akpọ na SMS na-abịa, mana ejikọbeghị {service}, ma ọ bụ ọ chọrọ ijikọ ọzọ, ya mere enweghị ike izipu nke ọ bụla. Jikọọ ya, ma ọ bụ wepụ SMS na menu.",
+      "reviewed": false
+    },
     "ready.paystack_transfer": {
       "text": "Paystack ga-agbanye Pay with Transfer maka azụmahịa a: jụọ ndị enyemaka Paystack. Ruo mgbe ahụ, ndị ahịa enweghị ike ịkwụ ụgwọ site na mbufe n'ime nọmba akaụntụ ọ na-emepe.",
+      "reviewed": false
+    },
+    "ready.own_tables": {
+      "text": "Nke a na-eji tebụl nke azụmahịa gị, ị nwebeghịkwa nke ọ bụla. Mee tebụl ọ na-eji na ibe Tables.",
       "reviewed": false
     },
     "ready.role": {
@@ -3252,6 +3312,22 @@
       "text": "Ị pụghị ikpebi nkwado na {org} (ọ chọrọ approval.decide).",
       "reviewed": false
     },
+    "wa.approval.first_payment": {
+      "text": "*Nke a bụ ụgwọ mbụ a na-akwụ n'akaụntụ a.* Azụmahịa gị akwụbeghị ya ụgwọ mbụ. Jiri ekwentị ma ọ bụ ihu na ihu jụọ onye ị na-akwụ nọmba akaụntụ na aha ya tupu ị kwado.",
+      "reviewed": false
+    },
+    "wa.approval.asked_by": {
+      "text": "{who} jụrụ ya.",
+      "reviewed": false
+    },
+    "wa.approval.buttons_until": {
+      "text": "Bọtịnụ ndị a ga-arụ ọrụ ruo {time}. E mesịa, ziga *approvals* ka ị nweta ndị ọhụrụ.",
+      "reviewed": false
+    },
+    "wa.approval.waits_until": {
+      "text": "Arịrịọ ahụ n'onwe ya ga-agwụ {time}.",
+      "reviewed": false
+    },
     "wa.approval.expires": {
       "text": "Arịrịọ a ga-agwụ {time}.",
       "reviewed": false
@@ -3778,7 +3854,7 @@
       "reviewed": false
     },
     "wa.build.setting_saved": {
-      "text": "Echekwala m {name}.",
+      "text": "Echekwala m {name}: {value}.",
       "reviewed": false
     },
     "wa.build.still_drafting": {
@@ -4148,7 +4224,7 @@
       "reviewed": false
     },
     "wa.tablemake.denied": {
-      "text": "Ị nweghị ike ịme ma ọ bụ ịgbanwe tebụl na {org} (ọ chọrọ table.edit).",
+      "text": "Ị nweghị ike ịme ma ọ bụ ịgbanwe tebụl na {org}. Jụọ onye nwe azụmahịa ma ọ dị gị mkpa.",
       "reviewed": false
     },
     "wa.tablemake.pick": {
@@ -5201,11 +5277,15 @@
       "reviewed": false
     },
     "wa.outcome.body": {
-      "text": "Ọrụ ị malitere site na WhatsApp agwụla.",
+      "text": "Ọrụ ị malitere agwụla.",
       "reviewed": false
     },
     "wa.outcome.cancelled": {
       "text": "Akagburu {workflow} na {env}.",
+      "reviewed": false
+    },
+    "wa.outcome.refused": {
+      "text": "A jụrụ: {workflow} ({env}).",
       "reviewed": false
     },
     "wa.outcome.completed": {
@@ -5302,6 +5382,10 @@
     },
     "wa.publish.in_app": {
       "text": "Nzukọ gị na-enyocha mgbanwe na Git, ya mere bipụta ya na app: {link}",
+      "reviewed": false
+    },
+    "wa.publish.not_in_prod": {
+      "text": "E bipụtala *{name}*, mana ọ naghị arụ ọrụ ugbu a: gburugburu prod gị na-anabata naanị ihe e bulitere na ya. Bulite ya ebe a: {link}",
       "reviewed": false
     },
     "wa.publish.not_ready": {
@@ -5427,6 +5511,10 @@
     },
     "wa.run.confirm": {
       "text": "Ka m malite {workflow} (ụdị {version}) na {env}?\n\nZaa *yes* ka ọ malite ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.run.left_out": {
+      "text": "Ajụghị nke a ebe a, n'ihi na enwere ike ịhapụ ya: {names}. Iji dejupụta ya, malite ya na webụ: {link}",
       "reviewed": false
     },
     "wa.run.confirm_inputs": {
@@ -5780,7 +5868,7 @@
       "reviewed": false
     },
     "wa.shop.denied_table": {
-      "text": "Ịgbanwe ngwaahịa chọkwara table.edit, nke ọrụ gị na {org} anaghị agụnye.",
+      "text": "Ịgbanwe ngwaahịa chọkwara ikike ịgbanwe tebụl, nke ọrụ gị na {org} anaghị agụnye.",
       "reviewed": false
     },
     "wa.shop.hours_how": {
@@ -5880,7 +5968,7 @@
       "reviewed": false
     },
     "wa.shop.no_table_edit": {
-      "text": "Peeji gị enweghị ndepụta ngwaahịa: ime otu chọrọ table.edit, nke ọrụ gị anaghị agụnye.",
+      "text": "Peeji gị enweghị ndepụta ngwaahịa: ime otu chọrọ ikike ịgbanwe tebụl, nke ọrụ gị anaghị agụnye.",
       "reviewed": false
     },
     "wa.shop.no_tables": {
@@ -6967,7 +7055,7 @@
       "reviewed": false
     },
     "wa.table.denied_edit": {
-      "text": "Ị pụghị itinye ahịrị na {org} (ọ chọrọ table.edit).",
+      "text": "Ị pụghị itinye ahịrị na {org}. Jụọ onye nwe azụmahịa ma ọ dị gị mkpa.",
       "reviewed": false
     },
     "wa.table.denied_now": {
@@ -6975,7 +7063,7 @@
       "reviewed": false
     },
     "wa.table.denied_read": {
-      "text": "Ị pụghị ịhụ tebụl data na {org} (ọ chọrọ table.read).",
+      "text": "Ị pụghị ịhụ tebụl data na {org}. Jụọ onye nwe azụmahịa ma ọ dị gị mkpa.",
       "reviewed": false
     },
     "wa.table.find_head": {
@@ -7011,7 +7099,7 @@
       "reviewed": false
     },
     "wa.rows.denied": {
-      "text": "Ị nweghị ike ịgbanwe ahịrị na {org} (ọ chọrọ table.edit).",
+      "text": "Ị nweghị ike ịgbanwe ahịrị na {org}. Jụọ onye nwe azụmahịa ma ọ dị gị mkpa.",
       "reviewed": false
     },
     "wa.rows.table_gone": {
@@ -7091,7 +7179,7 @@
       "reviewed": false
     },
     "wa.file.denied": {
-      "text": "Ị nweghị ike iweta ndepụta n'ime tebụl na {org} (ọ chọrọ table.edit).",
+      "text": "Ị nweghị ike iweta ndepụta n'ime tebụl na {org}. Jụọ onye nwe azụmahịa ma ọ dị gị mkpa.",
       "reviewed": false
     },
     "wa.file.unsupported": {
@@ -7188,6 +7276,10 @@
     },
     "wa.file.already": {
       "text": "Etinyelarị ahịrị nke {file} na *{table}*, ya mere ọ dịghị ihe etinyere ugboro abụọ.",
+      "reviewed": false
+    },
+    "wa.file.new_ids": {
+      "text": "{count} nwere id na-adịghị na {table}, ya mere ha batara dị ka ahịrị ọhụrụ.",
       "reviewed": false
     },
     "wa.file.slack": {
@@ -7780,10 +7872,6 @@
       "text": "Kedu nke?\n{list}\nZiga nọmba ya, ma ọ bụ *cancel*.",
       "reviewed": false
     },
-    "wa.table.which_find": {
-      "text": "Kedu nke?\n{list}\nZiga *find*, aha ya zuru oke na ihe ị na-achọ.",
-      "reviewed": false
-    },
     "wa.too_fast": {
       "text": "Ị na-ezite ozi ngwa ngwa. Chere otu nkeji, wee nwaa ọzọ.",
       "reviewed": false
@@ -8028,8 +8116,24 @@
       "text": "Taskiem enweghị ọrụ a na-akpọ {service}. Lelee aha ya, dịka *connect paystack*.",
       "reviewed": false
     },
+    "connect.which": {
+      "text": "Kedu nke? Zipụ otu n'ime ndị a:\n{list}",
+      "reviewed": false
+    },
+    "connect.built_in": {
+      "text": "{service} bụ akụkụ nke Taskiem: ọ nweghị ihe a ga-ejikọ.",
+      "reviewed": false
+    },
+    "connect.no_sign_in": {
+      "text": "A na-ejikọ {service} site n'ịbanye na ya, ma e hazibeghị nke ahụ na Taskiem a. Ọ nweghị ihe a ga-amado.",
+      "reviewed": false
+    },
     "connect.done": {
       "text": "Ejikọọla {service} na *{org}*.",
+      "reviewed": false
+    },
+    "connect.second": {
+      "text": "Njikọ {service} dị {count} ugbu a: {names}. Nke ọhụrụ bụ *{name}*. Workflow ọ bụla na-ekwughị nke ọ na-eji ga-akwụsị na nzọụkwụ ahụ ruo mgbe ị họọrọ. Iji hapụ naanị otu, wepụ nke ọzọ na weebụ, n'okpuru Connections.",
       "reviewed": false
     },
     "connect.carry_on": {
@@ -8044,8 +8148,16 @@
       "text": "Pịa bọtịnụ ahụ iji jikọọ {service}. Dee igodo ahụ n'ime fọm, ọ bụghị na nkata a: Taskiem ga-elele ya na {service} tupu ọ chekwaa ya.",
       "reviewed": false
     },
+    "connect.form_unchecked": {
+      "text": "Pịa bọtịnụ iji jikọọ {service}. Dee igodo ahụ na fọm, ọ bụghị na nkata a. Taskiem enweghị ike ịjụ {service} ma ọ ziri ezi, ya mere jiri nlezianya depụta ya.",
+      "reviewed": false
+    },
     "connect.form_intro": {
       "text": "Detuo uru ọ bụla site na {service} ma tinye ya ebe a. Taskiem ga-elele ya na {service} tupu ọ chekwaa ya.",
+      "reviewed": false
+    },
+    "connect.form_intro_unchecked": {
+      "text": "Detuo uru ọ bụla site na {service} ma mado ya ebe a nke ọma: Taskiem enweghị ike ịjụ {service} ma ọ ziri ezi.",
       "reviewed": false
     },
     "connect.form_cta": {
@@ -8295,6 +8407,10 @@
       "text": "Gwa otu {role} ka ọ kwado",
       "reviewed": false
     },
+    "wd.approval.stop": {
+      "text": "{approval}. Ọ bụrụ na azịza bụ mba, ihe ọ bụla dị n'azụ ya agaghị eme",
+      "reviewed": false
+    },
     "wd.approval.timeout": {
       "text": "{approval} (ọ na-echere ruo {duration})",
       "reviewed": false
@@ -8497,6 +8613,10 @@
     },
     "wd.schedule.raw_local": {
       "text": "Dịka usoro oge {cron} (oge {tz})",
+      "reviewed": false
+    },
+    "wd.schedule.yearly": {
+      "text": "Kwa afọ na {date} n'elekere {time} (oge {tz})",
       "reviewed": false
     },
     "wd.schedule.weekdays": {

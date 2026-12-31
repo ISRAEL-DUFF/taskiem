@@ -1145,6 +1145,105 @@ On 31 December 2026 the web and chat steps on the 33 Schools pages were tried in
 | The receipt's text message writes "NGN40,000" where every screen says ₦40,000. The naira sign makes a text message cost more, so it was left; the invoice's text message to the same parent uses ₦ | `engine/schools/receipts.go` (ReceiptShort) | Yes |
 | Clearance and the chat say "Partly paid", but results and invoices say "Part-paid" | `web/src/lib/schoolClearance.ts`, `web/src/lib/invoices.ts` | Yes |
 
+## Found while writing the Building pages
+
+On 31 December 2026 the web and chat steps on the 54 Building pages were tried in seven demo businesses, with stand-ins for the AI, the banks, the mail and the other services. Phone steps were read in the code and in the app's test pictures. **Tried** says which. About two hundred were put right the same day and are not listed: among them an order that still went to the supplier after a "no", a payment into the business's own account number that started nothing, a stopped workflow that looked live again after Publish but did nothing, and a page that showed naira as kobo.
+
+### For the user to decide
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Workflows that still go on after a "no".** An approval made before **If the answer is no** existed carries on after a no, on purpose, so that nothing live changes by itself. The same holds for workflows made from the template "Order from your suppliers when stock is low": the order still goes out after a no. The owner is told only when they open or publish the workflow. Taskiem could send each of those owners one message. **The user must decide** | `engine/ai/builder/ignored_no.go`; `workflow_versions.template_id` (reorder-from-supplier); `engine/alerts` (TellOwners) | Read only |
+| A page made before this fix, over a table that holds naira, still reads it as kobo (its meaning was kept on purpose). Nothing tells its owner; they must open the part and choose Naira | `engine/pages/money.go` | Yes |
+| A Builder cannot publish, but can start any live workflow for real, also one that pays or messages people, and cannot stop it again (no **Cancel run**). The role's name suggests only making | `engine/access/access.go` | Yes |
+| AI repair of failed runs can be turned off only by a call from a program. No screen has the switch | `api/repair.go` PUT /v1/repairs/settings | Yes |
+| A **Git-led** connection made for one environment still deploys to every environment that takes versions when published. The page now says so, by name, before connecting; the rule itself is as before | `api/environments.go` (deployTargets); `docs/git.md` ("Not yet") | Read only |
+| Every alert channel also gets everything Taskiem tells the owners by itself, with no rule for it. The page now says so; there is no choice to leave it out | `engine/alerts/alerts.go` (Notify); `web/src/pages/Alerts.tsx` | Read only |
+| A workflow cannot be renamed for good. Its **Name** can be changed and published, but the list, Activity, chat and the top of its page go on with the first name. Left as it is: pages, chat (`run`, `stop`, `publish`) and saved buttons find a workflow by that name, so changing it would break them. The words under the box now say so | `api/workflows.go`; `api/pages_actions.go:158` | Yes |
+
+### Somebody gets stuck, or must go round
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A condition on Taskiem's own amounts compares in kobo and does not say so: "Total is more than 5000" on Orders means more than ₦50 | `web/src/pages/PageEditor.tsx` (Conditions); `engine/pages/records.go` | Read only |
+| A workflow made with the card **An order comes in** gives its steps nothing to use: no customer, no items, no total, not even after **Test workflow**. Only the one made from Storefront's **Set up** or a template has them. The same for a new form-less start such as **When you start it** until questions are added | `web/src/builder/triggers.ts:24` (no inputs added); `engine/ai/builder/dryrun.go` (no sample for an order) | Yes |
+| Two real messages with the same body within 30 days start one run, and the second answers "202 … duplicate" as if all is well. A shop that sends {"low":"rice"} each morning is heard once. Without the technical parts nothing says so | `engine/ingest/hooks.go` (bodyHash); `engine/runtime/store.go:107` | Yes |
+| USSD can only be set up by writing JSON: there is no way to choose it, or edit a menu, on the screen | `web/src/pages/USSDChannels.tsx`, `docs/ussd.md` | Yes |
+| An approval policy can be written only as code (JSON), with rules in CEL. An owner who wants "above ₦500,000 ask me too" cannot do it alone | `web/src/pages/Policies.tsx` | Yes |
+| After a form sells, its own questions cannot be changed anywhere: the workflow has no form any more, and Fronts shows no place for them. The window and the form's page now say so | `api/forms_sell.go`; `web/src/pages/StorefrontForms.tsx` | Looked on both pages |
+| One-time links cannot be seen again, counted or cancelled. A link sent to the wrong person works until it is used or expires; only pausing or closing the whole form stops it | `web/src/pages/FormPage.tsx`; `api/forms.go` (no list or delete of `form_links`) | Yes |
+| A member cannot be limited to one answer: the choice **Member** did nothing, so it is no longer offered, and a form that has it says so before publishing. Making it work is still to do | `api/forms.go` (`submitMemberForm`) | Yes |
+| A member cannot send a file in a form or under To fill in. The owner is warned before publishing, but the form can still be published with a required file that nobody can give | `web/src/pages/FormFill.tsx`; `api/readiness_forms.go` | Yes |
+| Staff have no list of the forms they may fill in, and the phone app has no page for them. A form for members is found only by its link, which someone must send them | `web/src/App.tsx`; `api/forms.go` (`memberForm`) | Yes |
+| Deleting a form, also one never published, leaves its workflow in **Workflows** for good, and it still counts among the 10 workflows of the smallest plan. There is no way to delete a workflow | `api/forms.go` (`deleteForm`); `api/limits.go:57` | Yes (the workflow stays) |
+| Someone who only approves for a business role (such as finance) sees **Open run** on every request, but the run answers "You do not have access to this. An owner can give it to you, under Team." So they cannot look closer before they say yes | `web/src/pages/Approvals.tsx`; `engine/access/access.go` (a business role has no run.read) | Yes |
+| A gate in **Environments** now asks first, but an admin who sets a wrong one still cannot put it back: "only an owner lifts or moves the gate on prod" | `api/environments.go` | Yes |
+| With the technical parts off, a gate still shows **Promote** and the names of all environments on the workflow, but **Environments** itself is hidden, so an owner cannot see or lift the gate that holds a version back | `web/src/pages/Editor.tsx` (Deployments); `web/src/pages/Settings.tsx:203` | Read only |
+| A **Platform-led** environment with a gate shows "from Git" and loses its **Promote** button and its **Takes versions** choice, though the server would still promote | `api/environments.go:151` (git is true for both modes); `web/src/pages/Editor.tsx:1160` | Read only |
+| A pull request that could not be opened can be tried again only by API | `web/src/pages/Editor.tsx`; `api/server.go:1148` | Read only |
+| An upgrade of an installed connector cannot be taken back: no way to return to the version before | `web/src/pages/Catalogue.tsx`, `api/catalogue.go` | Yes |
+| A variable and an environment still cannot be deleted. The pages now say so | `api/server.go` | Yes |
+| Older and rejected versions of a policy cannot be seen on the web, and a policy cannot be removed | `web/src/pages/Policies.tsx`; `api/server.go` (GET /v1/policies/{name} has them) | Yes |
+| **Start run** is offered on the Orders workflow, with boxes such as "Total kobo" and "Kind"; a person can start an order that does not exist | `web/src/pages/Editor.tsx` (StartRun) | Yes |
+| A required **Yes or no** on a public form can be sent without touching it, and counts as No | `engine/publicweb/formfields.go` (`parse`) | Yes |
+| For Prembly the address shows `{callback_token}` in place of its token, as the token is shown only once, when Prembly is connected. If it was not kept, Prembly must be connected again | `api/connection_webhooks.go` (triggerAddress) | Read only |
+| Deleting a channel now asks and names its rules, but a rule left with no channel stays **On** and is then refused: "choose at least one channel". No rule can be edited on the page, only deleted | `web/src/pages/Alerts.tsx`; `api/alerts.go` | Yes |
+| On the first screen of a USSD menu, "0. Language" is gone once the caller types a wrong choice or comes back with 00 | `api/ussd.go` (`opening` only with an empty path) | Yes |
+| After a **Must fill in** column the web chat still asks "Enter Name", but any stray message is taken as the value; there is no way to put the question aside there except `cancel` | `api/chat_tables_rows.go` | Yes |
+| A step that calls an address made by a formula, or from **Run code**, is not named before publishing when its host is not on the list: only a run shows it. | `api/readiness.go` (`writtenHost` reads only a host written out) | Yes (test) |
+| Two places still publish a workflow that pays with nobody asked first without saying so: Publish in the editor another company puts in its own site (the embed), and the second person's screen that approves a publish | `web/src/embed/EmbedApp.tsx`, the publish request's review | Read only |
+| `/add-sale 2 bags of rice 45000`, the template's own example, puts all of it in **What** and leaves **Amount** empty, so the row is saved with no amount unless the person corrects the form | the chat's form fill; `templates/library/tool-add-a-record.json` | Yes |
+| Two tables of one name from before (or made through the API, which still lets two share a name): in chat only `find` and `add to` can be answered with a number, so `rename` and `add column` cannot name the second. The web can rename it | `api/chat_tables_make.go`, `api/datatables.go` | Read only |
+| A table's name and description can be changed on the web, and the name in chat, but not on the phone's table page | `mobile/lib/chat/table_tool.dart` | Yes |
+| The phone has no way to work a tool's part out again. Pulling down only reads the page, so an answer under a minute old stays. The call exists and is never used | `mobile/lib/api/api.g.dart`; `mobile/lib/chat/pages_page.dart` | Read only |
+| On a phone with no page yet, Your pages is not on Today, so the way to Add a page from a starter is only by typing "open pages" | `mobile/lib/chat/today_tab.dart:461` | Read only |
+
+### What a page or message says, or who is told
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **A payment comes in** made before the card heard both ways still starts on card and link payments only, by rule. Its Settings tab offers **Start on both**; nothing tells an owner who does not open it | `web/src/pages/Editor.tsx` | Read only |
+| When another system is refused (wrong secret, plan unpaid, too many), nobody in the business is told or can see it on the workflow | `engine/ingest/hooks.go` (webhook) | Read only |
+| After **Get a new address** or a publish, nothing tells the people who used the old address; the page only warns in the question before it | `web/src/canvas/EmailTrigger.tsx` | Read only |
+| **A run takes longer than** also counts runs that only wait for a person's approval, so an ordinary waiting approval is reported as slow | `engine/alerts/alerts.go:491` | Read only |
+| **Failing steps** says "5 failed" for one step where one run failed: each try counts, and so does a person's own answer on **Resolve** | `api/dashboard.go` failures | Yes |
+| The report **Failed and reconciled effects** still loses its first two kinds of rows with the run's history. The page now says so and after how many days; the CSV does not | `api/reports.go` (effectsReport reads run_events) | Read only |
+| A role that nobody has is warned about in the editor and in the Publish box, not refused by the server: a role of the business exists only once somebody holds it, so the server cannot tell a new role from a wrong spelling | `web/src/pages/PageEditor.tsx` (WhoMayOpen) | Yes |
+| A button that tells a run something is grey for a person who may not start workflows. For one whose role the workflow leaves out, the refusal still comes after pressing: the run's own version decides, and the page does not read it when it is drawn. The same for a button that opens an approval | `api/pages_actions.go` (markActions) | Read only |
+| The answers a person gives in the middle of a job are not under **Form answers** on the run's page, only inside the step's **output**, as code | `web/src/pages/Run.tsx` | Yes |
+
+### Smaller things
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **What happens** shows inside names ("b2c result", "outflow", "event") though the manifests have plain titles for many, and **Only these events** must be typed in code words instead of ticked | `web/src/pages/Editor.tsx:978` | Yes |
+| A workflow that starts on every payment counted towards an invoice shows as "An invoice is paid" on its Settings tab, and that start cannot be chosen there: only by a template or the technical parts | `web/src/pages/Editor.tsx` (TRIGGERS) | Yes |
+| **A linked business does something** counts for every linked business, with no way to name one | `web/src/pages/Editor.tsx`; `engine/links/events.go` | Read only |
+| In a step, the customer of a paid invoice, and the sender of an email, are offered only as one piece ("Customer, 3 fields", "From, 2 fields"). The name alone cannot be chosen | `web/src/builder/sources.ts` (withStarted lists the top fields only) | Yes |
+| "Waiting for your first email…" stops watching after the first one: later emails show only after the page is opened again | `web/src/canvas/EmailTrigger.tsx` (EmailAddressCard) | Read only |
+| A monthly schedule can only be on days 1 to 28; there is no "last day of the month", which is when many people are paid | `web/src/canvas/PlainPickers.tsx:58` | Yes |
+| The bars under **Last 14 days** show no number when you point at them; only a screen reader is told "7 runs in the last 14 days" | `web/src/pages/Workflows.tsx:173` | Read only |
+| **Resolve conflicting edits** shows each side as raw JSON even with the technical parts off, so a person who built the workflow by pictures has to read code to choose. | `web/src/pages/MergeDialog.tsx` | Yes |
+| **At most at once** on a For each shows 1 when nothing is set but a new step starts at 5, and the label does not say so. | `web/src/builder/ContainerSettings.tsx` (`max_concurrency ?? 1`), `web/src/lib/graph.ts` (`newStep`) | Read only |
+| **Allow host** accepts addresses that are always refused later (the hint under it says so), so the list can show a host that never works. | `api/admin.go:495` (`hostRe`) | Yes |
+| The bank is typed as a code in **Bank code**. The box now says what it is, but there is no list of banks to pick from | `web/src/canvas/StepPanel.tsx`, `web/src/lib/capwords.ts` | Yes |
+| **Look something up from the chat** still starts with the customer's phone and email, which are always hidden. The setting and the answer now say why, but the tool shows nothing useful until other columns are chosen | `templates/library/tool-look-up.json` | Yes |
+| New tables in the AI's review refuse a column typed as a person would ("Phone No"): "must be lower-case letters, digits and underscores", and the type list shows integer, boolean, json | `web/src/pages/AIBuild.tsx` TablesReview | Yes |
+| **A daily report with a button to the list** counts a day from 1am in Nigeria: a row added between midnight and 1am is not in that day's list or total. The total has no naira sign ("2 today, 6500 in all.") | `templates/library/tool-daily-report.json` (created_at from run.started_at in UTC) | Message yes; the hour read only |
+| "open dashboard" in the chat opens Home. There is a **Dashboard** in the Build menu that the chat cannot open | `api/chat_office_find.go:50` | Yes |
+| After **Draft it** on Workflows, the person must press **Draft it** a second time in the window, with the same words in it | `web/src/pages/Workflows.tsx`, `AIBuild.tsx` | Yes |
+| What a payment step gives back is still listed by its field's name ("payout id", "fee kobo") where a later step picks it | `web/src/builder/sources.ts`, `schemas/capabilities-v1.json` outputs | Read only |
+| The service that keeps the business's own tables is still called **Xenibase** in the list of services in a step's window | `connectors/xenibase/manifest.yaml`, `web/src/canvas/StepPanel.tsx` | Yes |
+| `channels` in a policy is accepted and does nothing | `engine/policy/policy.go:38` | Read only |
+| **Secrets** speaks to programmers with no word on who needs it ("Values are write-only. Steps read them as secrets.<name>; webhook triggers use webhook_<workflow id>."), and shows with the technical parts off | `web/src/pages/Settings.tsx` (Secrets) | Yes |
+| In the phone app, a date or a time asked under To fill in is typed (`2026-12-20`), with no calendar | `mobile/lib/chat/form_request.dart` | Read only |
+| Some words an owner meets while changing questions are for programmers: "The answer's key: trigger.body.<name>", "mark it with its x-pii category", "a redirect needs an https URL", "verify is phone or email" | `web/src/canvas/FormEditor.tsx`; `web/src/lib/forms.ts`; `engine/wd/form.go` | Yes |
+| Two tables with the same title cannot be told apart in "What should it show?" and "From which table?" | `web/src/pages/Pages.tsx` (NewPage); `web/src/pages/PageEditor.tsx` (AddPart) | Yes |
+| The browser's Back button leaves the page editor without asking (links, closing and reloading do ask). It is so on every screen that uses the house's warning | `web/src/lib/leave.ts` | Read only |
+| The cards describe services in program words ("NIP and book transfers", "STK push and query, C2B notifications", "Read, append, update and clear ranges"), and Paystack and every built-in part have no description at all | `connectors/*/manifest.yaml` (`description`) | Yes |
+| M-Pesa and MTN MoMo still label many optional boxes in program words ("PartyA", "Ocp-Apim-Subscription-Key", "initiator_password"), and give no place to find them: the repository's own papers do not say where | `connectors/{mpesa,mtnmomo}/manifest.yaml` | Read only |
+| Payrolla payouts are not named when a connection is disconnected | `api/oauthconnections.go` | Read only |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

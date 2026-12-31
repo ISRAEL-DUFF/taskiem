@@ -19,10 +19,10 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: api_key, label: API key (MK_TEST_… or MK_PROD_…), secret: false }
-    - { key: secret_key, label: Secret key (also signs webhooks), secret: true }
-    - { key: contract_code, label: Contract code (for reserved accounts and checkout), secret: false, required: false }
-    - { key: wallet_account_number, label: Disbursement wallet account number (to pay from), secret: false, required: false }
+    - { key: api_key, label: API key, help: "It starts with MK_PROD_, or MK_TEST_ for practice.", where: Monnify dashboard → Settings → API Keys and Webhooks, secret: false }
+    - { key: secret_key, label: Secret key, where: Monnify dashboard → Settings → API Keys and Webhooks, secret: true }
+    - { key: contract_code, label: Contract code, help: Needed for customers' account numbers and for taking payments., secret: false, required: false }
+    - { key: wallet_account_number, label: Wallet account number to pay from, secret: false, required: false }
     - { key: environment, label: "Environment: live (default) or sandbox", secret: false, required: false }
   test: { action: list_banks }
 base_url: https://api.monnify.com

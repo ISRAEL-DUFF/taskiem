@@ -54,7 +54,7 @@ function Pick({ label, value, choices, onChange, none }: { label: string; value:
 
 /** Where a button's value comes from: a column of the row, a filter at the
  * page's top, words written here, or asked of the person who presses it. */
-function ValuePick({ label, value, cols, filters, personal, onChange }: { label: string; value: unknown; cols: Col[]; filters: PageFilterDef[]; personal?: boolean; onChange: (v: string | undefined) => void }) {
+function ValuePick({ label, value, cols, filters, personal, asks = true, onChange }: { label: string; value: unknown; cols: Col[]; filters: PageFilterDef[]; personal?: boolean; asks?: boolean; onChange: (v: string | undefined) => void }) {
   // Kept here as picked: "These words" with none written yet is not "Asked".
   const [v, setV] = useState<ValueFrom>(() => valueFrom(value) ?? { from: "asked" });
   const set = (next: ValueFrom) => {
@@ -62,7 +62,8 @@ function ValuePick({ label, value, cols, filters, personal, onChange }: { label:
     onChange(valueExpr(next));
   };
   const ways: Col[] = [
-    { name: "asked", words: "Asked when pressed" },
+    // Nobody is asked when a tool only works out a part.
+    { name: "asked", words: asks ? "Asked when pressed" : "Left empty" },
     ...(cols.length ? [{ name: "column", words: "From the row" }] : []),
     ...(filters.length ? [{ name: "filter", words: "From a filter at the top" }] : []),
     // A personal value is never kept on a page as fixed words.
@@ -178,6 +179,11 @@ function ActionForm({ a, n, cols, filters, choices, onChange, onRemove }: { a: P
         <input value={a.label} maxLength={30} onChange={(e) => onChange({ ...a, label: e.target.value })} />
       </Field>
       <Pick label="Pressing it" value={kind} choices={kinds} onChange={becomes} />
+      {!telling.length && (
+        <p className="hint" data-testid="editor-no-telling">
+          To tell a run something, a workflow in use must wait for it: open its waiting step, tick &quot;A page&apos;s button can send this&quot; and publish the workflow.
+        </p>
+      )}
       {kind === "tool" && (
         <>
           <Pick
@@ -349,6 +355,7 @@ export function ToolSourceForm({ part, choices, filters, onChange }: { part: Par
           key={i.name}
           label={i.title}
           value={src.inputs?.[i.name]}
+          asks={false}
           cols={[]}
           filters={filters}
           personal={i.personal}

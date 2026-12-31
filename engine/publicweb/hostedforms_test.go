@@ -397,7 +397,7 @@ func TestHostedFormPage(t *testing.T) {
 	if w := get(e.h, "DELETE", formHost, "/f/loan00000001"); w.Code != 405 {
 		t.Fatalf("DELETE: %d", w.Code)
 	}
-	must(t, e.post("/report", url.Values{"form": {"f:loan00000001"}, "reason": {"scam"}}), 204)
+	must(t, e.post("/report", url.Values{"form": {"f:loan00000001"}, "reason": {"scam"}}), 200, "Your report was sent to Taskiem")
 }
 
 // widgetSchema has one field of each kind.
@@ -514,7 +514,7 @@ func TestHostedFormPages(t *testing.T) {
 	must(t, e.next("/f/loan00000001", body, url.Values{"do": {"send"}, "a.employer": {"Dangote"}}, upload{"a.payslip", "big.pdf", append(pdf, bytes.Repeat([]byte("x"), 1<<20)...)}),
 		422, "Payslip is larger than 1 MB")
 	must(t, e.next("/f/loan00000001", body, url.Values{"do": {"send"}, "a.employer": {"Dangote"}}, upload{"a.payslip", "fake.pdf", []byte("just some text, not a pdf at all")}),
-		422, "not a type this question takes")
+		422, "not a kind this question takes. Send a PDF or a picture")
 	must(t, e.next("/f/loan00000001", body, url.Values{"do": {"send"}, "a.employer": {"Dangote"}}, upload{"a.payslip", "slip.pdf", pdf}), 200, "Thank you")
 	sub = e.submission(t, e.f.last(t))
 	if sub.Answers["employer"] != "Dangote" || sub.Answers["employed"] != true || len(sub.Files) != 1 || sub.Files[0].Type != "application/pdf" {
@@ -644,9 +644,9 @@ func TestHostedFormVerify(t *testing.T) {
 func TestHostedFormAccess(t *testing.T) {
 	e := newFormHost(t)
 	pub := e.add("link00000001", `{"title":"Survey","access":"link"}`, `{"type":"object","properties":{"x":{"type":"string"}}}`)
-	e.add("members00001", `{"title":"Leave request","access":"members"}`, `{"type":"object","properties":{"x":{"type":"string"}}}`)
+	leave := e.add("members00001", `{"title":"Leave request","access":"members"}`, `{"type":"object","properties":{"x":{"type":"string"}}}`)
 	must(t, e.get("/f/link00000001"), 403, "This form opens from the link you were sent")
-	must(t, e.get("/f/members00001"), 200, "It opens in the Taskiem app", `href="https://app.taskiem.test/forms/members00001"`)
+	must(t, e.get("/f/members00001"), 200, "It opens in the Taskiem app", `href="https://app.taskiem.test/forms/`+leave.Endpoint.String()+`"`)
 	if w := e.get("/embed/f/members00001"); !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Fatal("a members form may be framed")
 	}
@@ -695,8 +695,12 @@ func TestHostedFormAfter(t *testing.T) {
 		return e.next("/f/"+id, b, url.Values{"do": {"send"}, "a.x": {"y"}, "url": {"https://evil.example"}})
 	}
 	e.add("redirect0001", `{"title":"R","after":{"mode":"redirect","url":"https://ada.example/thanks?from=form"}}`, schema)
-	if w := send("redirect0001"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "https://ada.example/thanks?from=form" {
-		t.Fatalf("redirect: %d %v", w.Code, w.Header())
+	// A page that moves on, not a 303: a browser holds a post's redirect to
+	// the page's form-action, which is only this site.
+	w := send("redirect0001")
+	must(t, w, 200, `<meta http-equiv="refresh" content="0; url=https://ada.example/thanks?from=form">`, `href="https://ada.example/thanks?from=form"`)
+	if csp := w.Header().Get("Content-Security-Policy"); w.Header().Get("Location") != "" || !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "ada.example") {
+		t.Fatalf("redirect: %v", w.Header())
 	}
 	// Hostile values never redirect off the verified websites.
 	for i, u := range []string{"https://evil.example/", "http://ada.example/", "https://ada.example@evil.example/", "//evil.example/", "https://ada.example.evil.example/",
@@ -705,7 +709,7 @@ func TestHostedFormAfter(t *testing.T) {
 		raw, _ := json.Marshal(u)
 		e.add(id, `{"title":"H","after":{"mode":"redirect","url":`+string(raw)+`}}`, schema)
 		w := send(id)
-		if w.Code != 200 || w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), "Thank you") {
+		if w.Code != 200 || w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), "Thank you") || strings.Contains(w.Body.String(), "http-equiv=\"refresh\"") {
 			t.Errorf("%s: %d %v", u, w.Code, w.Header())
 		}
 	}
@@ -911,4 +915,18 @@ func TestHostedFormUnderAttackRequiresTheCode(t *testing.T) {
 		t.Fatal("a guarded form shows its questions before the code")
 	}
 	must(t, e.get("/f/calm00000002"), 200, `name="a.x"`)
+}
+
+// A file of another kind is refused with the kinds people know.
+func TestFileKindWords(t *testing.T) {
+	for accept, want := range map[string]string{
+		"application/pdf,image/jpeg,image/png": "a PDF, a JPG picture or a PNG picture",
+		"image/*":                              "a picture",
+		".pdf":                                 "a PDF",
+		".xyz":                                 "a XYZ file",
+	} {
+		if got := (&field{Accept: accept}).acceptWords(); got != want {
+			t.Errorf("%s: %q", accept, got)
+		}
+	}
 }

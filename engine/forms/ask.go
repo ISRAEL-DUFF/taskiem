@@ -62,13 +62,11 @@ var linkActor = links.Actor{Type: "system", ID: "forms"}
 // in their chat, or nil when nobody can be asked (noted on the request).
 func (s *Service) sendToLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p pending, ref string) (*ChatAsk, error) {
 	note := func(why string) (*ChatAsk, error) {
-		s.log().Warn("forms: a form step to a link was not sent", "request", p.id, "why", why)
-		_, err := tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = $2 WHERE id = $1`, p.id, why)
-		return nil, err
+		return nil, s.unsent(ctx, tx, tenant, p, why, true)
 	}
 	id, err := uuid.Parse(strings.TrimSpace(ref))
 	if err != nil {
-		return note("No way to ask: the link named is not a link's id")
+		return note("Nobody could be asked: the business this step names is not one of your linked businesses.")
 	}
 	list, _, err := links.ListTx(ctx, tx)
 	if err != nil {
@@ -82,7 +80,7 @@ func (s *Service) sendToLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p
 		}
 	}
 	if link == nil {
-		return note("No way to ask: this business is not linked with the business named")
+		return note("Nobody could be asked: your business is not linked with the business this step names.")
 	}
 	var schemaRaw map[string]any
 	if err := tx.QueryRow(ctx, `SELECT schema FROM form_requests WHERE id = $1`, p.id).Scan(&schemaRaw); err != nil {
@@ -95,7 +93,7 @@ func (s *Service) sendToLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p
 		}
 		var off *links.OtherOffError
 		if errors.As(err, &off) || errors.Is(err, links.ErrNotFound) || errors.Is(err, links.ErrState) {
-			return note("No way to ask: the link has ended, or the other business cannot be reached through it")
+			return note("Nobody could be asked: the link with the other business has ended, or it cannot be reached.")
 		}
 		return nil, err
 	}
@@ -117,7 +115,7 @@ func (s *Service) sendToLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p
 		return nil, back
 	}
 	if noOwner {
-		return note("No way to ask: nobody is working the link on the other side")
+		return note("Nobody could be asked: nobody at the other business answers for this link.")
 	}
 	if err != nil {
 		return nil, err

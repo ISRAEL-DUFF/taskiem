@@ -497,7 +497,8 @@ func TestRepairCredential(t *testing.T) {
 // shown; the AI never resolves the step, and nothing can be accepted.
 func TestRepairUnknownOutcome(t *testing.T) {
 	rw := newRepairWorld(t, nil)
-	wf := rw.publish(t, `{"id":"send","type":"connector","connector":"shop@1","action":"send","retry":{"max":0},"input":{"id":"=trigger.body.id"}}`)
+	wf := rw.publish(t, `{"id":"send","type":"connector","connector":"shop@1","name":"Send the order","action":"send","retry":{"max":0},"input":{"id":"=trigger.body.id"}},
+	  {"id":"tell","type":"transform","name":"Tell the shop","needs":["send"],"config":{"output":{"sent":"=steps.send.output.id"}}}`)
 	rw.shop.settled.Store(true)
 	run := rw.failRun(t, wf, map[string]any{"id": "s-1"}, "needs_reconciliation")
 	p := rw.only(t, run)
@@ -516,11 +517,20 @@ func TestRepairUnknownOutcome(t *testing.T) {
 	if st := rw.owner.must(200, "GET", "/v1/runs/"+run, nil)["run"].(map[string]any)["status"]; st != "needs_reconciliation" {
 		t.Errorf("the step was resolved: %v", st)
 	}
+	// Its page names the step, and what the steps after it need.
+	parked := rw.owner.must(200, "GET", "/v1/runs/"+run, nil)["parked"].(map[string]any)["send"]
+	if got := toJSON(parked); !strings.Contains(got, `"name":"Send the order"`) || !strings.Contains(got, `"whole":false`) ||
+		!strings.Contains(got, `"steps":["Tell the shop"]`) || !strings.Contains(got, `"name":"id"`) || !strings.Contains(got, `"title":"Id"`) {
+		t.Errorf("parked: %s", got)
+	}
 	// A person settles it after checking with the provider.
 	rw.owner.must(400, "POST", "/v1/runs/"+run+"/steps/send/resolve", map[string]any{"resolution": "completed"})
 	if out := rw.owner.must(200, "POST", "/v1/runs/"+run+"/steps/send/resolve", map[string]any{"resolution": "completed", "output": map[string]any{"id": "s-1"},
 		"note": "the shop shows the order sent"}); out["step"] != "send" {
 		t.Errorf("resolve: %v", out)
+	}
+	if left := rw.owner.must(200, "GET", "/v1/runs/"+run, nil)["parked"].(map[string]any); len(left) != 0 {
+		t.Errorf("still parked: %v", left)
 	}
 }
 
@@ -603,6 +613,10 @@ func TestRepairSameFailureAnalysedOnce(t *testing.T) {
 	for _, run := range runs[1:] {
 		if list := rw.repairs(t, run); len(list) != 0 {
 			t.Errorf("run %s analysed again: %v", run, list)
+		}
+		// Its page is told which run holds the fix.
+		if same, _ := rw.owner.must(200, "GET", "/v1/runs/"+run+"/repairs", nil)["same_failure"].(map[string]any); same["run_id"] != runs[0] || same["repair_id"] != p["id"] || same["status"] != "proposed" {
+			t.Errorf("same failure: %v", same)
 		}
 		var status, detail string
 		if err := rw.env.DB.Admin.QueryRow(context.Background(), `SELECT status, detail FROM repair_jobs WHERE run_id = $1`, uuid.MustParse(run)).Scan(&status, &detail); err != nil {

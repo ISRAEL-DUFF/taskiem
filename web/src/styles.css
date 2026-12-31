@@ -284,11 +284,11 @@ input[type="file"]::file-selector-button {
 }
 input[type="date"], input[type="time"], input[type="datetime-local"] { font-variant-numeric: tabular-nums; }
 input[type="color"] { padding: 3px; width: 44px; }
-label.field { display: block; margin: 0 0 16px; }
-label.field > span { display: block; font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+label.field, div.field-group { display: block; margin: 0 0 16px; }
+label.field > span, div.field-group > span { display: block; font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
 label.inline { display: inline-flex; gap: 8px; align-items: center; margin-right: 16px; }
 .hint { color: var(--muted); font-size: 13px; }
-label.field > .hint { margin-top: 6px; }
+label.field > .hint, div.field-group > .hint { margin-top: 6px; }
 /* PasswordInput: a password or secret box with a grey eye inside its end. */
 label.field > span.pw-box, span.pw-box { position: relative; display: block; margin: 0; font-size: inherit; font-weight: inherit; }
 span.pw-box > input { padding-right: 44px; }
@@ -1847,7 +1847,7 @@ a.icon-round:hover { background: var(--panel-2); text-decoration: none; }
 .picker-search:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
 .picker-search svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .picker-search input { border: 0; box-shadow: none; padding: 0; min-height: 40px; background: none; }
-.picker-search input:focus { box-shadow: none; }
+.picker .picker-search input[type="search"]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([type="range"]):is(*, :hover, :focus) { border-color: transparent; background: none; box-shadow: none; }
 .picker-body { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
 .picker-group { font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 10px 4px; }
 .picker-back { display: inline-flex; align-items: center; gap: 4px; margin: 10px 10px 0; text-decoration: none; font-size: 13px; }
@@ -1896,7 +1896,9 @@ fieldset.path-set legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; 
 .out-foot { margin-top: 16px; font-size: 12px; }
 .stepwin-foot { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--border); }
 .stepwin-foot .grow { flex: 1; }
-.stepwin-foot button.quiet { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepwin-foot button.quiet { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; white-space: nowrap; }
+.stepwin-foot button.quiet > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stepwin-foot button.quiet > svg { flex: none; }
 
 /* Text with fields in it: words, and chips for values from earlier steps. */
 .ftext-wrap { position: relative; }
@@ -1966,6 +1968,7 @@ fieldset.path-set legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; 
   .stepwin-foot { flex-wrap: wrap; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   .stepwin-foot button.quiet { max-width: 34vw; }
   .stepwin-foot > .hint { display: none; }
+  .template-head h2.grow { flex: 1 0 100%; }
   .stepwin-head .pill { padding: 0 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .picker, .stepwin { animation: none; } }
@@ -3813,3 +3816,9 @@ fieldset.sf-options.kit .sf-option-group { display: grid; gap: 10px; }
 .tk-option-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .sf-option-choice { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
 @media (max-width: 420px) { .sf-option-choice { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sf-option-choice > button { grid-column: 1 / -1; justify-self: start; } }
+
+/* A template's words: apart, and onto the next line on a phone. */
+.tag-line { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+/* A link alone in a table cell, with a button right under it: tall enough for a finger. */
+.tap-link { display: inline-block; padding: 4px 0; }

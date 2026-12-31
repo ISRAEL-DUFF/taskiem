@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunSummary, WorkflowSummary } from "../api";
-import { dayAfter, dayGroups, filterRuns, filterWorkflows, runLook, stepCounts } from "./lists";
+import { dayAfter, dayGroups, filterRuns, filterWorkflows, isRunning, isStopped, promoteWords, runLook, stepCounts, waitsForPromote } from "./lists";
 
 const wf = (name: string, active: number | null): WorkflowSummary => ({ id: name, name, key: name.toLowerCase().replace(/\s/g, "_"), active_version: active, latest_version: 1, created_at: "", git_path: null });
 const run = (workflow: string, started_at: string, started_by: string | null = null): RunSummary => ({
@@ -33,6 +33,9 @@ describe("filterRuns", () => {
   const runs = [run("Payroll", day(8), "ann@bank.test"), run("Intake", day(5))];
   it("searches workflow, run ID and starter", () => {
     expect(filterRuns(runs, "ann", "").map((r) => r.workflow)).toEqual(["Payroll"]);
+    const named = [run("Stock count", day(8), "9b1c")];
+    expect(filterRuns(named, "bola", "", new Map([["9b1c", "Bola Ade"]]))).toHaveLength(1);
+    expect(filterRuns(named, "bola", "")).toHaveLength(0);
     expect(filterRuns(runs, "r_intake", "").map((r) => r.workflow)).toEqual(["Intake"]);
   });
   it("keeps runs started on or after the first day", () => {
@@ -71,5 +74,25 @@ describe("a run's page", () => {
     expect(runLook("completed").tone).toBe("ok");
     expect(runLook("needs_reconciliation").tone).toBe("danger");
     expect(runLook("cancelled").tone).toBe("muted");
+  });
+});
+
+describe("a published workflow", () => {
+  it("is running until it is taken out of use", () => {
+    expect([isRunning(wf("A", 1)), isStopped(wf("A", 1))]).toEqual([true, false]);
+    expect([isRunning({ ...wf("A", 1), prod: "stopped" }), isStopped({ ...wf("A", 1), prod: "stopped" })]).toEqual([false, true]);
+    expect([isRunning(wf("B", null)), isStopped(wf("B", null))]).toEqual([false, false]);
+  });
+});
+
+describe("a published version that waits for Promote", () => {
+  const envs = [{ name: "dev" }, { name: "prod", promotion_from: "dev" }];
+  it("waits until prod has it", () => {
+    expect(waitsForPromote(2, [{ environment: "dev", version: 2 }], envs)).toEqual({ runs: undefined });
+    expect(waitsForPromote(2, [{ environment: "prod", version: 1 }], envs)).toEqual({ runs: 1 });
+    expect(waitsForPromote(2, [{ environment: "prod", version: 2 }], envs)).toBeUndefined();
+    // Prod takes what is published: nothing waits.
+    expect(waitsForPromote(2, [], [{ name: "prod", promotion_from: null }])).toBeUndefined();
+    expect(promoteWords(2, { runs: 1 })).toBe("Version 2 is published, but it does not run yet: version 1 still does. Prod takes only what is promoted to it: press Promote on the Settings tab.");
   });
 });

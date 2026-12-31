@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixFor, needsToShow, stepsText, type ReadyNeed } from "./readiness";
+import { fixFor, needsToShow, saidBeforePublish, stepsText, type ReadyNeed } from "./readiness";
 import { roleLabel, roleName } from "../forms/RolePicker";
 
 const need = (n: Partial<ReadyNeed>): ReadyNeed => ({
@@ -23,6 +23,7 @@ describe("readiness", () => {
     expect(fixFor(need({ problem: "ambiguous" }))).toEqual({ kind: "choose_connection", connector: "paystack", service: "Paystack" });
     expect(fixFor(need({ kind: "variable", name: "payout_note", blocking: false }))).toEqual({ kind: "set_variable", environment: "prod", name: "payout_note" });
     expect(fixFor(need({ kind: "secret", name: "api_key" }))).toEqual({ kind: "set_secret", environment: "prod", name: "api_key" });
+    expect(fixFor(need({ name: "data_tables", connector: "xenibase", service: "Xenibase" }))).toEqual({ kind: "make_table", name: "" });
     expect(fixFor(need({ kind: "table", name: "leave_requests" }))).toEqual({ kind: "make_table", name: "leave_requests" });
     expect(fixFor(need({ kind: "role", name: "credit_officer", problem: "nobody" }))).toEqual({ kind: "give_role", role: "credit_officer" });
     // A business's saved thing the workflow reads: saved on the Saved page.
@@ -42,6 +43,20 @@ describe("readiness", () => {
     expect(shown).toHaveLength(1);
     expect(shown[0]?.environment).toBe("prod");
     expect(needsToShow([need({ kind: "variable", name: "note", blocking: false, environment: "dev" })], true)).toHaveLength(1);
+  });
+
+  it("says before a publish what it does or lacks, not what blocks it or who was given a role", () => {
+    const said = saidBeforePublish([
+      need({}),
+      need({ kind: "variable", name: "shop_code", blocking: false }),
+      need({ kind: "variable", name: "shop_code", blocking: false, environment: "dev" }),
+      need({ kind: "role", name: "approver", problem: "nobody", blocking: false }),
+      need({ kind: "approval", name: "pay", problem: "ignored_no", blocking: false }),
+      need({ kind: "host", name: "api.example.com", problem: "not_allowed", blocking: false }),
+      need({ connector: "africastalking", problem: "unsent", blocking: false }),
+    ]);
+    expect(said.map((n) => `${n.kind}/${n.environment}`)).toEqual(["variable/prod", "approval/prod", "host/prod", "connection/prod"]);
+    expect(fixFor(need({ kind: "host", name: "api.example.com", problem: "not_allowed" }))).toEqual({ kind: "allow_host", host: "api.example.com" });
   });
 
   it("names the steps", () => {

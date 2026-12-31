@@ -250,7 +250,7 @@ Most businesses never meet these. They matter if another computer system sends w
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "this plan allows at most" a number, then a name such as "(max_workflows)" or "(max_data_tables)" | You have as many as your plan allows. | Remove one you do not use, or an owner moves to a bigger plan. |
+| "this plan allows at most" a number, then a name such as "workflows" or "tables" | You have as many as your plan allows. | Remove one you do not use, or an owner moves to a bigger plan. |
 | "this plan allows at most" a number, "and this would make" a number "more" | The ready-made page you chose needs more room than you have. | Remove some, or move to a bigger plan. |
 | "this plan allows at most" a number "columns per table" | The table is full. | Delete a column you do not use. |
 | "You can keep up to" a number "saved things. Remove one you no longer use first." | Saved things are full. | Remove some old ones. |

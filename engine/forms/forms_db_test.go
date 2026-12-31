@@ -675,3 +675,85 @@ func TestHiddenPagesAreNotRequired(t *testing.T) {
 		t.Fatalf("shown page, not answered: %s %v", status, err)
 	}
 }
+
+// A form step that asked nobody says why, on the request and to the owner
+// once; texts used up are tried again; staff asked are reminded.
+func TestFormStepNotSentAndReminded(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	ask := func(name, to string, body map[string]any) uuid.UUID {
+		t.Helper()
+		wf := w.env.Publish(t, `{"schema":"wd/v1","id":"wf_`+name+`","version":1,"name":"Ask `+name+`","trigger":{"type":"manual"},
+			"steps":[{"id":"ask","type":"form","config":{"title":"Your size","to":`+to+`,"schema":{"type":"object","properties":{"size":{"type":"string"}}},"remind":["1h"]}}]}`)
+		run := w.env.Start(t, wf, map[string]any{"body": body})
+		w.env.Drain(t)
+		return uuid.MustParse(decide.FormRequestID(run.ID.String(), "ask"))
+	}
+	tick := func() {
+		t.Helper()
+		if err := w.svc.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note := func(id uuid.UUID) (n string, sent bool) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(note, ''), sent_at IS NOT NULL FROM form_requests WHERE id = $1`, id).Scan(&n, &sent); err != nil {
+			t.Fatal(err)
+		}
+		return n, sent
+	}
+	count := func(kind, like string) (n int) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = $2 AND title LIKE $3`, w.env.Tenant, kind, like).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	bad := ask("bad", `{"phone":"=trigger.body.phone"}`, map[string]any{"phone": "12"})
+	tick()
+	if n, sent := note(bad); !sent || !strings.Contains(n, "the phone number is not one Taskiem can send a text to") || strings.Contains(n, "12") {
+		t.Fatalf("a wrong number: %q %v", n, sent)
+	}
+	if n := count(forms.AlertFormUnsent, "Nobody was asked: Your size"); n != 1 {
+		t.Fatalf("owners told %d times", n)
+	}
+
+	// The month's texts used up: said, told once, and sent once there are more.
+	q := w.svc.Messages
+	allowed := int64(1)
+	q.Allowance = func(context.Context, uuid.UUID) (int64, error) { return allowed, nil }
+	first := ask("first", `{"phone":"=trigger.body.phone"}`, map[string]any{"phone": "+2348031234567"})
+	tick()
+	if n, sent := note(first); n != "" || !sent {
+		t.Fatalf("the first text: %q %v", n, sent)
+	}
+	late := ask("late", `{"phone":"=trigger.body.phone"}`, map[string]any{"phone": "+2348031234568"})
+	tick()
+	tick()
+	if n, sent := note(late); sent || n != "The link could not be sent: this month's text messages are used up." {
+		t.Fatalf("texts used up: %q %v", n, sent)
+	}
+	if n := count(forms.AlertFormUnsent, "Nobody was asked: Your size"); n != 2 {
+		t.Fatalf("owners told %d times", n)
+	}
+	allowed = 5
+	tick()
+	if n, sent := note(late); n != "" || !sent {
+		t.Fatalf("with more texts: %q %v", n, sent)
+	}
+
+	// Staff asked by role are told, and reminded once an hour on.
+	ask("staff", `{"role":"approver"}`, nil)
+	tick()
+	tick()
+	if n := count(forms.AlertFormRequest, "%To fill in: Your size"); n != 1 {
+		t.Fatalf("asked %d times", n)
+	}
+	w.svc.Now = func() time.Time { return time.Now().Add(61 * time.Minute) }
+	tick()
+	tick()
+	if n := count(forms.AlertFormRequest, "Reminder, to fill in: Your size"); n != 1 {
+		t.Fatalf("reminded %d times", n)
+	}
+}

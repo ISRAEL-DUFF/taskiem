@@ -34,6 +34,8 @@ const (
 	publishNotReady  = "not_ready"
 	publishInTheApp  = "in_the_app"
 	publishForbidden = "forbidden"
+	// publishNotInProd: published, but prod takes only what is promoted.
+	publishNotInProd = "not_in_prod"
 )
 
 // publishFromChat publishes version v of wf for the chat's person, as the
@@ -75,10 +77,33 @@ func (s *Server) publishFromChat(ctx context.Context, c *chat, wf uuid.UUID, v i
 			return err
 		}
 		if wait {
+			// Live already: nothing for a second person to look at. Putting a
+			// stopped one back to work waits as a publish does.
+			var was string
+			if err := tx.QueryRow(ctx, `SELECT state FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&was); err != nil {
+				return err
+			}
+			if was == "published" {
+				back, err := stoppedIn(ctx, tx, wf)
+				if err != nil {
+					return err
+				}
+				if len(back) == 0 {
+					if at, err := deployedVersion(ctx, tx, wf, "prod"); err != nil {
+						return err
+					} else if at == 0 {
+						state = publishNotInProd
+					}
+					return nil
+				}
+			}
 			state = publishWaiting
 			if _, err := tx.Exec(ctx, `INSERT INTO publish_requests (tenant_id, workflow_id, version, requested_by) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (workflow_id, version) DO UPDATE SET requested_by = EXCLUDED.requested_by, requested_at = now(), status = 'pending', decided_by = NULL, decided_at = NULL`,
 				c.tenant.ID, wf, v, c.p.Human()); err != nil {
+				return err
+			}
+			if err := s.tellPublishWaitsTx(ctx, tx, c.tenant.ID, wf, v, c.p.Human()); err != nil {
 				return err
 			}
 			return waAudit(ctx, tx, c.ch.Name(), c.p, "publish_request.create", fmt.Sprintf("%s/%d", wf, v), nil)
@@ -90,6 +115,12 @@ func (s *Server) publishFromChat(ctx context.Context, c *chat, wf uuid.UUID, v i
 		}
 		if err != nil {
 			return err
+		}
+		// Said to work only where it does.
+		if at, err := deployedVersion(ctx, tx, wf, "prod"); err != nil {
+			return err
+		} else if at == 0 {
+			state = publishNotInProd
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "workflow.publish", fmt.Sprintf("%s/%d", wf, v), map[string]any{"digest": digest})
 	})
@@ -119,10 +150,17 @@ func (s *Server) publishReply(ctx context.Context, c *chat, state, name string, 
 		return c.t("wa.publish.waiting", "name", whatsapp.SafeText(name))
 	case publishInTheApp:
 		return c.t("wa.publish.in_app", "link", s.waLink(c, "/workflows/"+wf.String()))
+	case publishNotInProd:
+		return c.t("wa.publish.not_in_prod", "name", whatsapp.SafeText(name), "link", s.waLink(c, "/workflows/"+wf.String()+"?tab=settings"))
 	case publishForbidden:
 		return c.t("wa.publish.denied", "org", c.tenant.Name)
 	}
 	return c.t("wa.publish.not_ready", "name", whatsapp.SafeText(name)) + "\n" + s.needLines(c, needs)
+}
+
+// publishRefused is why a publish was refused, as the end of a sentence.
+func publishRefused(err error) string {
+	return strings.TrimSuffix(strings.TrimPrefix(plainError(err), errConflict.Error()+": "), ".")
 }
 
 // emailAddressOf is a workflow's email address in prod, or "" when it
@@ -157,11 +195,13 @@ func (s *Server) needLines(c *chat, needs []readyNeed) string {
 			continue
 		}
 		line := "• " + needMessage(c.lang.Tag, n.Kind, n.Problem, n.Service, n.Name)
-		switch n.Kind {
-		case "connection":
+		switch {
+		case n.Kind == "connection" && n.Name == ownTables:
+			line += " " + s.waLink(c, "/tables")
+		case n.Kind == "connection":
 			// Connected from the chat (connect_links.go).
 			line += " " + c.t("connect.hint", "service", n.Connector)
-		case "secret":
+		case n.Kind == "secret":
 			line += " " + s.waLink(c, "/settings")
 		}
 		lines = append(lines, line)
@@ -303,7 +343,37 @@ func (s *Server) waBuildNext(ctx context.Context, c *chat, b *waBuild) (string, 
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Build: b}, waPendingTTL); err != nil {
 		return "", err
 	}
-	return c.t("wa.build.offer_publish", "name", whatsapp.SafeText(b.Name)), nil
+	return offerPublish(c, b.Name, needs), nil
+}
+
+// offerPublish asks whether to publish: with what to know first said, when
+// there is any.
+func offerPublish(c *chat, name string, needs []readyNeed) string {
+	first := saidFirst(needs)
+	switch {
+	case first == "":
+		return c.t("wa.build.offer_publish", "name", whatsapp.SafeText(name))
+	case slices.ContainsFunc(needs, func(n readyNeed) bool { return n.Problem == "no_approval" }):
+		return c.t("wa.build.offer_unapproved", "payments", first, "name", whatsapp.SafeText(name))
+	}
+	return c.t("wa.build.offer_anyway", "warnings", first, "name", whatsapp.SafeText(name))
+}
+
+// saidFirst are the needs a person hears before a yes publishes the
+// workflow, a line each; "" without one: a payment nobody is asked about, a
+// step that acts though its approval was refused, and what makes every run
+// fail but can be put right later (a setting, a web address), a service it
+// starts from that is not connected (unheard), an SMS its USSD menu promises
+// that cannot be sent (unsent), and what was chosen on its
+// form and will do nothing.
+func saidFirst(needs []readyNeed) string {
+	var lines []string
+	for _, n := range needsShown(needs) {
+		if !n.Blocking && slices.Contains([]string{"approval", "variable", "host", "form"}, n.Kind) || n.Problem == "unheard" || n.Problem == "unsent" {
+			lines = append(lines, "• "+whatsapp.SafeText(n.Message))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // waBuildSetting takes the answer for the setting being asked: saved as
@@ -337,7 +407,7 @@ func (s *Server) waBuildSetting(ctx context.Context, c *chat, text string) error
 	if err != nil {
 		return err
 	}
-	return c.say(ctx, s, c.t("wa.build.setting_saved", "name", humanName(name))+"\n\n"+msg)
+	return c.say(ctx, s, c.t("wa.build.setting_saved", "name", humanName(name), "value", whatsapp.SafeText(strings.Trim(string(raw), `"`)))+"\n\n"+msg)
 }
 
 // waBuildPublishAnswer takes yes or no to publishing the saved draft.
@@ -350,7 +420,7 @@ func (s *Server) waBuildPublishAnswer(ctx context.Context, c *chat, cmd string) 
 		}
 		state, needs, err := s.publishFromChat(ctx, c, b.Workflow, b.Version)
 		if err != nil {
-			return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(plainError(err))))
+			return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(publishRefused(err))))
 		}
 		return c.say(ctx, s, s.publishReply(ctx, c, state, b.Name, needs, b.Workflow))
 	case "no", "n":
@@ -359,7 +429,11 @@ func (s *Server) waBuildPublishAnswer(ctx context.Context, c *chat, cmd string) 
 		}
 		return c.say(ctx, s, c.t("wa.build.publish_later", "name", whatsapp.SafeText(b.Name)))
 	}
-	return c.say(ctx, s, c.t("wa.build.offer_publish", "name", whatsapp.SafeText(b.Name)), yesNoButtons(c)...)
+	needs, err := s.versionNeeds(ctx, c.tenant.ID, b.Workflow, b.Version, c)
+	if err != nil {
+		return err
+	}
+	return c.say(ctx, s, offerPublish(c, b.Name, needs), yesNoButtons(c)...)
 }
 
 // waPublishWorkflow answers "publish <workflow>": the newest version of
@@ -368,9 +442,15 @@ func (s *Server) waPublishWorkflow(ctx context.Context, c *chat, name string) (b
 	var wf uuid.UUID
 	var v int
 	var real string
+	var running bool
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT w.id, w.name, (SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id) FROM workflows w
-			WHERE lower(w.name) = lower($1) ORDER BY w.created_at DESC LIMIT 1`, strings.TrimSpace(name)).Scan(&wf, &real, &v)
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, (SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id) FROM workflows w
+			WHERE lower(w.name) = lower($1) ORDER BY w.created_at DESC LIMIT 1`, strings.TrimSpace(name)).Scan(&wf, &real, &v); err != nil {
+			return err
+		}
+		at, err := deployedVersion(ctx, tx, wf, "prod")
+		running = err == nil && at == v
+		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -378,9 +458,24 @@ func (s *Server) waPublishWorkflow(ctx context.Context, c *chat, name string) (b
 	if err != nil {
 		return true, err
 	}
+	// One with something to know first (saidFirst), and not running yet, is
+	// published only after a yes that has seen it said.
+	if c.p.Can(PermWorkflowPublish) && !running {
+		needs, err := s.versionNeeds(ctx, c.tenant.ID, wf, v, c)
+		if err != nil {
+			return true, err
+		}
+		if len(blockingNeeds(needs)) == 0 && saidFirst(needs) != "" {
+			b := &waBuild{Workflow: wf, Version: v, Name: real, Phase: buildPublish}
+			if err := s.saveSession(ctx, c, stateConfirming, chatData{Build: b}, waPendingTTL); err != nil {
+				return true, err
+			}
+			return true, c.say(ctx, s, offerPublish(c, real, needs), yesNoButtons(c)...)
+		}
+	}
 	state, needs, err := s.publishFromChat(ctx, c, wf, v)
 	if err != nil {
-		return true, c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(plainError(err))))
+		return true, c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(publishRefused(err))))
 	}
 	if state == publishNotReady {
 		// What it waits for may be connected from here (connect_links.go).
@@ -393,8 +488,8 @@ func (s *Server) waPublishWorkflow(ctx context.Context, c *chat, name string) (b
 
 // plainValue is a value typed as it is meant (no-technical-steps N5, as
 // the web app's plainValue): true or false; a phone number in any common
-// form, as +234…; a plain number (not one with a leading zero, an id or a
-// phone); otherwise the text as typed.
+// form, as +234…; a plain number, 50000 or 50,000 (not one with a leading
+// zero, an id or a phone); otherwise the text as typed.
 func plainValue(text string) any {
 	t := strings.TrimSpace(text)
 	switch strings.ToLower(t) {
@@ -409,15 +504,23 @@ func plainValue(text string) any {
 			return p
 		}
 	}
-	if plainNumber.MatchString(t) {
-		if f, err := strconv.ParseFloat(t, 64); err == nil {
+	n := t
+	if groupedNumber.MatchString(t) {
+		n = strings.ReplaceAll(t, ",", "")
+	}
+	if plainNumber.MatchString(n) {
+		if f, err := strconv.ParseFloat(n, 64); err == nil {
 			return f
 		}
 	}
 	return t
 }
 
-var plainNumber = regexp.MustCompile(`^-?(0|[1-9]\d{0,14})(\.\d+)?$`)
+var (
+	plainNumber = regexp.MustCompile(`^-?(0|[1-9]\d{0,14})(\.\d+)?$`)
+	// groupedNumber is one written with commas: 50,000.
+	groupedNumber = regexp.MustCompile(`^-?[1-9]\d{0,2}(,\d{3}){1,4}(\.\d+)?$`)
+)
 
 // yesNoButtons are yes, publish, and no.
 func yesNoButtons(c *chat) []whatsapp.Button {
@@ -484,7 +587,7 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 			}
 			state, needs, err := s.publishFromChat(ctx, c, wf, 1)
 			if err != nil {
-				return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(plainError(err))))
+				return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(publishRefused(err))))
 			}
 			if state != publishedNow {
 				return c.say(ctx, s, s.publishReply(ctx, c, state, f.name, needs, wf))

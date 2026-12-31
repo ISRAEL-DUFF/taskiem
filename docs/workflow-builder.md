@@ -11,15 +11,18 @@ Everyone builds the same way. **Advanced** (Settings) adds the technical parts o
 | Card | Trigger it makes | Its first settings |
 | --- | --- | --- |
 | On a schedule | `schedule` | Weekdays at 9:00, Lagos time |
-| A payment comes in | `capability_event` | `payment.received`, from whichever payments account is connected |
+| A payment comes in | `capability_event` | `payment.received` and `virtual_account.credited`, from whichever payments account is connected: a card or link payment, and a transfer to the business's own account number. A provider tells each payment as one of the two, so it starts one run |
 | An order comes in | `storefront` | Orders on the storefront |
 | Someone fills in a form | `form` | A form with one question, titled after the workflow |
-| A WhatsApp message comes in | `whatsapp` | |
 | An email comes in | `email` | Mail to the workflow's own address |
 | When you start it | `manual` | |
 | Another app tells it | `webhook` | Its own path, signed (`hmac`) |
 
-The workflow is saved at once as version 1 with no steps, and the builder opens on it. The same page offers a template, or **Describe it** (the [AI builder](ai.md)). **Settings → When it runs** changes the trigger later, with the same choices.
+The workflow is saved at once as version 1 with no steps, and the builder opens on it. The same page offers a template, or **Describe it** (the [AI builder](ai.md)). **Settings → When it runs** changes the trigger later, with the same choices, and **Something happens in a service**, whose needed settings (a manifest's trigger `options`: a Mailchimp audience, a Zoho CRM module, the tables watched) are boxes there. `whatsapp` is not offered: a workflow with it cannot be published yet. One that hears card payments only says so, with **Start on both**.
+
+## Stopped, and published again
+
+A published workflow taken out of prod (`stop` in chat, `DELETE /v1/workflows/{wf}/deployments/prod`) is **Stopped** in the list and in the builder (`prod: stopped`), and **Start run** is off. Publishing its version again, on the web, the API or in chat, puts it back in every environment without a promotion gate that it was taken out of, with a publish's checks, permission and second person. What an owner turned off on its own page (the sweep to the bank) or a deleted form is not brought back so: the answer says where it is turned on.
 
 A version with no steps can be saved but not published: wd/v1 needs at least one step.
 
@@ -46,7 +49,7 @@ The panel a + opens has:
 - three suggestions (a WhatsApp message, an approval and a payment link, when they are available);
 - every step, in groups: Payments, Messages, Tables and sheets, People, Decide and repeat, AI, Invoices and orders, Your other workflows, Other services, Advanced.
 
-Payments are the capabilities (`schemas/capabilities-v1.json`): what they do, not which provider does it. The other groups come from each connector's category. Picking a step adds it with the smallest setup that works, names it in words, and opens its window.
+Payments are the capabilities (`schemas/capabilities-v1.json`): what they do, not which provider does it. One that no service can do yet is not offered, and neither are the steps of Taskiem's own payment workflows (`TASKIEM_ONLY`, `web/src/builder/catalog.ts`). An amount kept in kobo is typed and read back in naira (`web/src/lib/kobo.ts`), and a payment wait starts with a time under **How long to wait**. The other groups come from each connector's category. Picking a step adds it with the smallest setup that works, names it in words, and opens its window.
 
 A new step's id is short words: `code`, `approval` and `wait` for Taskiem's own steps, the action for a connector's (`send_message`), the capability for a payment (`pay_bank`). A second one gets `_2`.
 

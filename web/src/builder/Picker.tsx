@@ -74,6 +74,9 @@ export function Picker({ items, where, onPick, onClose, onDescribe }: { items: P
             <ul className="pick-list" aria-label={group}>
               {items.filter((p) => p.group === group).map(row)}
             </ul>
+            {group === "Advanced" && !items.some((p) => p.key === "own:http") && (
+              <p className="hint">Steps that need a web address or code are shown once an owner or an admin turns on “Show the technical parts” in Settings.</p>
+            )}
           </>
         ) : (
           <>

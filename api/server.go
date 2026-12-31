@@ -1039,6 +1039,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermSecretManage)).Put("/variables/{env}/{name}", s.putVariable)
 			r.With(s.need(PermSecretManage)).Get("/egress", s.listEgress)
 			r.With(s.need(PermSecretManage)).Post("/egress", s.allowEgress)
+			r.With(s.need(PermSecretManage)).Delete("/egress/{env}/{host}", s.removeEgress)
 
 			r.With(s.need(PermMemberManage)).Get("/members", s.listMembers)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/members", s.addMember)

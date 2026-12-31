@@ -424,7 +424,7 @@ func (s *Server) listSubTenantWorkflows(w http.ResponseWriter, r *http.Request) 
 	}
 	var out []workflowSummary
 	err = s.partnerTx(r, sub, "partner.subtenant.workflows.read", nil, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at
+		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at, `+prodState+`
 			FROM workflows w LEFT JOIN workflow_versions v ON v.workflow_id = w.id GROUP BY w.id ORDER BY w.name`)
 		if err != nil {
 			return err

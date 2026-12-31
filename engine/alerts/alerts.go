@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,8 +106,15 @@ func (c RuleConfig) ThresholdFor(kind string) (time.Duration, error) {
 		return Kinds[kind], nil
 	}
 	d, err := time.ParseDuration(c.Threshold)
+	// Days too ("7d"), which Go's durations do not have.
+	if days, ok := strings.CutSuffix(strings.TrimSpace(c.Threshold), "d"); err != nil && ok {
+		var n int
+		if n, err = strconv.Atoi(days); err == nil && n <= 3650 {
+			d = time.Duration(n) * 24 * time.Hour
+		}
+	}
 	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("threshold %q is not a positive duration such as 30m or 48h", c.Threshold)
+		return 0, fmt.Errorf("%q is not a length of time: write it like 30m, 4h or 7d", c.Threshold)
 	}
 	return d, nil
 }
@@ -280,6 +288,9 @@ type Alert struct {
 	Body   string         `json:"body"`
 	Link   string         `json:"link,omitempty"`
 	Detail map[string]any `json:"detail,omitempty"`
+	// Group keeps the bell's repeats of a told alert together while
+	// unread; empty groups all of its kind.
+	Group string `json:"-"`
 }
 
 type rule struct {
@@ -289,6 +300,65 @@ type rule struct {
 	cfg      RuleConfig
 	channels []uuid.UUID
 	since    time.Time
+	// first is its first look since it was made or switched back on: what
+	// it finds waiting then was waiting before it.
+	first bool
+}
+
+// lagos is the clock people read (Nigeria has one, with no summer time).
+var lagos = time.FixedZone("WAT", 60*60)
+
+// lagosTime is a moment in an alert's words, by the business's clock.
+func lagosTime(t time.Time) string { return t.In(lagos).Format("Mon 2 Jan 2006, 15:04") }
+
+// howLong is a threshold in words: "24 hours", "7 days", "30 minutes".
+func howLong(d time.Duration) string {
+	of := func(n int64, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return strconv.FormatInt(n, 10) + " " + one + "s"
+	}
+	switch {
+	case d > 24*time.Hour && d%(24*time.Hour) == 0:
+		return of(int64(d/(24*time.Hour)), "day")
+	case d >= time.Hour && d%time.Hour == 0:
+		return of(int64(d/time.Hour), "hour")
+	case d >= time.Hour && d%time.Minute == 0:
+		return of(int64(d/time.Hour), "hour") + " " + of(int64(d%time.Hour/time.Minute), "minute")
+	case d >= time.Minute && d%time.Minute == 0:
+		return of(int64(d/time.Minute), "minute")
+	}
+	return d.String()
+}
+
+// waitingKinds find what stands as it is, not what happened since the
+// rule last looked: a new rule finds all that was waiting before it.
+var waitingKinds = []string{StuckApproval, SlowRun, NeedsReconciliation}
+
+// together makes one alert of what a rule's first look found waiting.
+func (a *Alerter) together(r rule, found []Alert) Alert {
+	what, page := "approvals are waiting", "/approvals"
+	switch r.kind {
+	case SlowRun:
+		what, page = "runs are taking long", "/runs"
+	case NeedsReconciliation:
+		what, page = "runs need a person", "/runs"
+	}
+	const most = 20
+	lines := []string{"These were already so when the rule was switched on. From now on you get one message for each new one."}
+	items := make([]any, 0, len(found))
+	for i, al := range found {
+		items = append(items, al.Detail)
+		if i < most {
+			lines = append(lines, "- "+al.Title)
+		}
+	}
+	if len(found) > most {
+		lines = append(lines, fmt.Sprintf("and %d more", len(found)-most))
+	}
+	return Alert{Kind: r.kind, Dedup: "waiting@" + r.since.UTC().Format(time.RFC3339), Title: fmt.Sprintf("%d %s", len(found), what),
+		Body: strings.Join(lines, "\n"), Link: a.link(page), Detail: map[string]any{"items": items}}
 }
 
 // Evaluate runs a tenant's enabled rules and records new alerts, with a
@@ -298,7 +368,7 @@ func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 	var errs []error
 	err := db.InTenantTx(ctx, a.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		errs = nil
-		rows, err := tx.Query(ctx, `SELECT id, name, kind, config, channel_ids, checked_until FROM alert_rules WHERE enabled ORDER BY created_at FOR UPDATE SKIP LOCKED`)
+		rows, err := tx.Query(ctx, `SELECT id, name, kind, config, channel_ids, checked_until, checked_until = updated_at FROM alert_rules WHERE enabled ORDER BY created_at FOR UPDATE SKIP LOCKED`)
 		if err != nil {
 			return err
 		}
@@ -306,7 +376,7 @@ func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 		for rows.Next() {
 			var r rule
 			var raw []byte
-			if err := rows.Scan(&r.id, &r.name, &r.kind, &raw, &r.channels, &r.since); err != nil {
+			if err := rows.Scan(&r.id, &r.name, &r.kind, &raw, &r.channels, &r.since, &r.first); err != nil {
 				rows.Close()
 				return err
 			}
@@ -324,8 +394,22 @@ func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 				if err != nil {
 					return err
 				}
+				tell := true
+				if r.first && len(found) > 1 && slices.Contains(waitingKinds, r.kind) {
+					if found, err = unrecorded(ctx, tx, r, found); err != nil {
+						return err
+					}
+					if len(found) > 1 {
+						// One message for them all; each is recorded, so none is
+						// told again by itself.
+						if err := a.record(ctx, tx, tenant, &r, a.together(r, found), true); err != nil {
+							return err
+						}
+						tell = false
+					}
+				}
 				for _, al := range found {
-					if err := a.record(ctx, tx, tenant, &r, al); err != nil {
+					if err := a.record(ctx, tx, tenant, &r, al, tell); err != nil {
 						return err
 					}
 				}
@@ -340,8 +424,26 @@ func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 	return errors.Join(append(errs, err)...)
 }
 
-// record stores an alert once per rule and dedup key, queueing deliveries.
-func (a *Alerter) record(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *rule, al Alert) error {
+// unrecorded are those of found the rule has not told already.
+func unrecorded(ctx context.Context, tx pgx.Tx, r rule, found []Alert) ([]Alert, error) {
+	keys := make([]string, 0, len(found))
+	for _, al := range found {
+		keys = append(keys, al.Dedup)
+	}
+	rows, err := tx.Query(ctx, `SELECT dedup_key FROM alerts WHERE rule_id = $1 AND dedup_key = ANY ($2)`, r.id, keys)
+	if err != nil {
+		return nil, err
+	}
+	told, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(found), func(al Alert) bool { return slices.Contains(told, al.Dedup) }), nil
+}
+
+// record stores an alert once per rule and dedup key, queueing deliveries
+// when it is to be told.
+func (a *Alerter) record(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *rule, al Alert, tell bool) error {
 	id := uuid.Must(uuid.NewV7())
 	var rid *uuid.UUID
 	if r != nil {
@@ -353,7 +455,7 @@ func (a *Alerter) record(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *ru
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	if r == nil {
+	if r == nil || !tell {
 		return nil
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO alert_deliveries (alert_id, channel_id, tenant_id)
@@ -478,15 +580,15 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 			WHERE r.status = 'failed' AND r.ended_at > $1 AND r.ended_at <= $2`+where+` ORDER BY r.ended_at LIMIT 200`, args,
 			func(id uuid.UUID, wf, env string, at time.Time) Alert {
 				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s failed in %s", wf, env),
-					Body: fmt.Sprintf("Run %s of %s failed at %s.", id, wf, at.UTC().Format(time.RFC1123)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
+					Body: fmt.Sprintf("%s failed on %s. Open the run to see what went wrong.", wf, lagosTime(at)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
 			})
 	case NeedsReconciliation:
 		where, args := filters(r.cfg, "r", nil)
 		err = runAlert(`SELECT r.id, w.name, r.environment, r.started_at FROM runs r JOIN workflows w ON w.id = r.workflow_id
 			WHERE r.status = 'needs_reconciliation'`+where+` ORDER BY r.started_at LIMIT 200`, args,
 			func(id uuid.UUID, wf, env string, _ time.Time) Alert {
-				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s needs reconciliation in %s", wf, env),
-					Body: fmt.Sprintf("Run %s of %s made a call whose outcome is unknown. Someone with run.resolve must check with the provider and resolve the step.", id, wf),
+				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s needs a person in %s", wf, env),
+					Body: "It is not known whether one of its steps went through, such as a payment. Check with the bank or service, then open the run and say what happened.",
 					Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
 			})
 	case SlowRun:
@@ -494,13 +596,14 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 		err = runAlert(`SELECT r.id, w.name, r.environment, r.started_at FROM runs r JOIN workflows w ON w.id = r.workflow_id
 			WHERE r.status IN ('queued', 'running', 'waiting') AND r.started_at < $1`+where+` ORDER BY r.started_at LIMIT 200`, args,
 			func(id uuid.UUID, wf, env string, at time.Time) Alert {
-				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s has been running over %s in %s", wf, threshold, env),
-					Body: fmt.Sprintf("Run %s of %s started at %s and has not finished.", id, wf, at.UTC().Format(time.RFC1123)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
+				return Alert{Kind: r.kind, Dedup: id.String(), Title: fmt.Sprintf("%s has been running over %s in %s", wf, howLong(threshold), env),
+					Body: fmt.Sprintf("%s started on %s and has not finished. Open the run to see what it is waiting for.", wf, lagosTime(at)), Link: a.link("/runs/" + id.String()), Detail: runDetail(id, wf, env)}
 			})
 	case StuckApproval:
 		where, args := filters(r.cfg, "r", []any{now.Add(-threshold)})
-		rows, qerr := tx.Query(ctx, `SELECT ap.run_id, ap.step_id, w.name, r.environment, ap.requested_at, COALESCE(ap.role, ap.policy, '') FROM approvals ap
+		rows, qerr := tx.Query(ctx, `SELECT ap.run_id, ap.step_id, COALESCE(NULLIF(taskiem_step_name(wv.definition, ap.step_id), ''), ap.step_id), w.name, r.environment, ap.requested_at, COALESCE(ap.role, ap.policy, '') FROM approvals ap
 			JOIN runs r ON r.id = ap.run_id JOIN workflows w ON w.id = r.workflow_id
+			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 			WHERE ap.status = 'open' AND ap.requested_at < $1`+where+` ORDER BY ap.requested_at LIMIT 200`, args...)
 		if qerr != nil {
 			return nil, qerr
@@ -508,13 +611,16 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 		defer rows.Close()
 		for rows.Next() {
 			var run uuid.UUID
-			var step, wf, env, who string
+			var step, stepName, wf, env, who string
 			var at time.Time
-			if err := rows.Scan(&run, &step, &wf, &env, &at, &who); err != nil {
+			if err := rows.Scan(&run, &step, &stepName, &wf, &env, &at, &who); err != nil {
 				return nil, err
 			}
-			out = append(out, Alert{Kind: r.kind, Dedup: run.String() + "/" + step, Title: fmt.Sprintf("Approval waiting over %s: %s", threshold, wf),
-				Body: fmt.Sprintf("Step %s of run %s (%s, %s) has waited for %s since %s.", step, run, wf, env, who, at.UTC().Format(time.RFC1123)),
+			if who != "" {
+				who = " It waits for " + who + "."
+			}
+			out = append(out, Alert{Kind: r.kind, Dedup: run.String() + "/" + step, Title: fmt.Sprintf("Approval waiting over %s: %s", howLong(threshold), wf),
+				Body: fmt.Sprintf("“%s” in %s (%s) has waited since %s.%s Whoever may approve it can answer under Approvals.", stepName, wf, env, lagosTime(at), who),
 				Link: a.link("/approvals"), Detail: map[string]any{"run_id": run, "step": step, "workflow": wf, "environment": env}})
 		}
 		err = rows.Err()
@@ -557,8 +663,8 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 			if !at.After(now) {
 				verb = "expired"
 			}
-			out = append(out, Alert{Kind: r.kind, Dedup: id.String() + "@" + at.UTC().Format(time.RFC3339), Title: fmt.Sprintf("The %s %s %s %s", what, name, verb, at.UTC().Format("2 Jan 2006")),
-				Body:   fmt.Sprintf("The %s %s %s at %s. Renew it before work that uses it fails.", what, name, verb, at.UTC().Format(time.RFC1123)),
+			out = append(out, Alert{Kind: r.kind, Dedup: id.String() + "@" + at.UTC().Format(time.RFC3339), Title: fmt.Sprintf("The %s %s %s %s", what, name, verb, at.In(lagos).Format("2 Jan 2006")),
+				Body:   fmt.Sprintf("The %s %s %s on %s. Renew it before work that uses it fails.", what, name, verb, lagosTime(at)),
 				Detail: map[string]any{"type": what, "id": id, "name": name, "expires_at": at}})
 		}
 		err = rows.Err()
@@ -603,7 +709,7 @@ func (a *Alerter) find(ctx context.Context, tx pgx.Tx, r rule, now time.Time) ([
 			}
 			out = append(out, Alert{Kind: r.kind, Dedup: limit + "@" + day, Title: fmt.Sprintf("Plan limit reached: %s", limit),
 				Body: strings.TrimSpace(fmt.Sprintf("On %s (UTC) the %s limit was reached, most recently at %s. %s See Settings for your limits and usage; ask your operator to raise them.",
-					day, limit, at.UTC().Format(time.RFC1123), limitWhat[limit])),
+					day, limit, lagosTime(at), limitWhat[limit])),
 				Link: a.link("/settings"), Detail: map[string]any{"limit": limit, "day": day}})
 		}
 		err = rows.Err()
@@ -638,12 +744,12 @@ func (a *Alerter) findKeyHealth(ctx context.Context, tx pgx.Tx, r rule) ([]Alert
 		if status == "unavailable" {
 			out = append(out, Alert{Kind: r.kind, Dedup: id.String() + "@" + failing.UTC().Format(time.RFC3339), Title: "Your encryption key is unavailable",
 				Body: fmt.Sprintf("Taskiem cannot use %s (failing since %s: %s). Steps that need secrets or personal data are paused, not failed, and resume by themselves when the key works again. "+
-					"Check the key is enabled and Taskiem's access to it is allowed; see Settings > Encryption keys.", desc, failing.UTC().Format(time.RFC1123), truncate(lastErr)),
+					"Check the key is enabled and Taskiem's access to it is allowed; see Settings > Encryption keys.", desc, lagosTime(*failing), truncate(lastErr)),
 				Link: a.link("/settings/keys"), Detail: map[string]any{"byok_key_id": id, "status": status}})
 			continue
 		}
 		out = append(out, Alert{Kind: r.kind, Dedup: id.String() + "@ok@" + recovered.UTC().Format(time.RFC3339), Title: "Your encryption key works again",
-			Body: fmt.Sprintf("%s is available again since %s. Paused steps are resuming.", desc, recovered.UTC().Format(time.RFC1123)),
+			Body: fmt.Sprintf("%s is available again since %s. Paused steps are resuming.", desc, lagosTime(*recovered)),
 			Link: a.link("/settings/keys"), Detail: map[string]any{"byok_key_id": id, "status": status}})
 	}
 	return out, rows.Err()

@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -252,6 +253,24 @@ func Word(b Block, v string, act map[string]any) string {
 func RowAct(t datatables.Table, raw map[string]any, v Values) map[string]any {
 	personal := v.Viewer.Personal && !IsRecords(t.Name)
 	return map[string]any{"row": viewRow(t, raw, personal), "filters": filterAct(v)}
+}
+
+// RowName is what a part calls the row act reads, as this viewer is shown
+// it (a list's title, a table's first column), for the question before a
+// button does something; "" for the page's own buttons.
+func RowName(b Block, act map[string]any) string {
+	if b.Item != nil {
+		return clip(sayIn(engineFor(b), b.Item.Title, act))
+	}
+	row, _ := act["row"].(map[string]any)
+	if b.Type != "table" || len(b.Columns) == 0 || row == nil || row[b.Columns[0].Column] == nil {
+		return ""
+	}
+	c := b.Columns[0]
+	if c.IsMoney() {
+		return nairaOf(row[c.Column], c.scale())
+	}
+	return clip(fmt.Sprint(row[c.Column]))
 }
 
 // ToolAct is the names a tool's row reads: the item, the outputs and the

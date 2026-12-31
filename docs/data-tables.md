@@ -49,7 +49,7 @@ A column may be `required` (`NOT NULL`; a required column cannot be added to a t
 
 ## The page
 
-Tables lists the organisation's tables with their columns and an estimated row count. A table's page shows its rows fifty at a time with a search (`column:text`, or text alone on the first text column), inline add, edit and delete, CSV import and export, the columns with their types, and "Use in a workflow": the connection name, the table name and the connector actions a step uses. An owner sees the data project's state at the bottom of the Tables page, with "use my own Xenibase project" ([below](#bringing-your-own-project)).
+Tables lists the organisation's tables with their columns and an estimated row count. A table's page shows its rows fifty at a time with a search (`column:text`, or text alone on every text column), inline add, edit and delete, CSV import and export, the columns with their types, and "Use in a workflow": the connection name, the table name and the connector actions a step uses. An owner sees the data project's state at the bottom of the Tables page, with "use my own Xenibase project" ([below](#bringing-your-own-project)).
 
 ## Rows by API
 

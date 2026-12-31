@@ -226,7 +226,7 @@ func TestPagesWithTools(t *testing.T) {
 	// A signal: asks Yes first, then reaches the run of the workflow named
 	// and no other run waiting for the same thing.
 	ask := desk.must(200, "POST", "/v1/pages/desk/act", map[string]any{"block": "list", "row": jam["id"], "action": 1})
-	if ask["asks"] != "Confirm?" || ask["sent"] != false {
+	if !strings.HasPrefix(ask["asks"].(string), "Confirm: ") || ask["sent"] != false {
 		t.Errorf("asks: %v", ask)
 	}
 	sent := desk.must(200, "POST", "/v1/pages/desk/act", map[string]any{"block": "list", "row": jam["id"], "action": 1, "yes": true})

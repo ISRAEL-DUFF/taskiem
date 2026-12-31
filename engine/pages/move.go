@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/datatables"
 )
 
@@ -82,6 +83,13 @@ func Changes(prev, cur *Page) []string {
 	if !slices.Equal(prev.Roles, cur.Roles) {
 		out = append(out, "Now opened by "+WhoWords(cur.Roles)+".")
 	}
+	if was, is := placeWords(prev), placeWords(cur); was != is {
+		if is == "" {
+			out = append(out, "No longer a tab under "+was+".")
+		} else {
+			out = append(out, "Now a tab under "+is+".")
+		}
+	}
 	if len(out) == 0 && (prev.About != cur.About || prev.Icon != cur.Icon) {
 		out = append(out, "Changed the line about it or its picture.")
 	}
@@ -89,6 +97,13 @@ func Changes(prev, cur *Page) []string {
 		out = append(out, "Published again, unchanged.")
 	}
 	return out
+}
+
+func placeWords(p *Page) string {
+	if p.Place == nil || p.Place.Area == "" {
+		return ""
+	}
+	return AreaWords(areas.Area(p.Place.Area))
 }
 
 func partsWord(n int) string {

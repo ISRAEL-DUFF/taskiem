@@ -78,7 +78,7 @@ func TestChatBringsAFileIntoATable(t *testing.T) {
 	customers := []byte("Name,Phone number,Amount owed,Joined\nAda,0803 123 4567,\"5,000\",2026-01-05\nBola,+2348031234567,300,2026-02-01\n")
 	w.graph.AddMedia("doc-customers", "text/csv", customers, 0)
 
-	if r := w.sendAll(t, vn, whatsapptest.Document("doc-customers", "text/csv", "My customers.csv", "")); !strings.Contains(r, "table.edit") {
+	if r := w.sendAll(t, vn, whatsapptest.Document("doc-customers", "text/csv", "My customers.csv", "")); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("viewer: %q", r)
 	}
 	got := w.send(t, on, whatsapptest.Document("doc-customers", "text/csv", "My customers.csv", ""))

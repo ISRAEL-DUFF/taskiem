@@ -71,7 +71,7 @@ func TestWhatsAppTables(t *testing.T) {
 	if r := w.say(t, on, "tables"); !strings.Contains(r, "no data tables yet") || !strings.Contains(r, waPublicURL+"/tables") {
 		t.Errorf("no tables: %q", r)
 	}
-	if r := w.say(t, an, "tables"); !strings.Contains(r, "table.read") {
+	if r := w.say(t, an, "tables"); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("approver: %q", r)
 	}
 	if r := w.say(t, on, "help all"); !strings.Contains(r, "*tables*") || !strings.Contains(r, "*add to*") || !strings.Contains(r, "*find*") {
@@ -96,7 +96,7 @@ func TestWhatsAppTables(t *testing.T) {
 
 	// A viewer cannot add; the owner adds column by column, each answer
 	// checked as the API checks it.
-	if r := w.say(t, vn, "add to debtors"); !strings.Contains(r, "table.edit") {
+	if r := w.say(t, vn, "add to debtors"); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("viewer add: %q", r)
 	}
 	if r := w.say(t, on, "add to debt"); !strings.Contains(r, "Adding a row to Debtors (4 column(s))") || !strings.Contains(r, "1/4. Enter Name") {
@@ -193,7 +193,7 @@ func TestWhatsAppTables(t *testing.T) {
 	if r := w.say(t, vn, "find debtors chidi"); !strings.Contains(r, "Name: Chidi") || !strings.Contains(r, "balance_kobo: 12000") {
 		t.Errorf("viewer find: %q", r)
 	}
-	if r := w.say(t, an, "find debtors ada"); !strings.Contains(r, "table.read") {
+	if r := w.say(t, an, "find debtors ada"); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("approver find: %q", r)
 	}
 	if r := w.say(t, bn, "find debtors zzz"); !strings.Contains(r, `Nothing in Debtors matches "zzz"`) {
@@ -229,6 +229,18 @@ func TestWhatsAppTables(t *testing.T) {
 	}
 	if r := w.say(t, bn, "find old debtors ada"); !strings.Contains(r, `Nothing in Old debtors matches "ada"`) {
 		t.Errorf("find by title: %q", r)
+	}
+	// Two called the same: told apart, and a number answers which one.
+	owner.must(201, "POST", "/v1/tables", map[string]any{"name": "debtors_old_2", "title": "Old debtors", "columns": []map[string]any{{"name": "name", "type": "text", "required": true}}})
+	if r := w.say(t, bn, "find old debtors ada"); !strings.Contains(r, "Which one?") || !strings.Contains(r, "1. Old debtors (debtors_old)") || !strings.Contains(r, "2. Old debtors (debtors_old_2)") {
+		t.Fatalf("which to find in: %q", r)
+	}
+	if r := w.say(t, bn, "2"); !strings.Contains(r, `Nothing in Old debtors matches "ada"`) {
+		t.Errorf("the second one: %q", r)
+	}
+	w.say(t, bn, "find old debtors ada")
+	if r := w.say(t, bn, "tables"); !strings.Contains(r, "Old debtors") || strings.Contains(r, "Which one?") {
+		t.Errorf("something else lets it go: %q", r)
 	}
 }
 

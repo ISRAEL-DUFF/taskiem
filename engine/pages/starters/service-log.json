@@ -19,7 +19,7 @@
     "filters": [{"id": "q", "type": "search", "columns": ["what", "by"]}, {"id": "when", "type": "dates", "column": "done_on", "label": "Done"}],
     "blocks": [
       {"id": "month", "type": "figure", "label": "Services this month", "value": "count", "lead": true, "change": {"column": "done_on", "period": "month"}, "source": {"table": "services"}},
-      {"id": "cost", "type": "figure", "label": "Spent this month", "value": "sum", "of": "cost", "change": {"column": "done_on", "period": "month"}, "source": {"table": "services"}},
+      {"id": "cost", "type": "figure", "label": "Spent this month", "value": "sum", "of": "cost", "money": "naira", "change": {"column": "done_on", "period": "month"}, "source": {"table": "services"}},
       {"id": "log", "type": "buttons", "actions": [{"label": "Log a service", "tool": "log-service"}]},
       {"id": "next", "type": "table", "title": "Next due",
        "source": {"table": "services", "filters": [{"column": "next_due", "op": "not_null"}], "order": [{"column": "next_due"}]},
@@ -27,7 +27,7 @@
        "empty": "Nothing due"},
       {"id": "rows", "type": "list", "title": "Services", "source": {"table": "services", "order": [{"column": "done_on", "desc": true}], "uses": ["q", "when"]},
        "item": {"title": "=row.what", "sub": "=row.done_on + ' · ' + row.by"},
-       "detail": {"title": "=row.what", "lines": [{"label": "Done on", "value": "=row.done_on"}, {"label": "By", "value": "=row.by"}, {"label": "Cost", "value": "=row.cost"}, {"label": "Next due", "value": "=row.next_due"}, {"label": "Note", "value": "=row.note"}]},
+       "detail": {"title": "=row.what", "lines": [{"label": "Done on", "value": "=row.done_on"}, {"label": "By", "value": "=row.by"}, {"label": "Cost", "value": "=row.cost", "money": "naira"}, {"label": "Next due", "value": "=row.next_due"}, {"label": "Note", "value": "=row.note"}]},
        "empty": "No services logged yet"},
       {"id": "by_month", "type": "chart", "title": "Services by month", "source": {"table": "services"}, "chart": {"kind": "bars", "by": "done_on", "period": "month", "last": 6}}
     ]}

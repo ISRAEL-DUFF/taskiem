@@ -544,7 +544,7 @@ actions:
         interval:            { type: integer, minimum: 1 }
         retrial_frequency:   { type: integer, minimum: 1, maximum: 6 }
         grace_period:        { type: integer, minimum: 1, maximum: 10 }
-        minimum_due:         { type: integer, minimum: 0 }
+        minimum_due:         { type: integer, minimum: 0, description: Kobo }
         initial_debit_date:  { type: string }
         meta:                { type: object }
     output: { $ref: '#/actions/get_mandate/output' }

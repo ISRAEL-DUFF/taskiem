@@ -27,10 +27,10 @@ func (s *Server) emailDeployable(d *wd.Definition) error {
 		return nil
 	}
 	if s.Email == nil || s.MailDomain == "" {
-		return fmt.Errorf("%w: this Taskiem cannot receive email yet (TASKIEM_MAIL_DOMAIN and TASKIEM_PUBLIC_KEY are unset)", errConflict)
+		return fmt.Errorf("%w: this Taskiem cannot receive email yet. Ask whoever runs it to set up incoming mail", errConflict)
 	}
 	if inmail.TriggerConfig(d).Attachments == "keep" && s.Email.Scanner == nil {
-		return fmt.Errorf("%w: keeping attachments needs a malware scanner (TASKIEM_CLAMD_ADDR) on this deployment", errConflict)
+		return fmt.Errorf("%w: this Taskiem cannot keep attachments yet, because it has nothing to check them for viruses. Untick Keep attachments, or ask whoever runs it to set that up", errConflict)
 	}
 	return nil
 }

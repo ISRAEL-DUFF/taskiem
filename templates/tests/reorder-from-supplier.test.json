@@ -65,11 +65,71 @@
         "steps": {
           "approve": "completed",
           "send[0].send_one": "completed",
-          "tell": "completed"
+          "tell": "completed",
+          "tell_not_sent": "skipped"
         },
         "inputs": {
           "tell": {
             "message": "Orders sent: P-7QX4KD to Dangote Depot. Not sent: 1 (see the Stock page)"
+          }
+        }
+      }
+    },
+    {
+      "name": "the owner refuses: no order goes to a supplier",
+      "trigger": {
+        "scheduled_time": "2026-10-29T07:00:00Z"
+      },
+      "mocks": {
+        "draft": {
+          "output": {
+            "count": 2,
+            "no_supplier": [
+              "Garri"
+            ],
+            "purchases": [
+              {
+                "id": "p1",
+                "reference": "P-7QX4KD",
+                "supplier": "Dangote Depot",
+                "status": "drafted",
+                "items": "46 cartons Indomie",
+                "total_kobo": 39100000
+              },
+              {
+                "id": "p2",
+                "reference": "P-K2M9PA",
+                "supplier": "Mama Rice",
+                "status": "drafted",
+                "items": "17 bags Rice",
+                "total_kobo": 68000000
+              }
+            ]
+          }
+        },
+        "tell_not_sent": {
+          "output": {
+            "sent": true
+          }
+        }
+      },
+      "approvals": {
+        "approve": {
+          "decision": "rejected",
+          "by": "owner"
+        }
+      },
+      "expect": {
+        "status": "completed",
+        "steps": {
+          "approve": "completed",
+          "send": "skipped",
+          "tell": "skipped",
+          "tell_not_sent": "completed"
+        },
+        "inputs": {
+          "tell_not_sent": {
+            "message": "No order was sent, because it was not approved. The orders are kept as drafts on the Stock page: send or cancel them there. Until then their items are not ordered again: P-7QX4KD to Dangote Depot, P-K2M9PA to Mama Rice"
           }
         }
       }

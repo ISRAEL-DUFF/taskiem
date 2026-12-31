@@ -1431,6 +1431,7 @@ export interface MonoInitiateMandateInput {
   interval?: Val<number>;
   mandate_type: Val<"emandate" | "sweep">;
   meta?: Value;
+  /** Kobo */
   minimum_due?: Val<number>;
   redirect_url?: Val<string>;
   reference: Val<string>;
@@ -1746,7 +1747,7 @@ export interface NotifyMessageInput {
   title?: Val<string>;
 }
 export interface NotifyTellInput {
-  /** Up to three buttons (decision 0073, made tools §10; pages §9), each opening one of the business's tools filled in, as whoever presses it, with that tool's care and roles (never running it by itself), or one of the business's pages with its filters set (page, filters), for whoever presses it if the page's roles let them open it: its short form in the chat and its link, which opens in the app and on the web. once (a tool's): the first run started from it spends it. Outside WhatsApp's 24-hour window the message goes without them */
+  /** Up to three buttons. Each opens one of your tools filled in, or one of your pages with its filters set (page, filters), for the person who presses it, if their role lets them open it. The tool does not run by itself: the person sends it. once (a tool's): the first run started from it spends it. Outside WhatsApp's 24-hour window the message goes without them */
   buttons?: Value;
   /** One of the business's saved files to send with it, written =saved.price_list (or =saved.price_list.file; nothing else names one; build plan H6): its name and a short link to it, made when the message is sent and good for a week, go at the end of the message, kept whole wherever the message is cut (by chat, SMS or email alike). Which saved file it is comes from the run's start, from the business's saved things only, never a person's own */
   file?: Value;
@@ -4554,7 +4555,7 @@ export type CapabilityPayMobileMoneyOutput = {
   reason?: string;
   status: "settled" | "pending" | "failed";
 };
-/** Pay a wallet on the same rail: input */
+/** Pay a wallet at the same payment company: input */
 export interface CapabilityPayWalletInput {
   amount_kobo: Val<number>;
   currency?: Val<string>;
@@ -4564,7 +4565,7 @@ export interface CapabilityPayWalletInput {
   /** The wallet or account to pay into */
   wallet_id: Val<string>;
 }
-/** Pay a wallet on the same rail: output */
+/** Pay a wallet at the same payment company: output */
 export type CapabilityPayWalletOutput = {
   fee_kobo?: number;
   payout_id: string;
@@ -4688,7 +4689,7 @@ export const pay = {
   many: (input: CapabilityPayManyInput, extra?: CapabilityExtra): StepSpec => capability("pay_many", input, extra),
   /** Pay a mobile money wallet */
   mobile_money: (input: CapabilityPayMobileMoneyInput, extra?: CapabilityExtra): StepSpec => capability("pay_mobile_money", input, extra),
-  /** Pay a wallet on the same rail */
+  /** Pay a wallet at the same payment company */
   wallet: (input: CapabilityPayWalletInput, extra?: CapabilityExtra): StepSpec => capability("pay_wallet", input, extra),
 };
 /** Capability steps (rail): each runs on whichever rail its connection is. */

@@ -13,8 +13,10 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -373,19 +375,22 @@ func (s *Server) connectMade(ctx context.Context, l *connectLink, p *Principal, 
 	}
 	link := *l
 	service := c.Manifest.Name
-	s.background(ctx, "connected from chat", func(ctx context.Context) { s.connectTell(ctx, &link, service) })
+	s.background(ctx, "connected from chat", func(ctx context.Context) { s.connectTell(ctx, &link, service, name) })
 }
 
 // connectTell tells the chat the connection is made and, when the link
 // was for a draft, carries on with it: what it still needs, or publishing.
-func (s *Server) connectTell(ctx context.Context, l *connectLink, service string) {
+// A second connection to the service is said, with what each is called.
+func (s *Server) connectTell(ctx context.Context, l *connectLink, service, name string) {
 	ch, err := s.chatChannelFor(ctx, l.Channel, l.Tenant)
 	if err != nil {
 		return
 	}
 	var business string
+	var names []string
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{l.Tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, l.Tenant).Scan(&business)
+		return tx.QueryRow(ctx, `SELECT name, ARRAY(SELECT c.name FROM connections c WHERE c.tenant_id = tenants.id AND c.environment = $2 AND c.connector = $3 AND c.status = 'active' AND c.platform IS NULL ORDER BY c.created_at)
+			FROM tenants WHERE id = $1`, l.Tenant, l.Environment, l.Connector).Scan(&business, &names)
 	}); err != nil {
 		return
 	}
@@ -398,6 +403,9 @@ func (s *Server) connectTell(ctx context.Context, l *connectLink, service string
 	}
 	c.lang = s.chooseLang(ctx, l.Tenant, l.Address, "")
 	msg := c.t("connect.done", "service", whatsapp.SafeText(service), "org", whatsapp.SafeText(business))
+	if len(names) > 1 {
+		msg += "\n\n" + c.t("connect.second", "service", whatsapp.SafeText(service), "count", strconv.Itoa(len(names)), "names", whatsapp.SafeText(strings.Join(names, ", ")), "name", whatsapp.SafeText(name))
+	}
 	if l.Workflow != nil {
 		// The conversation turns to this business, for the answer.
 		if err := ch.Touch(ctx, l.Address, false, true, &l.Tenant); err != nil {
@@ -431,9 +439,27 @@ func (s *Server) waConnect(ctx context.Context, c *chat, name string) error {
 	if err != nil {
 		return err
 	}
-	conn, ok := connectorNamed(reg.List(), name)
-	if !ok {
+	found := connectorsNamed(reg.List(), name, c.blocked != uuid.Nil)
+	switch {
+	case len(found) == 0:
 		return c.say(ctx, s, c.t("connect.unknown", "service", whatsapp.SafeText(name)))
+	case len(found) > 1:
+		lines := make([]string, len(found))
+		for i, f := range found {
+			lines[i] = "*connect " + whatsapp.SafeText(f.Manifest.Name) + "*"
+		}
+		return c.say(ctx, s, c.t("connect.which", "list", strings.Join(lines, "\n")))
+	}
+	conn := found[0]
+	service := whatsapp.SafeText(conn.Manifest.Name)
+	switch auth := conn.Manifest.Auth; {
+	case auth.Type == "" || auth.Type == "none":
+		return c.say(ctx, s, c.t("connect.built_in", "service", service))
+	case auth.Type == "oauth2":
+		// Signing in only: no form could take what it is kept with.
+		if can := s.oauthLinkable(conn); can == nil || !*can {
+			return c.say(ctx, s, c.t("connect.no_sign_in", "service", service))
+		}
 	}
 	var wf *uuid.UUID
 	if c.blocked != uuid.Nil {
@@ -446,7 +472,6 @@ func (s *Server) waConnect(ctx context.Context, c *chat, name string) error {
 	if err != nil {
 		return err
 	}
-	service := whatsapp.SafeText(conn.Manifest.Name)
 	if c.ch.Name() == "whatsapp" {
 		return c.say(ctx, s, c.t("connect.link", "service", service, "link", link, "minutes", "15"))
 	}
@@ -460,21 +485,37 @@ func (s *Server) waConnect(ctx context.Context, c *chat, name string) error {
 	return err
 }
 
-// connectorNamed finds a connector by its id or its name, in any case
-// and spacing ("connect paystack", "connect Google Sheets").
-func connectorNamed(list []*connector.Connector, name string) (*connector.Connector, bool) {
-	norm := func(v string) string { return strings.ToLower(strings.Join(strings.Fields(v), "")) }
+// connectorsNamed finds the connectors a person means by name: the one
+// with that name; else those with it as their id, as a part of their name
+// ("monnify" for "Moniepoint (Monnify)") or as its start ("moniepoint",
+// "zoho"), so that the chat can ask which. Case, spaces and punctuation
+// do not count. byID is an answer to a hint that names the id, which is
+// then the one meant.
+func connectorsNamed(list []*connector.Connector, name string, byID bool) []*connector.Connector {
+	norm := func(v string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, v)
+	}
 	want := norm(name)
 	if want == "" {
-		return nil, false
+		return nil
 	}
-	i := slices.IndexFunc(list, func(c *connector.Connector) bool {
-		return norm(c.Manifest.ID) == want || norm(c.Manifest.Name) == want
-	})
-	if i < 0 {
-		return nil, false
+	var out []*connector.Connector
+	for _, c := range list {
+		if norm(c.Manifest.Name) == want || byID && norm(c.Manifest.ID) == want {
+			return []*connector.Connector{c}
+		}
+		parts := strings.FieldsFunc(c.Manifest.Name, func(r rune) bool { return r == '(' || r == ')' })
+		if norm(c.Manifest.ID) == want || slices.ContainsFunc(parts, func(p string) bool { return norm(p) == want }) ||
+			len(want) >= 4 && strings.HasPrefix(norm(c.Manifest.Name), want) {
+			out = append(out, c)
+		}
 	}
-	return list[i], true
+	return out
 }
 
 // connectWaiting records, for the next message, the draft that is waiting
@@ -589,7 +630,12 @@ func (s *Server) waSendConnectFlow(ctx context.Context, c *chat, conn *connector
 		return false, nil
 	}
 	title := c.t("connect.button", "service", conn.Manifest.Name)
-	intro := c.t("connect.form_intro", "service", conn.Manifest.Name)
+	// Checked with the service only where Taskiem can ask it.
+	introID, bodyID := "connect.form_intro", "connect.form"
+	if conn.Manifest.Auth.Test == nil {
+		introID, bodyID = "connect.form_intro_unchecked", "connect.form_unchecked"
+	}
+	intro := c.t(introID, "service", conn.Manifest.Name)
 	form, err := whatsapp.ConnectForm(title, intro, fields, nil, "")
 	if err != nil {
 		return false, nil //nolint:nilerr // does not fit: the connect link instead
@@ -608,7 +654,7 @@ func (s *Server) waSendConnectFlow(ctx context.Context, c *chat, conn *connector
 		return false, err
 	}
 	_, err = c.wa.Client.SendFlow(ctx, c.addr, whatsapp.FlowMessage{Flow: whatsapp.FlowConnect, Token: tok, CTA: c.t("connect.form_cta"), Screen: whatsapp.ScreenConnect,
-		Data: form, Body: c.wa.Prefix(c.tenant.Name) + c.t("connect.form", "service", whatsapp.SafeText(conn.Manifest.Name))})
+		Data: form, Body: c.wa.Prefix(c.tenant.Name) + c.t(bodyID, "service", whatsapp.SafeText(conn.Manifest.Name))})
 	if err != nil {
 		s.Logger.Warn("whatsapp: sending a key form", "err", err)
 		s.waDropFlow(ctx, c.tenant.ID, hex.EncodeToString(hash))

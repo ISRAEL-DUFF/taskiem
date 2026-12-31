@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, get, post } from "../api";
+import { ApiError, get, post, type ConnectorInfo } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { Help } from "../onboarding";
 import { SectionIndex } from "../frame";
@@ -21,7 +21,7 @@ import {
 } from "../lib/templates";
 import { Badge, ErrorBox, Field, PageHeader, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
-import { RolePicker } from "../forms/RolePicker";
+import { RolePicker, StartRolesPicker } from "../forms/RolePicker";
 import { ConnectionPicker, RailPicker } from "../forms/ConnectionPicker";
 import { SheetChooser } from "../forms/SheetChooser";
 import { ChoicePicker, ColumnPicker, LanguagePicker, SlackChannelPicker, TabPicker, TablePicker, WhatsAppTemplatePicker } from "../forms/Pickers";
@@ -39,6 +39,9 @@ export function Templates() {
   const query = params.get("q") ?? "";
   // Recipes: the templates that make a tool used from the chat (made tools §13).
   const tools = params.get("tool") === "true";
+  // The services' own names; without them a template says its id in words.
+  const services = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  const names = useMemo(() => new Map((services.data?.connectors ?? []).map((c) => [c.id, c.name])), [services.data]);
   const { data, error } = useLoad(() => {
     const qs = new URLSearchParams();
     if (query) qs.set("q", query);
@@ -118,7 +121,7 @@ export function Templates() {
                   <span>{t.summary}</span>
                   {t.tool && <span className="chip tool-chip">Use it from the chat: /{t.tool.command}</span>}
                   <span className="hint">
-                    {usesWords(t.connectors, advanced)}
+                    {usesWords(t.connectors, advanced, names)}
                     {!t.available && " · needs a connector not available here"}
                     {t.needs_developer && " · needs a developer"}
                   </span>
@@ -172,7 +175,7 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
     }, false);
   return (
     <div className="card">
-      <div className="toolbar">
+      <div className="toolbar template-head">
         <h2 className="grow" style={{ margin: 0 }}>
           {t.title}
         </h2>
@@ -266,7 +269,7 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
               onOther={(name, v) => setValues((old) => ({ ...old, [name]: v }))}
             />
           ))}
-          <Field label="Workflow name" hint="Leave empty to use the template's name.">
+          <Field label="Workflow name" hint="Leave empty and it gets the name the template gives it, which can differ from the title above. You can change it later.">
             <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
           </Field>
           <ErrorBox error={Object.keys(fieldErrors).length > 0 ? null : act.error} />
@@ -278,7 +281,7 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
           <p className="hint">The draft is checked like any workflow and does nothing until it is published.</p>
         </form>
       ) : (
-        <p className="hint">Creating a workflow from a template takes the workflow.edit permission.</p>
+        <p className="hint">You may look at templates, but not use one. An owner can let you: under Team, they give you the role Builder or Admin.</p>
       )}
         </div>
       </div>
@@ -309,11 +312,10 @@ export function ParamField({
   const hint = (
     <>
       {p.description}
-      {p.example !== undefined && kind !== "checkbox" && <> For example: {String(p.example)}</>}
+      {p.example !== undefined && kind !== "checkbox" && p.type !== "roles" && String(p.example) !== "" && <> For example: {String(p.example)}</>}
       {error && (
-        <span className="error-text" role="alert">
-          {" "}
-          {error}
+        <span className="error-text" role="alert" style={{ display: "block" }}>
+          {error === "is required" ? "Please fill this in." : /^(is|must) /.test(error) ? `This ${error}.` : `${error}.`}
         </span>
       )}
     </>
@@ -377,6 +379,24 @@ export function ParamField({
       </Field>
     );
   }
+  // Whom a message goes to: any role of the business.
+  if (p.picker === "any_role") {
+    return (
+      <Field label={label} hint={hint}>
+        <RolePicker label={label} value={value} onChange={onChange} every />
+      </Field>
+    );
+  }
+  // Who may use a recipe's tool: ticked; owners always may.
+  if (p.type === "roles") {
+    const ticked = value.split(",").map((r) => r.trim()).filter((r) => r !== "" && r !== "owner");
+    return (
+      <div className="field">
+        <StartRolesPicker title={label} none="Only owners." value={ticked} onChange={(roles) => onChange(["owner", ...roles].join(", "))} />
+        <span className="hint">{hint}</span>
+      </div>
+    );
+  }
   // A role a template's approval names is picked, never typed.
   if (/(^|_)role$/.test(p.name) && p.type === "string") {
     return (
@@ -435,11 +455,11 @@ function categoryIcon(category: string): string {
   return "templates";
 }
 
-/** What a template uses, by name ("Gmail · Moniepoint pos"); what a step needs of a kind of account is shown under Advanced only. */
-export function usesWords(connectors: string[], advanced: boolean): string {
+/** What a template uses, by the services' own names ("Gmail · Moniepoint terminals"); what a step needs of a kind of account is shown under Advanced only. */
+export function usesWords(connectors: string[], advanced: boolean, names: Map<string, string> = new Map()): string {
   return connectors
     .filter((c) => advanced || !c.startsWith("capability:"))
     .map((c) => c.split("@")[0] ?? c)
-    .map((c) => (advanced ? c : c.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase())))
+    .map((c) => (advanced ? c : c === "xenibase" ? "Your tables" : names.get(c) ?? c.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase())))
     .join(" · ");
 }

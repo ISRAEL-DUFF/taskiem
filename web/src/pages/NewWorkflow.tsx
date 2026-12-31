@@ -17,7 +17,7 @@ export function NewWorkflow() {
   const [name, setName] = useState("");
   const [ai, setAI] = useState(false);
   const act = useAction();
-  if (!can("workflow.edit")) return <p className="hint">You can see workflows, but not make them. Ask an owner or a builder for the access.</p>;
+  if (!can("workflow.edit")) return <p className="hint">{can("workflow.read") ? "You can see workflows, but not make them." : "Your role does not open workflows."} Ask an owner for the access.</p>;
   const start = (i: number) =>
     void act.run(async () => {
       const choice = TRIGGER_CHOICES[i];
@@ -33,7 +33,7 @@ export function NewWorkflow() {
       </Link>
       <h1>When should it run?</h1>
       <p className="hint">Choose what starts it. Then add what it does, one step at a time.</p>
-      <Field label="Its name" hint="You can change it later.">
+      <Field label="Its name" hint="What the list and the chat call it.">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Thank customers who pay" maxLength={120} />
       </Field>
       <ErrorBox error={act.error} />

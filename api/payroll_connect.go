@@ -387,6 +387,36 @@ func (s *Server) connectPayroll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"url": consent, "reconnect": conn != nil, "expires_in": int(secrets.OAuthRequestTTL.Seconds())})
 }
 
+// sameAccount refuses connecting again with another account (another
+// company, Page or project) than the connection's: its workflows and pages
+// would turn to it unasked. What a person added to the connection after
+// signing in (a signing secret) is put into creds, which the grant does
+// not carry.
+func sameAccount(m *connector.Manifest, old, creds map[string]string) error {
+	o := m.Auth.OAuth2
+	accounts := []string{o.AccountField, "project_id", "org_id"}
+	for _, f := range accounts {
+		if f != "" && old[f] != "" && creds[f] != "" && old[f] != creds[f] {
+			return fmt.Errorf("%w: that is another %s account than the one this connection was made with. Nothing was changed. Sign in to the same account, or connect the other one as a new connection", errConflict, m.Name)
+		}
+	}
+	filled := map[string]bool{}
+	for _, by := range []map[string]string{o.FieldsFromToken, o.FieldsFromCallback, o.PlatformClientFields} {
+		for k := range by {
+			filled[k] = true
+		}
+	}
+	for _, k := range o.LinkedFields {
+		filled[k] = true
+	}
+	for _, f := range m.Auth.Fields {
+		if !filled[f.Key] && !f.IsRequired() && !strings.Contains(f.Key, "access_") && !strings.Contains(f.Key, "expires") && creds[f.Key] == "" && old[f.Key] != "" {
+			creds[f.Key] = old[f.Key]
+		}
+	}
+	return nil
+}
+
 // reconnectOAuthTx moves the connection a reconnect request names onto the
 // tokens just granted: its credentials replaced (the key goes), made an
 // OAuth connection, active again.
@@ -403,6 +433,16 @@ func (s *Server) reconnectOAuthTx(ctx context.Context, tx pgx.Tx, req *secrets.O
 	}
 	if err != nil {
 		return err
+	}
+	if c.Manifest.ID != payrollaID {
+		use := secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindConnection, Purpose: "connection.reconnect", Actor: req.Person})
+		old, err := s.Vault.ConnectionCredentialsTx(use, tx, req.Tenant, *req.Replaces)
+		if err != nil {
+			return err
+		}
+		if err := sameAccount(c.Manifest, old, creds); err != nil {
+			return err
+		}
 	}
 	if err := s.Vault.ReplaceCredentialsTx(ctx, tx, req.Tenant, *req.Replaces, creds, req.Person); err != nil {
 		return err

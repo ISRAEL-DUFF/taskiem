@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthField, ConnectorInfo } from "../api";
-import { completeLabel, connectorOf, eventsInWords, fieldsToComplete, keyProblem, linkResult, modesOf, needsConnection, pollNote, splitFields, withMoneyLogWebhooks } from "./connections";
+import { alreadyConnected, canCheck, completeLabel, connectorOf, eventsInWords, fieldsToComplete, keyFields, keyProblem, linkResult, modesOf, needsConnection, pollNote, saysOptional, signsInOnly, splitFields, unchecked, withMoneyLogWebhooks } from "./connections";
 import { connectionLabel, connectorID, pickable } from "../forms/ConnectionPicker";
 import { sheetIdOf } from "../forms/SheetChooser";
 
@@ -67,6 +67,33 @@ describe("fieldsToComplete", () => {
   });
 });
 
+describe("changing a saved connection", () => {
+  const wa: ConnectorInfo = {
+    ...plain,
+    id: "whatsapp",
+    auth: { type: "api_key", fields: [{ key: "access_token", label: "Token", secret: true }, { key: "app_secret", label: "App secret", secret: true, required: false }, { key: "made", label: "Made", secret: true, required: false, generate: "webhook_token" }], test: { action: "me" } },
+  };
+  it("offers every field a person pastes, the optional ones too, never one Taskiem makes", () => {
+    expect(keyFields(wa).map((f) => f.key)).toEqual(["access_token", "app_secret"]);
+  });
+  it("says checked only where Taskiem can ask", () => {
+    expect(canCheck(wa)).toBe(true);
+    expect(unchecked(wa, "api_key")).toBe(false);
+    expect(unchecked(plain, "api_key")).toBe(true);
+    expect(unchecked(plain, "oauth2")).toBe(false);
+    expect(unchecked({ ...plain, auth: { type: "none", fields: null } }, "none")).toBe(false);
+  });
+  it("finds the ones already there, in the same environment", () => {
+    const conns = [
+      { connector: "paystack", environment: "prod", status: "active", name: "main" },
+      { connector: "paystack", environment: "dev", status: "active", name: "main" },
+      { connector: "paystack", environment: "prod", status: "expired", name: "old" },
+      { connector: "paystack", environment: "prod", status: "active", name: "taskiem", platform: "taskiem" },
+    ];
+    expect(alreadyConnected(conns, "paystack", "prod").map((c) => c.name)).toEqual(["main"]);
+  });
+});
+
 describe("connectorOf", () => {
   it("finds a connector by the id a connection names", () => {
     expect(connectorOf([plain, xenibase], "xenibase")?.name).toBe("Xenibase");
@@ -116,6 +143,13 @@ describe("guided keys", () => {
     } as unknown as ConnectorInfo;
     expect(splitFields(prembly).main.map((f) => f.key)).toEqual(["api_key"]);
     expect(splitFields(prembly).more).toEqual([]);
+    // Remita's keys, a server's password: shown, and not said to be optional.
+    const remita: ConnectorInfo = { ...plain, id: "remita", auth: { type: "api_key", fields: [{ key: "secret_key", label: "Secret", secret: true, required: false }, { key: "merchant_id", label: "Merchant", required: false }, { key: "environment", label: "Environment", required: false }] } };
+    expect(splitFields(remita).main.map((f) => f.key)).toEqual(["secret_key", "merchant_id"]);
+    expect(splitFields(remita).more.map((f) => f.key)).toEqual(["environment"]);
+    expect(saysOptional(remita, remita.auth.fields?.[0] as AuthField)).toBe(false);
+    expect(signsInOnly(remita)).toBe(false);
+    expect(signsInOnly({ ...plain, auth: { type: "oauth2", fields: [] } })).toBe(true);
   });
 
   it("offers host modes, the ones without an address here as not set up", () => {

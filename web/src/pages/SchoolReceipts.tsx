@@ -123,7 +123,7 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
                 {r.voided && r.void_reason && <span className="block">{r.void_reason}</span>}
               </>,
               <>
-                <a href={receiptPDF(r)} className="nowrap" target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
+                <a href={receiptPDF(r)} className="nowrap tap-link" target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
                   Open PDF
                 </a>
                 <SendAgain receipt={r} />

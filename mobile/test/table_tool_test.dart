@@ -126,7 +126,7 @@ void main() {
           if (req.method == 'GET') return null;
           if (p == '/v1/tables/TB1/import') {
             sent.add('IMPORT ${req.headers['content-type']?.split(';').first}');
-            return ok({'imported': 2, 'rows': 5});
+            return ok({'imported': 2, 'rows': 2, 'already': 0});
           }
           sent.add('${req.method} $p ${req.body}');
           return ok({
@@ -349,13 +349,13 @@ void main() {
     await t.pumpAndSettle();
     expect(sent, contains('IMPORT multipart/form-data'));
     expect(sent.last.startsWith('QUERY'), isTrue, reason: 'the rows read again');
-    expect(find.text('Imported 2 rows.'), findsOneWidget);
+    expect(find.text('2 rows came in.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('More about Customers'));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete table'));
     await t.pumpAndSettle();
     await looks(t, 'table-delete');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Type customers')), matching: find.byType(EditableText)), 'customers');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Type Customers')), matching: find.byType(EditableText)), 'Customers');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Delete table').last);
     await settle(t);

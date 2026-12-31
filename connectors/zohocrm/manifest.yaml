@@ -222,7 +222,7 @@ triggers:
       required: [module]
       additionalProperties: false
       properties:
-        module: { type: string, description: "The module watched, by its API name: Leads, Contacts, Deals…" }
+        module: { type: string, title: Module, description: "The module watched, by its API name: Leads, Contacts, Deals…" }
     events: [insert, update, delete]
     # One notification names every record the change touched.
     split: '=has(body.ids) ? body.ids.map(i, {"id": string(i), "module": body.module, "operation": body.operation}) : []'

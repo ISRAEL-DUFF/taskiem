@@ -22,6 +22,7 @@ import {
   useAction,
   useLoad,
 } from "../ui";
+import { roleWords } from "../lib/team";
 import type { FormSubmission } from "./Forms";
 
 interface MemberFormDoc {
@@ -232,7 +233,7 @@ export function FormRequests() {
                   {r.description && (
                     <span className="block">{r.description}</span>
                   )}
-                  For {r.role} · asked {fmtTime(r.created_at)} · until{" "}
+                  {r.role ? `For ${roleWords(r.role)}` : "For you"} · asked {fmtTime(r.created_at)} · until{" "}
                   {fmtTime(r.expires_at)}
                 </>
               }
@@ -350,7 +351,7 @@ export function FormRequestPage() {
         {data.from
           ? `Asked by ${data.from} ${fmtTime(data.created_at)}`
           : data.role
-            ? `Asked ${fmtTime(data.created_at)} of the ${data.role} role`
+            ? `Asked ${fmtTime(data.created_at)} of everyone who is: ${roleWords(data.role)}`
             : `Asked of you ${fmtTime(data.created_at)}`}
         ; open until {fmtTime(data.expires_at)}.
       </p>

@@ -773,6 +773,10 @@ func (s *Server) approvalAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 			if err != nil {
 				return err
 			}
+			if a.NotYours, err = s.notYoursTx(ctx, tx, p, a); err != nil {
+				return err
+			}
+			a.AskedBy = who
 			title := a.StepName
 			if title == "" {
 				title = a.StepID

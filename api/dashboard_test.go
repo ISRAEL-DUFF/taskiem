@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,7 +16,8 @@ func TestDashboard(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id FROM tenants WHERE name = 'Acme'`).Scan(&tenant); err != nil {
 		t.Fatal(err)
 	}
-	wf := publishFlow(t, owner, loanFlow)
+	wf := publishFlow(t, owner, strings.Replace(loanFlow, `{"id":"done",`, `{"id":"pay","type":"transform","name":"Pay the loan","needs":["ok"],"config":{"output":{"ok":true}}},
+    {"id":"done",`, 1))
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := w.env.DB.Admin.Exec(ctx, sql, args...); err != nil {
@@ -51,7 +53,7 @@ func TestDashboard(t *testing.T) {
 	if p := d["duration_seconds"].(map[string]any); p["p50"] != float64(20) || p["p95"].(float64) < 28 {
 		t.Errorf("durations %v", p)
 	}
-	if got := toJSON(d["failures_by_step"]); got != `[{"connector":"paystack@1","count":2,"step":"pay","workflow":"loan"}]` {
+	if got := toJSON(d["failures_by_step"]); got != `[{"connector":"paystack@1","count":2,"step":"pay","step_name":"Pay the loan","workflow":"loan"}]` {
 		t.Errorf("by step: %s", got)
 	}
 	if got := toJSON(d["failures_by_connector"]); got != `[{"connector":"paystack@1","count":2,"kind":"retryable"}]` {

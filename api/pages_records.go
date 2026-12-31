@@ -68,7 +68,7 @@ func (s *Server) drawRecords(ctx context.Context, pc *pageCtx, b pages.Block, t 
 	v, _ := pages.RecordViewNamed(b.Source.Records)
 	p := principalFrom(ctx)
 	if b.Type == "figure" {
-		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.Naira
+		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.IsMoney()
 	} else {
 		partHead(pc, b, t, order, out)
 	}
@@ -78,7 +78,7 @@ func (s *Server) drawRecords(ctx context.Context, pc *pageCtx, b pages.Block, t 
 	}
 	failed := func(err error) map[string]any {
 		s.Logger.Warn("pages: reading Taskiem's records", "page", pc.page.Name, "part", b.ID, "err", err)
-		out["error"] = "Taskiem could not read this part just now. Pull to try again."
+		out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 		return out
 	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {

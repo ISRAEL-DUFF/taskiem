@@ -89,7 +89,11 @@ func queueChat(ctx context.Context, tx pgx.Tx, tenant, alert uuid.UUID, users []
 
 // setupNotice is an owner alert as a notification.
 func setupNotice(al Alert, id uuid.UUID) notices.Notice {
-	return notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: al.Title, Body: al.Body, Link: al.Link, Group: "setup:" + al.Kind, Alert: &id}
+	group := al.Kind
+	if al.Group != "" {
+		group += ":" + al.Group
+	}
+	return notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: al.Title, Body: al.Body, Link: al.Link, Group: "setup:" + group, Alert: &id}
 }
 
 // ruleNotice tells the people a rule's channels name (members by email),
@@ -101,10 +105,11 @@ func ruleNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *rule, al Al
 	if al.Kind == RunFailed || al.Kind == NeedsReconciliation {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM alert_channels c CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(c.config->'to', '[]')) e
+	rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM alert_channels c
+		CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(c.config->'to', c.config->'emails', '[]')) e
 		JOIN users u ON lower(u.email) = lower(e) AND u.status = 'active'
 		JOIN memberships m ON m.user_id = u.id AND m.tenant_id = $1
-		WHERE c.id = ANY ($2) AND jsonb_typeof(COALESCE(c.config->'to', '[]')) = 'array'`, tenant, r.channels)
+		WHERE c.id = ANY ($2) AND jsonb_typeof(COALESCE(c.config->'to', c.config->'emails', '[]')) = 'array'`, tenant, r.channels)
 	if err != nil {
 		return err
 	}
@@ -228,6 +233,14 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 			n = notices.Notice{Kind: notices.RunFinished, Level: notices.Success, Title: "Your run of " + wf + " finished", Body: "In " + env + ".",
 				Link: link, Group: "finished:" + o.run.String(), Run: &o.run}
 			al = Alert{Kind: "run_completed", Dedup: "outcome:" + o.run.String(), Title: "Your run of " + wf + " finished in " + env, Link: a.link(link), Detail: detail}
+			// An approver said no, or nobody answered in time: the run ends
+			// well, but what was asked for was not approved.
+			if title, body, err := Refused(ctx, tx, o.run); err != nil {
+				return err
+			} else if title != "" {
+				n.Title, n.Body, n.Level = wf+": "+title, body, notices.Warning
+				al.Title, al.Body = n.Title, body
+			}
 			// A run that ends well may have paid nothing.
 			title, body, paid, err := paidNothing(ctx, tx, o.run, template)
 			if errors.Is(err, errToldLater) {
@@ -381,6 +394,34 @@ func paidNothing(ctx context.Context, tx pgx.Tx, run uuid.UUID, template string)
 		return "Your withdrawal was paid", "The money is in your bank account.", true, nil
 	}
 	return "", "", false, nil
+}
+
+// Refused says that an approval of the run was refused, by whom and why,
+// or was not answered in time; title is "" when none was. The latest one
+// counts when several were.
+func Refused(ctx context.Context, tx pgx.Tx, run uuid.UUID) (title, body string, err error) {
+	var status, by, comment string
+	err = tx.QueryRow(ctx, `SELECT a.status, COALESCE(NULLIF(u.name, ''), u.email, ''), COALESCE(d.comment, '') FROM approvals a
+		LEFT JOIN LATERAL (SELECT x.user_id, x.comment FROM approval_decisions x WHERE x.run_id = a.run_id AND x.step_id = a.step_id AND x.decision = 'rejected'
+			ORDER BY x.decided_at DESC LIMIT 1) d ON true
+		LEFT JOIN users u ON u.id = d.user_id
+		WHERE a.run_id = $1 AND a.status IN ('rejected', 'expired') ORDER BY a.requested_at DESC LIMIT 1`, run).Scan(&status, &by, &comment)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", "", nil
+	case err != nil:
+		return "", "", err
+	case status == "expired":
+		return "not approved in time", "Nobody answered the approval before it ended. Open the run to see what it did, then ask again if you still need it.", nil
+	}
+	if by == "" {
+		by = "Somebody"
+	}
+	why := "."
+	if comment = strings.TrimSpace(comment); comment != "" {
+		why = ": " + sentence(comment, "")
+	}
+	return "refused", by + " refused it" + why + " Open the run to see what it did.", nil
 }
 
 // recordQuiet records an alert once per kind and dedup key, with no

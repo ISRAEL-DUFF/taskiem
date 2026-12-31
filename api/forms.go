@@ -54,7 +54,7 @@ func (s *Server) formsDeployable(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		return nil
 	}
 	if s.Forms == nil {
-		return fmt.Errorf("%w: forms are not available on this deployment (TASKIEM_PUBLIC_KEY is unset)", errConflict)
+		return fmt.Errorf("%w: forms are not set up on this Taskiem yet. Ask whoever runs it to turn them on", errConflict)
 	}
 	files := false
 	for _, st := range steps {
@@ -66,7 +66,7 @@ func (s *Server) formsDeployable(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 			return fmt.Errorf("%w: %w", errBadRequest, err)
 		}
 		if err := publicnames.CheckDisplayName(f.Title); err != nil {
-			return fmt.Errorf("%w: the form's title: %s", errBadRequest, plainError(err))
+			return fmt.Errorf("%w: %s", errBadRequest, titleRefusal(f.Title, err))
 		}
 		raw, _ := d.InputsSchema()
 		schema, _ := raw.(map[string]any)
@@ -83,9 +83,26 @@ func (s *Server) formsDeployable(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		}
 	}
 	if files && s.Forms.Scanner == nil {
-		return fmt.Errorf("%w: this form asks for files, and files need a malware scanner (TASKIEM_CLAMD_ADDR) on this deployment", errConflict)
+		return fmt.Errorf("%w: this form asks for files, and this Taskiem has nothing to check them for viruses yet. Take the file questions out, or ask whoever runs it to set that up", errConflict)
 	}
 	return nil
+}
+
+// titleRefusal says what is wrong with a form's title, and what to do.
+func titleRefusal(title string, err error) string {
+	n := len([]rune(strings.TrimSpace(title)))
+	switch {
+	case errors.Is(err, publicnames.ErrProtected):
+		_, name, _ := strings.Cut(plainError(err), ": ")
+		return "the form's title has " + name + " in it, a name only its owner may use. Choose another title"
+	case n == 0:
+		return "the form has no title. Give it one"
+	case n > publicnames.MaxDisplayNameLen:
+		return fmt.Sprintf("the form's title has %d letters. Make it %d or fewer", n, publicnames.MaxDisplayNameLen)
+	case hasLinkText(title) || strings.Contains(err.Error(), "link or email"):
+		return "the form's title has a link or an email address in it. Take it out"
+	}
+	return "the form's title has a letter that cannot be shown. Type the title again"
 }
 
 type formOut struct {
@@ -113,6 +130,8 @@ type formOut struct {
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// SuspendedReason is why Taskiem stopped the form (trust_forms.go).
 	SuspendedReason *string `json:"suspended_reason"`
+	// KeptDays is how many days its answers and files are kept, in the list.
+	KeptDays int `json:"kept_days,omitempty"`
 }
 
 // formAnswers is how many answers a form has taken. Members' answers were
@@ -151,6 +170,7 @@ func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
 	}
 	var list []formOut
 	var sites []string
+	kept := 0
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT `+formCols+formFrom+` WHERE e.deleted_at IS NULL OR $1 ORDER BY w.name, e.environment`, deleted == "include")
 		if err != nil {
@@ -160,7 +180,10 @@ func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		sites, err = verifiedSites(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		if sites, err = verifiedSites(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+			return err
+		}
+		kept, err = s.keptDays(r.Context(), tx, principalFrom(r.Context()).TenantID, list)
 		return err
 	})
 	if err != nil {
@@ -170,8 +193,42 @@ func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []formOut{}
 	}
-	// sites are the websites the forms' embed code shows on.
-	writeJSON(w, http.StatusOK, map[string]any{"forms": list, "sites": sites})
+	// sites are the websites the forms' embed code shows on; kept_days how
+	// long a new form's answers are kept.
+	writeJSON(w, http.StatusOK, map[string]any{"forms": list, "sites": sites, "kept_days": kept})
+}
+
+// keptDays sets how many days each form's answers and files are kept (its
+// runs' retention: the workflow's own, the business's, the plan's cap) and
+// answers a new form's.
+func (s *Server) keptDays(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, list []formOut) (int, error) {
+	days := func(own string) (int, error) {
+		d, err := s.Store.Retention(ctx, tx, tenant, &wd.Definition{Settings: wd.Settings{Retention: own}})
+		return int(d / (24 * time.Hour)), err
+	}
+	usual, err := days("")
+	if err != nil {
+		return 0, err
+	}
+	rows, err := tx.Query(ctx, `SELECT e.id, v.definition->'settings'->>'retention'`+formFrom+` WHERE COALESCE(v.definition->'settings'->>'retention', '') <> ''`)
+	if err != nil {
+		return 0, err
+	}
+	own := map[uuid.UUID]string{}
+	var id uuid.UUID
+	var ret string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &ret}, func() error { own[id] = ret; return nil }); err != nil {
+		return 0, err
+	}
+	for i := range list {
+		list[i].KeptDays = usual
+		if o := own[list[i].ID]; o != "" {
+			if list[i].KeptDays, err = days(o); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return usual, nil
 }
 
 func (s *Server) getForm(ctx context.Context, tx pgx.Tx, id string) (formOut, error) {
@@ -233,6 +290,18 @@ func (s *Server) patchForm(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: this form sells on your page now: turn its order form on or off under Fronts", errConflict)
 		}
 		clear := func(c string) bool { return slices.Contains(req.Clear, c) }
+		if req.OpensAt != nil || req.ClosesAt != nil {
+			opens, closes := cur.OpensAt, cur.ClosesAt
+			if req.OpensAt != nil {
+				opens = req.OpensAt
+			}
+			if req.ClosesAt != nil {
+				closes = req.ClosesAt
+			}
+			if opens != nil && closes != nil && !clear("opens_at") && !clear("closes_at") && !closes.After(*opens) {
+				return fmt.Errorf("%w: the form would close before it opens. Choose a closing time after the opening time", errBadRequest)
+			}
+		}
 		if _, err := tx.Exec(r.Context(), `UPDATE form_endpoints SET status = COALESCE($2, status),
 			opens_at = CASE WHEN $7 THEN NULL ELSE COALESCE($3, opens_at) END, closes_at = CASE WHEN $8 THEN NULL ELSE COALESCE($4, closes_at) END,
 			max_submissions = CASE WHEN $9 THEN NULL ELSE COALESCE($5, max_submissions) END,
@@ -1248,4 +1317,24 @@ func (s *Server) RunForms(ctx context.Context) error {
 			s.jobBeat(ctx, jobwatch.FormFiles, gone, left)
 		}
 	}
+}
+
+// unsentAsks is why each of a run's form steps still waiting asked nobody,
+// by step instance.
+func unsentAsks(ctx context.Context, tx pgx.Tx, run uuid.UUID) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `SELECT step_id, note FROM form_requests WHERE run_id = $1 AND status = 'pending' AND note IS NOT NULL`, run)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	var step, note string
+	_, err = pgx.ForEachRow(rows, []any{&step, &note}, func() error {
+		// One noted before 31 December 2026 may hold the address it was for.
+		if strings.Contains(note, "sender: ") {
+			note = "The link could not be sent."
+		}
+		out[step] = note
+		return nil
+	})
+	return out, err
 }

@@ -112,7 +112,7 @@ func (s *Server) closeApprovalMessages(ctx context.Context, tenant uuid.UUID, ru
 		rows, err := tx.Query(ctx, `SELECT m.id, m.run_id, m.step_id, m.channel, m.message_id, m.user_id, w.name,
 				COALESCE(NULLIF(taskiem_step_name(wv.definition, m.step_id), ''), m.step_id),
 				r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') AND m.step_id = 'decide',
-				d.decision, COALESCE(u.name, ''), COALESCE(d.channel, ''), d.user_id, d.decided_at, a.status, m.close_tries
+				d.decision, COALESCE(NULLIF(u.name, ''), split_part(u.email, '@', 1), ''), COALESCE(d.channel, ''), d.user_id, d.decided_at, a.status, m.close_tries
 			FROM approval_messages m
 			JOIN approvals a ON a.run_id = m.run_id AND a.step_id = m.step_id
 			JOIN runs r ON r.id = m.run_id JOIN workflows w ON w.id = r.workflow_id
@@ -236,10 +236,14 @@ func (s *Server) closeApprovalMessage(ctx context.Context, tenant uuid.UUID, ten
 	}
 	l := s.chooseLang(ctx, tenant, addr, "").Tag
 	words := approvalClosedWords(l, c)
+	title := whatsapp.SafeText(c.workflow) + " · " + whatsapp.SafeText(c.stepName)
 	if c.channel == "whatsapp" {
 		if c.byUser == c.user && c.via == "whatsapp" {
 			return nil // they pressed it there: the chat answered them already
 		}
+		// Which request, by name: a reply's quote is not always shown, and a
+		// template quotes nothing.
+		words = title + ": " + words
 		tpl := whatsapp.TplAlert
 		link := strings.TrimRight(s.PublicURL, "/") + "/approvals"
 		_, err := ch.Send(ctx, addr, whatsapp.Message{Tenant: tenant, Text: ch.Prefix(tenantName) + words, ReplyTo: c.msg, Template: &tpl,
@@ -250,7 +254,6 @@ func (s *Server) closeApprovalMessage(ctx context.Context, tenant uuid.UUID, ten
 	if !ok {
 		return fmt.Errorf("%s: %w", c.channel, errCannotClose)
 	}
-	title := whatsapp.SafeText(c.workflow) + " · " + whatsapp.SafeText(c.stepName)
 	return ed.Edit(ctx, addr, c.msg, whatsapp.Message{Tenant: tenant, Text: ch.Prefix(tenantName) + title + "\n\n" + words})
 }
 

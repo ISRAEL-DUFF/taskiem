@@ -1,8 +1,31 @@
 // Filters for the Workflows and Runs lists that the API has no query
 // parameter for, applied to what it returned.
 import type { RunSummary, WorkflowSummary } from "../api";
+import { startedByWords } from "./home";
 
 const words = (q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+/** Published, but taken out of use: it starts nothing until it is published again. */
+export const isStopped = (w: Pick<WorkflowSummary, "active_version" | "prod">) => !!w.active_version && w.prod === "stopped";
+
+/** Published and at work. */
+export const isRunning = (w: Pick<WorkflowSummary, "active_version" | "prod">) => !!w.active_version && !isStopped(w);
+
+/** Whether a published version still waits for Promote before it does
+ * anything: prod takes only what is promoted to it, and has another version,
+ * or none. With the version prod runs meanwhile. */
+export function waitsForPromote(version: number, deployments: { environment: string; version: number }[], environments: { name: string; promotion_from?: string | null }[]): { runs?: number } | undefined {
+  if (!environments.some((e) => e.name === "prod" && e.promotion_from)) return undefined;
+  const runs = deployments.find((d) => d.environment === "prod")?.version;
+  return runs === version ? undefined : { runs };
+}
+
+/** What a published version that waits for Promote says. */
+export const promoteWords = (version: number, w: { runs?: number }) =>
+  `Version ${version} is published, but it does not run yet${w.runs ? `: version ${w.runs} still does` : ""}. Prod takes only what is promoted to it: press Promote on the Settings tab.`;
+
+/** What a stopped workflow's page says. */
+export const STOPPED = "This workflow is stopped: it starts nothing until it is published again.";
 
 /** Workflows whose name or key holds every word of `q`, and that are
  * published ("published"), not published ("draft") or either (""). */
@@ -26,13 +49,14 @@ export function dayAfter(day: string): string {
 export const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).getTime() : 0);
 
 /** Runs started on or after `from` whose workflow, ID or starter holds
- * every word of `q`. */
-export function filterRuns(runs: RunSummary[], q: string, from: string): RunSummary[] {
+ * every word of `q`: a member by name (names, by user id) where the reader
+ * may see them, else as "Started by" says it. */
+export function filterRuns(runs: RunSummary[], q: string, from: string, names = new Map<string, string>()): RunSummary[] {
   const ws = words(q);
   const since = dayStart(from);
   return runs.filter((r) => {
     if (since && new Date(r.started_at).getTime() < since) return false;
-    const text = `${r.workflow} ${r.id} ${r.started_by ?? ""}`.toLowerCase();
+    const text = `${r.workflow} ${r.id} ${r.started_by ?? ""} ${r.started_by ? startedByWords(r.started_by, undefined, names) : ""}`.toLowerCase();
     return ws.every((w) => text.includes(w));
   });
 }

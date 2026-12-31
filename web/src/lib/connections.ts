@@ -24,7 +24,7 @@ export function fieldsToComplete(c: ConnectorInfo | undefined): ConnectorInfo["a
   if (!c.auth.oauth2) return c.auth.fields.filter((f) => f.required === false && f.secret && !f.generate && f.key.startsWith("webhook_"));
   // A grant with a refresh token (Google) is complete as it is.
   if (Object.values(c.auth.oauth2.fields_from_token ?? {}).includes("refresh_token")) return [];
-  const filled = new Set([...Object.keys(c.auth.oauth2.fields_from_token ?? {}), ...Object.keys(c.auth.oauth2.platform_client_fields ?? {})]);
+  const filled = filledFields(c);
   return c.auth.fields.filter((f) => f.required === false && !filled.has(f.key) && f.generate !== "webhook_token");
 }
 
@@ -33,6 +33,37 @@ export const completeLabel = (c: ConnectorInfo | undefined) => {
   const [f, ...more] = fieldsToComplete(c) ?? [];
   return !f || more.length > 0 || c?.auth.oauth2 ? "Add fields" : `Set ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}`;
 };
+
+/** The fields signing in, or Taskiem's app there, fills. */
+function filledFields(c: ConnectorInfo | undefined): Set<string> {
+  const o = c?.auth.oauth2;
+  return new Set([...Object.keys(o?.fields_from_token ?? {}), ...Object.keys(o?.platform_client_fields ?? {}), ...(o?.linked_fields ?? [])]);
+}
+
+/** The fields of a connection made with a key that a person may change
+ * later, the optional ones they left out included (Change the key). */
+export function keyFields(c: ConnectorInfo | undefined): AuthField[] {
+  const { main, more } = splitFields(c);
+  return [...main, ...more];
+}
+
+/** Whether a service is connected only by signing in: what it is kept
+ * with is Taskiem's or the service's own, never a person's to paste. */
+export const signsInOnly = (c: ConnectorInfo | undefined): boolean => c?.auth.type === "oauth2";
+
+/** Whether Taskiem can ask the service if the details are right, before
+ * saving them and with Check. */
+export const canCheck = (c: ConnectorInfo | undefined): boolean => !!c?.auth.test?.action;
+
+/** Whether a saved connection's details were never checked: a pasted key
+ * for a service Taskiem cannot ask (OPay). Signing in is its own check. */
+export const unchecked = (c: ConnectorInfo | undefined, authType: string): boolean => !!c && needsConnection(c) && authType !== "oauth2" && !canCheck(c);
+
+/** The active connections there already are to a service: another one
+ * makes a choice every step that names none then waits for. */
+export function alreadyConnected<T extends { connector: string; environment: string; status: string; platform?: string }>(conns: T[], connector: string, environment: string): T[] {
+  return conns.filter((x) => x.connector === connector && x.environment === environment && x.status === "active" && !x.platform);
+}
 
 /** Whether a step using the connector needs a connection: not for one
  * without auth, like Taskiem's own notify ("Tell me"). As readiness
@@ -90,20 +121,35 @@ export function keyProblem(f: AuthField, value: string, mode = ""): string {
   return `that does not look like your ${label}: it starts with ${starts.join(" or ")}`;
 }
 
+/** Fields a connection can be saved without, which its service still needs
+ * for something (Remita: one key for transfers, two for invoices; SFTP: a
+ * password or a private key): shown with the required ones, and not said
+ * to be optional. mobile/lib/chat/connect.dart keeps the same list. */
+const SHOWN: Record<string, string[]> = {
+  remita: ["secret_key", "merchant_id", "api_key"],
+  sftp: ["password", "private_key", "host_key"],
+  postgres: ["password"],
+  mysql: ["password"],
+  googlesheets: ["service_account_json"],
+  gmail: ["service_account_json", "subject"],
+};
+
+/** Whether a field says "(optional)". */
+export const saysOptional = (c: ConnectorInfo | undefined, f: AuthField): boolean => f.required === false && !(SHOWN[c?.id ?? ""] ?? []).includes(f.key);
+
 /** Fields shown first (required) and under More options (optional). A
  * field the server makes (generate: webhook_token) is never shown: nobody
  * types it, and the server refuses one that is given. */
 export function splitFields(c: ConnectorInfo | undefined): { main: AuthField[]; more: AuthField[] } {
   // An optional field that connecting in one step fills (Payrolla's
   // tokens, Taskiem's app, the company) is nobody's to type.
-  const o = c?.auth.oauth2;
-  const filled = new Set([...Object.keys(o?.fields_from_token ?? {}), ...Object.keys(o?.platform_client_fields ?? {}), ...(o?.linked_fields ?? [])]);
+  const filled = filledFields(c);
   const fields = (c?.auth.fields ?? []).filter((f) => f.generate !== "webhook_token" && !(f.required === false && filled.has(f.key)));
-  let main = fields.filter((f) => f.required !== false);
-  let more = fields.filter((f) => f.required === false);
+  let main = fields.filter((f) => !saysOptional(c, f));
+  let more = fields.filter((f) => saysOptional(c, f));
   // A connector whose key is optional only because it can be connected in
   // one step instead (Payrolla) still shows the key first.
-  if (main.length === 0 && more.length > 0 && o) [main, more] = [more.slice(0, 1), more.slice(1)];
+  if (main.length === 0 && more.length > 0 && c?.auth.oauth2) [main, more] = [more.slice(0, 1), more.slice(1)];
   return { main, more };
 }
 

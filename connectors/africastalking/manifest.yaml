@@ -30,7 +30,7 @@ auth:
     - { key: api_key, label: API key, secret: true, where: Africa's Talking dashboard → your app → Settings → API Key }
     - { key: sender_id, label: Default sender ID or short code, required: false }
     - { key: environment, label: "Environment: live (default) or sandbox", required: false }
-    - { key: callback_token, label: "Callback token: a long random value you add to each callback URL as ?token=", secret: true, required: false }
+    - { key: callback_token, label: "Callback token: a long random value; each address you paste in Africa's Talking ends in it", secret: true, required: false }
   test: { action: fetch_messages }
 base_url: https://api.africastalking.com
 egress_hosts: [api.africastalking.com, api.sandbox.africastalking.com]
@@ -170,7 +170,7 @@ actions:
         amount:   { type: integer, description: Hundredths of the currency unit, rounded down }
 triggers:
   # Africa's Talking documents no signature on callbacks, so each callback
-  # URL carries the connection's callback_token as ?token=..., registered in
+  # URL carries the connection's callback_token as &token=..., registered in
   # the dashboard (SMS > Callback URLs); deliveries without it are refused,
   # and the token never reaches a run. Still confirm anything that moves
   # money with a read (get_airtime_status).

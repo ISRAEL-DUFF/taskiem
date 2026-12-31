@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -24,6 +25,8 @@ type driftRow struct {
 	LastRunID      *string    `json:"last_run_id,omitempty"`
 	AcknowledgedAt *time.Time `json:"acknowledged_at,omitempty"`
 	AcknowledgedBy *string    `json:"acknowledged_by,omitempty"`
+	// AcknowledgedByName is who has seen it, in words.
+	AcknowledgedByName string `json:"acknowledged_by_name,omitempty"`
 }
 
 func (s *Server) listDrift(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +47,16 @@ func (s *Server) listDrift(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, d)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		for i := range out {
+			if by := out[i].AcknowledgedBy; by != nil {
+				out[i].AcknowledgedByName = matching.ActorName(r.Context(), tx, principalFrom(r.Context()).TenantID, *by)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)

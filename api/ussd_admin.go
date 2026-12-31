@@ -123,7 +123,7 @@ func (s *Server) putUSSDChannel(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			a, aerr := netip.ParseAddr(c)
 			if aerr != nil {
-				s.fail(w, r, fmt.Errorf("%w: allowed_cidrs: %q is not an address or range", errBadRequest, c))
+				s.fail(w, r, fmt.Errorf("%w: %q is not an internet address, or a range of them like 192.0.2.0/24", errBadRequest, c))
 				return
 			}
 			pfx = netip.PrefixFrom(a, a.BitLen())
@@ -131,7 +131,7 @@ func (s *Server) putUSSDChannel(w http.ResponseWriter, r *http.Request) {
 		cidrs = append(cidrs, pfx.Masked())
 	}
 	if len(cidrs) > 32 {
-		s.fail(w, r, fmt.Errorf("%w: at most 32 allowed_cidrs", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: at most 32 addresses", errBadRequest))
 		return
 	}
 	status := "active"

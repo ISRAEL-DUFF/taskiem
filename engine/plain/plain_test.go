@@ -21,6 +21,12 @@ func TestProblemsInPlainWords(t *testing.T) {
 		{"/steps/pay/input", `missing property 'recipient'`, "“Pay the supplier” needs recipient.", "#step=pay"},
 		{"/", `approval policy "high_value" has no active version`, "The approval rules \"high value\" are not switched on yet.", "/policies"},
 		{"/steps/pay/when", `ERROR: <input>:1:5: undeclared reference to 'stpes'`, "“Pay the supplier” has a formula Taskiem cannot work out. Open the step to set it again.", "#step=pay"},
+		{"/steps", `schema: minItems: got 0, want 1`, "Add a step first: this workflow does nothing yet.", ""},
+		{"/steps/pay/config/paths/0/steps", `schema: minItems: got 0, want 1`, "“Pay the supplier” has a path with no step in it. Add one, or remove the path.", "#step=pay"},
+		{"/steps/pay", `await_settlement needs a timeout: how long to wait`, "“Pay the supplier” needs to know how long to wait. Open it and fill in “How long to wait”.", "#step=pay"},
+		{"/steps/pay", `await_settlement needs payout_id: the payment to follow`, "“Pay the supplier” needs the payment to follow. Open it and choose what an earlier step gives.", "#step=pay"},
+		{"/steps/pay", `egress denied: api.example.com: host is not on the allow-list`, "“Pay the supplier”: your workflows may not reach api.example.com yet. An owner or an admin adds it under Allowed hosts in Settings.", ""},
+		{"/settings/timeout", `schema: '3 days' does not match pattern '^x$'`, "Run timeout under Run settings needs a number and a letter: 30m for 30 minutes, 12h for 12 hours, 3d for 3 days.", ""},
 		{"/steps/pay", `status 401: Invalid key`, "“Pay the supplier”: the service refused the connection's key. Connect it again with the right key.", "/connections"},
 	} {
 		got, fix := plain.Problem(c.path, c.msg, st)

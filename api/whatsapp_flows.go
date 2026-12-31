@@ -469,7 +469,7 @@ func (s *Server) waSendPinFlow(ctx context.Context, c *chat, tenant tenantRef, p
 		if err := tx.QueryRow(ctx, `SELECT w.name, r.environment FROM runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.id = $1`, cl.Run).Scan(&wf, &env); err != nil {
 			return err
 		}
-		meta, _ := json.Marshal(map[string]any{"title": verb + " " + cl.Step, "summary": whatsapp.SafeText(wf) + " · " + env})
+		meta, _ := json.Marshal(map[string]any{"title": verb + " " + whatsapp.SafeText(s.stepWords(ctx, tenant.ID, cl.Run, cl.Step)), "summary": whatsapp.SafeText(wf) + " · " + env})
 		_, err := tx.Exec(ctx, `INSERT INTO whatsapp_flows (token_hash, tenant_id, kind, number, phone_number_id, user_id, run_id, step_id, level, decision, decision_nonce, data, expires_at)
 			VALUES ($1, $2, 'pin', $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + $12::interval)`, hash, tenant.ID, c.addr, c.wa.Config.PhoneNumberID, p.UserID,
 			cl.Run, cl.Step, cl.Level, cl.Decision, cl.Nonce[:], meta, waHandoffTTL.String())
@@ -484,8 +484,8 @@ func (s *Server) waSendPinFlow(ctx context.Context, c *chat, tenant tenantRef, p
 		}
 	}
 	_, err = c.wa.Client.SendFlow(ctx, c.addr, whatsapp.FlowMessage{Flow: whatsapp.FlowPin, Token: tok, CTA: c.t("button.enter_pin"), Screen: whatsapp.ScreenPin,
-		Data: whatsapp.PinForm(verb+" "+cl.Step, whatsapp.SafeText(wf)+" · "+env, ""),
-		Body: c.wa.Prefix(tenant.Name) + c.t("wa.form.pin_"+strings.ToLower(verb), "step", cl.Step)})
+		Data: whatsapp.PinForm(verb+" "+whatsapp.SafeText(s.stepWords(ctx, tenant.ID, cl.Run, cl.Step)), whatsapp.SafeText(wf)+" · "+env, ""),
+		Body: c.wa.Prefix(tenant.Name) + c.t("wa.form.pin_"+strings.ToLower(verb), "step", whatsapp.SafeText(s.stepWords(ctx, tenant.ID, cl.Run, cl.Step)))})
 	if err != nil {
 		s.Logger.Warn("whatsapp: sending a PIN form", "err", err)
 		s.waDropFlow(ctx, tenant.ID, hex.EncodeToString(hash))

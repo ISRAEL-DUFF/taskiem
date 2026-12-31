@@ -271,6 +271,38 @@ func moneyMoving(reg connector.Lookup, st *wd.Step) bool {
 	return ok && c.Manifest.Category == "payments" && a.Class.IsWrite()
 }
 
+// paysNobody are the write actions of payments connectors that ask for
+// money, or set up where it comes in or goes, and send none out.
+var paysNobody = map[string]bool{
+	"add_bank": true, "cancel_invoice": true, "close_payment": true, "create_bank_transfer_payment": true,
+	"create_cashier_payment": true, "create_dedicated_account": true, "create_dynamic_account": true,
+	"create_recipient": true, "create_reserved_account": true, "create_static_account": true,
+	"create_virtual_account": true, "create_wallet": true, "generate_address": true, "generate_invoice": true,
+	"init_transaction": true, "initialize_transaction": true, "issue_virtual_account": true,
+	"issue_virtual_accounts": true, "pay_with_transfer": true, "register_c2b_urls": true,
+	"request_payment": true, "request_to_pay": true, "stk_push": true,
+}
+
+// UnapprovedPayments are the steps of def, its template steps already
+// expanded, that send money out with no approval step before them: what
+// a person is asked to confirm before publishing it. It is
+// RulePaymentWithoutApproval without the actions that pay nobody; an
+// action not known to be one of those counts as a payment.
+func UnapprovedPayments(def *wd.Definition, reg connector.Lookup) []*wd.Step {
+	var out []*wd.Step
+	for _, f := range PolicyFindings(def, reg) {
+		if f.Rule != RulePaymentWithoutApproval {
+			continue
+		}
+		st := def.Step(strings.TrimPrefix(f.Path, "/steps/"))
+		if st == nil || st.Type == "connector" && paysNobody[st.Action] {
+			continue
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
 // capabilityMovesMoney reports whether a capability sends money out: a
 // payment or a refund, whichever rail does it.
 func capabilityMovesMoney(uses string) bool {

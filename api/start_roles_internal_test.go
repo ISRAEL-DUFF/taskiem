@@ -30,7 +30,9 @@ func TestMayStart(t *testing.T) {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
-	if got := startRolesWords([]string{"a", "b", "c"}); got != "a, b or c" {
-		t.Errorf("words: %q", got)
+	for want, of := range map[string][]string{"owners": {"owner"}, "operators and owners": {"operator"}, "admins, “shift manager” and owners": {"admin", "shift_manager"}} {
+		if got := startRolesWords(of); got != want {
+			t.Errorf("words: %q, want %q", got, want)
+		}
 	}
 }

@@ -35,10 +35,9 @@ func (s *Server) listCapabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	railsOf := func(name string) []string {
 		out := []string{}
+		// As a run resolves them (expansion.ResolverFor): whichever connector
+		// declares it, a books service (kind product) as much as a rail.
 		for _, c := range reg.List() {
-			if c.Manifest.KindOf() != "rail" {
-				continue
-			}
 			ok := false
 			for n, m := range c.Manifest.Capabilities {
 				ok = ok || n == name || (wd.IsWait(name) && name != "await_payment" && m.SettlesBy != nil && m.SettlesBy.Trigger != "")

@@ -54,7 +54,7 @@ func (s *Server) pageDescribeRoutes(r chi.Router) {
 func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
 	if s.AI == nil || s.AI.Provider == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "ai_disabled",
-			"error": "Describe it is not set up on this deployment: start from a starter or a table instead."})
+			"error": "Describe it is not on yet: start from a starter or a table instead."})
 		return
 	}
 	if switchedOff(w, s.Switches.AI(r.Context())) {

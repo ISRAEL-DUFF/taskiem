@@ -9,9 +9,9 @@ People hear about what concerns them without any rule (no-technical-steps N12). 
 | What happened | Who is told |
 | --- | --- |
 | A run failed, or waits for a person (an unknown outcome to reconcile) | The owners, the member who started it, and whoever published its workflow |
-| A run a member started finished | That member |
+| A run a member started finished; or an approver refused it, or nobody answered in time (said so, with who refused and why, as a warning) | That member |
 | An owner alert: a domain no longer verified, a forwarding confirmation, a data tables token not renewed, a catalogue connector revoked | The owners |
-| A rule found something | The members its channels name (by email), else the owners, besides the channels |
+| A rule found something | The members its channels name (email, WhatsApp and Telegram channels), else the owners, besides the channels |
 
 Repeats of one thing are one notification while it is unread, with a count ("Payroll failed 3 times"). Opening it marks it read; notifications are kept 90 days.
 
@@ -51,9 +51,9 @@ Rules stay for everything else: other channels (Slack, a webhook, a shared inbox
 | A fix is proposed for a failed run (`repair_proposed`, [AI repair](ai.md#repairing-failed-runs)), or a person must act on one | — | proposal; masked: workflow, environment, class and a link, never the explanation or diff |
 | Your own encryption key is unavailable, or works again (`key_health`, [BYOK](byok.md#when-the-key-is-unavailable)) | — | outage and recovery. Use an email or WhatsApp channel: Slack and webhook channels need their own secret, which is unreadable while the key is |
 
-Some alerts need no rule. **`domain_unverified`**: the business's own domain, or a website that embeds its page, stopped proving it is theirs and is no longer served ([storefronts](storefronts.md#your-own-domain), [embed sites](embed-sites.md)). It goes to every enabled channel and to each owner on the chat they linked (WhatsApp, else Telegram), saying which record or file to check.
+Some alerts need no rule. **`domain_unverified`**: the business's own domain, or a website that embeds its page, stopped proving it is theirs and is no longer served ([storefronts](storefronts.md#your-own-domain), [embed sites](embed-sites.md)). It goes to every enabled channel (also one made for a rule: the Alerts page says so) and to each owner on the chat they linked (WhatsApp, else Telegram), saying which record or file to check.
 
-Run, approval and repair rules can be limited to one environment or workflow. A rule watches from when it was created (or switched back on), so it does not replay history. Thresholds are durations such as `30m`, `4h` or `72h`.
+Run, approval and repair rules can be limited to one environment or workflow. A rule watches from when it was created (or switched back on), so it does not replay history. What stands as it is counts from the start: approvals, slow runs and runs needing a person that were already waiting when the rule was made (or switched back on) come as one message naming them, then one message for each new one. Thresholds are lengths of time such as `30m`, `4h` or `7d`. Times in the messages are Nigerian time.
 
 ## Emailed audit anchors
 

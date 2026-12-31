@@ -31933,6 +31933,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Form'
+                  kept_days:
+                    type: integer
+                    description: How many days a new form's answers and files are kept
                   sites:
                     type: array
                     description: The organisation's verified websites, the only ones a form's embed code shows on (docs/embed-sites.md); empty until one is proven
@@ -33132,7 +33135,7 @@ paths:
       tags:
       - Governance
       summary: Roles an approval can name
-      description: The roles an approval or form step can name, for pickers, so nobody types one; and how many active members the business has. Owners count for every role. With for=start, the roles that can start runs (built-in and the business's own), for who can start a workflow (decision 0073); owners always may and are not listed.
+      description: The roles an approval or form step can name, for pickers, so nobody types one; and how many active members the business has. Owners count for every role. With for=start, the roles that can start runs (built-in and the business's own), for who can start a workflow (decision 0073); owners always may and are not listed. With for=page, every role a page can be opened to (built-in, the business's own, and any other a member holds).
       parameters:
       - name: for
         in: query
@@ -33141,7 +33144,8 @@ paths:
           type: string
           enum:
           - start
-        description: start lists the roles that can start runs
+          - page
+        description: start lists the roles that can start runs; page, those a page can be opened to
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -36828,8 +36832,8 @@ paths:
       - Connectors
       summary: Delete a connection
       description: |
-        Removes the connection and its credentials. A connection a deployed workflow names is refused with 409 `in_use` and the
-        workflows, unless `force=true`. One Taskiem keeps (data tables) is refused. An OAuth connection's token is also revoked at
+        Removes the connection and its credentials. A connection a deployed workflow uses, or customers' payments go through, is
+        refused with 409 `in_use` and what stops, unless `force=true`. One Taskiem keeps (data tables) is refused. An OAuth connection's token is also revoked at
         the provider, best effort.
       security:
       - sessionCookie: []
@@ -36848,7 +36852,7 @@ paths:
         in: query
         schema:
           type: boolean
-        description: Delete even though deployed workflows name the connection.
+        description: Delete even though deployed workflows or customers' payments use the connection.
       responses:
         '204':
           $ref: '#/components/responses/NoContent'
@@ -36859,7 +36863,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Deployed workflows use the connection (`in_use`, with `workflows`), or Taskiem keeps it.
+          description: Deployed workflows or customers' payments use the connection (`in_use`, with `workflows` and `payments`), or Taskiem keeps it.
           content:
             application/json:
               schema:
@@ -37162,7 +37166,7 @@ paths:
       tags:
       - Governance
       summary: Delegate approval roles
-      description: Hands approval roles the caller holds to a colleague for up to 90 days.
+      description: Hands approval roles the caller holds to a colleague who can answer approvals (approval.decide), for up to 90 days. The colleague is told.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37183,7 +37187,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/IDOnly'
         '400':
-          description: No roles or reason, bad dates, owner or admin, a person who is not a member, or the caller.
+          description: No roles or reason, bad dates, owner or admin, a person who is not a member or cannot answer approvals, or the caller.
           content:
             application/json:
               schema:
@@ -37224,8 +37228,8 @@ paths:
       operationId: listEgress
       tags:
       - Environments
-      summary: List allowed private addresses
-      description: Private network destinations connectors may reach.
+      summary: List allowed hosts
+      description: The hosts the business's http steps and code may reach in an environment, and the published workflows whose steps name each.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -37244,7 +37248,7 @@ paths:
       operationId: allowEgress
       tags:
       - Environments
-      summary: Allow a private address
+      summary: Allow a host
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37262,6 +37266,49 @@ paths:
           $ref: '#/components/responses/NoContent'
         '400':
           description: Not a lower-case DNS name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/egress/{env}/{host}:
+    delete:
+      operationId: removeEgress
+      tags:
+      - Environments
+      summary: Take a host off the allowed hosts
+      description: From then on a step that calls the host fails. Audited as egress.remove.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: secret.manage
+      parameters:
+      - name: env
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Environment name
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The host as listed, such as api.example.com or *.example.com
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          description: Not a lower-case DNS name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The host is not on the list.
           content:
             application/json:
               schema:
@@ -55264,6 +55311,12 @@ paths:
               $ref: '#/components/schemas/PolicyRequest'
         required: true
       responses:
+        '200':
+          description: Nothing changed. The newest version already says exactly this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyState'
         '201':
           description: A new version, active at once or pending when policy changes need a second person.
           content:
@@ -55309,6 +55362,11 @@ paths:
         schema:
           type: integer
         description: Version number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
       responses:
         '200':
           description: OK
@@ -55361,6 +55419,11 @@ paths:
         schema:
           type: integer
         description: Version number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentRequest'
       responses:
         '200':
           description: OK
@@ -61663,6 +61726,7 @@ paths:
       tags:
       - Governance
       summary: Reject a publish request
+      description: Whoever asked takes their own request back with it.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61696,7 +61760,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublishDecided'
         '403':
-          description: An API key, whoever asked, or the version's author.
+          description: An API key, or the version's author.
           content:
             application/json:
               schema:
@@ -62015,6 +62079,13 @@ paths:
         '400':
           description: >-
             Not a page, or another name (`code` `page_problems`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Someone else saved the page since the `digest` sent (`code` `page_changed`); nothing was replaced.
           content:
             application/json:
               schema:
@@ -63319,7 +63390,7 @@ paths:
       - Data tables
       summary: List rows
       description: >-
-        A page of rows, newest first, through `read_rows` on the `data_tables` connection (every read is in the secret reads like a step's). `q` searches a text column: `column:text`, or text alone on the table's first text column. Personal columns are returned as they are.
+        A page of rows, newest first, through `read_rows` on the `data_tables` connection (every read is in the secret reads like a step's). `q` searches a text column: `column:text`, or text alone on every text column (a kept table's inside `..._id` columns are left out). Personal columns are returned as they are.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -63715,6 +63786,14 @@ paths:
           type: string
           format: uuid
         description: The table's id
+      - name: headings
+        in: query
+        schema:
+          type: string
+          enum:
+          - names
+          - titles
+        description: What heads each column. `names` (the default) are the names workflows use; `titles` what the owner calls them, which an import matches too.
       responses:
         '200':
           description: The rows
@@ -65364,10 +65443,10 @@ components:
       properties:
         kind:
           type: string
-          enum: [connection, variable, secret, table, role, field, saved]
+          enum: [connection, variable, secret, table, role, field, saved, approval, host, form]
         name:
           type: string
-          description: The connection's, variable's, secret's, table's or role's name; empty for a connection a step does not name.
+          description: The connection's, variable's, secret's, table's or role's name, the step's id for approval, the host for host; empty for a connection a step does not name.
         connector:
           type: string
           description: The connector id; capability:<uses> for the connection a capability step needs.
@@ -65376,8 +65455,8 @@ components:
           description: The connector's display name.
         problem:
           type: string
-          enum: [missing, expired, disabled, ambiguous, nobody, chat_id, cannot, support]
-          description: "cannot, for a capability step whose connection's rail cannot do it; support, for a connection whose service must turn a feature on for the business (Paystack's Pay with Transfer), never blocking."
+          enum: [missing, expired, disabled, ambiguous, nobody, chat_id, cannot, support, invalid, no_approval, ignored_no, not_allowed, unheard, unsent, does_nothing]
+          description: "no_approval, for a step that sends money with no approval step before it; ignored_no, for a step that pays, writes to someone or changes a record though the approval before it was refused; not_allowed, for a web address whose host is not on the business's list of allowed hosts; none of the three blocks. unheard, for a connection of the service the workflow starts from, so nothing starts it yet; never blocking. unsent, for the connection the SMS a USSD menu promises goes through; never blocking. does_nothing, for something chosen on a form that will do nothing, or a question nobody can answer; never blocking. cannot, for a capability step whose connection's rail cannot do it; support, for a connection whose service must turn a feature on for the business (Paystack's Pay with Transfer), never blocking."
         capability:
           type: string
           description: For a connection a capability step needs, what its rail must do (pay_bank).
@@ -65588,6 +65667,15 @@ components:
           type: string
           format: date-time
           description: When its form was deleted, until it is published with one again; absent otherwise
+        prod:
+          type: string
+          enum:
+          - running
+          - stopped
+          - not_promoted
+          description: |
+            Whether its published version works in prod. `stopped`: it was taken out of it; publishing the version again puts it back.
+            `not_promoted`: prod takes only what is promoted to it. Absent before it is published.
         key:
           type: string
           description: The definition's own id (`wf_…`) in the latest version.
@@ -66438,6 +66526,39 @@ components:
         read_at:
           $ref: '#/components/schemas/Timestamp'
       additionalProperties: false
+    ParkedStep:
+      type: object
+      required: [name, reads, whole]
+      properties:
+        name:
+          type: string
+          description: The step's name, or its id.
+        whole:
+          type: boolean
+          description: A later step reads its answer as a whole, or takes it apart by a formula.
+        reads:
+          type: array
+          description: The fields of its answer that later steps read.
+          items:
+            type: object
+            required: [name, title, steps]
+            properties:
+              name:
+                type: string
+              title:
+                type: string
+              type:
+                type: string
+                description: The field's JSON Schema type, where the service gives one.
+              description:
+                type: string
+              steps:
+                type: array
+                description: The names of the steps that read it.
+                items:
+                  type: string
+            additionalProperties: false
+      additionalProperties: false
     RunDetail:
       type: object
       required:
@@ -66462,6 +66583,16 @@ components:
         plain_errors:
           type: object
           description: Each failed step's error in plain words, by step instance, naming the step by its name.
+          additionalProperties:
+            type: string
+        parked:
+          type: object
+          description: Each step waiting for a person to say what happened, by step instance, with what the steps after it read of its answer.
+          additionalProperties:
+            $ref: '#/components/schemas/ParkedStep'
+        unsent:
+          type: object
+          description: Why each waiting form step asked nobody (its link could not be sent), in plain words, by step instance.
           additionalProperties:
             type: string
         forks:
@@ -76211,6 +76342,15 @@ components:
         sole_approver:
           type: boolean
           description: Nobody else can decide it
+        not_yours:
+          type: string
+          description: Why the person cannot decide it, though it is listed for their role, while it is open. Absent when they can.
+        first_payment:
+          type: boolean
+          description: It pays a bank account this business has never paid in prod. Absent otherwise
+        asked_by:
+          type: string
+          description: Who asked for it, by first name with their role, while it is open. Absent when it started by itself.
         step_up:
           type: string
           description: The confirmation deciding it asks for (totp or passkey)
@@ -85356,6 +85496,9 @@ components:
           - 'null'
           format: uuid
           description: The storefront's order form this form became (Sell something with this form); its address leads there
+        kept_days:
+          type: integer
+          description: How many days its answers and files are kept; in the list
         suspended_reason:
           type:
           - string
@@ -85932,6 +86075,9 @@ components:
             description: One value per column; a column may be missing when it has no value.
         summary:
           description: Totals, for kinds that have them.
+        note:
+          type: string
+          description: What the rows leave out, in words, when they do.
       additionalProperties: false
     EraseRequest:
       type: object
@@ -86907,6 +87053,27 @@ components:
           $ref: '#/components/schemas/CatalogueConsent'
         installed_by:
           type: string
+        installed_by_name:
+          type: string
+          description: Who that is, in words; left out when a person no longer has a name here.
+        used_by:
+          type: array
+          description: The live workflows with a step on it; they fail at that step once it is uninstalled.
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - environment
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              environment:
+                type: string
+            additionalProperties: false
         installed_at:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
@@ -87442,6 +87609,11 @@ components:
           - 'null'
           items:
             type: string
+        trigger_options:
+          type: object
+          description: For a trigger that needs settings (a trigger's config.options), their JSON Schema, by trigger.
+          additionalProperties:
+            type: object
       additionalProperties: false
     EmbedConnectorList:
       type: object
@@ -87604,7 +87776,7 @@ components:
           description: For a connection parameter instead of connector, the capabilities its rail must have (pay_bank); any rail that can is offered, and an empty value is the only one that can.
         picker:
           type: string
-          enum: [sheet, sheet_tab, table, column, role, whatsapp_template, whatsapp_language, slack_channel, choice]
+          enum: [sheet, sheet_tab, table, column, role, any_role, whatsapp_template, whatsapp_language, slack_channel, choice]
           description: How the value is chosen instead of typed.
         from:
           type: string
@@ -88060,6 +88232,30 @@ components:
         polled:
           type: boolean
           description: Taskiem also asks the provider for these events every few minutes (in prod), so setting the address up in its dashboard is optional.
+        poll_minutes:
+          type: integer
+          description: How often Taskiem asks, in minutes.
+        arrives:
+          type: string
+          enum:
+          - paste
+          - app
+          - asked
+          - given
+          description: |
+            How a service's events reach it. `paste`: `url` goes in the service's dashboard. `app`: through Taskiem's own app at the service, with nothing to paste.
+            `asked`: only by Taskiem asking. `given`: Taskiem gives the service the address with each request; `url` goes in the connection.
+        placeholder:
+          type: string
+          description: The part of `url` to replace with the connection's own secret, which is not shown again.
+        verification:
+          type: string
+          description: What to do for the service's events to be taken, in plain words.
+        connections:
+          type: array
+          items:
+            type: string
+          description: The service's connections, when there is more than one; each has its own address, and `url` is the first one's.
         service:
           type: string
           description: The connector's name, for a connector event.
@@ -88505,8 +88701,6 @@ components:
       additionalProperties: false
     OAuthStartRequest:
       type: object
-      required:
-      - connector
       properties:
         connector:
           type: string
@@ -88521,6 +88715,12 @@ components:
           type: string
           description: Live or test, for a connector whose modes are hosts (QuickBooks' sandbox companies; connector/v1 rule 20). The
             connection is made in it, through that mode's OAuth client; one of the connector's `oauth_modes`.
+        connection:
+          type: string
+          format: uuid
+          description: A connection made by OAuth, to connect again in place (its sign-in ended). It keeps its id, name, environment and
+            mode, and moves onto the new grant when it is for the same account; the other fields are then not read, and `connector`
+            may be left out.
       additionalProperties: false
     OAuthStarted:
       type: object
@@ -88545,6 +88745,10 @@ components:
           additionalProperties:
             type: string
           description: Fields to add or replace; an empty value clears a field.
+        check:
+          type: boolean
+          description: Ask the service about the new details first, and change nothing when it does not accept them (400). A key of the
+            other mode (test for live) is refused with 409, and the connection's own webhooks are made again with the new details.
       additionalProperties: false
     ConnectionInUse:
       type: object
@@ -88574,6 +88778,11 @@ components:
               environment:
                 type: string
             additionalProperties: false
+        payments:
+          type: array
+          description: What of the business takes customers' money through it, a sentence each (its shop's forms, unpaid invoices, students' account numbers).
+          items:
+            type: string
       additionalProperties: true
     DriftList:
       type: object
@@ -88629,6 +88838,9 @@ components:
                 type:
                 - string
                 - 'null'
+              acknowledged_by_name:
+                type: string
+                description: Who that is, in words; left out when a person no longer has a name here.
             additionalProperties: false
       additionalProperties: false
     DriftKind:
@@ -88686,6 +88898,27 @@ components:
                 description: The module's SHA-256, hex.
               uploaded_by:
                 type: string
+              uploaded_by_name:
+                type: string
+                description: Who that is, in words; left out when a person no longer has a name here.
+              used_by:
+                type: array
+                description: The live workflows with a step on it; they fail at that step once it is disabled.
+                items:
+                  type: object
+                  required:
+                  - id
+                  - name
+                  - environment
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    environment:
+                      type: string
+                  additionalProperties: false
               uploaded_at:
                 $ref: '#/components/schemas/Timestamp'
               disabled_at:
@@ -88902,6 +89135,11 @@ components:
                 $ref: '#/components/schemas/Timestamp'
               last_used_at:
                 $ref: '#/components/schemas/NullableTimestamp'
+              used_by:
+                type: array
+                items:
+                  type: string
+                description: The names of the workflows live in this environment that read it by name.
             additionalProperties: false
       additionalProperties: false
     SecretValue:
@@ -89012,6 +89250,13 @@ components:
           type: array
           items:
             type: string
+        used_by:
+          type: object
+          description: By host, the names of the published workflows whose steps name it in an address. One worked out by a formula, or called from code, is not found.
+          additionalProperties:
+            type: array
+            items:
+              type: string
       additionalProperties: false
     EgressRequest:
       type: object
@@ -89193,6 +89438,9 @@ components:
           format: uuid
         requested_at:
           $ref: '#/components/schemas/Timestamp'
+        requested_by_name:
+          type: string
+          description: Their name, or their email when they have given none.
       additionalProperties: false
     GitList:
       type: object
@@ -89420,6 +89668,9 @@ components:
         not_yours:
           type: string
           description: Why the caller cannot decide it, though it is listed for their role, as when they asked for it themselves. Absent when they can.
+        asked_by:
+          type: string
+          description: Who asked for it (started the run), by first name with their role. Absent when it started by itself.
         first_payment:
           type: boolean
           description: The subject names a bank account (`account_number`, `nuban` or `account`, with `bank_code` when known) that this business has never paid in prod. Absent otherwise, and outside prod
@@ -89653,6 +89904,12 @@ components:
           - 'null'
         decided_at:
           $ref: '#/components/schemas/NullableTimestamp'
+        created_by_name:
+          type: string
+          description: Who saved it, by name; left out when Git or somebody no longer known did.
+        yours:
+          type: boolean
+          description: You saved it (through any API key), so you cannot approve it.
       additionalProperties: false
     PolicyList:
       type: object
@@ -89702,6 +89959,14 @@ components:
           - pending
           - active
           - rejected
+        unchanged:
+          type: boolean
+          description: The newest version already says exactly this, so no new one was made.
+        warnings:
+          type: array
+          items:
+            type: string
+          description: What a valid policy would still trip on, in words. A role nobody holds, or no rule without a condition.
       additionalProperties: false
     PublishRequestList:
       type: object
@@ -89741,6 +90006,15 @@ components:
                 items:
                   type: string
                 description: What publishing it changes, in plain words, from the version live in prod (else the version before it). Left out when nothing is said.
+              requested_by_name:
+                type: string
+                description: Who asked, by name.
+              asked:
+                type: boolean
+                description: You asked for it. You cannot publish it, and rejecting it takes your request back.
+              wrote:
+                type: boolean
+                description: You wrote the version, so you cannot publish it.
             additionalProperties: false
       additionalProperties: false
     PublishDecided:
@@ -91371,6 +91645,23 @@ components:
           description: The newest 50.
           items:
             $ref: '#/components/schemas/RepairProposal'
+        same_failure:
+          type: object
+          description: On a run whose failure was not looked at again, because an earlier run of the same version failed the same way, that run and its proposal.
+          required:
+          - run_id
+          - repair_id
+          - status
+          properties:
+            run_id:
+              type: string
+              format: uuid
+            repair_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+          additionalProperties: false
       additionalProperties: false
     RepairInteractionList:
       type: object
@@ -91884,6 +92175,12 @@ components:
           - 'null'
         subject:
           description: What is being approved.
+        step_name:
+          type: string
+          description: The step's name in the workflow, or its id when it has none.
+        first_payment:
+          type: boolean
+          description: It pays a bank account this business has never paid in prod. Absent otherwise.
       additionalProperties: false
     HandoffDecided:
       type: object
@@ -92152,6 +92449,9 @@ components:
           type: string
         step:
           type: string
+        step_name:
+          type: string
+          description: What the workflow calls the step, when it has a name.
         connector:
           type: string
         kind:
@@ -93076,6 +93376,9 @@ components:
               additionalProperties: true
               description: The values the answer was given for, kept as the part's values.
           additionalProperties: false
+        digest:
+          type: string
+          description: When saving a draft, the page's `digest` as it was when these changes were started. A page saved by someone else since is answered 409 (`page_changed`), nothing replaced. Left out, the draft is replaced.
       additionalProperties: false
     PageProblem:
       type: object
@@ -93202,6 +93505,9 @@ components:
           type:
           - object
           - 'null'
+        digest:
+          type: string
+          description: For page.edit holders, what is saved now (the draft, or the published page), to send back when saving changes to it.
         draft_at:
           type: string
           format: date-time
@@ -93471,6 +93777,9 @@ components:
               additionalProperties: true
             once:
               type: boolean
+            about:
+              type: string
+              description: What it was pressed on, as the part names it (the row's title), to say before Yes.
           additionalProperties: false
         asks:
           type: string
@@ -93942,7 +94251,7 @@ components:
           description: Rows read from the file.
         imported:
           type: integer
-          description: Rows Xenibase reports written.
+          description: Rows Xenibase reports written, with those that came in before from the same file (`already`).
         batches:
           type: integer
         replayed_batches:
@@ -93952,4 +94261,16 @@ components:
           enum:
           - insert_rows
           - upsert_rows
+        already:
+          type: integer
+          description: Rows that were in the table before, from the same file sent earlier; not written again.
+        new_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: The first 20 ids in the file that no row of the table had; each came in as a new row under that id.
+        new_id_rows:
+          type: integer
+          description: How many ids in the file no row of the table had.
       additionalProperties: false

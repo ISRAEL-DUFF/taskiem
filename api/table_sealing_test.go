@@ -57,6 +57,10 @@ func TestTableRowsSealedByColumn(t *testing.T) {
 	if !strings.Contains(lines, `"value":"•••"`) || strings.Contains(toJSON(a), "1112222") {
 		t.Errorf("the phone in the answer: %s", lines)
 	}
+	// ... which says why.
+	if !strings.Contains(lines, "Personal details are not shown in the chat.") {
+		t.Errorf("why it is hidden: %s", lines)
+	}
 	// ... sealed in run_events, in the step's rows and in the outputs
 	// built from it, while the ordinary columns are kept as they are.
 	step := events(run, "StepCompleted", "find")

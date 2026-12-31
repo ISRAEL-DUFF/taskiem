@@ -60,5 +60,6 @@ test("sign in, build, publish, run, and verify the audit chain", async ({ page }
   await expect(page.getByTestId("audit-verdict")).toContainText("Nothing in the log has been changed or taken out");
 
   await page.getByRole("link", { name: "Approvals" }).click();
-  await expect(page.getByText("Nothing waiting for you.")).toBeVisible();
+  // Said a little differently where Schools is on (another spec may have turned it on here).
+  await expect(page.getByText(/^(Nothing|No run is) waiting for you/)).toBeVisible();
 });

@@ -13,9 +13,16 @@ import (
 	"time"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/connectors/bills"
+	"github.com/israel-duff/taskiem/connectors/moniepoint"
+	"github.com/israel-duff/taskiem/connectors/moniepointpos"
+	"github.com/israel-duff/taskiem/connectors/opay"
+	"github.com/israel-duff/taskiem/connectors/opaybusiness"
 	"github.com/israel-duff/taskiem/connectors/paystack"
+	"github.com/israel-duff/taskiem/connectors/quickbooks"
 	"github.com/israel-duff/taskiem/connectors/xenibase"
 	"github.com/israel-duff/taskiem/connectors/xenibase/xenibasetest"
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telegram/telegramtest"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -57,6 +64,12 @@ func TestConnectFromWhatsApp(t *testing.T) {
 	if err := w.env.Registry.Register(paystack.New(paystack.Options{BaseURL: ps.URL})); err != nil {
 		t.Fatal(err)
 	}
+	for _, c := range []*connector.Connector{bills.New(nil), moniepoint.New(moniepoint.Options{}), moniepointpos.New(moniepointpos.Options{}),
+		opay.New(opay.Options{}), opaybusiness.New(opaybusiness.Options{}), quickbooks.New(quickbooks.Options{})} {
+		if err := w.env.Registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
 	owner := w.tenant(t, "Ada Foods", "ada@foods.test")
 	const ada = "+2348031239001"
 	w.bind(t, owner, ada)
@@ -76,6 +89,17 @@ func TestConnectFromWhatsApp(t *testing.T) {
 	if m == nil || !strings.Contains(got, "15 minutes") {
 		t.Fatalf("link: %q", got)
 	}
+	// Two services of one name are asked about; a part of Taskiem and one
+	// that only signs in, which is not set up here, get no link.
+	if got := w.say(t, ada, "connect moniepoint"); !strings.Contains(got, "*connect Moniepoint (Monnify)*") || !strings.Contains(got, "*connect Moniepoint POS terminals*") {
+		t.Errorf("connect moniepoint: %q", got)
+	}
+	for said, want := range map[string]string{"connect monnify": "Connect Moniepoint (Monnify) here", "connect OPay business": "Connect OPay Business (terminals) here",
+		"connect opay": "Connect OPay here", "connect bills": "part of Taskiem", "connect quickbooks": "not set up on this Taskiem"} {
+		if got := w.say(t, ada, said); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", said, got)
+		}
+	}
 	tok := m[1]
 	// While the link waits, a bare token-shaped message is a key too.
 	if got := w.say(t, ada, "abcdefghijklmnopqrstuvwxyz0123"); !strings.Contains(got, "did not keep or use it") {
@@ -83,7 +107,7 @@ func TestConnectFromWhatsApp(t *testing.T) {
 	}
 
 	// Not while the account of whoever asked is locked.
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO account_locks (user_id, reason, locked_by) SELECT user_id, 'x', 'operator:a' FROM connect_links`); err != nil {
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO account_locks (user_id, reason, locked_by) SELECT DISTINCT user_id, 'x', 'operator:a' FROM connect_links`); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := connectPage(t, w.world, "GET", "/v1/connect/"+tok, nil); st != 410 {

@@ -285,8 +285,8 @@ Running a tool you built from the chat. It is here because it shares the word "m
 | A list a tool gives back | Screen | The tool's answer | The tool's answer, the full list | The rows as a message, first 10 | `chat/your-own-tools.md` | Written | `phone:chat/made_tools#MadeListPage` `web:pages/MadeToolSheet#MadeToolSheet` |
 | One of your own tools and who can use it | Screen | The tool's own page | The tool's sheet | No | `chat/your-own-tools.md` | Written | `web:pages/MadeToolSheet#ToolPage` `phone:chat/made_tools#MadeToolSheet` |
 | Always ask before it runs (an owner sets it) | Setting | The tool's page, "Always ask before it runs" | The tool's sheet, "Always ask before it runs" | No | `chat/your-own-tools.md` | Written | `web:pages/MadeToolSheet#ToolPage` `phone:chat/made_tools#MadeToolSheet` |
-| Ready-made tools you can add | Screen | Templates (Build menu) | Chat with Taskiem, "Add a tool", "Ready-made" | No | `building/ready-made-tools.md` | To do | `phone:chat/recipes#RecipesPage` `web/src/pages/Templates.tsx` |
-| Add a ready-made tool as a draft, with the word to type and who can use it | Action | Templates, a template | Ready-made tools, a tool, "Add it as a draft" | No | `building/ready-made-tools.md` | To do | `phone:chat/recipes#_InstallSheet` `web/src/pages/Templates.tsx` |
+| Ready-made tools you can add | Screen | Templates (Build menu), Tools for the chat | Chat with Taskiem, "Add a tool", "Ready-made" | No | `building/ready-made-tools.md` | Written | `phone:chat/recipes#RecipesPage` `web/src/pages/Templates.tsx` |
+| Add a ready-made tool as a draft, with the word to type and who can use it | Action | Templates, a template, Create draft | Ready-made tools, a tool, "Add it as a draft" | No | `building/ready-made-tools.md` | Written | `phone:chat/recipes#_InstallSheet` `web/src/pages/Templates.tsx` |
 
 ## Connecting a service that sends to Taskiem
 
@@ -294,7 +294,7 @@ The address a connected service sends to, shown once after connecting.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The address to copy into the service you connected, shown only once | Screen | Connections, after connecting, "Copy the address" | Connections, after connecting | No | `building/connections.md` | To do | `web:pages/MadeWebhooks#MadeWebhooks` `mobile/lib/chat/connect.dart` |
+| The address to copy into the service you connected, shown only once | Screen | Connections, after connecting, "Copy the address" | Connections, after connecting | No | `building/connections.md` | Written | `web:pages/MadeWebhooks#MadeWebhooks` `mobile/lib/chat/connect.dart` |
 
 ## Airtime, data and bills
 

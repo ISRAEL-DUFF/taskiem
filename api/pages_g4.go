@@ -116,7 +116,7 @@ func (s *Server) drawBoard(ctx context.Context, pc *pageCtx, b pages.Block, t da
 		rows, count, more, err := s.readPartRows(b, t, lr, readRows, cur, nil, pc.values)
 		if err != nil {
 			s.Logger.Warn("pages: reading a board", "page", pc.page.Name, "part", b.ID, "err", err)
-			out["error"] = "Taskiem could not read this part just now. Pull to try again."
+			out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 			return out
 		}
 		lanes = append(lanes, s.lane(ctx, pc, b, c, rows, count, more))
@@ -148,7 +148,7 @@ func (s *Server) drawToolBoard(ctx context.Context, pc *pageCtx, b pages.Block, 
 
 // chartHead is a chart's head as drawn.
 func chartHead(b pages.Block, out map[string]any) {
-	out["title"], out["size"], out["naira"] = b.Title, nonEmpty(b.Size, "full"), b.Naira
+	out["title"], out["size"], out["naira"] = b.Title, nonEmpty(b.Size, "full"), b.IsMoney()
 	out["empty"] = nonEmpty(b.Empty, "Nothing to show yet")
 }
 
@@ -188,7 +188,7 @@ func (s *Server) drawChart(ctx context.Context, pc *pageCtx, b pages.Block, t da
 		res, err := readRows(in)
 		if err != nil {
 			s.Logger.Warn("pages: reading a chart", "page", pc.page.Name, "part", b.ID, "err", err)
-			out["error"] = "Taskiem could not read this part just now. Pull to try again."
+			out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 			return out
 		}
 		for _, row := range rowsOf(res) {

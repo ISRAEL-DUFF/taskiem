@@ -7,6 +7,10 @@ describe("capableConnections", () => {
     { id: "iswallet", ref: "iswallet@1", name: "iswallet" },
     { id: "googlesheets", ref: "googlesheets@1", name: "Google Sheets" },
   ];
+  it("says a service once when the connection is named after it", () => {
+    expect(capableConnections([{ connector: "paystack", name: "paystack", environment: "prod", status: "active" }], ["paystack@1"], connectors)).toEqual([{ name: "paystack", label: "Paystack" }]);
+    expect(capableConnections([{ connector: "paystack", name: "paystack", environment: "prod", status: "expired" }], ["paystack@1"], connectors)).toEqual([{ name: "paystack", label: "Paystack (expired)" }]);
+  });
   it("offers the connections whose service can, once per name, with the service", () => {
     const got = capableConnections(
       [

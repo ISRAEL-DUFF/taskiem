@@ -4,14 +4,19 @@
 // this decides how the web app offers each one.
 
 export interface ReadyNeed {
-  kind: "connection" | "variable" | "secret" | "table" | "role" | "field" | "saved";
+  kind: "connection" | "variable" | "secret" | "table" | "role" | "field" | "saved" | "approval" | "host" | "form";
   /** "" for a connection a step does not name. */
   name: string;
   connector?: string;
   service?: string;
   /** support: the connection's service must turn a feature on for the business (Paystack's Pay with Transfer); never blocking.
-   * invalid: a saved thing's name no saved thing can have; the message says so. */
-  problem: "missing" | "expired" | "disabled" | "ambiguous" | "nobody" | "chat_id" | "cannot" | "support" | "invalid";
+   * invalid: a saved thing's name no saved thing can have; the message says so.
+   * no_approval: a step that sends money, with nobody asked before it; never blocking.
+   * ignored_no: a step that pays, writes to someone or changes a record though the approval before it was refused; never blocking.
+   * not_allowed: a web address whose host is not under Allowed hosts, so every run fails; never blocking.
+   * unsent: the SMS a USSD menu promises its callers cannot be sent; never blocking.
+   * does_nothing: something chosen on a form that will do nothing, or a question nobody can answer; never blocking. */
+  problem: "missing" | "expired" | "disabled" | "ambiguous" | "nobody" | "chat_id" | "cannot" | "support" | "invalid" | "no_approval" | "ignored_no" | "not_allowed" | "unheard" | "unsent" | "does_nothing";
   environment: string;
   steps: { id: string; name: string }[];
   /** Publishing waits for it: a run would fail at once. */
@@ -47,15 +52,21 @@ export type Fix =
   | { kind: "ask_phone"; field: string }
   | { kind: "save_thing"; name: string }
   | { kind: "ask_support"; service: string }
+  | { kind: "allow_host"; host: string }
   /** Nothing to do here but what the message says. */
   | { kind: "none" };
 
 /** The connection name a new connection takes for a need. */
 export const DEFAULT_CONNECTION = "main";
 
+/** The connection the business's own tables are reached by, which Taskiem makes with the first table. */
+export const OWN_TABLES = "data_tables";
+
 export function fixFor(n: ReadyNeed): Fix {
   switch (n.kind) {
     case "connection":
+      // The business's own tables: made on the Tables page, never connected.
+      if (n.name === OWN_TABLES && n.problem === "missing") return { kind: "make_table", name: "" };
       if (n.problem === "support") return { kind: "ask_support", service: n.service ?? n.connector ?? "" };
       if (n.capability && n.problem !== "ambiguous") return { kind: "connect_rail", rails: n.rails ?? [], environment: n.environment, name: n.name || DEFAULT_CONNECTION };
       if (n.capability) return { kind: "choose_connection", connector: "", service: n.service ?? "" };
@@ -76,6 +87,11 @@ export function fixFor(n: ReadyNeed): Fix {
       // @price-list); a name no saved thing can have is the workflow's to fix.
       if (n.problem === "invalid") return { kind: "none" };
       return { kind: "save_thing", name: n.name };
+    case "approval":
+    case "form":
+      return { kind: "none" };
+    case "host":
+      return { kind: "allow_host", host: n.name };
   }
 }
 
@@ -100,6 +116,14 @@ export function needsToShow(needs: ReadyNeed[], advanced = false): ReadyNeed[] {
   }
   return out;
 }
+
+/** What is confirmed before a publish: a step that sends money with nobody
+ * asked first, or that acts though its approval was refused, and what makes
+ * every run fail but does not block (a value not filled in, a web address not
+ * allowed), a service it starts from that is not connected, an SMS its USSD menu
+ * promises that cannot be sent, or something
+ * chosen on its form that will do nothing. */
+export const saidBeforePublish = (needs: ReadyNeed[]): ReadyNeed[] => needsToShow(needs).filter((n) => !n.blocking && (["approval", "variable", "host", "form"].includes(n.kind) || n.problem === "unheard" || n.problem === "unsent"));
 
 /** "Accept or decline the order" and 2 more: the steps that need it. */
 export function stepsText(n: ReadyNeed): string {

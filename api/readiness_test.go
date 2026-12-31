@@ -128,6 +128,10 @@ func TestReadinessDescribesMissingTables(t *testing.T) {
 	r := owner.must(200, "POST", "/v1/readiness", map[string]any{"definition": json.RawMessage(doc)})
 	for _, x := range r["needs"].([]any) {
 		n := x.(map[string]any)
+		// Said as a table to make, never as a service to connect.
+		if n["kind"] == "connection" || strings.Contains(toJSON(n["message"]), "Xenibase") {
+			t.Errorf("the business's own tables as a connection: %v", n)
+		}
 		if n["kind"] != "table" {
 			continue
 		}

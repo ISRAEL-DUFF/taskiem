@@ -11,7 +11,10 @@ export function capableConnections(list: ConnectionName[], rails: string[], conn
   for (const c of [...list].sort((a, b) => Number(b.environment === "prod") - Number(a.environment === "prod"))) {
     if (!ids.has(c.connector) || out.has(c.name)) continue;
     const service = connectors.find((k) => k.id === c.connector)?.name ?? c.connector;
-    out.set(c.name, c.status === "active" ? `${c.name} (${service})` : `${c.name} (${service}, ${c.status})`);
+    // "paystack (Paystack)" says one thing twice.
+    const same = [service, c.connector].some((x) => x.toLowerCase() === c.name.toLowerCase());
+    const notes = [same ? "" : service, c.status === "active" ? "" : c.status].filter(Boolean).join(", ");
+    out.set(c.name, `${same ? service : c.name}${notes && ` (${notes})`}`);
   }
   return [...out].map(([name, label]) => ({ name, label })).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -111,16 +111,35 @@ export function runWords(status: string): string {
   }
 }
 
+/** What started a run, by the word before the ":" in started_by. */
+const STARTED_BY: Record<string, string> = {
+  email: "an email",
+  form: "a form",
+  invoice: "a paid invoice",
+  subflow: "another workflow",
+  workflow: "another workflow",
+  schedule: "its schedule",
+  storefront: "an order",
+  ussd: "a USSD session",
+  connector: "another app",
+  webhook: "another app",
+  link: "a linked business",
+  whatsapp_public: "a customer on WhatsApp",
+  agent: "a Taskiem agent",
+  end_user: "someone using your app",
+  key: "an app or API key",
+};
+
 /** Who or what started a run, for "Started by …": a member's name, else
  * what its trigger is ("its schedule", "an order"); an email or a form
- * says so (email:…, form:…), and so does an invoice paid (invoice:…);
- * another id that is no member's is an app or API key. */
+ * says so (email:…, form:…), and so do the others below; a member whose
+ * name the reader may not see is someone in the business. */
 export function startedByWords(startedBy: string | null, triggerType: string | undefined, names: Map<string, string>): string {
-  if (startedBy?.startsWith("email:")) return "an email";
-  if (startedBy?.startsWith("form:")) return "a form";
-  if (startedBy?.startsWith("invoice:")) return "a paid invoice";
-  if (startedBy?.startsWith("subflow:")) return "another workflow";
-  if (startedBy) return names.get(startedBy) ?? "an app or API key";
+  if (startedBy) {
+    const by = STARTED_BY[startedBy.split(":")[0] ?? ""];
+    if (by && (startedBy.includes(":") || startedBy === "schedule")) return by;
+    return names.get(startedBy) ?? (startedBy.includes("@") ? startedBy : "someone in your business");
+  }
   switch (triggerType) {
     case "schedule":
       return "its schedule";

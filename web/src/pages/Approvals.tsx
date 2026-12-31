@@ -9,6 +9,7 @@ import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayment
 import { subjectWords } from "../lib/approvals";
 import { shortWhen } from "../lib/time";
 import { Icon } from "../icons";
+import { RejectReason, keepFocus } from "../reviews";
 import { VoiceTextarea } from "../voiceType";
 
 export function Approvals() {
@@ -19,7 +20,7 @@ export function Approvals() {
     <>
       <PageHeader
         title="Approvals"
-        description="Decisions waiting for a role you hold, or one delegated to you. You cannot approve a run you started or a workflow version you wrote or published, unless nobody else can, and with distinct approvers you approve one level of a request at most."
+        description="Requests waiting for your yes or no, or for a colleague you are covering for. You cannot answer for a run you started, or for a workflow you changed or published, unless nobody else can. A request that needs two people needs two different people."
       />
       <ErrorBox error={error} />
       {!data && !error && <Skeleton rows={2} />}
@@ -39,6 +40,9 @@ export function Approvals() {
     </>
   );
 }
+
+/** A role in a sentence: "an approver", "an owner", "head of credit". */
+const roleSays = (role: string) => (role === "approver" || role === "owner" || role === "admin" ? `an ${role}` : role.replace(/_/g, " "));
 
 const approvalId = (a: Approval) => `${a.run_id}/${a.step_id}`;
 
@@ -108,7 +112,10 @@ function ApprovalCard({ a, onDecide, beside }: { a: Approval; onDecide: (a: Appr
       <div className="approval-asked">
         <div className="approval-meta">
           <span>{a.workflow}</span>
-          <span>{shortWhen(new Date(a.requested_at))}</span>
+          <span>
+            {a.asked_by && `${a.asked_by} asked · `}
+            {shortWhen(new Date(a.requested_at))}
+          </span>
         </div>
         <h2 className="approval-title" id={`ap-${a.run_id}-${a.step_id}`}>
           {a.step_name || a.step_id}
@@ -189,11 +196,7 @@ function ApprovalCard({ a, onDecide, beside }: { a: Approval; onDecide: (a: Appr
         )}
         <span className="grow" />
         <span className="hint">
-          {a.role && `For the ${a.role} role`}
-          {a.role && a.policy && " · "}
-          {a.policy && `policy ${a.policy}`}
-          {(a.role || a.policy) && " · "}
-          {a.environment}
+          {[a.role && `Anyone who is ${roleSays(a.role)} can answer`, a.policy && `rules: ${a.policy.replace(/_/g, " ")}`, a.environment !== "prod" && a.environment].filter(Boolean).join(" · ")}
         </span>
         <Link to={`/runs/${a.run_id}`}>Open run</Link>
       </div>
@@ -284,6 +287,7 @@ function SchoolRequests() {
  * (Home's Needs you), `showSubject` shows what is being decided too, since
  * the decision records what the person was shown. */
 export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Approval; decision: "approved" | "rejected"; onClose: () => void; onDone: () => void; showSubject?: boolean }) {
+  const { me } = useAuth();
   const [comment, setComment] = useState("");
   const [code, setCode] = useState("");
   const [needsCode, setNeedsCode] = useState(Boolean(a.step_up) && decision === "approved");
@@ -316,22 +320,24 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
         <VoiceTextarea rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {needsCode && passkeysSupported() && (
-        <p>
+        <p onMouseDown={keepFocus}>
           <button className="primary" disabled={act.busy || comment.length > 500} onClick={() => void withPasskey()}>
             Confirm with your passkey
           </button>{" "}
-          <span className="hint">
-            No passkey yet? Add one under <Link to="/account">Account</Link>.
-          </span>
+          {!me?.factors?.passkey && (
+            <span className="hint">
+              No passkey yet? Add one under <Link to="/account">Account</Link>.
+            </span>
+          )}
         </p>
       )}
       {needsCode && !passkeyOnly && (
-        <Field label="Or an authenticator code" hint={<>No authenticator yet? Enrol one under <Link to="/account">Account</Link>.</>}>
+        <Field label="Or an authenticator code" hint={me?.totp ? "The six figures your authenticator app shows now." : <>No authenticator yet? Add one under <Link to="/account">Account</Link>.</>}>
           <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
         </Field>
       )}
       <ErrorBox error={act.error} />
-      <div className="decide-actions">
+      <div className="decide-actions" onMouseDown={keepFocus}>
         <button className={decision === "approved" ? "primary" : "danger"} disabled={act.busy || comment.length > 500 || (needsCode && (passkeyOnly || code.length !== 6))} onClick={() => void submit()}>
           Confirm
         </button>
@@ -344,7 +350,7 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
 }
 
 /** What an approval asks, for its confirm sheet: the amount, payee and fields in words, or the subject as it is when it has no fields. */
-function SubjectSummary({ subject }: { subject: unknown }) {
+export function SubjectSummary({ subject }: { subject: unknown }) {
   const w = subjectWords(subject);
   const rows: [string, string][] = [
     ...(w.amount ? [["Amount", w.amount] as [string, string]] : []),
@@ -369,13 +375,17 @@ function SubjectSummary({ subject }: { subject: unknown }) {
 function PublishReviews() {
   const { data, error, reload } = useLoad(() => get<{ requests: PublishRequest[] }>("/v1/publish-requests"), []);
   const act = useAction();
+  const [rejecting, setRejecting] = useState<PublishRequest | null>(null);
   if (!data || data.requests.length === 0) return error ? <ErrorBox error={error} /> : null;
-  const decide = (r: PublishRequest, verdict: "approve" | "reject") =>
-    act.run(async () => (await post(`/v1/workflows/${r.workflow_id}/versions/${r.version}/publish/${verdict}`), reload()), "Decision recorded");
+  const send = async (r: PublishRequest, verdict: "approve" | "reject", comment = "") => {
+    await post(`/v1/workflows/${r.workflow_id}/versions/${r.version}/publish/${verdict}`, comment ? { comment } : {});
+    setRejecting(null);
+    reload();
+  };
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Publishing to review</h2>
-      <p className="hint">Publishing needs a second person. You cannot approve a version you wrote or asked to publish.</p>
+      <p className="hint">Publishing needs a second person. You cannot publish a version you wrote or asked to publish. Those who can were told.</p>
       <ErrorBox error={act.error} />
       <table>
         <tbody>
@@ -393,34 +403,52 @@ function PublishReviews() {
                   </ul>
                 )}
               </td>
-              <td className="hint">asked {fmtTime(r.requested_at)}</td>
+              <td className="hint">
+                {r.asked ? "you asked" : `${r.requested_by_name ?? "somebody"} asked`} {fmtTime(r.requested_at)}
+              </td>
               <td style={{ textAlign: "right" }}>
-                <button className="primary" disabled={act.busy} onClick={() => void decide(r, "approve")}>
-                  Publish
-                </button>{" "}
-                <button className="danger" disabled={act.busy} onClick={() => void decide(r, "reject")}>
-                  Reject
-                </button>
+                {r.asked ? (
+                  <>
+                    <span className="hint">Waiting for somebody else. </span>
+                    <button disabled={act.busy} onClick={() => void act.run(() => send(r, "reject"), "Request taken back")}>
+                      Take back
+                    </button>
+                  </>
+                ) : r.wrote ? (
+                  <span className="hint">You wrote it, so somebody else decides.</span>
+                ) : (
+                  <>
+                    <button className="primary" disabled={act.busy} onClick={() => void act.run(() => send(r, "approve"), "Published")}>
+                      Publish
+                    </button>{" "}
+                    <button className="danger" disabled={act.busy} onClick={() => setRejecting(r)}>
+                      Reject
+                    </button>
+                  </>
+                )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {rejecting && <RejectReason what={`${rejecting.workflow} v${rejecting.version}`} onClose={() => setRejecting(null)} onReject={(why) => send(rejecting, "reject", why)} />}
     </section>
   );
 }
 
 /** Time-boxed handover of approval roles, for leave or cover. */
 function Delegations() {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const { data, error, reload } = useLoad(() => get<{ delegations: Delegation[] }>("/v1/delegations"), []);
-  const [form, setForm] = useState({ to: "", roles: "", ends: "", reason: "" });
+  const [form, setForm] = useState({ to: "", roles: [] as string[], ends: "", reason: "" });
   const act = useAction();
-  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "approver", "gate", "sales", "cashier", "shift_manager"].includes(r));
+  const approvalRoles = (me?.roles ?? []).filter((r) => !["owner", "admin", "builder", "operator", "auditor", "viewer", "gate", "sales", "cashier", "shift_manager"].includes(r));
+  const handOver = can("approval.decide") && approvalRoles.length > 0;
+  const picked = form.roles.filter((r) => approvalRoles.includes(r));
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Delegations</h2>
-      <p className="hint">Hand an approval role to a colleague for a period (at most 90 days). Every delegation and every decision under it is audited.</p>
+      <p className="hint">Going away? Hand your approvals to a colleague until a day you choose, at most 90 days ahead. They must be able to answer approvals themselves (the Approver role in Team), and they are told. Every handover, and every answer given under it, is kept in the audit log.</p>
       <ErrorBox error={error ?? act.error} />
       {data && data.delegations.length > 0 && (
         <table style={{ marginBottom: 10 }}>
@@ -432,13 +460,13 @@ function Delegations() {
                   <td>
                     {d.from_email} → {d.to_email}
                   </td>
-                  <td>{d.roles.join(", ")}</td>
+                  <td>{d.roles.map((r) => r.replace(/_/g, " ")).join(", ")}</td>
                   <td className="hint">
                     {fmtTime(d.starts_at)} – {fmtTime(d.ends_at)} · {d.reason}
                     {d.revoked_at && " · revoked"}
                   </td>
                   <td style={{ textAlign: "right" }}>
-                    {live && d.from_user === me?.user?.id && (
+                    {live && (d.from_user === me?.user?.id || can("member.manage")) && (
                       <button className="danger" disabled={act.busy} onClick={() => void act.run(async () => (await del(`/v1/delegations/${d.id}`), reload()), "Delegation removed")}>
                         Revoke
                       </button>
@@ -450,28 +478,53 @@ function Delegations() {
           </tbody>
         </table>
       )}
-      {approvalRoles.length > 0 && (
+      {!handOver && approvalRoles.length > 0 && (
+        <p className="hint">You answer requests for {approvalRoles.map(roleSays).join(" and ")}, but handing them over needs the Approver role too. An owner can give it to you in Team.</p>
+      )}
+      {!handOver && approvalRoles.length === 0 && can("approval.decide") && (
+        <p className="hint">You have no approval role of your own to hand over. {me?.roles.includes("owner") ? "Owners can answer every request, so give somebody the role a request goes to in Team before you go away." : ""}</p>
+      )}
+      {handOver && (
         <form
           className="row"
+          style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
             void act.run(async () => {
               await post("/v1/delegations", {
                 to: form.to,
-                roles: form.roles.split(",").map((r) => r.trim()).filter(Boolean),
+                roles: picked.length > 0 ? picked : approvalRoles,
                 ends_at: new Date(form.ends).toISOString(),
                 reason: form.reason,
               });
-              setForm({ to: "", roles: "", ends: "", reason: "" });
+              setForm({ to: "", roles: [], ends: "", reason: "" });
               reload();
-            }, "Delegation added");
+            }, "Handed over. They were told");
           }}
         >
-          <input placeholder="colleague's email" aria-label="Colleague's email" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} required />
-          <input placeholder={`roles (${approvalRoles.join(", ")})`} aria-label="Roles to hand over" value={form.roles} onChange={(e) => setForm({ ...form, roles: e.target.value })} required />
-          <input type="datetime-local" aria-label="Ends" value={form.ends} onChange={(e) => setForm({ ...form, ends: e.target.value })} required />
-          <input placeholder="reason" aria-label="Reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required />
-          <button type="submit" style={{ flex: "0 0 auto" }} disabled={act.busy}>
+          <Field label="Colleague's email">
+            <input type="email" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} required />
+          </Field>
+          {approvalRoles.length > 1 ? (
+            <fieldset className="sf-choices">
+              <legend>Roles to hand over</legend>
+              {approvalRoles.map((r) => (
+                <label key={r} className="row">
+                  <input type="checkbox" checked={picked.includes(r)} onChange={(e) => setForm({ ...form, roles: e.target.checked ? [...picked, r] : picked.filter((x) => x !== r) })} />
+                  <span>{r.replace(/_/g, " ")}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <span className="hint">Role: {approvalRoles[0]?.replace(/_/g, " ")}</span>
+          )}
+          <Field label="Ends">
+            <input type="datetime-local" value={form.ends} onChange={(e) => setForm({ ...form, ends: e.target.value })} required />
+          </Field>
+          <Field label="Reason">
+            <input placeholder="annual leave" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required />
+          </Field>
+          <button type="submit" style={{ flex: "0 0 auto" }} disabled={act.busy || (approvalRoles.length > 1 && picked.length === 0)}>
             Delegate
           </button>
         </form>

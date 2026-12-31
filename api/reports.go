@@ -32,6 +32,8 @@ type report struct {
 	Columns []string         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
 	Summary any              `json:"summary,omitempty"`
+	// Note is what the rows leave out, in words.
+	Note string `json:"note,omitempty"`
 }
 
 var reportKinds = map[string]func(context.Context, pgx.Tx, *Server, uuid.UUID, time.Time, time.Time) (*report, error){
@@ -71,6 +73,14 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	if q.Get("to") != "" && !strings.Contains(q.Get("to"), "T") {
 		to = to.AddDate(0, 0, 1) // a date "to" includes that whole day
 	}
+	if !from.Before(to) {
+		s.fail(w, r, fmt.Errorf("%w: From is after To: choose a From date that is the same as To or before it", errBadRequest))
+		return
+	}
+	last := to // the last day asked for, for the file's name
+	if q.Get("to") != "" && !strings.Contains(q.Get("to"), "T") {
+		last = to.AddDate(0, 0, -1)
+	}
 	var rep *report
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -90,7 +100,7 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.Get("format") == "csv" {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="taskiem-%s-%s-%s.csv"`, kind, from.Format("20060102"), to.Format("20060102")))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="taskiem-%s-%s-%s.csv"`, kind, from.Format("20060102"), last.Format("20060102")))
 		cw := csv.NewWriter(w)
 		_ = cw.Write(rep.Columns)
 		for _, row := range rep.Rows {
@@ -206,7 +216,7 @@ func approvalsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, fro
 // effectsReport: writes that needed a person or a provider check: steps
 // parked for an operator, results settled by reconciliation, and operator
 // resolutions.
-func effectsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
+func effectsReport(ctx context.Context, tx pgx.Tx, s *Server, tenant uuid.UUID, from, to time.Time) (*report, error) {
 	rows, err := tx.Query(ctx, `SELECT e.recorded_at, w.name, e.run_id::text, e.step_id,
 			CASE WHEN e.type = 'StepFailed' THEN 'parked' ELSE 'reconciled' END,
 			COALESCE(e.payload->'error'->>'kind', ''), COALESCE(e.payload->'error'->>'message', '')
@@ -232,8 +242,19 @@ func effectsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	res, err := tx.Query(ctx, `SELECT at, actor_id, target, detail->>'resolution', COALESCE(detail->>'note', '') FROM audit_log
-		WHERE action = 'run.resolve' AND at >= $1 AND at < $2 ORDER BY at`, from, to)
+	// The first two come from the runs themselves, which go when their time
+	// is up; what people resolved is in the audit log, which stays.
+	keep, err := s.Store.Retention(ctx, tx, tenant, nil)
+	if err != nil {
+		return nil, err
+	}
+	if days := int(keep.Hours() / 24); from.Before(time.Now().Add(-keep)) {
+		rep.Note = fmt.Sprintf("Failed and reconciled steps are kept with their runs, for %d days after a run ends unless its workflow says otherwise. Those of runs already removed are not in this list; what people resolved still is.", days)
+	}
+	res, err := tx.Query(ctx, `SELECT a.at, COALESCE(u.email, a.actor_id), a.target, a.detail->>'resolution', COALESCE(a.detail->>'note', ''), COALESCE(w.name, '')
+		FROM audit_log a LEFT JOIN users u ON u.id::text = a.actor_id
+		LEFT JOIN runs r ON r.id::text = split_part(a.target, '/', 1) LEFT JOIN workflows w ON w.id = r.workflow_id
+		WHERE a.action = 'run.resolve' AND a.at >= $1 AND a.at < $2 ORDER BY a.at`, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -242,8 +263,8 @@ func effectsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 		var at time.Time
 		var by, target string
 		var resolution *string
-		var note string
-		if err := res.Scan(&at, &by, &target, &resolution, &note); err != nil {
+		var note, wf string
+		if err := res.Scan(&at, &by, &target, &resolution, &note, &wf); err != nil {
 			return nil, err
 		}
 		run, step, _ := strings.Cut(target, "/")
@@ -251,7 +272,7 @@ func effectsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 		if resolution != nil {
 			outcome = "resolved: " + *resolution
 		}
-		rep.Rows = append(rep.Rows, map[string]any{"at": at, "run": run, "step": step, "outcome": outcome, "detail": note, "by": by})
+		rep.Rows = append(rep.Rows, map[string]any{"at": at, "workflow": wf, "run": run, "step": step, "outcome": outcome, "detail": note, "by": by})
 		counts["resolved"]++
 	}
 	sort.SliceStable(rep.Rows, func(i, j int) bool { return rep.Rows[i]["at"].(time.Time).Before(rep.Rows[j]["at"].(time.Time)) })
@@ -262,8 +283,9 @@ func effectsReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from,
 // piiReport: every access to personal data: reveals in run history, and
 // erasures.
 func piiReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
-	rows, err := tx.Query(ctx, `SELECT at, actor_type, actor_id, action, target, COALESCE(detail->>'ip', '') FROM audit_log
-		WHERE action IN ('pii.reveal', 'pii.erase') AND at >= $1 AND at < $2 ORDER BY at`, from, to)
+	rows, err := tx.Query(ctx, `SELECT a.at, a.actor_type, COALESCE(u.email, a.actor_id), a.action, a.target, COALESCE(a.detail->>'ip', '')
+		FROM audit_log a LEFT JOIN users u ON u.id::text = a.actor_id
+		WHERE a.action IN ('pii.reveal', 'pii.erase') AND a.at >= $1 AND a.at < $2 ORDER BY a.at`, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -287,10 +309,11 @@ func piiReport(ctx context.Context, tx pgx.Tx, _ *Server, _ uuid.UUID, from, to 
 // and published it, where it came from (a commit, a pull request), and what
 // changed from the version before.
 func changesReport(ctx context.Context, tx pgx.Tx, s *Server, _ uuid.UUID, from, to time.Time) (*report, error) {
-	rows, err := tx.Query(ctx, `SELECT v.created_at, w.name, v.workflow_id::text, v.version, v.state, COALESCE(v.created_by, ''), v.published_by::text, v.published_at,
+	rows, err := tx.Query(ctx, `SELECT v.created_at, w.name, v.workflow_id::text, v.version, v.state, COALESCE(cu.email, v.created_by, ''), COALESCE(pu.email, v.published_by::text), v.published_at,
 			COALESCE(v.git_commit, ''), COALESCE(v.git_pr, ''), encode(v.digest, 'hex'), v.definition,
 			(SELECT p.definition FROM workflow_versions p WHERE p.workflow_id = v.workflow_id AND p.version = v.version - 1)
 		FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id
+		LEFT JOIN users cu ON cu.id::text = v.created_by LEFT JOIN users pu ON pu.id = v.published_by
 		WHERE v.created_at >= $1 AND v.created_at < $2 ORDER BY v.created_at`, from, to)
 	if err != nil {
 		return nil, err

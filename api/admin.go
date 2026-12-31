@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 var nameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
@@ -287,7 +289,7 @@ func (s *Server) saveKeyConnection(ctx context.Context, p *Principal, env string
 	if err != nil {
 		var pgErr interface{ SQLState() string }
 		if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
-			err = fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, name, env)
+			err = fmt.Errorf("%w: you already have a connection to %s called %q in %s. Give this one another name", errConflict, c.Manifest.Name, name, env)
 		}
 		return uuid.Nil, "", nil, err
 	}
@@ -317,6 +319,7 @@ func (s *Server) listSecrets(w http.ResponseWriter, r *http.Request) {
 		CreatedBy   string     `json:"created_by"`
 		UpdatedAt   time.Time  `json:"updated_at"`
 		LastUsedAt  *time.Time `json:"last_used_at"` // last recorded read for use
+		UsedBy      []string   `json:"used_by" db:"-"`
 	}
 	var out []secret
 	only := principalFrom(r.Context()).Environment
@@ -328,7 +331,13 @@ func (s *Server) listSecrets(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[secret])
+		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[secret]); err != nil {
+			return err
+		}
+		used, err := secretsUsed(r.Context(), tx)
+		for i := range out {
+			out[i].UsedBy = nonNil(used[out[i].Environment+"/"+out[i].Name])
+		}
 		return err
 	})
 	if err != nil {
@@ -336,6 +345,34 @@ func (s *Server) listSecrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"secrets": nonNil(out)})
+}
+
+var secretRe = regexp.MustCompile(`\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)`)
+
+// secretsUsed are the names of the workflows live in each environment that
+// read each secret there ("prod/name"), so that who deletes one knows what
+// stops. One read by a worked-out name cannot be told.
+func secretsUsed(ctx context.Context, tx pgx.Tx) (map[string][]string, error) {
+	out := map[string][]string{}
+	rows, err := tx.Query(ctx, `SELECT d.environment, w.name, v.definition::text FROM deployments d JOIN workflows w ON w.id = d.workflow_id
+		JOIN workflow_versions v ON v.workflow_id = d.workflow_id AND v.version = d.version
+		WHERE v.definition::text LIKE '%secrets.%' ORDER BY w.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var env, name, def string
+		if err := rows.Scan(&env, &name, &def); err != nil {
+			return nil, err
+		}
+		for _, m := range secretRe.FindAllStringSubmatch(def, -1) {
+			if k := env + "/" + m[1]; !slices.Contains(out[k], name) {
+				out[k] = append(out[k], name)
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
@@ -475,7 +512,79 @@ func (s *Server) listEgress(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"environment": env, "hosts": nonNil(hosts)})
+	var used map[string][]string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		used, err = hostsUsed(r.Context(), tx, hosts)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"environment": env, "hosts": nonNil(hosts), "used_by": used})
+}
+
+// hostsUsed are the names of the published workflows whose steps name each
+// of hosts in an address, so that who takes one off knows what stops. An
+// address worked out by a formula, or called from code, cannot be read.
+func hostsUsed(ctx context.Context, tx pgx.Tx, hosts []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(hosts) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT w.name, v.definition FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.active_version
+		WHERE v.definition::text LIKE '%"http"%' ORDER BY w.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var doc []byte
+		if err := rows.Scan(&name, &doc); err != nil {
+			return nil, err
+		}
+		def, err := wd.Load(doc)
+		if err != nil {
+			continue //nolint:nilerr // one that no longer loads runs nothing
+		}
+		def.Walk(func(st *wd.Step) {
+			if st.HTTP == nil {
+				return
+			}
+			at := writtenHost(st.HTTP.URL)
+			for _, h := range hosts {
+				if at != "" && (egress.Policy{Hosts: []string{h}}).Allows(at) && !slices.Contains(out[h], name) {
+					out[h] = append(out[h], name)
+				}
+			}
+		})
+	}
+	return out, rows.Err()
+}
+
+// removeEgress answers DELETE /v1/egress/{env}/{host}: the business's
+// workflows may not reach the host any more.
+func (s *Server) removeEgress(w http.ResponseWriter, r *http.Request) {
+	env, err := envParam(r, chi.URLParam(r, "env"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	host, err := url.PathUnescape(chi.URLParam(r, "host"))
+	if err != nil || !hostRe.MatchString(host) {
+		s.fail(w, r, fmt.Errorf("%w: host must be a lower-case DNS name, optionally starting with \"*.\"", errBadRequest))
+		return
+	}
+	p := principalFrom(r.Context())
+	was, err := s.Store.RemoveEgress(r.Context(), p.TenantID, env, host, p.Actor())
+	if err == nil && !was {
+		err = pgx.ErrNoRows
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) allowEgress(w http.ResponseWriter, r *http.Request) {
@@ -866,6 +975,11 @@ func (s *Server) testCredentials(ctx context.Context, tenant uuid.UUID, c *conne
 	tctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	if _, err := action.Execute(tctx, connector.Request{Input: map[string]any{}, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: 1}); err != nil {
+		if msg := err.Error(); strings.Contains(msg, "host_key") && strings.Contains(msg, "The server presented") {
+			// SFTP, before the server is trusted: nothing was sent, and the
+			// key it showed is what the person checks and puts in the box.
+			return fmt.Errorf("%w: %s", errBadRequest, strings.NewReplacer("sftp: the connection has no host_key", "The Server host key box is empty", "set host_key to", "put this in the Server host key box", "sftp: ", "").Replace(msg))
+		}
 		return fmt.Errorf("%w: %s did not accept these details. Check you copied the whole value from the right page, then try again", errBadRequest, c.Manifest.Name)
 	}
 	return nil

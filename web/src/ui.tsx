@@ -4,7 +4,7 @@ import { onScreen, toast } from "./toast";
 import { ApiError } from "./api";
 import { Icon } from "./icons";
 import { faceClass, faceLetters, titleClass } from "./lib/face";
-import { redact } from "./lib/timeline";
+import { redact, statusWords } from "./lib/timeline";
 import { whenWords } from "./lib/time";
 import { useSheetDrag } from "./lib/sheetDrag";
 
@@ -62,7 +62,7 @@ export function ErrorBox({ error }: { error: unknown }) {
       {e && e.problems.length > 0 && (
         <ul>
           {e.problems.map((p, i) => (
-            <li key={i}>{typeof p === "string" ? p : `${p.path}: ${p.message}`}</li>
+            <li key={i}>{typeof p === "string" ? p : (p.plain ?? `${p.path}: ${p.message}`)}</li>
           ))}
         </ul>
       )}
@@ -71,7 +71,7 @@ export function ErrorBox({ error }: { error: unknown }) {
 }
 
 export function Badge({ value }: { value: string }) {
-  return <span className={`badge ${value}`}>{value.replaceAll("_", " ")}</span>;
+  return <span className={`badge ${value}`}>{statusWords(value)}</span>;
 }
 
 export function Json({ value }: { value: unknown }) {
@@ -89,6 +89,20 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
       <FieldLabel.Provider value={id}>{children}</FieldLabel.Provider>
       {hint && <div className="hint">{hint}</div>}
     </label>
+  );
+}
+
+/** A named setting whose control holds buttons of its own (rules, a list to
+ * add to): not a label, which would pass a press on the name to the first
+ * button, and read the whole setting out as its name. */
+export function FieldGroup({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="field-group" role="group" aria-labelledby={id}>
+      <span id={id}>{label}</span>
+      {children}
+      {hint && <div className="hint">{hint}</div>}
+    </div>
   );
 }
 
@@ -503,10 +517,12 @@ export function useAction(): {
   return { busy, error, run, clear: () => setError(undefined) };
 }
 
-/** A JSON text area that reports parse errors and only emits valid values. */
-export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown; onChange: (v: unknown) => void; rows?: number; label?: string }) {
+/** A JSON text area that reports parse errors and only emits valid values.
+ * A page that saves refuses to while onBad says the box is not valid. */
+export function JsonInput({ value, onChange, rows = 6, label, onBad, readOnly }: { value: unknown; onChange: (v: unknown) => void; rows?: number; label?: string; onBad?: (bad: boolean) => void; readOnly?: boolean }) {
   const [text, setText] = useState(() => (value === undefined ? "" : JSON.stringify(value, null, 2)));
   const [bad, setBad] = useState(false);
+  useEffect(() => onBad?.(bad), [bad, onBad]);
   const last = useRef(value);
   useEffect(() => {
     if (value !== last.current) {
@@ -523,6 +539,7 @@ export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown
         value={text}
         aria-label={label}
         spellCheck={false}
+        readOnly={readOnly}
         onChange={(e) => {
           setText(e.target.value);
           if (e.target.value.trim() === "") {
@@ -541,7 +558,7 @@ export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown
           }
         }}
       />
-      {bad && <div className="hint" style={{ color: "var(--danger)" }}>Not valid JSON yet; the last valid value is kept.</div>}
+      {bad && <div className="hint" style={{ color: "var(--danger)" }}>{onBad ? "This is not valid JSON, so it cannot be saved. Look for a missing comma, quote or bracket." : "Not valid JSON yet; the last valid value is kept."}</div>}
     </>
   );
 }

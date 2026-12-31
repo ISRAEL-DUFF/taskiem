@@ -5,6 +5,8 @@
 // joins the text and the fields: ='Hello ' + string(trigger.body.name).
 // Read back from those same shapes; anything else was set up by hand.
 
+import { MAYBE } from "./plaincanvas";
+
 export type Segment = { text: string } | { expr: string; label: string };
 
 // A path's parts: .name, [0], or ["price-list"] (a saved thing's name).
@@ -12,8 +14,8 @@ const PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\d+\]|\["[a-z0-
 // An amount kept in kobo, shown in naira: double(trigger.fields.amount_kobo) / 100.0.
 const NAIRA = /^double\(([^()]+)\) \/ 100\.0$/;
 
-/** Whether an expression (without its =) is one a field can be: a path, or a kobo path in naira. */
-export const isField = (e: string) => PATH.test(e) || PATH.test(NAIRA.exec(e)?.[1] ?? "");
+/** Whether an expression (without its =) is one a field can be: a path, one that may be missing, or a kobo path in naira. */
+export const isField = (e: string) => PATH.test(e) || MAYBE.test(e) || PATH.test(NAIRA.exec(e)?.[1] ?? "");
 
 const quote = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n")}'`;
 
@@ -88,6 +90,7 @@ export function segmentsOf(value: unknown, label: (expr: string) => string): Seg
 
 /** A field's words when no list names it: the last part of its path. */
 export function fieldWords(expr: string): string {
-  const last = expr.replace(/^=/, "").split(".").pop() ?? expr;
+  const e = expr.replace(/^=/, "");
+  const last = MAYBE.exec(e)?.[2] ?? e.split(".").pop() ?? expr;
   return (last.charAt(0).toUpperCase() + last.slice(1)).replaceAll("_", " ");
 }

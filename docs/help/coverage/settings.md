@@ -641,7 +641,8 @@ Switches the owner and administrators set for everyone.
 | Owners and admins change Chat tools and Advanced | Limit | Secrets & settings | Settings, For everyone here | No | `settings/business-settings.md` | Written | `api/server.go` |
 | How your public pages look: theme, colour, logo and cover photo | Setting | Storefront, "Look" | No | No | `shop/look.md` | Written | `api:PUT /v1/settings/brand` `web:pages/Look#LookEditor` |
 | See your public pages in the new look before saving | Action | Storefront, "Look", the preview | No | No | `shop/look.md` | Written | `api:POST /v1/settings/brand/preview` `web:pages/Look#LookEditor` |
-| Add a ready-made page (page starters) | Action | Pages, Start from a starter | Page starters | No | `building/make-a-page.md` | To do | `api:POST /v1/page-starters/{id}/install` `web:pages/PageStarters#StartersModal` `phone:chat/page_starters#PageStartersPage` |
+| Add a ready-made page (page starters) | Action | Pages, From a starter | All pages, From a starter | No | `building/make-a-page.md` | Written | `api:POST /v1/page-starters/{id}/install` `web:pages/PageStarters#StartersModal` `phone:chat/page_starters#PageStartersPage` |
+| Its short name, asked for when the page's name is a word the chat uses | Setting | Pages, New page | No | No | `building/make-a-page.md` | Written | `web:pages/Pages#NewPage` `engine/pages/check.go` |
 | A row that turns something on or off in a chat tool's form, such as Show on your storefront | Setting | Chat, a tool's form | No | No | `chat/tools.md` | Written | `web:pages/ChatToolForms#Switch` |
 | Run a menu's action with its answers | Action | You, Taskiem, a menu, its row, then the form's button | Chats on You, Taskiem, a menu, its row | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/chat/actions/{id}/run` `phone:chat/you_taskiem#YouTaskiemScreen` |
 
@@ -651,21 +652,25 @@ What the business's workflows use and the checks on them. The Building area expl
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Choose the environment you are looking at | Setting | Secrets & settings, the environment list | No | No | `building/environments.md` | To do | `web:pages/Settings#Environments` `web:environments#EnvSelect` |
-| Environments: which take new versions, and which are promoted to | Setting | Secrets & settings, Environments | No | No | `building/environments.md` | To do | `web:pages/Settings#Environments` `api:PUT /v1/environments/{env}` |
-| New environment | Action | Secrets & settings, Environments, Add | No | No | `building/environments.md` | To do | `web:pages/Settings#Environments` `api:POST /v1/environments` |
-| Set or change a secret | Action | Secrets & settings, Secrets, Set secret | No | No | `building/secrets-and-variables.md` | To do | `web:pages/Settings#Secrets` `api:PUT /v1/secrets/{env}/{name}` |
-| Delete a secret | Action | Secrets & settings, Secrets, Delete | No | No | `building/secrets-and-variables.md` | To do | `web:pages/Settings#Secrets` `api:DELETE /v1/secrets/{env}/{name}` |
-| Settings your workflows read | Setting | Secrets & settings, Settings your workflows read, Set variable | No | No | `building/secrets-and-variables.md` | To do | `web:pages/Settings#Variables` `api:PUT /v1/variables/{env}/{name}` |
-| Allowed hosts: where workflows may send requests | Setting | Secrets & settings, Allowed hosts, Allow host | No | No | `building/workflow-settings.md` | To do | `api:POST /v1/egress` `route:/settings` |
-| Connect a Git repository | Action | Secrets & settings, Git, Connect | No | No | `building/git.md` | To do | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
-| Git mode: Platform-led or Git-led | Setting | Secrets & settings, Git, Mode | No | No | `building/git.md` | To do | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
-| Git host, repository, branch and folders | Setting | Secrets & settings, Git | No | No | `building/git.md` | To do | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
-| Deploy from Git now | Action | Secrets & settings, Git, Deploy now | No | No | `building/git.md` | To do | `web:pages/Settings#Git` `api:POST /v1/git/{env}/sync` |
-| Disconnect Git | Action | Secrets & settings, Git, Disconnect | No | No | `building/git.md` | To do | `web:pages/Settings#Git` `api:DELETE /v1/git/{env}` |
-| Publishing a workflow needs a second publisher, in every environment | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | To do | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
-| Or only in these environments | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | To do | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
-| A new approval policy version needs a second person | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | To do | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
-| Let workflows ask the AI model | Setting | Secrets & settings, AI steps | No | No | `building/two-person-rules.md` | To do | `web:pages/Settings#Governance` `route:/settings` |
-| How long finished runs are kept | Setting | Secrets & settings, Save retention | No | No | `building/two-person-rules.md` | To do | `web:pages/Settings#Governance` `route:/settings` |
-| USSD channels: a service code customers dial | Setting | Secrets & settings, USSD channels | No | No | `building/ussd.md` | To do | `web:pages/USSDChannels#NewChannel` `web:pages/USSDChannels#ChannelRow` `api:PUT /v1/ussd/channels/{provider}` |
+| Choose the environment you are looking at | Setting | Secrets & settings, the environment list | No | No | `building/environments.md` | Written | `web:pages/Settings#Environments` `web:environments#EnvSelect` |
+| Environments: which take new versions, and which are promoted to | Setting | Secrets & settings, Environments | No | No | `building/environments.md` | Written | `web:pages/Settings#Environments` `api:PUT /v1/environments/{env}` |
+| New environment | Action | Secrets & settings, Environments, Add | No | No | `building/environments.md` | Written | `web:pages/Settings#Environments` `api:POST /v1/environments` |
+| Set or change a secret | Action | Secrets & settings, Secrets, Set secret | No | No | `building/secrets-and-variables.md` | Written | `web:pages/Settings#Secrets` `api:PUT /v1/secrets/{env}/{name}` |
+| Delete a secret | Action | Secrets & settings, Secrets, Delete | No | No | `building/secrets-and-variables.md` | Written | `web:pages/Settings#Secrets` `api:DELETE /v1/secrets/{env}/{name}` |
+| Settings your workflows read | Setting | Secrets & settings, Settings your workflows read, Set variable | No | No | `building/secrets-and-variables.md` | Written | `web:pages/Settings#Variables` `api:PUT /v1/variables/{env}/{name}` |
+| Allowed hosts: where workflows may send requests | Setting | Secrets & settings, Allowed hosts, Allow host, with the technical parts on | No | No | `building/workflow-settings.md` | Written | `api:POST /v1/egress` `route:/settings` |
+| Remove an allowed host | Action | Secrets & settings, Allowed hosts, Remove, with the technical parts on | No | No | `building/workflow-settings.md` | Written | `route:/settings` `api:DELETE /v1/egress/{env}/{host}` |
+| Connect a Git repository | Action | Secrets & settings, Git, Connect | No | No | `building/git.md` | Written | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
+| Git mode: Platform-led or Git-led | Setting | Secrets & settings, Git, Mode | No | No | `building/git.md` | Written | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
+| Git host, repository, branch and folders | Setting | Secrets & settings, Git | No | No | `building/git.md` | Written | `web:pages/Settings#Git` `api:PUT /v1/git/{env}` |
+| Deploy from Git now | Action | Secrets & settings, Git, Deploy now | No | No | `building/git.md` | Waiting: a repository to connect to in the demo | `web:pages/Settings#Git` `api:POST /v1/git/{env}/sync` |
+| Disconnect Git | Action | Secrets & settings, Git, Disconnect | No | No | `building/git.md` | Written | `web:pages/Settings#Git` `api:DELETE /v1/git/{env}` |
+| Approve, reject or take back a Git-led connection that waits | Action | Secrets & settings, Git | No | No | `building/git.md` | Written | `web:pages/Settings#Git` `api:POST /v1/git/{env}/approve` `api:POST /v1/git/{env}/reject` |
+| Publishing a workflow needs a second publisher, in every environment | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | Written | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
+| Or only in these environments | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | Written | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
+| A new approval policy version needs a second person | Setting | Secrets & settings, Four-eyes | No | No | `building/two-person-rules.md` | Written | `web:pages/Settings#Governance` `api:PUT /v1/governance` |
+| Let workflows ask the AI model | Setting | Secrets & settings, AI steps | No | No | `building/two-person-rules.md` | Written | `web:pages/Settings#Governance` `route:/settings` |
+| How long finished runs are kept | Setting | Secrets & settings, Save retention | No | No | `building/two-person-rules.md` | Written | `web:pages/Settings#Governance` `route:/settings` |
+| Take back a request to publish | Action | Approvals, Publishing to review, Take back | No | No | `building/two-person-rules.md` | Written | `web/src/pages/Approvals.tsx` `api/governance.go` |
+| Those who may publish are told that a version waits; the one who asked is told the answer | Message | The bell | No | WhatsApp or Telegram, else email, as they chose | `building/two-person-rules.md` | Written | `api/second_person.go` |
+| USSD channels: a service code customers dial | Setting | Secrets & settings, USSD channels | No | No | `building/ussd.md` | Written | `web:pages/USSDChannels#NewChannel` `web:pages/USSDChannels#ChannelRow` `api:PUT /v1/ussd/channels/{provider}` |

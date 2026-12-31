@@ -306,10 +306,12 @@ Another page's part.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Confirm your decision, from the link in WhatsApp | Screen | The link in WhatsApp | No, the link opens in the browser | The link comes on WhatsApp | `building/approvals.md` | To do | `route:/handoff` `web:pages/Handoff#Handoff` |
-| Confirm with your passkey | Action | Confirm your decision | No | No | `building/approvals.md` | To do | `web:pages/Handoff#Handoff` `api:POST /v1/whatsapp/handoff/{token}` |
-| Confirm with a 6-digit code from your authenticator app | Action | Confirm your decision | No | No | `building/approvals.md` | To do | `web:pages/Handoff#Handoff` `api:POST /v1/whatsapp/handoff/{token}` |
-| What waits for your approval, from the chat's menu | Screen | Taskiem chat, Waiting for your approval | Taskiem chat, Waiting for your approval | Type "approvals" | `building/approvals.md` | To do | `chat:staff.approvals` |
+| Confirm your decision, from the link in WhatsApp | Screen | The link in WhatsApp | No, the link opens in the browser | The link comes on WhatsApp | `building/approvals.md` | Written | `route:/handoff` `web:pages/Handoff#Handoff` |
+| Confirm with your passkey | Action | Confirm your decision | No | No | `building/approvals.md` | Written | `web:pages/Handoff#Handoff` `api:POST /v1/whatsapp/handoff/{token}` |
+| Confirm with a 6-digit code from your authenticator app | Action | Confirm your decision | No | No | `building/approvals.md` | Written | `web:pages/Handoff#Handoff` `api:POST /v1/whatsapp/handoff/{token}` |
+| What waits for your approval, from the chat's menu | Screen | Taskiem chat, Waiting for your approval | Taskiem chat, Waiting for your approval | Type "approvals" | `building/approvals.md` | Written | `chat:staff.approvals` |
+| Who asked is shown on the request | Screen | Approvals | The card in the Taskiem chat | In the message, Asked by | `building/approvals.md` | Written | `api/approvals.go` `web/src/pages/Approvals.tsx` `api/whatsapp_approvals.go` |
+| A request that is not yours to decide says why, with no buttons | Limit | Approvals | Today, Needs you; the card in the Taskiem chat | In the message | `building/approvals.md` | Written | `api/approvals.go` `api/whatsapp_approvals.go` |
 
 ## Codes and updates on WhatsApp
 

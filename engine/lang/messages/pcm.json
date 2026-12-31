@@ -15,6 +15,26 @@
       "same": true,
       "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
     },
+    "ready.ignored_no": {
+      "text": "“{step}” go still happen even if di answer to “{approval}” na no. To hold am, open “{approval}” and choose “Stop here” under “If the answer is no”.",
+      "reviewed": false
+    },
+    "ready.host": {
+      "text": "Allow {host}: one step dey call am, and your workflows never fit reach am. Owner or admin go add am under Allowed hosts for Settings, with the technical parts dey show.",
+      "reviewed": false
+    },
+    "wa.build.offer_anyway": {
+      "text": "{warnings}\n\nMake I still publish *{name}*? Reply *yes* or *no*.",
+      "reviewed": false
+    },
+    "ready.no_approval": {
+      "text": "“{step}” dey send money, and nobody go approve am first. If you put “Ask for approval” step before am, the payment go wait till person say yes. The limits for “What staff may pay” no dey work for workflows.",
+      "reviewed": false
+    },
+    "wa.build.offer_unapproved": {
+      "text": "{payments}\n\nMake I still publish *{name}*, so e fit pay without asking anybody? Reply *yes* or *no*.",
+      "reviewed": false
+    },
     "wa.order_paid.denied": {
       "text": "Na only person wey dey manage {org} money fit match transfer to order. You fit mark am as paid for cash.",
       "reviewed": false,
@@ -2377,6 +2397,34 @@
       "text": "Nobody dey send you update for here.",
       "reviewed": false
     },
+    "ready.form_site": {
+      "text": "People wey send the form go stay for the thank-you page, because you never prove say {site} na your own. Prove am for the Storefront page, under “On your website”.",
+      "reviewed": false
+    },
+    "ready.form_member_file": {
+      "text": "“{field}” dey ask for file, and members of your organisation no fit send file for form yet. Remove the question, or make anybody wey get the link fit fill the form.",
+      "reviewed": false
+    },
+    "ready.form_step_file": {
+      "text": "“{field}” dey ask for file, and the people wey you dey ask here no fit send file yet. Remove the question, or ask dem by phone number or email.",
+      "reviewed": false
+    },
+    "ready.form_once_phone": {
+      "text": "“One answer per phone number” no dey do anything here: the same person fit answer again. E dey work only when code go their phone, under “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_email": {
+      "text": "“One answer per email address” no dey do anything here: the same person fit answer again. E dey work only when code go their email, under “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_member": {
+      "text": "“One answer per” no dey do anything here: the same member fit answer again.",
+      "reviewed": false
+    },
+    "ready.form_no_answer": {
+      "text": "People wey send the form go wait 30 seconds for answer from the workflow, and e no dey give any. Choose “A thank-you message” under “They see”.",
+      "reviewed": false
+    },
     "ready.chat_id": {
       "text": "The form dey ask for {field}, wey people no know. Ask for their phone number instead and send dem message with Message a person: dem go get am for WhatsApp or Telegram with one tap, or by text.",
       "reviewed": false
@@ -2386,7 +2434,7 @@
       "reviewed": false
     },
     "ready.connection_disabled": {
-      "text": "Your {service} connection dey off; on am or connect am again.",
+      "text": "Your {service} connection dey off; connect am again.",
       "reviewed": false
     },
     "ready.connection_expired": {
@@ -2398,9 +2446,22 @@
       "reviewed": false,
       "same": true
     },
+    "ready.start_missing": {
+      "text": "{service} never connect, so nothing from am fit start this workflow yet.",
+      "reviewed": false
+    },
+    "ready.ussd_sms": {
+      "text": "The menu dey tell callers say SMS dey come, but {service} never connect, or e need connect again, so nothing fit go. Connect am, or remove the SMS from the menu.",
+      "reviewed": false
+    },
     "ready.paystack_transfer": {
       "text": "Paystack must on Pay with Transfer for this business: ask Paystack support. Until then customers no fit pay by transfer into the account numbers wey e open.",
       "reviewed": false
+    },
+    "ready.own_tables": {
+      "text": "Dis one dey work with your business own tables, and you never get any. Make the table wey e dey use for the Tables page.",
+      "reviewed": false,
+      "context": "Readiness: the workflow uses the business's own data tables and it has none"
     },
     "ready.role": {
       "text": "Nobody get the role {role} yet, so na owners we go ask; give am to person if na dem suppose decide.",
@@ -3360,6 +3421,22 @@
       "text": "You no fit decide approvals for {org} (you need approval.decide).",
       "reviewed": false
     },
+    "wa.approval.first_payment": {
+      "text": "*Na first time you dey pay this account.* Your business never pay am before. Check the account number and name with the person wey you wan pay, for phone or face to face, before you approve.",
+      "reviewed": false
+    },
+    "wa.approval.asked_by": {
+      "text": "Na {who} ask for am.",
+      "reviewed": false
+    },
+    "wa.approval.buttons_until": {
+      "text": "These buttons go work till {time}. After that, send *approvals* make you get new ones.",
+      "reviewed": false
+    },
+    "wa.approval.waits_until": {
+      "text": "The request itself go end {time}.",
+      "reviewed": false
+    },
     "wa.approval.expires": {
       "text": "This request go expire {time}.",
       "reviewed": false
@@ -3908,7 +3985,7 @@
       "reviewed": false
     },
     "wa.build.setting_saved": {
-      "text": "I don save {name}.",
+      "text": "I don save {name}: {value}.",
       "reviewed": false
     },
     "wa.build.still_drafting": {
@@ -4289,7 +4366,7 @@
       "reviewed": false
     },
     "wa.tablemake.denied": {
-      "text": "You no fit make or change tables for {org} (e need table.edit).",
+      "text": "You no fit make or change tables for {org}. Ask the owner if you need am.",
       "reviewed": false
     },
     "wa.tablemake.pick": {
@@ -4830,7 +4907,7 @@
       "reviewed": false
     },
     "wa.handoff.recorded": {
-      "text": "E don record with step-up: your decision on {step} ({status}).",
+      "text": "E don record: your decision on {step}. The request don be {status} now.",
       "reviewed": false
     },
     "wa.handoff.reject": {
@@ -5361,11 +5438,15 @@
       "reviewed": false
     },
     "wa.outcome.body": {
-      "text": "The run wey you start from WhatsApp don end.",
+      "text": "The run wey you start don end.",
       "reviewed": false
     },
     "wa.outcome.cancelled": {
       "text": "Dem cancel {workflow} for {env}.",
+      "reviewed": false
+    },
+    "wa.outcome.refused": {
+      "text": "Dem no gree: {workflow} ({env}).",
       "reviewed": false
     },
     "wa.outcome.completed": {
@@ -5462,6 +5543,10 @@
     },
     "wa.publish.in_app": {
       "text": "Your organisation dey check changes for Git, so publish am for the app: {link}",
+      "reviewed": false
+    },
+    "wa.publish.not_in_prod": {
+      "text": "*{name}* don publish, but e never dey work: your prod environment dey take only wetin dem promote enter am. Promote am here: {link}",
       "reviewed": false
     },
     "wa.publish.not_ready": {
@@ -5592,6 +5677,10 @@
     },
     "wa.run.confirm": {
       "text": "Make I start {workflow} (version {version}) for {env}?\n\nReply *yes* make e start or *cancel*.",
+      "reviewed": false
+    },
+    "wa.run.left_out": {
+      "text": "I no ask this one here, because e fit dey empty: {names}. If you wan fill am, start am for the web: {link}",
       "reviewed": false
     },
     "wa.run.confirm_inputs": {
@@ -5949,7 +6038,7 @@
       "reviewed": false
     },
     "wa.shop.denied_table": {
-      "text": "To change di products still need table.edit, and your role for {org} no get am.",
+      "text": "To change di products still need right to change tables, and your role for {org} no get am.",
       "reviewed": false
     },
     "wa.shop.hours_how": {
@@ -6052,7 +6141,7 @@
       "reviewed": false
     },
     "wa.shop.no_table_edit": {
-      "text": "Your page no get product list: to make one need table.edit, and your role no get am.",
+      "text": "Your page no get product list: to make one need right to change tables, and your role no get am.",
       "reviewed": false
     },
     "wa.shop.no_tables": {
@@ -7161,7 +7250,7 @@
       "reviewed": false
     },
     "wa.table.denied_edit": {
-      "text": "You no fit add rows for {org} (you need table.edit).",
+      "text": "You no fit add rows for {org}. Ask the owner if you need am.",
       "reviewed": false
     },
     "wa.table.denied_now": {
@@ -7169,7 +7258,7 @@
       "reviewed": false
     },
     "wa.table.denied_read": {
-      "text": "You no fit see data tables for {org} (you need table.read).",
+      "text": "You no fit see data tables for {org}. Ask the owner if you need am.",
       "reviewed": false
     },
     "wa.table.find_head": {
@@ -7205,7 +7294,7 @@
       "reviewed": false
     },
     "wa.rows.denied": {
-      "text": "You no fit change rows for {org} (e need table.edit).",
+      "text": "You no fit change rows for {org}. Ask the owner if you need am.",
       "reviewed": false
     },
     "wa.rows.table_gone": {
@@ -7286,7 +7375,7 @@
       "reviewed": false
     },
     "wa.file.denied": {
-      "text": "You no fit bring list enter tables for {org} (e need table.edit).",
+      "text": "You no fit bring list enter tables for {org}. Ask the owner if you need am.",
       "reviewed": false
     },
     "wa.file.unsupported": {
@@ -7384,6 +7473,10 @@
     },
     "wa.file.already": {
       "text": "The rows for {file} don already enter *{table}*, so nothing enter twice.",
+      "reviewed": false
+    },
+    "wa.file.new_ids": {
+      "text": "{count} get id wey no row for {table} get, so dem enter as new rows.",
       "reviewed": false
     },
     "wa.file.slack": {
@@ -7993,10 +8086,6 @@
       "text": "Which one?\n{list}\nSend the number, or *cancel*.",
       "reviewed": false
     },
-    "wa.table.which_find": {
-      "text": "Which one?\n{list}\nSend *find*, the full name and wetin you dey find.",
-      "reviewed": false
-    },
     "wa.too_fast": {
       "text": "You dey send message too fast. Wait small, then try again.",
       "reviewed": false
@@ -8251,8 +8340,24 @@
       "text": "Taskiem no get service wey dem call {service}. Check the name, like *connect paystack*.",
       "reviewed": false
     },
+    "connect.which": {
+      "text": "Which one? Send one of dis ones:\n{list}",
+      "reviewed": false
+    },
+    "connect.built_in": {
+      "text": "{service} na part of Taskiem: nothing dey to connect.",
+      "reviewed": false
+    },
+    "connect.no_sign_in": {
+      "text": "You dey connect {service} by signing in, and that one never set up for this Taskiem yet. Nothing dey to paste.",
+      "reviewed": false
+    },
     "connect.done": {
       "text": "{service} don connect to *{org}*.",
+      "reviewed": false
+    },
+    "connect.second": {
+      "text": "{service} connection don reach {count} now: {names}. The new one na *{name}*. Any workflow wey no talk which one e dey use go stop for that step till you choose. To keep only one, disconnect the other one for web, under Connections.",
       "reviewed": false
     },
     "connect.carry_on": {
@@ -8267,8 +8372,16 @@
       "text": "Tap the button to connect {service}. Type the key for the form, no type am for this chat: Taskiem go check am with {service} before e save am.",
       "reviewed": false
     },
+    "connect.form_unchecked": {
+      "text": "Tap the button to connect {service}. Type the key for the form, never for this chat. Taskiem no fit ask {service} if e correct, so copy am well.",
+      "reviewed": false
+    },
     "connect.form_intro": {
       "text": "Copy each value from {service} and paste am here. Taskiem go check am with {service} before e save am.",
+      "reviewed": false
+    },
+    "connect.form_intro_unchecked": {
+      "text": "Copy each value from {service} and paste am here well well: Taskiem no fit ask {service} if e correct.",
       "reviewed": false
     },
     "connect.form_cta": {
@@ -8526,6 +8639,10 @@
       "text": "Ask one {role} make e approve",
       "reviewed": false
     },
+    "wd.approval.stop": {
+      "text": "{approval}. If di answer na no, nothing wey dey after am go run",
+      "reviewed": false
+    },
     "wd.approval.timeout": {
       "text": "{approval} (e go wait reach {duration})",
       "reviewed": false
@@ -8747,6 +8864,10 @@
       "text": "On the schedule {cron} ({tz} time)",
       "reviewed": false,
       "same": true
+    },
+    "wd.schedule.yearly": {
+      "text": "Every year for {date} by {time} ({tz} time)",
+      "reviewed": false
     },
     "wd.schedule.weekdays": {
       "text": "Every working day (Monday to Friday) by {time} ({tz} time)",

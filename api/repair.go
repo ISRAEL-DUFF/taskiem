@@ -314,7 +314,7 @@ func (s *Server) processRepairJob(ctx context.Context, j repairJob) (string, str
 		return "failed", err.Error()
 	}
 	if same != uuid.Nil {
-		return "skipped", "the same failure of this version is analysed in repair " + same.String()
+		return "skipped", sameFailureNote + same.String()
 	}
 
 	ev := &repairEvidence{Classification: cl}
@@ -386,6 +386,10 @@ func (s *Server) processRepairJob(ctx context.Context, j repairJob) (string, str
 // that failed, were interrupted, ran out of budget or were superseded do
 // not count. It holds a lock on the failure until tx ends, so two workers
 // never both analyse it.
+// sameFailureNote is a skipped job's detail, before the repair's id
+// (listRunRepairs reads it back).
+const sameFailureNote = "the same failure of this version is analysed in repair "
+
 func sameFailure(ctx context.Context, tx pgx.Tx, wf uuid.UUID, version int, reason, step string, class repair.Class) (uuid.UUID, error) {
 	_, sid := history.SplitInstance(step)
 	key := fmt.Sprintf("repair:%s:%d:%s:%s:%s", wf, version, reason, sid, class)
@@ -915,20 +919,33 @@ func scanRepair(r pgx.CollectableRow) (repairView, error) {
 }
 
 func (s *Server) listRepairs(w http.ResponseWriter, r *http.Request, where string, arg any) {
+	s.listRepairsWith(w, r, where, arg, nil)
+}
+
+// listRepairsWith is listRepairs with more read into the answer when there
+// are none.
+func (s *Server) listRepairsWith(w http.ResponseWriter, r *http.Request, where string, arg any, none func(tx pgx.Tx, out map[string]any) error) {
 	var out []repairView
+	more := map[string]any{}
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT `+repairColumns+` FROM repair_proposals WHERE `+where+` ORDER BY created_at DESC LIMIT 50`, arg)
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, scanRepair)
-		return err
+		if out, err = pgx.CollectRows(rows, scanRepair); err != nil {
+			return err
+		}
+		if len(out) == 0 && none != nil {
+			return none(tx, more)
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repairs": nonNil(out)})
+	more["repairs"] = nonNil(out)
+	writeJSON(w, http.StatusOK, more)
 }
 
 func (s *Server) listRunRepairs(w http.ResponseWriter, r *http.Request) {
@@ -937,7 +954,25 @@ func (s *Server) listRunRepairs(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.listRepairs(w, r, "run_id = $1", ref.ID)
+	env := principalFrom(r.Context()).Environment
+	s.listRepairsWith(w, r, "run_id = $1", ref.ID, func(tx pgx.Tx, out map[string]any) error {
+		// Looked at once, on the run that failed this way first: which one.
+		var x struct {
+			RunID    uuid.UUID `json:"run_id"`
+			RepairID uuid.UUID `json:"repair_id"`
+			Status   string    `json:"status"`
+		}
+		err := tx.QueryRow(r.Context(), `SELECT p.run_id, p.id, p.status FROM repair_jobs j JOIN repair_proposals p ON j.detail = $2 || p.id::text
+			WHERE j.run_id = $1 AND j.status = 'skipped' AND ($3 = '' OR p.environment = $3) ORDER BY j.created_at DESC LIMIT 1`, ref.ID, sameFailureNote, env).Scan(&x.RunID, &x.RepairID, &x.Status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out["same_failure"] = x
+		return nil
+	})
 }
 
 func (s *Server) listWorkflowRepairs(w http.ResponseWriter, r *http.Request) {
@@ -1165,6 +1200,9 @@ func (s *Server) acceptPatch(r *http.Request, v repairView) ([]problem, error) {
 				p.TenantID, v.WorkflowID, version, p.UserID); err != nil {
 				return err
 			}
+			if err := s.tellPublishWaitsTx(ctx, tx, p.TenantID, v.WorkflowID, version, p.UserID); err != nil {
+				return err
+			}
 			if err := auditTx(r, tx, "publish_request.create", fmt.Sprintf("%s/%d", v.WorkflowID, version), map[string]any{"repair": v.ID.String()}); err != nil {
 				return err
 			}
@@ -1371,7 +1409,7 @@ func (s *Server) repairsAfterDeploy(ctx context.Context, tenant, wf uuid.UUID) {
 				var req string
 				var by *uuid.UUID
 				err := tx.QueryRow(ctx, `SELECT status, decided_by FROM publish_requests WHERE workflow_id = $1 AND version = $2`, wf, x.version).Scan(&req, &by)
-				if err == nil && req == "rejected" {
+				if err == nil && (req == "rejected" || req == "withdrawn") {
 					who := ""
 					if by != nil {
 						who = by.String()

@@ -428,3 +428,55 @@ func TestReadinessFlagsChatIDFields(t *testing.T) {
 		t.Fatalf("a phone field: %v", r["needs"])
 	}
 }
+
+// What was chosen on a form and will do nothing is said before it is
+// published, and does not stop the publish.
+func TestReadinessSaysWhatAFormWillNotDo(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	said := func(cfg, props, steps string) string {
+		t.Helper()
+		doc := `{"schema":"wd/v1","id":"wf_f","version":1,"name":"F","trigger":{"type":"form","config":{"title":"F",` + cfg + `}},
+		 "inputs":{"schema":{"type":"object","properties":{` + props + `}}},"steps":[` + steps + `]}`
+		out := []string{}
+		for _, x := range owner.must(200, "POST", "/v1/readiness", map[string]any{"definition": json.RawMessage(doc)})["needs"].([]any) {
+			n := x.(map[string]any)
+			if n["kind"] != "form" || n["problem"] != "does_nothing" || n["blocking"] != false {
+				t.Fatalf("a need: %v", n)
+			}
+			out = append(out, n["message"].(string))
+		}
+		return strings.Join(out, "|")
+	}
+	name, step := `"name":{"type":"string"}`, `{"id":"n","type":"transform","config":{"output":{"x":1}}}`
+	ask := func(to string) string {
+		return `{"id":"a","type":"form","config":{"title":"A","to":` + to + `,"schema":{"type":"object","properties":{"cv":{"type":"string","format":"file","x-form":{"label":"Your CV"}}}}}}`
+	}
+	for _, c := range []struct{ cfg, props, steps, want string }{
+		{`"access":"public"`, name, step, ""},
+		{`"verify":"phone","once_per":"phone"`, name, step, ""},
+		{`"once_per":"phone"`, name, step, "One answer per phone number” does nothing"},
+		{`"verify":"phone","once_per":"email"`, name, step, "One answer per email address” does nothing"},
+		{`"access":"link","once_per":"phone"`, name, step, ""},
+		{`"access":"members","once_per":"member"`, name, step, "the same member can answer again"},
+		{`"access":"members"`, `"cv":{"type":"string","format":"file","title":"CV"}`, step, "“CV” asks for a file, and members"},
+		{`"access":"public"`, `"cv":{"type":"string","format":"file"}`, step, ""},
+		{`"after":{"mode":"result"}`, name, step, "it never gives one"},
+		{`"after":{"mode":"result"}`, name, `{"id":"n","type":"connector","connector":"form@1","action":"respond","input":{"message":"Yes"}}`, ""},
+		{`"after":{"mode":"redirect","url":"https://Ada.example/thanks"}`, name, step, "because ada.example is not proved to be yours yet"},
+		{`"access":"public"`, name, ask(`"starter"`), "“Your CV” asks for a file, and the people you ask here"},
+		{`"access":"public"`, name, ask(`{"phone":"=trigger.body.name"}`), ""},
+	} {
+		if got := said(c.cfg, c.props, c.steps); (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.cfg, got, c.want)
+		}
+	}
+	// Proved, nothing is said of the page.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO embed_sites (id, tenant_id, origin, method, token, verified_at, created_by)
+		SELECT gen_random_uuid(), id, 'https://ada.example', 'dns', 'taskiem-site-verify=' || repeat('a', 32), now(), 'test' FROM tenants WHERE name = 'Acme'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(`"after":{"mode":"redirect","url":"https://Ada.example/thanks"}`, name, step); got != "" {
+		t.Errorf("a proved site: %q", got)
+	}
+}

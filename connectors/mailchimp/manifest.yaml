@@ -207,7 +207,7 @@ triggers:
       required: [audience_id]
       additionalProperties: false
       properties:
-        audience_id: { type: string, description: The audience watched }
+        audience_id: { type: string, title: Audience ID, description: "The audience watched. Find its ID in Mailchimp: Audience, Settings, Audience name and defaults" }
     events: [subscribe, unsubscribe, profile, upemail, cleaned, campaign]
     event_type: '=has(body.type) ? string(body.type) : "unknown"'
     dedup: '=string(body.type) + ":" + ("data[email]" in body ? string(body["data[email]"]) : ("data[new_email]" in body ? string(body["data[new_email]"]) : "")) + ":" + ("fired_at" in body ? string(body.fired_at) : "")'

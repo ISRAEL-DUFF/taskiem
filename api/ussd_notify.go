@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
@@ -146,6 +147,11 @@ func (s *Server) ussdNotify(ctx context.Context, tenant uuid.UUID) error {
 			s.Logger.Warn("ussd: outcome SMS not sent", "tenant", tenant, "ref", o.ref, "err", pii.Redact(err.Error()))
 		}
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			if notice == "failed" {
+				if err := ussdTellOwners(ctx, tx, tenant, o); err != nil {
+					return err
+				}
+			}
 			_, err := tx.Exec(ctx, `UPDATE ussd_sessions SET notice = $4, data = NULL, updated_at = now()
 				WHERE tenant_id = $1 AND provider = $2 AND session_id = $3`, tenant, o.provider, o.sid, notice)
 			return err
@@ -154,6 +160,23 @@ func (s *Server) ussdNotify(ctx context.Context, tenant uuid.UUID) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// ussdTellOwners tells the owners, once a day for each menu, that an SMS
+// it told a caller to expect could not be sent: the caller is waiting for
+// it. The number and the message are not in it.
+func ussdTellOwners(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, o ussdOutcome) error {
+	var name, day string
+	if err := tx.QueryRow(ctx, `SELECT name, to_char(now(), 'YYYY-MM-DD') FROM workflows WHERE id = $1`, o.wf).Scan(&name, &day); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: "ussd_sms_failed", Dedup: o.wf.String() + ":" + day, Title: "A caller did not get their SMS",
+		Body: fmt.Sprintf("%q told a caller by USSD that an SMS was coming, and it could not be sent (reference %s). Check that Africa's Talking is connected and has credit, then tell the caller yourself. Taskiem says this at most once a day for each menu.", name, o.ref),
+		Link: "/connections"})
+	return err
 }
 
 // ussdSendOutcome renders the menu's message for the outcome and sends it

@@ -14,6 +14,31 @@
       "reviewed": true,
       "context": "the word that keeps a value as it was, when changing what was read back"
     },
+    "ready.ignored_no": {
+      "text": "“{step}” goes ahead even if the answer to “{approval}” is no. To hold it back, open “{approval}” and choose “Stop here” under “If the answer is no”.",
+      "reviewed": true,
+      "context": "Readiness: a step pays, writes to someone or changes a record though the approval before it was refused; “Stop here” and “If the answer is no” are words on the approval step's window"
+    },
+    "ready.host": {
+      "text": "Allow {host}: a step calls it, and your workflows may not reach it yet. An owner or an admin adds it under Allowed hosts in Settings, with the technical parts shown.",
+      "reviewed": true,
+      "context": "Readiness: a step calls a web address whose host is not on the business's list, so every run of it fails"
+    },
+    "wa.build.offer_anyway": {
+      "text": "{warnings}\n\nPublish *{name}* anyway? Reply *yes* or *no*.",
+      "reviewed": true,
+      "context": "Offering to publish a workflow with something to know first; {warnings} is one or more readiness lines"
+    },
+    "ready.no_approval": {
+      "text": "“{step}” sends money, and nobody is asked first. An “Ask for approval” step before it would hold the payment until a person says yes. The limits in “What staff may pay” do not apply to workflows.",
+      "reviewed": true,
+      "context": "Readiness: a step that sends money has no approval step before it; the business may publish it all the same"
+    },
+    "wa.build.offer_unapproved": {
+      "text": "{payments}\n\nPublish *{name}* anyway, so it can pay without asking anyone? Reply *yes* or *no*.",
+      "reviewed": true,
+      "context": "Offering to publish a workflow that sends money with nobody asked first; {payments} is one or more ready.no_approval lines"
+    },
     "wa.order_paid.denied": {
       "text": "Only someone who manages {org}'s money can match a transfer to an order. You can mark it paid in cash.",
       "reviewed": true,
@@ -2459,6 +2484,41 @@
       "reviewed": true,
       "context": "Someone sent STOP but no business sends them updates here"
     },
+    "ready.form_site": {
+      "text": "People who send the form will stay on the thank-you page, because {site} is not proved to be yours yet. Prove it on the Storefront page, under “On your website”.",
+      "reviewed": true,
+      "context": "Readiness: a form sends people to a web page of a website the business has not proved is its own, so they are not sent there"
+    },
+    "ready.form_member_file": {
+      "text": "“{field}” asks for a file, and members of your organisation cannot send a file in a form yet. Take the question out, or let anyone with the link fill the form in.",
+      "reviewed": true,
+      "context": "Readiness: a form for members has a question for a file, which the app cannot send"
+    },
+    "ready.form_step_file": {
+      "text": "“{field}” asks for a file, and the people you ask here cannot send a file yet. Take the question out, or ask them by phone number or email.",
+      "reviewed": true,
+      "context": "Readiness: a form step that asks a role, a member or whoever started it has a question for a file, which the app cannot send"
+    },
+    "ready.form_once_phone": {
+      "text": "“One answer per phone number” does nothing here: the same person can answer again. It works only when a code is sent to their phone, under “Check who they are”.",
+      "reviewed": true,
+      "context": "Readiness: a form's limit of one answer for each phone number, without the code by phone it needs"
+    },
+    "ready.form_once_email": {
+      "text": "“One answer per email address” does nothing here: the same person can answer again. It works only when a code is sent to their email, under “Check who they are”.",
+      "reviewed": true,
+      "context": "Readiness: a form's limit of one answer for each email address, without the code by email it needs"
+    },
+    "ready.form_once_member": {
+      "text": "“One answer per” does nothing here: the same member can answer again.",
+      "reviewed": true,
+      "context": "Readiness: a form's limit of one answer each, which does not work for members"
+    },
+    "ready.form_no_answer": {
+      "text": "People who send the form wait 30 seconds for an answer from the workflow, and it never gives one. Choose “A thank-you message” under “They see”.",
+      "reviewed": true,
+      "context": "Readiness: a form shows the workflow's answer, and no step of the workflow gives an answer"
+    },
     "ready.chat_id": {
       "text": "The form asks for {field}, which people don't know. Ask for their phone number instead and send them messages with Message a person: they get them on WhatsApp or Telegram with one tap, or by text.",
       "reviewed": true,
@@ -2470,7 +2530,7 @@
       "context": "Readiness: several connections and the step names none"
     },
     "ready.connection_disabled": {
-      "text": "Your {service} connection is switched off; switch it on or connect it again.",
+      "text": "Your {service} connection is switched off; connect it again.",
       "reviewed": true,
       "context": "Readiness: the connection is disabled"
     },
@@ -2484,10 +2544,25 @@
       "reviewed": true,
       "context": "Readiness: a step needs a service the business has not connected"
     },
+    "ready.start_missing": {
+      "text": "{service} is not connected, so nothing from it can start this workflow yet.",
+      "reviewed": true,
+      "context": "Readiness: a workflow starts from a service the business has not connected; said before a publish"
+    },
+    "ready.ussd_sms": {
+      "text": "The menu tells callers an SMS is coming, but {service} is not connected, or needs connecting again, so none can be sent. Connect it, or take the SMS out of the menu.",
+      "reviewed": true,
+      "context": "A USSD menu tells its callers an SMS is coming, but the service it is sent with cannot be used. {service} is the service"
+    },
     "ready.paystack_transfer": {
       "text": "Paystack must turn on Pay with Transfer for this business: ask Paystack support. Until then customers cannot pay by transfer into the account numbers it opens.",
       "reviewed": true,
       "context": "Readiness: a workflow collects payments by transfer on Paystack, which turns the feature on per business, and none has been collected yet"
+    },
+    "ready.own_tables": {
+      "text": "This works with your business's own tables, and you have none yet. Make the table it uses on the Tables page.",
+      "reviewed": true,
+      "context": "Readiness: the workflow uses the business's own data tables and it has none"
     },
     "ready.role": {
       "text": "Nobody has the role {role} yet, so owners will be asked; give it to someone if they should decide.",
@@ -3649,6 +3724,26 @@
       "reviewed": true,
       "context": "A decision without approval.decide"
     },
+    "wa.approval.first_payment": {
+      "text": "*First payment to this account.* Your business has not paid it before. Check the account number and name with the person you are paying, by phone or in person, before you approve.",
+      "reviewed": true,
+      "context": "An account the business has never paid, on an approval sent on a chat app, before its buttons"
+    },
+    "wa.approval.asked_by": {
+      "text": "Asked by {who}.",
+      "reviewed": true,
+      "context": "Who asked for an approval: a first name with the role, like Obi (operator)"
+    },
+    "wa.approval.buttons_until": {
+      "text": "These buttons work until {time}. After that, send *approvals* for new ones.",
+      "reviewed": true,
+      "context": "When an approval's buttons stop, while the request itself goes on waiting"
+    },
+    "wa.approval.waits_until": {
+      "text": "The request itself ends {time}.",
+      "reviewed": true,
+      "context": "Follows wa.approval.buttons_until when the request has its own later time limit"
+    },
     "wa.approval.expires": {
       "text": "This request expires {time}.",
       "reviewed": true,
@@ -4315,9 +4410,9 @@
       "context": "An AI draft saved from chat; what it needs and publishing follow"
     },
     "wa.build.setting_saved": {
-      "text": "Saved {name}.",
+      "text": "Saved {name}: {value}.",
       "reviewed": true,
-      "context": "A setting typed in chat was saved"
+      "context": "A setting typed in chat was saved, with the value as it was understood (50,000 is kept as 50000)"
     },
     "wa.build.still_drafting": {
       "text": "I am still drafting your workflow; I will send it when it is ready. Send *cancel* to stop.",
@@ -4765,7 +4860,7 @@
       "context": "After an item's count in a list, when it is at or below its reorder level"
     },
     "wa.tablemake.denied": {
-      "text": "You cannot make or change tables in {org} (it takes table.edit).",
+      "text": "You cannot make or change tables in {org}. Ask the owner if you need to.",
       "reviewed": true,
       "context": "A person without table.edit asks to make or change a table in chat"
     },
@@ -5385,7 +5480,7 @@
       "context": "Step-up needed and no public URL"
     },
     "wa.handoff.recorded": {
-      "text": "Recorded with step-up: your decision on {step} ({status}).",
+      "text": "Recorded: your decision on {step}. The request is now {status}.",
       "reviewed": true,
       "context": "After step-up in the web app; {status} is an approval.status.* text"
     },
@@ -6015,7 +6110,7 @@
       "context": "cancel with nothing in progress"
     },
     "wa.outcome.body": {
-      "text": "The run you started from WhatsApp has ended.",
+      "text": "The run you started has ended.",
       "reviewed": true,
       "context": "A run started from chat ended"
     },
@@ -6023,6 +6118,11 @@
       "text": "{workflow} was cancelled in {env}.",
       "reviewed": true,
       "context": "A run started from chat ended"
+    },
+    "wa.outcome.refused": {
+      "text": "Refused: {workflow} ({env}).",
+      "reviewed": true,
+      "context": "How a run ended when its approver said no; {workflow} is its name"
     },
     "wa.outcome.completed": {
       "text": "{workflow} completed in {env}.",
@@ -6143,6 +6243,11 @@
       "text": "Your organisation reviews changes in Git, so publish it in the app: {link}",
       "reviewed": true,
       "context": "Chat cannot publish for a Git-reviewed organisation"
+    },
+    "wa.publish.not_in_prod": {
+      "text": "*{name}* is published, but it does not work yet: your prod environment takes only what is promoted to it. Promote it here: {link}",
+      "reviewed": true,
+      "context": "Published from chat, but the environment real runs use takes only promoted versions"
     },
     "wa.publish.not_ready": {
       "text": "*{name}* is not ready to publish yet:",
@@ -6298,6 +6403,11 @@
       "text": "Start {workflow} (version {version}) in {env}?\n\nReply *yes* to start it or *cancel*.",
       "reviewed": true,
       "context": "The summary before a run without inputs"
+    },
+    "wa.run.left_out": {
+      "text": "Not asked here, because it can be left out: {names}. To fill it in, start it on the web instead: {link}",
+      "reviewed": true,
+      "context": "Under the question to start a workflow from chat: the inputs it has that are not needed, so chat did not ask them"
     },
     "wa.run.confirm_inputs": {
       "text": "Start {workflow} (version {version}) in {env} with:\n{inputs}\n\nReply *yes* to start it or *cancel*.",
@@ -6710,7 +6820,7 @@
       "context": "A storefront command without storefront.manage"
     },
     "wa.shop.denied_table": {
-      "text": "Changing the catalogue also needs table.edit, which your role in {org} does not include.",
+      "text": "Changing the catalogue also needs the right to change tables, which your role in {org} does not include.",
       "reviewed": true,
       "context": "A catalogue change without table.edit"
     },
@@ -6800,7 +6910,7 @@
       "context": "orders, none open"
     },
     "wa.shop.no_table_edit": {
-      "text": "Your page has no product list: making one needs table.edit, which your role does not include.",
+      "text": "Your page has no product list: making one needs the right to change tables, which your role does not include.",
       "reviewed": true,
       "context": "The set-up could not make the catalogue table for lack of table.edit"
     },
@@ -8135,7 +8245,7 @@
       "context": "Something else sent while a row waits for yes"
     },
     "wa.table.denied_edit": {
-      "text": "You cannot add rows in {org} (it takes table.edit).",
+      "text": "You cannot add rows in {org}. Ask the owner if you need to.",
       "reviewed": true,
       "context": "add without table.edit"
     },
@@ -8145,7 +8255,7 @@
       "context": "table.edit lost while confirming"
     },
     "wa.table.denied_read": {
-      "text": "You cannot see data tables in {org} (it takes table.read).",
+      "text": "You cannot see data tables in {org}. Ask the owner if you need to.",
       "reviewed": true,
       "context": "tables or find without table.read"
     },
@@ -8190,7 +8300,7 @@
       "context": "change or delete with a number not in the list"
     },
     "wa.rows.denied": {
-      "text": "You cannot change rows in {org} (it takes table.edit).",
+      "text": "You cannot change rows in {org}. Ask the owner if you need to.",
       "reviewed": true,
       "context": "change or delete without table.edit"
     },
@@ -8290,7 +8400,7 @@
       "context": "button: not now (max 20 characters)"
     },
     "wa.file.denied": {
-      "text": "You cannot bring lists into tables in {org} (it takes table.edit).",
+      "text": "You cannot bring lists into tables in {org}. Ask the owner if you need to.",
       "reviewed": true,
       "context": "a file sent by someone without table.edit"
     },
@@ -8413,6 +8523,11 @@
       "text": "The rows of {file} were already added to *{table}*, so nothing was added twice.",
       "reviewed": true,
       "context": "the same file sent again: nothing written twice"
+    },
+    "wa.file.new_ids": {
+      "text": "{count} had an id that no row in {table} has, so they came in as new rows.",
+      "reviewed": true,
+      "context": "Said after rows from a file came in, when some carried an id no row of the list has. {count} is how many"
     },
     "wa.file.slack": {
       "text": "I cannot open files sent on Slack yet. Import it on the Tables page{link}, or send it to me on WhatsApp or Telegram.",
@@ -9099,11 +9214,6 @@
       "reviewed": true,
       "context": "add: several tables match; {list} is numbered"
     },
-    "wa.table.which_find": {
-      "text": "Which one?\n{list}\nSend *find*, the full name and what to look for.",
-      "reviewed": true,
-      "context": "find: several tables match"
-    },
     "wa.too_fast": {
       "text": "You are sending messages too quickly. Wait a minute, then try again.",
       "reviewed": true,
@@ -9404,10 +9514,30 @@
       "reviewed": true,
       "context": "connect named a service Taskiem does not have. {service} is what was typed"
     },
+    "connect.which": {
+      "text": "Which one? Send one of these:\n{list}",
+      "reviewed": true,
+      "context": "connect named more than one service. {list} is one command a line, each to send as it is"
+    },
+    "connect.built_in": {
+      "text": "{service} is part of Taskiem: there is nothing to connect.",
+      "reviewed": true,
+      "context": "connect named a part of Taskiem itself. {service} is it"
+    },
+    "connect.no_sign_in": {
+      "text": "{service} is connected by signing in to it, and that is not set up on this Taskiem yet. There is nothing to paste.",
+      "reviewed": true,
+      "context": "connect named a service that is connected by signing in, which is not set up on this Taskiem. {service} is the service"
+    },
     "connect.done": {
       "text": "{service} is connected to *{org}*.",
       "reviewed": true,
       "context": "A service was connected from a connect link. {service} is the service, {org} the business"
+    },
+    "connect.second": {
+      "text": "There are now {count} {service} connections: {names}. The new one is *{name}*. A workflow that does not say which one it uses stops at that step until you choose. To keep only one, disconnect the other on the web, under Connections.",
+      "reviewed": true,
+      "context": "A second connection to one service was made. {service} is the service, {count} how many there are, {names} what each is called, {name} the new one"
     },
     "connect.carry_on": {
       "text": "Carrying on with *{name}*:",
@@ -9424,10 +9554,20 @@
       "reviewed": true,
       "context": "With the WhatsApp key form. {service} is the service"
     },
+    "connect.form_unchecked": {
+      "text": "Tap the button to connect {service}. Type the key in the form, never in this chat. Taskiem cannot ask {service} if it is right, so copy it with care.",
+      "reviewed": true,
+      "context": "With the WhatsApp key form, for a service Taskiem cannot ask whether the key is right. {service} is the service"
+    },
     "connect.form_intro": {
       "text": "Copy each value from {service} and paste it here. Taskiem checks it with {service} before saving it.",
       "reviewed": true,
       "context": "The first line of the WhatsApp key form. {service} is the service"
+    },
+    "connect.form_intro_unchecked": {
+      "text": "Copy each value from {service} and paste it here with care: Taskiem cannot ask {service} if it is right.",
+      "reviewed": true,
+      "context": "The first line of the WhatsApp key form, for a service Taskiem cannot ask whether the key is right. {service} is the service"
     },
     "connect.form_cta": {
       "text": "Connect",
@@ -9689,6 +9829,11 @@
       "reviewed": true,
       "context": "Read-back: approval by one person with a role; {role} is the tenant's"
     },
+    "wd.approval.stop": {
+      "text": "{approval}. If the answer is no, nothing after it runs",
+      "reviewed": true,
+      "context": "Read-back: an approval step that stops what follows on a no; {approval} is the approval line"
+    },
     "wd.approval.timeout": {
       "text": "{approval} (waits up to {duration})",
       "reviewed": true,
@@ -9943,6 +10088,11 @@
       "text": "On the schedule {cron} ({tz} time)",
       "reviewed": true,
       "context": "Read-back: a schedule shown as written; {cron} is the expression"
+    },
+    "wd.schedule.yearly": {
+      "text": "Every year on {date} at {time} ({tz} time)",
+      "reviewed": true,
+      "context": "Read-back: a schedule on one day of the year; {date} is '14 September'"
     },
     "wd.schedule.weekdays": {
       "text": "Every weekday (Monday to Friday) at {time} ({tz} time)",

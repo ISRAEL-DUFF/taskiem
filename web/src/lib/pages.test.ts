@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSort, columnOf, columnsFor, conditionCount, filterFits, importWords, pageFileName, readPageFile, versionTitle, filtersParam, freeId, grouped, keptFilters, layout, move, newPart, partWords, publishWords, rowsWord, toneClass, viewWithFilters, whoWords, withUses, type DrawnFilter, type DrawnPage, type DrawnPart, type PageDoc, type PageDetail, type PageVersion } from "./pages";
+import { missingRoleWords, moneyExample, moneyIn, moneyPatch, moneyUnit, readChoices, recordMoney, rolesMissing, canSort, columnOf, columnsFor, conditionCount, filterFits, importWords, pageFileName, readPageFile, versionTitle, filtersParam, freeId, grouped, keptFilters, layout, move, newPart, partWords, publishWords, rowsWord, toneClass, viewWithFilters, whoWords, withUses, type DrawnFilter, type DrawnPage, type DrawnPart, type PageDoc, type PageDetail, type PageVersion } from "./pages";
 import type { Table } from "./tables";
 
 const tickets: Table = {
@@ -116,6 +116,30 @@ describe("pages", () => {
     expect(freeId([], "9 bad")).toBe("bad");
     expect(move([1, 2, 3], 0, -1)).toEqual([1, 2, 3]);
     expect(move([1, 2, 3], 0, 1)).toEqual([2, 1, 3]);
+  });
+
+  it("says what a money column's numbers are in, by its name, and how the first will read", () => {
+    expect(moneyUnit("amount_kobo", tickets)).toBe("kobo");
+    expect(moneyUnit("price", tickets)).toBe("naira");
+    expect(moneyPatch("naira")).toEqual({ naira: undefined, money: "naira" });
+    expect(moneyPatch("kobo")).toEqual({ naira: true, money: undefined });
+    // A page saved before keeps what it means.
+    expect(moneyIn({ naira: true })).toBe("kobo");
+    expect(moneyIn({})).toBeNull();
+    expect(moneyExample(5000, "naira")).toBe("The first row's 5,000 will read ₦5,000.");
+    expect(moneyExample(5000, "kobo")).toBe("The first row's 5,000 will read ₦50.");
+    // Taskiem's own records are kept in kobo.
+    const orders: Table = { ...tickets, name: "records:orders" };
+    expect(recordMoney(orders, "total")).toEqual({ naira: true });
+    expect(recordMoney(tickets, "total")).toEqual({});
+  });
+
+  it("warns of a role nobody here has, and reads choices with their commas", () => {
+    expect(rolesMissing(["cashier", "cashiers"], ["cashier", "viewer"])).toEqual(["cashiers"]);
+    expect(rolesMissing(["cashiers"], [])).toEqual([]);
+    expect(missingRoleWords([])).toBe("");
+    expect(missingRoleWords(["front_desk"])).toContain("Nobody here has the role front desk");
+    expect(readChoices("open, in progress,, done ,")).toEqual(["open", "in progress", "done"]);
   });
 
   it("sets each list and table to use the filters that fit its table", () => {

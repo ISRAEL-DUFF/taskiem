@@ -37,6 +37,22 @@ func (s *Store) AllowEgress(ctx context.Context, tenant uuid.UUID, env, host, by
 	})
 }
 
+// RemoveEgress takes a host off a tenant environment's allow-list, and
+// reports whether it was on it.
+func (s *Store) RemoveEgress(ctx context.Context, tenant uuid.UUID, env, host, by string) (bool, error) {
+	var was bool
+	err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM egress_rules WHERE tenant_id = $1 AND environment = $2 AND host = lower($3)`, tenant, env, host)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		was = true
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'egress.remove', $3, '{}')`, tenant, by, env+"/"+host)
+		return err
+	})
+	return was, err
+}
+
 // SetVariable sets a tenant variable (the `env` root of expressions).
 func (s *Store) SetVariable(ctx context.Context, tenant uuid.UUID, env, name string, value any) error {
 	raw, err := json.Marshal(value)

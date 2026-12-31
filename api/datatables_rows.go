@@ -152,23 +152,33 @@ func knownColumn(cols []datatables.Column, col string) bool {
 }
 
 // searchFilter is the read_rows filter for a search q: column:text on
-// one of the table's columns, or text alone matched on the table's first
-// text column; false when there is no column to search.
-func searchFilter(cols []datatables.Column, q string) (map[string]any, bool) {
-	col, text, ok := strings.Cut(q, ":")
-	if !ok || !knownColumn(cols, col) {
-		col, text = "", q
-		for _, c := range cols {
-			if c.Type == "text" {
-				col = c.Name
-				break
-			}
+// one of the table's columns, or text alone matched on every text column a
+// person reads (a kept table's inside numbers, its ..._id columns, only
+// when q has a figure in it); false when there is no column to search.
+func searchFilter(t datatables.Table, q string) (map[string]any, bool) {
+	on := func(col, text string) map[string]any {
+		return map[string]any{"column": col, "op": "ilike", "value": "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(text)) + "%"}
+	}
+	if col, text, ok := strings.Cut(q, ":"); ok && knownColumn(t.Columns, col) {
+		return on(col, text), true
+	}
+	var all []any
+	word := !strings.ContainsAny(q, "0123456789")
+	for _, c := range t.Columns {
+		if c.Type != "text" && c.Type != "phone" && c.Type != "email" || word && t.Kept() && strings.HasSuffix(c.Name, "_id") {
+			continue
+		}
+		if all = append(all, on(c.Name, q)); len(all) == maxAnyFilters {
+			break
 		}
 	}
-	if col == "" {
+	switch len(all) {
+	case 0:
 		return nil, false
+	case 1:
+		return all[0].(map[string]any), true
 	}
-	return map[string]any{"column": col, "op": "ilike", "value": "%" + strings.NewReplacer("%", `\%`, "_", `\_`).Replace(strings.TrimSpace(text)) + "%"}, true
+	return map[string]any{"any": all}, true
 }
 
 // pageLimit reads limit (1 to 1,000; default 50).
@@ -185,7 +195,7 @@ func pageLimit(v string, def int) (int, error) {
 
 // listTableRows is a page of rows, newest first: ?limit, ?cursor and ?q,
 // a search as column:text (the column must be text, phone or email) or
-// text alone, matched on the table's first text column.
+// text alone, matched on every text column.
 func (s *Server) listTableRows(w http.ResponseWriter, r *http.Request) {
 	tr, err := s.tableRows(r)
 	if err != nil {
@@ -202,7 +212,7 @@ func (s *Server) listTableRows(w http.ResponseWriter, r *http.Request) {
 		in["cursor"] = cur
 	}
 	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
-		f, ok := searchFilter(tr.table.Columns, q)
+		f, ok := searchFilter(tr.table, q)
 		if !ok {
 			writeErr(w, http.StatusBadRequest, "q searches a text column: give it as column:text")
 			return
@@ -375,7 +385,11 @@ func (s *Server) insertTableRows(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		x, err := datatables.CheckRow(tr.table.Columns, row, true, false)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, fmt.Sprintf("rows[%d]: %s", i, strings.TrimPrefix(err.Error(), "invalid: ")))
+			msg := strings.TrimPrefix(err.Error(), "invalid: ")
+			if len(rows) > 1 {
+				msg = fmt.Sprintf("row %d: %s", i+1, msg)
+			}
+			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
 		checked = append(checked, x)
@@ -538,10 +552,17 @@ func (s *Server) importTableRows(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, hasID, err := readCSV(bytes.NewReader(data), tr.table.Columns, mapping)
 	if err != nil {
-		s.fail(w, r, err)
+		s.fail(w, r, fmt.Errorf("%w. Nothing came in: mend the file and import it again", err))
 		return
 	}
 	importID := importIDFor(tr.table.ID, given, data)
+	var unknown []int64
+	if hasID {
+		if unknown, err = s.unknownRows(r.Context(), tr, rows); err != nil {
+			s.failTables(w, r, err)
+			return
+		}
+	}
 	res, err := s.importRows(r.Context(), tr, rows, hasID, importID)
 	if err != nil {
 		s.failTables(w, r, err)
@@ -553,14 +574,50 @@ func (s *Server) importTableRows(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"import_id": importID, "rows": len(rows), "imported": res.Imported, "batches": res.Batches, "replayed_batches": res.Replayed, "mode": res.Mode})
+	writeJSON(w, http.StatusOK, map[string]any{"import_id": importID, "rows": len(rows), "imported": res.Imported, "batches": res.Batches, "replayed_batches": res.Replayed, "mode": res.Mode,
+		"already": res.Already, "new_ids": append([]int64{}, unknown[:min(len(unknown), 20)]...), "new_id_rows": len(unknown)})
+}
+
+// unknownRows are the ids an import's rows carry that no row of the table
+// has: each comes in as a new row under that id, and the person is told.
+func (s *Server) unknownRows(ctx context.Context, tr tableRows, rows []any) ([]int64, error) {
+	var unknown []int64
+	for start := 0; start < len(rows); start += importBatch {
+		var ids []any
+		for _, row := range rows[start:min(start+importBatch, len(rows))] {
+			m, _ := row.(map[string]any)
+			if id, ok := m["id"].(int64); ok {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		out, err := tr.call(ctx, s, "read_rows", map[string]any{"table": tr.table.Name, "limit": importBatch, "select": "id",
+			"filters": []any{map[string]any{"column": "id", "op": "in", "values": ids}}}, "")
+		if err != nil {
+			return nil, err
+		}
+		have := map[string]bool{}
+		for _, r := range rowsOf(out) {
+			m, _ := r.(map[string]any)
+			have[cell(m["id"])] = true
+		}
+		for _, id := range ids {
+			if !have[cell(id)] {
+				unknown = append(unknown, id.(int64))
+			}
+		}
+	}
+	return unknown, nil
 }
 
 // importResult is what an import wrote: rows, batches, the batches
-// answered from Xenibase's replay, and insert_rows or upsert_rows.
+// answered from Xenibase's replay and the rows in them (Already: they came
+// in before, from the same file), and insert_rows or upsert_rows.
 type importResult struct {
-	Imported, Batches, Replayed int
-	Mode                        string
+	Imported, Batches, Replayed, Already int
+	Mode                                 string
 }
 
 // importRows writes checked rows to the table in batches of 500, each under
@@ -581,7 +638,10 @@ func (s *Server) importRows(ctx context.Context, tr tableRows, rows []any, hasID
 		}
 		out, err := tr.call(ctx, s, res.Mode, in, "imp-"+importID+"-"+strconv.Itoa(res.Batches))
 		if err != nil {
-			return res, fmt.Errorf("batch %d (rows %d to %d): %w", res.Batches+1, start+1, end, err)
+			if start == 0 {
+				return res, fmt.Errorf("rows 1 to %d did not come in: %w", end, err)
+			}
+			return res, fmt.Errorf("rows 1 to %d came in, rows %d to %d did not: %w. Import the same file again: nothing comes in twice", start, start+1, end, err)
 		}
 		res.Batches++
 		if n, ok := out["affected"].(int); ok {
@@ -591,6 +651,7 @@ func (s *Server) importRows(ctx context.Context, tr tableRows, rows []any, hasID
 		}
 		if out["replayed"] == true {
 			res.Replayed++
+			res.Already += end - start
 		}
 	}
 	return res, nil
@@ -663,7 +724,8 @@ func readCSV(rd io.Reader, cols []datatables.Column, mapping ...map[string]strin
 // importRecords checks a file's records as rows of the table: each header
 // the column it names (headerColumns), each cell checked as the API
 // checks a value; a record numbered as its line in the file (the header
-// is line 1). Blank records are left out.
+// is line 1). Blank records are left out. Every record is checked before
+// any is refused, so the first few that are wrong are told together.
 func importRecords(header []string, recs [][]string, cols []datatables.Column, mapped map[string]string) (rows []any, hasID bool, err error) {
 	names, unmatched, err := headerColumns(header, cols, mapped)
 	if err != nil {
@@ -677,6 +739,13 @@ func importRecords(header []string, recs [][]string, cols []datatables.Column, m
 		types[c.Name] = c.Type
 	}
 	hasID = slices.Contains(names, "id")
+	var wrong []string
+	refused := 0
+	refuse := func(line int, why string) {
+		if refused++; refused <= 3 {
+			wrong = append(wrong, fmt.Sprintf("line %d: %s", line, why))
+		}
+	}
 	for i, rec := range recs {
 		line := i + 2
 		raw := map[string]any{}
@@ -698,14 +767,22 @@ func importRecords(header []string, recs [][]string, cols []datatables.Column, m
 		}
 		row, err := datatables.CheckRow(cols, raw, !hasID, hasID)
 		if err != nil {
-			return nil, false, fmt.Errorf("%w: line %d: %s", errBadRequest, line, strings.TrimPrefix(err.Error(), "invalid: "))
+			refuse(line, strings.TrimPrefix(err.Error(), "invalid: "))
+			continue
 		}
 		if hasID {
 			if _, ok := row["id"]; !ok {
-				return nil, false, fmt.Errorf("%w: line %d: id is empty; leave the id column out to insert new rows", errBadRequest, line)
+				refuse(line, "id is empty; leave the id column out to add new rows")
+				continue
 			}
 		}
 		rows = append(rows, row)
+	}
+	switch {
+	case refused == 1:
+		return nil, false, fmt.Errorf("%w: %s", errBadRequest, wrong[0])
+	case refused > 1:
+		return nil, false, fmt.Errorf("%w: %d rows were refused. %s", errBadRequest, refused, strings.Join(wrong, "; "))
 	}
 	if len(rows) == 0 {
 		return nil, false, fmt.Errorf("%w: the file has no rows", errBadRequest)
@@ -743,6 +820,25 @@ func headerColumns(header []string, cols []datatables.Column, mapped map[string]
 		}
 	}
 	return names, unmatched, nil
+}
+
+// titleHeadings heads an export with what the owner calls each column. One
+// whose title an import would read as another column keeps its name.
+func titleHeadings(header []string, cols []datatables.Column) []string {
+	key := map[string]int{"id": 1, "createdat": 1, "updatedat": 1}
+	for _, c := range cols {
+		key[headerKey(c.Name)]++
+		if k := headerKey(c.Title); k != headerKey(c.Name) {
+			key[k]++
+		}
+	}
+	out := slices.Clone(header)
+	for i, h := range out {
+		if j := slices.IndexFunc(cols, func(c datatables.Column) bool { return c.Name == h }); j >= 0 && headerKey(cols[j].Title) != "" && key[headerKey(cols[j].Title)] == 1 {
+			out[i] = cols[j].Title
+		}
+	}
+	return out
 }
 
 // exportTableRows writes the table as CSV: id, the columns, created_at
@@ -784,7 +880,11 @@ func (s *Server) exportTableRows(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler)
 		}
 		if first {
-			_ = cw.Write(header)
+			if r.URL.Query().Get("headings") == "titles" {
+				_ = cw.Write(titleHeadings(header, tr.table.Columns))
+			} else {
+				_ = cw.Write(header)
+			}
 			first = false
 		}
 		rows := rowsOf(out)
@@ -834,6 +934,8 @@ func csvUnescape(colType, v string) string {
 	switch colType {
 	case "text", "phone", "email", "json":
 		return csvsafe.Unguard(v)
+	case "number", "integer":
+		return datatables.FileNumber(v) // 5,000 and ₦5,000
 	}
 	return v
 }

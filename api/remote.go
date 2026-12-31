@@ -96,8 +96,8 @@ func (s *Server) applyConnectionSubscriptions(r *http.Request) {
 // releaseConnectionSubscriptions records that a connection about to be
 // deleted no longer holds its subscriptions, and asks the provider to
 // remove them now, while its credentials can still reach it. Nothing is
-// released for a connection deployed workflows use unless forced: the
-// deletion is refused then.
+// released for a connection deployed workflows or customers' payments use
+// unless forced: the deletion is refused then.
 func (s *Server) releaseConnectionSubscriptions(r *http.Request, reg connector.Lookup, id uuid.UUID, force bool) error {
 	released := false
 	err := s.tx(r, func(tx pgx.Tx) error {
@@ -114,8 +114,13 @@ func (s *Server) releaseConnectionSubscriptions(r *http.Request, reg connector.L
 			return nil
 		}
 		if !force {
-			uses, err := connectionUses(r.Context(), tx, env, connID, name)
+			rail := c.Manifest.KindOf() == "rail"
+			uses, err := connectionUses(r.Context(), tx, env, connID, name, rail)
 			if err != nil || len(uses) > 0 {
+				return err
+			}
+			pays, err := connectionPays(r.Context(), tx, env, connID, name, rail)
+			if err != nil || len(pays) > 0 {
 				return err
 			}
 		}

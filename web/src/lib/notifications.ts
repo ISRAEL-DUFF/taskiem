@@ -35,7 +35,7 @@ interface Known {
 
 const KNOWN: Record<string, Known> = {
   failures: { title: "Failed runs", hint: "A run failed, or needs a person to check something. Owners, whoever started it and whoever published it." },
-  setup: { title: "Setup problems", hint: "Something Taskiem needs you to fix: a domain, a connection, your data tables. Owners." },
+  setup: { title: "Setup problems", hint: "Something Taskiem needs you to fix: a domain, a connection, your data tables. Owners. Also what waits for you as the second person, and the answer to what you asked for." },
   finished: { title: "Your runs that finish", hint: "A run you started yourself finished." },
   // Chat tools' diary lines (docs/spec/chat-tools.md §4); never by email.
   changes: {

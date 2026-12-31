@@ -129,7 +129,8 @@ func (s *Server) listGit(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, e)
 		}
-		rows, err = tx.Query(r.Context(), `SELECT environment, provider, api_url, repo, branch, path, tests_path, mode, credentials, requested_by, requested_at
+		rows, err = tx.Query(r.Context(), `SELECT environment, provider, api_url, repo, branch, path, tests_path, mode, credentials, requested_by, requested_at,
+				COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM users u WHERE u.id = requested_by), '')
 			FROM git_connection_requests WHERE status = 'pending' ORDER BY requested_at`)
 		if err != nil {
 			return err
@@ -158,6 +159,7 @@ type gitRequest struct {
 	NewCredentials bool      `json:"new_credentials"`
 	RequestedBy    uuid.UUID `json:"requested_by"`
 	RequestedAt    time.Time `json:"requested_at"`
+	RequestedName  string    `json:"requested_by_name"`
 }
 
 type gitReq struct {
@@ -307,6 +309,10 @@ func (s *Server) putGit(w http.ResponseWriter, r *http.Request) {
 				p.TenantID, env, conn.Provider, conn.APIURL, conn.Repo, conn.Branch, conn.Path, conn.TestsPath, conn.Mode, req.Auth != nil, p.UserID); err != nil {
 				return err
 			}
+			if err := s.tellSecondTx(ctx, tx, p.TenantID, PermGitManage, []uuid.UUID{p.UserID}, "git_waiting", env, "The Git connection for "+env+" waits for a second person",
+				fmt.Sprintf("%s asked to let %s, branch %s, decide what runs in %s. Nothing changes until somebody else approves it, in Settings under Git.", personTx(ctx, tx, p.UserID), conn.Repo, conn.Branch, env), "/settings"); err != nil {
+				return err
+			}
 			return auditTx(r, tx, "git.connect_request", env, map[string]any{"provider": conn.Provider, "api_url": conn.APIURL, "repo": conn.Repo, "branch": conn.Branch,
 				"mode": conn.Mode, "credentials_changed": req.Auth != nil, "webhook_secret_issued": secret != ""})
 		}
@@ -363,10 +369,14 @@ func (s *Server) decideGit(approve bool) http.HandlerFunc {
 				Scan(&q.Environment, &q.Provider, &q.APIURL, &q.Repo, &q.Branch, &q.Path, &q.TestsPath, &q.Mode, &q.NewCredentials, &q.RequestedBy, &q.RequestedAt); err != nil {
 				return err
 			}
-			if q.RequestedBy == p.UserID {
+			// Whoever asked may take it back, never approve it.
+			if q.RequestedBy == p.UserID && approve {
 				return fmt.Errorf("%w: a Git-led connection needs a second person: not whoever asked for it", errForbidden)
 			}
 			next := "rejected"
+			if q.RequestedBy == p.UserID {
+				next = "withdrawn"
+			}
 			if approve {
 				next = "approved"
 				if _, err := tx.Exec(ctx, `INSERT INTO git_connections (tenant_id, environment, provider, api_url, repo, branch, path, tests_path, mode, created_by)
@@ -381,8 +391,15 @@ func (s *Server) decideGit(approve bool) http.HandlerFunc {
 				env, next, p.UserID, req.Comment); err != nil {
 				return err
 			}
+			title, body := "The Git connection for "+env+" is on", fmt.Sprintf("%s approved it: %s, branch %s, now decides what runs in %s.", personTx(ctx, tx, p.UserID), q.Repo, q.Branch, env)
+			if !approve {
+				title, body = "The Git connection for "+env+" was rejected", fmt.Sprintf("%s rejected it, so nothing changed. %s", personTx(ctx, tx, p.UserID), becauseWords(req.Comment))
+			}
+			if err := s.tellAskerTx(ctx, tx, p.TenantID, q.RequestedBy, p.UserID, "git_decided", env, title, body, "/settings"); err != nil {
+				return err
+			}
 			return auditTx(r, tx, "git.connect_"+map[bool]string{true: "approve", false: "reject"}[approve], env,
-				map[string]any{"repo": q.Repo, "branch": q.Branch, "mode": q.Mode, "requested_by": q.RequestedBy, "comment": req.Comment})
+				map[string]any{"repo": q.Repo, "branch": q.Branch, "mode": q.Mode, "requested_by": q.RequestedBy, "comment": req.Comment, "withdrawn": next == "withdrawn"})
 		})
 		if err != nil {
 			s.fail(w, r, err)

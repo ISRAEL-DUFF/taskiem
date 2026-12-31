@@ -840,6 +840,96 @@ func TestProductTemplatesMoveNoMoney(t *testing.T) {
 	}
 }
 
+// afterNo are the steps that write, or message somebody, whatever an
+// approval before them said, and why: each says so in the template's own
+// words.
+var afterNo = map[string]string{
+	"leave-request/tell_staff":             "tells the staff member the answer, yes or no",
+	"supplier-invoice-email/tell_decision": "tells the finance person the answer, yes or no",
+	"storefront-hire/answer":               "records the answer, yes or no",
+}
+
+// Nothing a template writes (a payment, a message, an order, a deletion)
+// runs after an approval that said no, or that nobody answered: the step,
+// or one it needs, looks at the answer in its when (a skipped step skips
+// those that need it), or the answer is what it writes.
+func TestNothingRunsAfterANo(t *testing.T) {
+	reg := registry(t)
+	approvals := 0
+	for _, tpl := range templates.Default().List() {
+		doc, err := tpl.Instantiate(tpl.Examples(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		def, err := wd.Load(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var steps []*wd.Step
+		byID := map[string]*wd.Step{}
+		def.Walk(func(st *wd.Step) { steps, byID[st.ID] = append(steps, st), st })
+		before := func(st *wd.Step) []string {
+			out := st.Needs
+			if p := def.Parent(st.ID); p != nil {
+				out = append(append([]string{}, out...), p.ID)
+			}
+			return out
+		}
+		for _, ap := range steps {
+			if ap.Type != "approval" {
+				continue
+			}
+			approvals++
+			answer := "steps." + ap.ID + ".output.decision"
+			var follows, asked func(id string) bool
+			follows = func(id string) bool {
+				for _, n := range before(byID[id]) {
+					if n == ap.ID || follows(n) {
+						return true
+					}
+				}
+				return false
+			}
+			asked = func(id string) bool {
+				if id == ap.ID {
+					return false
+				}
+				st := byID[id]
+				if strings.Contains(st.When, answer) {
+					return true
+				}
+				for _, n := range before(st) {
+					if asked(n) {
+						return true
+					}
+				}
+				return false
+			}
+			for _, st := range steps {
+				writes := st.Type == "http" || st.Type == "code" || st.Type == "container"
+				switch {
+				case st.Type == "capability":
+					spec, ok := capability.Get(st.Uses)
+					writes = !ok || !wd.IsWait(st.Uses) && (!spec.Allows(effects.Read) || len(spec.Classes) != 1)
+				case st.Connector != "":
+					k, ok := reg.Get(st.Connector)
+					writes = !ok || k.Manifest.Actions[st.Action].Class != effects.Read
+				}
+				if !writes || !follows(st.ID) || asked(st.ID) || strings.Contains(string(st.RawInput), answer) {
+					continue
+				}
+				if _, ok := afterNo[tpl.ID+"/"+st.ID]; !ok {
+					t.Errorf("%s: step %s (%s%s) runs whatever %s answered: give it, or a step before it, a when on %s",
+						tpl.ID, st.ID, st.Connector+" "+st.Action, st.Uses, ap.ID, answer)
+				}
+			}
+		}
+	}
+	if approvals < 15 {
+		t.Errorf("%d approvals looked at, want the library's", approvals)
+	}
+}
+
 // A choice picker names a picker its connector declares, and the
 // parameter it depends on is a connection of that connector.
 func TestChoicePickersExist(t *testing.T) {

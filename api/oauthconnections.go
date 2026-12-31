@@ -182,6 +182,9 @@ type oauthStartReq struct {
 	// Mode is live or test, for a connector whose modes are hosts
 	// (QuickBooks' sandbox companies): the connection is made in it.
 	Mode string `json:"mode,omitempty"`
+	// Connection is a saved connection to connect again: it keeps its id,
+	// name, environment and mode, and moves onto the new grant.
+	Connection string `json:"connection,omitempty"`
 }
 
 // startOAuthConnection records the request and answers the provider's
@@ -203,18 +206,69 @@ func (s *Server) startOAuthConnection(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	c, ok := reg.Get(req.Connector)
-	if !ok {
-		s.fail(w, r, fmt.Errorf("%w: connector %q is not available", errBadRequest, req.Connector))
-		return
+	var c *connector.Connector
+	var link, browser string
+	if req.Connection != "" {
+		c, link, browser, err = s.beginOAuthAgain(r, p, reg, req.Connection)
+	} else {
+		var ok bool
+		if c, ok = reg.Get(req.Connector); !ok {
+			s.fail(w, r, fmt.Errorf("%w: connector %q is not available", errBadRequest, req.Connector))
+			return
+		}
+		link, browser, _, err = s.beginOAuthConnection(r.Context(), p, c, env, req.Name, req.Mode)
 	}
-	link, browser, _, err := s.beginOAuthConnection(r.Context(), p, c, env, req.Name, req.Mode)
 	if err != nil {
 		s.failOAuth(w, r, err)
 		return
 	}
 	s.setOAuthBrowser(w, browser, c)
 	writeJSON(w, http.StatusOK, map[string]any{"url": link, "expires_in": int(secrets.OAuthRequestTTL.Seconds())})
+}
+
+// beginOAuthAgain starts connecting a saved connection again (its sign-in
+// ended, or its access changed): the same connection moves onto the new
+// grant when the callback comes back, and nothing changes before that.
+func (s *Server) beginOAuthAgain(r *http.Request, p *Principal, reg connector.Lookup, connection string) (*connector.Connector, string, string, error) {
+	id, err := uuid.Parse(connection)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: not a connection id", errBadRequest)
+	}
+	var connID, env, name, authType string
+	var mode, managed, platform *string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		err := tx.QueryRow(r.Context(), `SELECT connector, environment, name, auth_type, mode, provisioned_by, platform FROM connections WHERE id = $1`, id).
+			Scan(&connID, &env, &name, &authType, &mode, &managed, &platform)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return secrets.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = envParam(r, env)
+		return err
+	}); err != nil {
+		return nil, "", "", err
+	}
+	c, ok := connectorByID(reg, connID)
+	if !ok {
+		return nil, "", "", fmt.Errorf("%w: connector %s is no longer available", errConflict, connID)
+	}
+	if managed != nil || platform != nil {
+		return nil, "", "", fmt.Errorf("%w: this connection is kept by Taskiem and cannot be connected again", errConflict)
+	}
+	if authType != "oauth2" || c.Manifest.Auth.OAuth2 == nil {
+		return nil, "", "", fmt.Errorf("%w: %s was connected with a key, not by signing in: change its key instead", errConflict, name)
+	}
+	if err := ownsPayrolla(p, connID, env, "Only the owner can connect Payrolla."); err != nil {
+		return nil, "", "", err
+	}
+	chosen := ""
+	if mode != nil {
+		chosen = *mode
+	}
+	link, browser, _, err := s.beginOAuth(r.Context(), p, c, env, name, chosen, oauthBegin{replaces: &id})
+	return c, link, browser, err
 }
 
 // beginOAuthConnection records a linking request for p (a connection
@@ -263,8 +317,18 @@ func (s *Server) beginOAuth(ctx context.Context, p *Principal, c *connector.Conn
 	}
 	var state, verifier string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		if err := s.checkCount(ctx, tx, p.TenantID, "max_connections"); err != nil {
-			return err
+		// Only active connections count: one that is active and connected
+		// again adds none.
+		again := false
+		if o.replaces != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE id = $1 AND status = 'active')`, *o.replaces).Scan(&again); err != nil {
+				return err
+			}
+		}
+		if !again {
+			if err := s.checkCount(ctx, tx, p.TenantID, "max_connections"); err != nil {
+				return err
+			}
 		}
 		if name == "" {
 			var err error
@@ -278,7 +342,7 @@ func (s *Server) beginOAuth(ctx context.Context, p *Principal, c *connector.Conn
 		}
 		if exists != (o.replaces != nil) {
 			if exists {
-				return fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, name, env)
+				return fmt.Errorf("%w: you already have a connection to %s called %q in %s. Give this one another name", errConflict, c.Manifest.Name, name, env)
 			}
 			return secrets.ErrNotFound
 		}
@@ -496,7 +560,7 @@ func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		var pgErr interface{ SQLState() string }
 		if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
-			err = fmt.Errorf("%w: a %s connection named %q already exists in %s", errConflict, c.Manifest.ID, req.Name, req.Environment)
+			err = fmt.Errorf("%w: you already have a connection to %s called %q in %s. Give this one another name", errConflict, c.Manifest.Name, req.Name, req.Environment)
 		}
 		s.oauthRevoke(ctx, req.Tenant, c, prov, token)
 		done("", err)
@@ -842,11 +906,32 @@ func (s *Server) oauthRevoke(ctx context.Context, tenant uuid.UUID, c *connector
 
 // --- adding fields, and removing a connection ---
 
+// sameMode refuses new details that would turn a test connection live, or
+// a live one into a test one: the workflows and pages using it were tried
+// with what it is.
+func sameMode(c *connector.Connector, name string, creds map[string]string, was string) error {
+	if len(c.Manifest.Auth.HostModes) > 0 || was == "" {
+		return checkKeys(c, creds, was)
+	}
+	for _, f := range c.Manifest.Auth.Fields {
+		if err := f.CheckValue(creds[f.Key], ""); err != nil {
+			return fmt.Errorf("%w: %w", errBadRequest, err)
+		}
+	}
+	if now := c.Manifest.Auth.ModeOf(creds); now != "" && now != was {
+		return fmt.Errorf("%w: %s is a %s connection and this is a %s key. Make a new connection for it, then choose that one where you want it", errConflict, name, was, now)
+	}
+	return nil
+}
+
 // mergeConnectionCredentials adds or replaces some of a connection's
 // fields, keeping the rest: the secret key and data API URL a linked
 // Xenibase connection gets afterwards. An empty value clears a field. The
 // result must still satisfy the connector's auth (every required field
-// present, no unknown one).
+// present, no unknown one). With check (Change the key), the service is
+// asked about the new details before the old ones are replaced, a key for
+// the other mode is refused, and the connection's own subscriptions are
+// made again on them.
 func (s *Server) mergeConnectionCredentials(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -855,6 +940,7 @@ func (s *Server) mergeConnectionCredentials(w http.ResponseWriter, r *http.Reque
 	}
 	var req struct {
 		Credentials map[string]string `json:"credentials"`
+		Check       bool              `json:"check,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -871,39 +957,49 @@ func (s *Server) mergeConnectionCredentials(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	ctx := secrets.WithUse(r.Context(), secrets.Use{Kind: secrets.KindConnection, Purpose: "connection.credentials_merge", Actor: p.Actor()})
-	err = s.tx(r, func(tx pgx.Tx) error {
-		var connID, env, status string
+	var c *connector.Connector
+	var env, name string
+	var mode *string
+	// merge is the connection's details with the given ones put in,
+	// checked as when it is made.
+	merge := func(tx pgx.Tx) (map[string]string, error) {
+		var connID, status string
 		var managed *string
-		err := tx.QueryRow(ctx, `SELECT connector, environment, status, provisioned_by FROM connections WHERE id = $1`, id).Scan(&connID, &env, &status, &managed)
+		err := tx.QueryRow(ctx, `SELECT connector, environment, name, status, mode, provisioned_by FROM connections WHERE id = $1`, id).Scan(&connID, &env, &name, &status, &mode, &managed)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return secrets.ErrNotFound
+			return nil, secrets.ErrNotFound
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := envParam(r, env); err != nil {
-			return err
+			return nil, err
 		}
 		if managed != nil {
-			return fmt.Errorf("%w: this connection is kept by Taskiem (%s); its credentials cannot be changed", errConflict, *managed)
+			return nil, fmt.Errorf("%w: this connection is kept by Taskiem (%s); its credentials cannot be changed", errConflict, *managed)
+		}
+		if err := ownsPayrolla(p, connID, env, "Only the owner can change Payrolla's key."); err != nil {
+			return nil, err
 		}
 		if status == "expired" {
-			return fmt.Errorf("%w: the connection has expired; connect again rather than adding to it", errConflict)
+			return nil, fmt.Errorf("%w: the connection has expired; connect again rather than adding to it", errConflict)
 		}
-		c, ok := connectorByID(reg, connID)
-		if !ok {
-			return fmt.Errorf("%w: connector %s is no longer available", errConflict, connID)
+		var ok bool
+		if c, ok = connectorByID(reg, connID); !ok {
+			return nil, fmt.Errorf("%w: connector %s is no longer available", errConflict, connID)
 		}
 		if err := refuseMadeFields(c, req.Credentials); err != nil {
-			return err
+			return nil, err
 		}
 		existing, err := s.Vault.ConnectionCredentialsTx(ctx, tx, p.TenantID, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		merged := map[string]string{}
 		for k, v := range existing {
-			merged[k] = v
+			if k != connector.ModeKey {
+				merged[k] = v
+			}
 		}
 		for k, v := range req.Credentials {
 			if v == "" {
@@ -913,16 +1009,62 @@ func (s *Server) mergeConnectionCredentials(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		if err := checkCredentials(c, merged); err != nil {
+			return nil, err
+		}
+		if req.Check {
+			was := ""
+			if mode != nil {
+				was = *mode
+			}
+			if err := sameMode(c, name, merged, was); err != nil {
+				return nil, err
+			}
+		}
+		return merged, nil
+	}
+	if req.Check {
+		var creds map[string]string
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			creds, err = merge(tx)
+			return err
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		m := ""
+		if mode != nil {
+			m = *mode
+		}
+		if err := s.testCredentials(ctx, p.TenantID, c, withMode(creds, m)); err != nil {
+			s.fail(w, r, fmt.Errorf("%w. Nothing was changed", err))
+			return
+		}
+	}
+	subscribes := false
+	err = s.tx(r, func(tx pgx.Tx) error {
+		merged, err := merge(tx)
+		if err != nil {
 			return err
 		}
 		if err := s.Vault.ReplaceCredentialsTx(ctx, tx, p.TenantID, id, merged, p.Actor()); err != nil {
 			return err
+		}
+		if req.Check {
+			if subscribes, err = declareConnectionSubscriptions(ctx, tx, p.TenantID, env, c, name, merged); err != nil {
+				return err
+			}
+			if err := remote.RepairConnection(ctx, tx, env, c.Ref(), name); err != nil {
+				return err
+			}
 		}
 		return secrets.SetRouteKeysTx(ctx, tx, p.TenantID, id, c.Manifest.RouteKeys(merged))
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if subscribes {
+		s.applyConnectionSubscriptions(r)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -935,18 +1077,80 @@ type connectionUse struct {
 }
 
 // connectionUses lists the deployed workflows in the connection's
-// environment with a step on its connector that names it, or names no
-// connection (which the only connection of that connector serves).
-func connectionUses(ctx context.Context, tx pgx.Tx, env, connectorID, name string) ([]connectionUse, error) {
+// environment with a step or trigger on its connector that names it, or
+// names no connection (which the only connection of that connector
+// serves). For a payments account (rail) a step on whichever account the
+// business has (payments@1, a capability) counts too.
+func connectionUses(ctx context.Context, tx pgx.Tx, env, connectorID, name string, rail bool) ([]connectionUse, error) {
 	rows, err := tx.Query(ctx, `SELECT w.id, w.name, d.environment FROM deployments d
 		JOIN workflows w ON w.id = d.workflow_id
 		JOIN workflow_versions wv ON wv.workflow_id = d.workflow_id AND wv.version = d.version
-		WHERE d.environment = $1 AND jsonb_path_exists(wv.definition, '$.** ? (@.connector starts with $c && (@.connection == $n || !exists(@.connection)))', jsonb_build_object('c', $2::text, 'n', $3::text))
-		ORDER BY w.name`, env, connectorID+"@", name)
+		WHERE d.environment = $1 AND (jsonb_path_exists(wv.definition, '$.** ? (@.connector starts with $c && (@.connection == $n || !exists(@.connection)))', jsonb_build_object('c', $2::text, 'n', $3::text))
+			OR $4 AND jsonb_path_exists(wv.definition, '$.** ? ((@.connector starts with "payments@" || exists(@.uses)) && (@.connection == $n || !exists(@.connection)))', jsonb_build_object('n', $3::text)))
+		ORDER BY w.name`, env, connectorID+"@", name, rail)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[connectionUse])
+}
+
+// connectorUses lists the live workflows with a step on a connector (ref is
+// its id and major, "x_acme_ledger@1"): what stops when it is disabled or
+// uninstalled.
+func connectorUses(ctx context.Context, tx pgx.Tx, ref string) ([]connectionUse, error) {
+	rows, err := tx.Query(ctx, `SELECT w.id, w.name, d.environment FROM deployments d
+		JOIN workflows w ON w.id = d.workflow_id
+		JOIN workflow_versions wv ON wv.workflow_id = d.workflow_id AND wv.version = d.version
+		WHERE jsonb_path_exists(wv.definition, '$.** ? (@.connector == $c)', jsonb_build_object('c', $1::text))
+		ORDER BY w.name, d.environment`, ref)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[connectionUse])
+}
+
+// connectionPays says, in plain words, what of the business takes its
+// customers' money through a connection besides its workflows: the live
+// forms of its shop, invoices still to be paid, and students' account
+// numbers. Only prod's payments accounts have any.
+func connectionPays(ctx context.Context, tx pgx.Tx, env, connectorID, name string, rail bool) ([]string, error) {
+	out := []string{}
+	if env != "prod" || !rail {
+		return out, nil
+	}
+	var forms []string
+	var invoices, students int
+	// A bare name is Paystack's in a shop's form (storefront.checkoutChannel);
+	// an invoice's is whichever payments account has that name.
+	if err := tx.QueryRow(ctx, `SELECT
+		ARRAY(SELECT a.label FROM storefront_actions a JOIN storefronts s ON s.id = a.storefront_id
+			WHERE a.enabled AND a.payment <> 'none' AND s.status = 'published'
+			AND CASE WHEN COALESCE(a.options->>'connection', '') LIKE '%/%' THEN a.options->>'connection'
+				ELSE 'paystack/' || COALESCE(NULLIF(a.options->>'connection', ''), 'main') END = $1 || '/' || $2
+			ORDER BY a.position, a.label),
+		(SELECT count(*) FROM customer_invoices i WHERE i.kind = 'invoice' AND i.status <> 'draft' AND i.paid_at IS NULL AND i.voided_at IS NULL
+			AND (i.connection = $1 || '/' || $2 OR i.connection = $2 AND ($1 = 'paystack' OR NOT EXISTS (
+				SELECT 1 FROM connections c WHERE c.environment = 'prod' AND c.connector = 'paystack' AND c.name = $2 AND c.status = 'active')))),
+		(SELECT count(*) FROM school_student_accounts a JOIN school_settings t ON t.tenant_id = a.tenant_id AND t.enabled WHERE a.channel = $1 || '/' || $2 AND a.details IS NOT NULL)`,
+		connectorID, name).Scan(&forms, &invoices, &students); err != nil {
+		return nil, err
+	}
+	if len(forms) > 0 {
+		out = append(out, "Your shop takes customers' payments through it: "+strings.Join(forms, ", ")+". They stop taking payment online.")
+	}
+	switch {
+	case invoices == 1:
+		out = append(out, "1 invoice is still to be paid. The customer can no longer pay it through this.")
+	case invoices > 1:
+		out = append(out, fmt.Sprintf("%d invoices are still to be paid. Customers can no longer pay them through this.", invoices))
+	}
+	switch {
+	case students == 1:
+		out = append(out, "1 student has an account number on it for school fees. Taskiem will not hear of money paid into it.")
+	case students > 1:
+		out = append(out, fmt.Sprintf("%d students have account numbers on it for school fees. Taskiem will not hear of money paid into them.", students))
+	}
+	return out, nil
 }
 
 // deleteConnection removes a connection. One that a deployed workflow
@@ -1001,6 +1205,7 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uses []connectionUse
+	var pays []string
 	var revoke func()
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var connID, name, env, authType string
@@ -1018,10 +1223,15 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 		if managed != nil {
 			return fmt.Errorf("%w: this connection is kept by Taskiem (%s) and cannot be deleted", errConflict, *managed)
 		}
-		if uses, err = connectionUses(ctx, tx, env, connID, name); err != nil {
+		c, _ := connectorByID(reg, connID)
+		rail := c != nil && c.Manifest.KindOf() == "rail"
+		if uses, err = connectionUses(ctx, tx, env, connID, name, rail); err != nil {
 			return err
 		}
-		if len(uses) > 0 && !force {
+		if pays, err = connectionPays(ctx, tx, env, connID, name, rail); err != nil {
+			return err
+		}
+		if (len(uses) > 0 || len(pays) > 0) && !force {
 			return errConnectionInUse
 		}
 		if authType == "oauth2" {
@@ -1042,7 +1252,7 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errConnectionInUse):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "deployed workflows use this connection; disconnect with force=true to delete it anyway", "code": "in_use", "workflows": uses})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "live workflows or payments use this connection; disconnect with force=true to delete it anyway", "code": "in_use", "workflows": uses, "payments": pays})
 		return
 	case err != nil:
 		s.fail(w, r, err)

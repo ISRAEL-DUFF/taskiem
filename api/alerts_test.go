@@ -220,7 +220,7 @@ func TestAlertRuleKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(mail.all(), "\n")
-	for _, want := range []string{"loan has been running over 1h0m0s in prod", "Approval waiting over 24h0m0s: loan", "loan needs reconciliation in prod",
+	for _, want := range []string{"loan has been running over 1 hour in prod", "Approval waiting over 24 hours: loan", "loan needs a person in prod",
 		"paystack@1 changed its response to transfer", "The api key ci expires"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no alert %q in:\n%s", want, joined)

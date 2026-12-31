@@ -90,11 +90,19 @@ func matchTables(tables []datatables.Table, name string) []datatables.Table {
 	return exact
 }
 
-// numberedTables lists tables for a pick.
+// numberedTables lists tables for a pick; two called the same are told
+// apart by the name workflows use, which a message may name them by too.
 func numberedTables(tables []datatables.Table) string {
 	lines := make([]string, len(tables))
+	same := map[string]int{}
+	for _, t := range tables {
+		same[matchKey(tableTitle(t))]++
+	}
 	for i, t := range tables {
 		lines[i] = strconv.Itoa(i+1) + ". " + whatsapp.SafeText(tableTitle(t))
+		if same[matchKey(tableTitle(t))] > 1 {
+			lines[i] += " (" + t.Name + ")"
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -582,7 +590,7 @@ func tablesChatReason(err error) string {
 
 // waTableFind answers "find <table> <text>": the table is the longest
 // name or title the words start with, the rest is the search (text alone
-// on the table's first text column, or column:text), and up to five rows
+// on its text columns, or column:text), and up to five rows
 // come back as short numbered lines, personal values masked, for *more*,
 // *change 2* and *delete 2* (chat_tables_rows.go).
 func (s *Server) waTableFind(ctx context.Context, c *chat, arg string) error {
@@ -622,10 +630,18 @@ func (s *Server) waTableFind(ctx context.Context, c *chat, arg string) error {
 			return err
 		}
 		return c.say(ctx, s, c.t("wa.table.no_match", "name", fmt.Sprintf("%q", whatsapp.SafeText(arg))))
-	case len(match) > 1:
-		return c.say(ctx, s, c.t("wa.table.which_find", "list", numberedTables(match)))
 	case text == "":
 		return c.say(ctx, s, c.t("wa.table.find_what"))
+	case len(match) > 1:
+		match = match[:min(waPickMax, len(match))]
+		f := &chatFound{Title: tableTitle(match[0]), Text: text}
+		for _, t := range match {
+			f.Pick = append(f.Pick, t.ID)
+		}
+		if err := s.saveSession(ctx, c, stateCollecting, chatData{Found: f}, waPendingTTL); err != nil {
+			return err
+		}
+		return c.say(ctx, s, c.t("wa.table.which", "list", numberedTables(match)))
 	}
 	return s.waFindPage(ctx, c, match[0], text, 0)
 }

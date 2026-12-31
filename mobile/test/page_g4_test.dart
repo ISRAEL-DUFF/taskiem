@@ -198,7 +198,7 @@ void main() {
       acts.add(body);
       return {
         'kind': 'tool',
-        'tool': {'button': 'b1', 'command': 'move-ticket', 'name': 'Move ticket', 'inputs': {'ref': body['row'], 'status': body['to']}, 'once': false},
+        'tool': {'button': 'b1', 'command': 'move-ticket', 'name': 'Move ticket', 'inputs': {'ref': body['row'], 'status': body['to']}, 'once': false, 'about': 'Printer jam'},
       };
     };
     api.server.answers['0193b000-0000-7000-8000-000000000001'] = [
@@ -246,6 +246,9 @@ void main() {
     expect(start.body['input'], {'ref': '1', 'status': 'doing'});
     expect(start.body['button'], 'b1');
     moved.add('1');
+    // Before Yes: which card it is for, by its name.
+    expect(find.textContaining('Printer jam', findRichText: true), findsWidgets);
+    expect(find.textContaining('For', findRichText: true), findsWidgets);
     await t.tap(find.bySemanticsLabel('Yes, run it'));
     await settle(t);
     expect(api.server.sent.last.path, '/v1/tools/move-ticket/confirm');

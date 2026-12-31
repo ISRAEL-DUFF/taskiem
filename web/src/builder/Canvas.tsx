@@ -56,7 +56,7 @@ type StepData = {
 type TriggerData = { words: string; detail?: string; ran?: boolean };
 type PlaceData = { at: InsertAt; label?: string; onAdd: (at: InsertAt) => void; readOnly: boolean; kind: "empty" | "then" };
 type NoteData = { note: Note; onChange: (n: Note | null) => void; readOnly: boolean };
-type EdgeData = { label?: string; tone?: "yes" | "no"; at: InsertAt; desc: string; onAdd: (at: InsertAt) => void; dim?: boolean; readOnly: boolean };
+type EdgeData = { label?: string; tone?: "yes" | "no"; at: InsertAt; desc: string; onAdd: (at: InsertAt) => void; onRemove?: () => void; dim?: boolean; readOnly: boolean };
 
 type StepNodeT = Node<StepData, "step">;
 type TriggerNodeT = Node<TriggerData, "trigger">;
@@ -205,6 +205,18 @@ function FlowArrow({ id, sourceX, sourceY, targetX, targetY, sourcePosition, tar
             <Icon name="plus" />
           </button>
         )}
+        {selected && d.onRemove && (
+          <button
+            type="button"
+            className="barrow-add nodrag nopan"
+            aria-label={`Take away the arrow ${d.desc}`}
+            title="Take this arrow away (Delete)"
+            style={{ transform: `translate(-50%, -50%) translate(${addX}px, ${addY + 28}px)` }}
+            onClick={d.onRemove}
+          >
+            <Icon name="close" />
+          </button>
+        )}
       </EdgeLabelRenderer>
     </>
   );
@@ -231,6 +243,8 @@ export interface CanvasProps {
   onConnect: (source: string, target: string) => void;
   onDisconnect: (source: string, target: string) => void;
   onLayout: (layout: Record<string, unknown>, done: boolean) => void;
+  /** A window is open over the canvas: Delete there is not the canvas's. */
+  covered?: boolean;
   /** Bumped to fit the view (Tidy up, a step added). */
   fitKey: number;
 }
@@ -252,6 +266,8 @@ export function Canvas(p: CanvasProps) {
   const tested = !!p.result;
   const status = (id: string) => (tested ? (p.result?.steps[id] ?? "not run") : undefined);
 
+  // The arrow that is selected, for Delete to take away.
+  const [arrow, setArrow] = useState<string | null>(null);
   // The sizes React Flow measured: the nodes are made afresh on each draw,
   // and the map and fitting the view need them.
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
@@ -312,7 +328,17 @@ export function Canvas(p: CanvasProps) {
     target: e.target,
     sourceHandle: e.sourceHandle,
     deletable: !p.readOnly && !!e.need,
-    data: { label: e.label, tone: e.tone, at: e.at, desc: arrowWords(e, names), onAdd: p.onAdd, readOnly: p.readOnly, dim: tested && (status(e.target) === "not run" || status(e.target) === "skipped") },
+    selected: e.id === arrow,
+    data: {
+      label: e.label,
+      tone: e.tone,
+      at: e.at,
+      desc: arrowWords(e, names),
+      onAdd: p.onAdd,
+      onRemove: !p.readOnly && e.need ? () => e.need && p.onDisconnect(e.need.source, e.need.target) : undefined,
+      readOnly: p.readOnly,
+      dim: tested && (status(e.target) === "not run" || status(e.target) === "skipped"),
+    },
   }));
 
   const onNodesChange = (changes: NodeChange<AnyNode>[]) => {
@@ -329,7 +355,10 @@ export function Canvas(p: CanvasProps) {
           layout = { ...layout, __notes: notesOf(layout).map((n) => (n.id === nid ? { ...n, x: at.x, y: at.y } : n)) };
         } else layout = { ...layout, [c.id]: c.position as XY };
       } else if (c.type === "select") {
-        if (c.selected && !c.id.startsWith("note:") && c.id !== TRIGGER) p.onSelect(c.id);
+        if (c.selected && !c.id.startsWith("note:") && c.id !== TRIGGER) {
+          setArrow(null);
+          p.onSelect(c.id);
+        }
       } else if (c.type === "remove" && !c.id.startsWith("note:") && c.id !== TRIGGER) {
         p.onRemove(c.id);
       }
@@ -340,6 +369,12 @@ export function Canvas(p: CanvasProps) {
   };
   const onEdgesChange = (changes: EdgeChange<FlowEdgeT>[]) => {
     for (const c of changes) {
+      if (c.type === "select" && c.selected) {
+        // One thing at a time: Delete takes the arrow away, never the step
+        // that was selected before it.
+        setArrow(c.id);
+        p.onSelect(null);
+      }
       if (c.type !== "remove") continue;
       const e = graph.edges.find((x) => x.id === c.id);
       if (e?.need) p.onDisconnect(e.need.source, e.need.target);
@@ -355,8 +390,8 @@ export function Canvas(p: CanvasProps) {
       onEdgesChange={onEdgesChange}
       onConnect={(c: Connection) => c.source && c.target && p.onConnect(c.source, c.target)}
       onNodeClick={(_, n) => (n.id === TRIGGER ? p.onOpenTrigger() : n.type === "step" ? p.onOpen(n.id) : undefined)}
-      onPaneClick={() => p.onSelect(null)}
-      deleteKeyCode={p.readOnly ? null : ["Delete", "Backspace"]}
+      onPaneClick={() => (setArrow(null), p.onSelect(null))}
+      deleteKeyCode={p.readOnly || p.covered ? null : ["Delete", "Backspace"]}
       fitView
       fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
       minZoom={0.25}

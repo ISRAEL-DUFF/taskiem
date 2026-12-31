@@ -9,13 +9,12 @@ import { COLUMNS_FROM } from "../lib/frame";
 import { RunPage } from "./Run";
 import { Badge, EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
-import { duration } from "../lib/timeline";
+import { duration, statusWords } from "../lib/timeline";
+import { startedByWords } from "../lib/home";
 import { dayAfter, dayGroups, dayStart, filterRuns, runLook } from "../lib/lists";
 
 const STATUSES = ["", "running", "waiting", "queued", "needs_reconciliation", "completed", "failed", "cancelled"];
 const FILTERS = ["q", "status", "workflow", "env", "from", "to", "ref"];
-/** A bare id says nothing to a person; who started a run shows only when it reads as a name or address. */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** /runs and /runs/:id: the list, and one run: its own page, or, wide enough,
  * beside the list. ?view=canvas has the run on a page of its own at any
@@ -30,7 +29,7 @@ export function RunsAndOne() {
 
 /** The list; `openId` set, empty or not, when it keeps the open one beside it. */
 function Runs({ openId }: { openId?: string }) {
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const p = (k: string) => params.get(k) ?? "";
   const [q, status, workflow, env, from, to, ref] = FILTERS.map(p) as [string, string, string, string, string, string, string];
@@ -41,12 +40,16 @@ function Runs({ openId }: { openId?: string }) {
   const { data, error } = useLoad(() => get<{ runs: RunSummary[] }>(`/v1/runs?${query}`), [status, workflow, env, ref, to], true);
   const workflows = useLoad(() => (can("workflow.read") ? get<{ workflows: WorkflowSummary[] }>("/v1/workflows") : Promise.resolve({ workflows: [] })), []);
   const envs = useEnvironments();
+  // Who started each, by name, for whoever may list the members.
+  const members = useLoad(() => (can("member.manage") ? get<{ members: { user_id: string; name: string; email: string }[] }>("/v1/members") : Promise.resolve({ members: [] })), []);
+  const names = new Map((members.data?.members ?? []).map((m) => [m.user_id, m.name || m.email]));
+  if (me?.user) names.set(me.user.id, me.user.name || me.user.email);
   const [more, setMore] = useState<RunSummary[]>([]);
   // Older pages belong to the filters they were read with, however those change.
   useEffect(() => setMore([]), [status, workflow, env, ref, to]);
   const act = useAction();
   const loaded = [...(data?.runs ?? []), ...more.filter((m) => !data?.runs.some((r) => r.id === m.id))];
-  const runs = filterRuns(loaded, q, from);
+  const runs = filterRuns(loaded, q, from, names);
   const last = loaded[loaded.length - 1];
   // Older pages can still hold matches until the oldest loaded run is before the range.
   const older = loaded.length >= 50 && !!last && (!from || new Date(last.started_at).getTime() >= dayStart(from));
@@ -75,7 +78,7 @@ function Runs({ openId }: { openId?: string }) {
           <select aria-label="Status" value={status} onChange={(e) => set("status", e.target.value)}>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s ? s.replaceAll("_", " ") : "All statuses"}
+                {s ? statusWords(s) : "All statuses"}
               </option>
             ))}
           </select>
@@ -176,7 +179,7 @@ function Runs({ openId }: { openId?: string }) {
                   </span>
                 ),
                 title: r.workflow,
-                sub: runSub(r),
+                sub: runSub(r, names),
                 cells: [runTime(r), r.ended_at ? duration(r.started_at, r.ended_at) : "–", <Badge value={r.status} />],
               };
             }),
@@ -197,7 +200,7 @@ function Runs({ openId }: { openId?: string }) {
                   icon={look.icon}
                   tone={look.tone}
                   title={r.workflow}
-                  sub={runSub(r)}
+                  sub={runSub(r, names)}
                   side={runTime(r)}
                   sideSub={r.status === "completed" ? (r.ended_at ? duration(r.started_at, r.ended_at) : undefined) : <Badge value={r.status} />}
                 />
@@ -237,8 +240,8 @@ function Runs({ openId }: { openId?: string }) {
 }
 
 /** The version, the environment, and who started it, when that is a name. */
-function runSub(r: RunSummary): string {
-  return [`v${r.version}`, r.environment, r.started_by && !UUID.test(r.started_by) ? r.started_by : ""].filter(Boolean).join(" · ");
+function runSub(r: RunSummary, names: Map<string, string>): string {
+  return [`v${r.version}`, r.environment, r.started_by ? `by ${startedByWords(r.started_by, undefined, names)}` : ""].filter(Boolean).join(" · ");
 }
 
 function runTime(r: RunSummary): string {

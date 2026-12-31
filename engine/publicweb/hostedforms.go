@@ -385,7 +385,7 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 		msg := pub.Trigger.Title + " is for members of " + pub.Business + ". It opens in the Taskiem app, where you sign in."
 		d := appData{closedData: closedData{pageData: pageData{Title: pub.Trigger.Title, Lang: "en", Look: s.lookFor(r.Context(), pub.Tenant, pub.Business)}, Business: pub.Business, Message: msg}}
 		if s.AppURL != "" {
-			d.App = strings.TrimRight(s.AppURL, "/") + "/forms/" + pub.PublicID
+			d.App = strings.TrimRight(s.AppURL, "/") + "/forms/" + pub.Endpoint.String() // as the app opens it
 		}
 		s.renderPrivate(w, r, http.StatusOK, "formapp.html", d)
 		return
@@ -1375,7 +1375,7 @@ func (hf *hform) readFile(st *hstate, f *field, r *http.Request, carried *int) s
 	}
 	ctype := strings.TrimSpace(strings.SplitN(http.DetectContentType(data), ";", 2)[0])
 	if !f.acceptsType(ctype) {
-		return "The file for " + f.Label + " is not a type this question takes (" + strings.ReplaceAll(f.Accept, ",", ", ") + ")."
+		return "The file for " + f.Label + " is not a kind this question takes. Send " + f.acceptWords() + "."
 	}
 	n := 0
 	for name := range st.Files {
@@ -1765,10 +1765,14 @@ func (s *Server) formAfter(w http.ResponseWriter, r *http.Request, hf *hform, re
 	case "redirect":
 		if target, ok := safeRedirect(after.URL, hf.origins); ok && !hf.embed && len(updates) == 0 {
 			// The URL is the form's own config, on one of the organisation's
-			// verified websites: never one the request names.
-			w.Header().Set("Location", target) //nolint:gosec // G710: the form's own after.url, only on a verified website (TestHostedFormAfter)
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusSeeOther)
+			// verified websites: never one the request names. A page that
+			// then moves on, not a 303: the answers were posted, and the
+			// page's form-action 'self' stops a browser following a post's
+			// redirect to another site. The button is for a browser that
+			// does not move by itself.
+			d.Message = "Your answers have been sent to " + hf.business + ". Taking you to their website…"
+			d.Refresh, d.StatusURL = "0; url="+target, target
+			s.renderPrivate(w, r, http.StatusOK, "formdone.html", d)
 			return
 		}
 	case "result":
@@ -1895,7 +1899,7 @@ func (s *Server) formReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.formLimiter().Allow(s.ipKey(r)) {
-		w.WriteHeader(http.StatusTooManyRequests)
+		s.formNotice(w, r, http.StatusTooManyRequests, "Report this form", uuid.Nil, "", "Too many reports came from here. Please try again in a few minutes.")
 		return
 	}
 	form := r.PostForm.Get("form")
@@ -1914,7 +1918,8 @@ func (s *Server) formReport(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.Logger.Warn("form host: a form step was reported", "form", form)
 	}
-	w.WriteHeader(http.StatusNoContent)
+	// Taken or not (too many from one address), the answer is the same.
+	s.formNotice(w, r, http.StatusOK, "Report this form", uuid.Nil, "", "Thank you. Your report was sent to Taskiem. If the form looks like a scam, do not fill it in, and do not pay or share any codes.")
 }
 
 // safeRedirect is after.url when it is https on one of the organisation's

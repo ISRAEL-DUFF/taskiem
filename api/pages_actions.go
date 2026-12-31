@@ -266,10 +266,15 @@ func (s *Server) drawG2(ctx context.Context, pc *pageCtx, b pages.Block) map[str
 	return nil
 }
 
-// markActions greys a tool's button the viewer may not use, saying why.
+// markActions greys a button the viewer may not use, saying why. A signal's
+// workflow may be kept to some roles as well: the run's own version says
+// which, so that is said when it is pressed.
 func (s *Server) markActions(ctx context.Context, pc *pageCtx, as []pages.ShownAction) []pages.ShownAction {
 	p := principalFrom(ctx)
 	for i, a := range as {
+		if a.Kind == pages.ActSignal && !p.Can(PermRunStart) {
+			as[i].Disabled = "Your role does not use this button."
+		}
 		if a.Kind != pages.ActTool {
 			continue
 		}
@@ -289,7 +294,7 @@ func (s *Server) markActions(ctx context.Context, pc *pageCtx, as []pages.ShownA
 	return as
 }
 
-// markRows greys each row's tool buttons the viewer may not use.
+// markRows greys each row's buttons the viewer may not use.
 func (s *Server) markRows(ctx context.Context, pc *pageCtx, out map[string]any) {
 	rows, ok := out["rows"].([]pages.Shown)
 	if !ok {
@@ -357,7 +362,7 @@ func (s *Server) drawStatus(ctx context.Context, pc *pageCtx, b pages.Block, out
 	})
 	if err != nil {
 		s.Logger.Warn("pages: a run's status", "page", pc.page.Name, "part", b.ID, "err", err)
-		out["error"] = "Taskiem could not read this part just now. Pull to try again."
+		out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 		return out
 	}
 	if run == uuid.Nil {
@@ -394,7 +399,7 @@ func (s *Server) drawStatus(ctx context.Context, pc *pageCtx, b pages.Block, out
 // for a moment, and said to be still working past it.
 func (s *Server) drawToolPart(ctx context.Context, pc *pageCtx, b pages.Block, out map[string]any) map[string]any {
 	if b.Type == "figure" {
-		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.Naira
+		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.IsMoney()
 	} else {
 		out["title"], out["size"], out["empty"] = b.Title, nonEmpty(b.Size, "full"), nonEmpty(b.Empty, "Nothing to show")
 		out["has_detail"] = b.Detail != nil
@@ -416,14 +421,14 @@ func (s *Server) drawToolPart(ctx context.Context, pc *pageCtx, b pages.Block, o
 			out["error"] = "This part's values do not fit its tool: " + strings.Join(bad, "; ") + "."
 		} else {
 			s.Logger.Warn("pages: a tool's part", "page", pc.page.Name, "part", b.ID, "err", err)
-			out["error"] = "Taskiem could not work this part out just now. Pull to try again."
+			out["error"] = "Taskiem could not work this part out just now. Try again in a moment."
 		}
 		return out
 	}
 	switch got.status {
 	case "completed":
 	case "failed", "cancelled":
-		out["error"] = "The tool could not work this out. Refresh to try again."
+		out["error"] = "The tool could not work this out. Try again in a moment."
 		return out
 	default:
 		out["working"] = "Still working…"
@@ -854,7 +859,14 @@ func (s *Server) actTool(w http.ResponseWriter, r *http.Request, pc *pageCtx, b 
 	}
 	_ = s.clearPageTools(ctx, p, pc.row.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"kind": pages.ActTool,
-		"tool": pressed{Button: id, Command: t.Command, Name: t.Name, Inputs: inputs, Once: a.Once}})
+		"tool": pagePressed{pressed{Button: id, Command: t.Command, Name: t.Name, Inputs: inputs, Once: a.Once}, pages.RowName(b, act)}})
+}
+
+// pagePressed is the tool a page's button gives, and what the button was
+// pressed on, to be named before Yes.
+type pagePressed struct {
+	pressed
+	About string `json:"about,omitempty"`
 }
 
 // pageButtonPlace is where a page's button is minted: the page's version,
@@ -897,7 +909,7 @@ func (s *Server) actSignal(w http.ResponseWriter, r *http.Request, pc *pageCtx, 
 	// A signal moves a run on: as starting one, it needs run.start, and a
 	// key kept to another environment never reaches prod's runs.
 	if !p.Can(PermRunStart) || (p.Environment != "" && p.Environment != pageToolEnv) {
-		s.fail(w, r, fmt.Errorf("%w: your role cannot tell a run something", errForbidden))
+		s.fail(w, r, fmt.Errorf("%w: your role does not use this button", errForbidden))
 		return
 	}
 	input := pages.ActionValues(b, sig.Input, act)
@@ -978,7 +990,11 @@ func (s *Server) actSignal(w http.ResponseWriter, r *http.Request, pc *pageCtx, 
 		return
 	}
 	if !req.Yes {
-		writeJSON(w, http.StatusOK, map[string]any{"kind": pages.ActSignal, "asks": a.Label + "?", "sent": false})
+		asks := a.Label + "?"
+		if of := pages.RowName(b, act); of != "" {
+			asks = a.Label + ": " + of + "?"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"kind": pages.ActSignal, "asks": asks, "sent": false})
 		return
 	}
 	took, err := s.Store.DeliverSignalToRun(ctx, p.TenantID, found.run, found.step, sig.Name, input)

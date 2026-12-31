@@ -36,7 +36,7 @@ Map<String, dynamic> _recipe(String id, String title, String command, String car
   'params': [
     {'name': 'command', 'type': 'command', 'title': 'Its word', 'description': 'What people type to use it, after /.', 'required': true, 'default': command, 'example': command},
     {'name': 'table', 'type': 'string', 'title': 'Table', 'description': 'The table.', 'required': false, 'default': 'customers', 'example': 'customers', 'picker': 'table'},
-    {'name': 'roles', 'type': 'roles', 'title': 'Who can use it', 'description': 'The roles whose people may use it.', 'required': false, 'default': ['owner', 'manager'], 'example': ['owner', 'manager']},
+    {'name': 'roles', 'type': 'roles', 'title': 'Who can use it', 'description': 'The roles whose people may use it.', 'required': false, 'default': ['owner', 'admin'], 'example': ['owner', 'admin']},
     ...params,
   ],
   'steps': <Object>[],
@@ -84,6 +84,10 @@ class _Api {
               201,
               headers: _json,
             );
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/approver-roles') {
+            expect(req.url.queryParameters['for'], 'start');
+            return http.Response(jsonEncode({'members': 3, 'roles': [for (final r in ['admin', 'builder', 'cashier', 'operator']) {'name': r, 'builtin': true, 'holders': 1}]}), 200, headers: _json);
           }
           return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
         }),
@@ -147,15 +151,25 @@ void main() {
     await settle(t);
     expect(find.text('The word to type in the chat'), findsOneWidget);
     // Who can use it, shown and changeable (review M6, 4).
-    expect(find.text('Who can use it'), findsOneWidget);
-    expect(find.text('owner, manager'), findsOneWidget);
+    expect(find.textContaining('Who can use it'), findsOneWidget);
+    // Ticked from the business's roles, never typed; owners always may.
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Cashier'), findsOneWidget);
+    expect(find.text('Owner'), findsNothing);
     expect(find.textContaining('Says back a card'), findsOneWidget);
     await looks(t, 'recipes-add');
     await t.enterText(find.byType(EditableText).first, '/Find Customer');
+    // The whole sheet at once, for a role under the button.
+    t.view.physicalSize = const Size(360, 1300);
+    await settle(t);
+    await t.tap(find.text('Cashier'));
+    await settle(t);
+    t.view.physicalSize = const Size(360, 760);
+    await settle(t);
     await t.tap(find.text('Add it as a draft'));
     await settle(t);
     expect((api.sent.single['params'] as Map)['command'], 'find-customer');
-    expect((api.sent.single['params'] as Map)['roles'], ['owner', 'manager']);
+    expect((api.sent.single['params'] as Map)['roles'], ['owner', 'admin', 'cashier']);
     expect(find.text('Look something up is saved as a draft'), findsOneWidget);
     expect(find.textContaining('is taken'), findsNothing);
     // The toast has gone by the time the page is pictured.

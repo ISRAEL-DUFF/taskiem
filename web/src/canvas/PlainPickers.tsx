@@ -18,6 +18,7 @@ import {
   type Schedule,
   type Source,
 } from "../lib/plaincanvas";
+import { zoneWords } from "../lib/time";
 
 const EVERY: [Every, string][] = [
   ["day", "Every day"],
@@ -28,7 +29,7 @@ const EVERY: [Every, string][] = [
 ];
 
 /** When a scheduled workflow runs, chosen in words. Null onChange never happens: the cron is always one it says. */
-export function SchedulePicker({ cron, onChange }: { cron: string; onChange: (cron: string) => void }) {
+export function SchedulePicker({ cron, timezone, onChange }: { cron: string; timezone?: string; onChange: (cron: string) => void }) {
   const s = scheduleOf(cron);
   if (!s) {
     return <p className="hint">This schedule was set up by hand. Turn on Advanced in Settings to change it, or start again: <button type="button" className="link" onClick={() => onChange(cronOf(DEFAULT_SCHEDULE))}>choose a schedule</button>.</p>;
@@ -74,7 +75,7 @@ export function SchedulePicker({ cron, onChange }: { cron: string; onChange: (cr
           <input aria-label="At" type="time" value={s.time} onChange={(e) => e.target.value && set({ time: e.target.value })} />
         )}
       </span>
-      <p className="hint">{scheduleWords(s)}, Lagos time.</p>
+      <p className="hint">{scheduleWords(s)}, {zoneWords(timezone)}.</p>
     </div>
   );
 }
@@ -158,11 +159,11 @@ export function RulesBuilder({ sources, value, onChange }: { sources: Source[]; 
 }
 
 /** A wait or a time limit, picked from a list. */
-export function DurationPicker({ value, onChange, label, allowNone = false }: { value: string; onChange: (d: string) => void; label: string; allowNone?: boolean }) {
+export function DurationPicker({ value, onChange, label, allowNone = false, none = "No limit" }: { value: string; onChange: (d: string) => void; label: string; allowNone?: boolean; none?: string }) {
   const listed = DURATIONS.some(([v]) => v === value);
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {allowNone && <option value="">No limit</option>}
+      {allowNone && <option value="">{none}</option>}
       {!listed && value && <option value={value}>{value}</option>}
       {DURATIONS.map(([v, l]) => (
         <option key={v} value={v}>

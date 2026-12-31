@@ -632,6 +632,18 @@ func recordsChecks(ps *problems, at, name string, b Block, env Env) (datatables.
 		ps.add(at+"/source/records", "%s shows the business's %s, and %s is turned off in Settings.", name, v.Words, AreaWords(v.Area))
 		return datatables.Table{}, false
 	}
+	money := b.Money
+	for _, c := range b.Columns {
+		money += c.Money
+	}
+	if b.Detail != nil {
+		for _, l := range b.Detail.Lines {
+			money += l.Money
+		}
+	}
+	if money != "" {
+		ps.add(at+"/money", "%s shows amounts Taskiem keeps in kobo: tick them as money again.", name)
+	}
 	t := v.Table()
 	for j, c := range b.Source.Filters {
 		if col, ok := columnOf(t, c.Column); ok && (col.Personal || v.sealedColumn(c.Column)) {

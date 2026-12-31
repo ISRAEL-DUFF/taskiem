@@ -91,7 +91,7 @@ The run is started by `ussd:<reference>` in the environment the channel serves, 
 ## Setting up
 
 1. **Aggregator.** Get a USSD service code from Africa's Talking: a dedicated code, or a channel on a shared one ([needs people](needs-people.md#phase-3), W4). Its sandbox simulator works with the sandbox app.
-2. **Channel.** An admin (`secret.manage`) connects the aggregator under **Settings > USSD channels**: pick the aggregator and the channel's environment, and optionally list the addresses callbacks must come from. The page shows the callback URL, with its token, **once**; copy it before dismissing it. The same page rotates the token (the old URL stops working at once), changes the environment or the allow-list, turns the channel off (callbacks get 404) or disconnects it, and lists the service codes each environment serves. The API does the same:
+2. **Channel.** An admin (`secret.manage`) connects the aggregator under **Settings > USSD channels**: pick the aggregator and the channel's environment, and optionally list the addresses callbacks must come from. The page shows the callback URL, with its token, **once**; copy it before dismissing it. The card shows with the technical parts on, or once a channel is connected. The same page makes a new address, with a new token (the old URL stops working at once), changes the environment or the allow-list, turns the channel off (callbacks get 404) or disconnects it, and lists the service codes each environment serves. The API does the same:
 
    ```
    PUT /v1/ussd/channels/africastalking

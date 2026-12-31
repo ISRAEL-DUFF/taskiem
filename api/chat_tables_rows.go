@@ -48,6 +48,8 @@ type chatFound struct {
 	Ask  *datatables.QuerySpec `json:"ask,omitempty"`
 	Rows []int64               `json:"rows"`
 	Last int64                 `json:"last,omitempty"`
+	// Pick are the tables a search may be of, while which one is asked.
+	Pick []uuid.UUID `json:"pick,omitempty"`
 	// Op is change or delete while one is prepared; Phase is column (which
 	// detail), value (its new value) or confirm.
 	Op    string `json:"op,omitempty"`
@@ -72,7 +74,7 @@ var (
 // the session so the numbers mean something.
 func (s *Server) waFindPage(ctx context.Context, c *chat, t datatables.Table, text string, before int64) error {
 	title := whatsapp.SafeText(tableTitle(t))
-	filter, ok := searchFilter(t.Columns, text)
+	filter, ok := searchFilter(t, text)
 	if !ok {
 		return c.say(ctx, s, c.t("wa.table.find_no_column", "table", title))
 	}
@@ -132,6 +134,20 @@ func (s *Server) waFoundReply(ctx context.Context, c *chat, text, cmd string) (b
 	f := c.data.Found
 	if f.Op != "" {
 		return true, s.waRowReply(ctx, c, f, text, cmd)
+	}
+	if len(f.Pick) > 0 {
+		n, err := strconv.Atoi(strings.TrimSpace(cmd))
+		if err != nil || n < 1 || n > len(f.Pick) {
+			return false, s.saveSession(ctx, c, stateIdle, chatData{}, 0)
+		}
+		t, err := s.waGetTable(ctx, c.tenant.ID, f.Pick[n-1])
+		if err != nil {
+			return true, s.waRowTableGone(ctx, c, f, err)
+		}
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return true, err
+		}
+		return true, s.waFindPage(ctx, c, t, f.Text, 0)
 	}
 	switch {
 	case cmd == "more" || cmd == "next":

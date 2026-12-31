@@ -392,6 +392,28 @@ func TestAdminAndErasure(t *testing.T) {
 	if s := toJSON(owner.must(200, "GET", "/v1/egress?environment=prod", nil)); !strings.Contains(s, "api.example.com") {
 		t.Errorf("egress: %s", s)
 	}
+	// A host is taken off again, by those who may add one, and the list says
+	// which published workflow calls it.
+	hook := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Prices", "definition": json.RawMessage(
+		`{"schema":"wd/v1","id":"wf_prices","version":1,"name":"Prices","trigger":{"type":"manual"},"steps":[{"id":"get","type":"http","config":{"method":"GET","url":"https://api.example.com/p"}}]}`)})
+	if u := owner.must(200, "GET", "/v1/egress?environment=prod", nil)["used_by"].(map[string]any); len(u) != 0 {
+		t.Errorf("a draft uses nothing yet: %v", u)
+	}
+	owner.must(200, "POST", "/v1/workflows/"+hook["id"].(string)+"/versions/1/publish", nil)
+	if s := toJSON(owner.must(200, "GET", "/v1/egress?environment=prod", nil)["used_by"]); s != `{"api.example.com":["Prices"]}` {
+		t.Errorf("used by: %s", s)
+	}
+	owner.must(204, "POST", "/v1/egress", map[string]any{"environment": "prod", "host": "*.example.com"})
+	owner.must(204, "DELETE", "/v1/egress/prod/*.example.com", nil)
+	owner.must(204, "DELETE", "/v1/egress/prod/api.example.com", nil)
+	owner.must(404, "DELETE", "/v1/egress/prod/api.example.com", nil)
+	owner.must(400, "DELETE", "/v1/egress/prod/nohost", nil)
+	if h := owner.must(200, "GET", "/v1/egress?environment=prod", nil)["hosts"].([]any); len(h) != 0 {
+		t.Errorf("taken off: %v", h)
+	}
+	if s := toJSON(owner.must(200, "GET", "/v1/audit", nil)); !strings.Contains(s, "egress.remove") || !strings.Contains(s, "prod/api.example.com") {
+		t.Errorf("audit: %s", s)
+	}
 	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "fakepay@1", "name": "main", "credentials": map[string]string{}})
 	owner.must(409, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "fakepay@1", "name": "main", "credentials": map[string]string{}})
 	owner.must(400, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "nope@1", "credentials": map[string]string{}})

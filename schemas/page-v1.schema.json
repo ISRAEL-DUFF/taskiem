@@ -88,9 +88,11 @@
       "properties": {
         "label": { "type": "string", "minLength": 1, "maxLength": 40 },
         "value": { "$ref": "#/$defs/value" },
-        "naira": { "type": "boolean" }
+        "naira": { "description": "Money, the number in kobo.", "type": "boolean" },
+        "money": { "$ref": "#/$defs/money" }
       }
     },
+    "money": { "description": "Money, the number in naira (naira: true is kobo; one or the other).", "enum": ["naira"] },
     "detail": {
       "description": "shapes/v1: one row as a card, opened as a sheet from a row (a made tool's card answer, up to twelve lines here).",
       "type": "object",
@@ -249,7 +251,8 @@
             },
             "value": { "description": "count or sum over a table or a record view; output: one of a tool's outputs.", "enum": ["count", "sum", "output"] },
             "of": { "$ref": "#/$defs/column" },
-            "naira": { "type": "boolean" },
+            "naira": { "description": "Money, the number in kobo.", "type": "boolean" },
+            "money": { "$ref": "#/$defs/money" },
             "tone": { "$ref": "#/$defs/tone" },
             "lead": { "type": "boolean" },
             "alert": { "description": "A figure that counts is an alert while above zero.", "type": "boolean" },
@@ -310,7 +313,8 @@
                 "properties": {
                   "column": { "$ref": "#/$defs/column" },
                   "label": { "type": "string", "minLength": 1, "maxLength": 40 },
-                  "naira": { "type": "boolean" },
+                  "naira": { "description": "Money, the number in kobo.", "type": "boolean" },
+                  "money": { "$ref": "#/$defs/money" },
                   "edit": { "description": "A yes/no column ticked in place by someone who may change the table's rows.", "type": "boolean" }
                 }
               }
@@ -393,7 +397,8 @@
             "type": { "const": "chart" },
             "title": { "type": "string", "minLength": 1, "maxLength": 60 },
             "size": { "enum": ["full", "half"] },
-            "naira": { "type": "boolean" },
+            "naira": { "description": "Money, the number in kobo.", "type": "boolean" },
+            "money": { "$ref": "#/$defs/money" },
             "empty": { "type": "string", "minLength": 1, "maxLength": 120 },
             "source": { "allOf": [{ "$ref": "#/$defs/source" }, { "not": { "required": ["records"] } }, { "not": { "required": ["uses"] } }] },
             "chart": {

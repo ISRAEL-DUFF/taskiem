@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,6 +103,16 @@ func loadPage(ctx context.Context, tx pgx.Tx, name string) (pageRow, error) {
 }
 
 var errNoPage = fmt.Errorf("%w: there is no such page", pgx.ErrNoRows)
+
+// noPage answers a page that is not there and one the caller may not open
+// alike (nobody learns which pages there are), and says what to do.
+func (s *Server) noPage(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errNoPage) {
+		writeErr(w, http.StatusNotFound, "This page is not here, or it is not open to you. Ask an owner of the business.")
+		return
+	}
+	s.fail(w, r, err)
+}
 
 // mayOpenPage says whether p may open a page: its editors always; others
 // once it is published and its roles let them (owners always may; none
@@ -234,7 +246,7 @@ func pageDetail(p *Principal, pg pageRow, env *pages.Env) map[string]any {
 	if !p.Can(PermPageEdit) {
 		return out
 	}
-	out["draft"] = rawOrNil(pg.Draft)
+	out["draft"], out["digest"] = rawOrNil(pg.Draft), pageDigest(pg)
 	if pg.DraftAt != nil {
 		out["draft_at"] = pg.DraftAt.UTC().Format(time.RFC3339)
 	}
@@ -296,15 +308,19 @@ func (s *Server) getPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	}); err != nil {
-		s.fail(w, r, err)
+		s.noPage(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 type pageDocReq struct {
-	Document  json.RawMessage `json:"document"`
-	FromTable *uuid.UUID      `json:"from_table"`
+	Document json.RawMessage `json:"document"`
+	// Digest: for a draft saved, the digest of what the editor started
+	// from (pageDetail). Someone else's changes since are never replaced
+	// without a word.
+	Digest    string     `json:"digest"`
+	FromTable *uuid.UUID `json:"from_table"`
 	// FromTool: Pin as a page, from a tool's answer (G2): the tool's
 	// command and the values it was given.
 	FromTool *struct {
@@ -463,8 +479,12 @@ func (s *Server) putPageDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var out map[string]any
+	var changedBy string
 	var refused []pages.Problem
 	err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `SELECT 1 FROM pages WHERE name = $1 FOR UPDATE`, chi.URLParam(r, "name")); err != nil {
+			return err
+		}
 		pg, err := loadPage(r.Context(), tx, chi.URLParam(r, "name"))
 		if err != nil {
 			return err
@@ -476,6 +496,12 @@ func (s *Server) putPageDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		if page.Name != pg.Name {
 			refused = []pages.Problem{{Path: "/name", Message: "A page's short name stays as it was made (" + pg.Name + ")."}}
+			return nil
+		}
+		if req.Digest != "" && req.Digest != pageDigest(pg) {
+			if changedBy, err = pageChanger(r.Context(), tx, pg); err != nil {
+				return err
+			}
 			return nil
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE pages SET draft = $2, draft_by = $3, draft_at = now(), updated_at = now() WHERE id = $1`,
@@ -499,11 +525,36 @@ func (s *Server) putPageDraft(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if changedBy != "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": changedBy + " saved this page while you were changing it. Your changes are not saved yet.", "code": "page_changed"})
+		return
+	}
 	if refused != nil {
 		pageProblems(w, http.StatusBadRequest, "the page cannot be saved as it is", refused)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// pageDigest tells what an editor has in hand apart from what is saved:
+// the draft's, or with none the published page's.
+func pageDigest(pg pageRow) string {
+	doc := pg.Draft
+	if doc == nil {
+		doc = pg.Published
+	}
+	sum := sha256.Sum256(doc)
+	return hex.EncodeToString(sum[:12])
+}
+
+// pageChanger names who last saved or published a page, for the person
+// whose save came after theirs.
+func pageChanger(ctx context.Context, tx pgx.Tx, pg pageRow) (string, error) {
+	var who string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(u.name, ''), NULLIF(split_part(u.email, '@', 1), ''), 'Someone else') FROM pages p
+		LEFT JOIN page_versions v ON v.page_id = p.id AND v.version = p.published_version
+		LEFT JOIN users u ON u.id::text = taskiem_actor_human(COALESCE(p.draft_by, v.published_by)) WHERE p.id = $1`, pg.ID).Scan(&who)
+	return who, err
 }
 
 // publishPage is POST /v1/pages/{name}/publish: the draft becomes the
@@ -614,7 +665,7 @@ func pagePublishFourEyes(ctx context.Context, tx pgx.Tx, p *Principal, page uuid
 	}
 	me := p.Human()
 	if me == uuid.Nil || p.Run != uuid.Nil || p.Agent != nil {
-		return fmt.Errorf("%w: with four-eyes publishing, a person publishes a page", errForbidden)
+		return fmt.Errorf("%w: a second person publishes pages in this business: ask an owner or an admin to publish it", errForbidden)
 	}
 	var by *string
 	if err := tx.QueryRow(ctx, `SELECT draft_by FROM pages WHERE id = $1`, page).Scan(&by); err != nil {
@@ -636,7 +687,7 @@ func pagePublishFourEyes(ctx context.Context, tx pgx.Tx, p *Principal, page uuid
 		}
 	}
 	if saver == me {
-		return fmt.Errorf("%w: with four-eyes publishing, another person with page.publish publishes this page: you saved its last changes", errForbidden)
+		return fmt.Errorf("%w: a second person publishes pages in this business, and you saved this page's last changes: ask another owner or admin to publish it", errForbidden)
 	}
 	return nil
 }
@@ -773,7 +824,7 @@ func (s *Server) openPage(w http.ResponseWriter, r *http.Request) (*pageCtx, boo
 			doc, pc.draft = pg.Draft, true
 		}
 		if doc == nil {
-			return fmt.Errorf("%w: this page is not published yet", errConflict)
+			return fmt.Errorf("%w: this page is not published yet: open Pages on the web to change it and publish it", errConflict)
 		}
 		page, ps := pages.Parse(doc)
 		if page == nil {
@@ -821,7 +872,7 @@ func (s *Server) openPage(w http.ResponseWriter, r *http.Request) (*pageCtx, boo
 		return nil
 	})
 	if err != nil {
-		s.fail(w, r, err)
+		s.noPage(w, r, err)
 		return nil, false
 	}
 	viewer.Phone = s.viewerPhone(r.Context(), p)
@@ -1042,7 +1093,7 @@ func (s *Server) drawPart(ctx context.Context, pc *pageCtx, b pages.Block, curso
 	tr, err := s.pageReader(ctx, pc, t)
 	if err != nil {
 		s.Logger.Warn("pages: the data tables connection", "err", err)
-		out["error"] = "Taskiem could not read this part just now. Pull to try again."
+		out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 		return out
 	}
 	readRows := func(in map[string]any) (map[string]any, error) {
@@ -1051,12 +1102,12 @@ func (s *Server) drawPart(ctx context.Context, pc *pageCtx, b pages.Block, curso
 	}
 	failed := func(err error) map[string]any {
 		s.Logger.Warn("pages: reading a part", "page", pc.page.Name, "part", b.ID, "err", err)
-		out["error"] = "Taskiem could not read this part just now. Pull to try again."
+		out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 		return out
 	}
 	switch b.Type {
 	case "figure":
-		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.Naira
+		out["label"], out["tone"], out["lead"], out["naira"] = b.Label, nonEmpty(b.Tone, "plain"), b.Lead, b.IsMoney()
 		figure := func(extra []any) (float64, bool, error) {
 			if read.None {
 				return 0, false, nil
@@ -1188,7 +1239,7 @@ func partHead(pc *pageCtx, b pages.Block, t datatables.Table, order *pages.Order
 			// and the app do not offer it.
 			col := columnNamed(t, c.Column)
 			sortable := col.Type != "" && col.Type != "json" && recordsOrderable(b, c.Column) && (!col.Personal || pc.values.Viewer.Personal && b.Source.Records == "")
-			cols = append(cols, map[string]any{"column": c.Column, "label": label, "naira": c.Naira, "sortable": sortable})
+			cols = append(cols, map[string]any{"column": c.Column, "label": label, "naira": c.IsMoney(), "sortable": sortable})
 		}
 		out["columns"] = cols
 		if order != nil {

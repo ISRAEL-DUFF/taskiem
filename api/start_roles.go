@@ -48,20 +48,33 @@ func startRolesOf(doc []byte) (roles []string, name string) {
 	return head.Roles, head.Name
 }
 
-// startRolesWords names the roles for a person: "staff or manager".
+// startRolesWords names who may start it for a person: "operators and
+// owners". An owner always may; a role of the business's own is quoted.
 func startRolesWords(roles []string) string {
-	switch len(roles) {
-	case 0:
+	if len(roles) == 0 {
 		return ""
-	case 1:
-		return roles[0]
 	}
-	return strings.Join(roles[:len(roles)-1], ", ") + " or " + roles[len(roles)-1]
+	if !slices.Contains(roles, "owner") {
+		roles = append(slices.Clone(roles), "owner")
+	}
+	words := make([]string, len(roles))
+	for i, r := range roles {
+		switch r {
+		case "owner", "admin", "builder", "operator", "approver", "auditor", "viewer":
+			words[i] = r + "s"
+		default:
+			words[i] = "“" + strings.ReplaceAll(r, "_", " ") + "”"
+		}
+	}
+	if len(words) == 1 {
+		return words[0]
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 // errNotYours refuses a start the workflow's roles do not allow.
 func errNotYours(name string, roles []string) error {
-	return fmt.Errorf("%w: only %s can start %s", errForbidden, startRolesWords(roles), name)
+	return fmt.Errorf("%w: Only %s can start “%s”.", errForbidden, startRolesWords(roles), name)
 }
 
 // auditStartRefused records a start refused by the workflow's roles.

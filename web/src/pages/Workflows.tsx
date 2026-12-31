@@ -8,7 +8,7 @@ import { AIBuilder } from "./AIBuild";
 import { RowTable } from "../frame";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM } from "../lib/frame";
-import { filterWorkflows } from "../lib/lists";
+import { filterWorkflows, isRunning, isStopped } from "../lib/lists";
 import { triggerWords } from "../lib/home";
 
 export function Workflows() {
@@ -29,8 +29,8 @@ export function Workflows() {
   const [goal, setGoal] = useState("");
   const editable = can("workflow.edit");
   const table = useMediaQuery(COLUMNS_FROM);
-  const versions = (w: WorkflowSummary) => `${w.active_version ? `v${w.active_version} live` : "Not published"} · latest v${w.latest_version} · made ${fmtTime(w.created_at)}`;
-  const status = (w: WorkflowSummary) => (w.active_version ? <span className="badge published">Running</span> : <span className="badge draft">Draft</span>);
+  const versions = (w: WorkflowSummary) => `${w.active_version ? `v${w.active_version} ${isStopped(w) ? "stopped" : "live"}` : "Not published"} · latest v${w.latest_version} · made ${fmtTime(w.created_at)}`;
+  const status = (w: WorkflowSummary) => (isStopped(w) ? <span className="badge warn">Stopped</span> : w.active_version ? <span className="badge published">Running</span> : <span className="badge draft">Draft</span>);
   const shown = data ? filterWorkflows(data.workflows, q, state) : [];
   return (
     <>
@@ -125,8 +125,8 @@ export function Workflows() {
                 testid: "workflow",
                 to: `/workflows/${w.id}`,
                 lead: (
-                  <span className={w.active_version ? "run-look ok" : "run-look"}>
-                    <Icon name={w.active_version ? "bolt" : "workflows"} />
+                  <span className={isRunning(w) ? "run-look ok" : "run-look"}>
+                    <Icon name={isRunning(w) ? "bolt" : "workflows"} />
                   </span>
                 ),
                 title: w.name,
@@ -141,8 +141,8 @@ export function Workflows() {
                   key={w.id}
                   testid="workflow"
                   to={`/workflows/${w.id}`}
-                  icon={w.active_version ? "bolt" : "workflows"}
-                  tone={w.active_version ? undefined : "muted"}
+                  icon={isRunning(w) ? "bolt" : "workflows"}
+                  tone={isRunning(w) ? undefined : "muted"}
                   title={w.name}
                   sub={triggerWords(w.trigger)}
                   extra={

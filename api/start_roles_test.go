@@ -31,7 +31,7 @@ func TestStartRoles(t *testing.T) {
 	// The API: a builder (run.start, not operator) is refused in words; an
 	// operator and the owner start it.
 	builder := w.member(t, owner, "bo@roles.test", "builder")
-	if e := builder.must(403, "POST", "/v1/workflows/"+wf+"/runs", start); !strings.Contains(e["error"].(string), "only operator can start Count stock") {
+	if e := builder.must(403, "POST", "/v1/workflows/"+wf+"/runs", start); !strings.Contains(e["error"].(string), "Only operators and owners can start “Count stock”.") {
 		t.Errorf("builder: %v", e)
 	}
 	op := w.member(t, owner, "op@roles.test", "operator")
@@ -43,7 +43,7 @@ func TestStartRoles(t *testing.T) {
 
 	// The chat: the builder is told who may; the operator gets to yes.
 	w.bind(t, builder, "+2348010000031")
-	if r := w.say(t, "+2348010000031", "run count stock"); !strings.Contains(r, "Only operator can start Count stock") {
+	if r := w.say(t, "+2348010000031", "run count stock"); !strings.Contains(r, "Only operators and owners can start Count stock") {
 		t.Errorf("builder in chat: %q", r)
 	}
 	w.bind(t, op, "+2348010000032")
@@ -55,7 +55,7 @@ func TestStartRoles(t *testing.T) {
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE memberships SET role = 'builder' WHERE user_id = $1`, opID); err != nil {
 		t.Fatal(err)
 	}
-	if r := w.say(t, "+2348010000032", "yes"); !strings.Contains(r, "Only operator can start Count stock") {
+	if r := w.say(t, "+2348010000032", "yes"); !strings.Contains(r, "Only operators and owners can start Count stock") {
 		t.Errorf("roles changed before yes: %q", r)
 	}
 

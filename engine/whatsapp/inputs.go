@@ -60,6 +60,26 @@ func ToolFields(schema json.RawMessage, types map[string]json.RawMessage) ([]Fie
 	return inputFields(schema, types, true)
 }
 
+// LeftOut names the optional fields of an inputs schema a chat does not ask.
+func LeftOut(schema json.RawMessage, types map[string]json.RawMessage) []string {
+	fields, err := inputFields(schema, types, true)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range fields {
+		if f.Required {
+			continue
+		}
+		name := f.Title
+		if name == "" {
+			name = strings.ReplaceAll(f.Name, "_", " ")
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
 func inputFields(schema json.RawMessage, types map[string]json.RawMessage, optional bool) ([]Field, error) {
 	if len(schema) == 0 {
 		return nil, nil

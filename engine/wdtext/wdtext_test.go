@@ -25,7 +25,8 @@ func TestSchedule(t *testing.T) {
 		"5 */3 * * *":   "Every 3 hours",
 		"0 * * * *":     "Every hour, on the hour",
 		"0 9 * * 1,3,5": "Every Monday, Wednesday and Friday at 09:00 (Africa/Lagos time)",
-		"0 9 1 1 *":     "On the schedule 0 9 1 1 * (Africa/Lagos time)",
+		"0 9 1 1 *":     "Every year on 1 January at 09:00 (Africa/Lagos time)",
+		"0 9 1 1 1":     "On the schedule 0 9 1 1 1 (Africa/Lagos time)",
 	} {
 		if got := wdtext.Schedule(cron, ""); got != want {
 			t.Errorf("%s: %q, want %q", cron, got, want)
@@ -190,5 +191,23 @@ func TestDescribeAIStep(t *testing.T) {
 	if len(lines) != 3 || lines[1].Text != "Ask the AI model, with personal data hidden from it" ||
 		lines[2].Text != "Ask the AI model, which sees phone, address as they are; other personal data is hidden from it" {
 		t.Errorf("read back: %+v", lines)
+	}
+}
+
+// What a service calls an event is said in words, and the business's own
+// tables are its own, not the service that keeps them.
+func TestEventWords(t *testing.T) {
+	def, err := wd.Load([]byte(`{"schema":"wd/v1","id":"wf_new","version":1,"name":"New","trigger":{"type":"connector_event",
+	  "config":{"connector":"xenibase@1","trigger":"row_changed","connection":"data_tables","events":["INSERT","order.PAID_up"]}},
+	  "steps":[{"id":"keep","type":"connector","name":"Keep the order","connector":"xenibase@1","action":"insert_rows","connection":"data_tables","input":{}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ""
+	for _, l := range wdtext.Describe(def, nil) {
+		got += l.Text + "\n"
+	}
+	if !strings.Contains(got, "When your table reports a new row or order paid up") || !strings.Contains(got, "Keep the order (your tables)") {
+		t.Error(got)
 	}
 }

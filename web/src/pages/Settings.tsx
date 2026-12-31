@@ -1,6 +1,8 @@
-import { plainValue, showValue } from "../lib/values";
+import { keptAs, plainValue, showValue } from "../lib/values";
 import { useState } from "react";
-import { del, get, post, put, type GitConnection, type GitSync } from "../api";
+import { ApiError, del, get, post, put, type GitConnection, type GitRequest, type GitSync } from "../api";
+import { RejectReason } from "../reviews";
+import { toast } from "../toast";
 import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, Item, Items, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
@@ -22,6 +24,8 @@ interface Secret {
   created_by: string;
   updated_at: string;
   last_used_at: string | null;
+  /** The live workflows that read it. */
+  used_by?: string[];
 }
 interface Variable {
   environment: string;
@@ -207,7 +211,7 @@ export function Settings() {
       {advanced && can("git.manage") && <Git env={env} />}
       {can("workflow.read") && <PeopleYouMessage />}
       {can("secret.manage") && <WhatsAppNumber />}
-      {can("secret.manage") && <USSDChannels />}
+      {can("secret.manage") && <USSDChannels hidden={!advanced} />}
       <Governance />
       {can("pii.erase") && <ErasePerson />}
       <PlanLimits />
@@ -328,7 +332,10 @@ function Environments({ editable }: { editable: boolean }) {
                   <select
                     aria-label={`Gate for ${e.name}`}
                     value={e.promotion_from ?? ""}
-                    onChange={(ev) => void act.run(async () => (await put(`/v1/environments/${e.name}`, { promotion_from: ev.target.value }), envs.reload()), "Saved")}
+                    onChange={(ev) => {
+                      const from = ev.target.value;
+                      if (confirm(gateWords(e.name, from))) void act.run(async () => (await put(`/v1/environments/${e.name}`, { promotion_from: from }), envs.reload()), "Saved");
+                    }}
                   >
                     <option value="">when published</option>
                     {list
@@ -358,6 +365,7 @@ function Environments({ editable }: { editable: boolean }) {
           style={{ alignItems: "flex-end" }}
           onSubmit={(ev) => {
             ev.preventDefault();
+            if (!confirm(`Add ${name}? An environment cannot be renamed or deleted afterwards.${gate ? "" : ` Every workflow published from now on goes live in ${name} too.`}`)) return;
             void act.run(async () => {
               await post("/v1/environments", { name, promotion_from: gate });
               setName("");
@@ -397,7 +405,7 @@ function Secrets({ env }: { env: string }) {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Secrets</h2>
-      <p className="hint">Values are write-only. Steps read them as secrets.&lt;name&gt;; webhook triggers use webhook_&lt;workflow id&gt;.</p>
+      <p className="hint">A value is never shown again once saved. Steps read it as secrets.&lt;name&gt;; webhook triggers use webhook_&lt;workflow id&gt;.</p>
       <ErrorBox error={error ?? act.error} />
       {rows.length > 0 && (
         <table style={{ marginBottom: 10 }}>
@@ -408,11 +416,12 @@ function Secrets({ env }: { env: string }) {
                   <code>{s.name}</code>
                 </td>
                 <td className="hint">
-                  updated {fmtTime(s.updated_at)} by {s.created_by}
+                  updated {fmtTime(s.updated_at)}
+                  {(s.used_by?.length ?? 0) > 0 && <div>Read by {s.used_by?.join(", ")}</div>}
                 </td>
                 <td className="hint">{s.last_used_at ? `last used ${fmtTime(s.last_used_at)}` : "never used"}</td>
                 <td style={{ textAlign: "right" }}>
-                  <button className="danger" onClick={() => confirm(`Delete ${s.name}?`) && void act.run(async () => (await del(`/v1/secrets/${env}/${s.name}`), reload()), "Secret deleted")}>
+                  <button className="danger" onClick={() => confirm(deleteSecretWords(s)) && void act.run(async () => (await del(`/v1/secrets/${env}/${s.name}`), reload()), "Secret deleted")}>
                     Delete
                   </button>
                 </td>
@@ -452,12 +461,15 @@ function Variables({ env, editable }: { env: string; editable: boolean }) {
   const [text, setText] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [value, setValue] = useState<unknown>("");
+  const [bad, setBad] = useState(false);
   const act = useAction();
   const rows = data?.variables.filter((v) => v.environment === env) ?? [];
+  // Not theirs to read: nothing of it, rather than a heading over a refusal.
+  if (error instanceof ApiError && error.status === 403) return null;
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Settings your workflows read</h2>
-      <p className="hint">Such as the owner's phone number or a business name. Each run keeps the values it started with.</p>
+      <p className="hint">Such as the owner's phone number or a business name. Each run keeps the values it started with. A setting can be changed but not deleted.</p>
       <Help topic="variables" />
       <ErrorBox error={error ?? act.error} />
       {rows.length > 0 && (
@@ -495,10 +507,10 @@ function Variables({ env, editable }: { env: string; editable: boolean }) {
             </Field>
             {advanced ? (
               <Field label="Value (JSON)">
-                <JsonInput value={value} onChange={setValue} rows={1} />
+                <JsonInput value={value} onChange={setValue} onBad={setBad} rows={1} />
               </Field>
             ) : (
-              <Field label="Value" hint="Text or a number, as you would write it. A phone number in any form is kept as +234….">
+              <Field label="Value" hint={keptAs(text) || "Text or a number, as you would write it. A phone number in any form is kept as +234…."}>
                 <input value={text} onChange={(e) => setText(e.target.value)} required />
               </Field>
             )}
@@ -506,7 +518,7 @@ function Variables({ env, editable }: { env: string; editable: boolean }) {
           <label className="inline hint" data-technical>
             <input type="checkbox" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} /> Advanced: enter JSON
           </label>
-          <button type="submit" disabled={act.busy || !name}>
+          <button type="submit" disabled={act.busy || !name || (advanced && bad)}>
             Set variable
           </button>
         </form>
@@ -515,8 +527,28 @@ function Variables({ env, editable }: { env: string; editable: boolean }) {
   );
 }
 
+/** What deleting a secret does, asked first. */
+const deleteSecretWords = (s: Secret) =>
+  `Delete ${s.name}? It cannot be brought back. ${
+    s.used_by?.length
+      ? `These live workflows read it, and will fail there: ${s.used_by.join(", ")}.`
+      : s.name.startsWith("webhook_")
+        ? "It checks what a webhook sends: that webhook is then refused."
+        : "No live workflow names it."
+  }`;
+
+/** What changing where an environment takes its versions from does. */
+const gateWords = (env: string, from: string) =>
+  from
+    ? `${env} would take versions only when somebody promotes them from ${from}. Publishing would no longer reach ${env}. What runs there now stays. Change it?`
+    : `Every workflow published from now on would go live in ${env} at once, with no promotion first. Change it?`;
+
+/** What taking a host off the list does, asked first. */
+const removeHostWords = (host: string, used: string[]) =>
+  `Remove ${host}? ${used.length ? `These live workflows call it, and will fail there: ${used.join(", ")}.` : "No live workflow names it in a step. One that builds the address with a formula, or calls it from code, would fail."}`;
+
 function Egress({ env }: { env: string }) {
-  const { data, error, reload } = useLoad(() => get<{ hosts: string[] }>(`/v1/egress?environment=${env}`), [env]);
+  const { data, error, reload } = useLoad(() => get<{ hosts: string[]; used_by?: Record<string, string[]> }>(`/v1/egress?environment=${env}`), [env]);
   const [host, setHost] = useState("");
   const act = useAction();
   return (
@@ -524,7 +556,26 @@ function Egress({ env }: { env: string }) {
       <h2 style={{ marginTop: 0 }}>Allowed hosts</h2>
       <p className="hint">HTTP steps and code may reach only these hosts (connectors use their own declared hosts). Private and metadata addresses are always refused.</p>
       <ErrorBox error={error ?? act.error} />
-      <p>{data?.hosts.length ? data.hosts.map((h) => <code key={h} style={{ marginRight: 10 }}>{h}</code>) : <span className="hint">None yet.</span>}</p>
+      {data?.hosts.length ? (
+        <ul className="plain-list">
+          {data.hosts.map((h) => (
+            <li key={h} className="toolbar">
+              <code>{h}</code>
+              <button
+                type="button"
+                className="link"
+                aria-label={`Remove ${h}`}
+                disabled={act.busy}
+                onClick={() => confirm(removeHostWords(h, data.used_by?.[h] ?? [])) && void act.run(async () => (await del(`/v1/egress/${env}/${encodeURIComponent(h)}`), reload()), "Host removed")}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="hint">None yet.</p>
+      )}
       <form
         className="row"
         onSubmit={(e) => {
@@ -541,6 +592,12 @@ function Egress({ env }: { env: string }) {
   );
 }
 
+/** What a push does in Git-led mode, said before connecting. */
+const pushWords = (env: string, others: string[]) =>
+  `Each push to the branch goes live in ${env} with no other press, once every workflow test in the repository passes.${
+    others.length ? ` It also goes live in ${others.join(", ")}, as publishing does: to hold one back, set it to take versions by promotion, under Environments.` : ""
+  }`;
+
 /**
  * The environment's Git repository (spec 10.3). Platform-led: publishing
  * here opens a pull request. Git-led: pushes to the branch deploy once every
@@ -548,7 +605,12 @@ function Egress({ env }: { env: string }) {
  * read-only here.
  */
 function Git({ env }: { env: string }) {
-  const { data, error, reload } = useLoad(() => get<{ connections: GitConnection[] }>("/v1/git"), []);
+  const { data, error, reload } = useLoad(() => get<{ connections: GitConnection[]; requests: GitRequest[] }>("/v1/git"), []);
+  const { me } = useAuth();
+  const envs = useEnvironments();
+  const waiting = data?.requests.find((q) => q.environment === env);
+  const mine = !!waiting && waiting.requested_by === me?.user?.id;
+  const [rejecting, setRejecting] = useState(false);
   const conn = data?.connections.find((c) => c.environment === env);
   const syncs = useLoad(() => (conn?.mode === "git_led" ? get<{ syncs: GitSync[] }>(`/v1/git/${env}/syncs`) : Promise.resolve({ syncs: [] })), [env, conn?.mode]);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -566,11 +628,20 @@ function Git({ env }: { env: string }) {
         path: v("path", "flows"), tests_path: v("tests_path", "tests"), mode: v("mode", "platform_led"),
       };
       if (form.token) body.auth = { type: "token", token: form.token, ...(bitbucket && form.username ? { username: form.username } : {}) };
-      const r = await put<{ webhook_secret?: string; webhook_url: string }>(`/v1/git/${env}`, body);
+      const r = await put<{ webhook_secret?: string; webhook_url: string; state?: string }>(`/v1/git/${env}`, body);
       if (r.webhook_secret) setIssued({ secret: r.webhook_secret, url: location.origin + r.webhook_url });
       setForm({});
       reload();
-    }, "Connected");
+      toast(r.state === "pending_approval" ? "Waiting for a second person. Nothing changes until they approve it." : conn ? "Saved" : "Connected");
+    }, false);
+  // A push in Git-led mode publishes, and publishing reaches every
+  // environment that is not gated on another.
+  const others = (envs.data?.environments ?? []).filter((e) => e.name !== env && !e.promotion_from).map((e) => e.name);
+  const gitLed = v("mode", "platform_led") === "git_led";
+  const connect = () => {
+    if (gitLed && conn?.mode !== "git_led" && !confirm(`Let ${v("repo")} decide what runs? ${pushWords(env, others)}`)) return;
+    void save();
+  };
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Git</h2>
@@ -579,6 +650,37 @@ function Git({ env }: { env: string }) {
         workflow test in the repository passes, and those workflows are read-only here.
       </p>
       <ErrorBox error={error ?? act.error ?? syncs.error} />
+      {gitLed && (
+        <p className="hint" data-testid="git-push-reaches">
+          <strong>What a push does.</strong> {pushWords(env, others)}
+        </p>
+      )}
+      {waiting && (
+        <div className="notice" data-testid="git-waiting">
+          <strong>Waiting for a second person.</strong> {mine ? "You" : waiting.requested_by_name || "Somebody"} asked, {fmtTime(waiting.requested_at)}, to let{" "}
+          <code>{waiting.repo}</code>, branch <code>{waiting.branch}</code>, decide what runs in {env}
+          {waiting.new_credentials && ", with a new access token"}. Nothing changes until somebody else approves it.
+          <div className="row">
+            {!mine && (
+              <button className="primary" disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/git/${env}/approve`), reload()), "Approved")}>
+                Approve
+              </button>
+            )}
+            {mine ? (
+              <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/git/${env}/reject`), reload()), "Taken back")}>
+                Take back
+              </button>
+            ) : (
+              <button className="danger" disabled={act.busy} onClick={() => setRejecting(true)}>
+                Reject
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {rejecting && waiting && (
+        <RejectReason what={`${waiting.repo} for ${env}`} onClose={() => setRejecting(false)} onReject={async (comment) => (await post(`/v1/git/${env}/reject`, { comment }), setRejecting(false), reload())} />
+      )}
       {issued && (
         <div className="notice">
           Add this webhook to the repository (push events). The secret is shown once.
@@ -629,7 +731,7 @@ function Git({ env }: { env: string }) {
         </Field>
       )}
       <div className="row">
-        <button className="primary" disabled={act.busy} onClick={() => void save()}>
+        <button className="primary" disabled={act.busy} onClick={connect}>
           {conn ? "Save" : "Connect"}
         </button>
         {conn && (
@@ -691,6 +793,7 @@ function Governance() {
   const envs = useEnvironments();
   const ai = useLoad(() => get<{ enabled: boolean; provider?: string; model?: string; step_models?: string[]; retention?: string; steps_plan: boolean }>("/v1/ai/status"), []);
   const [retention, setRetention] = useState<string>();
+  const plan = useLoad(() => get<LimitsView>("/v1/limits"), []);
   const act = useAction();
   const owner = me?.roles.includes("owner") ?? false;
   if (!data) return error ? <ErrorBox error={error} /> : null;
@@ -747,7 +850,9 @@ function Governance() {
         </p>
       )}
       <h2>Retention</h2>
-      <p className="hint">How long run data is kept after a run ends, when its workflow sets no retention (default 90d). The audit log is kept regardless.</p>
+      <p className="hint">How long run data is kept after a run ends, when its workflow sets no retention (default 90d). The audit log is kept regardless.
+        {(plan.data?.limits.max_retention_days ?? 0) > 0 && ` Your plan keeps it for ${plan.data?.limits.max_retention_days} days at most, whatever is written here or in a workflow.`}
+      </p>
       <div className="row">
         <input value={retention ?? data.default_retention} placeholder="90d" disabled={!owner} onChange={(e) => setRetention(e.target.value)} style={{ maxWidth: 160 }} />
         {owner && (

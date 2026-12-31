@@ -159,3 +159,6 @@ export function templateGroups(rows: StepRow[]): RowGroup[] {
   }
   return out;
 }
+
+/** A status as its pill says it: a run or a step whose outcome is not known needs checking. */
+export const statusWords = (status: string): string => (status === "needs_reconciliation" || status === "parked" ? "needs checking" : status.replaceAll("_", " "));

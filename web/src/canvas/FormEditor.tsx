@@ -6,8 +6,9 @@ import { Link } from "react-router-dom";
 import type { WorkflowDefinition } from "@sdk/wd";
 import { get, type Problem } from "../api";
 import { FormView } from "../forms/FormView";
-import { RolePicker } from "../forms/RolePicker";
+import { FormRolesPicker, RolePicker } from "../forms/RolePicker";
 import {
+  DEVICE_TYPES,
   FIELD_NAME,
   FIELD_TYPES,
   PII_CATEGORIES,
@@ -17,6 +18,7 @@ import {
   mergeProblems,
   nameFromLabel,
   newField,
+  onceChoices,
   saveFields,
   stepProblems,
   suggestPii,
@@ -31,7 +33,7 @@ import { merge } from "../lib/schema";
 import type { Source } from "../lib/plaincanvas";
 import { DurationPicker, RulesBuilder, ValuePicker } from "./PlainPickers";
 import { useAdvanced } from "../auth";
-import { Badge, Field, JsonInput } from "../ui";
+import { Badge, Field, FieldGroup, JsonInput } from "../ui";
 import type { FormInfo } from "../pages/Forms";
 
 const TEXTLIKE = new Set<FieldType>(["text", "long_text", "number", "money", "email", "phone", "url"]);
@@ -140,7 +142,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
       {fields.length === 0 && <p className="hint">No questions yet.</p>}
       {fields.map((f, i) => {
         const mine = problems.filter((p) => p.path === `/properties/${f.name}` || p.path.startsWith(`/properties/${f.name}/`));
-        const typeName = FIELD_TYPES.find(([t]) => t === f.type)?.[1] ?? f.type;
+        const typeName = [...FIELD_TYPES, ...DEVICE_TYPES].find(([t]) => t === f.type)?.[1] ?? f.type;
         const isOpen = open === i;
         const suggested = suggestPii(f.name, f.type);
         const others = names.filter((n) => n !== f.name);
@@ -221,7 +223,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
                         set(i, patch);
                       }}
                     >
-                      {FIELD_TYPES.map(([t, l]) => (
+                      {[...DEVICE_TYPES.filter(([t]) => t === f.restType), ...FIELD_TYPES].map(([t, l]) => (
                         <option key={t} value={t}>
                           {l}
                         </option>
@@ -278,7 +280,7 @@ export function FieldsEditor({ fields, onChange, pages, linkPrefill, members, pr
                         </label>
                       ))}
                     </fieldset>
-                    <Field label="Largest file (MB)" hint="Up to 25 MB; 10 MB when empty. Forms with files need a malware scanner on the deployment.">
+                    <Field label="Largest file (MB)" hint="Up to 25 MB; 10 MB when empty. Each file is checked for viruses.">
                       <input
                         type="number"
                         min={1}
@@ -395,14 +397,14 @@ function PagesEditor({ pages, fields, onChange }: { pages: PageDraft[]; fields: 
               </button>
             </div>
             {i > 0 && !advanced && (
-              <Field label="Show only when">
+              <FieldGroup label="Show only when">
                 {/* Rules over earlier pages' answers; show_if has no leading "=". */}
                 <RulesBuilder
                   sources={earlier.map((n) => ({ label: `The answer to “${fields.find((f) => f.name === n)?.label || n}”`, expr: `=answers.${n}` }))}
                   value={p.show_if ? "=" + p.show_if : ""}
                   onChange={(e) => onChange(pages.map((x, j) => (j === i ? { ...x, show_if: e.replace(/^=/, "") } : x)), fields)}
                 />
-              </Field>
+              </FieldGroup>
             )}
             {i > 0 && advanced && (
               <Field
@@ -434,6 +436,7 @@ export function FormTriggerEditor({ def, onChange, problems }: { def: Def; onCha
   const { fields, pages } = useMemo(() => loadFields(schema, cfg.pages), [schema, cfg.pages]);
   const access = cfg.access ?? "public";
   const after = cfg.after ?? {};
+  const once = onceChoices(cfg);
   const setCfg = (patch: Record<string, unknown>) => onChange({ ...def, trigger: { ...t, config: merge(cfg as Record<string, unknown>, patch) } });
   const setAfter = (patch: Record<string, unknown>) => {
     const a = merge(after as Record<string, unknown>, patch);
@@ -476,42 +479,38 @@ export function FormTriggerEditor({ def, onChange, problems }: { def: Def; onCha
             ] as const
           ).map(([v, l, h]) => (
             <label key={v} className="choice">
-              <input type="radio" name="form-access" checked={access === v} onChange={() => setCfg({ access: v === "public" ? undefined : v, ...(v === "members" && { verify: undefined }), ...(v !== "members" && { roles: undefined }) })} />
+              <input type="radio" name="form-access" checked={access === v} onChange={() => setCfg({ access: v === "public" ? undefined : v, ...(v === "members" && { verify: undefined, once_per: undefined }), ...(v !== "members" && { roles: undefined }) })} />
               <span>
                 {l} <span className="hint">{h}</span>
               </span>
             </label>
           ))}
         </fieldset>
-        {access === "members" && (
-          <Field label="Only these roles" hint="Comma-separated; empty for every member">
-            <input
-              value={(cfg.roles ?? []).join(", ")}
-              onChange={(e) => {
-                const roles = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
-                setCfg({ roles: roles.length ? roles : undefined });
-              }}
-            />
-          </Field>
-        )}
+        {access === "members" && <FormRolesPicker value={cfg.roles ?? []} onChange={(roles) => setCfg({ roles: roles.length ? roles : undefined })} />}
         <div className="row">
           {access !== "members" && (
-            <Field label="Check who they are" hint="A 6-digit code sent before they submit">
-              <select value={cfg.verify ?? ""} onChange={(e) => setCfg({ verify: e.target.value || undefined })}>
+            <Field label="Check who they are" hint="A 6-digit code sent before they submit. With a code you can also take one answer from each phone number or email address.">
+              <select value={cfg.verify ?? ""} onChange={(e) => setCfg({ verify: e.target.value || undefined, ...(access !== "link" && cfg.once_per && cfg.once_per !== e.target.value && { once_per: undefined }) })}>
                 <option value="">No code</option>
                 <option value="phone">A code to their phone</option>
                 <option value="email">A code to their email</option>
               </select>
             </Field>
           )}
-          <Field label="One answer per">
-            <select value={cfg.once_per ?? ""} onChange={(e) => setCfg({ once_per: e.target.value || undefined })}>
-              <option value="">No limit</option>
-              <option value="phone">Phone number</option>
-              <option value="email">Email address</option>
-              <option value="member">Member</option>
-            </select>
-          </Field>
+          {(once.offered.length > 0 || once.idle) && (
+            <Field label="One answer per" hint={once.idle ? <strong>This does nothing here: the same person can answer again.</strong> : access === "link" ? "Works for people whose phone or email you type when you make the links, and for everyone when you check who they are" : "A second answer from the same one is refused"}>
+              <select value={cfg.once_per ?? ""} onChange={(e) => setCfg({ once_per: e.target.value || undefined })}>
+                <option value="">No limit</option>
+                {([["phone", "Phone number"], ["email", "Email address"], ["member", "Member"]] as const)
+                  .filter(([v]) => (v !== "member" && once.offered.includes(v)) || cfg.once_per === v)
+                  .map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
         </div>
         <h3>After they send it</h3>
         <Field label="They see">
@@ -665,7 +664,7 @@ export function FormStepEditor({
           hint={kind === "role" ? "They find it under To fill in" : advanced ? `e.g. =trigger.body.${kind}` : "A number or address from earlier in the workflow"}
         >
           {kind === "role" ? (
-            <RolePicker value={toValue} onChange={(role) => set({ to: { role } })} />
+            <RolePicker every value={toValue} onChange={(role) => set({ to: { role } })} />
           ) : !advanced ? (
             <ValuePicker label={kind === "phone" ? "Whose phone" : "Whose email"} sources={sources} value={toValue} onChange={(v) => set({ to: { [kind]: v } })} />
           ) : (
@@ -747,16 +746,16 @@ export function FormStepEditor({
         </details>
       )}
       <div className="row">
-        <Field label="Wait for" hint={advanced ? "Default 7d" : "A week if you choose none"}>
+        <Field label="Wait for" hint={advanced ? "Default 7d" : "How long they have to answer"}>
           {advanced ? (
             <input value={cfg.timeout ?? ""} placeholder="7d" onChange={(e) => set({ timeout: e.target.value })} />
           ) : (
-            <DurationPicker label="Wait for" allowNone value={cfg.timeout ?? ""} onChange={(timeout) => set({ timeout: timeout || undefined })} />
+            <DurationPicker label="Wait for" allowNone none="One week" value={cfg.timeout ?? ""} onChange={(timeout) => set({ timeout: timeout || undefined })} />
           )}
         </Field>
         <Field label="Reminders after" hint={advanced ? "Comma-separated, e.g. 24h, 60h" : "Remind them once, after this long"}>
           {!advanced ? (
-            <DurationPicker label="Reminders after" allowNone value={(cfg.remind ?? [])[0] ?? ""} onChange={(d) => set({ remind: d ? [d] : undefined })} />
+            <DurationPicker label="Reminders after" allowNone none="No reminder" value={(cfg.remind ?? [])[0] ?? ""} onChange={(d) => set({ remind: d ? [d] : undefined })} />
           ) : (
           <input
             value={(cfg.remind ?? []).join(", ")}

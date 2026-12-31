@@ -7,7 +7,7 @@ category: database
 auth:
   type: custom
   fields:
-    - { key: host, label: Host }
+    - { key: host, label: Host, help: "The database server's address, from whoever runs it." }
     - { key: port, label: Port, required: false }
     - { key: database, label: Database }
     - { key: user, label: User }

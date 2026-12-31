@@ -5,23 +5,32 @@ import { useAdvanced, useAuth } from "../auth";
 import {
   connectorOf,
   eventsInWords,
+  alreadyConnected,
+  canCheck,
   completeLabel, fieldsToComplete,
+  keyFields,
   keyProblem,
   linkResult,
   modesOf,
+  needsConnection,
   pollNote,
+  saysOptional,
+  signsInOnly,
   splitFields,
-  generateRsaKeyPair,
+  unchecked,
   withMoneyLogWebhooks,
   type ConnectionWebhook,
   type MoneyLogWebhook,
 } from "../lib/connections";
 import { Help } from "../onboarding";
-import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
+import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { faceClass, faceLetters } from "../lib/face";
+import type { ConnectionName } from "../forms/ConnectionPicker";
 import { Copy } from "./Forms";
+import { KeyField } from "./KeyField";
 import { MadeWebhooks } from "./MadeWebhooks";
+import { StopConnector } from "./StopConnector";
 
 interface Conn {
   id: string;
@@ -73,11 +82,17 @@ function Remote({ remote }: { remote: Conn["remote"] }) {
 }
 
 export function Connections() {
+  const { can } = useAuth();
+  const manage = can("connection.manage");
+  const advanced = useAdvanced();
   const list = useLoad(() => get<{ connections: Conn[] }>("/v1/connections"), []);
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
   const [adding, setAdding] = useState(false);
   const [completing, setCompleting] = useState<Conn | null>(null);
   const [removing, setRemoving] = useState<Conn | null>(null);
+  const [changing, setChanging] = useState<Conn | null>(null);
+  // One more of a service already connected: its window says so first.
+  const [another, setAnother] = useState<ConnectorInfo | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const back = linkResult(location.search);
@@ -97,18 +112,25 @@ export function Connections() {
         title="Connections"
         description="The accounts your workflows use at other services, one per environment. Credentials are encrypted when saved and never shown again."
         actions={
-          <>
-            {linkable.map((c) => (
-              <button key={c.ref} className="primary" disabled={connect.busy} onClick={() => void connect.run(() => startLink(c), false)}>
+          manage && (
+            <>
+              {linkable.map((c) => (
+                <button
+                  key={c.ref}
+                  className="primary"
+                  disabled={connect.busy || !list.data}
+                  onClick={() => (alreadyConnected(list.data?.connections ?? [], c.id, "prod").length > 0 ? setAnother(c) : void connect.run(() => startLink(c), false))}
+                >
+                  <Icon name="plus" />
+                  Connect {c.name}
+                </button>
+              ))}
+              <button className={linkable.length ? "" : "primary"} onClick={() => setAdding(true)}>
                 <Icon name="plus" />
-                Connect {c.name}
+                New connection
               </button>
-            ))}
-            <button className={linkable.length ? "" : "primary"} onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              New connection
-            </button>
-          </>
+            </>
+          )
         }
       />
       <Help topic="connections" />
@@ -172,7 +194,7 @@ export function Connections() {
                 <div className="grow">
                   <div className="item-top">
                     <span className="title">{info?.name ?? c.connector}</span>
-                    <Badge value={c.status === "active" ? "ok" : c.status} />
+                    <Badge value={c.status !== "active" ? c.status : unchecked(info, c.auth_type) ? "not_checked" : "ok"} />
                     {c.mode === "test" && <span className="chip">Test: no real money</span>}
                   </div>
                   <span className="sub">
@@ -201,6 +223,12 @@ export function Connections() {
                   ))}
                   {!c.provisioned_by && (
                     <span className="conn-actions">
+                      {!c.platform && info && c.auth_type === "oauth2" && info.oauth_linkable && (
+                        <button className={c.status === "active" ? "" : "primary"} disabled={connect.busy} onClick={() => void connect.run(() => startAgain(c.id), false)}>
+                          Connect again
+                        </button>
+                      )}
+                      {!c.platform && info && c.auth_type !== "oauth2" && keyFields(info).length > 0 && <button onClick={() => setChanging(c)}>Change the key</button>}
                       {fields && <button onClick={() => setCompleting(c)}>{completeLabel(info)}</button>}
                       {c.status === "active" && <CheckConnection id={c.id} />}
                       <button onClick={() => setRemoving(c)}>Disconnect</button>
@@ -215,6 +243,17 @@ export function Connections() {
       {list.data && <MoneyLogWebhooks conns={withMoneyLogWebhooks(list.data.connections)} connectors={connectors.data?.connectors} />}
       {adding && connectors.data && (
         <NewConnection connectors={connectors.data.connectors} onClose={() => setAdding(false)} onDone={() => (setAdding(false), list.reload())} onLink={startLink} />
+      )}
+      {another && (
+        <NewConnection connectors={[another]} preset={{ connector: another.id, environment: "prod", name: "" }} onClose={() => setAnother(null)} onDone={() => (setAnother(null), list.reload())} onLink={startLink} />
+      )}
+      {changing && (
+        <ChangeKey
+          conn={changing}
+          connector={connectorOf(connectors.data?.connectors, changing.connector)}
+          onClose={() => setChanging(null)}
+          onDone={() => (setChanging(null), list.reload())}
+        />
       )}
       {!adding && connectID && connectors.data?.connectors.some((c) => c.id === connectID) && (
         <NewConnection
@@ -235,7 +274,7 @@ export function Connections() {
       )}
       {removing && <Disconnect conn={removing} connector={connectorOf(connectors.data?.connectors, removing.connector)} onClose={() => setRemoving(null)} onDone={() => (setRemoving(null), list.reload())} />}
       <Drift />
-      <OwnConnectors onChange={connectors.reload} />
+      {advanced && <OwnConnectors onChange={connectors.reload} />}
     </>
   );
 }
@@ -262,6 +301,14 @@ function forgetReturn() {
   } catch {
     // storage refused: nothing to forget
   }
+}
+
+/** Signs in again for a saved connection: the same one, with its name,
+ * moves onto the new access when the browser comes back. */
+async function startAgain(connection: string) {
+  forgetReturn();
+  const out = await post<{ url: string }>("/v1/connections/oauth/start", { connection });
+  window.location.assign(out.url);
 }
 
 export async function startLink(c: ConnectorInfo, environment = "prod", name = "", mode = "") {
@@ -294,33 +341,51 @@ function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fie
       >
         <p className="hint">The fields you leave empty are not changed.</p>
         {fields.map((f) => (
-          <Field
-            key={f.key}
-            label={f.label}
-            hint={
-              f.help || f.where ? (
-                <>
-                  {f.help}
-                  {f.where && (
-                    <>
-                      {f.help ? " " : ""}Find it in <strong>{f.where}</strong>.
-                    </>
-                  )}
-                </>
-              ) : undefined
-            }
-          >
-            {f.secret ? (
-              <PasswordInput what={/password/i.test(f.label) ? "password" : "key"} autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
-            ) : (
-              <input type="text" autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
-            )}
-          </Field>
+          <KeyField key={f.key} field={{ ...f, required: false }} optional={false} value={creds[f.key] ?? ""} onChange={(v) => setCreds({ ...creds, [f.key]: v })} />
         ))}
         <ErrorBox error={act.error} />
         <div className="toolbar">
           <button type="submit" className="primary" disabled={act.busy || Object.keys(given).length === 0}>
             Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Changes the key of a saved connection, or adds what was left out, in
+ * place: its name and what uses it stay. The service is asked about the
+ * new details first; the old ones go only when it accepts them. */
+function ChangeKey({ conn, connector, onClose, onDone }: { conn: Conn; connector: ConnectorInfo | undefined; onClose: () => void; onDone: () => void }) {
+  const [creds, setCreds] = useState<Record<string, string>>({});
+  const act = useAction();
+  const service = connector?.name ?? conn.connector;
+  const fields = keyFields(connector);
+  const problems = Object.fromEntries(fields.map((f) => [f.key, keyProblem(f, creds[f.key] ?? "", conn.mode ?? "")]));
+  const given = Object.fromEntries(Object.entries(creds).filter(([, v]) => v !== ""));
+  return (
+    <Modal title={`Change the key of ${service} (${conn.name})`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => (await put(`/v1/connections/${conn.id}/credentials`, { credentials: given, check: true }), onDone()), "Key changed");
+        }}
+      >
+        <p>
+          Fill in only what changes: a box you leave empty keeps what is saved. The connection keeps its name, so everything that uses it carries on.{" "}
+          {canCheck(connector) ? `Taskiem asks ${service} about the new details first, and keeps the old ones if it does not accept them.` : `Taskiem cannot ask ${service} if the details are right, so copy them with care.`}
+        </p>
+        {fields.map((f) => (
+          <KeyField key={f.key} field={{ ...f, required: false }} optional={false} value={creds[f.key] ?? ""} problem={problems[f.key]} onChange={(v) => setCreds((old) => ({ ...old, [f.key]: v }))} />
+        ))}
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" className="primary" disabled={act.busy || Object.keys(given).length === 0 || Object.values(problems).some(Boolean)}>
+            {act.busy ? "Checking…" : canCheck(connector) ? "Check and save" : "Save"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -357,6 +422,7 @@ function CheckConnection({ id }: { id: string }) {
 function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connector: ConnectorInfo | undefined; onClose: () => void; onDone: () => void }) {
   const act = useAction();
   const [uses, setUses] = useState<{ id: string; name: string; environment: string }[] | null>(null);
+  const [pays, setPays] = useState<string[]>([]);
   const remove = (force: boolean) =>
     void act.run(async () => {
       try {
@@ -365,6 +431,7 @@ function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connecto
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && e.body.code === "in_use") {
           setUses((e.body.workflows as { id: string; name: string; environment: string }[]) ?? []);
+          setPays((e.body.payments as string[] | null) ?? []);
           return;
         }
         throw e;
@@ -373,19 +440,34 @@ function Disconnect({ conn, connector, onClose, onDone }: { conn: Conn; connecto
   return (
     <Modal title={`Disconnect ${conn.name}`} onClose={onClose}>
       <p>
-        Removes the {connector?.name ?? conn.connector} connection <code>{conn.name}</code> in {conn.environment} and its credentials.
+        Removes the {connector?.name ?? conn.connector} connection <code>{conn.name}</code> in {conn.environment} and its key. If anything still uses it, Taskiem names it here before removing it.
         {conn.auth_type === "oauth2" && <> The token is also revoked at {connector?.name ?? "the provider"}.</>}
       </p>
       {uses && (
         <div className="notice" role="alert">
-          Deployed workflows use this connection; their runs will fail at that step:
-          <ul>
-            {uses.map((u) => (
-              <li key={u.id}>
-                <Link to={`/workflows/${u.id}`}>{u.name}</Link> <span className="hint">({u.environment})</span>
-              </li>
-            ))}
-          </ul>
+          {uses.length > 0 && (
+            <>
+              These live workflows use it. They will fail at that step:
+              <ul>
+                {uses.map((u) => (
+                  <li key={u.id}>
+                    <Link to={`/workflows/${u.id}`}>{u.name}</Link> <span className="hint">({u.environment})</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {pays.length > 0 && (
+            <>
+              Customers pay you through it:
+              <ul>
+                {pays.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          To change its key or sign in again, press Cancel and use the connection&apos;s own button: nothing stops then.
         </div>
       )}
       <ErrorBox error={act.error} />
@@ -482,7 +564,7 @@ function Drift() {
               <td>{d.last_run_id ? <Link to={`/runs/${d.last_run_id}`}>{fmtTime(d.last_seen)}</Link> : fmtTime(d.last_seen)}</td>
               <td>
                 {d.acknowledged_at ? (
-                  <span className="hint">seen by {d.acknowledged_by}</span>
+                  <span className="hint">seen by {d.acknowledged_by_name || "a member"}</span>
                 ) : (
                   <button
                     disabled={act.busy}
@@ -508,8 +590,11 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
   const list = useLoad(() => get<{ connectors: TenantConnector[] }>("/v1/tenant-connectors"), []);
   const [manifest, setManifest] = useState<File | null>(null);
   const [module, setModule] = useState<File | null>(null);
+  const [stopping, setStopping] = useState<TenantConnector | null>(null);
   const act = useAction();
   const manage = can("connector.manage");
+  // The version that takes over when the active one is disabled.
+  const next = (c: TenantConnector) => c.active && list.data?.connectors.some((o) => o.ref === c.ref && o.version !== c.version && !o.disabled_at);
   const changed = () => (list.reload(), onChange());
   return (
     <section className="card" style={{ marginTop: 24 }}>
@@ -540,7 +625,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
                   <code title={c.digest}>{c.digest.slice(0, 12)}</code>
                 </td>
                 <td>
-                  {fmtTime(c.uploaded_at)} by {c.uploaded_by}
+                  {fmtTime(c.uploaded_at)} by {c.uploaded_by_name || "a member"}
                 </td>
                 <td>
                   <Badge value={c.disabled_at ? "disabled" : c.active ? "active" : "superseded"} />
@@ -548,7 +633,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
                 {manage && (
                   <td>
                     {!c.disabled_at && (
-                      <button disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/tenant-connectors/${c.id}/${c.version}/disable`), changed()), "Connector disabled")}>
+                      <button disabled={act.busy} onClick={() => setStopping(c)}>
                         Disable
                       </button>
                     )}
@@ -558,6 +643,17 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
             ))}
           </tbody>
         </table>
+      )}
+      {stopping && (
+        <StopConnector
+          title={`Disable ${stopping.id} ${stopping.version}?`}
+          says={`This is for good: a disabled version cannot be turned on again, or uploaded again.${next(stopping) ? " Your newest version before it takes its place." : ""}`}
+          uses={!stopping.active ? [] : next(stopping) ? undefined : stopping.used_by}
+          action="Disable"
+          done="Connector disabled"
+          run={async () => (await post(`/v1/tenant-connectors/${stopping.id}/${stopping.version}/disable`), changed())}
+          onClose={() => setStopping(null)}
+        />
       )}
       {manage && (
         <form
@@ -601,7 +697,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
  * the service, environment and name are fixed, so nothing has to match.
  */
 export function NewConnection({
-  connectors,
+  connectors: all,
   onClose,
   onDone,
   onLink,
@@ -613,6 +709,8 @@ export function NewConnection({
   onLink: (c: ConnectorInfo, environment: string, name: string, mode?: string) => Promise<void>;
   preset?: { connector: string; environment: string; name: string };
 }) {
+  // Taskiem's own parts (Bills, Stock...) have nothing to connect.
+  const connectors = all.filter(needsConnection);
   const [ref, setRef] = useState((preset && connectors.find((x) => x.id === preset.connector)?.ref) ?? connectors[0]?.ref ?? "");
   const [env, setEnv] = useState(preset?.environment ?? "prod");
   const advanced = useAdvanced();
@@ -623,9 +721,6 @@ export function NewConnection({
   const [mode, setMode] = useState("");
   const chosen = mode || modes.find((m) => m.available)?.mode || "";
   const [paste, setPaste] = useState(false);
-  // Public keys of the key pairs made here, by field, to show once.
-  const [generated, setGenerated] = useState<Record<string, string>>({});
-  const [copied, setCopied] = useState("");
   // Addresses carrying a token Taskiem made for the connection just saved.
   const [made, setMade] = useState<ConnectionWebhook[]>([]);
   const act = useAction();
@@ -637,110 +732,13 @@ export function NewConnection({
   const problems = Object.fromEntries((c?.auth.fields ?? []).map((f) => [f.key, keyProblem(f, creds[f.key] ?? "", chosen)]));
   const blocked = Object.values(problems).some(Boolean);
   const field = (f: AuthField) => (
-    <Field
-      key={f.key}
-      label={f.label + (f.required === false ? " (optional)" : "")}
-      hint={
-        <>
-          {f.help}
-          {f.where && (
-            <>
-              {f.help ? " " : ""}Find it in <strong>{f.where}</strong>
-              {f.link && (
-                <>
-                  {" "}
-                  (
-                  <a href={f.link} target="_blank" rel="noreferrer">
-                    open it
-                  </a>
-                  )
-                </>
-              )}
-              .
-            </>
-          )}
-          {problems[f.key] && (
-            <span className="error-text" role="alert">
-              {" "}
-              {problems[f.key]?.charAt(0).toUpperCase()}
-              {problems[f.key]?.slice(1)}.
-            </span>
-          )}
-        </>
-      }
-    >
-      {f.multiline ? (
-        <textarea
-          autoComplete="off"
-          spellCheck={false}
-          rows={generated[f.key] ? 2 : 5}
-          value={generated[f.key] ? "(made for you and kept private)" : (creds[f.key] ?? "")}
-          readOnly={!!generated[f.key]}
-          required={f.required !== false}
-          aria-invalid={!!problems[f.key]}
-          onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
-        />
-      ) : (
-        f.secret ? (
-          <PasswordInput
-            what={/password/i.test(f.label) ? "password" : "key"}
-            autoComplete="off"
-            value={creds[f.key] ?? ""}
-            required={f.required !== false}
-            aria-invalid={!!problems[f.key]}
-            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
-          />
-        ) : (
-          <input
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={creds[f.key] ?? ""}
-            required={f.required !== false}
-            aria-invalid={!!problems[f.key]}
-            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
-          />
-        )
-      )}
-      {f.generate === "rsa_key_pair" && !generated[f.key] && (
-        <p className="hint">
-          <button
-            type="button"
-            disabled={act.busy}
-            onClick={() =>
-              void act.run(async () => {
-                const pair = await generateRsaKeyPair();
-                setCreds((old) => ({ ...old, [f.key]: pair.privatePem }));
-                setGenerated((old) => ({ ...old, [f.key]: pair.publicPem }));
-              }, false)
-            }
-          >
-            Make a key pair for me
-          </button>{" "}
-          Taskiem keeps the private key; you give the public key to the service.
-        </p>
-      )}
-      {generated[f.key] && (
-        <div className="notice">
-          <p style={{ marginTop: 0 }}>
-            <strong>Copy this public key now</strong> and paste it where the service asks for your public key{f.where ? <> ({f.where})</> : null}. It is shown only once; to get
-            another, connect again.
-          </p>
-          <textarea readOnly rows={6} value={generated[f.key]} onFocus={(e) => e.target.select()} aria-label={`${f.label}: the public key to give the service`} />
-          <p style={{ marginBottom: 0 }}>
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(generated[f.key] ?? "").then(() => setCopied(f.key));
-              }}
-            >
-              {copied === f.key ? "Copied" : "Copy the public key"}
-            </button>
-          </p>
-        </div>
-      )}
-    </Field>
+    <KeyField key={`${ref}.${f.key}`} field={f} optional={saysOptional(c, f)} value={creds[f.key] ?? ""} problem={problems[f.key]} onChange={(v) => setCreds((old) => ({ ...old, [f.key]: v }))} />
   );
+  // Another connection to the same service, or none yet.
+  const names = useLoad(() => get<{ connections: ConnectionName[] }>("/v1/connection-names"), []);
+  const there = c && !preset?.name ? alreadyConnected(names.data?.connections ?? [], c.id, env) : [];
+  // Signing in only, and this Taskiem is not set up for it: no box would help.
+  const closed = signsInOnly(c) && !linkable;
   if (made.length > 0)
     return (
       <Modal title={`${c?.name ?? "The service"} is connected`} onClose={onDone}>
@@ -768,7 +766,7 @@ export function NewConnection({
             });
             if (out?.webhooks?.length) setMade(out.webhooks);
             else onDone();
-          }, "Connected");
+          }, there.length > 0 ? `Connected: there are now ${there.length + 1} ${c?.name} connections` : "Connected");
         }}
       >
         {!preset && (
@@ -782,7 +780,21 @@ export function NewConnection({
             </select>
           </Field>
         )}
-        {c?.auth.oauth2 && (
+        {c && there.length > 0 && (
+          <div className="notice" data-testid="second-connection">
+            <strong>
+              {c.name} is already connected as {there.map((x) => x.name).join(", ")}.
+            </strong>{" "}
+            This makes one more, with its own name. If the key changed or the sign-in ended, close this and use that connection&apos;s own button on Connections instead. With two, a
+            workflow that does not say which one it uses stops at that step until you choose.
+          </div>
+        )}
+        {c && closed && (
+          <div className="notice" data-testid="cannot-connect">
+            {c.name} is connected by signing in, and that is not set up on this Taskiem yet. There is nothing to paste: ask Taskiem&apos;s support to turn it on.
+          </div>
+        )}
+        {c?.auth.oauth2 && !closed && (
           <div className="notice">
             {linkable ? (
               <>
@@ -802,7 +814,7 @@ export function NewConnection({
                 <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(() => onLink(c, env, name, linkMode), false)}>
                   Connect {c.name}
                 </button>{" "}
-                {!paste && main.length + more.length > 0 && (
+                {!paste && !signsInOnly(c) && main.length + more.length > 0 && (
                   <button type="button" className="link" onClick={() => setPaste(true)}>
                     Paste details instead
                   </button>
@@ -813,8 +825,9 @@ export function NewConnection({
             )}
           </div>
         )}
-        {(!linkable || paste) && (
+        {!closed && (!linkable || paste) && (
           <>
+            {c && !canCheck(c) && <p className="hint">Taskiem cannot ask {c.name} if these are right, so copy them with care: the first step that uses them is the test.</p>}
             {modes.length > 1 && (
               <fieldset className="choice">
                 <legend>Which kind?</legend>
@@ -830,7 +843,7 @@ export function NewConnection({
             {main.map(field)}
           </>
         )}
-        <details>
+        <details hidden={closed || (!!preset && (linkable && !paste || more.length === 0))}>
           <summary>More options</summary>
           {(!linkable || paste) && more.map(field)}
           {!preset && (
@@ -851,9 +864,9 @@ export function NewConnection({
         </details>
         <ErrorBox error={act.error} />
         <div className="toolbar">
-          {(!linkable || paste) && (
+          {!closed && (!linkable || paste) && (
             <button type="submit" className="primary" disabled={act.busy || blocked}>
-              {act.busy ? "Checking…" : "Check and save"}
+              {act.busy ? "Checking…" : canCheck(c) ? "Check and save" : "Save"}
             </button>
           )}
           <button type="button" onClick={onClose}>

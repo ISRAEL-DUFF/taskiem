@@ -406,7 +406,8 @@ function DraftNeeds({ proposal: p }: { proposal: Proposal }) {
   }, [tick, p.definition]);
   return (
     <NeedsList
-      needs={live ?? p.needs ?? []}
+      // A payment nobody is asked about is among the draft's warnings already.
+      needs={(live ?? p.needs ?? []).filter((n) => n.kind !== "approval")}
       onChanged={() => setTick((n) => n + 1)}
       tablesHere
     />

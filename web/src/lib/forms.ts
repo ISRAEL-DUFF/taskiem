@@ -109,7 +109,17 @@ export type FieldType =
   | "yes_no"
   | "consent"
   | "file"
-  | "hidden";
+  | "hidden"
+  | DeviceKind;
+
+/** Device questions by their own names. They are made in JSON or by a
+ * template: the editor keeps them as they are, and does not offer them. */
+export const DEVICE_TYPES: [DeviceKind, string][] = [
+  ["location", "Place"],
+  ["photo", "Photo"],
+  ["scan", "Scan"],
+  ["signature", "Signature"],
+];
 
 export const FIELD_TYPES: [FieldType, string][] = [
   ["text", "Short text"],
@@ -144,6 +154,8 @@ const STRING_FORMATS: Partial<Record<FieldType, string>> = {
 export function fieldTypeOf(p: FieldSchema): FieldType {
   const h = p["x-form"] ?? {};
   if (h.hidden === true) return "hidden";
+  const device = deviceKindOf(p);
+  if (device) return device;
   if (p.format === "file") return "file";
   if (p.type === "boolean")
     return h.widget === "consent" ? "consent" : "yes_no";
@@ -294,8 +306,20 @@ export function fieldOf(
     if (p.enum !== undefined) rest.enum = p.enum;
     if (p.items !== undefined) rest.items = p.items;
   }
+  const device = deviceKindOf(p) !== undefined;
   const xrest: Json = {};
   for (const [k, v] of Object.entries(h)) if (!MANAGED_X.has(k)) xrest[k] = v;
+  // A device field keeps what it says of itself (its codes, its widget).
+  if (device && type !== "hidden") {
+    if (p.format !== undefined) rest.format = p.format;
+    if (p.enum !== undefined) rest.enum = p.enum;
+    if (p.items !== undefined) rest.items = p.items;
+    if (h.widget !== undefined) xrest.widget = h.widget;
+    if (h.unit !== undefined) xrest.unit = h.unit;
+    if (h.text !== undefined) xrest.text = h.text;
+    if (h.accept !== undefined) xrest.accept = h.accept;
+    if (h.max_mb !== undefined) xrest.max_mb = h.max_mb;
+  }
   return {
     name,
     label: h.label ?? p.title ?? "",
@@ -370,6 +394,12 @@ export function propertyOf(f: FieldDraft): FieldSchema {
       break;
     case "hidden":
       x.hidden = true;
+      break;
+    case "location":
+    case "photo":
+    case "scan":
+    case "signature":
+      p.type = f.type;
       break;
     default:
       p.type = "string";
@@ -1252,6 +1282,27 @@ export function fieldProblems(
   return out;
 }
 
+/** What a form may limit to one answer each: only the phone or email a code
+ * proves (the form host's once). A one-time link made for someone sends a
+ * code to them, by phone or email. A limit chosen before that does nothing
+ * says so. */
+export function onceChoices(cfg: FormTriggerConfig): {
+  offered: ("phone" | "email")[];
+  idle: boolean;
+} {
+  const access = cfg.access ?? "public";
+  const offered: ("phone" | "email")[] =
+    access === "link"
+      ? ["phone", "email"]
+      : access === "public" && cfg.verify
+        ? [cfg.verify]
+        : [];
+  return {
+    offered,
+    idle: !!cfg.once_per && !offered.some((v) => v === cfg.once_per),
+  };
+}
+
 /** Problems with a form trigger (checkFormTrigger), at the validator's paths. */
 export function formProblems(
   cfg: FormTriggerConfig,
@@ -1271,11 +1322,13 @@ export function formProblems(
     );
   const props = schema?.properties ?? {};
   if (Object.keys(props).length === 0)
-    add("", "a form needs fields: give the workflow an inputs schema");
+    add("", "a form needs at least one question: add one");
   const seen = new Map<string, number>();
   const pages = pagesOf(cfg.pages, schema);
   const raw = cfg.pages?.length ? cfg.pages : pages;
   raw.forEach((pg, i) => {
+    if (!pg.fields?.length)
+      add(`/pages/${i}/fields`, `page ${i + 1} has no question: put one on it, or remove the page`);
     for (const name of pg.fields ?? []) {
       if (!(name in props)) {
         add(`/pages/${i}/fields`, `"${name}" is not in the inputs schema`);

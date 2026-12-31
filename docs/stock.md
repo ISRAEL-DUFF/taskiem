@@ -103,7 +103,7 @@ Four templates start from the Stock record (Templates, or the Start page), and a
 | Template | What it does |
 | --- | --- |
 | `low-stock-alert` | Every morning, the items at or below their reorder level, each with how many are left and how many to order |
-| `reorder-from-supplier` | Every morning, an order to each supplier for their low items (on no open order), sent after one approval; above the business's limit an order is left for a second person |
+| `reorder-from-supplier` | Every morning, an order to each supplier for their low items (on no open order), sent after one approval (refused, or not answered in 24 hours, nothing is sent: the orders stay as drafts and the owner is told); above the business's limit an order is left for a second person |
 | `reorder-from-linked-suppliers` | Every morning, one order per linked supplier for the low items on its price list (on no open order), at its prices and minimums, shown to the approver as one list with how each is paid, and sent on approval; above the business's limit an order is left for a second person; low items no linked supplier lists are named ([business links](spec/business-links.md) §16.7) |
 | `sales-day-total` | Every evening, the day's sales recorded by chat or the Stock page, by cash, transfer and terminal, with what sold most |
 | `stock-count-reminder` | Once a week, a reminder to count the shelf |

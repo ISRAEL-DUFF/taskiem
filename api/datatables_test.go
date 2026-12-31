@@ -323,7 +323,7 @@ func TestDataTables(t *testing.T) {
 	// The same file sent again (a retry after a timeout) writes nothing
 	// twice: its batches are answered from the replay.
 	s, imp = builder.uploadCSV(t, "/v1/tables/"+id+"/import", "more.csv", "name,phone,balance_kobo,paid\nDayo,08012345679,300,false\nEfe,,0,true\n\n")
-	if s != 200 || imp["replayed_batches"] != float64(1) {
+	if s != 200 || imp["replayed_batches"] != float64(1) || imp["already"] != float64(2) {
 		t.Fatalf("retried import %d %v", s, imp)
 	}
 	if n := len(w.pg.Rows(projects[0], "debtors")); n != 4 {
@@ -343,12 +343,28 @@ func TestDataTables(t *testing.T) {
 	if s, out := builder.uploadCSV(t, "/v1/tables/"+id+"/import", "bad.csv", "name,colour\nX,red\n"); s != 400 || !strings.Contains(out["error"].(string), "colour") {
 		t.Errorf("unknown column import: %d %v", s, out)
 	}
-	if s, out := builder.uploadCSV(t, "/v1/tables/"+id+"/import", "bad.csv", "name,balance_kobo\nX,lots\n"); s != 400 || !strings.Contains(out["error"].(string), "line 2") {
+	if s, out := builder.uploadCSV(t, "/v1/tables/"+id+"/import", "bad.csv", "name,balance_kobo\nX,lots\n"); s != 400 || !strings.Contains(out["error"].(string), "line 2") || !strings.Contains(out["error"].(string), "Nothing came in") {
 		t.Errorf("bad value import: %d %v", s, out)
+	}
+	// Every wrong line is told together, and "1,5" is not read as 15.
+	if s, out := builder.uploadCSV(t, "/v1/tables/"+id+"/import", "bad.csv", "name,balance_kobo\nX,lots\nY,\"5,000\"\nZ,\"1,5\"\n"); s != 400 || !strings.Contains(out["error"].(string), "2 rows were refused") || !strings.Contains(out["error"].(string), "line 4") {
+		t.Errorf("two bad values: %d %v", s, out)
+	}
+	// One row is refused by its column, with no count of rows; many by
+	// the row as a person counts.
+	if s, out := builder.do("POST", "/v1/tables/"+id+"/rows", map[string]any{"row": map[string]any{"name": "X", "balance_kobo": "lots"}}); s != 400 || strings.Contains(out["error"].(string), "row") {
+		t.Errorf("a bad row: %d %v", s, out)
+	}
+	if s, out := builder.do("POST", "/v1/tables/"+id+"/rows", map[string]any{"rows": []any{map[string]any{"name": "X"}, map[string]any{"name": "X", "balance_kobo": "lots"}}}); s != 400 || !strings.Contains(out["error"].(string), "row 2: ") {
+		t.Errorf("a bad second row: %d %v", s, out)
 	}
 	status, hdr, body := viewer.rawGet(t, "/v1/tables/"+id+"/export")
 	if status != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") || !strings.Contains(hdr.Get("Content-Disposition"), "debtors.csv") {
 		t.Fatalf("export %d %v", status, hdr)
+	}
+	// Headed with what the owner calls each column, when asked.
+	if _, _, titled := viewer.rawGet(t, "/v1/tables/"+id+"/export?headings=titles"); !strings.HasPrefix(titled, "id,Name,phone,balance_kobo,") {
+		t.Errorf("titled export: %.80s", titled)
 	}
 	recs, err := csv.NewReader(strings.NewReader(body)).ReadAll()
 	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "id,name,phone,balance_kobo,paid,created_at,updated_at" {
@@ -393,7 +409,7 @@ func TestDataTables(t *testing.T) {
 	_ = cw.Write(dayo)
 	cw.Flush()
 	s, imp = builder.uploadCSV(t, "/v1/tables/"+id+"/import", "debtors.csv", back.String())
-	if s != 200 || imp["mode"] != "upsert_rows" || imp["rows"] != float64(1) {
+	if s != 200 || imp["mode"] != "upsert_rows" || imp["rows"] != float64(1) || imp["new_id_rows"] != float64(0) {
 		t.Fatalf("re-import %d %v", s, imp)
 	}
 	if n := len(w.pg.Rows(projects[0], "debtors")); n != 6 {
@@ -402,6 +418,11 @@ func TestDataTables(t *testing.T) {
 	q = viewer.must(200, "POST", "/v1/tables/"+id+"/rows/query", map[string]any{"filters": []map[string]any{{"column": "name", "op": "eq", "value": "Dayo"}}})
 	if r := q["rows"].([]any)[0].(map[string]any); r["paid"] != true || r["balance_kobo"] != float64(0) {
 		t.Fatalf("Dayo after re-import %v", r)
+	}
+
+	// An id no row has: the row comes in, and the ids are told.
+	if s, imp := builder.uploadCSV(t, "/v1/tables/"+id+"/import", "gone.csv", "id,name\n9001,Gone\n"); s != 200 || imp["new_id_rows"] != float64(1) || toJSON(imp["new_ids"]) != "[9001]" {
+		t.Fatalf("an unknown id: %d %v", s, imp)
 	}
 
 	// Every connection read is recorded like a step's.

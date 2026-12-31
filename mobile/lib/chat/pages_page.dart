@@ -641,7 +641,7 @@ class _PageScreenState extends State<PageScreen> {
       showTkToast(context, 'This tool is not one of yours.', error: true);
       return;
     }
-    await showMadeToolSheet(context, auth: widget.auth, tool: tool, initial: pressed.inputs, button: pressed.button);
+    await showMadeToolSheet(context, auth: widget.auth, tool: tool, initial: pressed.inputs, button: pressed.button, pressedOn: pressed.about);
   }
 
   /// Moves a board's card to another column (pages G4): the server reads

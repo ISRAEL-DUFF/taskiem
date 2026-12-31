@@ -198,7 +198,8 @@ class _ApproveSheetState extends State<ApproveSheet> with TkSending {
           children: [
             TkKitField(
               label: _approve ? 'A comment (optional, recorded)' : 'Why (optional, recorded)',
-              child: TkTextBox(controller: _comment),
+              // The server keeps 500 characters, as the web's box does.
+              child: TkTextBox(controller: _comment, max: 500, voice: false),
             ),
             if (_stepUp != null && !passkeyOnly && _useCode)
               TkKitField(

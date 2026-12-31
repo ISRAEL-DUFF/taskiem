@@ -17,9 +17,10 @@ import { NewConnection, startLink } from "./Connections";
 import { ReceiveMoneyOffer } from "./ReceiveMoney";
 import { StockOffer } from "./StorefrontStock";
 import { needsConnection } from "../lib/connections";
+import { isBooks } from "../builder/catalog";
 import { railsForAll, templateCapabilities } from "../lib/capabilities";
 import type { ConnectionName } from "../forms/ConnectionPicker";
-import type { ReadyNeed, Readiness } from "../lib/readiness";
+import { OWN_TABLES, saidBeforePublish, type ReadyNeed, type Readiness } from "../lib/readiness";
 
 // Get started (docs/onboarding.md): the checklist, derived from what the
 // organisation has done, and the guided first workflow: pick a template,
@@ -202,12 +203,6 @@ function TemplatePicker() {
   );
 }
 
-interface Conn {
-  connector: string;
-  name: string;
-  environment: string;
-}
-
 const ENV = "prod"; // publishing deploys to every environment; runs default to prod
 
 /** The guided first workflow, for one template. */
@@ -237,7 +232,7 @@ export function Guide() {
 function GuideSteps({ t }: { t: Template }) {
   const onboarding = useOnboarding();
   const [values, setValues] = useState(() => initialValues(t.params));
-  const conns = useLoad(() => get<{ connections: Conn[] }>("/v1/connections"), []);
+  const conns = useLoad(() => get<{ connections: ConnectionName[] }>("/v1/connection-names"), []); // read by all who can open this, connecting or not
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
   // Taskiem's own wallet (an iswallet account Taskiem keeps), offered first
   // where it can do what the template needs and this Taskiem offers it.
@@ -262,14 +257,14 @@ function GuideSteps({ t }: { t: Template }) {
     const p = t.params.find((x) => x.type === "connection" && (x.capability?.length ?? 0) > 0);
     const name = (p ? values[p.name] : "") || "";
     const capable = (conns.data?.connections ?? []).filter((c) => c.environment === ENV && rails.includes(c.connector) && (name === "" || c.name === name));
-    return { rails, name, have: name === "" ? capable.length === 1 : capable.length > 0, using: capable[0] };
+    return { rails, name, books: uses.every(isBooks), have: name === "" ? capable.length === 1 : capable.length > 0, using: capable[0] };
   })();
   const needs = t.connectors
     .filter((ref) => !ref.startsWith("capability:"))
     .map((ref) => {
       const cid = ref.split("@")[0];
       const p = t.params.find((x) => x.type === "connection" && x.connector === cid);
-      const name = (p ? values[p.name] : "") || "main";
+      const name = (p ? values[p.name] : "") || (cid === "xenibase" ? OWN_TABLES : "main");
       const have = !!conns.data?.connections.some((c) => c.connector === cid && c.name === name && c.environment === ENV);
       return { ref, cid, name, have, info: connectors.data?.connectors.find((c) => c.ref === ref || c.id === cid) };
     })
@@ -304,10 +299,23 @@ function GuideSteps({ t }: { t: Template }) {
           ))}
         </li>
         <li>
-          <h2>{needs.length > 0 || railNeed ? `Connect ${[...needs.map((n) => n.info?.name ?? n.cid), ...(railNeed ? ["a payments account"] : [])].join(" and ")}` : "Connect"}</h2>
+          <h2>{needs.length > 0 || railNeed ? `Connect ${[...needs.map((n) => (n.name === OWN_TABLES ? "your tables" : (n.info?.name ?? n.cid))), ...(railNeed ? [railNeed.books ? "your books" : "a payments account"] : [])].join(" and ")}` : "Connect"}</h2>
           {connectors.data && needs.length === 0 && !railNeed && t.variables.length === 0 && <p className="hint">Nothing to connect.</p>}
           {needs.map((n) =>
-            n.have ? (
+            n.name === OWN_TABLES ? (
+              // The business's own tables: made on the Tables page, never connected.
+              <p key={n.ref} data-testid="own-tables">
+                {n.have ? (
+                  <>
+                    <Badge value="ok" /> It uses your business's own tables: nothing to connect.
+                  </>
+                ) : (
+                  <>
+                    It uses your business's own tables, and you have none yet. Make the table it uses on the <Link to="/tables">Tables</Link> page.
+                  </>
+                )}
+              </p>
+            ) : n.have ? (
               <p key={n.ref} data-testid={`connected-${n.cid}`}>
                 <Badge value="ok" /> {n.info?.name ?? n.cid} is connected as <code>{n.name}</code>.
               </p>
@@ -318,14 +326,14 @@ function GuideSteps({ t }: { t: Template }) {
           {railNeed &&
             (railNeed.have && railNeed.using ? (
               <p data-testid="connected-rail">
-                <Badge value="ok" /> Payments go through {connectors.data?.connectors.find((c) => c.id === railNeed.using?.connector)?.name ?? railNeed.using.connector}, connected as <code>{railNeed.using.name}</code>.
+                <Badge value="ok" /> {railNeed.books ? "It writes in" : "Payments go through"} {connectors.data?.connectors.find((c) => c.id === railNeed.using?.connector)?.name ?? railNeed.using.connector}, connected as <code>{railNeed.using.name}</code>.
               </p>
             ) : (
-              <div aria-label="Connect a payments account">
+              <div aria-label={railNeed.books ? "Connect your books" : "Connect a payments account"}>
                 <p className="hint">
                   {railNeed.name === "" && (conns.data?.connections ?? []).filter((c) => c.environment === ENV && railNeed.rails.includes(c.connector)).length > 1
-                    ? "You have more than one payments account that can do this: choose one under Fill in the details."
-                    : "Connect the payments account it should use. Any of these can:"}
+                    ? `You have more than one ${railNeed.books ? "books service" : "payments account"} that can do this: choose one under Fill in the details.`
+                    : `Connect the ${railNeed.books ? "books service" : "payments account"} it should use. Any of these can:`}
                 </p>
                 {wallet.data?.available && wallet.data.plan && !wallet.data.on && railNeed.rails.includes("iswallet") && (railNeed.name === "" || railNeed.name === "taskiem") && (
                   <p data-testid="rail-taskiem-wallet">
@@ -347,12 +355,12 @@ function GuideSteps({ t }: { t: Template }) {
           <Help topic="connections" />
         </li>
         <li>
-          <h2>Create and publish</h2>
+          <h2>{canDo("workflow.publish") ? "Create and publish" : "Create the draft"}</h2>
           <CreateAndPublish t={t} values={values} ready={connected} wf={wf} onDone={setWf} />
         </li>
         <li>
           <h2>Run it once</h2>
-          {wf?.published ? <TestRun workflow={wf.id} onDone={onboarding.reload} /> : <p className="hint">Publish first.</p>}
+          {wf?.published ? <TestRun workflow={wf.id} onDone={onboarding.reload} /> : <p className="hint">{canDo("workflow.publish") ? "Publish first." : "Once it is published."}</p>}
         </li>
       </ol>
     </>
@@ -361,7 +369,15 @@ function GuideSteps({ t }: { t: Template }) {
 
 /** Connects the service a template needs, on the guided screen, with its name fixed. */
 function ConnectForm({ info, name, onDone }: { info: ConnectorInfo; name: string; onDone: () => void }) {
+  const { can } = useAuth();
   const [open, setOpen] = useState(false);
+  if (!can("connection.manage")) {
+    return (
+      <p className="hint" aria-label={`Connect ${info.name}`}>
+        {info.name} is not connected yet. Ask the business's owner to connect it on the Connections page.
+      </p>
+    );
+  }
   return (
     <div className="card" aria-label={`Connect ${info.name}`}>
       <button type="button" className="primary" onClick={() => setOpen(true)}>
@@ -375,8 +391,16 @@ function ConnectForm({ info, name, onDone }: { info: ConnectorInfo; name: string
 }
 
 function VariableForm({ name, why, saved, onDone }: { name: string; why: string; saved: boolean; onDone: () => void }) {
+  const { can } = useAuth();
   const [value, setValue] = useState("");
   const act = useAction();
+  if (!saved && !can("secret.manage")) {
+    return (
+      <p className="hint">
+        <code>{name}</code> is not set yet. {why} Ask the business's owner to set it.
+      </p>
+    );
+  }
   if (saved) {
     return (
       <p data-testid={`variable-${name}`}>
@@ -417,8 +441,14 @@ function CreateAndPublish({
   onDone: (wf: { id: string; published: boolean; problems: Problem[] }) => void;
 }) {
   const act = useAction();
+  // A builder makes the draft; an owner or an admin publishes it.
+  const { can } = useAuth();
+  const mayPublish = can("workflow.publish");
   // Made, but not ready to publish: what it needs, fixed here.
   const [needs, setNeeds] = useState<{ id: string; needs: ReadyNeed[] }>();
+  // What to know first was shown (a payment nobody is asked about): the
+  // next press publishes.
+  const [told, setTold] = useState(false);
   const fieldErrors = act.error instanceof ApiError && Array.isArray(act.error.body.params) ? (act.error.body.params as { param: string; message: string }[]) : [];
   if (wf?.published) {
     return (
@@ -429,7 +459,13 @@ function CreateAndPublish({
   }
   return (
     <>
-      {!ready && <p className="hint">Connect it first: the workflow cannot run without its connection and settings.</p>}
+      {!mayPublish && !wf && <p className="hint">You can make the draft here. An owner or an admin publishes it.</p>}
+      {!mayPublish && wf && wf.problems.length === 0 && (
+        <p role="status">
+          Saved as a draft. It does nothing until an owner or an admin publishes it. <Link to={`/workflows/${wf.id}`}>Open it in the editor</Link>
+        </p>
+      )}
+      {mayPublish && !ready && <p className="hint">Connect it first: the workflow cannot run without its connection and settings.</p>}
       {wf && wf.problems.length > 0 && (
         <div className="error" role="alert">
           The draft needs changes before it can be published. <Link to={`/workflows/${wf.id}`}>Open it in the editor</Link>
@@ -456,9 +492,15 @@ function CreateAndPublish({
           onChanged={() => void get<Readiness>(`/v1/workflows/${needs.id}/versions/1/readiness`).then((r) => setNeeds({ id: needs.id, needs: r.needs }))}
         />
       )}
+      {told && wf && (
+        <p className="hint">
+          It is saved, but not published yet. To change it first, <Link to={`/workflows/${wf.id}`}>open it in the editor</Link>.
+        </p>
+      )}
       <button
         className="primary"
-        disabled={!ready || act.busy}
+        hidden={!mayPublish && !!wf}
+        disabled={(mayPublish && !ready) || act.busy}
         onClick={() =>
           void act.run(async () => {
             let id = wf?.id;
@@ -467,6 +509,19 @@ function CreateAndPublish({
               id = r.id;
               if (r.problems.length > 0) {
                 onDone({ id, published: false, problems: r.problems });
+                return;
+              }
+            }
+            if (!mayPublish) {
+              onDone({ id, published: false, problems: [] });
+              return;
+            }
+            if (!told) {
+              const r = await get<Readiness>(`/v1/workflows/${id}/versions/1/readiness`);
+              if (r.ready && saidBeforePublish(r.needs).length > 0) {
+                setNeeds({ id, needs: r.needs });
+                setTold(true);
+                onDone({ id, published: false, problems: [] });
                 return;
               }
             }
@@ -486,7 +541,7 @@ function CreateAndPublish({
           }, false)
         }
       >
-        {act.busy ? "Publishing…" : "Create and publish"}
+        {!mayPublish ? (act.busy ? "Saving…" : "Create the draft") : act.busy ? "Publishing…" : told ? "Publish anyway" : "Create and publish"}
       </button>
     </>
   );

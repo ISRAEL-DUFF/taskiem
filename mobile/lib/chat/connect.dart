@@ -119,11 +119,35 @@ String keyProblem(Map<String, dynamic> f, String value, [String mode = '']) {
   return 'that does not look like your $label: it starts with ${starts.join(' or ')}';
 }
 
+/// connections.ts SHOWN: what a service still needs, though a connection can
+/// be saved without it: shown with the required ones, never as optional.
+const _shown = <String, List<String>>{
+  'remita': ['secret_key', 'merchant_id', 'api_key'],
+  'sftp': ['password', 'private_key', 'host_key'],
+  'postgres': ['password'],
+  'mysql': ['password'],
+  'googlesheets': ['service_account_json'],
+  'gmail': ['service_account_json', 'subject'],
+};
+
+/// connections.ts saysOptional.
+bool saysOptional(String connector, Map<String, dynamic> f) => f['required'] == false && !(_shown[connector] ?? const []).contains(f['key']);
+
+/// connections.ts canCheck: whether Taskiem can ask the service if the
+/// details are right before saving them.
+bool canCheck(Map<String, dynamic> auth) => '${(auth['test'] as Map?)?['action'] ?? ''}'.isNotEmpty;
+
 /// connections.ts splitFields: the required first, the optional under More
-/// options; one the server makes (webhook_token) never shown.
-({List<Map<String, dynamic>> main, List<Map<String, dynamic>> more}) splitFields(Map<String, dynamic> auth) {
-  final fields = _fields(auth).where((f) => f['generate'] != 'webhook_token').toList();
-  return (main: fields.where((f) => f['required'] != false).toList(), more: fields.where((f) => f['required'] == false).toList());
+/// options; one the server makes (webhook_token), and one that signing in or
+/// Taskiem's app there fills, never shown.
+({List<Map<String, dynamic>> main, List<Map<String, dynamic>> more}) splitFields(Map<String, dynamic> auth, [String connector = '']) {
+  final o = (auth['oauth2'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+  final filled = {...?(o['fields_from_token'] as Map?)?.keys, ...?(o['platform_client_fields'] as Map?)?.keys, ...?(o['linked_fields'] as List?)};
+  final fields = _fields(auth).where((f) => f['generate'] != 'webhook_token' && !(f['required'] == false && filled.contains(f['key']))).toList();
+  final main = [for (final f in fields) if (!saysOptional(connector, f)) f];
+  final more = [for (final f in fields) if (saysOptional(connector, f)) f];
+  if (main.isEmpty && more.isNotEmpty && o.isNotEmpty) return (main: more.take(1).toList(), more: more.skip(1).toList());
+  return (main: main, more: more);
 }
 
 // --- opening a link ---
@@ -178,17 +202,25 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
     if (!await openInBrowser(u)) say('That page could not be opened.');
     return;
   }
-  final made = await showTkOpenSheet<bool>(context, (_) => ConnectSheet(auth: auth, token: token, view: view));
+  if (c.auth['type'] == 'oauth2') {
+    // Only by signing in, and this Taskiem cannot: no box to fill would do.
+    say('${c.name} cannot be connected yet: signing in to it is not set up on this Taskiem.');
+    return;
+  }
+  final made = await showTkOpenSheet<bool>(context, (_) => ConnectSheet(auth: auth, token: token, view: view, page: u));
   if (made == true) onDone?.call();
 }
 
 /// Connect.tsx ConnectPage's key form, in a sheet; then what was made, with
 /// the webhook addresses to paste at the service (shown this once).
 class ConnectSheet extends StatefulWidget {
-  const ConnectSheet({super.key, required this.auth, required this.token, required this.view});
+  const ConnectSheet({super.key, required this.auth, required this.token, required this.view, this.page});
   final Auth auth;
   final String token;
   final GetConnectLinkResponse view;
+
+  /// The link itself: its page makes a key pair, which the phone does not.
+  final Uri? page;
 
   @override
   State<ConnectSheet> createState() => _ConnectSheetState();
@@ -250,21 +282,23 @@ class _ConnectSheetState extends State<ConnectSheet> {
     if (done != null) return _connected(done);
     final modes = modesOf(c.auth);
     final chosen = _chosen;
-    final (:main, :more) = splitFields(c.auth);
+    final (:main, :more) = splitFields(c.auth, c.id);
     final problems = {for (final f in _fields(c.auth)) f['key'] as String: keyProblem(f, _box(f['key'] as String).text, chosen)};
     final blocked = problems.values.any((p) => p.isNotEmpty);
     Widget field(Map<String, dynamic> f) {
       final key = f['key'] as String;
-      final where = f['where'] as String? ?? '';
+      // A pair of keys made for the person: on the link's own page.
+      final pair = f['generate'] == 'rsa_key_pair' && widget.page != null;
+      final where = pair ? '' : f['where'] as String? ?? '';
       final help = [if ((f['help'] as String? ?? '').isNotEmpty) f['help'] as String, if (where.isNotEmpty) 'Find it in $where.'].join(' ');
       final problem = problems[key] ?? '';
-      final link = Uri.tryParse(f['link'] as String? ?? '');
+      final link = pair ? widget.page : Uri.tryParse(f['link'] as String? ?? '');
       final opens = link != null && link.host.isNotEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TkKitField(
-            label: '${f['label']}${f['required'] == false ? ' (optional)' : ''}',
+            label: '${f['label']}${saysOptional(c.id, f) ? ' (optional)' : ''}',
             hint: help.isEmpty || opens ? null : help,
             error: problem.isEmpty ? null : '${problem[0].toUpperCase()}${problem.substring(1)}.',
             child: TkTextBox(controller: _box(key), lines: f['multiline'] == true ? 5 : 1, secret: f['secret'] == true, secretWhat: '${f['label']}'.toLowerCase().contains('password') ? 'password' : 'key', plain: true, grip: false),
@@ -278,10 +312,11 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   style: tkHint(t),
                   children: [
                     if (help.isNotEmpty) TextSpan(text: '$help '),
+                    if (pair) const TextSpan(text: 'If you have no key yet, this link’s page in the browser makes a pair for you. Finish connecting there. '),
                     WidgetSpan(
                       alignment: PlaceholderAlignment.baseline,
                       baseline: TextBaseline.alphabetic,
-                      child: TkLink(label: 'Open it', onTap: () => openInBrowser(link)),
+                      child: TkLink(label: pair ? 'Open the page' : 'Open it', onTap: () => openInBrowser(link)),
                     ),
                   ],
                 ),
@@ -297,11 +332,11 @@ class _ConnectSheetState extends State<ConnectSheet> {
       title: 'Connect ${c.name}',
       crumb: widget.view.business,
       fit: true,
-      action: _busy ? 'Checking…' : 'Connect ${c.name}',
+      action: _busy ? (canCheck(c.auth) ? 'Checking…' : 'Connecting…') : 'Connect ${c.name}',
       onAction: _busy || blocked ? null : _connect,
       wrong: _error,
       children: [
-        TkSheetWords('Copy each value from ${c.name} and paste it here. Taskiem checks it with ${c.name} before saving it, and it never appears in your chat.'),
+        TkSheetWords('Copy each value from ${c.name} and paste it here. ${canCheck(c.auth) ? 'Taskiem checks it with ${c.name} before saving it, and it' : 'Taskiem cannot ask ${c.name} if it is right, so check it yourself. It'} never appears in your chat.'),
         if (open.length > 1)
           tkOnLine(
             TkKitField(

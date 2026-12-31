@@ -215,7 +215,7 @@ func (s *Server) bundleRoom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b 
 		}
 		if n+c.need > c.max {
 			s.Store.LimitHit(ctx, tenant, c.limit)
-			return &runtime.LimitError{Limit: c.limit, Code: "limit_exceeded", Message: fmt.Sprintf("this plan allows at most %d (%s), and this would make %d more", c.max, c.limit, c.need)}
+			return &runtime.LimitError{Limit: c.limit, Code: "limit_exceeded", Message: fmt.Sprintf("this plan allows at most %s, and this would make %d more", runtime.LimitWords(c.limit, c.max), c.need)}
 		}
 	}
 	return nil
@@ -521,13 +521,13 @@ func (s *Server) publishBundleTx(r *http.Request, made bundleMade) (bundleMade, 
 		switch state {
 		case publishedNow:
 		case publishWaiting:
-			made.Waiting = "Saved: /" + t.Command + " waits for another person to approve publishing it (four-eyes). Publish the page once it is."
+			made.Waiting = "Saved: /" + t.Command + " waits for another person to approve publishing it. Publish the page once it is."
 			return made, nil
 		case publishInTheApp:
 			made.Waiting = "Saved as drafts: this business publishes through Git, so publish the tools there, then the page."
 			return made, nil
 		case publishForbidden:
-			made.Waiting = "Saved as drafts: with four-eyes publishing, a person asks to publish and another approves. Ask from the web or the app."
+			made.Waiting = "Saved as drafts: in this business a person asks to publish and another approves. Ask from the web or the app."
 			return made, nil
 		default:
 			made.Waiting = "Saved as drafts: /" + t.Command + " is not ready to publish yet. Open it to see what it needs."
@@ -537,7 +537,7 @@ func (s *Server) publishBundleTx(r *http.Request, made bundleMade) (bundleMade, 
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		refused, _, _, err := s.publishPageTx(ctx, tx, p, made.Page, audit(tx))
 		if errors.Is(err, errForbidden) {
-			made.Waiting = "The tools are in use. The page waits for another person to publish it (four-eyes)."
+			made.Waiting = "The tools are in use. The page waits for another person to publish it."
 			return nil
 		}
 		if err != nil {
@@ -593,6 +593,9 @@ func (s *Server) publishNewTool(ctx context.Context, tx pgx.Tx, p *Principal, wf
 		if _, err := tx.Exec(ctx, `INSERT INTO publish_requests (tenant_id, workflow_id, version, requested_by) VALUES ($1, $2, 1, $3)
 			ON CONFLICT (workflow_id, version) DO UPDATE SET requested_by = EXCLUDED.requested_by, requested_at = now(), status = 'pending', decided_by = NULL, decided_at = NULL`,
 			p.TenantID, wf, p.Human()); err != nil {
+			return "", err
+		}
+		if err := s.tellPublishWaitsTx(ctx, tx, p.TenantID, wf, 1, p.Human()); err != nil {
 			return "", err
 		}
 		return publishWaiting, audit("publish_request.create", fmt.Sprintf("%s/1", wf), nil)

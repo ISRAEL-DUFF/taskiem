@@ -4,6 +4,10 @@ import {
   columnOf,
   columnsFor,
   isRecords,
+  lineMoney,
+  moneyIn,
+  moneyPatch,
+  moneyUnit,
   moveExpr,
   moveFrom,
   moveInputs,
@@ -14,6 +18,7 @@ import {
   type Part,
 } from "../lib/pages";
 import type { Table } from "../lib/tables";
+import { LinesMoney, MoneyChoice } from "./PageEditorMoney";
 import { TitlePick, ToolSourceForm } from "./PageEditorParts";
 
 // The editor's G4 path in plain words: a board (its columns by a choice,
@@ -419,7 +424,7 @@ export function BoardForm({
                     (l) => columnOf(l.value) !== c.name,
                   );
                   if (e.target.checked)
-                    lines.push({ label: c.words, value: showColumn(c.name) });
+                    lines.push({ label: c.words, value: showColumn(c.name), ...lineMoney(part, t, c.name) });
                   onChange({
                     ...part,
                     detail: lines.length
@@ -431,6 +436,7 @@ export function BoardForm({
               <span>{c.words}</span>
             </label>
           ))}
+          <LinesMoney part={part} table={t} onChange={onChange} />
         </fieldset>
       )}
       <Field label="When a column has none, say">
@@ -498,16 +504,13 @@ export function ChartForm({
     </Field>
   );
   const money = (
-    <label className="switch-line">
-      <input
-        type="checkbox"
-        checked={!!part.naira}
-        onChange={(e) =>
-          onChange({ ...part, naira: e.target.checked || undefined })
-        }
-      />{" "}
-      <span>It is money (shown in naira)</span>
-    </label>
+    <MoneyChoice
+      label="It is money (shown in naira)"
+      mark={part}
+      column={chart.of ?? columnOf((chart.value ?? "").replace("=item.", "=row."))}
+      table={part.source?.tool ? undefined : tables.find((x) => x.name === part.source?.table)}
+      onChange={(m) => onChange({ ...part, ...m })}
+    />
   );
   if (part.source?.tool !== undefined) {
     const field = (v: string | undefined) =>
@@ -569,7 +572,13 @@ export function ChartForm({
           name: c.name,
           words: `${c.words} added up`,
         }))}
-        onChange={(of) => setChart({ of: of || undefined })}
+        onChange={(of) =>
+          onChange({
+            ...part,
+            ...moneyPatch(of && moneyIn(part) ? moneyUnit(of, t) : null),
+            chart: { ...chart, of: of || undefined },
+          })
+        }
       />
       {chart.of && money}
       <Pick

@@ -127,6 +127,12 @@ func TestTenantConnectorUploadAndRun(t *testing.T) {
 		t.Error("the account number the manifest declares personal is shown in the clear")
 	}
 
+	// What stops when it is disabled is named, and who uploaded it.
+	mine := acme.must(200, "GET", "/v1/tenant-connectors", nil)["connectors"].([]any)[0].(map[string]any)
+	if used := mine["used_by"].([]any); len(used) == 0 || used[0].(map[string]any)["id"] != wf || mine["uploaded_by_name"] == "" || mine["uploaded_by_name"] == nil {
+		t.Errorf("used by: %s", toJSON(mine))
+	}
+
 	// Disabled, it is gone from new definitions.
 	acme.must(204, "POST", "/v1/tenant-connectors/x_example_ledger/1.0.0/disable", nil)
 	if probs := acme.must(200, "POST", "/v1/validate", map[string]any{"definition": json.RawMessage(ledgerFlow)})["problems"].([]any); len(probs) == 0 {

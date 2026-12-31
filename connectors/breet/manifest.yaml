@@ -13,11 +13,11 @@ regions: [NG, GH]
 auth:
   type: api_key
   fields:
-    - { key: app_id, label: App id, secret: false }
-    - { key: app_secret, label: App secret, secret: true }
-    - { key: pin, label: Withdrawal PIN (set on the Breet dashboard), secret: true, required: false }
+    - { key: app_id, label: App ID, where: Breet dashboard → Settings → For Developer, secret: false }
+    - { key: app_secret, label: App secret, where: Breet dashboard → Settings → For Developer, secret: true }
+    - { key: pin, label: Withdrawal PIN, help: "The PIN you set on the Breet dashboard. Withdrawals need it, and a wrong one freezes the account.", secret: true, required: false }
     - { key: environment, label: "Environment: production (default) or sandbox", secret: false, required: false }
-    - { key: webhook_secret, label: Webhook secret (x-webhook-secret), secret: true, required: false }
+    - { key: webhook_secret, label: Webhook secret, secret: true, required: false }
     - { key: bank_withdrawal_unit, label: "Unit of bank withdrawal amounts as confirmed with Breet for this account: local (NGN/GHS) or usd. Bank withdrawals are refused until it is set", secret: false, required: false }
   test: { action: list_assets }
 # 500 requests a minute (200 for crypto withdrawals).

@@ -64,6 +64,17 @@ func TestKeptTablesThroughTheAPI(t *testing.T) {
 	if rows := owner.must(200, "GET", base+"/rows?q=entry_id:e1", nil)["rows"].([]any); len(rows) != 1 {
 		t.Fatalf("search %v", rows)
 	}
+	// Plain words are looked for in what a person reads; an inside id is
+	// found by its figures, never by a letter of a word.
+	if rows := owner.must(200, "GET", base+"/rows?q=IN", nil)["rows"].([]any); len(rows) != 1 {
+		t.Fatalf("plain words %v", rows)
+	}
+	if rows := owner.must(200, "GET", base+"/rows?q=e1", nil)["rows"].([]any); len(rows) != 1 {
+		t.Fatalf("an inside id %v", rows)
+	}
+	if rows := owner.must(200, "GET", base+"/rows?q=e", nil)["rows"].([]any); len(rows) != 0 {
+		t.Fatalf("a letter of an inside id %v", rows)
+	}
 	if rows := owner.must(200, "POST", base+"/rows/query", map[string]any{"filters": []any{map[string]any{"column": "direction", "op": "eq", "value": "in"}}})["rows"].([]any); len(rows) != 1 {
 		t.Fatalf("query %v", rows)
 	}

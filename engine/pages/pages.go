@@ -116,6 +116,7 @@ type Block struct {
 	Value  string  `json:"value,omitempty"` // count or sum
 	Of     string  `json:"of,omitempty"`    // the column a sum adds up
 	Naira  bool    `json:"naira,omitempty"` // the figure is an amount in kobo
+	Money  string  `json:"money,omitempty"` // "naira": it is an amount in naira (money.go)
 	Tone   string  `json:"tone,omitempty"`
 	Lead   bool    `json:"lead,omitempty"`
 	Change *Change `json:"change,omitempty"`
@@ -224,6 +225,7 @@ type TableColumn struct {
 	Column string `json:"column"`
 	Label  string `json:"label,omitempty"`
 	Naira  bool   `json:"naira,omitempty"`
+	Money  string `json:"money,omitempty"`
 	// Edit: a yes/no column ticked in place by someone with table.edit
 	// (§7, "can be changed here").
 	Edit bool `json:"edit,omitempty"`
@@ -240,6 +242,7 @@ type Line struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
 	Naira bool   `json:"naira,omitempty"`
+	Money string `json:"money,omitempty"`
 }
 
 // Problem is one thing wrong with a page, in plain words. Path points
@@ -443,6 +446,10 @@ func (b Block) check(i int, at string, filters map[string]Filter, ps *problems) 
 	if b.Size != "" && b.Size != "full" && b.Size != "half" {
 		ps.add(at+"/size", "%s is full width or half.", name)
 	}
+	checkMoney(at, name, b.Naira, b.Money, ps)
+	for j, c := range b.Columns {
+		checkMoney(fmt.Sprintf("%s/columns/%d", at, j), name, c.Naira, c.Money, ps)
+	}
 	fromTool := b.Source != nil && b.Source.Tool != ""
 	// What a row's words read: a table's row, or a tool's item.
 	rowEngine := engine
@@ -484,7 +491,7 @@ func (b Block) check(i int, at string, filters map[string]Filter, ps *problems) 
 		}
 		switch b.Value {
 		case "count":
-			if b.Of != "" || b.Naira {
+			if b.Of != "" || b.IsMoney() {
 				ps.add(at, "%s counts rows: it adds up no column.", name)
 			}
 		case "sum":
@@ -609,6 +616,7 @@ func (b Block) check(i int, at string, filters map[string]Filter, ps *problems) 
 				ps.add(fmt.Sprintf("%s/detail/lines/%d/label", at, j), "Each line of a row's card needs a label.")
 			}
 			checkValueIn(rowEngine, fmt.Sprintf("%s/detail/lines/%d/value", at, j), l.Value, ps)
+			checkMoney(fmt.Sprintf("%s/detail/lines/%d", at, j), name, l.Naira, l.Money, ps)
 		}
 	}
 	if !needsSource {

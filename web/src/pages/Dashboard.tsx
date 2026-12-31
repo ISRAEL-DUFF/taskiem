@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { get } from "../api";
+import { get, type ConnectorInfo } from "../api";
 import { EnvSelect } from "../environments";
 import { RowTable } from "../frame";
 import { Icon } from "../icons";
@@ -18,6 +18,8 @@ interface Day {
 interface Failure {
   workflow?: string;
   step?: string;
+  /** What its workflow calls the step, when it has a name. */
+  step_name?: string;
   connector?: string;
   kind?: string;
   count: number;
@@ -38,21 +40,34 @@ interface DashboardData {
 const pct = (v: number | null) => (v === null ? "–" : `${(v * 100).toFixed(1)}%`);
 const dur = (s: number | null) => (s === null ? "–" : s < 60 ? `${s.toFixed(1)}s` : s < 3600 ? `${(s / 60).toFixed(1)}m` : `${(s / 3600).toFixed(1)}h`);
 
+/** What stopped a step, in a word or two. */
+const KINDS: Record<string, string> = {
+  retryable: "it was not answering",
+  fatal: "it refused",
+  unknown_outcome: "not known if it happened",
+  indeterminate: "not known if it happened",
+  not_sent: "it could not be reached",
+};
+const service = (ref: string, names: Map<string, string>) => names.get(ref) ?? words(ref.split("@")[0] ?? ref);
+const words = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replaceAll("_", " ");
+
 export function Dashboard() {
   const [env, setEnv] = useState("prod");
   const [days, setDays] = useState(7);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { data, error } = useLoad(() => get<DashboardData>(`/v1/dashboard?environment=${encodeURIComponent(env)}&days=${days}&tz=${encodeURIComponent(tz)}`), [env, days], true);
   const columns = useMediaQuery(COLUMNS_FROM);
+  const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  const names = new Map((connectors.data?.connectors ?? []).map((c) => [c.ref, c.name]));
   const failing = data && (
           <div className="row" style={{ alignItems: "flex-start" }}>
             <section className="card" style={{ flex: 1, minWidth: 280 }}>
               <h2 style={{ marginTop: 0 }}>Failing steps</h2>
-              <FailureTable rows={data.failures_by_step} cols={["workflow", "step", "connector"]} />
+              <FailureTable rows={data.failures_by_step} words={(r) => [r.workflow, r.step_name || words(r.step ?? ""), r.connector && service(r.connector, names)]} />
             </section>
             <section className="card" style={{ flex: 1, minWidth: 280 }}>
-              <h2 style={{ marginTop: 0 }}>Failing connectors</h2>
-              <FailureTable rows={data.failures_by_connector} cols={["connector", "kind"]} />
+              <h2 style={{ marginTop: 0 }}>Failing services</h2>
+              <FailureTable rows={data.failures_by_connector} words={(r) => [r.connector && service(r.connector, names), r.kind && (KINDS[r.kind] ?? words(r.kind))]} />
             </section>
           </div>
   );
@@ -63,7 +78,7 @@ export function Dashboard() {
               <RowTable
                 caption="Workflows"
                 first="Workflow"
-                cols={[{ label: "Succeeded", num: true }, { label: "Failed", num: true }, { label: "p95", num: true, under: 560 }, { label: "Runs", num: true }]}
+                cols={[{ label: "Succeeded", num: true }, { label: "Failed", num: true }, { label: "Usually done in", num: true, under: 560 }, { label: "Runs", num: true }]}
                 rows={data.workflows.map((w) => ({
                   id: w.id,
                   testid: "dashboard-workflow",
@@ -74,7 +89,7 @@ export function Dashboard() {
                     </span>
                   ),
                   title: w.name,
-                  sub: <span className="then-560">p95 {dur(w.p95_seconds)}</span>,
+                  sub: <span className="then-560">usually done in {dur(w.p95_seconds)}</span>,
                   cells: [pct(w.success_rate), w.failed, dur(w.p95_seconds), w.runs],
                 }))}
               />
@@ -88,7 +103,7 @@ export function Dashboard() {
                   tone={w.failed > 0 ? "danger" : "ok"}
                   title={w.name}
                   side={`${w.runs} ${w.runs === 1 ? "run" : "runs"}`}
-                  sub={`${pct(w.success_rate)} succeeded · ${w.failed} failed · p95 ${dur(w.p95_seconds)}`}
+                  sub={`${pct(w.success_rate)} succeeded · ${w.failed} failed · usually done in ${dur(w.p95_seconds)}`}
                   testid="dashboard-workflow"
                 />
               ))}
@@ -101,7 +116,7 @@ export function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        description="How your workflows are doing: success rate, volume, and what needs attention."
+        description="How your workflows are doing: how many ran, how many finished, and what needs you."
         actions={
           <>
             <EnvSelect value={env} onChange={setEnv} />
@@ -121,10 +136,10 @@ export function Dashboard() {
           <div className="tiles">
             <Tile label="Success rate" value={pct(data.success_rate)} hint={`${data.runs.completed} completed, ${data.runs.failed} failed`} />
             <Tile label="Runs" value={String(data.runs.total)} hint={`${data.runs.active} in progress`} />
-            <Tile label="Duration p95" value={dur(data.duration_seconds.p95)} hint={`p50 ${dur(data.duration_seconds.p50)}`} />
-            <Tile label="Needs reconciliation" value={String(data.needs_reconciliation)} hint="now" warn={data.needs_reconciliation > 0} link="/runs?status=needs_reconciliation" />
+            <Tile label="Usually done in" value={dur(data.duration_seconds.p95)} hint={`95 of every 100 runs; half in ${dur(data.duration_seconds.p50)}`} />
+            <Tile label="Needs checking" value={String(data.needs_reconciliation)} hint="not known if a step happened" warn={data.needs_reconciliation > 0} link="/runs?status=needs_reconciliation" />
             <Tile
-              label="Approvals pending"
+              label="Approvals waiting"
               value={String(data.approvals_pending.count)}
               hint={data.approvals_pending.oldest ? `oldest ${fmtTime(data.approvals_pending.oldest)}` : "now"}
               link="/approvals"
@@ -160,7 +175,7 @@ function Tile({ label, value, hint, warn, link }: { label: string; value: string
   return <div className="card tile">{link ? <Link to={link}>{body}</Link> : body}</div>;
 }
 
-function FailureTable({ rows, cols }: { rows: Failure[]; cols: (keyof Failure)[] }) {
+function FailureTable({ rows, words }: { rows: Failure[]; words: (r: Failure) => (string | undefined)[] }) {
   if (rows.length === 0) return <p className="hint">None in this period.</p>;
   return (
     <Items>
@@ -169,10 +184,7 @@ function FailureTable({ rows, cols }: { rows: Failure[]; cols: (keyof Failure)[]
           key={i}
           icon="alerts"
           tone="danger"
-          title={cols
-            .map((c) => r[c])
-            .filter(Boolean)
-            .join(" · ")}
+          title={words(r).filter(Boolean).join(" · ")}
           side={<span className="item-figure">{`${r.count} failed`}</span>}
         />
       ))}

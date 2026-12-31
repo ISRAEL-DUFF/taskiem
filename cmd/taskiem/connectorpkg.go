@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -54,6 +55,26 @@ const connectorUsage = `usage:
   taskiem connector revoke ID --reason TEXT
       publish an approved version; withdraw one; revoke a published one (installing tenants are alerted)`
 
+// parseAnywhere parses args with flags before, between or after what they
+// go with, as the usage shows them ("revoke ID --reason TEXT"): the flag
+// package alone stops at the first word that is not a flag. All after "--"
+// is taken as it is.
+func parseAnywhere(fs *flag.FlagSet, args []string) error {
+	var words, rest []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, rest = args[:i], args[i+1:]
+	}
+	for {
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() == 0 {
+			return fs.Parse(append(append([]string{"--"}, words...), rest...))
+		}
+		words, args = append(words, fs.Arg(0)), fs.Args()[1:]
+	}
+}
+
 var slugish = regexp.MustCompile(`[^a-z0-9_]+`)
 
 // connectorInit copies the example connector into dir under a new id.
@@ -63,7 +84,7 @@ func connectorInit(args []string, stdout io.Writer) error {
 	id := fs.String("id", "", "connector id (x_<name>, or p_<publisher>_<name>)")
 	publisher := fs.String("publisher", "", "publish under this namespace: the id is p_<publisher>_<name>")
 	name := fs.String("name", "", "display name")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() != 1 {
 		return errors.New(connectorUsage)
 	}
 	dir := fs.Arg(0)
@@ -157,7 +178,7 @@ func connectorValidate(ctx context.Context, args []string, stdout io.Writer) err
 	fs := flag.NewFlagSet("connector validate", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	publisher := fs.String("publisher", "", "the namespace a catalogue manifest must be in (default: from its id)")
-	if err := fs.Parse(args); err != nil || fs.NArg() < 1 || fs.NArg() > 2 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() < 1 || fs.NArg() > 2 {
 		return errors.New(connectorUsage)
 	}
 	raw, err := os.ReadFile(fs.Arg(0)) //nolint:gosec // a path the user named
@@ -253,7 +274,7 @@ func connectorTest(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("connector test", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	verbose := fs.Bool("v", false, "list every case")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 1 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() > 1 {
 		return errors.New(connectorUsage)
 	}
 	dir := "."
@@ -281,7 +302,7 @@ func connectorKeygen(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("connector keygen", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	out := fs.String("o", "publisher.key", "where to write the private key (keep it secret)")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() > 0 {
 		return errors.New(connectorUsage)
 	}
 	if _, err := os.Stat(*out); err == nil {
@@ -308,7 +329,7 @@ func connectorPackage(ctx context.Context, args []string, stdout io.Writer) erro
 	original := fs.Bool("original", false, "attest that this is original work you may publish, copying no other product's connector")
 	source := fs.String("source-url", "", "where the source can be read (optional)")
 	out := fs.String("o", "", "output file (default DIR/<id>-<version>.tcpkg)")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 1 || *keyFile == "" || *licence == "" {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() > 1 || *keyFile == "" || *licence == "" {
 		return errors.New(connectorUsage)
 	}
 	dir := "."
@@ -390,7 +411,7 @@ func connectorVerify(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("connector verify", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	pubKey := fs.String("public-key", "", "the publisher's public key (base64); without it only the digest is checked")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() != 1 {
 		return errors.New(connectorUsage)
 	}
 	p, err := readPackage(fs.Arg(0))
@@ -427,7 +448,7 @@ func connectorPublisher(ctx context.Context, args []string, stdout io.Writer) er
 	slug := fs.String("slug", "", "the namespace to ask for")
 	name := fs.String("name", "", "the publisher's display name")
 	pub := fs.String("public-key", "", "the signing key's public half (connector keygen)")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() > 0 {
 		return errors.New(connectorUsage)
 	}
 	c, err := remote()
@@ -459,7 +480,7 @@ func connectorSubmit(ctx context.Context, args []string, stdout io.Writer) error
 	fs := flag.NewFlagSet("connector submit", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	remote := remoteFlags(fs)
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() != 1 {
 		return errors.New(connectorUsage)
 	}
 	// Read it as a package first: a file that is not one never leaves.
@@ -503,7 +524,7 @@ func connectorSubmissions(ctx context.Context, args []string, stdout io.Writer) 
 	fs := flag.NewFlagSet("connector submissions", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	remote := remoteFlags(fs)
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() > 0 {
 		return errors.New(connectorUsage)
 	}
 	c, err := remote()
@@ -537,7 +558,7 @@ func connectorMove(ctx context.Context, verb string, args []string, stdout io.Wr
 	fs.SetOutput(io.Discard)
 	remote := remoteFlags(fs)
 	reason := fs.String("reason", "", "why (revoke: installing tenants are told)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+	if err := parseAnywhere(fs, args); err != nil || fs.NArg() != 1 {
 		return errors.New(connectorUsage)
 	}
 	c, err := remote()

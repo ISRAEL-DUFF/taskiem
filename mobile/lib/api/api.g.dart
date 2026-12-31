@@ -6282,10 +6282,13 @@ class ChatAlert {
 
 /// An approval waiting for the caller.
 class Approval {
-  const Approval({required this.approvals, required this.environment, this.firstPayment, required this.level, required this.levels, this.notYours, this.onBehalfOf, this.policy, required this.requestedAt, required this.required, this.role, required this.runId, required this.soleApprover, required this.stepId, required this.stepName, this.stepUp, this.subject, this.timeoutAt, required this.workflow});
+  const Approval({required this.approvals, this.askedBy, required this.environment, this.firstPayment, required this.level, required this.levels, this.notYours, this.onBehalfOf, this.policy, required this.requestedAt, required this.required, this.role, required this.runId, required this.soleApprover, required this.stepId, required this.stepName, this.stepUp, this.subject, this.timeoutAt, required this.workflow});
 
   /// Approvals the current level has.
   final int approvals;
+  /// Who asked for it (started the run), by first name with their role. Absent
+  /// when it started by itself.
+  final String? askedBy;
   final String environment;
   /// The subject names a bank account (`account_number`, `nuban` or `account`,
   /// with `bank_code` when known) that this business has never paid in prod.
@@ -6324,6 +6327,7 @@ class Approval {
 
   factory Approval.fromJson(Map<String, dynamic> j) => Approval(
         approvals: (j['approvals'] as num).toInt(),
+        askedBy: j['asked_by'] == null ? null : j['asked_by'] as String,
         environment: j['environment'] as String,
         firstPayment: j['first_payment'] == null ? null : j['first_payment'] as bool,
         level: (j['level'] as num).toInt(),
@@ -6346,6 +6350,7 @@ class Approval {
 
   Map<String, dynamic> toJson() => {
         'approvals': approvals,
+        'asked_by': ?askedBy,
         'environment': environment,
         'first_payment': ?firstPayment,
         'level': level,
@@ -8399,10 +8404,19 @@ class TaskiemMessage {
 /// the chat is read, drawn as its card in place of the request's words; decided
 /// with POST /v1/approvals/{run}/{step}
 class TaskiemApproval {
-  const TaskiemApproval({this.expiresAt, this.order, this.reorder, required this.runId, this.soleApprover, required this.state, required this.stepId, required this.stepName, this.stepUp, this.subject, required this.workflow});
+  const TaskiemApproval({this.askedBy, this.expiresAt, this.firstPayment, this.notYours, this.order, this.reorder, required this.runId, this.soleApprover, required this.state, required this.stepId, required this.stepName, this.stepUp, this.subject, required this.workflow});
 
+  /// Who asked for it, by first name with their role, while it is open. Absent
+  /// when it started by itself.
+  final String? askedBy;
   /// When it expires, while it is open
   final DateTime? expiresAt;
+  /// It pays a bank account this business has never paid in prod. Absent
+  /// otherwise
+  final bool? firstPayment;
+  /// Why the person cannot decide it, though it is listed for their role, while
+  /// it is open. Absent when they can.
+  final String? notYours;
   /// The order it accepts or declines, on the shop's own order workflow, for a
   /// person who works the orders
   final TaskiemApprovalOrder? order;
@@ -8426,7 +8440,10 @@ class TaskiemApproval {
   final String workflow;
 
   factory TaskiemApproval.fromJson(Map<String, dynamic> j) => TaskiemApproval(
+        askedBy: j['asked_by'] == null ? null : j['asked_by'] as String,
         expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
+        firstPayment: j['first_payment'] == null ? null : j['first_payment'] as bool,
+        notYours: j['not_yours'] == null ? null : j['not_yours'] as String,
         order: j['order'] == null ? null : TaskiemApprovalOrder.fromJson(j['order'] as Map<String, dynamic>),
         reorder: j['reorder'] == null ? null : TaskiemApprovalReorder.fromJson(j['reorder'] as Map<String, dynamic>),
         runId: j['run_id'] as String,
@@ -8440,7 +8457,10 @@ class TaskiemApproval {
       );
 
   Map<String, dynamic> toJson() => {
+        'asked_by': ?askedBy,
         'expires_at': ?expiresAt?.toUtc().toIso8601String(),
+        'first_payment': ?firstPayment,
+        'not_yours': ?notYours,
         'order': ?order?.toJson(),
         'reorder': ?reorder?.toJson(),
         'run_id': runId,
@@ -15539,7 +15559,7 @@ class GetConnectLinkResponse {
 }
 
 class Connector {
-  const Connector({required this.actions, required this.auth, this.capabilities, this.category, this.description, required this.id, this.kind, required this.name, this.oauthLinkable, this.oauthModes, required this.ref, this.triggers, required this.version});
+  const Connector({required this.actions, required this.auth, this.capabilities, this.category, this.description, required this.id, this.kind, required this.name, this.oauthLinkable, this.oauthModes, required this.ref, this.triggerOptions, this.triggers, required this.version});
 
   final Map<String, dynamic> actions;
   /// How the connector authenticates (its manifest's `auth`, with `oauth2` when
@@ -15564,6 +15584,9 @@ class Connector {
   final List<String>? oauthModes;
   /// `id@major`, as steps name it.
   final String ref;
+  /// For a trigger that needs settings (a trigger's config.options), their JSON
+  /// Schema, by trigger.
+  final Map<String, dynamic>? triggerOptions;
   final Object? triggers;
   final String version;
 
@@ -15579,6 +15602,7 @@ class Connector {
         oauthLinkable: j['oauth_linkable'] == null ? null : j['oauth_linkable'] as bool,
         oauthModes: j['oauth_modes'] == null ? null : (j['oauth_modes'] as List).map((e) => e as String).toList(),
         ref: j['ref'] as String,
+        triggerOptions: j['trigger_options'] == null ? null : j['trigger_options'] as Map<String, dynamic>,
         triggers: j['triggers'],
         version: j['version'] as String,
       );
@@ -15595,6 +15619,7 @@ class Connector {
         'oauth_linkable': ?oauthLinkable,
         'oauth_modes': ?oauthModes?.map((e) => e).toList(),
         'ref': ref,
+        'trigger_options': ?triggerOptions,
         'triggers': ?triggers,
         'version': version,
       };
@@ -28741,8 +28766,11 @@ class PageActResult {
 /// out, to be asked); start it with POST /v1/tools/{command}/start and this
 /// button.
 class PageActResultTool {
-  const PageActResultTool({required this.button, required this.command, required this.inputs, required this.name, required this.once});
+  const PageActResultTool({this.about, required this.button, required this.command, required this.inputs, required this.name, required this.once});
 
+  /// What it was pressed on, as the part names it (the row's title), to say
+  /// before Yes.
+  final String? about;
   final String button;
   final String command;
   final Map<String, dynamic> inputs;
@@ -28750,6 +28778,7 @@ class PageActResultTool {
   final bool once;
 
   factory PageActResultTool.fromJson(Map<String, dynamic> j) => PageActResultTool(
+        about: j['about'] == null ? null : j['about'] as String,
         button: j['button'] as String,
         command: j['command'] as String,
         inputs: j['inputs'] as Map<String, dynamic>,
@@ -28758,6 +28787,7 @@ class PageActResultTool {
       );
 
   Map<String, dynamic> toJson() => {
+        'about': ?about,
         'button': button,
         'command': command,
         'inputs': inputs,

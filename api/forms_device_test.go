@@ -37,6 +37,16 @@ func TestFormStepToAMemberWithALocation(t *testing.T) {
 		t.Fatal("another member sees it")
 	}
 	other.must(404, "GET", "/v1/form-requests/"+rid, nil)
+	// A step whose link reached nobody says so on the run while it waits.
+	if u := owner.must(200, "GET", "/v1/runs/"+run["run_id"].(string), nil)["unsent"]; u != nil && len(u.(map[string]any)) != 0 {
+		t.Fatalf("unsent: %v", u)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE form_requests SET note = 'Nobody was asked.' WHERE id = $1`, rid); err != nil {
+		t.Fatal(err)
+	}
+	if u := toJSON(owner.must(200, "GET", "/v1/runs/"+run["run_id"].(string), nil)["unsent"]); !strings.Contains(u, "Nobody was asked.") {
+		t.Fatalf("unsent: %s", u)
+	}
 	// They are alerted by name, with a link to it in the app.
 	if err := w.srv.Forms.Tick(context.Background()); err != nil {
 		t.Fatal(err)

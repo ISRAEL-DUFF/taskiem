@@ -13,7 +13,7 @@ auth:
   type: api_key
   fields:
     - { key: api_token, label: API token, secret: true }
-    - { key: account_id, label: Default account id (36-character uuid to pay from), secret: false, required: false }
+    - { key: account_id, label: Account to pay from, help: "Its Lenco id, 36 letters and numbers long.", secret: false, required: false }
     - { key: environment, label: "Environment: live (default) or sandbox", secret: false, required: false }
   test: { action: list_banks }
 base_url: https://api.lenco.co/access/v1

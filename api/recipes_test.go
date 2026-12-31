@@ -97,12 +97,12 @@ func TestRecipesInstallPublishAndRun(t *testing.T) {
 	}
 	// One letter would walk the table: two at least (review M6, 4).
 	owner.must(422, "POST", "/v1/tools/price-of/start", map[string]any{"input": map[string]any{"word": "r"}})
-	// It is for its roles: owners and managers, unless others are chosen.
-	if v := owner.must(200, "GET", "/v1/workflows/"+got["id"].(string)+"/versions/1", nil); !strings.Contains(toJSON(v["definition"]), `"roles":["owner","manager"]`) {
+	// It is for its roles: owners and admins, unless others are chosen.
+	if v := owner.must(200, "GET", "/v1/workflows/"+got["id"].(string)+"/versions/1", nil); !strings.Contains(toJSON(v["definition"]), `"roles":["owner","admin"]`) {
 		t.Errorf("roles: %v", v["definition"])
 	}
 	staff := w.member(t, owner, "staff@recipes.test", "operator")
-	if e := staff.must(403, "POST", "/v1/tools/price-of/start", map[string]any{"input": map[string]any{"word": "rice"}}); !strings.Contains(toJSON(e), "only") {
+	if e := staff.must(403, "POST", "/v1/tools/price-of/start", map[string]any{"input": map[string]any{"word": "rice"}}); !strings.Contains(toJSON(e), "Only owners and admins can start") {
 		t.Errorf("a member outside its roles: %v", e)
 	}
 	// The same recipe again: the next free command, said so.

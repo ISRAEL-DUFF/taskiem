@@ -434,13 +434,25 @@ func TestWhatsAppApprovals(t *testing.T) {
 	if r := tap(an, rejectA); !strings.Contains(r, "already answered") {
 		t.Errorf("pair: %q", r)
 	}
-	// Self-approval is still refused, even with a valid button: the owner
-	// asks for what is waiting and taps Approve.
+	// The owner, who asked, asks for what is waiting: they are told that
+	// somebody else decides it, with no buttons.
 	got := w.send(t, on, whatsapptest.Text("approvals"))
-	if len(got) != 1 || len(got[0].Buttons) != 2 {
+	if len(got) != 1 || len(got[0].Buttons) != 0 || !strings.Contains(got[0].Text, "omeone else must decide it") {
 		t.Fatalf("owner's approvals: %+v", got)
 	}
-	if r := tap(on, got[0].Buttons[0].ID); !strings.Contains(r, "someone else must decide it") {
+	// Self-approval is still refused, even with a valid button.
+	acme := uuid.MustParse(tenantOf(t, owner))
+	ownerID := uuid.MustParse(owner.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string))
+	own := whatsapp.Claims{Tenant: acme, Nonce: whatsapp.NewNonce(), Purpose: whatsapp.PurposeDecide, Decision: "approved",
+		Expires: time.Unix(time.Now().Add(time.Hour).Unix(), 0), Run: uuid.MustParse(run), Step: "ok", Level: 0, User: ownerID}
+	if err := db.InTenantTx(context.Background(), w.env.Store.Pool, []uuid.UUID{acme}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `INSERT INTO whatsapp_tokens (nonce, tenant_id, purpose, run_id, step_id, level, user_id, decision, notice, expires_at)
+			VALUES ($1, $2, 'decide', $3, 'ok', 0, $4, 'approved', $5, $6)`, own.Nonce[:], acme, own.Run, ownerID, uuid.New(), own.Expires)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r := tap(on, whatsapp.Signer{Key: waKey}.Sign(own)); !strings.Contains(r, "someone else must decide it") {
 		t.Errorf("self-approval: %q", r)
 	}
 	// Bob approves from the template: the run continues to completion.
@@ -550,7 +562,7 @@ func TestWhatsAppStepUpHandoff(t *testing.T) {
 	if res["status"] != "approved" {
 		t.Fatalf("decided: %v", res)
 	}
-	if last := w.graph.Last(t, an); !strings.Contains(last.Text, "Recorded with step-up") {
+	if last := w.graph.Last(t, an); !strings.Contains(last.Text, "Recorded: your decision on") {
 		t.Errorf("confirmation: %+v", last)
 	}
 	alice.must(409, "POST", "/v1/whatsapp/handoff/"+tok, map[string]any{"totp": codeAfter(secret, 2)})
@@ -568,7 +580,7 @@ func TestWhatsAppStepUpHandoff(t *testing.T) {
 const waPayFlow = `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"Pay supplier","trigger":{"type":"manual"},
   "inputs":{"schema":{"type":"object","required":["amount","account_number","currency"],"properties":{
     "amount":{"type":"integer","minimum":1,"title":"Amount"},"account_number":{"type":"string","pattern":"^[0-9]{10}$","x-pii":"account_number"},
-    "currency":{"type":"string","enum":["NGN","USD"]}}}},
+    "currency":{"type":"string","enum":["NGN","USD"]},"note":{"type":"string","title":"A note"}}}},
   "steps":[{"id":"done","type":"transform","config":{"output":{"amount":"=trigger.body.amount"}}}]}`
 
 func TestWhatsAppTriggerAndStatus(t *testing.T) {
@@ -604,6 +616,10 @@ func TestWhatsAppTriggerAndStatus(t *testing.T) {
 	if !strings.Contains(ct, "Start Pay supplier (version 1) in prod with:") || !strings.Contains(ct, "Amount: 5,000") || !strings.Contains(ct, "Account number: ••••6789") ||
 		!strings.Contains(ct, "Currency: NGN") || strings.Contains(ct, "0123456789") {
 		t.Errorf("confirmation text: %q", ct)
+	}
+	// What was not asked is named before the yes.
+	if !strings.Contains(ct, "Not asked here, because it can be left out: A note.") || !strings.Contains(ct, "/workflows/"+wf+"?tab=runs") {
+		t.Errorf("confirmation does not name the note: %q", ct)
 	}
 	// The account number waits sealed.
 	var raw string

@@ -52,6 +52,12 @@ export interface TaskiemApproval {
    * closed (decided by someone else, expired or cancelled). */
   state: "open" | "approved" | "rejected" | "closed";
   sole_approver?: boolean;
+  /** Why the person cannot decide it, though it is listed for their role. */
+  not_yours?: string;
+  /** It pays an account the business has not paid before. */
+  first_payment?: boolean;
+  /** Who asked: "Obi (operator)". */
+  asked_by?: string;
   step_up?: string;
   expires_at?: string;
   subject?: unknown;

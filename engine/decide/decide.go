@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -480,7 +481,15 @@ func (d *decider) statusOf(sc scope, s *wd.Step, inst string, start bool) status
 	}
 	// Not begun: check needs.
 	for _, n := range s.Needs {
-		ns := d.status(sc, d.def.Step(n), start)
+		need := d.def.Step(n)
+		ns := d.status(sc, need, start)
+		if ns == completed && d.stopped(sc.prefix, need) {
+			if start {
+				d.emit(history.StepSkipped, inst, 0, map[string]any{"reason": "need " + n + " was rejected"})
+				return skipped
+			}
+			return pending
+		}
 		switch ns {
 		case pending, running, parked:
 			return pending
@@ -510,6 +519,44 @@ func (d *decider) statusOf(sc scope, s *wd.Step, inst string, start bool) status
 		}
 	}
 	return d.begin(sc, s, inst, act)
+}
+
+// stopped reports whether a completed step holds back what comes after it:
+// an approval that was rejected and says on_reject: stop, or a branch or
+// parallel whose path that ran holds one. A foreach does not: a no there is
+// about its own item.
+func (d *decider) stopped(prefix string, s *wd.Step) bool {
+	f := d.facts[prefix+s.ID]
+	if f == nil || !f.completed {
+		return false
+	}
+	in := func(steps []*wd.Step) bool {
+		return slices.ContainsFunc(steps, func(c *wd.Step) bool { return d.stopped(prefix, c) })
+	}
+	switch s.Type {
+	case "approval":
+		out, _ := f.output.(map[string]any)
+		return s.Approval.OnReject == "stop" && out["decision"] == "rejected"
+	case "branch":
+		if f.control == nil || f.control.Path == nil {
+			return false
+		}
+		if *f.control.Path == "default" {
+			return s.Branch.Default != nil && in(s.Branch.Default.Steps)
+		}
+		for _, p := range s.Branch.Paths {
+			if p.Name == *f.control.Path {
+				return in(p.Steps)
+			}
+		}
+	case "parallel":
+		for _, b := range s.Parallel.Branches {
+			if (f.winner == "" || f.winner == b.Name) && in(b.Steps) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // begun reports whether the step has left the pending state.

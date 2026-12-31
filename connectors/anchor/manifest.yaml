@@ -12,10 +12,10 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: api_key, label: API key, secret: true }
-    - { key: account_id, label: Default deposit account id (…-anc_acc) to pay from, secret: false, required: false }
+    - { key: api_key, label: API key, where: Anchor dashboard → Developers → API keys, secret: true }
+    - { key: account_id, label: Account to pay from, help: "Its Anchor id, which ends in -anc_acc.", secret: false, required: false }
     - { key: environment, label: "Environment: live (default) or sandbox", secret: false, required: false }
-    - { key: webhook_token, label: Webhook token (set on the Anchor webhook), secret: true, required: false }
+    - { key: webhook_token, label: Webhook token, help: The token you set on the webhook in Anchor., secret: true, required: false }
   test: { action: list_banks }
 base_url: https://api.getanchor.co/api/v1
 egress_hosts: [api.getanchor.co, api.sandbox.getanchor.co]

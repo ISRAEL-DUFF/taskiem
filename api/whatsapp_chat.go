@@ -362,6 +362,8 @@ type chatData struct {
 	Index       int            `json:"index,omitempty"`
 	Inputs      map[string]any `json:"inputs,omitempty"` // personal fields sealed
 	Nonce       string         `json:"nonce,omitempty"`  // the start's idempotency key
+	// LeftOut are the workflow's inputs chat did not ask: it runs without them.
+	LeftOut []string `json:"left_out,omitempty"`
 	// Tool is the command of the tool being called (tools_chat.go): the
 	// run is the tool's, at its care.
 	Tool string `json:"tool,omitempty"`
@@ -1860,7 +1862,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.state == stateStepUp {
 		c.unread = true
-		return c.say(ctx, s, c.t("wa.stepup_waiting", "step", c.data.Step))
+		return c.say(ctx, s, c.t("wa.stepup_waiting", "step", whatsapp.SafeText(s.stepWords(ctx, c.tenant.ID, c.data.Run, c.data.Step))))
 	}
 	// Nothing below reads it as a command typed (chat_typed.go).
 	c.unread = true
@@ -2416,6 +2418,8 @@ func (s *Server) waTrigger(ctx context.Context, c *chat, name string) error {
 	if err != nil {
 		return err
 	}
+	// What it can take and chat does not ask is said before the yes.
+	data.LeftOut = whatsapp.LeftOut(raw, d.RawTypes)
 	if len(fields) > 0 {
 		// A WhatsApp form where Flows are set up and the fields fit one;
 		// otherwise field by field in chat.
@@ -2569,6 +2573,9 @@ func (s *Server) waAskConfirm(ctx context.Context, c *chat, data chatData) error
 	msg := c.t("wa.run.confirm", kv...)
 	if len(lines) > 0 {
 		msg = c.t("wa.run.confirm_inputs", append(kv, "inputs", strings.Join(lines, "\n"))...)
+	}
+	if len(data.LeftOut) > 0 {
+		msg += "\n\n" + c.t("wa.run.left_out", "names", whatsapp.SafeText(strings.Join(data.LeftOut, ", ")), "link", s.waLink(c, "/workflows/"+data.Workflow.String()+"?tab=runs"))
 	}
 	return c.say(ctx, s, msg, confirmButtons(c)...)
 }

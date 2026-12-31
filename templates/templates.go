@@ -260,7 +260,7 @@ var paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 // pickers are the choosers a parameter may name, with whether it needs
 // From.
-var pickers = map[string]bool{"sheet": false, "sheet_tab": true, "table": false, "column": true, "role": false, "whatsapp_template": false, "whatsapp_language": true,
+var pickers = map[string]bool{"sheet": false, "sheet_tab": true, "table": false, "column": true, "role": false, "any_role": false, "whatsapp_template": false, "whatsapp_language": true,
 	"slack_channel": true, "choice": true}
 
 // choicesRe is a choice picker's connector and picker ("mailchimp:audiences").

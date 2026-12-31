@@ -972,6 +972,9 @@ func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflo
 			p.TenantID, wf, v, p.Human()); err != nil {
 			return uuid.Nil, 0, err
 		}
+		if err := s.tellPublishWaitsTx(ctx, tx, p.TenantID, wf, v, p.Human()); err != nil {
+			return uuid.Nil, 0, err
+		}
 		return wf, v, auditTx(r, tx, "publish_request.create", fmt.Sprintf("%s/%d", wf, v), map[string]any{"via": "receive_money"})
 	}
 	var by *uuid.UUID

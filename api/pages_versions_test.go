@@ -95,7 +95,7 @@ func TestPagesVersionsBringBack(t *testing.T) {
 	// Four-eyes: the person who brought it back saved the draft.
 	owner.must(200, "PUT", "/v1/governance", map[string]any{"four_eyes_publish": true})
 	adm.must(200, "POST", "/v1/pages/desk/versions/2/bring-back", nil)
-	if s, out := adm.do("POST", "/v1/pages/desk/publish", nil); s != 403 || !strings.Contains(out["error"].(string), "another person") {
+	if s, out := adm.do("POST", "/v1/pages/desk/publish", nil); s != 403 || !strings.Contains(out["error"].(string), "ask another owner or admin to publish it") {
 		t.Errorf("published what they brought back under four-eyes: %d %v", s, out)
 	}
 	if pub := owner.must(200, "POST", "/v1/pages/desk/publish", nil); pub["version"] != float64(3) {

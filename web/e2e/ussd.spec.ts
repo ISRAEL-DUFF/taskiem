@@ -21,7 +21,7 @@ test("connect a USSD channel, rotate its token, restrict and remove it", async (
   await page.goto("/settings");
   const card = page.getByTestId("ussd-channels");
   await expect(card.getByRole("heading", { name: "USSD channels" })).toBeVisible();
-  await card.getByLabel("Channel environment").selectOption("prod");
+  await card.getByLabel("Environment for the code").selectOption("prod");
   await card.getByLabel("Allowed addresses").fill("127.0.0.1");
   await card.getByRole("button", { name: "Connect" }).click();
 
@@ -49,7 +49,7 @@ test("connect a USSD channel, rotate its token, restrict and remove it", async (
 
   // Rotating makes a new URL; the old one stops working.
   page.once("dialog", (d) => void d.accept());
-  await page.getByTestId("ussd-channel-africastalking").getByRole("button", { name: "Rotate token" }).click();
+  await page.getByTestId("ussd-channel-africastalking").getByRole("button", { name: "Make a new address" }).click();
   await expect(page.getByTestId("ussd-callback-url")).toBeVisible();
   const second = (await page.getByTestId("ussd-callback-url").textContent()) ?? "";
   expect(second).not.toBe(first);

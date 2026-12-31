@@ -13,7 +13,7 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: secret_key, label: API secret key (also signs webhooks), secret: true }
+    - { key: secret_key, label: API secret key, where: Youverify → Settings → API Keys, secret: true }
     - { key: environment, label: "Environment: live (default) or sandbox", required: false }
 base_url: https://api.youverify.co
 egress_hosts: [api.youverify.co, api.sandbox.youverify.co]

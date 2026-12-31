@@ -528,6 +528,37 @@ func (f *field) parseNumber(raw string) (any, bool, string) {
 	return n, true, ""
 }
 
+// fileKinds are the kinds of file people know, by type.
+var fileKinds = map[string]string{"application/pdf": "a PDF", "image/jpeg": "a JPG picture", "image/png": "a PNG picture", "image/webp": "a WebP picture",
+	"image/*": "a picture", "video/*": "a video", "audio/*": "a sound recording", "text/csv": "a CSV file", "text/plain": "a text file"}
+
+// acceptWords says which files a file question takes: "a PDF or a JPG
+// picture".
+func (f *field) acceptWords() string {
+	var words []string
+	for _, a := range strings.Split(f.Accept, ",") {
+		a = strings.ToLower(strings.TrimSpace(a))
+		w := fileKinds[a]
+		if w == "" && strings.HasPrefix(a, ".") {
+			if t, _, _ := mime.ParseMediaType(mime.TypeByExtension(a)); fileKinds[t] != "" {
+				w = fileKinds[t]
+			} else {
+				w = "a " + strings.ToUpper(a[1:]) + " file"
+			}
+		}
+		if w == "" {
+			w = "a file of the kind " + a
+		}
+		if !slices.Contains(words, w) {
+			words = append(words, w)
+		}
+	}
+	if n := len(words); n > 1 {
+		return strings.Join(words[:n-1], ", ") + " or " + words[n-1]
+	}
+	return words[0]
+}
+
 // acceptsType reports whether a sniffed content type is one a file
 // field's accept list takes: a type, a type/* family or an .ext.
 func (f *field) acceptsType(ctype string) bool {

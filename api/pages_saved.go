@@ -144,7 +144,7 @@ func (s *Server) drawSaved(ctx context.Context, pc *pageCtx, b pages.Block, curs
 	switch {
 	case err != nil:
 		s.Logger.Warn("pages: reading saved things", "page", pc.page.Name, "part", b.ID, "err", err)
-		out["error"] = "Taskiem could not read this part just now. Pull to try again."
+		out["error"] = "Taskiem could not read this part just now. Try again in a moment."
 		return out
 	case !found:
 		out["broken"] = "This part needs fixing."

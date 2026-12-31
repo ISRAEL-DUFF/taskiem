@@ -78,7 +78,7 @@ func TestToolUse(t *testing.T) {
 	if got := builder.must(200, "GET", "/v1/tools", nil)["tools"].([]any); len(got) != 0 {
 		t.Errorf("listed for a builder: %v", got)
 	}
-	if e := builder.must(403, "POST", "/v1/tools/leave-left/start", map[string]any{"input": map[string]any{"who": "Musa"}}); !strings.Contains(e["error"].(string), "only operator") {
+	if e := builder.must(403, "POST", "/v1/tools/leave-left/start", map[string]any{"input": map[string]any{"who": "Musa"}}); !strings.Contains(e["error"].(string), "Only operators and owners can start") {
 		t.Errorf("builder: %v", e)
 	}
 	op.must(422, "POST", "/v1/tools/leave-left/start", map[string]any{"input": map[string]any{}})
@@ -187,7 +187,7 @@ func TestToolInChat(t *testing.T) {
 	// Outside its roles: told who may.
 	bo := w.member(t, owner, "bo@toolchat.test", "builder")
 	w.bind(t, bo, "+2348010000042")
-	if r := w.say(t, "+2348010000042", "leave-left Musa"); !strings.Contains(r, "Only operator can start Leave left") {
+	if r := w.say(t, "+2348010000042", "leave-left Musa"); !strings.Contains(r, "Only operators and owners can start Leave left") {
 		t.Errorf("builder: %q", r)
 	}
 }

@@ -832,6 +832,27 @@ func checkBacklog(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, l Limits) er
 	return nil
 }
 
+// limitThings are what a count limit counts, in plain words.
+var limitThings = map[string][2]string{
+	"max_workflows":   {"workflow", "workflows"},
+	"max_secrets":     {"secret", "secrets"},
+	"max_connections": {"connection", "connections"},
+	"max_data_tables": {"table", "tables"},
+	"max_pages":       {"page", "pages"},
+}
+
+// LimitWords is a count limit as a person reads it: "10 pages".
+func LimitWords(limit string, max int) string {
+	things, ok := limitThings[limit]
+	if !ok {
+		return strconv.Itoa(max)
+	}
+	if max == 1 {
+		return "1 " + things[0]
+	}
+	return strconv.Itoa(max) + " " + things[1]
+}
+
 // CheckCount refuses creating one more of something a tenant has max of
 // (workflows, secrets, connections); max 0 is no limit.
 //
@@ -855,7 +876,7 @@ func CheckCount(ctx context.Context, tx pgx.Tx, limit, from string, max int, arg
 		return err
 	}
 	if max > 0 && n >= max {
-		return &LimitError{Limit: limit, Code: "limit_exceeded", Message: fmt.Sprintf("this plan allows at most %d (%s)", max, limit)}
+		return &LimitError{Limit: limit, Code: "limit_exceeded", Message: "this plan allows at most " + LimitWords(limit, max)}
 	}
 	return nil
 }

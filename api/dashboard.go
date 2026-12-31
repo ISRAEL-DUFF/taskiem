@@ -24,6 +24,7 @@ type dayCount struct {
 type failureCount struct {
 	Workflow  string `json:"workflow,omitempty"`
 	Step      string `json:"step,omitempty"`
+	StepName  string `json:"step_name,omitempty"` // what its workflow calls it, when it has a name
 	Connector string `json:"connector,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Count     int    `json:"count"`
@@ -120,10 +121,14 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		// A step failure is a failed attempt; retried ones count too, since
 		// they show a provider or step that is struggling.
 		failures := func(cols, where, group string) ([]failureCount, error) {
-			rows, err := tx.Query(ctx, `SELECT `+cols+`, count(*) FROM run_events f JOIN runs r ON r.id = f.run_id AND f.run_started_at = r.started_at
+			rows, err := tx.Query(ctx, `WITH counted AS (SELECT `+cols+`, max(w.id::text) AS wf, max(r.version) AS version, count(*) FROM run_events f JOIN runs r ON r.id = f.run_id AND f.run_started_at = r.started_at
 				JOIN workflows w ON w.id = r.workflow_id
 				LEFT JOIN run_events s ON s.run_id = f.run_id AND s.run_started_at = f.run_started_at AND s.type = 'StepScheduled' AND s.step_id = f.step_id AND s.attempt = f.attempt
-				WHERE f.type = 'StepFailed' AND `+where+runFilter+` GROUP BY `+group+` ORDER BY count(*) DESC, 1 LIMIT 10`, args...)
+				WHERE f.type = 'StepFailed' AND `+where+runFilter+` GROUP BY `+group+` ORDER BY count(*) DESC, 1 LIMIT 10)
+				SELECT c.workflow, c.step, c.connector, c.kind, c.count,
+					COALESCE((SELECT jsonb_path_query_first(v.definition, 'strict $.steps.** ? (@.id == $step).name', jsonb_build_object('step', c.step), true) #>> '{}'
+						FROM workflow_versions v WHERE v.workflow_id = c.wf::uuid AND v.version = c.version), '') AS step_name
+				FROM counted c ORDER BY c.count DESC, 1`, args...)
 			if err != nil {
 				return nil, err
 			}

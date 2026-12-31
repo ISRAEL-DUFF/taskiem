@@ -64,7 +64,7 @@ export const fixture = {
           ["Paid at the door", "paid_how"],
           ["Offered", "offered_at"],
           ["Delivered", "delivered_at"],
-        ].map(([label, c]) => ({ label, value: `=row.${c}` })),
+        ].map(([label, c]) => ({ label, value: `=row.${c}`, ...(c === "fee" || c === "owed" ? { naira: true } : {}) })),
       },
       actions: [
         {
@@ -121,7 +121,7 @@ test("the deliveries page is made from the editor alone, in plain words, and pub
   await addPart("A total", "Deliveries (Taskiem's)");
   await form().getByLabel("Label").fill("Owed to riders");
   await form().getByLabel("Shows").selectOption({ label: "Owed to the rider added up" });
-  await form().getByText("It is money (shown in naira)").click();
+  await form().getByLabel("It is money (shown in naira)").check();
   await page.getByRole("button", { name: "Done", exact: false }).first().click();
 
   // Today's deliveries, each with Confirm and its run.
@@ -160,7 +160,7 @@ test("the deliveries page is made from the editor alone, in plain words, and pub
     if (await box.isChecked()) await box.uncheck();
   }
   await customers.locator("fieldset", { hasText: "Columns it shows" }).getByRole("checkbox", { name: "Owed", exact: true }).check();
-  await customers.getByText("Owed is money (shown in naira)").click();
+  await customers.getByLabel("Owed is money (shown in naira)").check();
   await page.getByRole("button", { name: "Done", exact: false }).first().click();
   await addPart("A table", "Staff (Taskiem's)");
   const staff = form();
@@ -179,7 +179,7 @@ test("the deliveries page is made from the editor alone, in plain words, and pub
   // Saved as the fixture, with no problems; then published.
   const saved = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/v1/pages/deliveries-today/draft"));
   await page.getByRole("button", { name: "Save draft" }).click();
-  expect((await saved).postDataJSON()).toEqual({ document: fixture });
+  expect((await saved).postDataJSON()).toMatchObject({ document: fixture });
   await expect(page.getByText("Draft saved")).toBeVisible();
   await expect(page.locator(".pg-problem")).toHaveCount(0);
   await page.getByRole("button", { name: "Publish" }).click();

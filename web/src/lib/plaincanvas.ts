@@ -101,6 +101,8 @@ export interface Source {
   number?: boolean;
   /** The pickers' group for it ("Saved"); none for what came before. */
   group?: string;
+  /** What it was in the last test with sample data, once there is one. */
+  sample?: unknown;
 }
 
 interface StepLike {
@@ -112,6 +114,8 @@ interface StepLike {
   action?: string;
   template?: string;
   workflow?: string;
+  /** The capability a capability step does. */
+  uses?: string;
   config?: unknown;
 }
 
@@ -131,6 +135,12 @@ interface DefLike {
 interface ConnectorLike {
   ref: string;
   actions: Record<string, { output?: JSONSchema }>;
+}
+
+/** A capability, as GET /v1/capabilities gives it. */
+export interface CapabilityLike {
+  name: string;
+  output?: unknown;
 }
 
 const words = (s: string) => s.replace(/_/g, " ");
@@ -153,8 +163,30 @@ export function earlierSteps(steps: StepLike[], id: string): StepLike[] {
   return steps.filter((s) => seen.has(s.id));
 }
 
+/** What a step gives back, where its kind says so. */
+export function outputShape(s: StepLike, connectors: ConnectorLike[], capabilities: CapabilityLike[] = []): JSONSchema | undefined {
+  const c = s.config as { schema?: JSONSchema; output_schema?: JSONSchema } | undefined;
+  switch (s.type) {
+    case "connector":
+      return connectors.find((x) => x.ref === s.connector)?.actions[s.action ?? ""]?.output;
+    case "capability":
+      return capabilities.find((x) => x.name === s.uses)?.output as JSONSchema | undefined;
+    case "ai":
+      return c?.output_schema;
+    case "form":
+      return c?.schema;
+  }
+  return undefined;
+}
+
+/** A value by its path (steps.pay.output.amount_kobo): an amount kept in kobo is offered in naira. */
+export const valueSource = (from: string, path: string, k: string, p?: JSONSchema): Source =>
+  k.endsWith("_kobo")
+    ? { label: `${from}: ${words(k.replace(/_kobo$/, ""))} (₦)`, expr: `=double(${path}) / 100.0`, number: true }
+    : { label: `${from}: ${p?.title ?? words(k)}`, expr: `=${path}`, number: isNumber(p) };
+
 /** The values a step can use: what started the run and what the steps before it gave. */
-export function sourcesFor(def: DefLike, id: string, connectors: ConnectorLike[], templates: CallableLike[] = []): Source[] {
+export function sourcesFor(def: DefLike, id: string, connectors: ConnectorLike[], templates: CallableLike[] = [], capabilities: CapabilityLike[] = []): Source[] {
   const out: Source[] = [];
   const props = (def.inputs?.schema as JSONSchema | undefined)?.properties ?? {};
   for (const [k, s] of Object.entries(props)) {
@@ -193,6 +225,16 @@ export function sourcesFor(def: DefLike, id: string, connectors: ConnectorLike[]
       for (const [k, p] of Object.entries(output?.properties ?? {})) {
         out.push({ label: `${from}: ${p.title ?? words(k)}`, expr: `=steps.${s.id}.output.${k}`, number: isNumber(p) });
       }
+    } else if (s.type === "capability" || s.type === "ai") {
+      for (const [k, p] of Object.entries(outputShape(s, connectors, capabilities)?.properties ?? {})) {
+        out.push(valueSource(from, `steps.${s.id}.output.${k}`, k, p));
+      }
+    } else if (s.type === "http") {
+      out.push({ label: `${from}: what it answered`, expr: `=steps.${s.id}.output.body` }, { label: `${from}: the answer's status number`, expr: `=steps.${s.id}.output.status`, number: true });
+    } else if (s.type === "code") {
+      out.push({ label: `${from}: what it gave back`, expr: `=steps.${s.id}.output` });
+    } else if (s.type === "foreach") {
+      out.push({ label: `${from}: what each item gave (a list)`, expr: `=steps.${s.id}.output` });
     }
   }
   return out;
@@ -237,19 +279,28 @@ const unliteral = (s: string): string | null => {
   return m ? (m[1] ?? "").replace(/\\(.)/g, "$1") : null;
 };
 
+// A naira amount is a number with a point, and only compares with one.
+const decimal = (s: string) => (/^-?\d+$/.test(s) ? `${s}.0` : s);
+
 /** The expression rules are ("" for none). */
 export function rulesExpr(r: Rules): string {
   const parts = r.rules
     .filter((x) => x.left)
     .map((x) => {
       const left = x.left.replace(/^=/, "");
-      return x.op === "contains" ? `${left}.contains(${literal(x.right)})` : `${left} ${CEL[x.op]} ${literal(x.right)}`;
+      return x.op === "contains" ? `${left}.contains(${literal(x.right)})` : `${left} ${CEL[x.op]} ${NAIRA.test(left) ? decimal(literal(x.right)) : literal(x.right)}`;
     });
   return parts.length ? "=" + parts.join(r.all ? " && " : " || ") : "";
 }
 
 // A path's parts: .name, or ["2go"] (a saved thing whose name starts with a number).
-const PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\["[a-z0-9-]+"\])*$/;
+const PLAIN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\["[a-z0-9-]+"\])*$/;
+/** A value that may be missing, with what to use then: trigger.fields.?payer_name.orValue('a customer'),
+ * or one of two names for it: trigger.fields.?payment_id.or(trigger.fields.?reference).orValue(''). */
+export const MAYBE = /^([a-z_]+(?:\.[a-z_]+)*)\.\?([a-z_]+)(?:\.or\(([a-z_]+(?:\.[a-z_]+)*)\.\?([a-z_]+)\))?\.orValue\('([^'\\]*)'\)$/;
+/** An amount kept in kobo, read in naira: double(trigger.fields.amount_kobo) / 100.0. */
+const NAIRA = /^double\(([^()]+)\) \/ 100\.0$/;
+const PATH = { test: (e: string) => PLAIN.test(e) || MAYBE.test(e) || PLAIN.test(NAIRA.exec(e)?.[1] ?? "") };
 const COMPARE = /^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/;
 
 /** The rules an expression is, or null when it is not one the builder says. */
@@ -276,7 +327,7 @@ export function rulesOf(expr: string): Rules | null {
     const right = unliteral(lit);
     const op = (Object.keys(CEL) as (keyof typeof CEL)[]).find((k) => CEL[k] === cmp);
     if (!PATH.test(path) || right === null || !op) return null;
-    rules.push({ left: "=" + path, op, right });
+    rules.push({ left: "=" + path, op, right: NAIRA.test(path) ? right.replace(/\.0$/, "") : right });
   }
   return { rules, all: !hasOr };
 }

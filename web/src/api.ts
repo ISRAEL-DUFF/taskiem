@@ -321,6 +321,7 @@ export interface DriftFinding {
   last_run_id?: string;
   acknowledged_at?: string;
   acknowledged_by?: string;
+  acknowledged_by_name?: string;
 }
 
 /** A version of one of the tenant's own WebAssembly connectors. */
@@ -330,6 +331,9 @@ export interface TenantConnector {
   ref: string;
   digest: string;
   uploaded_by: string;
+  uploaded_by_name?: string;
+  /** The live workflows with a step on its major. */
+  used_by: { id: string; name: string; environment: string }[];
   uploaded_at: string;
   disabled_at?: string;
   active: boolean;
@@ -474,6 +478,8 @@ export interface WorkflowSummary {
   trigger?: Trigger | null;
   /** When its form was deleted; until it is published with one again. */
   form_deleted_at?: string | null;
+  /** Whether its published version works in prod: stopped was taken out of it, until published again; not_promoted waits to be promoted. */
+  prod?: "running" | "stopped" | "not_promoted";
   /** Runs started on each of the last 14 days, oldest first. */
   recent?: number[];
 }
@@ -527,6 +533,18 @@ export interface GitConnection {
   updated_at: string;
   webhook_url: string;
   last_sync?: GitSync;
+}
+
+/** A change to a Git-led connection waiting for a second person. */
+export interface GitRequest {
+  environment: string;
+  repo: string;
+  branch: string;
+  mode: "platform_led" | "git_led";
+  new_credentials: boolean;
+  requested_by: string;
+  requested_by_name: string;
+  requested_at: string;
 }
 
 export interface RunSummary {
@@ -617,6 +635,8 @@ export interface ConnectorInfo {
     fields: AuthField[] | null;
     /** Live and test as separate hosts (connector/v1 rule 17); a mode without base_url is not set up on this Taskiem. */
     modes?: { mode: string; label: string; base_url?: string }[];
+    /** The action that asks the service whether the details are right; absent when Taskiem cannot. */
+    test?: { action: string } | null;
     /** Declared by a connector that connects by OAuth (docs/connector-sdk.md). */
     oauth2?: {
       authorize_url: string;
@@ -638,11 +658,15 @@ export interface ConnectorInfo {
     { title: string; class: string; input?: JSONSchema; output?: JSONSchema }
   >;
   triggers: string[];
+  /** The settings a trigger takes (config.options), as JSON Schema, for those that declare them. */
+  trigger_options?: Record<string, JSONSchema>;
 }
 
 export interface Approval {
   /** Why the person cannot decide it themselves (they asked for it). */
   not_yours?: string;
+  /** Who asked for it: "Obi (operator)". */
+  asked_by?: string;
   run_id: string;
   step_id: string;
   workflow: string;
@@ -691,6 +715,11 @@ export interface PublishRequest {
   status: string;
   /** What publishing it changes, in plain words, from what is live. */
   changes?: string[];
+  requested_by_name?: string;
+  /** You asked for it: you cannot publish it, and may take it back. */
+  asked?: boolean;
+  /** You wrote the version: you cannot publish it. */
+  wrote?: boolean;
 }
 
 export interface PolicyVersion {
@@ -702,6 +731,20 @@ export interface PolicyVersion {
   created_at: string;
   decided_by: string | null;
   decided_at: string | null;
+  created_by_name?: string;
+  /** You saved it, so you cannot approve it. */
+  yours?: boolean;
+}
+
+/** What saving a policy came to. */
+export interface PolicySaved {
+  name: string;
+  version: number;
+  state: "pending" | "active";
+  /** The newest version already said exactly this: nothing was saved. */
+  unchanged?: boolean;
+  /** What a valid policy would still trip on, in words. */
+  warnings?: string[];
 }
 
 export interface TriggerInfo {
@@ -722,6 +765,15 @@ export interface TriggerInfo {
   remote?: RemoteSubscription;
   /** Taskiem also asks the provider every few minutes, so setting the address up there is optional. */
   polled?: boolean;
+  poll_minutes?: number;
+  /** How a service's events reach it: the address is pasted there, through Taskiem's own app, only by Taskiem asking, or given by the connection. */
+  arrives?: "paste" | "app" | "asked" | "given";
+  /** The part of url to replace with the connection's own secret. */
+  placeholder?: string;
+  /** What to do for the service's events to be taken. */
+  verification?: string;
+  /** The service's connections, when there is more than one; url is the first one's. */
+  connections?: string[];
   /** The connector's name, for a connector event. */
   service?: string;
   /** An email trigger's address (decision 0038). */

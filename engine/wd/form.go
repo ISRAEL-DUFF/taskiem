@@ -288,7 +288,7 @@ func checkFormTrigger(d *Definition) []Problem {
 	schema, _ := raw.(map[string]any)
 	props, _ := schema["properties"].(map[string]any)
 	if len(props) == 0 {
-		add("", "a form needs fields: give the workflow an inputs schema")
+		add("", "a form needs at least one question: add one")
 	}
 	seen := map[string]int{}
 	var earlier []string

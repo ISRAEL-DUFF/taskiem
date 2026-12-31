@@ -10,7 +10,7 @@
   "connectors": ["xenibase@1"],
   "params": [
     {"name": "command", "type": "command", "title": "Its word", "description": "What people type to use it, after /. Letters, numbers and dashes.", "required": true, "default": "open-tickets", "example": "open-tickets"},
-    {"name": "roles", "type": "roles", "title": "Who can use it", "description": "The roles whose people may use it from the chat; owners always may. It reads your table, so keep it to those who may see it.", "required": false, "default": ["owner", "manager"], "example": ["owner", "manager"]},
+    {"name": "roles", "type": "roles", "title": "Who can use it", "description": "The roles whose people may use it from the chat; owners always may. It reads your table, so keep it to those who may see it.", "required": false, "default": ["owner", "admin"], "example": ["owner", "admin"]},
     {"name": "table", "type": "string", "title": "Table", "description": "The table it lists.", "required": false, "default": "tickets", "example": "tickets", "pattern": "^[a-z][a-z0-9_]{0,62}$", "picker": "table"},
     {"name": "title_column", "type": "string", "title": "Each row shows", "description": "The column each row is named by, such as title.", "required": false, "default": "title", "example": "title", "picker": "column", "from": "table"},
     {"name": "state_column", "type": "string", "title": "State column", "description": "The column that says where a row is, such as status.", "required": false, "default": "status", "example": "status", "picker": "column", "from": "table"},

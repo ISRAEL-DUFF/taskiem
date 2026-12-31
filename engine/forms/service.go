@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -585,7 +587,7 @@ func fileRule(p map[string]any, u Upload) string {
 			}
 		}
 		if !ok {
-			return fmt.Sprintf("%q is not a type this question takes", u.Meta.Name)
+			return fmt.Sprintf("%q is not a kind this question takes", u.Meta.Name)
 		}
 	}
 	return ""
@@ -692,9 +694,57 @@ func (s *Service) check(tg target, answers map[string]any, files []storedFile) s
 		msgs = schemacheck.New("https://schemas.taskiem.dev/forms/request.json", raw).Validate(body)
 	}
 	if len(msgs) > 0 {
-		return "the answers do not fit the form: " + strings.Join(msgs, "; ")
+		return unfit(props, msgs)
 	}
 	return ""
+}
+
+var missingRe = regexp.MustCompile(`'([^']+)'`)
+
+// unfit says in plain words which answers do not fit, by their questions'
+// own words: msgs are the schema's ("/qty: got string, want integer").
+func unfit(props map[string]any, msgs []string) string {
+	label := func(name string) string {
+		p, _ := props[name].(map[string]any)
+		h, _ := p["x-form"].(map[string]any)
+		for _, v := range []any{h["label"], p["title"]} {
+			if s, _ := v.(string); strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+		return strings.ReplaceAll(name, "_", " ")
+	}
+	var missing, wrong []string
+	add := func(list []string, name string) []string {
+		if l := `"` + label(name) + `"`; !slices.Contains(list, l) {
+			return append(list, l)
+		}
+		return list
+	}
+	for _, m := range msgs {
+		loc, what, _ := strings.Cut(m, ": ")
+		name, _, _ := strings.Cut(strings.TrimPrefix(loc, "/"), "/")
+		if name != "" {
+			wrong = add(wrong, name)
+			continue
+		}
+		if strings.HasPrefix(what, "missing propert") {
+			for _, x := range missingRe.FindAllStringSubmatch(what, -1) {
+				missing = add(missing, x[1])
+			}
+		}
+	}
+	var out []string
+	if len(missing) > 0 {
+		out = append(out, "Please answer "+strings.Join(missing, ", ")+".")
+	}
+	if len(wrong) > 0 {
+		out = append(out, "Please check the answer to "+strings.Join(wrong, ", ")+": it does not fit the question.")
+	}
+	if len(out) == 0 {
+		return "The form has changed. Open it again, and send your answers once more."
+	}
+	return strings.Join(out, " ")
 }
 
 func (s *Service) sealRespondent(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Respondent) (map[string]any, error) {

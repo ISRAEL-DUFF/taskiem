@@ -250,7 +250,7 @@ func TestPagesFromATable(t *testing.T) {
 	if err := w.env.Store.SetLimits(context.Background(), tenantIDNamed(t, w.world, "Acme"), map[string]any{"max_pages": 6}, "operator"); err != nil {
 		t.Fatal(err)
 	}
-	if s, out := owner.do("POST", "/v1/pages", map[string]any{"from_table": id}); s != 429 || out["limit"] != "max_pages" {
+	if s, out := owner.do("POST", "/v1/pages", map[string]any{"from_table": id}); s != 429 || out["limit"] != "max_pages" || out["error"] != "this plan allows at most 6 pages" {
 		t.Errorf("over the limit: %d %v", s, out)
 	}
 
@@ -465,7 +465,7 @@ func TestPagesPinsPublishDelete(t *testing.T) {
 	// Four-eyes.
 	owner.must(200, "PUT", "/v1/governance", map[string]any{"four_eyes_publish": true})
 	adm.must(201, "POST", "/v1/pages", heading("eyes"))
-	if s, out := adm.do("POST", "/v1/pages/eyes/publish", nil); s != 403 || !strings.Contains(out["error"].(string), "another person") {
+	if s, out := adm.do("POST", "/v1/pages/eyes/publish", nil); s != 403 || !strings.Contains(out["error"].(string), "ask another owner or admin") {
 		t.Errorf("published their own draft under four-eyes: %d %v", s, out)
 	}
 	owner.must(200, "POST", "/v1/pages/eyes/publish", nil)
@@ -480,4 +480,72 @@ func TestPagesPinsPublishDelete(t *testing.T) {
 	adm.must(204, "DELETE", "/v1/pages/solo", nil)
 	maker.must(201, "POST", "/v1/pages", heading("scratch"))
 	maker.must(204, "DELETE", "/v1/pages/scratch", nil)
+}
+
+// Two people change one page: the second save is told, never over the
+// other's without a word; a caller that names nothing saves as before. A
+// page one may not open and one that is not there read the same. The roles
+// offered are every role the business has. Money typed in naira is drawn so.
+func TestPagesTwoEditorsRolesAndMoney(t *testing.T) {
+	w := newTablesWorld(t)
+	owner := w.tenant(t, "Acme", "owner@two.test")
+	adm := addMember(t, w.world, owner, "ada", "admin")
+	support := addMember(t, w.world, owner, "sam", "support")
+	owner.must(201, "PUT", "/v1/roles/front_desk", map[string]any{"permissions": []string{"run.start"}})
+	id := owner.must(201, "POST", "/v1/tables", map[string]any{"name": "jobs", "title": "Jobs", "columns": []map[string]any{
+		{"name": "what", "title": "What", "type": "text"}, {"name": "price", "title": "Price", "type": "number"}}})["id"].(string)
+	owner.must(201, "POST", "/v1/tables/"+id+"/rows", map[string]any{"rows": []map[string]any{{"what": "Hem", "price": 5000}, {"what": "Gown", "price": 12000}}})
+	doc := func(title string) map[string]any {
+		return map[string]any{"page": "page/v1", "name": "work", "title": title, "roles": []string{"admin"}, "blocks": []map[string]any{
+			{"id": "sum", "type": "figure", "label": "Total", "source": map[string]any{"table": "jobs"}, "value": "sum", "of": "price", "money": "naira"},
+			{"id": "old", "type": "figure", "label": "Old", "source": map[string]any{"table": "jobs"}, "value": "sum", "of": "price", "naira": true},
+			{"id": "all", "type": "table", "title": "Jobs", "source": map[string]any{"table": "jobs", "order": []map[string]any{{"column": "price"}}}, "columns": []map[string]any{{"column": "what"}, {"column": "price", "money": "naira"}}},
+			{"id": "bars", "type": "chart", "title": "By job", "source": map[string]any{"table": "jobs"}, "money": "naira", "chart": map[string]any{"kind": "bars", "of": "price", "by": "what"}}}}
+	}
+	owner.must(201, "POST", "/v1/pages", map[string]any{"document": doc("Work")})
+
+	mine := owner.must(200, "GET", "/v1/pages/work", nil)["digest"]
+	theirs := adm.must(200, "GET", "/v1/pages/work", nil)["digest"]
+	if mine == nil || mine != theirs {
+		t.Fatalf("digests: %v %v", mine, theirs)
+	}
+	saved := adm.must(200, "PUT", "/v1/pages/work/draft", map[string]any{"document": doc("Ada's work"), "digest": theirs})
+	if s, out := owner.do("PUT", "/v1/pages/work/draft", map[string]any{"document": doc("Mine"), "digest": mine}); s != 409 || out["code"] != "page_changed" || !strings.Contains(out["error"].(string), "saved this page while you were changing it") {
+		t.Errorf("a save over another's: %d %v", s, out)
+	}
+	if got := owner.must(200, "GET", "/v1/pages/work", nil); got["title"] != "Ada's work" && !strings.Contains(toJSON(got["draft"]), "Ada's work") {
+		t.Errorf("theirs was lost: %v", got["draft"])
+	}
+	adm.must(200, "PUT", "/v1/pages/work/draft", map[string]any{"document": doc("Again"), "digest": saved["digest"]})
+	// Published, the digest is still the one to save from.
+	pub := owner.must(200, "POST", "/v1/pages/work/publish", nil)
+	owner.must(200, "PUT", "/v1/pages/work/draft", map[string]any{"document": doc("After"), "digest": pub["digest"]})
+	owner.must(200, "PUT", "/v1/pages/work/draft", map[string]any{"document": doc("Over")}) // names nothing: as before
+
+	v := viewOf(t, owner, "work", nil)
+	if a, b := blockOf(t, v, "sum")["shown"], blockOf(t, v, "old")["shown"]; a != "₦17,000" || b != "₦170" {
+		t.Errorf("totals: %v %v", a, b)
+	}
+	if got := toJSON(blockOf(t, v, "all")["rows"]); !strings.Contains(got, "₦5,000") {
+		t.Errorf("a money column: %s", got)
+	}
+	if got := toJSON(blockOf(t, v, "bars")); !strings.Contains(got, "₦12,000") || strings.Contains(got, "₦120\"") {
+		t.Errorf("a money chart: %s", got)
+	}
+
+	_, shut := support.do("GET", "/v1/pages/work/view", nil)
+	s, none := support.do("GET", "/v1/pages/nothing-here/view", nil)
+	if s != 404 || shut["error"] != none["error"] || !strings.Contains(none["error"].(string), "Ask an owner") {
+		t.Errorf("not open to them: %v; not there: %d %v", shut, s, none)
+	}
+
+	got := toJSON(owner.must(200, "GET", "/v1/approver-roles?for=page", nil))
+	for _, r := range []string{"cashier", "shift_manager", "approver", "auditor", "viewer", "operator", "admin", "front_desk", "support"} {
+		if !strings.Contains(got, `"name":"`+r+`"`) {
+			t.Errorf("%s is not offered: %s", r, got)
+		}
+	}
+	if strings.Contains(got, `"name":"owner"`) {
+		t.Errorf("owner offered: %s", got)
+	}
 }

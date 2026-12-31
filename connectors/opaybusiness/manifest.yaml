@@ -43,7 +43,7 @@ auth:
       multiline: true
       generate: rsa_key_pair
       help: Taskiem can make this key for you. Its public half goes to OPay (Developer Tools → merchant public key); the private half stays here and is never shown again.
-      where: "Let Taskiem generate it, then paste the public key it shows you into the OPay Business dashboard → Integration → Developer Tools"
+      where: "OPay Business dashboard → Integration → Developer Tools → merchant public key"
     - key: merchant_id
       label: Branch ID
       secret: false

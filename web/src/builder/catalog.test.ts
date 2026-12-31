@@ -10,6 +10,7 @@ const connectors: { ref: string; id: string; name: string; category: string; act
 const capabilities = [
   { name: "collect_link", title: "Send a payment link" },
   { name: "pay_bank", title: "Pay a bank account" },
+  { name: "await_payment", title: "Wait for the customer to pay" },
   { name: "payout.settled", title: "A payout settled", kind: "event" },
 ];
 
@@ -30,12 +31,37 @@ describe("what can be added", () => {
     expect(all.some((p) => p.title === "X" || p.title === "A payout settled")).toBe(false);
   });
 
+  it("offers no step that opens on nothing to fill in, without the technical parts", () => {
+    const plain = catalog(connectors, capabilities, false).filter((p) => p.group === "Advanced");
+    expect(plain.map((p) => p.title)).toEqual(["Change the data"]);
+    expect(all.filter((p) => p.group === "Advanced")).toHaveLength(6);
+  });
+
   it("makes the step, named in words", () => {
     const wa = pick("Send a message").make("tell");
     expect(wa).toMatchObject({ id: "tell", type: "connector", connector: "whatsapp@1", action: "send_message", name: "Send a message" });
     const choice = pick("If").make("c");
     expect(choice).toMatchObject({ type: "branch", config: { paths: [{ name: "yes" }], default: { steps: [] } } });
     expect(pick("Pay a bank account").make("pay")).toMatchObject({ type: "capability", uses: "pay_bank" });
+    expect(pick("Pay a bank account").make("pay").timeout).toBeUndefined();
+  });
+
+  it("offers only what some service can do and a person's workflow may run", () => {
+    const got = catalog(
+      [{ ref: "bills@1", id: "bills", name: "Bills", actions: { finish_bill_payment: { title: "Record a linked bill's outcome" } } }],
+      [
+        { name: "pay_many", title: "Pay a list", rails: [], description: "Declared only where the rail has a bulk endpoint" },
+        { name: "books_sale", title: "Record a day's takings in the books", rails: ["quickbooks@1"] },
+        { name: "collect_transfer", title: "Give a customer an account number", rails: ["paystack@1"], description: "arrives as payment.received" },
+      ],
+    );
+    expect(got.some((p) => p.key === "cap:pay_many" || p.key.startsWith("con:bills"))).toBe(false);
+    expect(got.find((p) => p.key === "cap:books_sale")?.sub).toBe("In your QuickBooks or Zoho Books");
+    expect(got.find((p) => p.key === "cap:collect_transfer")?.sub).not.toContain("payment.received");
+  });
+
+  it("gives a wait for a payment how long to wait", () => {
+    expect(pick("Wait for the customer to pay").make("w")).toMatchObject({ type: "capability", uses: "await_payment", timeout: "24h" });
   });
 
   it("offers a message, an approval and a payment link first", () => {
@@ -44,7 +70,7 @@ describe("what can be added", () => {
 
   it("finds by every word, in the title, the service or the group", () => {
     expect(search(all, "whatsapp send").map((p) => p.title)).toEqual(["Send an interactive message", "Send a message"]);
-    expect(search(all, "payments").map((p) => p.title)).toEqual(["Send a payment link", "Pay a bank account"]);
+    expect(search(all, "payments").map((p) => p.title)).toEqual(["Send a payment link", "Pay a bank account", "Wait for the customer to pay"]);
     expect(search(all, "")).toEqual([]);
   });
 

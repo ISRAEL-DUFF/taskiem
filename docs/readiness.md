@@ -17,6 +17,10 @@ Publishing deploys to every environment without a promotion step (normally dev a
 
 A publish refused for these answers `422` with `code` `not_ready` and the `needs`, each with a plain message, the steps that need it and whether it blocks. `GET /v1/workflows/{wf}/versions/{v}/readiness` and `POST /v1/readiness` (for a definition not saved yet) answer the same list without publishing.
 
+## What a form will not do
+
+A form choice that does nothing as it stands is said before publishing and never blocks it (kind `form`, problem `does_nothing`): an address to send people to that is not a verified website, a file asked of members, a limit of one answer each that cannot work, and "the workflow's answer" when no step gives one.
+
 ## The AI builder
 
 A draft's review lists what it needs, with each fix beside it, and checks again after each one. The builder is told the roles the business has and how many people hold each, never who, so it uses those roles, or `owner` in a one-person business, instead of inventing one. In chat, the build's reply lists what is needed in plain words.

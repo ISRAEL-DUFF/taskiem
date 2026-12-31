@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 )
 
@@ -30,6 +31,10 @@ type tenantConnector struct {
 	UploadedAt time.Time  `json:"uploaded_at"`
 	Disabled   *time.Time `json:"disabled_at,omitempty"`
 	Active     bool       `json:"active"` // the version new runs use for its major
+	// UploadedByName is who uploaded it, in words; UsedBy the live workflows
+	// with a step on its major.
+	UploadedByName string          `json:"uploaded_by_name,omitempty"`
+	UsedBy         []connectionUse `json:"used_by"`
 }
 
 func (s *Server) listTenantConnectors(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +53,19 @@ func (s *Server) listTenantConnectors(w http.ResponseWriter, r *http.Request) {
 			}
 			out = append(out, c)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		for i := range out {
+			c := &out[i]
+			c.UploadedByName = matching.ActorName(r.Context(), tx, principalFrom(r.Context()).TenantID, c.UploadedBy)
+			if c.UsedBy, err = connectorUses(r.Context(), tx, c.ID+"@"+majorOf(c.Version)); err != nil {
+				return err
+			}
+			c.UsedBy = nonNil(c.UsedBy)
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)

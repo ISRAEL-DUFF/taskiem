@@ -49,6 +49,9 @@ export interface Install {
   latest?: string;
   consent: Consent;
   installed_by: string;
+  installed_by_name?: string;
+  /** The live workflows with a step on it. */
+  used_by: { id: string; name: string; environment: string }[];
   installed_at: string;
   updated_at?: string;
 }

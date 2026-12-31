@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { get, post, type RunEvent, type RunSummary } from "../api";
+import type { WorkflowDefinition } from "@sdk/wd";
+import { get, post, type ConnectorInfo, type RunEvent, type RunSummary } from "../api";
+import { lookOf } from "../builder/look";
+import { placed } from "../lib/flow";
 import { useAdvanced, useAuth } from "../auth";
 import { startedByWords } from "../lib/home";
 import { RunCanvas } from "../canvas/RunCanvas";
 import { RepairPanel } from "./RepairPanel";
-import { duration, templateGroups, timeline, type StepRow } from "../lib/timeline";
+import { duration, statusWords, templateGroups, timeline, type StepRow } from "../lib/timeline";
 import { runStreamPath } from "../lib/runStream";
 import { respondentText } from "./Forms";
 import { Icon } from "../icons";
@@ -16,6 +19,10 @@ import { VoiceTextarea } from "../voiceType";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM } from "../lib/frame";
 import { useRunAt } from "../lib/runAt";
+import { isKobo } from "../lib/kobo";
+import { missingReads, type ParkedField } from "../lib/parked";
+import { coerce, setKey } from "../lib/schema";
+import { NairaBox } from "../forms/NairaBox";
 
 interface RunDoc {
   run: RunSummary;
@@ -25,8 +32,18 @@ interface RunDoc {
   forks?: { parent_run_id: string | null; resumed_step: string | null; parent_step?: string | null; resumed_by: string[]; subflows?: string[] };
   /** Each failed step's error in plain words (no-technical-steps N5). */
   plain_errors?: Record<string, string>;
+  /** The steps waiting for a person to say what happened, with what later steps read of their answers. */
+  parked?: Record<string, ParkedStep>;
+  /** Why a form step still waiting asked nobody. */
+  unsent?: Record<string, string>;
   /** The business's saved things it read at its start (build plan H6). */
   saved?: RunSavedRead[];
+}
+interface ParkedStep {
+  name: string;
+  reads: ParkedField[];
+  /** A later step reads the whole answer. */
+  whole: boolean;
 }
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
@@ -96,13 +113,32 @@ export function RunPage({ beside }: { beside?: boolean }) {
     const seen = new Set(data.events.map((e) => e.seq));
     return [...data.events, ...streamed.filter((e) => !seen.has(e.seq))];
   }, [data, streamed]);
+  // The steps by their names, as the workflow's page shows them.
+  const wf = data?.run.workflow_id;
+  const version = data?.run.version;
+  const doc = useLoad(() => (wf && can("workflow.read") ? get<{ definition: WorkflowDefinition }>(`/v1/workflows/${wf}/versions/${version}`) : Promise.resolve(undefined)), [wf, version]);
+  const services = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
+  const stepNames = useMemo(
+    () => new Map(placed(doc.data?.definition.steps ?? []).map(({ step }) => [step.id, step.name || lookOf(step, services.data?.connectors ?? []).title])),
+    [doc.data, services.data],
+  );
+  // A step inside a For each is "each[0].send": its own name, and which item.
+  const stepName = (s: string) => {
+    const known = stepNames.get(s) ?? data?.parked?.[s]?.name;
+    if (known) return known;
+    const inside = stepNames.get((s.split(".").pop() ?? s).replace(/\[\d+\]$/, ""));
+    const item = /\[(\d+)\]/.exec(s)?.[1];
+    return inside ? (item === undefined ? inside : `${inside} (item ${Number(item) + 1})`) : s;
+  };
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Skeleton />;
   const r = data.run;
   const rows = timeline(events);
+  const parked = rows.filter((s) => s.status === "parked");
   const ended = events.find((e) => ["RunCompleted", "RunFailed", "RunCancelled"].includes(e.type));
   const ENDED: Record<string, string> = { RunCompleted: "completed", RunFailed: "failed", RunCancelled: "cancelled" };
   const shownStatus = (ended && ENDED[ended.type]) || r.status;
+  const failedAt = rows.find((s) => s.status === "failed")?.id;
   const reversing = events.some((e) => e.type === "CancelRequested");
   // A run a form started: the submission, masked (trigger.form).
   const started = events.find((e) => e.type === "RunStarted")?.payload as { trigger?: { type?: string; form?: Record<string, unknown> } } | undefined;
@@ -171,7 +207,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
             <>
               <dt>Started by</dt>
               <dd data-testid="started-by-run">
-                step <code>{data.forks.parent_step}</code> of run{" "}
+                a step of run{" "}
                 <Link to={runAt(data.forks.parent_run_id)}>
                   <code>{data.forks.parent_run_id}</code>
                 </Link>
@@ -197,7 +233,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
                 <Link to={runAt(data.forks.parent_run_id)}>
                   <code>{data.forks.parent_run_id}</code>
                 </Link>
-                {data.forks.resumed_step && <span className="hint"> at step {data.forks.resumed_step}</span>}
+                {data.forks.resumed_step && <span className="hint"> at {stepName(data.forks.resumed_step)}</span>}
               </dd>
             </>
           )}
@@ -221,13 +257,29 @@ export function RunPage({ beside }: { beside?: boolean }) {
         {reversing && !TERMINAL.has(shownStatus) && (
           <div className="notice">
             {r.status === "needs_reconciliation"
-              ? "Cancelling is waiting for the parked step below: resolve it first. Then the steps this run completed are reversed, newest first, and the run ends."
+              ? "Cancelling is waiting for you to say what happened to the step below. Then the steps this run completed are reversed, newest first, and the run ends."
               : "Cancelling: steps already under way and the workflows this run started are finishing, then the steps this run completed are reversed, newest first."}
           </div>
         )}
         {r.status === "needs_reconciliation" && (
-          <div className="notice">
-            A step's outcome is unknown and cannot be safely retried. Check with the provider, then resolve the parked step below.
+          <div className="notice" data-testid="unknown-steps">
+            {parked.length === 0 && <p>Taskiem does not know whether a step happened, so it has not tried it again. Check with the service it uses, then say what happened.</p>}
+            {parked.map((s) => {
+              const step = stepName(s.id);
+              return (
+                <div key={s.id} className="toolbar">
+                  <span className="grow">
+                    Taskiem does not know whether <strong>{step}</strong> happened, so it has not tried it again. Check with the service it uses, then say what happened.
+                    {!can("run.resolve") && " An owner, an admin or an operator can do this."}
+                  </span>
+                  {can("run.resolve") && (
+                    <button type="button" className="primary" aria-label={`Say what happened to ${step}`} onClick={() => setResolving(s.id)}>
+                      Say what happened
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
     </>
@@ -243,7 +295,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
           </button>
         )}
         {can("pii.reveal") && (
-          <label className="inline" title="Decrypt personal data for this view; the access is audited">
+          <label className="inline" title="Shows names, numbers and other personal details on this page. That you looked is kept in the record.">
             <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Reveal personal data
           </label>
         )}
@@ -260,7 +312,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
   const said = (
     <>
       <ErrorBox error={act.error} />
-      <RepairPanel run={id} status={shownStatus} />
+      <RepairPanel run={id} status={shownStatus} stepName={stepName} />
     </>
   );
   const stepsView = (
@@ -287,7 +339,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
         {rows.length === 0 && <div className="empty">No steps yet.</div>}
         {templateGroups(rows).map((g) => {
           const cards = g.rows.map((s) => (
-            <StepCard key={s.id} row={s} plainError={data.plain_errors?.[s.id]} reads={readsByStep.get(s.id) ?? []} canResolve={can("run.resolve") && s.status === "parked"} onResolve={() => setResolving(s.id)} />
+            <StepCard key={s.id} row={s} name={stepName(s.id)} plainError={data.plain_errors?.[s.id]} unsent={s.status === "waiting" ? data.unsent?.[s.id] : undefined} reads={readsByStep.get(s.id) ?? []} canResolve={can("run.resolve") && s.status === "parked"} onResolve={() => setResolving(s.id)} />
           ));
           if (g.template === null) return cards;
           // A template step's own steps, under it (decision 0047).
@@ -295,7 +347,7 @@ export function RunPage({ beside }: { beside?: boolean }) {
           return (
             <details key={`template-${g.template}`} className="template-group" open={g.rows.some((r) => !["completed", "skipped"].includes(r.status))} data-testid={`template-${g.template}`}>
               <summary>
-                Template step <strong>{g.template}</strong>: {g.rows.length} steps{own ? ` · ${own.status}` : ""}
+                Ready workflow <strong>{stepName(g.template)}</strong>: {g.rows.length} steps{own ? ` · ${statusWords(own.status)}` : ""}
               </summary>
               {cards}
             </details>
@@ -304,12 +356,22 @@ export function RunPage({ beside }: { beside?: boolean }) {
       </div>
       {ended && ended.type === "RunFailed" && (
         <>
-          <h2>Failure</h2>
-          <Json value={ended.payload} />
+          <h2>Why it failed</h2>
+          {failedAt ? (
+            <p>
+              It stopped at <strong>{stepName(failedAt)}</strong>.{data.plain_errors?.[failedAt] && ` ${data.plain_errors[failedAt]}`}
+            </p>
+          ) : (
+            <p>It stopped before it was done.</p>
+          )}
+          <details>
+            <summary>Technical details</summary>
+            <Json value={ended.payload} />
+          </details>
         </>
       )}
       <details style={{ marginTop: 16 }}>
-        <summary>All {events.length} events</summary>
+        <summary>Technical record: all {events.length} events</summary>
         <table>
           <thead>
             <tr>
@@ -382,19 +444,19 @@ export function RunPage({ beside }: { beside?: boolean }) {
           {stepsView}
         </>
       )}
-      {resolving && <Resolve run={id} step={resolving} onClose={() => setResolving(null)} onDone={() => (setResolving(null), reload())} />}
+      {resolving && <Resolve run={id} step={resolving} parked={data.parked?.[resolving]} onClose={() => setResolving(null)} onDone={() => (setResolving(null), reload())} />}
       {cancelling && <CancelRun run={id} onClose={() => setCancelling(false)} onDone={() => (setCancelling(false), reload())} />}
     </>
   );
 }
 
-function StepCard({ row, plainError, reads, canResolve, onResolve }: { row: StepRow; plainError?: string; reads: SecretRead[]; canResolve: boolean; onResolve: () => void }) {
+function StepCard({ row, name, plainError, unsent, reads, canResolve, onResolve }: { row: StepRow; name: string; plainError?: string; unsent?: string; reads: SecretRead[]; canResolve: boolean; onResolve: () => void }) {
   return (
     <div className={`step ${row.status}`} data-testid={`step-${row.id}`}>
       <div className="toolbar" style={{ marginBottom: 2 }}>
-        <strong>{row.id}</strong>
+        <strong title={row.id}>{name}</strong>
         <Badge value={row.status} />
-        {row.attempts > 1 && <span className="hint">{row.attempts} attempts</span>}
+        {row.attempts > 1 && <span className="hint">tried {row.attempts} times</span>}
         <span className="hint">{duration(row.firstAt, row.lastAt)}</span>
         {row.waitingFor && row.status === "waiting" && <span className="hint">waiting for {row.waitingFor}</span>}
         {canResolve && (
@@ -403,6 +465,11 @@ function StepCard({ row, plainError, reads, canResolve, onResolve }: { row: Step
           </button>
         )}
       </div>
+      {unsent && (
+        <p className="notice" role="status" data-testid="step-unsent">
+          {unsent}
+        </p>
+      )}
       {row.error && (
         <div className="error" style={{ margin: "4px 0" }}>
           {plainError ?? `${row.error.kind ?? ""}: ${row.error.message ?? ""}`}
@@ -416,25 +483,25 @@ function StepCard({ row, plainError, reads, canResolve, onResolve }: { row: Step
       )}
       {row.input !== undefined && (
         <details>
-          <summary>input</summary>
+          <summary>What it was given</summary>
           <Json value={row.input} />
         </details>
       )}
       {row.output !== undefined && (
         <details open={row.status === "completed" && JSON.stringify(row.output).length < 400}>
-          <summary>output</summary>
+          <summary>What it gave back</summary>
           <Json value={row.output} />
         </details>
       )}
       {Array.isArray(row.logs) && row.logs.length > 0 && (
         <details>
-          <summary>logs</summary>
+          <summary>What its code wrote down</summary>
           <Json value={row.logs} />
         </details>
       )}
       {reads.length > 0 && (
         <details>
-          <summary>secrets used ({reads.length})</summary>
+          <summary>Keys and connections it used ({reads.length})</summary>
           <table>
             <tbody>
               {reads.map((r) => (
@@ -442,7 +509,7 @@ function StepCard({ row, plainError, reads, canResolve, onResolve }: { row: Step
                   <td>
                     <code>{r.connector ? `${r.connector}/${r.name}` : r.name}</code> <span className="hint">{r.kind}</span>
                   </td>
-                  <td className="hint">attempt {r.attempt}</td>
+                  <td className="hint">try {r.attempt}</td>
                   <td className="hint">{fmtTime(r.at)}</td>
                 </tr>
               ))}
@@ -461,9 +528,9 @@ function CancelRun({ run, onClose, onDone }: { run: string; onClose: () => void;
   const cancel = (reverse: boolean) => void act.run(async () => (await post(`/v1/runs/${run}/cancel`, { reverse }), onDone()), reverse ? "Cancelling the run" : "Run cancelled");
   return (
     <Modal title="Cancel this run?" onClose={onClose}>
-      <p>Nothing new starts. Steps already sent to a provider finish and record their results.</p>
+      <p>Nothing new starts. Steps already sent to another service finish, and what they did is recorded.</p>
       <p>
-        <strong>Cancel and reverse</strong> then runs the reversal of every completed step that has one (a refund for a payment, for example), newest first, and ends the run.{" "}
+        <strong>Cancel and reverse</strong> then undoes every finished step that can be undone (a refund for a payment, for example), newest first, and ends the run.{" "}
         <strong>Cancel without reversing</strong> ends it now and leaves what it did as it is.
       </p>
       <ErrorBox error={act.error} />
@@ -480,30 +547,48 @@ function CancelRun({ run, onClose, onDone }: { run: string; onClose: () => void;
   );
 }
 
-function Resolve({ run, step, onClose, onDone }: { run: string; step: string; onClose: () => void; onDone: () => void }) {
+function Resolve({ run, step, parked, onClose, onDone }: { run: string; step: string; parked?: ParkedStep; onClose: () => void; onDone: () => void }) {
   const [resolution, setResolution] = useState("completed");
   const [note, setNote] = useState("");
   const [output, setOutput] = useState<unknown>({});
+  const given = typeof output === "object" && output !== null && !Array.isArray(output) ? (output as Record<string, unknown>) : {};
+  const fields = (parked?.reads ?? []).filter((f) => f.type !== "object" && f.type !== "array");
+  const left = missingReads(parked?.reads ?? [], given);
   const [checked, setChecked] = useState(false);
   const act = useAction();
   return (
-    <Modal title={`Resolve ${step}`} onClose={onClose}>
-      <Field label="What the provider shows">
+    <Modal title={`Resolve ${parked?.name ?? step}`} onClose={onClose}>
+      <Field label="What the service shows">
         <select value={resolution} onChange={(e) => setResolution(e.target.value)}>
-          <option value="completed">It happened: record it as completed</option>
-          <option value="retry">It did not happen: send it again, under a new reference</option>
-          <option value="failed">It did not happen: fail the step</option>
+          <option value="completed">It happened: record it and go on</option>
+          <option value="retry">It did not happen: send it again</option>
+          <option value="failed">It did not happen: mark the step as failed</option>
         </select>
       </Field>
       {resolution === "retry" && (
         <label className="inline">
-          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked with the provider that this did not happen. It is sent again under a new reference, so if it did happen it happens twice.
+          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked with the service that this did not happen. It is sent again under a new reference, so if it did happen it happens twice.
         </label>
       )}
       {resolution === "completed" && (
-        <Field data-technical label="Output to record (JSON)">
-          <JsonInput value={output} onChange={setOutput} rows={5} />
-        </Field>
+        <>
+          {fields.length > 0 && <p className="hint">The steps after it use these. Copy them from what the service shows.</p>}
+          {fields.map((f) => (
+            <ParkedFieldBox key={f.name} field={f} value={given[f.name]} onChange={(v) => setOutput(setKey(given, f.name, v))} />
+          ))}
+          {left.map((w) => (
+            <p key={w} className="notice">
+              {w}
+            </p>
+          ))}
+          {parked?.whole && <p className="notice">A step after it uses its whole answer. Ask whoever built the workflow to fill it in under Advanced, or that step can fail.</p>}
+          <details>
+            <summary>Advanced</summary>
+            <Field label="Output to record (JSON)">
+              <JsonInput value={output} onChange={setOutput} rows={5} />
+            </Field>
+          </details>
+        </>
       )}
       <Field label="Note (required, audited)" hint="e.g. Paystack dashboard shows TRF_x successful at 10:42">
         <VoiceTextarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -520,5 +605,34 @@ function Resolve({ run, step, onClose, onDone }: { run: string; step: string; on
         <button onClick={onClose}>Cancel</button>
       </div>
     </Modal>
+  );
+}
+
+/** One field of the answer, typed as the service gives it: an amount in kobo is typed in naira. */
+function ParkedFieldBox({ field: f, value, onChange }: { field: ParkedField; value: unknown; onChange: (v: unknown) => void }) {
+  const schema = { type: f.type, description: f.description };
+  if (isKobo(f.name, schema)) {
+    return (
+      <Field label={`${f.title} (₦)`}>
+        <NairaBox label={`${f.title} (₦)`} value={typeof value === "number" ? value : undefined} onChange={onChange} />
+      </Field>
+    );
+  }
+  if (f.type === "boolean") {
+    return (
+      <Field label={f.title} hint={f.description}>
+        <select value={value === undefined ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value === "true")}>
+          <option value="">Choose…</option>
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+      </Field>
+    );
+  }
+  const number = f.type === "integer" || f.type === "number";
+  return (
+    <Field label={f.title} hint={f.description}>
+      <input type={number ? "number" : "text"} autoComplete="off" value={value === undefined ? "" : String(value)} onChange={(e) => onChange(number ? coerce(f.type === "integer" ? "integer" : "number", e.target.value) : e.target.value)} />
+    </Field>
   );
 }

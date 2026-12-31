@@ -21,12 +21,12 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: client_id, label: Client ID (Quickteller Business → Developer tools), secret: false }
-    - { key: client_secret, label: Secret key, secret: true }
-    - { key: wallet_id, label: Payout wallet ID (Quickteller Business → Wallets), secret: false, required: false }
+    - { key: client_id, label: Client ID, where: Quickteller Business → Developer tools, secret: false }
+    - { key: client_secret, label: Secret key, where: Quickteller Business → Developer tools, secret: true }
+    - { key: wallet_id, label: Payout wallet ID, where: Quickteller Business → Wallets, secret: false, required: false }
     - { key: wallet_pin, label: Payout wallet PIN, secret: true, required: false }
-    - { key: merchant_code, label: "Merchant code (MX…) for Web Checkout requery", secret: false, required: false }
-    - { key: webhook_secret, label: Webhook secret key (Developer tools → Webhooks), secret: true, required: false }
+    - { key: merchant_code, label: Merchant code, help: "It starts with MX. Taskiem checks Web Checkout payments with it.", secret: false, required: false }
+    - { key: webhook_secret, label: Webhook secret key, where: Quickteller Business → Developer tools → Webhooks, secret: true, required: false }
     - { key: environment, label: "Environment: live (default) or sandbox", secret: false, required: false }
   test: { action: list_banks }
 base_url: https://payouts.interswitchng.com

@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ai/builder"
 	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/lang"
@@ -139,12 +140,14 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		step            *wd.Step
 		connector, name string
 		service         string
+		sms             bool // what a USSD menu says it will text, not a step
 	}
 	vars, secs := map[string][]*wd.Step{}, map[string][]*wd.Step{}
 	savedUse := map[string][]*wd.Step{} // saved things by expression (saved objects S3)
 	var tables, roles []use
 	var caps []*wd.Step // capability steps: their connection is any rail that can
 	var policies []use
+	var calls []use // the hosts http steps name
 	readExprs := func(st *wd.Step, v any) {
 		walkExpressions(v, func(src string) {
 			refs, err := readyExpr.References(src)
@@ -189,6 +192,11 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 				policies = append(policies, use{st, st.Approval.Policy})
 			}
 		}
+		if st.HTTP != nil {
+			if h := writtenHost(st.HTTP.URL); h != "" {
+				calls = append(calls, use{st, h})
+			}
+		}
 		if st.Form != nil && st.Form.To.Role != "" {
 			roles = append(roles, use{st, st.Form.To.Role})
 		}
@@ -207,13 +215,27 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			step            *wd.Step
 			connector, name string
 			service         string
-		}{st, c.Manifest.ID, st.Connection, c.Manifest.Name})
+			sms             bool
+		}{st, c.Manifest.ID, st.Connection, c.Manifest.Name, false})
 		if c.Manifest.ID == "xenibase" && st.Connection == "data_tables" {
 			if name, ok := st.Input["table"].(string); ok && name != "" && !expr.IsExpr(name) {
 				tables = append(tables, use{st, name})
 			}
 		}
 	})
+	// A USSD menu that says an SMS is coming sends it itself (ussd_notify.go).
+	if d.Trigger.Type == "ussd" {
+		if m, err := d.USSDMenu(); err == nil && m.SMS() {
+			if c, ok := reg.Get(ussdSMSConnector); ok {
+				conns = append(conns, struct {
+					step            *wd.Step
+					connector, name string
+					service         string
+					sms             bool
+				}{nil, c.Manifest.ID, m.Notify.Connection, c.Manifest.Name, true})
+			}
+		}
+	}
 	// Roles named by the policies the approvals use.
 	for _, u := range policies {
 		var doc []byte
@@ -271,14 +293,26 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 					problem = "missing"
 				}
 			}
-			if problem == "" {
+			if problem == "" || c.sms && !blocking[env] {
 				continue
 			}
-			add(key{"connection", c.name, c.connector, env}, readyNeed{Service: c.service, Problem: problem, Blocking: true,
-				Message: needMessage(l, "connection", problem, c.service, c.name)}, c.step)
+			n := readyNeed{Service: c.service, Problem: problem, Blocking: true, Message: needMessage(l, "connection", problem, c.service, c.name)}
+			if c.sms {
+				// The runs do not need it; only the caller is let down.
+				n.Blocking = false
+				if problem != "ambiguous" {
+					n.Problem, n.Message = "unsent", tr(l, "ready.ussd_sms", "service", c.service)
+				}
+			}
+			add(key{"connection", c.name, c.connector, env}, n, c.step)
 		}
 		if len(caps) > 0 {
 			if err := capabilityNeeds(ctx, tx, l, env, caps, reg, add); err != nil {
+				return nil, err
+			}
+		}
+		if d.Trigger.Type == "connector_event" && blocking[env] {
+			if err := startNeed(ctx, tx, l, env, d.Trigger.Config, reg, add); err != nil {
 				return nil, err
 			}
 		}
@@ -320,6 +354,30 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 					n.Table = &spec
 				}
 				add(key{"table", u.name, "", env}, n, u.step)
+				// Making the table makes the tables' connection too: said once.
+				if k := (key{"connection", ownTables, "xenibase", env}); found[k] != nil && found[k].Problem == "missing" {
+					delete(found, k)
+					order = slices.DeleteFunc(order, func(x key) bool { return x == k })
+				}
+			}
+		}
+		// The web addresses it calls: a host that is not on the business's
+		// list is refused at every run. One written in the step can be read;
+		// one worked out by a formula cannot.
+		if len(calls) > 0 {
+			rows, err := tx.Query(ctx, `SELECT host FROM egress_rules WHERE tenant_id = $1 AND environment = $2`, tenant, env)
+			if err != nil {
+				return nil, err
+			}
+			hosts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return nil, err
+			}
+			allowed := egress.Policy{Hosts: hosts}
+			for _, u := range calls {
+				if !allowed.Allows(u.name) {
+					add(key{"host", u.name, "", env}, readyNeed{Problem: "not_allowed", Message: needMessage(l, "host", "not_allowed", "", u.name)}, u.step)
+				}
 			}
 		}
 		// The business's saved things it reads, by name ("price_list" is
@@ -357,6 +415,28 @@ func (s *Server) readinessWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		// A form asking people for their chat id (N11): nobody knows it.
 		for _, f := range chatIDFields(d) {
 			add(key{"field", f.name, "", roleEnv}, readyNeed{Problem: "chat_id", Message: tr(l, "ready.chat_id", "field", f.label)}, f.step)
+		}
+		// What was chosen on a form and will do nothing.
+		silent, err := silentForms(ctx, tx, tenant, d, l)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range silent {
+			add(key{"form", f.name, "", roleEnv}, readyNeed{Problem: "does_nothing", Message: f.message}, f.step)
+		}
+		// A payment nobody is asked about: a business may have chosen it, so
+		// it is said and confirmed, never refused.
+		for _, st := range builder.UnapprovedPayments(d, reg) {
+			add(key{"approval", st.ID, "", roleEnv}, readyNeed{Problem: "no_approval", Message: tr(l, "ready.no_approval", "step", stepTitle(shown(st)))}, st)
+		}
+		// A step that pays, writes to someone or changes a record though the
+		// approval before it was refused: said the same way.
+		for _, x := range builder.IgnoredNos(d, reg) {
+			step, asks := stepTitle(shown(x.Step)), stepTitle(shown(x.Approval))
+			if step == asks { // both are inside one template step
+				step, asks = stepTitle(x.Step), stepTitle(x.Approval)
+			}
+			add(key{"approval", x.Step.ID, "", roleEnv}, readyNeed{Problem: "ignored_no", Message: tr(l, "ready.ignored_no", "step", step, "approval", asks)}, x.Step)
 		}
 		for _, u := range roles {
 			if u.name == "owner" {
@@ -428,6 +508,23 @@ func chatIDFields(d *wd.Definition) []chatIDField {
 	return out
 }
 
+// urlHost finds the host an address starts with, written plainly or as the
+// first text of a formula (='https://api.example.com/orders/' + ...).
+var urlHost = regexp.MustCompile(`^(?:=\s*["'])?https?://([A-Za-z0-9.-]+)(?::[0-9]+)?(?:[/?#"']|$)`)
+
+// writtenHost is the host an http step's address names, or "" when only a
+// run can tell.
+func writtenHost(url string) string {
+	m := urlHost.FindStringSubmatch(url)
+	if m == nil {
+		return ""
+	}
+	if rest := url[len(m[0]):]; strings.HasPrefix(url, "=") && !strings.ContainsAny(m[0][len(m[0])-1:], "/?#") && strings.TrimSpace(rest) != "" {
+		return "" // the text ends inside the host, which goes on with a value
+	}
+	return strings.ToLower(m[1])
+}
+
 // stepTitle is a step's name, or its id.
 func stepTitle(st *wd.Step) string {
 	if st == nil {
@@ -457,12 +554,23 @@ func walkExpressions(v any, fn func(string)) {
 	}
 }
 
+// ownTables is the connection the business's own tables are reached by,
+// which Taskiem makes with the first table.
+const ownTables = "data_tables"
+
 // needMessage says a need in plain words.
 func needMessage(l lang.Tag, kind, problem, service, name string) string {
 	switch kind {
 	case "connection":
 		if service == "" {
 			service = name
+		}
+		if name == ownTables {
+			// The business's own tables: nothing a person connects.
+			if problem == "missing" {
+				return tr(l, "ready.own_tables")
+			}
+			service = "tables"
 		}
 		switch problem {
 		case "expired":
@@ -486,6 +594,8 @@ func needMessage(l lang.Tag, kind, problem, service, name string) string {
 		return tr(l, "ready.saved", "name", name)
 	case "role":
 		return tr(l, "ready.role", "role", humanName(name))
+	case "host":
+		return tr(l, "ready.host", "host", name)
 	}
 	return name
 }
@@ -631,7 +741,8 @@ type approverRole struct {
 // listApproverRoles answers GET /v1/approver-roles: the roles a step can
 // name, so nobody types one, and how many active members the business has.
 // With ?for=start, the roles that can start runs, for who can start a
-// workflow (decision 0073).
+// workflow (decision 0073). With ?for=page, every role a page can be
+// opened to.
 func (s *Server) listApproverRoles(w http.ResponseWriter, r *http.Request) {
 	var out []approverRole
 	var members int
@@ -661,6 +772,35 @@ func (s *Server) listApproverRoles(w http.ResponseWriter, r *http.Request) {
 		counts := map[string]int{}
 		for _, h := range all {
 			counts[h.name] += h.n
+		}
+		if r.URL.Query().Get("for") == "page" {
+			// Who may open a page (docs/pages.md): any role someone can be
+			// given; owners always may, so they are not listed.
+			var names []string
+			for n := range rolePermissions {
+				if n != "owner" && n != "sales" {
+					names = append(names, n)
+				}
+			}
+			slices.Sort(names)
+			for _, n := range names {
+				out = append(out, approverRole{Name: n, Builtin: true, Holders: counts[n]})
+			}
+			// The business's own: made as a role, or held by someone.
+			rows, err := tx.Query(ctx, `SELECT name FROM roles UNION SELECT role FROM memberships ORDER BY 1`)
+			if err != nil {
+				return err
+			}
+			own, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			for _, n := range own {
+				if _, builtin := rolePermissions[n]; !builtin {
+					out = append(out, approverRole{Name: n, Holders: counts[n]})
+				}
+			}
+			return nil
 		}
 		if r.URL.Query().Get("for") == "start" {
 			// Who can start it (decision 0073): the roles that can start
@@ -767,6 +907,27 @@ func transfersSeen(ctx context.Context, tx pgx.Tx, connector, name string) (bool
 	return seen, err
 }
 
+// startNeed finds that the service a connector_event trigger hears is not
+// connected in env: nothing starts the workflow until it is. It is said
+// before a publish and never blocks one: a service may be connected after.
+func startNeed(ctx context.Context, tx pgx.Tx, l lang.Tag, env string, cfg map[string]any, reg connector.Lookup,
+	add func(k readyKey, n readyNeed, st *wd.Step)) error {
+	ref, _ := cfg["connector"].(string)
+	named, _ := cfg["connection"].(string)
+	c, ok := reg.Get(ref)
+	if !ok || c.Manifest.Auth.Type == "" || c.Manifest.Auth.Type == "none" {
+		return nil
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = $1 AND split_part(connector, '@', 1) = $2 AND status = 'active' AND ($3 = '' OR name = $3))`,
+		env, c.Manifest.ID, named).Scan(&active); err != nil || active {
+		return err
+	}
+	add(readyKey{"connection", named, c.Manifest.ID, env}, readyNeed{Service: c.Manifest.Name, Problem: "unheard",
+		Message: tr(l, "ready.start_missing", "service", c.Manifest.Name)}, nil)
+	return nil
+}
+
 // eventNeeds finds what a capability_event trigger needs in env: for each
 // of its events, a connection (the one it names, or any) whose rail sends
 // it. An event no connection sends is a need; it blocks when none of the
@@ -821,12 +982,16 @@ func railsSending(reg connector.Lookup, ev string) []string {
 // railService names, for a person, the service a capability needs.
 func railService(uses string) string {
 	if spec, ok := capability.Get(uses); ok {
+		if strings.HasPrefix(uses, "books_") {
+			return "a books service that can " + strings.ToLower(spec.Title[:1]) + spec.Title[1:]
+		}
 		return "a payments account that can " + strings.ToLower(spec.Title[:1]) + spec.Title[1:]
 	}
 	return "a payments account"
 }
 
-// railsFor are the connector ids of the rails that can do uses.
+// railsFor are the connector ids of the services that can do uses: rails,
+// and the books services for what is written in the books.
 func railsFor(reg connector.Lookup, uses string) []string {
 	var out []string
 	for _, c := range reg.List() {
@@ -834,7 +999,7 @@ func railsFor(reg connector.Lookup, uses string) []string {
 		if wd.IsWait(uses) {
 			ok = expansion.CanWait(c.Manifest, uses)
 		}
-		if ok && c.Manifest.KindOf() == "rail" && !slices.Contains(out, c.Manifest.ID) {
+		if ok && !slices.Contains(out, c.Manifest.ID) {
 			out = append(out, c.Manifest.ID)
 		}
 	}

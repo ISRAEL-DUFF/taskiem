@@ -12,7 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
-import '../kit/forms.dart' show errorWords;
+import '../kit/forms.dart' show TkSwitchRow, errorWords;
 import '../kit/kit.dart' show TkErrorBox;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/mobile.dart';
@@ -25,6 +25,7 @@ import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/sheet.dart' show TkKitField;
 import '../theme/look_icons.dart' show tkLookIcons;
 import 'approve.dart' show TkTextBox;
+import 'give_task.dart' show roleWords;
 
 /// Opens Ready-made tools.
 Future<void> openRecipes(BuildContext context, Auth auth, {String backLabel = 'Back'}) =>
@@ -173,6 +174,36 @@ class _InstallSheetState extends State<_InstallSheet> {
   bool _busy = false;
   String? _error;
 
+  // The roles that can start a tool, to tick for "Who can use it"; null
+  // until read (or when they cannot be: then they are typed).
+  List<String>? _roles;
+
+  Future<void> _loadRoles() async {
+    try {
+      final r = await widget.auth.transport.send('GET', '/v1/approver-roles?for=start');
+      final names = [for (final x in ((r as Map)['roles'] as List? ?? const [])) if (x is Map && x['name'] is String) x['name'] as String];
+      if (mounted) setState(() => _roles = names);
+    } on Object {
+      // Typed instead.
+    }
+  }
+
+  // A tick on or off. Owners always may use it: kept, not offered.
+  void _tick(TextEditingController c, String role, bool on) {
+    final now = rolesOf(c.text);
+    setState(() => c.text = {'owner', ...now.where((r) => r != role), if (on) role}.join(', '));
+  }
+
+  List<Widget> _rolesField(TemplateParam p) {
+    final c = _fields[p.name]!;
+    final on = rolesOf(c.text);
+    final roles = {...?_roles, ...on}.where((r) => r != 'owner');
+    return [
+      const TkSheetWords('Who can use it, besides owners'),
+      for (final r in roles) TkSwitchRow(label: roleWords(r), on: on.contains(r), onChanged: (v) => _tick(c, r, v)),
+    ];
+  }
+
   // The parameters asked here: its word, who can use it, and those the
   // template has no default for. The pickers' ones (a table, a column)
   // keep their defaults, chosen again on the web.
@@ -185,10 +216,11 @@ class _InstallSheetState extends State<_InstallSheet> {
   void initState() {
     super.initState();
     _fields = {for (final p in _asked) p.name: TextEditingController(text: _start(p))};
+    if (_asked.any((p) => p.type == 'roles')) unawaited(_loadRoles());
   }
 
   // A field's first words: its word, or who can use it, as the recipe has
-  // them ("owner, manager").
+  // them ("owner, admin").
   static String _start(TemplateParam p) => switch (p.type) {
     'command' => '${p.default_ ?? p.example ?? ''}',
     'roles' => switch (p.default_ ?? p.example) {
@@ -272,7 +304,9 @@ class _InstallSheetState extends State<_InstallSheet> {
         TkFormGroup(
           children: [
             for (final p in _asked)
-              TkKitField(
+              if (p.type == 'roles' && _roles != null)
+                ..._rolesField(p)
+              else TkKitField(
                 label: switch (p.type) {
                   'command' => 'The word to type in the chat',
                   'roles' => 'Who can use it',

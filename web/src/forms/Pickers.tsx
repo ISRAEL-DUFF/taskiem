@@ -95,6 +95,7 @@ export function ColumnPicker({ label, table, value, onChange }: { label: string;
       {cols.map((c) => (
         <option key={c.name} value={c.name}>
           {c.title || c.name}
+          {c.personal ? " (personal)" : ""}
         </option>
       ))}
     </select>

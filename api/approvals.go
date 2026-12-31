@@ -50,6 +50,9 @@ type approvalItem struct {
 	// for their role: they asked for it, or made what it runs. "" when they
 	// can.
 	NotYours string `json:"not_yours,omitempty"`
+	// AskedBy is who started the run, "Obi (operator)"; "" when it started
+	// by itself.
+	AskedBy string `json:"asked_by,omitempty"`
 	// maker: the caller asked for it or made what it runs, so whether they
 	// can decide it is asked (CheckVote).
 	maker bool
@@ -90,6 +93,12 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			out[i].Subject = maskSubjectAccounts(opened)
+			if out[i].AskedBy, err = runAsker(ctx, tx, p.TenantID, out[i].RunID); err != nil {
+				return err
+			}
+			if out[i].NotYours, err = s.notYoursTx(ctx, tx, p, out[i]); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -97,17 +106,35 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	for i, a := range out {
-		if !a.maker {
-			continue
-		}
-		err := s.Store.CheckVote(r.Context(), runtime.RunRef{ID: a.RunID, TenantID: p.TenantID}, a.StepID,
-			runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: "approved", Channel: "web"})
-		if errors.Is(err, runtime.ErrNotAllowed) {
-			out[i].NotYours = upperFirst(strings.TrimSuffix(err.Error(), ": "+runtime.ErrNotAllowed.Error()))
-		}
-	}
 	writeJSON(w, http.StatusOK, map[string]any{"approvals": nonNil(out)})
+}
+
+// notYoursTx is why p may not decide a, listed for their role though they
+// asked for it or made what it runs; "" when they may. Every place that
+// offers Approve asks first, so nobody is offered what is then refused.
+func (s *Server) notYoursTx(ctx context.Context, tx pgx.Tx, p *Principal, a approvalItem) (string, error) {
+	if !a.maker {
+		return "", nil
+	}
+	return s.voteRefusedTx(ctx, tx, p, a.RunID, a.StepID)
+}
+
+// voteRefusedTx is why an approval of p's would be refused; "" when it
+// would not be for who they are.
+func (s *Server) voteRefusedTx(ctx context.Context, tx pgx.Tx, p *Principal, run uuid.UUID, step string) (string, error) {
+	roles, err := orderVoteRolesTx(ctx, tx, p, run, step)
+	if err != nil {
+		return "", err
+	}
+	err = s.Store.CheckVoteTx(ctx, tx, runtime.RunRef{ID: run, TenantID: p.TenantID}, step,
+		runtime.Vote{UserID: p.UserID, Roles: roles, Decision: "approved", Channel: "web"})
+	switch {
+	case errors.Is(err, runtime.ErrNotAllowed):
+		return upperFirst(strings.TrimSuffix(err.Error(), ": "+runtime.ErrNotAllowed.Error())), nil
+	case err == nil || errors.Is(err, runtime.ErrApprovalClosed) || errors.Is(err, runtime.ErrNotFound):
+		return "", nil
+	}
+	return "", err
 }
 
 // firstPayment reports whether an approval's subject names a bank account
@@ -413,14 +440,28 @@ func (s *Server) orderVoteRoles(ctx context.Context, p *Principal, run uuid.UUID
 	if p.Can(PermApprovalDecide) || !p.Can(PermOrders) {
 		return p.Roles
 	}
+	roles := p.Roles
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) (err error) {
+		roles, err = orderVoteRolesTx(ctx, tx, p, run, step)
+		return err
+	})
+	return roles
+}
+
+// orderVoteRolesTx is orderVoteRoles in the caller's own transaction.
+func orderVoteRolesTx(ctx context.Context, tx pgx.Tx, p *Principal, run uuid.UUID, step string) ([]string, error) {
+	if p.Can(PermApprovalDecide) || !p.Can(PermOrders) {
+		return p.Roles, nil
+	}
 	var role *string
 	var ok bool
-	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT a.role, `+fmt.Sprintf(shopOrderStep, "r", "a")+` FROM approvals a JOIN runs r ON r.id = a.run_id
-			WHERE a.run_id = $1 AND a.step_id = $2 AND a.status = 'open'`, run, step).Scan(&role, &ok)
-	})
-	if !ok || role == nil {
-		return p.Roles
+	err := tx.QueryRow(ctx, `SELECT a.role, `+fmt.Sprintf(shopOrderStep, "r", "a")+` FROM approvals a JOIN runs r ON r.id = a.run_id
+		WHERE a.run_id = $1 AND a.step_id = $2 AND a.status = 'open'`, run, step).Scan(&role, &ok)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!ok || role == nil)) {
+		return p.Roles, nil
 	}
-	return append(slices.Clone(p.Roles), *role)
+	if err != nil {
+		return p.Roles, err
+	}
+	return append(slices.Clone(p.Roles), *role), nil
 }

@@ -61,7 +61,11 @@ describe("startedByWords", () => {
   const names = new Map([["u1", "Ada Obi"]]);
   it("names the member, else says what started it", () => {
     expect(startedByWords("u1", "manual", names)).toBe("Ada Obi");
-    expect(startedByWords("k9", "manual", names)).toBe("an app or API key");
+    expect(startedByWords("key:k9", "manual", names)).toBe("an app or API key");
+    // A member the reader may not see by name is never called an app.
+    expect(startedByWords("9b1c", "manual", names)).toBe("someone in your business");
+    expect(startedByWords("storefront:A-1B2C", "storefront", names)).toBe("an order");
+    expect(startedByWords("schedule", "schedule", names)).toBe("its schedule");
     expect(startedByWords(null, "schedule", names)).toBe("its schedule");
     expect(startedByWords(null, "storefront", names)).toBe("an order");
     expect(startedByWords(null, undefined, names)).toBe("Taskiem");

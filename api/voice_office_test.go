@@ -317,6 +317,16 @@ func TestVoiceListsAndSaved(t *testing.T) {
 	if v = g.say(t, o, "show my lists"); v["state"] != "answered" || !strings.Contains(answerLines(v), "Wholesale customers") {
 		t.Errorf("my lists: %v %s", v["state"], answerLines(v))
 	}
+	// A column for the list is a column, typed or said, never an entry
+	// called "column balance".
+	if r := taskiemSays(t, o, "add column balance to wholesale customers"); !strings.Contains(r, "Add the column *balance*") || strings.Contains(r, "Town") {
+		t.Errorf("a column: %q", r)
+	}
+	taskiemSays(t, o, "cancel")
+	if v = g.say(t, o, "add a column balance to wholesale customers"); strings.Contains(saidText(v), "Town") || !strings.Contains(saidText(v), "alance") {
+		t.Errorf("a column said: %v %s", v["state"], saidText(v))
+	}
+	taskiemSays(t, o, "cancel")
 	v = g.say(t, o, "add Bisi to my retail customers")
 	if v["state"] != "unsorted" || !strings.Contains(saidText(v), "no list called retail customers") || !strings.Contains(saidText(v), "Wholesale customers") {
 		t.Fatalf("no such list: %v %s", v["state"], saidText(v))

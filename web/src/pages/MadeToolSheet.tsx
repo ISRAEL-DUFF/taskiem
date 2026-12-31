@@ -433,6 +433,7 @@ export function ToolRunner({
   values,
   words,
   button,
+  about,
   onOpenTool,
   onStarted,
 }: {
@@ -445,6 +446,8 @@ export function ToolRunner({
   /** The button pressed to open it: sent with the start, which spends a
    * once button (the confirm keeps it). */
   button?: string;
+  /** What the button was pressed on (a row's title), named before Yes. */
+  about?: string;
   onOpenTool?: OpenTool;
   /** A run started (the conversation may show what is newer). */
   onStarted?: (run: string) => void;
@@ -611,6 +614,11 @@ export function ToolRunner({
               ? "This moves money. Check what will run, then confirm with your passkey."
               : "Check what will run, then say yes."}
           </p>
+          {about && (
+            <p className="tk-form-now" data-testid="tool-about-row">
+              For: <strong>{about}</strong>
+            </p>
+          )}
           <Values values={phase.start.values} label="What will run" />
           {needsKey && (
             <div className="warning" role="alert" data-testid="tool-needs-passkey">
@@ -712,6 +720,7 @@ export function MadeToolSheet({
   values,
   words,
   button,
+  about,
   from,
   onClose,
   onStarted,
@@ -723,6 +732,8 @@ export function MadeToolSheet({
   words?: string;
   /** The button pressed to open it (a page's), sent with the start. */
   button?: string;
+  /** What the button was pressed on (a row's title), named before Yes. */
+  about?: string;
   from?: DOMRect | null;
   onClose: () => void;
   onStarted?: (run: string) => void;
@@ -736,8 +747,9 @@ export function MadeToolSheet({
     values?: Record<string, unknown>;
     words?: string;
     button?: string;
+    about?: string;
     n: number;
-  }>({ command, values, words, button, n: 0 });
+  }>({ command, values, words, button, about, n: 0 });
   const tool = tools.find((t) => t.command === open.command);
   const openTool: OpenTool = (c, v, button) => {
     if (!tools.some((t) => t.command === c)) {
@@ -762,6 +774,7 @@ export function MadeToolSheet({
           values={open.values}
           words={open.words}
           button={open.button}
+          about={open.about}
           onOpenTool={openTool}
           onStarted={onStarted}
         />

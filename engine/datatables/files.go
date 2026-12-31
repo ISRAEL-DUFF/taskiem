@@ -507,8 +507,16 @@ var (
 // FileNumber is a number cell as written in a file, its thousands commas
 // and naira sign taken off.
 func FileNumber(s string) string {
-	return strings.TrimSpace(strings.NewReplacer(",", "", "₦", "", "NGN", "", " ", "").Replace(s))
+	n := strings.TrimSpace(strings.NewReplacer("₦", "", "NGN", "", " ", "").Replace(s))
+	if thousands.MatchString(n) {
+		return strings.ReplaceAll(n, ",", "")
+	}
+	return n
 }
+
+// thousands is a number with a comma at each thousand. "1,5" is not one: it
+// is left as it is, and refused, not read as 15.
+var thousands = regexp.MustCompile(`^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$`)
 
 // TableFromFile is a table to make from a file (the web's tableFromCSV,
 // ported): named from the file, a column per header, each typed from its

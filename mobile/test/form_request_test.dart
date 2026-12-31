@@ -105,6 +105,60 @@ void main() {
     return (sent: sent, auth: auth);
   }
 
+  testWidgets('choices, yes or no and several choices are ticked, and sent as what they are; pictured', (t) async {
+    final o = await open(
+      t,
+      request: {
+        ..._request,
+        'title': 'Order the drinks',
+        'from': null,
+        'role': 'shift_manager',
+        'schema': {
+          'type': 'object',
+          'required': ['size', 'power', 'where', 'agree'],
+          'properties': {
+            'size': {'type': 'string', 'title': 'What size?', 'enum': ['Small', 'Big'], 'x-form': {'order': 1}},
+            'power': {'type': 'boolean', 'title': 'Is there light?', 'x-form': {'order': 2}},
+            'drinks': {'type': 'array', 'title': 'Which drinks?', 'items': {'type': 'string', 'enum': ['Zobo', 'Chapman', 'Water']}, 'x-form': {'order': 3}},
+            'where': {'type': 'string', 'title': 'Which branch?', 'enum': ['Surulere', 'Yaba', 'Victoria Island', 'Ikeja'], 'x-form': {'order': 4}},
+            'crates': {'type': 'integer', 'title': 'How many crates?', 'x-form': {'order': 5, 'help': 'Of the drinks you chose'}},
+            'agree': {'type': 'boolean', 'title': 'The count', 'x-form': {'order': 6, 'widget': 'consent', 'text': 'I counted them myself'}},
+          },
+        },
+      },
+      size: const Size(390, 1000),
+    );
+    expect(find.textContaining('shift_manager'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    // Said without the phone's Can’t, which these questions do not have.
+    expect(find.text('Answer What size? and Is there light? and Which branch? and The count.'), findsOneWidget);
+    await t.tap(find.text('Big'));
+    await t.tap(find.text('No'));
+    await t.tap(find.text('Water'));
+    await t.tap(find.text('Zobo'));
+    await t.pump();
+    await t.tap(find.text('Choose…'));
+    await settle(t);
+    await t.tap(find.text('Yaba'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText), '12');
+    await t.tap(find.bySemanticsLabel('I counted them myself').last);
+    await settle(t);
+    await looks(t, 'form-request-choices');
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    expect(o.sent, hasLength(1));
+    expect((jsonDecode(o.sent.single.substring(o.sent.single.indexOf('{'))) as Map)['answers'], {
+      'size': 'Big',
+      'power': false,
+      'drinks': ['Zobo', 'Water'],
+      'where': 'Yaba',
+      'crates': 12,
+      'agree': true,
+    });
+  });
+
   testWidgets('a rider proves a delivery: the location at the tap only, the camera, sent; pictured', (t) async {
     final o = await open(t);
     expect(find.text('Delivered'), findsWidgets);

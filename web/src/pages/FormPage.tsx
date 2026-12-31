@@ -11,7 +11,7 @@ import { stepTitle } from "../builder/look";
 import { FormView } from "../forms/FormView";
 import { RowTable } from "../frame";
 import { Icon } from "../icons";
-import { FIELD_TYPES, embedSnippet, fieldTypeOf, labelOf, pagesOf, type FormSchema, type FormTriggerConfig } from "../lib/forms";
+import { DEVICE_TYPES, FIELD_TYPES, embedSnippet, fieldTypeOf, labelOf, pagesOf, type FormSchema, type FormTriggerConfig } from "../lib/forms";
 import { formEditor } from "../lib/formList";
 import { EmptyState, ErrorBox, Modal, PageHeader, Skeleton, fmtTime, useLoad } from "../ui";
 import { toast } from "../toast";
@@ -69,7 +69,8 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
   const link = formLink(f);
   const edit = can("workflow.edit");
   const publish = can("workflow.publish") && f.status !== "suspended" && !f.deleted_at;
-  const waiting = f.environment === "prod" && (flow.data?.workflow.latest_version ?? 0) > f.version;
+  // One that sells is an order form now: nothing waits for the form.
+  const waiting = !f.sells_as && f.environment === "prod" && (flow.data?.workflow.latest_version ?? 0) > f.version;
   const answers = `/forms/${f.id}/submissions`;
   return (
     <>
@@ -126,7 +127,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
       <ErrorBox error={status.act.error ?? remove.act.error ?? back.act.error} />
       {f.deleted_at && (
         <div className="notice" role="note">
-          This form was deleted, so its link does not work. Its answers are kept, and it can be brought back at the same link.
+          This form was deleted, so its link does not work. Its answers stay until they are {f.kept_days ? `${f.kept_days} days` : "too"} old, and it can be brought back at the same link.
         </div>
       )}
       {f.status === "suspended" && (
@@ -187,11 +188,18 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
           <section className="card" aria-labelledby="form-asks">
             <div className="card-head">
               <h2 id="form-asks">What it asks</h2>
-              {doc.data && <button onClick={() => setPreview(true)}>See it as people do</button>}
+              {doc.data && !f.sells_as && <button onClick={() => setPreview(true)}>See it as people do</button>}
             </div>
             <ErrorBox error={doc.error} />
             {!doc.data && !doc.error && <Skeleton rows={3} label="Loading the questions…" />}
-            {doc.data && <Questions asked={doc.data} />}
+            {f.sells_as ? (
+              <p className="hint">
+                It is an order form now: it asks what the buyer wants, their name and phone number, how they get it and how they pay, and the other questions this form had. Those
+                questions cannot be changed any more. To ask something else, make a new form and sell with that one.
+              </p>
+            ) : (
+              doc.data && <Questions asked={doc.data} />
+            )}
           </section>
         </div>
         <div>
@@ -292,7 +300,7 @@ function Questions({ asked }: { asked: Asked }) {
       const p = props[name];
       if (!p) return [];
       const type = fieldTypeOf(p);
-      const kind = FIELD_TYPES.find(([t]) => t === type)?.[1] ?? type;
+      const kind = [...FIELD_TYPES, ...DEVICE_TYPES].find(([t]) => t === type)?.[1] ?? type;
       const choices = p.enum ?? p.items?.enum;
       return [
         {

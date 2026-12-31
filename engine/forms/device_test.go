@@ -177,3 +177,17 @@ func TestDeviceAnswers(t *testing.T) {
 		t.Fatalf("photo from the web: %v", p)
 	}
 }
+
+// Answers that do not fit are told by their questions' own words.
+func TestUnfit(t *testing.T) {
+	props := map[string]any{"qty": map[string]any{"title": "How many?"}, "full_name": map[string]any{"x-form": map[string]any{"label": "Your name"}}, "note_two": map[string]any{}}
+	for want, msgs := range map[string][]string{
+		`Please check the answer to "How many?": it does not fit the question.`: {"/qty: got string, want integer", "/qty: minimum: got 0, want 1"},
+		`Please answer "Your name", "note two".`:                                {"/: missing properties 'full_name', 'note_two'"},
+		"The form has changed. Open it again, and send your answers once more.": {"/: additional properties 'zz' not allowed"},
+	} {
+		if got := unfit(props, msgs); got != want {
+			t.Errorf("%v: %q", msgs, got)
+		}
+	}
+}

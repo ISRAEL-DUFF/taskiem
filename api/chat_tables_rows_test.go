@@ -174,7 +174,7 @@ func TestChatChangesAndRemovesRows(t *testing.T) {
 	if r := w.say(t, vn, "find debtors ada"); !strings.Contains(r, "1. #1") || strings.Contains(r, "*change 1*") {
 		t.Errorf("viewer find: %q", r)
 	}
-	if r := w.say(t, vn, "change 1"); !strings.Contains(r, "table.edit") {
+	if r := w.say(t, vn, "change 1"); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("viewer change: %q", r)
 	}
 

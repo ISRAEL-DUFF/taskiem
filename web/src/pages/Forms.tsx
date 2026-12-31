@@ -11,7 +11,7 @@ import { useAdvanced, useAuth } from "../auth";
 import { formDrafts, formEditor, formMatches, formPage, formState, listedForms } from "../lib/formList";
 import { COLUMNS_FROM } from "../lib/frame";
 import { useMediaQuery } from "../kit";
-import { linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
+import { labelOf, linksCSV, maskContact, parseRecipients, showAnswer, type FieldSchema, type FormSchema } from "../lib/forms";
 import { saveFile } from "../lib/saveFile";
 import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
@@ -35,6 +35,8 @@ export interface FormInfo {
   closed_message: string | null;
   url: string;
   embed_url: string;
+  /** How many days its answers and files are kept. */
+  kept_days?: number;
   /** The storefront's order form this form became (Sell something with this form). */
   sells_as?: string | null;
   /** When it was deleted: such forms are listed only when asked for. */
@@ -90,8 +92,12 @@ export function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** How long answers stay, said where someone may count on them. */
+export const keptWords = (days: number | undefined) =>
+  days ? `Answers and files are kept here for ${days} days, then deleted for good. To keep them longer, add a step that saves them in one of your tables.` : "";
+
 /** A new form and the workflow behind it (no-technical-steps N8). */
-function NewForm({ onClose }: { onClose: () => void }) {
+function NewForm({ onClose, keptDays }: { onClose: () => void; keptDays?: number }) {
   const nav = useNavigate();
   const [title, setTitle] = useState("");
   const [after, setAfter] = useState<AfterAnswer>("tell");
@@ -107,8 +113,8 @@ function NewForm({ onClose }: { onClose: () => void }) {
           }, false);
         }}
       >
-        <Field label="What the form is called" hint="People see it at the top of the form.">
-          <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} required autoFocus placeholder="e.g. Join the waiting list" />
+        <Field label="What the form is called" hint="People see it at the top of the form. Up to 80 letters.">
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} required autoFocus placeholder="e.g. Join the waiting list" />
         </Field>
         <fieldset>
           <legend>When someone fills it in</legend>
@@ -119,6 +125,7 @@ function NewForm({ onClose }: { onClose: () => void }) {
             <input type="radio" name="after" checked={after === "collect"} onChange={() => setAfter("collect")} /> Just keep the answers here
           </label>
         </fieldset>
+        {keptDays && <p className="hint">{keptWords(keptDays)}</p>}
         <p className="hint">Next you choose its questions; publish it to get its link.</p>
         <ErrorBox error={act.error} />
         <div className="toolbar">
@@ -170,7 +177,7 @@ export function useDeleteForm(onGone: () => void) {
     form: (f: FormInfo) =>
       go(
         f.id,
-        `Delete "${f.title || f.workflow}"? Its link and its place on your website stop working at once, and nothing more runs from it. The answers you have are kept, and you can bring it back: choose Deleted in your list of forms.`,
+        `Delete "${f.title || f.workflow}"? Its link and its place on your website stop working at once, and nothing more runs from it. The answers you have stay until they are ${f.kept_days ? `${f.kept_days} days` : "too"} old, and you can bring it back: choose Deleted in your list of forms.`,
       ),
     draft: (d: { workflow_id: string; title: string }) => go(d.workflow_id, `Delete "${d.title}"? It was never published, so it has no answers.`),
   };
@@ -205,7 +212,7 @@ export function Forms() {
     else next.delete(key);
     setParams(next, { replace: true });
   };
-  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms?deleted=include"), []);
+  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[]; kept_days?: number }>("/v1/forms?deleted=include"), []);
   // A form not published yet has no form of its own on the server: its
   // workflow says what it will be. Not read, the list is still whole.
   const flows = useLoad(() => get<{ workflows: WorkflowSummary[] }>("/v1/workflows").catch(() => ({ workflows: [] as WorkflowSummary[] })), []);
@@ -235,13 +242,24 @@ export function Forms() {
           )
         }
       />
-      {making && <NewForm onClose={() => setMaking(false)} />}
+      {making && <NewForm onClose={() => setMaking(false)} keptDays={data?.kept_days} />}
       <ErrorBox error={error} />
       {!ready && !error && <Skeleton rows={4} label="Loading your forms…" />}
       <ErrorBox error={remove.act.error} />
       {ready && total === 0 && show !== "deleted" && (
-        <EmptyState icon="forms" action={can("workflow.edit") ? <button onClick={() => setMaking(true)}>Make your first form</button> : undefined}>
-          No forms yet. A form collects answers from your customers or team and starts a workflow with them.
+        <EmptyState
+          icon="forms"
+          action={
+            gone.length > 0 ? (
+              <button onClick={() => set("show", "deleted")}>See the forms you deleted</button>
+            ) : can("workflow.edit") ? (
+              <button onClick={() => setMaking(true)}>Make your first form</button>
+            ) : undefined
+          }
+        >
+          {gone.length > 0
+            ? `You have no forms now. You deleted ${gone.length === 1 ? "one, and can bring it back" : `${gone.length}, and can bring them back`}.`
+            : "No forms yet. A form collects answers from your customers or team and starts a workflow with them."}
         </EmptyState>
       )}
       {ready && find && (
@@ -420,6 +438,7 @@ export function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; on
     act.run(async () => {
       const body: Record<string, unknown> = {};
       const clear: string[] = [];
+      if (opens && closes && new Date(closes) <= new Date(opens)) throw new Error("The form would close before it opens. Choose a closing time after the opening time.");
       if (opens) body.opens_at = new Date(opens).toISOString();
       else if (f.opens_at) clear.push("opens_at");
       if (closes) body.closes_at = new Date(closes).toISOString();
@@ -486,7 +505,9 @@ export function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () =>
         body = { to: parsed.to, expires_in_days };
       }
       const r = await post<{ links: MintedLink[] }>(`/v1/forms/${f.id}/links`, body);
-      setMade(r.links);
+      // Whoever made them sees each person as they typed them, here and in
+      // the file they download; the server keeps and says only the end.
+      setMade(r.links.map((l, i) => (mode === "list" && parsed.to[i] ? { ...l, to: Object.values(parsed.to[i])[0] as string } : l)));
     }, false);
   // The CSV is made on the click and let go straight after (lib/saveFile.ts).
   const download = () => {
@@ -533,7 +554,7 @@ export function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () =>
               <input type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />
             </Field>
           ) : (
-            <Field label="Phone numbers or email addresses" hint={`One per line. ${parsed.to.length} found${parsed.bad.length ? `; not readable: ${parsed.bad.map(maskContact).join(", ")}` : ""}.`}>
+            <Field label="Phone numbers or email addresses" hint={`One per line. ${parsed.to.length} found${parsed.bad.length ? `; not a phone number or email address: ${parsed.bad.join(", ")}` : ""}.`}>
               <textarea rows={6} value={list} onChange={(e) => setList(e.target.value)} placeholder={"0803 123 4567\nada@example.com"} />
             </Field>
           )}
@@ -566,13 +587,24 @@ export function FormSubmissions() {
   const setOpen = (answer: string) => setParams(answer ? { answer } : {}, { replace: true });
   const closed = `/forms/${id}/submissions`;
   const form = forms.data?.forms.find((f) => f.id === id);
+  // The questions in their own words, as the form asks them now.
+  const asked = useLoad(
+    () =>
+      form
+        ? get<{ definition: { inputs?: { schema?: FormSchema } } }>(`/v1/workflows/${form.workflow_id}/versions/${form.version}`).then(
+            (r) => r.definition.inputs?.schema?.properties ?? {},
+            () => ({}),
+          )
+        : Promise.resolve({}),
+    [form?.workflow_id, form?.version],
+  );
   return (
     <>
       <PageHeader
         title={form ? `Answers: ${form.title}` : "Answers"}
         description={
           <>
-            Personal answers are masked. {form && <Link to={formPage(id)}>About this form</Link>} <Link to="/forms">All forms</Link>
+            Personal answers are masked. {keptWords(form?.kept_days)} {form && <Link to={formPage(id)}>About this form</Link>} <Link to="/forms">All forms</Link>
           </>
         }
       />
@@ -614,7 +646,7 @@ export function FormSubmissions() {
             open && (
               <div className="open-one" key={open}>
                 <h2>Answers {subs.data.submissions.find((s) => s.id === open)?.reference}</h2>
-                <SubmissionAnswers id={open} />
+                <SubmissionAnswers id={open} asked={asked.data} />
               </div>
             )
           }
@@ -650,7 +682,7 @@ export function FormSubmissions() {
       )}
       {open && !split && subs.data && (
         <Modal title={`Answers ${subs.data?.submissions.find((s) => s.id === open)?.reference ?? ""}`.trim()} onClose={() => setOpen("")}>
-          <SubmissionAnswers id={open} />
+          <SubmissionAnswers id={open} asked={asked.data} />
           <div className="toolbar">
             <button onClick={() => setOpen("")}>Close</button>
           </div>
@@ -676,7 +708,7 @@ export function respondentText(r: Record<string, unknown>, channel?: string): st
 }
 
 /** What was answered, and by whom. */
-function SubmissionAnswers({ id }: { id: string }) {
+function SubmissionAnswers({ id, asked = {} }: { id: string; asked?: Record<string, FieldSchema> }) {
   const { can } = useAuth();
   const [reveal, setReveal] = useState(false);
   const { data, error } = useLoad(() => get<{ submission: FormSubmission; revealed: boolean }>(`/v1/form-submissions/${encodeURIComponent(id)}${reveal ? "?reveal=true" : ""}`), [id, reveal]);
@@ -732,10 +764,8 @@ function SubmissionAnswers({ id }: { id: string }) {
             <tbody>
               {Object.entries(s.answers).map(([k, v]) => (
                 <tr key={k}>
-                  <td>
-                    <code>{k}</code>
-                  </td>
-                  <td>{showAnswer(v)}</td>
+                  <td>{labelOf(k, asked[k] ?? {})}</td>
+                  <td>{showAnswer(v, asked[k])}</td>
                 </tr>
               ))}
             </tbody>
@@ -746,7 +776,7 @@ function SubmissionAnswers({ id }: { id: string }) {
               <ul>
                 {s.files?.map((f) => (
                   <li key={f.id}>
-                    {f.name} <span className="hint">({f.field}, {Math.max(1, Math.round(f.size / 1024))} KB)</span>{" "}
+                    {f.name} <span className="hint">({labelOf(f.field, asked[f.field] ?? {})}, {Math.max(1, Math.round(f.size / 1024))} KB)</span>{" "}
                     {can("pii.reveal") ? (
                       <button className="small" disabled={act.busy} onClick={() => void download(f.id)}>
                         Download

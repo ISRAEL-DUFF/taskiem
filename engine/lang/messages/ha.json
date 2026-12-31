@@ -15,6 +15,26 @@
       "same": true,
       "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
     },
+    "ready.ignored_no": {
+      "text": "“{step}” zai ci gaba ko da amsar “{approval}” a'a ce. Don dakatar da shi, buɗe “{approval}” ka zaɓi “Stop here” a ƙarƙashin “If the answer is no”.",
+      "reviewed": false
+    },
+    "ready.host": {
+      "text": "Ba da izinin {host}: wani mataki yana kiransa, kuma workflow ɗinku ba sa iya kaiwa gare shi tukuna. Mai kasuwanci ko admin yana ƙara shi a Allowed hosts a cikin Settings, idan an nuna sassan fasaha.",
+      "reviewed": false
+    },
+    "wa.build.offer_anyway": {
+      "text": "{warnings}\n\nIn buga *{name}* duk da haka? Ku amsa *yes* ko *no*.",
+      "reviewed": false
+    },
+    "ready.no_approval": {
+      "text": "“{step}” yana aika kuɗi, kuma ba a tambayar kowa tukuna. Matakin “Ask for approval” kafin shi zai riƙe biyan har sai wani ya ce eh. Iyakokin “What staff may pay” ba sa aiki a kan workflow.",
+      "reviewed": false
+    },
+    "wa.build.offer_unapproved": {
+      "text": "{payments}\n\nIn buga *{name}* duk da haka, don ya iya biya ba tare da tambayar kowa ba? Ku amsa *yes* ko *no*.",
+      "reviewed": false
+    },
     "wa.order_paid.denied": {
       "text": "Wanda ke kula da kuɗin {org} ne kaɗai zai iya haɗa tura kuɗi da oda. Kuna iya alamta an biya da tsabar kuɗi.",
       "reviewed": false,
@@ -2291,6 +2311,34 @@
       "text": "Ba ka samun labarai daga kowa a nan.",
       "reviewed": false
     },
+    "ready.form_site": {
+      "text": "Waɗanda suka aika fom ɗin za su tsaya a shafin godiya, domin ba a tabbatar cewa {site} naka ba ne tukuna. Tabbatar da shi a shafin Storefront, ƙarƙashin “On your website”.",
+      "reviewed": false
+    },
+    "ready.form_member_file": {
+      "text": "“{field}” yana neman fayil, kuma membobin ƙungiyarka ba za su iya aika fayil a fom ba tukuna. Cire tambayar, ko ka bar duk mai hanyar ya cika fom ɗin.",
+      "reviewed": false
+    },
+    "ready.form_step_file": {
+      "text": "“{field}” yana neman fayil, kuma mutanen da kake tambaya a nan ba za su iya aika fayil ba tukuna. Cire tambayar, ko ka tambaye su ta lambar waya ko imel.",
+      "reviewed": false
+    },
+    "ready.form_once_phone": {
+      "text": "“One answer per phone number” ba ya yin komai a nan: mutum ɗaya zai iya sake amsawa. Yana aiki ne kawai idan an aika lamba zuwa wayarsu, ƙarƙashin “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_email": {
+      "text": "“One answer per email address” ba ya yin komai a nan: mutum ɗaya zai iya sake amsawa. Yana aiki ne kawai idan an aika lamba zuwa imel ɗinsu, ƙarƙashin “Check who they are”.",
+      "reviewed": false
+    },
+    "ready.form_once_member": {
+      "text": "“One answer per” ba ya yin komai a nan: memba ɗaya zai iya sake amsawa.",
+      "reviewed": false
+    },
+    "ready.form_no_answer": {
+      "text": "Waɗanda suka aika fom ɗin suna jiran amsa daga aikin na daƙiƙa 30, kuma ba ya bayarwa. Zaɓi “A thank-you message” ƙarƙashin “They see”.",
+      "reviewed": false
+    },
     "ready.chat_id": {
       "text": "Fom ɗin yana neman {field}, wanda mutane ba su sani ba. Nemi lambar wayarsu maimakon haka kuma aika musu saƙonni da Message a person: za su samu a WhatsApp ko Telegram da danna ɗaya, ko ta saƙon tes.",
       "reviewed": false
@@ -2300,7 +2348,7 @@
       "reviewed": false
     },
     "ready.connection_disabled": {
-      "text": "An kashe haɗin {service} ɗinku; kunna shi ko sake haɗa shi.",
+      "text": "An kashe haɗin {service} ɗinku; ku sake haɗa shi.",
       "reviewed": false
     },
     "ready.connection_expired": {
@@ -2311,8 +2359,20 @@
       "text": "Haɗa {service}.",
       "reviewed": false
     },
+    "ready.start_missing": {
+      "text": "Ba a haɗa {service} ba, don haka babu abin da zai fito daga gare shi ya fara wannan aikin tukuna.",
+      "reviewed": false
+    },
+    "ready.ussd_sms": {
+      "text": "Menu yana gaya wa masu kira cewa SMS na zuwa, amma ba a haɗa {service} ba, ko yana buƙatar sake haɗawa, don haka ba za a iya aika komai ba. Haɗa shi, ko cire SMS daga menu.",
+      "reviewed": false
+    },
     "ready.paystack_transfer": {
       "text": "Dole Paystack ya kunna Pay with Transfer wa wannan kasuwancin: tambayi masu taimakon Paystack. Har sai lokacin, abokan ciniki ba za su iya biya ta hanyar tura kuɗi zuwa lambobin asusun da yake buɗewa ba.",
+      "reviewed": false
+    },
+    "ready.own_tables": {
+      "text": "Wannan yana aiki da teburan kasuwancinka, kuma ba ka da ko ɗaya tukuna. Yi teburin da yake amfani da shi a shafin Tables.",
       "reviewed": false
     },
     "ready.role": {
@@ -3253,6 +3313,22 @@
       "text": "Ba za ka iya yanke shawarar amincewa a {org} ba (yana buƙatar approval.decide).",
       "reviewed": false
     },
+    "wa.approval.first_payment": {
+      "text": "*Wannan ne karon farko na biyan wannan asusu.* Kasuwancinka bai taɓa biyansa ba. Tabbatar da lambar asusun da sunan tare da wanda za ka biya, ta waya ko gaba da gaba, kafin ka amince.",
+      "reviewed": false
+    },
+    "wa.approval.asked_by": {
+      "text": "{who} ne ya nema.",
+      "reviewed": false
+    },
+    "wa.approval.buttons_until": {
+      "text": "Waɗannan maɓallan suna aiki har zuwa {time}. Bayan haka, aika *approvals* don samun sababbi.",
+      "reviewed": false
+    },
+    "wa.approval.waits_until": {
+      "text": "Buƙatar kanta za ta ƙare {time}.",
+      "reviewed": false
+    },
     "wa.approval.expires": {
       "text": "Wannan buƙatar za ta ƙare {time}.",
       "reviewed": false
@@ -3779,7 +3855,7 @@
       "reviewed": false
     },
     "wa.build.setting_saved": {
-      "text": "An ajiye {name}.",
+      "text": "An ajiye {name}: {value}.",
       "reviewed": false
     },
     "wa.build.still_drafting": {
@@ -4149,7 +4225,7 @@
       "reviewed": false
     },
     "wa.tablemake.denied": {
-      "text": "Ba za ka iya yin tebur ko canza shi a {org} ba (yana buƙatar table.edit).",
+      "text": "Ba za ka iya yin tebur ko canza shi a {org} ba. Tambayi mai kasuwancin idan kana buƙata.",
       "reviewed": false
     },
     "wa.tablemake.pick": {
@@ -5202,11 +5278,15 @@
       "reviewed": false
     },
     "wa.outcome.body": {
-      "text": "Aikin da ka fara daga WhatsApp ya ƙare.",
+      "text": "Aikin da ka fara ya ƙare.",
       "reviewed": false
     },
     "wa.outcome.cancelled": {
       "text": "An soke {workflow} a {env}.",
+      "reviewed": false
+    },
+    "wa.outcome.refused": {
+      "text": "An ƙi amincewa: {workflow} ({env}).",
       "reviewed": false
     },
     "wa.outcome.completed": {
@@ -5303,6 +5383,10 @@
     },
     "wa.publish.in_app": {
       "text": "Ƙungiyarku na duba canje-canje a Git, don haka ku buga shi a app: {link}",
+      "reviewed": false
+    },
+    "wa.publish.not_in_prod": {
+      "text": "An buga *{name}*, amma bai fara aiki ba tukuna: yanayin prod ɗinku yana karɓar abin da aka ɗaga zuwa cikinsa kaɗai. Ku ɗaga shi a nan: {link}",
       "reviewed": false
     },
     "wa.publish.not_ready": {
@@ -5428,6 +5512,10 @@
     },
     "wa.run.confirm": {
       "text": "In fara {workflow} (sigar {version}) a {env}?\n\nAmsa da *yes* don fara shi ko *cancel*.",
+      "reviewed": false
+    },
+    "wa.run.left_out": {
+      "text": "Ba a tambayi wannan a nan ba, domin ana iya barin sa: {names}. Don cika shi, fara shi a yanar gizo: {link}",
       "reviewed": false
     },
     "wa.run.confirm_inputs": {
@@ -5781,7 +5869,7 @@
       "reviewed": false
     },
     "wa.shop.denied_table": {
-      "text": "Canza kayayyaki yana buƙatar table.edit kuma, wanda matsayinka a {org} bai haɗa ba.",
+      "text": "Canza kayayyaki yana buƙatar izinin canza tebura kuma, wanda matsayinka a {org} bai haɗa ba.",
       "reviewed": false
     },
     "wa.shop.hours_how": {
@@ -5881,7 +5969,7 @@
       "reviewed": false
     },
     "wa.shop.no_table_edit": {
-      "text": "Shafinka bai da jerin kaya: yin ɗaya yana buƙatar table.edit, wanda matsayinka bai haɗa ba.",
+      "text": "Shafinka bai da jerin kaya: yin ɗaya yana buƙatar izinin canza tebura, wanda matsayinka bai haɗa ba.",
       "reviewed": false
     },
     "wa.shop.no_tables": {
@@ -6968,7 +7056,7 @@
       "reviewed": false
     },
     "wa.table.denied_edit": {
-      "text": "Ba za ka iya ƙara layuka a {org} ba (yana buƙatar table.edit).",
+      "text": "Ba za ka iya ƙara layuka a {org} ba. Tambayi mai kasuwancin idan kana buƙata.",
       "reviewed": false
     },
     "wa.table.denied_now": {
@@ -6976,7 +7064,7 @@
       "reviewed": false
     },
     "wa.table.denied_read": {
-      "text": "Ba za ka iya ganin teburorin bayanai a {org} ba (yana buƙatar table.read).",
+      "text": "Ba za ka iya ganin teburorin bayanai a {org} ba. Tambayi mai kasuwancin idan kana buƙata.",
       "reviewed": false
     },
     "wa.table.find_head": {
@@ -7012,7 +7100,7 @@
       "reviewed": false
     },
     "wa.rows.denied": {
-      "text": "Ba za ka iya canza layuka a {org} ba (yana buƙatar table.edit).",
+      "text": "Ba za ka iya canza layuka a {org} ba. Tambayi mai kasuwancin idan kana buƙata.",
       "reviewed": false
     },
     "wa.rows.table_gone": {
@@ -7092,7 +7180,7 @@
       "reviewed": false
     },
     "wa.file.denied": {
-      "text": "Ba za ka iya kawo jeri cikin tebura a {org} ba (yana buƙatar table.edit).",
+      "text": "Ba za ka iya kawo jeri cikin tebura a {org} ba. Tambayi mai kasuwancin idan kana buƙata.",
       "reviewed": false
     },
     "wa.file.unsupported": {
@@ -7189,6 +7277,10 @@
     },
     "wa.file.already": {
       "text": "An riga an ƙara layukan {file} a *{table}*, don haka ba a ƙara komai sau biyu ba.",
+      "reviewed": false
+    },
+    "wa.file.new_ids": {
+      "text": "{count} suna da lambar id da babu a {table}, don haka sun shigo a matsayin sababbin layuka.",
       "reviewed": false
     },
     "wa.file.slack": {
@@ -7781,10 +7873,6 @@
       "text": "Wanne?\n{list}\nAika lambarsa, ko *cancel*.",
       "reviewed": false
     },
-    "wa.table.which_find": {
-      "text": "Wanne?\n{list}\nAika *find*, cikakken suna da abin da kake nema.",
-      "reviewed": false
-    },
     "wa.too_fast": {
       "text": "Kana aika saƙonni da sauri. Ka jira minti ɗaya, sannan ka sake gwadawa.",
       "reviewed": false
@@ -8029,8 +8117,24 @@
       "text": "Taskiem ba shi da sabis mai suna {service}. Duba sunan, kamar *connect paystack*.",
       "reviewed": false
     },
+    "connect.which": {
+      "text": "Wanne? Aika ɗaya daga cikin waɗannan:\n{list}",
+      "reviewed": false
+    },
+    "connect.built_in": {
+      "text": "{service} ɓangare ne na Taskiem: babu abin haɗawa.",
+      "reviewed": false
+    },
+    "connect.no_sign_in": {
+      "text": "Ana haɗa {service} ta hanyar shiga cikinsa, kuma ba a shirya hakan a wannan Taskiem ba tukuna. Babu abin liƙawa.",
+      "reviewed": false
+    },
     "connect.done": {
       "text": "An haɗa {service} da *{org}*.",
+      "reviewed": false
+    },
+    "connect.second": {
+      "text": "Yanzu akwai haɗin {service} guda {count}: {names}. Sabon shi ne *{name}*. Duk workflow da bai faɗi wanne yake amfani da shi ba zai tsaya a wannan mataki har sai ka zaɓa. Don barin ɗaya kawai, cire ɗayan a yanar gizo, a ƙarƙashin Connections.",
       "reviewed": false
     },
     "connect.carry_on": {
@@ -8045,8 +8149,16 @@
       "text": "Matsa maɓallin don haɗa {service}. Rubuta maɓallin a cikin fom, ba a wannan hira ba: Taskiem zai duba shi da {service} kafin ya ajiye shi.",
       "reviewed": false
     },
+    "connect.form_unchecked": {
+      "text": "Danna maɓallin don haɗa {service}. Rubuta maɓalli a cikin fom, kada a wannan hira. Taskiem ba zai iya tambayar {service} ko daidai ne ba, don haka kwafa a hankali.",
+      "reviewed": false
+    },
     "connect.form_intro": {
       "text": "Kwafi kowace ƙima daga {service} ka liƙa ta nan. Taskiem zai duba ta da {service} kafin ya ajiye ta.",
+      "reviewed": false
+    },
+    "connect.form_intro_unchecked": {
+      "text": "Kwafi kowane bayani daga {service} ka liƙa a nan a hankali: Taskiem ba zai iya tambayar {service} ko daidai ne ba.",
       "reviewed": false
     },
     "connect.form_cta": {
@@ -8296,6 +8408,10 @@
       "text": "Nemi {role} ya amince",
       "reviewed": false
     },
+    "wd.approval.stop": {
+      "text": "{approval}. Idan amsar a'a ce, babu abin da zai biyo baya",
+      "reviewed": false
+    },
     "wd.approval.timeout": {
       "text": "{approval} (yana jira har zuwa {duration})",
       "reviewed": false
@@ -8498,6 +8614,10 @@
     },
     "wd.schedule.raw_local": {
       "text": "Bisa jadawalin {cron} (lokacin {tz})",
+      "reviewed": false
+    },
+    "wd.schedule.yearly": {
+      "text": "Kowace shekara a ranar {date} da ƙarfe {time} (lokacin {tz})",
       "reviewed": false
     },
     "wd.schedule.weekdays": {

@@ -34,7 +34,8 @@ export function NeedsList({ needs, onChanged, tablesHere = false }: { needs: Rea
 function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void }) {
   const { can } = useAuth();
   const fix = fixFor(need);
-  const steps = stepsText(need);
+  // An unasked payment's message names its step.
+  const steps = need.kind === "approval" ? "" : stepsText(need);
   return (
     <div>
       <div>
@@ -55,7 +56,7 @@ function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void 
         ))}
       {fix.kind === "choose_connection" && (
         <p className="hint">
-          Choose one on the <Link to="/connections">Connections</Link> page, or remove the ones you no longer use.
+          {need.steps.length > 0 ? "Open the step and choose it under Connection." : "Choose it on the Settings tab, where the workflow starts."} Or remove the ones you no longer use on the <Link to="/connections">Connections</Link> page.
         </p>
       )}
       {fix.kind === "set_variable" &&
@@ -91,6 +92,16 @@ function NeedItem({ need, onChanged }: { need: ReadyNeed; onChanged: () => void 
           )}
         </p>
       )}
+      {fix.kind === "allow_host" &&
+        (can("secret.manage") ? (
+          <p>
+            <Link className="button small" to="/settings">
+              Open Settings<span className="sr-only"> to allow {fix.host}</span>
+            </Link>
+          </p>
+        ) : (
+          <AskOwner />
+        ))}
       {fix.kind === "ask_support" && <p className="hint">Nothing to set up here: once {fix.service} has turned it on and a customer has paid by transfer, this note goes away.</p>}
     </div>
   );

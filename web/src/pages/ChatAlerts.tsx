@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, get, post, postOnce } from "../api";
 import { useAuth } from "../auth";
+import { keepFocus } from "../reviews";
 import { Icon } from "../icons";
 import {
   KitEmpty,
@@ -681,6 +682,11 @@ function ApprovalCard({
         )}
       </span>
       <ApprovalNotes ap={ap} />
+      {ap.not_yours ? (
+        <span className="tk-approve-ask" data-testid="not-yours">
+          {ap.not_yours}
+        </span>
+      ) : (
       <span className="tk-approve-acts">
         <button
           type="button"
@@ -698,6 +704,7 @@ function ApprovalCard({
           Approve<span className="sr-only">: {a.title}</span>
         </button>
       </span>
+      )}
     </article>
   );
 }
@@ -757,6 +764,7 @@ export function ApproveSheet({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { me } = useAuth();
   const ap = a.approval as NonNullable<ChatAlert["approval"]>;
   const approve = decision === "approved";
   const w = subjectWords(ap.subject);
@@ -858,10 +866,12 @@ export function ApproveSheet({
           <KitField
             label="Or a code from your authenticator app"
             hint={
-              <>
-                No authenticator yet? Add one under{" "}
-                <Link to="/account">Account</Link>.
-              </>
+              me?.totp ? undefined : (
+                <>
+                  No authenticator yet? Add one under{" "}
+                  <Link to="/account">Account</Link>.
+                </>
+              )
             }
           >
             <input
@@ -881,7 +891,7 @@ export function ApproveSheet({
         )}
         <ErrorBox error={act.error} />
       </div>
-      <div className="tk-sheet-foot tk-foot-two">
+      <div className="tk-sheet-foot tk-foot-two" onMouseDown={keepFocus}>
         <button
           type="button"
           className="tk-btn ghost"

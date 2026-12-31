@@ -19,11 +19,11 @@ regions: [NG]
 auth:
   type: api_key
   fields:
-    - { key: merchant_id, label: Merchant id (MerchantId header), secret: false }
-    - { key: public_key, label: Public key (OPAYPUB…), secret: true }
-    - { key: secret_key, label: Secret key (OPAYPRV…); signs requests and verifies callbacks, secret: true }
+    - { key: merchant_id, label: Merchant ID, help: The ID OPay gave your business., secret: false }
+    - { key: public_key, label: Public key, help: It starts with OPAYPUB., where: OPay merchant dashboard → API Keys & Webhooks, secret: true }
+    - { key: secret_key, label: Secret key, help: "It starts with OPAYPRV. Taskiem signs what it asks OPay with it, and checks what OPay sends.", where: OPay merchant dashboard → API Keys & Webhooks, secret: true }
     - { key: environment, label: "Environment: live (default) or sandbox", secret: false, required: false }
-    - { key: callback_url, label: Default callback URL for refunds (OPay requires one per refund), secret: false, required: false }
+    - { key: callback_url, label: Address OPay tells about refunds, secret: false, required: false }
 base_url: https://liveapi.opaycheckout.com/api/v1/international
 egress_hosts: [liveapi.opaycheckout.com, testapi.opaycheckout.com]
 actions:

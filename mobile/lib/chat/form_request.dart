@@ -28,13 +28,16 @@ import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show TkFormGroup, TkSkeleton, tkInitials;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
-import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks, tkShot;
+import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks, TkYesNo, tkShot;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
+import '../kit/slip.dart' show TkSlipBoxes;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'code_scanner.dart';
+import 'groups.dart' show pickOneOf;
+import 'made_tools.dart' show SchemaField, schemaFields;
 import 'people_place.dart' show DevicePlaceFinder, PlaceFinder, PlaceProblem, PlaceRefused, placeProblemWords;
 import 'signature_pad.dart';
 import 'today_tab.dart' show shortWhen;
@@ -178,6 +181,10 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   String? _loadError;
   final _device = <String, Map<String, dynamic>>{};
   final _typed = <String, TextEditingController>{};
+
+  /// What was picked, not typed: a choice, yes or no, or several choices
+  /// (a List), by their question.
+  final _picked = <String, Object?>{};
   ({List<int> bytes, String name})? _photo;
   String? _photoField;
 
@@ -228,10 +235,17 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
       if (!mounted) return;
       setState(() {
         _req = r;
-        for (final e in _props(r).entries) {
-          if (!_deviceKinds.contains(e.value['type'])) {
-            final v = r.prefill?[e.key];
-            _typed[e.key] = TextEditingController(text: v == null ? '' : '$v');
+        for (final f in _fields(r)) {
+          final v = r.prefill?[f.name];
+          switch (f.kind) {
+            case 'choices':
+              _picked[f.name] = [if (v is List) ...v.where(f.choices.contains)];
+            case 'choice':
+              _picked[f.name] = f.choices.contains(v) ? v : null;
+            case 'yes_no':
+              _picked[f.name] = v is bool ? v : null;
+            default:
+              _typed[f.name] = TextEditingController(text: v == null ? '' : '$v');
           }
         }
       });
@@ -248,6 +262,21 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         if (e.value is Map) e.key as String: (e.value as Map).cast<String, dynamic>(),
     };
   }
+
+  /// The questions the person answers themselves, in the order asked.
+  List<SchemaField> _fields(FormRequest r) => [
+    for (final f in schemaFields(r.schema))
+      if (!_deviceKinds.contains(f.prop['type'])) f,
+  ];
+
+  /// A box to agree to something: sent only when it is on.
+  static bool _agrees(SchemaField f) => f.kind == 'yes_no' && (f.prop['x-form'] as Map?)?['widget'] == 'consent';
+
+  void _pick(SchemaField f, Object? v) => setState(() {
+    _picked[f.name] = v;
+    _missing.remove(f.name);
+    if (_missing.isEmpty) _error = null;
+  });
 
   Set<String> _required(FormRequest r) => {for (final x in (r.schema['required'] as List? ?? const [])) '$x'};
 
@@ -363,19 +392,30 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         }
         continue;
       }
+      if (_picked.containsKey(e.key)) {
+        final v = _picked[e.key];
+        final f = _fields(r).firstWhere((f) => f.name == e.key);
+        if (v == null || (v is List && v.isEmpty) || (_agrees(f) && v != true)) {
+          if (need.contains(e.key)) _missing.add(e.key);
+        } else {
+          answers[e.key] = v;
+        }
+        continue;
+      }
       final text = _typed[e.key]?.text.trim() ?? '';
       if (text.isEmpty) {
         if (need.contains(e.key)) _missing.add(e.key);
         continue;
       }
       answers[e.key] = switch (kind) {
-        'integer' => int.tryParse(text) ?? text,
-        'number' => num.tryParse(text) ?? text,
+        'integer' => int.tryParse(text.replaceAll(',', '')) ?? text,
+        'number' => num.tryParse(text.replaceAll(',', '')) ?? text,
         _ => text,
       };
     }
     if (_missing.isNotEmpty) {
-      setState(() => _error = 'Answer ${_missing.map((m) => _label(m, props[m]!)).join(' and ')}, or tap Can’t.');
+      final cant = _missing.any((m) => _deviceKinds.contains(props[m]!['type']));
+      setState(() => _error = 'Answer ${_missing.map((m) => _label(m, props[m]!)).join(' and ')}${cant ? ', or tap Can’t' : ''}.');
       return;
     }
     final device = {'app': 'app', 'version': widget.auth.version, 'online': true, 'at': _now(_clock())};
@@ -444,7 +484,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         children: [if (_loadError == null) const TkSkeleton(rows: 3, label: 'Loading the question…') else TkNotLoaded('This could not be opened', why: _loadError!, onTry: _load)],
       );
     }
-    final who = r.from ?? ((r.role ?? '').isNotEmpty ? 'Your ${r.role} role' : 'Your business');
+    final who = r.from ?? 'Your business';
     if (_done != null) {
       final kept = _done == 'kept';
       return TkPageScreen(
@@ -470,7 +510,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     final props = _props(r);
     final need = _required(r);
     final now = _clock();
-    final typed = [for (final e in props.entries) if (!_deviceKinds.contains(e.value['type'])) e];
+    final asked = _fields(r);
     return TkPageScreen(
       title: r.title,
       titleSize: 22,
@@ -499,21 +539,90 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         ),
         for (final e in props.entries)
           if (_deviceKinds.contains(e.value['type'])) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _asks(e.key, e.value, need.contains(e.key))),
-        if (typed.isNotEmpty)
-          TkFormGroup(
-            children: [
-              for (final e in typed)
-                TkKitField(
-                  label: '${_label(e.key, e.value)}${need.contains(e.key) ? '' : ' (optional)'}',
-                  error: _missing.contains(e.key) ? 'Answer this' : null,
-                  child: TkTextBox(controller: _typed[e.key]!, hint: need.contains(e.key) ? null : 'None'),
-                ),
-            ],
-          ),
+        if (asked.isNotEmpty) TkFormGroup(children: [for (final f in asked) _question(f)]),
         if (_error != null) TkErrorBox(_error!),
         const SizedBox(height: 4),
         TkCta(label: _busy ? 'Sending…' : 'Send', onTap: _busy ? null : _send),
       ],
+    );
+  }
+
+  /// A question the person answers themselves: its choices to tick, or a
+  /// box to type in.
+  Widget _question(SchemaField f) {
+    final on = _picked[f.name];
+    final error = _missing.contains(f.name) ? 'Answer this' : null;
+    if (_agrees(f)) {
+      final text = (f.prop['x-form'] as Map)['text'];
+      return TkKitField(
+        label: '${f.label}${f.required ? '' : ' (optional)'}',
+        hint: f.hint,
+        error: error,
+        field: false,
+        child: TkYesNo(text is String && text.isNotEmpty ? text : 'I agree', on: on == true, onChanged: (v) => _pick(f, v)),
+      );
+    }
+    final few = f.choices.length <= 3 && f.choices.every((c) => '$c'.length <= 12);
+    final Widget box = switch (f.kind) {
+      'yes_no' => TkSlipBoxes<bool>(
+        label: f.label,
+        choices: const [(true, 'Yes'), (false, 'No')],
+        on: (v) => v == on,
+        onPick: (v) => _pick(f, v == on && !f.required ? null : v),
+      ),
+      'choices' => TkSlipBoxes<Object?>(
+        label: f.label,
+        several: true,
+        choices: [for (final c in f.choices) (c, '$c')],
+        on: (on as List).contains,
+        // In the question's own order, however they were ticked; from what
+        // is ticked now, as two quick taps come before the next drawing.
+        onPick: (c) {
+          final now = _picked[f.name] as List;
+          _pick(f, [
+            for (final x in f.choices)
+              if (x == c ? !now.contains(x) : now.contains(x)) x,
+          ]);
+        },
+      ),
+      'choice' when few => TkSlipBoxes<Object?>(
+        label: f.label,
+        choices: [for (final c in f.choices) (c, '$c')],
+        on: (v) => v == on,
+        onPick: (v) => _pick(f, v == on && !f.required ? null : v),
+      ),
+      'choice' => TkPickBox(
+        label: f.label,
+        shown: on == null ? 'Choose…' : '$on',
+        empty: on == null,
+        onTap: () async {
+          final got = await pickOneOf(
+            context,
+            open: true,
+            title: f.label,
+            value: on == null ? null : '$on',
+            choices: [if (!f.required) ('', 'None', ''), for (final c in f.choices) ('$c', '$c', '')],
+          );
+          if (got == null || !mounted) return;
+          _pick(f, got.isEmpty ? null : f.choices.firstWhere((c) => '$c' == got, orElse: () => null));
+        },
+      ),
+      _ => TkTextBox(
+        controller: _typed[f.name]!,
+        hint: f.required ? null : 'None',
+        lines: f.kind == 'long' ? 3 : 1,
+        signed: f.kind == 'number',
+        prefix: f.kind == 'money' ? '₦' : null,
+        money: f.kind == 'money',
+        phone: f.prop['format'] == 'phone-ng',
+      ),
+    };
+    return TkKitField(
+      label: '${f.label}${f.required ? '' : ' (optional)'}',
+      hint: f.hint,
+      error: error,
+      field: !_picked.containsKey(f.name),
+      child: box,
     );
   }
 

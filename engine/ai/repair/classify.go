@@ -90,6 +90,10 @@ var (
 	reMissing = regexp.MustCompile(`(?i)no such key|no such attribute|missing|required|null|undefined|not found in|unsupported (type|overload)|no (matching|such) overload`)
 )
 
+// NotInTime is why a run that took too long, or a step nobody answered in
+// time, failed: no provider's fault (the run's page reads it).
+const NotInTime = "it was not done in the time allowed"
+
 // Classify classifies a failure by rules: error kinds, HTTP classes,
 // connector error classes, drift records, and what the failing step's
 // expressions read. def is the version the run failed on (nil when it
@@ -117,7 +121,7 @@ func Classify(f Failure, def *wd.Definition) Classification {
 	case f.Reason == "drift" || (len(f.Drift) > 0 && (kind == "expression" || kind == "fatal" || kind == "policy")):
 		return Classification{SchemaDrift, true, "a connector's output no longer matches its declared schema"}
 	case kind == "timeout":
-		return Classification{Transient, false, "the run exceeded its timeout"}
+		return Classification{Transient, false, NotInTime}
 	case kind == "retryable" || kind == "not_sent" || status == 429 || status >= 500 || (kind != "expression" && reTransient.MatchString(msg)):
 		return Classification{Transient, true, "the provider failed temporarily; retries ran out"}
 	case kind == "expression":

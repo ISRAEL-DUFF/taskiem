@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { get, type CapabilityInfo, type ConnectorInfo } from "../api";
 import { useAuth } from "../auth";
 import { capableConnections, railsForAll } from "../lib/capabilities";
-import { DEFAULT_CONNECTION } from "../lib/readiness";
+import { DEFAULT_CONNECTION, OWN_TABLES } from "../lib/readiness";
 import { useLoad } from "../ui";
 import { NewConnection, startLink } from "../pages/Connections";
 
@@ -35,7 +36,9 @@ export function pickable(list: ConnectionName[], connector: string): { name: str
 /** How a connection reads in a picker: its name, and what is wrong or test about it. */
 export function connectionLabel(o: { name: string; status: string; mode?: string | null }): string {
   const notes = [o.status !== "active" ? o.status : "", o.mode === "test" ? "test key: no real money" : ""].filter(Boolean);
-  return notes.length ? `${o.name} (${notes.join(", ")})` : o.name;
+  // The business's own tables, by what they are.
+  const name = o.name === OWN_TABLES ? "Your business's tables" : o.name;
+  return notes.length ? `${name} (${notes.join(", ")})` : name;
 }
 
 /**
@@ -55,7 +58,7 @@ export function ConnectionPicker({ connector, value, onChange, label = "Connecti
       <select aria-label={label} value={value} onChange={(e) => (e.target.value === "__connect" ? setConnecting(true) : onChange(e.target.value))}>
         {options.length !== 1 && <option value="">{options.length === 0 ? "Not connected yet" : "Choose a connection…"}</option>}
         {options.length === 1 && options[0] && <option value="">{connectionLabel(options[0])}</option>}
-        {value && !options.some((o) => o.name === value) && <option value={value}>{value} (not connected)</option>}
+        {value && !options.some((o) => o.name === value) && <option value={value}>{value === OWN_TABLES ? "Your business's tables (none made yet)" : `${value} (not connected)`}</option>}
         {options.map((o) => (
           <option key={o.name} value={o.name}>
             {connectionLabel(o)}
@@ -63,7 +66,7 @@ export function ConnectionPicker({ connector, value, onChange, label = "Connecti
         ))}
         {can("connection.manage") && <option value="__connect">Connect another…</option>}
       </select>
-      {options.length === 0 && can("connection.manage") && (
+      {options.length === 0 && value !== OWN_TABLES && can("connection.manage") && (
         <button type="button" className="small primary" onClick={() => setConnecting(true)}>
           Connect
         </button>
@@ -93,9 +96,11 @@ export function RailPicker({ capabilities, value, onChange, label = "Pay from" }
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
   const rails = railsForAll(caps.data?.capabilities ?? [], capabilities);
   const options = capableConnections(names.data?.connections ?? [], rails, connectors.data?.connectors ?? []);
+  const { can } = useAuth();
   return (
+    <span className="toolbar">
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{options.length === 1 ? `${options[0]?.label} (the only one that can)` : options.length === 0 ? "Not connected yet" : "The only one that can…"}</option>
+      <option value="">{options.length === 1 ? options[0]?.label : options.length === 0 ? "Not connected yet" : "The only one that can…"}</option>
       {value && !options.some((o) => o.name === value) && <option value={value}>{value} (cannot do this)</option>}
       {options.map((o) => (
         <option key={o.name} value={o.name}>
@@ -103,5 +108,11 @@ export function RailPicker({ capabilities, value, onChange, label = "Pay from" }
         </option>
       ))}
     </select>
+      {names.data && options.length === 0 && can("connection.manage") && (
+        <Link className="button small" to="/connections">
+          Connect one
+        </Link>
+      )}
+    </span>
   );
 }

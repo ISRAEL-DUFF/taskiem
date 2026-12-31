@@ -15,7 +15,6 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/pii"
-	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -540,8 +539,8 @@ func Shape(b Block, t datatables.Table, rows []map[string]any, v Values) []Shown
 			}
 		case "table":
 			for _, c := range b.Columns {
-				if c.Naira {
-					s.Cells = append(s.Cells, nairaOf(row[c.Column]))
+				if c.IsMoney() {
+					s.Cells = append(s.Cells, nairaOf(row[c.Column], c.scale()))
 					continue
 				}
 				s.Cells = append(s.Cells, fmt.Sprint(row[c.Column]))
@@ -554,8 +553,8 @@ func Shape(b Block, t datatables.Table, rows []map[string]any, v Values) []Shown
 			sd := &ShownDetail{Title: say(d.Title, act), Lines: []ShownLine{}}
 			for _, l := range d.Lines {
 				val := say(l.Value, act)
-				if l.Naira {
-					val = nairaOf(val)
+				if l.scale() != 0 {
+					val = nairaOf(val, l.scale())
 				}
 				if val == "" {
 					val = "-"
@@ -669,8 +668,9 @@ func cellText(x any) string {
 	return string(raw)
 }
 
-// nairaOf writes an amount in kobo as naira; anything else as it is.
-func nairaOf(x any) string {
+// nairaOf writes an amount as naira (scale: money.go); anything else as it
+// is.
+func nairaOf(x any, scale float64) string {
 	s := strings.TrimSpace(cellText(x))
 	if s == "" {
 		return ""
@@ -679,7 +679,7 @@ func nairaOf(x any) string {
 	if err != nil || math.Abs(f) > 1e15 {
 		return s
 	}
-	return storefront.FormatNaira(int64(math.Round(f)))
+	return nairaShown(f, scale)
 }
 
 // say works out words or an expression for one row ("" when it cannot,
@@ -739,10 +739,10 @@ func GroupLabel(key string) string {
 }
 
 // FigureShown writes a figure as drawn: a count as a whole number, an
-// amount in kobo as naira.
+// amount as naira.
 func FigureShown(b Block, value float64) string {
-	if b.Naira {
-		return storefront.FormatNaira(int64(math.Round(value)))
+	if b.IsMoney() {
+		return nairaShown(value, b.scale())
 	}
 	if value == math.Trunc(value) && math.Abs(value) < 1e15 {
 		s := strconv.FormatInt(int64(value), 10)

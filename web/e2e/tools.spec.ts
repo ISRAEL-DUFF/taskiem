@@ -116,9 +116,15 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
   const second = page.getByTestId("use-from-chat");
   await second.getByRole("switch", { name: "Use it from chat" }).check();
   await second.getByLabel("The word to call it by").fill("petty-cash-note");
-  // The version the refused publish saved is read back late, after the
-  // next words are typed: what was typed stays (it once put the saved
-  // draft back over them).
+  await page.getByRole("button", { name: "Publish" }).click();
+  // What it is for is needed: said by the field's name, not the shape's,
+  // and no version is saved for a try that cannot be published.
+  await expect(second.getByTestId("tool-problems")).toContainText("Say in a line what it is for");
+  await expect(page.getByRole("combobox", { name: "Version" })).toHaveValue("1");
+  await second.getByLabel("What it is for").fill("Another note");
+  // The version a publish refused by the server saved is read back late,
+  // after the next words are typed: what was typed stays (it once put the
+  // saved draft back over them).
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
   await page.route(`**/v1/workflows/${other}/versions/2`, async (r) => {
@@ -126,17 +132,13 @@ test("an owner makes a workflow a tool, uses it from chat, and makes it ask firs
     await r.continue();
   });
   await page.getByRole("button", { name: "Publish" }).click();
-  // What it is for is needed: said by the field's name, not the shape's.
-  await expect(second.getByTestId("tool-problems")).toContainText("Say in a line what it is for");
+  await expect(second.getByTestId("tool-problems")).toContainText("/petty-cash-note is already used by “Petty cash note”. Choose another word.");
   // The draft it saved is open before it is changed.
   await expect(page.getByRole("combobox", { name: "Version" })).toHaveValue("2");
-  await expect(second.getByLabel("What it is for")).toHaveValue("");
-  await second.getByLabel("What it is for").fill("Another note");
+  await second.getByLabel("What it is for").fill("A second note");
   release();
   await page.waitForResponse(`**/v1/workflows/${other}/versions/2`);
-  await expect(second.getByLabel("What it is for")).toHaveValue("Another note");
-  await page.getByRole("button", { name: "Publish" }).click();
-  await expect(second.getByTestId("tool-problems")).toContainText("/petty-cash-note is already used by “Petty cash note”. Choose another word.");
+  await expect(second.getByLabel("What it is for")).toHaveValue("A second note");
 });
 
 /** Publishes a workflow (and so its tool) from its definition. */

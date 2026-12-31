@@ -16,8 +16,8 @@ regions: [KE]
 auth:
   type: api_key
   fields:
-    - { key: consumer_key, label: Daraja app consumer key, secret: true }
-    - { key: consumer_secret, label: Daraja app consumer secret, secret: true }
+    - { key: consumer_key, label: Consumer key, where: Daraja portal → your app, secret: true }
+    - { key: consumer_secret, label: Consumer secret, where: Daraja portal → your app, secret: true }
     - { key: environment, label: "Environment: production (default) or sandbox", secret: false, required: false }
     - { key: shortcode, label: "Business short code (pay bill, or the store/HO number for a till)", secret: false, required: false }
     - { key: passkey, label: "Lipa na M-Pesa Online passkey (STK push)", secret: true, required: false }
@@ -27,7 +27,7 @@ auth:
     - { key: initiator_password, label: "Initiator password, if Taskiem should encrypt it (with certificate)", secret: true, required: false }
     - { key: certificate, label: "Safaricom's public key certificate (PEM) for the environment, to encrypt initiator_password", secret: false, required: false }
     - { key: hooks_url, label: "Taskiem trigger base URL: https://<host>/hooks/<tenant>/connectors/mpesa@1 (add ?env=&connection= if needed)", secret: false, required: false }
-    - { key: callback_token, label: "Callback token: a long random value; added to every callback URL as ?token=", secret: true, required: false }
+    - { key: callback_token, label: "Callback token: a long random value; Taskiem adds it to each address it gives M-Pesa", secret: true, required: false }
   test: { action: check_credentials }
 base_url: https://api.safaricom.co.ke
 egress_hosts: [api.safaricom.co.ke, sandbox.safaricom.co.ke]

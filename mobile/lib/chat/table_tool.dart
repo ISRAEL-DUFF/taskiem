@@ -57,6 +57,30 @@ String cellText(Object? v) {
   return jsonEncode(v);
 }
 
+/// tables.ts fileNumber: an amount as people write it, 5,000 or ₦5,000, as a
+/// number is written; "1,5" is left for the refusal.
+String fileNumber(String text) {
+  final n = text.replaceAll(RegExp(r'₦|NGN|\s'), '');
+  return RegExp(r'^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$').hasMatch(n) ? n.replaceAll(',', '') : n;
+}
+
+/// tables.ts importedWords: how many came in, how many were in already, and
+/// ids no row had.
+String importedWords(Map<String, dynamic> out) {
+  int n(String k) => (out[k] as num?)?.toInt() ?? 0;
+  String rows(int x) => '${numberWords(x)} ${x == 1 ? 'row' : 'rows'}';
+  final (all, already, lost) = (n('rows'), n('already'), n('new_id_rows'));
+  final came = all - already;
+  final said = already == 0
+      ? '${rows(all)} came in.'
+      : came == 0
+      ? '${already == 1 ? 'This row was' : 'These ${rows(already)} were'} already in, from this same file. Nothing was added twice.'
+      : '${rows(came)} came in. ${rows(already)} were already in, from this same file.';
+  if (lost == 0) return said;
+  final ids = '${((out['new_ids'] as List?) ?? const []).take(5).join(', ')}${lost > 5 ? '…' : ''}';
+  return '$said ${lost == 1 ? 'One row’s id was' : '$lost rows’ ids were'} not in the table ($ids), so ${lost == 1 ? 'it came in as a new row' : 'they came in as new rows'}.';
+}
+
 /// tables.ts cellValue: typed words, as the API takes them; "" is null for
 /// every type but text.
 Object? cellValue(String type, String text) {
@@ -66,7 +90,7 @@ Object? cellValue(String type, String text) {
   switch (type) {
     case 'integer':
     case 'number':
-      return num.tryParse(t) ?? t;
+      return num.tryParse(fileNumber(t)) ?? t;
     case 'boolean':
       final l = t.toLowerCase();
       if (const {'true', 'yes', '1', 'y'}.contains(l)) return true;
@@ -1066,7 +1090,7 @@ class _TablePageState extends State<TablePage> {
   Future<void> _export() async {
     setState(() => (_busy = true, _error = null));
     try {
-      final bytes = await widget.auth.transport.bytes('$_base/export');
+      final bytes = await widget.auth.transport.bytes('$_base/export?headings=titles');
       await handOffFile(Uint8List.fromList(bytes), '${widget.table['name']}.csv', 'text/csv', null);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -1196,8 +1220,7 @@ class _ImportFormState extends State<_ImportForm> with TkSending {
           fields: {if (_mapping.isNotEmpty) 'mapping': jsonEncode(_mapping)},
         ) as Map?)?.cast<String, dynamic>() ??
         const {};
-    final n = (out['imported'] as num?)?.toInt();
-    return n == null ? 'Imported.' : 'Imported $n ${n == 1 ? 'row' : 'rows'}.';
+    return importedWords(out);
   });
 
   @override
@@ -1291,6 +1314,8 @@ class _DeleteTableState extends State<_DeleteTable> with TkSending {
   Widget build(BuildContext context) {
     final name = _str(widget.table['name']);
     final title = _str(widget.table['title']).isNotEmpty ? _str(widget.table['title']) : name;
+    // The name the owner sees, or the one workflows use.
+    final sure = {title.trim().toLowerCase(), name}.contains(_typed.text.trim().toLowerCase());
     return TkMiddleSheet(
       icon: 'b-trash',
       face: const TkSureIcon('b-trash', danger: true),
@@ -1300,7 +1325,7 @@ class _DeleteTableState extends State<_DeleteTable> with TkSending {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkCta(label: busy ? 'Deleting…' : 'Delete table', danger: true, onTap: busy || _typed.text != name ? null : () => unawaited(_delete())),
+          TkCta(label: busy ? 'Deleting…' : 'Delete table', danger: true, onTap: busy || !sure ? null : () => unawaited(_delete())),
           const SizedBox(height: 6),
           TkGhostButton(label: 'Keep it', onTap: () => Navigator.of(context).pop(false)),
         ],
@@ -1310,7 +1335,7 @@ class _DeleteTableState extends State<_DeleteTable> with TkSending {
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'Type $name to confirm',
+              label: 'Type $title to confirm',
               child: TkTextBox(controller: _typed, plain: true),
             ),
           ],

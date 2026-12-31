@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { get } from "../api";
-import { ErrorBox, Json, fmtTime, useLoad } from "../ui";
+import { ErrorBox, fmtTime, useLoad } from "../ui";
 
 const KINDS: [string, string, string][] = [
-  ["approvals", "Approvals", "Every approval decision: who, for whom under a delegation, at which level, with what step-up, and the amount band."],
-  ["effects", "Failed and reconciled effects", "Writes parked for an operator, results settled by asking the provider, and operator resolutions."],
+  ["approvals", "Approvals", "Every answer to an approval: who gave it, for whom when approvals were handed over, how they confirmed it was them, and how large the amount was."],
+  ["effects", "Failed and reconciled effects", "Steps that stopped for a person because it was not known whether they went through, those settled by asking the bank or service, and what people then said happened."],
   ["pii", "Access to personal data", "Every reveal of personal data in run history, and every erasure."],
   ["changes", "Workflow changes", "Every version: who wrote and published it, its commit or pull request, and what changed from the version before."],
-  ["chain", "Audit chain", "The hash chain verified now, and the signed anchors made in the period."],
-  ["secret-use", "Secret use", "How often each secret and connection was decrypted, per day; those not used; and the hourly digests checked against the reads."],
+  ["chain", "Audit chain", "Whether the audit log is whole: checked now, with the signed copies made in the period."],
+  ["secret-use", "Secret use", "How often each secret and connection was read, per day, and those nobody used."],
 ];
 
 interface Report {
@@ -16,11 +16,77 @@ interface Report {
   columns: string[];
   rows: Record<string, unknown>[];
   summary?: unknown;
+  /** What the rows leave out, in words. */
+  note?: string;
+}
+
+const NAMES: Record<string, string> = { total_naira: "Total", amount_naira: "Amount", pii: "personal data", step_up: "Confirmed with", error_kind: "Kind of error", first_broken: "First entry that does not match" };
+const label = (k: string) => NAMES[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** A summary to read: a list of totals as a table, single figures as rows,
+ * what holds more under its own name. */
+function Summary({ value }: { value: unknown }) {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <p className="hint">None.</p>;
+    if (typeof value[0] !== "object" || value[0] === null) return <p>{value.map(cell).join(", ")}</p>;
+    const cols = [...new Set(value.flatMap((x) => Object.keys(x as object)))];
+    return (
+      <div style={{ overflowX: "auto" }}>
+        <table>
+          <thead>
+            <tr>
+              {cols.map((c) => (
+                <th key={c}>{label(c)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(value as Record<string, unknown>[]).map((x, i) => (
+              <tr key={i}>
+                {cols.map((c) => (
+                  <td key={c}>{c.endsWith("_naira") && typeof x[c] === "number" ? `₦${(x[c] as number).toLocaleString("en-NG")}` : cell(x[c])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  if (typeof value !== "object" || value === null) return <p>{cell(value)}</p>;
+  const all = Object.entries(value as Record<string, unknown>);
+  if (all.length === 0) return <p className="hint">None.</p>;
+  const plain = all.filter(([, v]) => typeof v !== "object" || v === null);
+  return (
+    <>
+      {plain.length > 0 && (
+        <table>
+          <tbody>
+            {plain.map(([k, v]) => (
+              <tr key={k}>
+                <td>{label(k)}</td>
+                <td>{cell(v)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {all
+        .filter(([, v]) => typeof v === "object" && v !== null)
+        .map(([k, v]) => (
+          <div key={k}>
+            <h3>{label(k)}</h3>
+            <Summary value={v} />
+          </div>
+        ))}
+    </>
+  );
 }
 
 function cell(v: unknown): string {
   if (v === null || v === undefined) return "";
-  if (Array.isArray(v)) return v.join("; ");
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "object" ? JSON.stringify(x) : String(x))).join("; ");
+  if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) return fmtTime(v);
   return String(v);
 }
@@ -33,7 +99,8 @@ export function Reports() {
   const [from, setFrom] = useState(quarterAgo);
   const [to, setTo] = useState(today);
   const q = `from=${from}&to=${to}`;
-  const { data, error } = useLoad(() => get<Report>(`/v1/reports/${kind}?${q}`), [kind, q]);
+  const wrong = from > to;
+  const { data, error } = useLoad(() => (wrong ? Promise.resolve(null) : get<Report>(`/v1/reports/${kind}?${q}`)), [kind, q, wrong]);
   const about = KINDS.find(([k]) => k === kind);
   return (
     <>
@@ -50,16 +117,20 @@ export function Reports() {
         </select>
         <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: "auto" }} />
         <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: "auto" }} />
-        <a className="button" href={`/v1/reports/${kind}?${q}&format=csv`} download>
-          Download CSV
-        </a>
+        {!wrong && (
+          <a className="button" href={`/v1/reports/${kind}?${q}&format=csv`} download>
+            Download CSV
+          </a>
+        )}
       </div>
       <p className="hint">{about?.[2]} Viewing and downloading reports is audited.</p>
+      {wrong && <p className="warning" role="alert">From is after To. Choose a From date before the To date.</p>}
       <ErrorBox error={error} />
+      {data?.note && <p className="hint" data-testid="report-note">{data.note}</p>}
       {data?.summary !== undefined && (
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Summary</h2>
-          <Json value={data.summary} />
+          <Summary value={data.summary} />
         </section>
       )}
       {data && data.rows.length === 0 && <div className="empty card">Nothing in this period.</div>}
@@ -69,7 +140,7 @@ export function Reports() {
             <thead>
               <tr>
                 {data.columns.map((c) => (
-                  <th key={c}>{c.replace(/_/g, " ")}</th>
+                  <th key={c}>{label(c)}</th>
                 ))}
               </tr>
             </thead>

@@ -12,6 +12,8 @@ test("a gated environment takes a version by promotion", async ({ page }) => {
   await page.getByRole("link", { name: /Secrets/ }).click();
   await page.getByLabel("New environment").fill("uat");
   await page.getByLabel("Takes versions").selectOption("dev");
+  // It cannot be renamed or deleted afterwards, so the page asks first.
+  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByLabel("Gate for uat")).toHaveValue("dev");
 

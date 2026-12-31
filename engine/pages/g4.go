@@ -504,7 +504,7 @@ func ChartFromTool(b Block, outputs map[string]any, v Values) ChartShown {
 	}
 	out := chartOf(b, labels, labels, vals)
 	out.LabelHead, out.ValueHead = "What", "How many"
-	if b.Naira {
+	if b.IsMoney() {
 		out.ValueHead = "Amount"
 	}
 	if more {
@@ -535,7 +535,7 @@ func chartOf(b Block, labels, longs []string, vals []float64) ChartShown {
 			whole = false
 		}
 	}
-	lo, hi, step := chartScale(vals, b.Naira, whole)
+	lo, hi, step := chartScale(vals, b.scale(), whole)
 	if !finite(lo) || !finite(hi) || !finite(step) || step <= 0 {
 		// Never reached: chartNumber refuses figures this large. Drawn as
 		// nothing rather than a scale without end.
@@ -545,7 +545,7 @@ func chartOf(b Block, labels, longs []string, vals []float64) ChartShown {
 	share := func(v float64) float64 { return math.Round((v-lo)/(hi-lo)*10000) / 10000 }
 	out.Zero = share(0)
 	for i, v := 0, lo; i <= maxTicks && v <= hi+step/2; i, v = i+1, v+step {
-		out.Ticks = append(out.Ticks, Tick{Value: v, Shown: compactShown(v, b.Naira), Share: share(v)})
+		out.Ticks = append(out.Ticks, Tick{Value: v, Shown: compactShown(v, b.scale()), Share: share(v)})
 	}
 	every := 1
 	if len(vals) > 8 {
@@ -588,8 +588,9 @@ func chartSummary(c ChartShown, overTime bool) string {
 
 // chartScale is a scale of round steps from nought (or the lowest value)
 // to the highest: four or so steps, each 1, 2 or 5 times a power of ten
-// (whole naira for money, whole numbers for counts).
-func chartScale(vals []float64, naira, whole bool) (lo, hi, step float64) {
+// (whole naira for money, whole numbers for counts). money is what an
+// amount is multiplied by to be kobo, 0 when it is not money (money.go).
+func chartScale(vals []float64, money float64, whole bool) (lo, hi, step float64) {
 	for _, v := range vals {
 		lo, hi = math.Min(lo, v), math.Max(hi, v)
 	}
@@ -598,8 +599,8 @@ func chartScale(vals []float64, naira, whole bool) (lo, hi, step float64) {
 	}
 	minStep := 0.0
 	switch {
-	case naira:
-		minStep = 100
+	case money != 0:
+		minStep = 100 / money
 	case whole:
 		minStep = 1
 	}
@@ -633,10 +634,10 @@ func niceStep(x float64) float64 {
 }
 
 // compactShown writes a scale's mark short: 0, 500, 2.5k, 1.2m; money in
-// naira from kobo (₦25k).
-func compactShown(v float64, naira bool) string {
-	if naira {
-		v /= 100
+// naira (₦25k), money being its scale to kobo (0: not money).
+func compactShown(v, money float64) string {
+	if money != 0 {
+		v *= money / 100
 	}
 	neg := v < 0
 	a := math.Abs(v)
@@ -651,7 +652,7 @@ func compactShown(v float64, naira bool) string {
 	default:
 		s = trimNum(a)
 	}
-	if naira {
+	if money != 0 {
 		s = "₦" + s
 	}
 	if neg && a != 0 {

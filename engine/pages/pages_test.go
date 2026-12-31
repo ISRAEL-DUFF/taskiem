@@ -476,3 +476,48 @@ func TestCursor(t *testing.T) {
 		t.Errorf("skip: %v %v", c, err)
 	}
 }
+
+// Money typed in naira is drawn as naira; a page saved before, whose
+// amounts are in kobo, draws as it did (contract rule 4).
+func TestMoneyInNaira(t *testing.T) {
+	if got := FigureShown(Block{Money: "naira"}, 17000); got != "₦17,000" {
+		t.Errorf("in naira: %s", got)
+	}
+	if got := FigureShown(Block{Naira: true}, 17000); got != "₦170" {
+		t.Errorf("in kobo, as before: %s", got)
+	}
+	jobs := datatables.Table{Name: "jobs", Title: "Jobs", Columns: []datatables.Column{{Name: "what", Type: "text"}, {Name: "price", Type: "number"}}}
+	p := parseOK(t, `{"page": "page/v1", "name": "work", "title": "Work", "blocks": [
+	  {"id": "all", "type": "table", "title": "Jobs", "source": {"table": "jobs"}, "columns": [{"column": "price", "money": "naira"}, {"column": "what"}]},
+	  {"id": "list", "type": "list", "source": {"table": "jobs"}, "item": {"title": "=row.what"},
+	   "detail": {"title": "=row.what", "lines": [{"label": "Price", "value": "=row.price", "money": "naira"}, {"label": "Old", "value": "=row.price", "naira": true}]}}]}`)
+	if ps := Check(p, Env{Tables: []datatables.Table{jobs}}); len(ps) > 0 {
+		t.Fatalf("check: %v", ps)
+	}
+	raw := []map[string]any{{"id": int64(1), "what": "Hem", "price": float64(5000)}}
+	if got := Shape(p.Blocks[0], jobs, raw, Values{})[0].Cells[0]; got != "₦5,000" {
+		t.Errorf("a column: %s", got)
+	}
+	lines := Shape(p.Blocks[1], jobs, raw, Values{})[0].Detail.Lines
+	if lines[0].Value != "₦5,000" || lines[1].Value != "₦50" {
+		t.Errorf("lines: %+v", lines)
+	}
+	// What a button is said to be for: the row as the part names it.
+	act := RowAct(jobs, raw[0], Values{})
+	if a, b := RowName(p.Blocks[0], act), RowName(p.Blocks[1], act); a != "₦5,000" || b != "Hem" {
+		t.Errorf("row names: %q %q", a, b)
+	}
+	for _, c := range []struct{ doc, says string }{
+		{`{"id": "a", "type": "figure", "label": "A", "source": {"table": "jobs"}, "value": "sum", "of": "price", "money": "kobo"}`, "says what its money is in: naira"},
+		{`{"id": "a", "type": "figure", "label": "A", "source": {"table": "jobs"}, "value": "sum", "of": "price", "money": "naira", "naira": true}`, "it is one of them"},
+		{`{"id": "a", "type": "figure", "label": "A", "source": {"records": "invoices"}, "value": "sum", "of": "total", "money": "naira"}`, "keeps in kobo"},
+	} {
+		q, ps := Parse([]byte(`{"page": "page/v1", "name": "work", "title": "Work", "blocks": [` + c.doc + `]}`))
+		if len(ps) == 0 {
+			ps = Check(q, Env{Tables: []datatables.Table{jobs}})
+		}
+		if len(ps) == 0 || !strings.Contains(ps[0].Message, c.says) {
+			t.Errorf("%s: %v", c.says, ps)
+		}
+	}
+}

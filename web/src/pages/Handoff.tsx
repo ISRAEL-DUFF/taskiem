@@ -2,11 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ApiError, get, post } from "../api";
-import { ErrorBox, Field, Json, fmtTime, useAction, useLoad } from "../ui";
+import { SubjectSummary } from "./Approvals";
+import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 
 interface HandoffInfo {
   run_id: string;
   step_id: string;
+  step_name?: string;
+  first_payment?: boolean;
   workflow: string;
   environment: string;
   decision: "approved" | "rejected";
@@ -46,11 +49,17 @@ export function Handoff() {
       {d && !done && (
         <>
           <p>
-            You chose to <strong data-testid="handoff-decision">{d.decision === "approved" ? "approve" : "reject"}</strong> <strong>{d.step_id}</strong> on {d.workflow} ({d.environment}
-            {d.levels > 1 && `, level ${d.level} of ${d.levels}`}) in WhatsApp. This approval needs your {d.step_up === "passkey" ? "passkey" : "passkey or authenticator code"}. The link works
+            You chose to <strong data-testid="handoff-decision">{d.decision === "approved" ? "approve" : "reject"}</strong> <strong>{d.step_name || d.step_id}</strong> on {d.workflow}
+            {d.environment !== "prod" && ` (${d.environment})`}
+            {d.levels > 1 && `, level ${d.level} of ${d.levels}`}, in your chat. This approval needs your {d.step_up === "passkey" ? "passkey" : "passkey or authenticator code"}. The link works
             until {fmtTime(d.expires_at)}.
           </p>
-          <Json value={d.subject} />
+          <SubjectSummary subject={d.subject} />
+          {d.first_payment && d.decision === "approved" && (
+            <div className="warning" role="note">
+              <strong>First payment to this account.</strong> Your business has not paid it before. Check the account number and name with the person you are paying, by phone or in person, before you approve.
+            </div>
+          )}
           {passkeysSupported() && (
             <p>
               <button className="primary" disabled={act.busy} onClick={() => void act.run(async () => send({ passkey: await stepUpAssert("approval.decide", `${d.run_id}/${d.step_id}/${d.decision}`) }), "Decision recorded")}>

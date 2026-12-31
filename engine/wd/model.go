@@ -258,13 +258,18 @@ type SignalConfig struct {
 }
 
 type ApprovalConfig struct {
-	Policy    string          `json:"policy,omitempty"`
-	Role      string          `json:"role,omitempty"`
-	Count     int             `json:"count,omitempty"`
-	Timeout   string          `json:"timeout,omitempty"`
-	OnTimeout string          `json:"on_timeout,omitempty"`
-	Subject   map[string]any  `json:"-"`
-	RawSubj   json.RawMessage `json:"subject,omitempty"`
+	Policy    string `json:"policy,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Count     int    `json:"count,omitempty"`
+	Timeout   string `json:"timeout,omitempty"`
+	OnTimeout string `json:"on_timeout,omitempty"`
+	// OnReject is what a no does to the steps after this one: stop skips
+	// every step that needs it, through the branch or parallel it is in;
+	// continue, and none (a workflow saved before there was a choice),
+	// carry on, and a step's own when reads the decision.
+	OnReject string          `json:"on_reject,omitempty"`
+	Subject  map[string]any  `json:"-"`
+	RawSubj  json.RawMessage `json:"subject,omitempty"`
 }
 
 // FormConfig is a form step (docs/spec/forms.md 6.7): a one-time link to

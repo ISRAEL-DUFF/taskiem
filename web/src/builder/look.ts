@@ -24,6 +24,13 @@ interface ConnectorLike {
 
 const words = (id: string) => (id.charAt(0).toUpperCase() + id.slice(1)).replaceAll("_", " ").replaceAll("-", " ");
 
+// The payment waits' names (capability.WaitTitle).
+const WAITS: Record<string, string> = {
+  await_settlement: "Wait for the payout to settle",
+  await_reversal: "Watch for the payout coming back",
+  await_payment: "Wait for the customer to pay",
+};
+
 /** A connector's look by what kind of service it is. */
 function serviceLook(id: string, category = ""): { icon: string; tone: Tone } {
   if (["gmail", "email"].includes(id)) return { icon: "mail", tone: "info" };
@@ -49,9 +56,9 @@ export function lookOf(s: Step, connectors: ConnectorLike[] = []): Look {
       return { ...serviceLook(id, c?.category), title: action, line: `${service} · ${action}` };
     }
     case "capability":
-      return { icon: "card", tone: "warn", title: words(s.uses), line: s.connection ? `${words(s.uses)} · ${s.connection}` : `${words(s.uses)} · your payments account` };
+      return { icon: "card", tone: "warn", title: WAITS[s.uses] ?? words(s.uses), line: s.connection ? `${WAITS[s.uses] ?? words(s.uses)} · ${s.connection}` : `${WAITS[s.uses] ?? words(s.uses)} · your payments account` };
     case "approval":
-      return { icon: "approvals", tone: "brand", title: "Ask for approval", line: s.config.role ? `Approval · ${words(s.config.role)}` : "Approval" };
+      return { icon: "approvals", tone: "brand", title: "Ask for approval", line: `Approval${s.config.role ? ` · ${words(s.config.role)}` : ""}${s.config.on_reject === "stop" ? " · a no stops here" : ""}` };
     case "form":
       return { icon: "forms", tone: "brand", title: "Ask someone to fill in a form", line: `Form · ${s.config.title}` };
     case "wait":

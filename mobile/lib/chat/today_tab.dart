@@ -652,7 +652,7 @@ class _TodayTabState extends State<_Today> with Polling {
     final unread = _approvalsError ?? _needsWhy.values.nonNulls.firstOrNull;
     final reading = unread == null && ((_decides && _approvals == null) || {'forms', if (_money) 'match', if (_shop) 'orders'}.any((x) => !_needsWhy.containsKey(x)));
     final payments = day == null ? 0 : _maps(day['buckets']).fold(0, (n, b) => n + _int(b['payments']));
-    final live = (_workflows ?? const <Map<String, dynamic>>[]).where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0).toList();
+    final live = (_workflows ?? const <Map<String, dynamic>>[]).where((w) => w['active_version'] != null && w['active_version'] != '' && w['active_version'] != 0 && w['prod'] != 'stopped').toList();
     final setup = _toSetUp;
     final week = _week;
     final hour = lagosHour(now);
@@ -943,6 +943,9 @@ class _TodayTabState extends State<_Today> with Polling {
                 final w = subjectWords(a['subject']);
                 final step = _str(a['step_name']);
                 final firstPay = a['first_payment'] == true;
+                // Theirs to see, not to decide: they asked for it, or made
+                // what it runs.
+                final notYours = _str(a['not_yours']);
                 final approve = TkSmallButton(label: 'Approve', semantics: 'Approve $step', primary: true, onPressed: () => _approve(a));
                 // What is approved is always read whole: with large text or
                 // a long amount, Approve goes under it.
@@ -953,12 +956,13 @@ class _TodayTabState extends State<_Today> with Polling {
                   // The amount leads its line, dark: it is what is approved.
                   subStart: w.amount,
                   subLines: 3,
-                  sub: [if (w.amount != null) '·', firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' '),
-                  semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. Open approvals on the web',
+                  sub: [if (w.amount != null) '·', notYours.isNotEmpty ? 'somebody else decides it' : firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' '),
+                  semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. ${notYours.isNotEmpty ? '$notYours. ' : ''}Open approvals on the web',
                   icon: 'b-receipt',
                   square: firstPay ? look.orange : look.violet,
                   onTap: () => _web('/approvals'),
                 );
+                if (notYours.isNotEmpty) return row;
                 return beside
                     ? Row(children: [Expanded(child: row), Padding(padding: const EdgeInsets.only(right: 4), child: approve)])
                     : Column(

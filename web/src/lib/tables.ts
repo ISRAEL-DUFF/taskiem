@@ -106,6 +106,49 @@ export function columnErrors(columns: Column[], limit = 0): { index: number; mes
   return out;
 }
 
+/** An amount as people write it, 5,000 or ₦5,000, as a number is written;
+ * "1,5" is not one, and is left for the refusal (the server's FileNumber). */
+export function fileNumber(text: string): string {
+  const n = text.replace(/₦|NGN|\s/g, "");
+  return /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) ? n.replace(/,/g, "") : n;
+}
+
+/** What an owner calls a table, and a column. */
+export const saidName = (t: { title?: string; name: string }) => t.title || t.name;
+
+/** Another table that is already called this. */
+export const calledSame = (tables: Pick<Table, "id" | "name" | "title">[], title: string, but?: string) =>
+  tables.find((t) => t.id !== but && saidName(t).trim().toLowerCase() === title.trim().toLowerCase());
+
+/** The box before a removal takes the name the owner sees, or the name for workflows. */
+export const typedName = (typed: string, t: { title?: string; name: string }) =>
+  typed.trim() !== "" && [saidName(t).trim().toLowerCase(), t.name].includes(typed.trim().toLowerCase());
+
+export interface ImportOut {
+  rows: number;
+  /** Rows that came in before, from this same file. */
+  already?: number;
+  new_ids?: number[];
+  new_id_rows?: number;
+}
+
+/** What an import did: how many came in, how many were in already, and ids no row had. */
+export function importedWords(out: ImportOut): string {
+  const rows = (n: number) => `${n.toLocaleString("en-NG")} ${n === 1 ? "row" : "rows"}`;
+  const already = out.already ?? 0;
+  const came = out.rows - already;
+  const said =
+    already === 0
+      ? `${rows(out.rows)} came in.`
+      : came === 0
+        ? `${already === 1 ? "This row was" : `These ${rows(already)} were`} already in, from this same file. Nothing was added twice.`
+        : `${rows(came)} came in. ${rows(already)} were already in, from this same file.`;
+  const lost = out.new_id_rows ?? 0;
+  if (lost === 0) return said;
+  const ids = (out.new_ids ?? []).slice(0, 5).join(", ") + (lost > 5 ? "…" : "");
+  return `${said} ${lost === 1 ? "One row's id was" : `${lost} rows' ids were`} not in the table (${ids}), so ${lost === 1 ? "it came in as a new row" : "they came in as new rows"}.`;
+}
+
 /** The value as typed in a cell, turned into what the API takes; "" is null for every type but text. */
 export function cellValue(type: ColumnType, text: string): unknown {
   if (type === "text") return text;
@@ -113,8 +156,10 @@ export function cellValue(type: ColumnType, text: string): unknown {
   if (t === "") return null;
   switch (type) {
     case "integer":
-    case "number":
-      return Number.isFinite(Number(t)) ? Number(t) : t;
+    case "number": {
+      const n = fileNumber(t);
+      return n !== "" && Number.isFinite(Number(n)) ? Number(n) : t;
+    }
     case "boolean":
       if (["true", "yes", "1", "y"].includes(t.toLowerCase())) return true;
       if (["false", "no", "0", "n"].includes(t.toLowerCase())) return false;

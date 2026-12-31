@@ -108,7 +108,7 @@ func checkToolSource(ps *problems, at, name string, b Block, env Env, pageRoles 
 		if typ == "list" || typ == "object" {
 			ps.add(at+"/source/output", "%s shows one figure, and %s's %s is a list.", name, t.Name, s.Output)
 		}
-		if b.Naira && typ != "integer" && typ != "number" {
+		if b.IsMoney() && typ != "integer" && typ != "number" {
 			ps.add(at+"/naira", "%s shows %s as money, but it is not a number.", name, s.Output)
 		}
 	case "list", "board", "chart":
@@ -151,7 +151,7 @@ func ToolInputs(s *Source, v Values) map[string]any {
 }
 
 // ToolFigure writes a tool's output as a figure: a number as a count is
-// written (or as naira from kobo), anything else as its words, masked as
+// written (or as naira), anything else as its words, masked as
 // an answer's words are.
 func ToolFigure(b Block, x any) (shown string, value *float64) {
 	switch n := x.(type) {
@@ -164,7 +164,7 @@ func ToolFigure(b Block, x any) (shown string, value *float64) {
 		f := float64(n)
 		return FigureShown(b, f), &f
 	case string:
-		if b.Naira {
+		if b.IsMoney() {
 			if f, err := strconv.ParseFloat(strings.TrimSpace(n), 64); err == nil && math.Abs(f) < 1e15 {
 				return FigureShown(b, f), &f
 			}
@@ -215,8 +215,8 @@ func ShapeTool(b Block, outputs map[string]any, v Values) (rows []Shown, count i
 			sd := &ShownDetail{Title: word(d.Title), Lines: []ShownLine{}}
 			for _, l := range d.Lines {
 				val := word(l.Value)
-				if l.Naira {
-					val = nairaOf(val)
+				if l.scale() != 0 {
+					val = nairaOf(val, l.scale())
 				}
 				if val == "" {
 					val = "-"

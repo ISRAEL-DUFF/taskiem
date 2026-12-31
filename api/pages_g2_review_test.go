@@ -54,7 +54,7 @@ func TestPagesToolSourceHeldToTheTool(t *testing.T) {
 	// Someone who may open the page, but not use its tool.
 	v = viewOf(t, adm, "payboard", nil)
 	for _, id := range []string{"n", "rows"} {
-		if b := blockOf(t, v, id); b["unavailable"] != "Only manager can see this." || b["shown"] != nil || b["rows"] != nil {
+		if b := blockOf(t, v, id); b["unavailable"] != "Only “manager” and owners can see this." || b["shown"] != nil || b["rows"] != nil {
 			t.Errorf("admin %s: %v", id, b)
 		}
 	}
@@ -124,6 +124,7 @@ func TestPagesSignalAndOnceButtons(t *testing.T) {
 					{"label": "Take", "tool": "take-it", "once": true},
 					{"label": "Go", "signal": map[string]any{"workflow": "Hold", "name": "go", "to": "=item.name"}},
 				}},
+			{"id": "all", "type": "buttons", "actions": []map[string]any{{"label": "Go now", "signal": map[string]any{"workflow": "Hold", "name": "go", "to": "Musa"}}}},
 		}}
 	owner.must(201, "POST", "/v1/pages", map[string]any{"document": doc})
 	owner.must(200, "POST", "/v1/pages/queueboard/publish", nil)
@@ -143,6 +144,9 @@ func TestPagesSignalAndOnceButtons(t *testing.T) {
 	}
 	viewOf(t, other, "queueboard", nil) // a press lets go of what the tool answered: the page is read again
 	ngozi := other.must(200, "POST", "/v1/pages/queueboard/act", map[string]any{"block": "rows", "row": "1", "action": 0})["tool"].(map[string]any)
+	if ngozi["about"] != "Ngozi" {
+		t.Errorf("what it is for: %v", ngozi["about"])
+	}
 	if ngozi["button"] == musa["button"] {
 		t.Errorf("one button for two rows")
 	}
@@ -158,6 +162,16 @@ func TestPagesSignalAndOnceButtons(t *testing.T) {
 	// A signal needs run.start, whatever the workflow's roles say.
 	if s, _ := actOn(watch, "queueboard", map[string]any{"block": "rows", "row": "0", "action": 1, "yes": true}); s != 403 {
 		t.Errorf("watch (no run.start) sent a signal: %d", s)
+	}
+	// They see it off, with why; one who may is asked about the row by name.
+	if got := toJSON(blockOf(t, viewOf(t, watch, "queueboard", nil), "all")); !strings.Contains(got, "Your role does not use this button.") {
+		t.Errorf("watch's button is not off: %s", got)
+	}
+	if got := toJSON(blockOf(t, viewOf(t, desk, "queueboard", nil), "all")); strings.Contains(got, "does not use this button") {
+		t.Errorf("desk's button is off: %s", got)
+	}
+	if got := desk.must(200, "POST", "/v1/pages/queueboard/act", map[string]any{"block": "rows", "row": "0", "action": 1}); got["asks"] != "Go: Musa?" || got["sent"] != false {
+		t.Errorf("asked: %v", got)
 	}
 	viewOf(t, desk, "queueboard", nil)
 	if got := desk.must(200, "POST", "/v1/pages/queueboard/act", map[string]any{"block": "rows", "row": "0", "action": 1, "yes": true}); got["sent"] != true {

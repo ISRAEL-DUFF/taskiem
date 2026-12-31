@@ -13,7 +13,7 @@ import (
 )
 
 // The recipes that read a table are for the roles chosen (owner and
-// manager unless others are), look up needs two letters, a web address
+// admin unless others are), look up needs two letters, a web address
 // is https with no name or password in it, and a list answers at once
 // while marking a row asks yes (review M6: 4, 7).
 func TestRecipeGuards(t *testing.T) {
@@ -26,7 +26,7 @@ func TestRecipeGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 		def, _ := wd.Load(doc)
-		if !slices.Equal(def.Roles, []string{"owner", "manager"}) {
+		if !slices.Equal(def.Roles, []string{"owner", "admin"}) {
 			t.Errorf("%s: roles %v", id, def.Roles)
 		}
 		vals := tpl.Examples()

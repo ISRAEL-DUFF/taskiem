@@ -2,12 +2,12 @@
 
 ## Reports
 
-Members with `audit.read` (owners, admins, auditors) get six reports over a period, under **Reports** or `GET /v1/reports/{kind}?from=YYYY-MM-DD&to=YYYY-MM-DD` (`&format=csv` to download). Viewing or downloading a report is itself audited. Reports carry ids, amounts and actions, never personal values; CSV cells that a spreadsheet would read as a formula are escaped.
+Members with `audit.read` (owners, admins, auditors) get six reports over a period, under **Reports** or `GET /v1/reports/{kind}?from=YYYY-MM-DD&to=YYYY-MM-DD` (`&format=csv` to download). `from` must not be after `to` (`400`). People are given by email, else by id. Viewing or downloading a report is itself audited. Reports carry ids, amounts and actions, never personal values; CSV cells that a spreadsheet would read as a formula are escaped.
 
 | Report | Rows | Summary |
 | --- | --- | --- |
 | `approvals` | Every approval decision: approver, whom they covered for under a delegation, decision, level, step-up, channel, workflow, run, step, policy, amount and band | Count and total by approver, band and decision |
-| `effects` | Writes parked for an operator, results settled by reconciliation with the provider, and operator resolutions with their notes | Counts by outcome |
+| `effects` | Writes parked for an operator, results settled by reconciliation with the provider, and operator resolutions with their notes. The first two are kept with their runs and go when a run's retention ends; the answer's `note` says so when the period reaches back that far. Resolutions come from the audit log and stay | Counts by outcome |
 | `pii` | Every reveal of personal data in run history, and every erasure: who, when, from where | Counts by person |
 | `changes` | Every workflow version: who wrote and published it, its Git commit or pull request, its digest, and what changed from the version before, in plain words (a tool's phrases, who it is for, its answer; who may start it; the steps), as the version history and Approvals say it | — |
 | `chain` | The signed anchors made in the period, with their signatures checked | The chain verified now, in the database: intact or the first broken entry |

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -261,6 +262,41 @@ func (d describer) actionTitle(ref, action string) string {
 	return strings.ReplaceAll(action, "_", " ")
 }
 
+// ownTables is the connection of the business's own tables: a person knows
+// them as theirs, not by the service that keeps them.
+const ownTables = "data_tables"
+
+// serviceName names a step's service: its connector, or the business's own
+// tables.
+func (d describer) serviceName(st *wd.Step) string {
+	if st.Connection == ownTables {
+		return "your tables"
+	}
+	return d.connectorName(st.Connector)
+}
+
+// events are a service's own codes for what happens there, in words.
+var events = map[string]string{
+	"INSERT": "a new row", "UPDATE": "a changed row", "DELETE": "a row taken out",
+	"charge.success":   "a payment that came in",
+	"transfer.success": "a transfer that arrived", "transfer.failed": "a transfer that failed", "transfer.reversed": "a transfer sent back",
+	"message": "a new message", "payment": "a payment",
+	"run.computed": "a payroll to approve", "run.completed": "a payroll that is paid", "run.partially_completed": "a payroll paid in part",
+	"payout.succeeded": "a salary paid", "payout.failed": "a salary that could not be paid", "payout.reversed": "a salary sent back",
+	"unsubscribed": "someone who unsubscribed", "unsubscribe": "someone who unsubscribed",
+	"hardBounce": "an address that does not work", "cleaned": "an address that does not work", "email.bounced": "an address that does not work",
+	"spam": "someone who marked an email as spam", "email.complained": "someone who marked an email as spam",
+}
+
+// eventWords says an event's code in words; one it does not know has its
+// dots and underscores taken out.
+func eventWords(code string) string {
+	if w, ok := events[code]; ok {
+		return w
+	}
+	return strings.ToLower(strings.NewReplacer(".", " ", "_", " ").Replace(code))
+}
+
 func (d describer) trigger(t wd.Trigger) string {
 	cfg := t.Config
 	str := func(k string) string { s, _ := cfg[k].(string); return s }
@@ -282,9 +318,18 @@ func (d describer) trigger(t wd.Trigger) string {
 		if list, ok := cfg["events"].([]any); ok {
 			for _, e := range list {
 				if s, ok := e.(string); ok {
-					evs = append(evs, s)
+					evs = append(evs, eventWords(s))
 				}
 			}
+		}
+		// A long list of codes is its subject instead ("POS sales").
+		if d.reg != nil && len(evs) > 3 {
+			if c, ok := d.reg.Get(str("connector")); ok && c.Manifest.Triggers[str("trigger")].Title != "" {
+				evs = []string{c.Manifest.Triggers[str("trigger")].Title}
+			}
+		}
+		if str("connection") == ownTables {
+			name = "your table"
 		}
 		if len(evs) > 0 {
 			return d.t("wd.trigger.event_reports", "connector", name, "events", strings.Join(evs, d.t("wd.or")))
@@ -336,7 +381,7 @@ func (d describer) step(st *wd.Step) string {
 	if st.Name != "" {
 		text := plain(st.Name)
 		if st.Type == "connector" {
-			text += " (" + d.connectorName(st.Connector) + ")"
+			text += " (" + d.serviceName(st) + ")"
 		}
 		what = text
 	}
@@ -353,7 +398,7 @@ func (d describer) step(st *wd.Step) string {
 func (d describer) what(st *wd.Step) string {
 	switch st.Type {
 	case "connector":
-		return d.t("wd.connector", "action", d.actionTitle(st.Connector, st.Action), "connector", d.connectorName(st.Connector))
+		return d.t("wd.connector", "action", d.actionTitle(st.Connector, st.Action), "connector", d.serviceName(st))
 	case "capability":
 		what := capability.WaitTitle(st.Uses)
 		if spec, ok := capability.Get(st.Uses); ok {
@@ -400,6 +445,9 @@ func (d describer) what(st *wd.Step) string {
 		}
 		if a.Timeout != "" {
 			s = d.t("wd.approval.timeout", "approval", s, "duration", DurationIn(a.Timeout, d.lang))
+		}
+		if a.OnReject == "stop" {
+			s = d.t("wd.approval.stop", "approval", s)
 		}
 		return s
 	case "foreach":
@@ -552,6 +600,12 @@ func ScheduleIn(cron, tz string, t lang.Tag) string {
 		}
 		if n, err := strconv.Atoi(dom); err == nil {
 			return tr("wd.schedule.monthly", "day", ordinal(n, t), "time", at, "tz", tz)
+		}
+	case dow == "*":
+		if n, err := strconv.Atoi(dom); err == nil && n >= 1 && n <= 31 {
+			if m, err := strconv.Atoi(mon); err == nil && m >= 1 && m <= 12 {
+				return tr("wd.schedule.yearly", "date", fmt.Sprintf("%d %s", n, time.Month(m)), "time", at, "tz", tz)
+			}
 		}
 	}
 	return tr("wd.schedule.raw_local", "cron", cron, "tz", tz)

@@ -1,10 +1,11 @@
 import { SavedSourceForm } from "./PageEditorG5";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { del, get, post, put } from "../api";
+import { ApiError, del, get, post, put } from "../api";
 import type { ApproverRole } from "../forms/RolePicker";
 import { Icon } from "../icons";
 import { ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { useLeaveWarning } from "../lib/leave";
 import { saveFile } from "../lib/saveFile";
 import {
   PART_KINDS,
@@ -32,6 +33,15 @@ import {
   OWN_TABLE_KINDS,
   feedingTools,
   isRecords,
+  lineMoney,
+  linesMoney,
+  moneyIn,
+  moneyPatch,
+  moneyUnit,
+  readChoices,
+  recordMoney,
+  missingRoleWords,
+  rolesMissing,
   type PageChoices,
   type RecordView,
   type DrawnPage,
@@ -46,6 +56,7 @@ import type { Table } from "../lib/tables";
 import { DrawnPageView } from "./Pages";
 import { ActionsForm, PlaceForm, RowStatusForm, StatusForm, TitlePick, ToolSourceForm } from "./PageEditorParts";
 import { BoardForm, ChartForm } from "./PageEditorG4";
+import { LinesMoney, MoneyChoice } from "./PageEditorMoney";
 
 // The page editor (pages §10, 5): no technical words on the way. An owner
 // adds parts (a count, a total, a list, a table, a heading; and, pages H5,
@@ -70,8 +81,8 @@ export function PageEditor() {
   const records = useLoad(() => get<{ records: RecordView[] }>("/v1/page-records").catch(() => ({ records: [] as RecordView[] })), []);
   // The business's tools and workflows a part or a button may use (H5).
   const choices = useLoad(() => get<PageChoices>("/v1/page-choices").catch(() => ({ tools: [], workflows: [] }) as PageChoices), []);
-  const roles = useLoad(() => get<{ roles: ApproverRole[] }>("/v1/approver-roles?for=start").catch(() => ({ roles: [] as ApproverRole[] })), []);
-  const list = useLoad(() => get<{ can_publish: boolean; pages: { name: string; pinned: boolean }[] }>("/v1/pages"), []);
+  const roles = useLoad(() => get<{ roles: ApproverRole[] }>("/v1/approver-roles?for=page").catch(() => ({ roles: [] as ApproverRole[] })), []);
+  const list = useLoad(() => get<{ can_publish: boolean; can_edit: boolean; pages: { name: string; pinned: boolean }[] }>("/v1/pages"), []);
   const [doc, setDoc] = useState<PageDoc | null>(null);
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
@@ -82,10 +93,17 @@ export function PageEditor() {
   const [exported, setExported] = useState<string | null>(null);
   const imported = (useLocation().state as { imported?: string[] } | null)?.imported ?? [];
   const versions = useLoad(() => get<{ versions: PageVersion[] }>(`/v1/pages/${name}/versions`), [name, previewKey]);
+  // What was saved when these changes were started: a save names it, so
+  // someone else's save since is told, never replaced without a word.
+  const base = useRef<string>(undefined);
+  const [overtaken, setOvertaken] = useState<string>();
+  useLeaveWarning(dirty);
   const act = useAction();
   useEffect(() => {
     const d = detail.data;
-    if (d && !doc) setDoc(editorDoc(d.draft ?? d.document));
+    if (!d || doc) return;
+    base.current = d.digest;
+    setDoc(editorDoc(d.draft ?? d.document));
   }, [detail.data, doc]);
   const hasDraft = !!detail.data?.has_draft;
   useEffect(() => {
@@ -99,6 +117,13 @@ export function PageEditor() {
     };
   }, [name, hasDraft, previewKey, detail.data]);
   if (detail.error) return <ErrorBox error={detail.error} />;
+  if (list.data && !list.data.can_edit)
+    return (
+      <div className="notice" role="note" data-testid="page-not-yours">
+        <p>Changing pages is not part of your role. Ask an owner or an admin of the business.</p>
+        <Link to={`/pages/${name}`}>Open the page</Link>
+      </div>
+    );
   if (!detail.data || !doc || !tables.data || !records.data || !choices.data) return <Skeleton rows={4} label="Opening the page…" />;
   const ch = choices.data;
   const d = detail.data;
@@ -109,14 +134,33 @@ export function PageEditor() {
   };
   const setPart = (i: number, p: Part) => change({ ...doc, blocks: doc.blocks.map((b, j) => (j === i ? p : b)) });
   const problems = d.problems ?? [];
-  const save = (then?: () => void) =>
+  const noRole = missingRoleWords(rolesMissing(doc.roles ?? [], (roles.data?.roles ?? []).map((r) => r.name)));
+  const save = (then?: () => void, over = false) =>
     act.run(async () => {
-      await put(`/v1/pages/${name}/draft`, { document: withUses(doc, all) });
+      try {
+        const saved = await put<PageDetail>(`/v1/pages/${name}/draft`, { document: withUses(doc, all), ...(!over && base.current && { digest: base.current }) });
+        base.current = saved.digest;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && e.body.code === "page_changed") setOvertaken(e.message);
+        throw e;
+      }
+      setOvertaken(undefined);
       setDirty(false);
       detail.reload();
       setPreviewKey((k) => k + 1);
       then?.();
     }, "Draft saved");
+  const openTheirs = () =>
+    act.run(async () => {
+      const theirs = await get<PageDetail>(`/v1/pages/${name}`);
+      base.current = theirs.digest;
+      setDoc(editorDoc(theirs.draft ?? theirs.document));
+      setEditing(null);
+      setOvertaken(undefined);
+      setDirty(false);
+      detail.reload();
+      setPreviewKey((k) => k + 1);
+    }, false);
   const pinned = list.data?.pages.find((p) => p.name === name)?.pinned ?? d.pinned;
   return (
     <>
@@ -143,6 +187,19 @@ export function PageEditor() {
         }
       />
       <ErrorBox error={act.error} />
+      {overtaken && (
+        <div className="warning" role="alert" data-testid="page-overtaken">
+          {!act.error && <p>{overtaken}</p>}
+          <div className="toolbar">
+            <button disabled={act.busy} onClick={() => confirm("Open what they saved? Your own changes will be lost.") && void openTheirs()}>
+              Open what they saved
+            </button>
+            <button disabled={act.busy} onClick={() => confirm("Save yours over theirs? What they saved since you started is replaced.") && void save(undefined, true)}>
+              Save mine over it
+            </button>
+          </div>
+        </div>
+      )}
       {imported.length > 0 && (
         <div className="notice" role="note" data-testid="page-imported">
           <p>Made from the file as a draft.</p>
@@ -261,6 +318,8 @@ export function PageEditor() {
               ) &&
               void act.run(async () => {
                 const back = await post<PageDetail>(`/v1/pages/${name}/versions/${v.version}/bring-back`);
+                base.current = back.digest;
+                setOvertaken(undefined);
                 setDoc(editorDoc(back.draft ?? back.document));
                 setDirty(false);
                 detail.reload();
@@ -273,6 +332,7 @@ export function PageEditor() {
             <h2>Save as a file</h2>
             <p className="hint">
               Keep the page as a file, or use it to make the same page in another business. The file has what the page shows and how, never your rows or anyone&apos;s details.
+              {d.published && (d.has_draft || dirty) ? " It is the published page: your changes not published yet are not in it." : ""}
             </p>
             <button
               disabled={act.busy}
@@ -356,13 +416,18 @@ export function PageEditor() {
               {publishWords(doc.title, doc.roles ?? [], d.shows ?? []).map((line) => (
                 <p key={line}>{line}</p>
               ))}
+              {noRole && (
+                <p className="warning" role="alert" data-testid="publish-role-missing">
+                  {noRole}
+                </p>
+              )}
               <div className="toolbar">
                 <button
                   className="primary"
                   disabled={act.busy}
                   onClick={() =>
                     void act.run(async () => {
-                      await post(`/v1/pages/${name}/publish`);
+                      base.current = (await post<PageDetail>(`/v1/pages/${name}/publish`)).digest;
                       setPublishing(false);
                       detail.reload();
                       list.reload();
@@ -383,6 +448,7 @@ export function PageEditor() {
 }
 
 function WhoMayOpen({ roles, known, onChange }: { roles: string[]; known: ApproverRole[]; onChange: (r: string[]) => void }) {
+  const missing = missingRoleWords(rolesMissing(roles, known.map((k) => k.name)));
   const shown = [...known.filter((r) => r.name !== "owner"), ...roles.filter((r) => !known.some((k) => k.name === r)).map((name) => ({ name, builtin: false, holders: 0 }))];
   const [typed, setTyped] = useState("");
   return (
@@ -395,6 +461,11 @@ function WhoMayOpen({ roles, known, onChange }: { roles: string[]; known: Approv
           <span>{r.name.replace(/_/g, " ")}</span>
         </label>
       ))}
+      {missing && (
+        <p className="warning" role="alert" data-testid="page-role-missing">
+          {missing}
+        </p>
+      )}
       <span className="toolbar">
         <input aria-label="Another role" placeholder="Another role, like support" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <button
@@ -516,9 +587,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
           <input value={part.label ?? ""} maxLength={40} onChange={(e) => set({ label: e.target.value })} />
         </Field>
         <ToolSourceForm part={part} choices={choices} filters={filters} onChange={onChange} />
-        <label className="switch-line">
-          <input type="checkbox" checked={!!part.naira} onChange={(e) => set({ naira: e.target.checked || undefined })} /> <span>It is money (shown in naira)</span>
-        </label>
+        <MoneyChoice label="It is money (shown in naira)" mark={part} column={part.source.output ?? ""} onChange={set} />
         <Field label="Colour">
           <select value={part.tone ?? "plain"} onChange={(e) => set({ tone: e.target.value === "plain" ? undefined : (e.target.value as Tone) })}>
             {TONES.map((x) => (
@@ -599,7 +668,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
         </Field>
         {tablePick}
         <Field label="Shows">
-          <select value={part.value === "sum" ? `sum:${part.of ?? ""}` : "count"} onChange={(e) => (e.target.value === "count" ? set({ value: "count", of: undefined, naira: undefined }) : set({ value: "sum", of: e.target.value.slice(4) }))}>
+          <select value={part.value === "sum" ? `sum:${part.of ?? ""}` : "count"} onChange={(e) => (e.target.value === "count" ? set({ value: "count", of: undefined, ...moneyPatch(null) }) : set({ value: "sum", of: e.target.value.slice(4), ...(moneyIn(part) ? moneyPatch(moneyUnit(e.target.value.slice(4), t)) : recordMoney(t, e.target.value.slice(4))) }))}>
             <option value="count">How many rows</option>
             {columnsFor(t, "sum").map((c) => (
               <option key={c.name} value={`sum:${c.name}`}>
@@ -609,9 +678,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
           </select>
         </Field>
         {part.value === "sum" && (
-          <label className="switch-line">
-            <input type="checkbox" checked={!!part.naira} onChange={(e) => set({ naira: e.target.checked || undefined })} /> <span>It is money (shown in naira)</span>
-          </label>
+          <MoneyChoice label="It is money (shown in naira)" mark={part} column={part.of ?? ""} table={t} onChange={set} />
         )}
         <Field label="Only this period, beside the one before">
           <select
@@ -646,7 +713,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
         {part.value === "count" && (
           <label className="switch-line">
             <input type="checkbox" checked={!!part.alert} onChange={(e) => set({ alert: e.target.checked || undefined })} />{" "}
-            <span>An alert while it is above nought: it shows in the chat's alerts, and opens the page</span>
+            <span>An alert while it is above 0: it shows in the chat's alerts, and opens the page</span>
           </label>
         )}
         {conditions}
@@ -671,13 +738,14 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
             disabled={!detailCols.includes(c.name) && detailCols.length >= 12}
             onChange={(e) => {
               const lines = (part.detail?.lines ?? []).filter((l) => columnOf(l.value) !== c.name);
-              if (e.target.checked) lines.push({ label: c.words, value: showColumn(c.name) });
+              if (e.target.checked) lines.push({ label: c.words, value: showColumn(c.name), ...lineMoney(part, t, c.name) });
               set({ detail: lines.length || part.detail ? { title: part.detail?.title || part.item?.title || showColumn(any[0]?.name ?? ""), lines } : undefined });
             }}
           />
           <span>{c.words}</span>
         </label>
       ))}
+      <LinesMoney part={part} table={t} onChange={onChange} />
     </fieldset>
   );
   if (part.type === "list") {
@@ -738,7 +806,7 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
               checked={shown.includes(c.name)}
               disabled={!shown.includes(c.name) && shown.length >= 6}
               onChange={(e) =>
-                set({ columns: e.target.checked ? [...(part.columns ?? []), { column: c.name }] : (part.columns ?? []).filter((x) => x.column !== c.name) })
+                set({ columns: e.target.checked ? [...(part.columns ?? []), { column: c.name, ...recordMoney(t, c.name) }] : (part.columns ?? []).filter((x) => x.column !== c.name) })
               }
             />
             <span>{c.words}</span>
@@ -748,14 +816,14 @@ function PartForm({ part, tables, choices, filters, onChange }: { part: Part; ta
       {(part.columns ?? [])
         .filter((c) => columnsFor(t, "number").some((n) => n.name === c.column))
         .map((c) => (
-          <label key={c.column} className="switch-line">
-            <input
-              type="checkbox"
-              checked={!!c.naira}
-              onChange={(e) => set({ columns: (part.columns ?? []).map((x) => (x.column === c.column ? { ...x, naira: e.target.checked || undefined } : x)) })}
-            />{" "}
-            <span>{`${columnWords(t, c.column)} is money (shown in naira)`}</span>
-          </label>
+          <MoneyChoice
+            key={c.column}
+            label={`${columnWords(t, c.column)} is money (shown in naira)`}
+            mark={c}
+            column={c.column}
+            table={t}
+            onChange={(m) => set({ columns: (part.columns ?? []).map((x) => (x.column === c.column ? { ...x, ...m } : x)), ...linesMoney(part, c.column, m) })}
+          />
         ))}
       {/* A yes/no column of the business's own table may be ticked in place, by those who may change its rows. */}
       {!isRecords(t?.name) &&
@@ -869,7 +937,7 @@ function FiltersForm({ doc, tables, onChange }: { doc: PageDoc; tables: Table[];
   return (
     <section className="card">
       <h2>Filters at the top</h2>
-      <p className="hint">They narrow the lists and tables. A person's last choice is kept on their phone.</p>
+      <p className="hint">They narrow the lists and tables. A person's last choice is kept in their browser.</p>
       {filters.map((f, i) => (
         <div className="pg-filter-row" key={f.id} data-testid="editor-filter">
           <strong>{f.label || f.type}</strong>
@@ -877,20 +945,7 @@ function FiltersForm({ doc, tables, onChange }: { doc: PageDoc; tables: Table[];
             <>
               <ColumnPick label="Picks from" value={f.column ?? ""} cols={cols("group")} onChange={(c) => setOne(i, { ...f, column: c })} />
               <Field label="The choices, with commas between">
-                <input
-                  value={(f.options ?? []).map((o) => o.value).join(", ")}
-                  onChange={(e) =>
-                    setOne(i, {
-                      ...f,
-                      options: e.target.value
-                        .split(",")
-                        .map((v) => v.trim())
-                        .filter(Boolean)
-                        .slice(0, 20)
-                        .map((value) => ({ value })),
-                    })
-                  }
-                />
+                <ChoicesInput options={f.options ?? []} onChange={(options) => setOne(i, { ...f, options })} />
               </Field>
             </>
           )}
@@ -914,6 +969,24 @@ function FiltersForm({ doc, tables, onChange }: { doc: PageDoc; tables: Table[];
         </div>
       )}
     </section>
+  );
+}
+
+/** A filter's choices, typed as they are said: the commas and spaces stay
+ * while typing. */
+function ChoicesInput({ options, onChange, ...field }: { options: { value: string }[]; onChange: (o: { value: string }[]) => void }) {
+  const [text, setText] = useState(() => options.map((o) => o.value).join(", "));
+  // Other choices than the words typed (a version brought back): those.
+  const same = JSON.stringify(readChoices(text)) === JSON.stringify(options.map((o) => o.value));
+  return (
+    <input
+      {...field}
+      value={same ? text : options.map((o) => o.value).join(", ")}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(readChoices(e.target.value).map((value) => options.find((o) => o.value === value) ?? { value }));
+      }}
+    />
   );
 }
 

@@ -54,17 +54,20 @@ function Reorder({ m, a, r, state, busy, decided, decide }: { m: TaskiemMessage;
         ))}
         <div className="tk-approval-facts tk-slip-facts">
           {missing && <span className="warn">{missing}</span>}
+          {a.not_yours && <span data-testid="not-yours">{a.not_yours}</span>}
           {a.sole_approver && <span>Only you can approve</span>}
           {a.expires_at && <span>Expires {expiresWords(a.expires_at)}</span>}
         </div>
-        <SlipActs>
-          <SlipAct quiet disabled={!!busy} onClick={() => decide("rejected")}>
-            {busy === "rejected" ? "Rejecting…" : "Reject"}
-          </SlipAct>
-          <SlipAct disabled={!!busy} onClick={() => decide("approved")}>
-            {busy === "approved" ? "Approving…" : "Approve"}
-          </SlipAct>
-        </SlipActs>
+        {!a.not_yours && (
+          <SlipActs>
+            <SlipAct quiet disabled={!!busy} onClick={() => decide("rejected")}>
+              {busy === "rejected" ? "Rejecting…" : "Reject"}
+            </SlipAct>
+            <SlipAct disabled={!!busy} onClick={() => decide("approved")}>
+              {busy === "approved" ? "Approving…" : "Approve"}
+            </SlipAct>
+          </SlipActs>
+        )}
         <div className="tk-approval-ft">
           <time dateTime={m.created_at}>{clock(m.created_at)}</time>
         </div>
@@ -200,10 +203,16 @@ export function ChatApprovalCard({ m, a, onDone }: { m: TaskiemMessage; a: Taski
       <div className="tk-approval-facts">
         {o && !o.paid && <span className="warn">Not paid yet</span>}
         {o && o.paid && (o.left_kobo ? <span className="warn">{naira(o.left_kobo)} still to pay</span> : <span>Paid</span>)}
+        {a.first_payment && open && <span className="warn">First payment to this account</span>}
+        {a.asked_by && open && <span>Asked by {a.asked_by}</span>}
         {a.sole_approver && open && <span>Only you can approve</span>}
         {a.expires_at && open && <span>Expires {expiresWords(a.expires_at)}</span>}
       </div>
-      {done ? (
+      {open && a.not_yours ? (
+        <div className="tk-approval-said" data-testid="not-yours">
+          <span>{a.not_yours}</span>
+        </div>
+      ) : done ? (
         <div className={`tk-approval-said${state === "approved" ? " ok" : ""}`} role={decided ? "status" : undefined}>
           {state === "approved" && <Icon name="tick" />}
           <span>{done}</span>

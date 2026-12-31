@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { currentAgentSession, del, get, patch, post, put, upload } from "../api";
-import { useAuth } from "../auth";
+import { useAdvanced, useAuth } from "../auth";
 import { Help } from "../onboarding";
 import { RowTable, Split, useSplit } from "../frame";
 import { useMediaQuery } from "../kit";
@@ -16,7 +16,9 @@ import {
   cellText,
   cellValue,
   exampleStep,
+  calledSame,
   importError,
+  importedWords,
   isKept,
   keptNotice,
   tableActions,
@@ -24,10 +26,13 @@ import {
   matchHeaders,
   tableFromCSV,
   parseCSV,
+  saidName,
+  typedName,
   draftColumns,
   draftErrors,
   type Column,
   type DraftColumn,
+  type ImportOut,
   type Row,
   type Table,
   type TablesStatus,
@@ -45,6 +50,7 @@ interface Conn {
  * and reached by workflows through the data_tables connection. */
 export function Tables() {
   const { can } = useAuth();
+  const advanced = useAdvanced();
   const list = useLoad(() => get<{ tables: Table[] }>("/v1/tables"), []);
   const status = useLoad(() => get<TablesStatus>("/v1/tables/status"), []);
   const edit = can("table.edit");
@@ -70,7 +76,7 @@ export function Tables() {
                   New table
                 </Link>
               )}
-              <TableFromFile disabled={!!unavailable} onDone={list.reload} />
+              <TableFromFile disabled={!!unavailable} tables={list.data?.tables ?? []} onDone={list.reload} />
             </>
           )
         }
@@ -78,7 +84,7 @@ export function Tables() {
       <Help topic="tables" />
       {unavailable && (
         <div className="notice">
-          Data tables are not available on this Taskiem: no Xenibase is configured. An owner can bring the organisation's own Xenibase project below.
+          Tables are not available on this Taskiem yet.{can("connection.manage") && (advanced ? " You can bring your own Xenibase project, at the foot of this page." : " With the technical parts on, you can bring your own Xenibase project here.")}
         </div>
       )}
       <ErrorBox error={list.error} />
@@ -115,7 +121,7 @@ export function Tables() {
             title: t.title || t.name,
             sub: (
               <>
-                <span className="one-line">{t.columns.map((c) => c.name).join(", ")}</span>
+                <span className="one-line">{t.columns.map(saidName).join(", ")}</span>
                 {isKept(t) && <span className="block">kept by Taskiem</span>}
               </>
             ),
@@ -134,7 +140,7 @@ export function Tables() {
               tone={isKept(t) ? "muted" : undefined}
               title={t.title || t.name}
               side={count(t)}
-              sub={t.columns.map((c) => c.name).join(", ")}
+              sub={t.columns.map(saidName).join(", ")}
               sideSub={
                 <>
                   <code>{t.name}</code>
@@ -146,7 +152,7 @@ export function Tables() {
           ))}
         </Items>
       )}
-      {can("connection.manage") && status.data && <ProjectSettings status={status.data} tables={list.data?.tables.length ?? 0} onChange={() => (status.reload(), list.reload())} />}
+      {advanced && can("connection.manage") && status.data && <ProjectSettings status={status.data} tables={list.data?.tables.length ?? 0} onChange={() => (status.reload(), list.reload())} />}
     </>
   );
 }
@@ -231,6 +237,7 @@ export function TablePage() {
   const status = useLoad(() => get<TablesStatus>("/v1/tables/status"), []);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [naming, setNaming] = useState(false);
   const split = useSplit();
   if (table.error) return <ErrorBox error={table.error} />;
   if (!table.data) return <Skeleton />;
@@ -282,6 +289,7 @@ export function TablePage() {
                 Add a column
               </button>
             )}
+            {edit && <button onClick={() => setNaming(true)}>Name and description</button>}
             {controls.deleteTable && (
               <button onClick={() => setDeleting(true)} className="danger">
                 Delete table
@@ -301,10 +309,11 @@ export function TablePage() {
       {!split && columnsCard}
       <UseInWorkflow table={t} />
       {adding && <AddColumn table={t} onClose={() => setAdding(false)} onDone={() => (setAdding(false), table.reload())} />}
+      {naming && <NameTable table={t} onClose={() => setNaming(false)} onDone={() => (setNaming(false), table.reload())} />}
       {deleting && (
         <ConfirmDelete
-          what={`the table ${t.name} and every row`}
-          name={t.name}
+          what={`the table ${saidName(t)} and every row`}
+          named={t}
           onClose={() => setDeleting(false)}
           run={async () => (await del(`/v1/tables/${t.id}`, { confirm: t.name }), navigate("/tables"))}
         />
@@ -335,8 +344,8 @@ function ColumnRow({ table, column, edit, onChanged }: { table: Table; column: C
           </button>
           {dropping && (
             <ConfirmDelete
-              what={`the column ${column.name} and its data`}
-              name={column.name}
+              what={`the column ${saidName(column)} and its data`}
+              named={column}
               onClose={() => setDropping(false)}
               run={async () => (await del(`/v1/tables/${table.id}/columns/${column.name}`, { confirm: column.name }), setDropping(false), onChanged())}
             />
@@ -381,19 +390,58 @@ function AddColumn({ table, onClose, onDone }: { table: Table; onClose: () => vo
   );
 }
 
-/** A typed confirmation, as Xenibase's own editor asks for drops. */
-function ConfirmDelete({ what, name, onClose, run }: { what: string; name: string; onClose: () => void; run: () => Promise<unknown> }) {
+/** What the table is called and what it is for. The name workflows use stays. */
+function NameTable({ table, onClose, onDone }: { table: Table; onClose: () => void; onDone: () => void }) {
+  const list = useLoad(() => get<{ tables: Table[] }>("/v1/tables?counts=no"), []);
+  const [title, setTitle] = useState(saidName(table));
+  const [description, setDescription] = useState(table.description);
+  const [tried, setTried] = useState(false);
+  const act = useAction();
+  const bad = !title.trim() ? "Give the table a name." : calledSame(list.data?.tables ?? [], title, table.id) ? `You already have a table called ${title.trim()}. Give this one another name.` : null;
+  return (
+    <Modal title="Name and description" onClose={onClose}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (bad) return;
+          void act.run(async () => (await patch(`/v1/tables/${table.id}`, { title: title.trim(), description: description.trim() }), onDone()), "Saved");
+        }}
+      >
+        <Field label="What is it called?" hint={tried && bad ? <span className="error-text">{bad}</span> : "Workflows and pages that use the table go on working."}>
+          <input value={title} maxLength={100} autoFocus aria-invalid={(tried && !!bad) || undefined} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label="Description" hint="What it is for, for whoever opens it next.">
+          <input value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" className="primary" disabled={act.busy}>
+            {act.busy ? "Saving…" : "Save"}
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** A typed confirmation: the name the owner sees. */
+function ConfirmDelete({ what, named, onClose, run }: { what: string; named: { title?: string; name: string }; onClose: () => void; run: () => Promise<unknown> }) {
   const [typed, setTyped] = useState("");
   const act = useAction();
   return (
     <Modal title="Delete" onClose={onClose}>
       <p>
-        This deletes {what}. There is no undo. Type <code>{name}</code> to confirm.
+        This deletes {what}. There is no undo. Type <b>{saidName(named)}</b> to confirm.
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (typed !== name) return;
+          if (!typedName(typed, named)) return;
           void act.run(run, "Deleted");
         }}
       >
@@ -402,7 +450,7 @@ function ConfirmDelete({ what, name, onClose, run }: { what: string; name: strin
         </Field>
         <ErrorBox error={act.error} />
         <div className="toolbar">
-          <button type="submit" className="primary danger" disabled={act.busy || typed !== name}>
+          <button type="submit" className="primary danger" disabled={act.busy || !typedName(typed, named)}>
             Delete
           </button>
           <button type="button" onClick={onClose}>
@@ -434,10 +482,12 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
   // The file's headers that match no column, matched by the person (N5).
   const [csvHeader, setCsvHeader] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [came, setCame] = useState("");
   const act = useAction();
   const reload = () => (page.reload(), onChanged());
   const textColumns = table.columns.filter((c) => c.type === "text" || c.type === "phone" || c.type === "email");
   const header = ["id", ...table.columns.map((c) => c.name)];
+  const headed = (h: string) => table.columns.find((c) => c.name === h)?.title || h;
   useEffect(() => {
     setFileError(null);
     setCsvHeader([]);
@@ -474,7 +524,7 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
             setSearch(q);
           }}
         >
-          <input type="search" value={q} placeholder={textColumns.length > 0 ? `Search ${textColumns[0]?.name} (or column:text)` : "Search column:text"} onChange={(e) => setQ(e.target.value)} aria-label="Search rows" />
+          <input type="search" value={q} placeholder={textColumns.length > 0 ? "Search these rows" : "Search column:text"} onChange={(e) => setQ(e.target.value)} aria-label="Search rows" />
           <button>Search</button>
         </form>
   );
@@ -488,16 +538,29 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
               form.append("file", file);
               if (Object.keys(mapping).length > 0) form.append("mapping", JSON.stringify(mapping));
               void act.run(async () => {
-                const out = await upload<{ imported: number; rows: number }>(`/v1/tables/${table.id}/import`, form);
+                const out = await upload<ImportOut>(`/v1/tables/${table.id}/import`, form);
+                setCame(importedWords(out));
                 setFile(null);
                 (e.target as HTMLFormElement).reset();
                 reload();
-                return out;
-              }, "Imported");
+              }, false);
             }}
           >
             <Field label="Import CSV" hint={fileError ?? "A header row naming the columns, in any case; up to 5,000 rows"}>
-              <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                // A file mended after it was chosen cannot be read again: it is
+                // let go, so choosing the same one again takes it as it is now.
+                onClick={(e) => {
+                  e.currentTarget.value = "";
+                  setFile(null);
+                }}
+                onChange={(e) => {
+                  setCame("");
+                  setFile(e.target.files?.[0] ?? null);
+                }}
+              />
             </Field>
             {unmatched.map((h) => (
               <Field key={h} label={`“${h}” goes in`}>
@@ -515,6 +578,11 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
               </Field>
             ))}
             <button disabled={act.busy || !file || !!fileError}>Import</button>
+            {came && (
+              <p className="hint" role="status" data-testid="import-said">
+                {came}
+              </p>
+            )}
           </form>
   );
   const tools = (
@@ -527,7 +595,7 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
         )}
         {/* Agents may not export a business's table (docs/agents.md). */}
         {!currentAgentSession() && (
-          <a className="button" href={`/v1/tables/${table.id}/export`} download={`${table.name}.csv`}>
+          <a className="button" href={`/v1/tables/${table.id}/export?headings=titles`} download={`${table.name}.csv`}>
             Export CSV
           </a>
         )}
@@ -582,7 +650,7 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
                   <thead>
                     <tr>
                       {header.map((h) => (
-                        <th key={h}>{h}</th>
+                        <th key={h}>{headed(h)}</th>
                       ))}
                     </tr>
                   </thead>
@@ -667,7 +735,7 @@ function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; 
           <thead>
             <tr>
               {header.map((h) => (
-                <th key={h}>{h}</th>
+                <th key={h}>{headed(h)}</th>
               ))}
               {edit && <th><span className="sr-only">Actions</span></th>}
             </tr>
@@ -776,7 +844,7 @@ function UseInWorkflow({ table }: { table: Table }) {
 }
 
 /** Make a table from this file (N5): a column per header, typed from its values, then the rows imported. */
-function TableFromFile({ disabled, onDone }: { disabled: boolean; onDone: () => void }) {
+function TableFromFile({ disabled, tables, onDone }: { disabled: boolean; tables: Table[]; onDone: () => void }) {
   const nav = useNavigate();
   const act = useAction();
   return (
@@ -794,6 +862,7 @@ function TableFromFile({ disabled, onDone }: { disabled: boolean; onDone: () => 
           void act.run(async () => {
             const { header, rows } = parseCSV(await file.text());
             const spec = tableFromCSV(file.name.replace(/\.csv$/i, ""), header, rows);
+            if (calledSame(tables, spec.title)) throw new Error(`You already have a table called ${spec.title}. Bring the rows in there with Import CSV, or give the file another name.`);
             const made = await post<{ id: string }>("/v1/tables", { ...spec, columns: spec.columns.map((c) => ({ ...c, required: false })) });
             const form = new FormData();
             form.append("file", file);

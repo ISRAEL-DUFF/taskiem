@@ -14,16 +14,28 @@ export function phoneOf(text: string): string | null {
 
 /**
  * What a typed value means: true or false; a phone number (kept as text,
- * +234…); a plain number (not one with a leading zero, which is an id or a
- * phone); otherwise the text as typed, without quotes.
+ * +234…); a plain number, 50000 or 50,000 (not one with a leading zero,
+ * which is an id or a phone); otherwise the text as typed, without quotes.
  */
 export function plainValue(text: string): unknown {
   const t = text.trim();
   if (/^(true|false)$/i.test(t)) return t.toLowerCase() === "true";
   const phone = phoneOf(t);
   if (phone) return phone;
-  if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(t)) return Number(t);
+  // 50,000 is fifty thousand: commas between groups of three are dropped.
+  const n = /^-?[1-9]\d{0,2}(,\d{3}){1,4}(\.\d+)?$/.test(t) ? t.replaceAll(",", "") : t;
+  if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n)) return Number(n);
   return t;
+}
+
+/** How a typed value will be kept, for the person typing it. */
+export function keptAs(text: string): string {
+  if (!text.trim()) return "";
+  const v = plainValue(text);
+  if (typeof v === "number") return `Kept as the number ${v}.`;
+  if (typeof v === "boolean") return `Kept as ${v ? "yes" : "no"} (${v}).`;
+  if (phoneOf(text.trim())) return `Kept as the phone number ${v as string}.`;
+  return /\d/.test(text) && !/[A-Za-z]{2}/.test(text) ? "Kept as text, not as a number." : "Kept as text.";
 }
 
 /** A stored value as a person reads it: text without quotes, JSON only for structures. */
@@ -47,3 +59,14 @@ export function resolveSchema(schema: JSONSchema | undefined, types: Record<stri
   }
   return { ...schema, properties: props };
 }
+
+/** The needed boxes of a form left empty, by the names on it, in its order. */
+export function emptyNeeded(schema: JSONSchema, value: unknown): string[] {
+  const v = (value ?? {}) as Record<string, unknown>;
+  return Object.entries(schema.properties ?? {})
+    .filter(([k, p]) => schema.required?.includes(k) && p.default === undefined && (v[k] === undefined || v[k] === null || v[k] === ""))
+    .map(([k, p]) => p.title ?? k);
+}
+
+/** "Amount", "Amount and Name", "Amount, Name and Date". */
+export const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`);

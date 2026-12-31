@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { get, post, type AuthField, type ConnectorInfo } from "../api";
-import { keyProblem, modesOf, splitFields, type ConnectionWebhook } from "../lib/connections";
-import { ErrorBox, Field, Skeleton, useAction, PasswordInput } from "../ui";
+import { canCheck, keyProblem, modesOf, saysOptional, signsInOnly, splitFields, type ConnectionWebhook } from "../lib/connections";
+import { ErrorBox, Skeleton, useAction } from "../ui";
+import { KeyField } from "./KeyField";
 import { MadeWebhooks } from "./MadeWebhooks";
 
 interface LinkView {
@@ -49,7 +50,7 @@ export function ConnectPage() {
     return (
       <div className="login card">
         <h1>This link has ended</h1>
-        <p className="error">{gone}</p>
+        <p className="error">{gone.charAt(0).toUpperCase() + gone.slice(1)}.</p>
       </div>
     );
   if (!view) return <Skeleton rows={3} />;
@@ -77,77 +78,25 @@ export function ConnectPage() {
   );
   const blocked = Object.values(problems).some(Boolean);
   const field = (f: AuthField) => (
-    <Field
+    <KeyField
       key={f.key}
-      label={f.label + (f.required === false ? " (optional)" : "")}
-      hint={
-        <>
-          {f.help}
-          {f.where && (
-            <>
-              {f.help ? " " : ""}Find it in <strong>{f.where}</strong>
-              {f.link && (
-                <>
-                  {" "}
-                  (
-                  <a href={f.link} target="_blank" rel="noreferrer">
-                    open it
-                  </a>
-                  )
-                </>
-              )}
-              .
-            </>
-          )}
-          {problems[f.key] && (
-            <span className="error-text" role="alert">
-              {" "}
-              {problems[f.key]?.charAt(0).toUpperCase()}
-              {problems[f.key]?.slice(1)}.
-            </span>
-          )}
-        </>
-      }
-    >
-      {f.multiline ? (
-        <textarea
-          autoComplete="off"
-          spellCheck={false}
-          rows={5}
-          value={creds[f.key] ?? ""}
-          required={f.required !== false}
-          onChange={(e) =>
-            setCreds({ ...creds, [f.key]: e.target.value.trim() })
-          }
-        />
-      ) : (
-        f.secret ? (
-          <PasswordInput
-            what={/password/i.test(f.label) ? "password" : "key"}
-            autoComplete="off"
-            value={creds[f.key] ?? ""}
-            required={f.required !== false}
-            aria-invalid={!!problems[f.key]}
-            onChange={(e) =>
-              setCreds({ ...creds, [f.key]: e.target.value.trim() })
-            }
-          />
-        ) : (
-          <input
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={creds[f.key] ?? ""}
-            required={f.required !== false}
-            aria-invalid={!!problems[f.key]}
-            onChange={(e) =>
-              setCreds({ ...creds, [f.key]: e.target.value.trim() })
-            }
-          />
-        )
-      )}
-    </Field>
+      field={f}
+      optional={saysOptional(c, f)}
+      value={creds[f.key] ?? ""}
+      problem={problems[f.key]}
+      onChange={(v) => setCreds((old) => ({ ...old, [f.key]: v }))}
+    />
   );
+  if (signsInOnly(c) && !signIn)
+    return (
+      <div className="login card">
+        <h1>{c.name} cannot be connected yet</h1>
+        <p>
+          {c.name} is connected by signing in, and that is not set up on this
+          Taskiem yet. There is nothing to paste.
+        </p>
+      </div>
+    );
   return (
     <div className="login card" data-testid="connect-page">
       <h1>
@@ -210,8 +159,11 @@ export function ConnectPage() {
           }}
         >
           <p className="hint">
-            Copy each value from {c.name} and paste it here. Taskiem checks it
-            with {c.name} before saving it, and it never appears in your chat.
+            Copy each value from {c.name} and paste it here. It never appears in
+            your chat.{" "}
+            {canCheck(c)
+              ? `Taskiem checks it with ${c.name} before saving it.`
+              : `Taskiem cannot ask ${c.name} if it is right, so copy it with care.`}
           </p>
           {modes.length > 1 && (
             <fieldset className="choice">

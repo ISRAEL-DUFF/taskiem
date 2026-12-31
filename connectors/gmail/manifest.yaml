@@ -19,9 +19,9 @@ category: productivity
 auth:
   type: custom
   fields:
-    - { key: service_account_json, label: "Service account key (JSON); needs domain-wide delegation and a subject", secret: true, required: false }
-    - { key: subject, label: "Mailbox to act as (service accounts), e.g. ops@yourcompany.com", required: false }
-    - { key: client_id, label: OAuth client id (refresh-token connections), required: false }
+    - { key: service_account_json, label: Service account key, help: "The whole JSON file Google gives for a service account your Google Workspace lets act for the mailbox below.", secret: true, required: false }
+    - { key: subject, label: Mailbox, help: "The address to send and read as, like ops@yourcompany.com.", required: false }
+    - { key: client_id, label: OAuth client ID, required: false }
     - { key: client_secret, label: OAuth client secret, secret: true, required: false }
     - { key: refresh_token, label: OAuth refresh token, secret: true, required: false }
     - { key: scopes, label: "Scopes for service accounts (default https://www.googleapis.com/auth/gmail.modify)", required: false }

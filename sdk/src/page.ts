@@ -97,7 +97,7 @@ export interface PageItem {
 
 export interface PageDetail {
   title: string;
-  lines?: { label: string; value: string; naira?: boolean }[];
+  lines?: { label: string; value: string; naira?: boolean; money?: "naira" }[];
 }
 
 export type PageBlock =
@@ -110,6 +110,7 @@ export type PageBlock =
       source: PageSource;
       of?: string;
       naira?: boolean;
+      money?: "naira";
       tone?: Tone;
       lead?: boolean;
       alert?: boolean;
@@ -132,7 +133,7 @@ export type PageBlock =
       id: string;
       type: "table";
       source: PageSource;
-      columns: { column: string; label?: string; naira?: boolean; edit?: boolean }[];
+      columns: { column: string; label?: string; naira?: boolean; money?: "naira"; edit?: boolean }[];
       title?: string;
       size?: "full" | "half";
       detail?: PageDetail;
@@ -163,6 +164,7 @@ export type PageBlock =
       title?: string;
       size?: "full" | "half";
       naira?: boolean;
+      money?: "naira";
       empty?: string;
     };
 
@@ -240,7 +242,7 @@ export function figure(id: string, f: Omit<Extract<PageBlock, { type: "figure" }
 }
 
 type ItemIn = { title: PageValue; sub?: PageValue; state?: { text: PageValue; tone?: Tone; tones?: Record<string, Tone> } };
-type DetailIn = { title: PageValue; lines?: { label: string; value: PageValue; naira?: boolean }[] };
+type DetailIn = { title: PageValue; lines?: { label: string; value: PageValue; naira?: boolean; money?: "naira" }[] };
 type RowStatusIn = { workflow: string; run?: PageValue; to?: PageValue };
 
 function rowStatus(r: RowStatusIn | undefined, path: string): RowStatus | undefined {
@@ -259,7 +261,7 @@ function detail(d: DetailIn | undefined, path: string): PageDetail | undefined {
   if (!d) return undefined;
   return clean({
     title: pageValue(d.title, `${path}.title`),
-    lines: d.lines?.map((l, i) => clean({ label: l.label, value: pageValue(l.value, `${path}.lines[${i}].value`), naira: l.naira })),
+    lines: d.lines?.map((l, i) => clean({ label: l.label, value: pageValue(l.value, `${path}.lines[${i}].value`), naira: l.naira, money: l.money })),
   });
 }
 
@@ -274,7 +276,7 @@ export function list(
 /** A table: rows in up to six columns, a yes/no one ticked in place with edit. */
 export function table(
   id: string,
-  t: { source: PageSource; columns: { column: string; label?: string; naira?: boolean; edit?: boolean }[]; title?: string; size?: "full" | "half"; detail?: DetailIn; actions?: PageAction[]; status?: RowStatusIn; empty?: string },
+  t: { source: PageSource; columns: { column: string; label?: string; naira?: boolean; money?: "naira"; edit?: boolean }[]; title?: string; size?: "full" | "half"; detail?: DetailIn; actions?: PageAction[]; status?: RowStatusIn; empty?: string },
 ): PageBlock {
   return clean({ id, type: "table" as const, ...t, detail: detail(t.detail, `${id}.detail`), status: rowStatus(t.status, `${id}.status`) });
 }
@@ -316,7 +318,7 @@ export function board(
 /** A chart (G4): bars or a line, one measure over time or by a group, worked out by the server. A tool's chart names each row's label and value (over item). */
 export function chart(
   id: string,
-  c: { source: PageSource; kind: "bars" | "line"; of?: string; by?: string; period?: "day" | "week" | "month"; last?: number; label?: PageValue; value?: PageValue; title?: string; size?: "full" | "half"; naira?: boolean; empty?: string },
+  c: { source: PageSource; kind: "bars" | "line"; of?: string; by?: string; period?: "day" | "week" | "month"; last?: number; label?: PageValue; value?: PageValue; title?: string; size?: "full" | "half"; naira?: boolean; money?: "naira"; empty?: string },
 ): PageBlock {
   const { kind, of, by, period, last, label, value, ...rest } = c;
   return clean({ id, type: "chart" as const, ...rest, chart: clean({ kind, of, by, period, last, label: word(label, `${id}.label`), value: word(value, `${id}.value`) }) });

@@ -34,3 +34,27 @@ export function greeting(now = new Date()): string {
   const h = now.getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
+
+/** A time zone as people say it: "Lagos time", "New York time", "UTC". */
+export function zoneWords(tz: string | undefined): string {
+  const zone = tz || "Africa/Lagos";
+  if (!zone.includes("/")) return zone;
+  return `${(zone.split("/").pop() ?? zone).replaceAll("_", " ")} time`;
+}
+
+/** A moment in another time zone, named: "Tue 14 Oct, 08:00, Lagos time". */
+export function whenIn(d: Date, tz: string | undefined, now = new Date()): string {
+  const zone = tz || "Africa/Lagos";
+  // The same clock reading, as local time, so the words are the usual ones.
+  const there = (x: Date) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(x).map((v) => [v.type, Number(v.value)]),
+    );
+    return new Date(p.year ?? 1970, (p.month ?? 1) - 1, p.day ?? 1, p.hour ?? 0, p.minute ?? 0);
+  };
+  try {
+    return `${whenWords(there(d), there(now))}, ${zoneWords(zone)}`;
+  } catch {
+    return whenWords(d, now); // a zone this browser does not know
+  }
+}

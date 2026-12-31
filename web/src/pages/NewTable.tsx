@@ -8,7 +8,7 @@ import { get, post } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { useLeaveWarning } from "../lib/leave";
-import { COLUMN_TYPES, TABLE_STARTS, TYPE_HELP, TYPE_WORDS, draftColumns, draftErrors, nameError, nameFrom, personalByDefault, sampleCell, startColumns, type ColumnType, type DraftColumn, type Table, type TablesStatus } from "../lib/tables";
+import { COLUMN_TYPES, TABLE_STARTS, TYPE_HELP, TYPE_WORDS, calledSame, draftColumns, draftErrors, nameError, nameFrom, personalByDefault, sampleCell, startColumns, type ColumnType, type DraftColumn, type Table, type TablesStatus } from "../lib/tables";
 import { ErrorBox, Field, PageHeader, useAction, useLoad } from "../ui";
 
 let nextKey = 1;
@@ -35,6 +35,8 @@ export function NewTable() {
   const names = list.data?.tables.map((t) => t.name) ?? [];
   const name = typedName || nameFrom(title, names, "table");
   const nameBad = typedName ? (nameError(typedName) ?? (names.includes(typedName) ? "you already have a table with this name" : null)) : null;
+  const same = calledSame(list.data?.tables ?? [], title);
+  const titleBad = !title.trim() ? "Give the table a name." : same ? `You already have a table called ${title.trim()}. Give this one another name.` : null;
   const errors = draftErrors(columns);
   const unavailable = status.data && !status.data.available;
   const change = (cs: DraftColumn[]) => (setColumns(cs), setTouched(true));
@@ -74,7 +76,7 @@ export function NewTable() {
           onSubmit={(e) => {
             e.preventDefault();
             setTried(true);
-            if (!title.trim() || nameBad || errors.size > 0 || columns.length === 0) {
+            if (titleBad || nameBad || errors.size > 0 || columns.length === 0) {
               // To what needs an answer, once it is marked.
               requestAnimationFrame(() => {
                 const bad = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -99,8 +101,8 @@ export function NewTable() {
               </button>
             ))}
           </fieldset>
-          <Field label="What is it called?" hint={tried && !title.trim() ? <span className="error-text">Give the table a name.</span> : undefined}>
-            <input value={title} maxLength={100} autoFocus placeholder="e.g. Debtors" aria-invalid={(tried && !title.trim()) || undefined} onChange={(e) => setTitle(e.target.value)} />
+          <Field label="What is it called?" hint={tried && titleBad ? <span className="error-text">{titleBad}</span> : undefined}>
+            <input value={title} maxLength={100} autoFocus placeholder="e.g. Debtors" aria-invalid={(tried && !!titleBad) || undefined} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <h2 id="new-columns">Columns</h2>
           <ColumnLines columns={columns} onChange={change} errors={tried ? errors : new Map<number, string>()} />

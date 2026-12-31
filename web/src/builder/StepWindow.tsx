@@ -10,7 +10,7 @@ import { StepPanel } from "../canvas/StepPanel";
 import { FIELD_DRAG } from "../forms/FieldText";
 import { isContainer } from "../lib/flow";
 import type { Source } from "../lib/plaincanvas";
-import { useFocusTrap } from "../ui";
+import { ErrorBox, useFocusTrap } from "../ui";
 import { ContainerSettings } from "./ContainerSettings";
 import type { TryResult } from "./Canvas";
 import { lookOf } from "./look";
@@ -23,6 +23,8 @@ interface Props {
   problems: Problem[];
   result?: TryResult;
   testing: boolean;
+  /** Why the test could not run, said here: the press was here. */
+  testError?: unknown;
   kept: boolean;
   readOnly: boolean;
   /** "Step 3 of 6", and the steps either side by name. */
@@ -80,6 +82,11 @@ export function StepWindow(p: Props) {
             <Icon name="close" />
           </button>
         </header>
+        {p.testError !== undefined && p.testError !== null && (
+          <div data-testid="test-refused" style={{ padding: "0 16px" }}>
+            <ErrorBox error={p.testError} />
+          </div>
+        )}
 
         <div className="stepwin-body">
           <section className="stepwin-in" aria-label="What came in">
@@ -128,7 +135,7 @@ export function StepWindow(p: Props) {
                   step={p.step}
                   others={[]}
                   connectors={p.connectors}
-                  sources={p.sources}
+                  sources={p.result ? p.sources.map((s) => ({ ...s, sample: valueAt(p.result, s.expr) })) : p.sources}
                   problems={p.problems}
                   onChange={p.onChange}
                   onRename={p.onRename}
@@ -171,7 +178,7 @@ export function StepWindow(p: Props) {
         <footer className="stepwin-foot">
           {prev ? (
             <button type="button" className="quiet" onClick={() => p.onGo(prev.id)}>
-              <Icon name="back" /> {prev.title}
+              <Icon name="back" /> <span>{prev.title}</span>
             </button>
           ) : (
             <span />
@@ -181,7 +188,7 @@ export function StepWindow(p: Props) {
           </span>
           {next && (
             <button type="button" className="quiet" onClick={() => p.onGo(next.id)}>
-              {next.title} <Icon name="chevron" />
+              <span>{next.title}</span> <Icon name="chevron" />
             </button>
           )}
           <span className="grow" />

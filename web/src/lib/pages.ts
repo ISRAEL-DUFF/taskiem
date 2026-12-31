@@ -51,7 +51,9 @@ export interface Part {
   label?: string;
   value?: "count" | "sum" | "output";
   of?: string;
+  /** The number is money kept in kobo; or, with money "naira", in naira. */
   naira?: boolean;
+  money?: "naira";
   tone?: Tone;
   lead?: boolean;
   change?: { column: string; period: "day" | "week" | "month" };
@@ -59,8 +61,8 @@ export interface Part {
   source?: Source;
   item?: { title: string; sub?: string; state?: { text: string; tone?: Tone; tones?: Record<string, Tone> } };
   group?: { column: string; order?: string[] };
-  columns?: { column: string; label?: string; naira?: boolean; edit?: boolean }[];
-  detail?: { title: string; lines?: { label: string; value: string; naira?: boolean }[] };
+  columns?: { column: string; label?: string; naira?: boolean; money?: "naira"; edit?: boolean }[];
+  detail?: { title: string; lines?: { label: string; value: string; naira?: boolean; money?: "naira" }[] };
   empty?: string;
   /** G2: buttons (the page's, or each row's), a counting figure as an alert, a status's workflow. */
   actions?: PageActionDef[];
@@ -143,6 +145,8 @@ export interface PageDetail extends PageSummary {
   document: PageDoc | null;
   draft?: PageDoc | null;
   draft_at?: string;
+  /** What is saved now, sent back with a save (someone else's since is told). */
+  digest?: string;
   problems?: PageProblem[];
   shows?: string[];
   /** The page's settings: about how many runs its tools start a day. */
@@ -254,7 +258,7 @@ export interface DrawnAction {
 /** What pressing a button gives. */
 export interface ActResult {
   kind: DrawnAction["kind"];
-  tool?: { button: string; command: string; name: string; inputs: Record<string, unknown>; once: boolean };
+  tool?: { button: string; command: string; name: string; inputs: Record<string, unknown>; once: boolean; /** The row it was pressed on, as the part names it. */ about?: string };
   asks?: string;
   sent?: boolean;
   run?: string;
@@ -591,6 +595,55 @@ export function columnsFor(t: Table | undefined, what: "any" | "pick" | "number"
   return out;
 }
 
+// --- money on a page ---
+
+/** What a money column's numbers are in: a table people type in holds
+ * naira; Taskiem's records and a *_kobo column hold kobo. */
+export type MoneyUnit = "naira" | "kobo";
+export type MoneyMark = { naira?: boolean; money?: "naira" };
+
+/** What a part, a column or a line says its money is in; null: not money. */
+export const moneyIn = (m: MoneyMark): MoneyUnit | null => (m.money === "naira" ? "naira" : m.naira ? "kobo" : null);
+
+/** The marks the document keeps for a unit. */
+export const moneyPatch = (u: MoneyUnit | null): MoneyMark => ({ naira: u === "kobo" || undefined, money: u === "naira" ? "naira" : undefined });
+
+/** The unit a column (or a tool's answer) most likely holds, by its name. */
+export const moneyUnit = (column: string, t?: Table): MoneyUnit => (isRecords(t?.name) || /(_k|K|^k)obo$/.test(column) ? "kobo" : "naira");
+
+/** The columns of Taskiem's records that are amounts, always in kobo. */
+const RECORD_MONEY = ["total", "paid", "owed", "fee"];
+export const recordMoney = (t: Table | undefined, column: string): MoneyMark => (isRecords(t?.name) && RECORD_MONEY.includes(column) ? { naira: true } : {});
+
+/** The money marks of a line of a row's card: as the part's own column has
+ * it, else as Taskiem's records are. */
+export const lineMoney = (part: Part, t: Table | undefined, column: string): MoneyMark => {
+  const c = part.columns?.find((x) => x.column === column);
+  return c && moneyIn(c) ? moneyPatch(moneyIn(c)) : recordMoney(t, column);
+};
+
+/** The card's lines with one column's money marked. */
+export const linesMoney = (part: Part, column: string, m: MoneyMark): Partial<Part> =>
+  part.detail ? { detail: { ...part.detail, lines: part.detail.lines?.map((l) => (columnOf(l.value) === column ? { ...l, ...m } : l)) } } : {};
+
+/** The first number the rows hold in a column. */
+export function firstNumber(rows: Record<string, unknown>[], column: string): number | null {
+  for (const r of rows) {
+    const v = r[column];
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    if (Number.isFinite(n) && n !== 0) return n;
+  }
+  return null;
+}
+
+/** How a number will read: "The first row's 5,000 will read ₦5,000." */
+export function moneyExample(first: number | null, unit: MoneyUnit): string {
+  const n = first ?? (unit === "kobo" ? 500000 : 5000);
+  const kobo = Math.round(unit === "kobo" ? n : n * 100);
+  const shown = `₦${(kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: kobo % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  return `${first === null ? "For example," : "The first row's"} ${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })} will read ${shown}.`;
+}
+
 /** A short id not yet used on the page. */
 export function freeId(parts: { id: string }[], base: string): string {
   const clean = base.replace(/[^a-z0-9_]/g, "_").replace(/^[^a-z]+/, "") || "part";
@@ -748,6 +801,24 @@ export function titleCols(v: string | undefined): string[] {
 /** New page's "Nothing yet": a page started with a heading only. */
 export const EMPTY = "empty:";
 
+/** The roles named that the business does not have (known: every role it
+ * has; none known, nothing is said). */
+export const rolesMissing = (roles: string[], known: string[]): string[] => (known.length === 0 ? [] : roles.filter((r) => !known.includes(r)));
+
+/** What is said of roles the business does not have, "" when there are none. */
+export function missingRoleWords(missing: string[]): string {
+  if (missing.length === 0) return "";
+  return `Nobody here has the role ${missing.map((r) => r.replace(/_/g, " ")).join(" or ")}, so it lets nobody in. Check the spelling, or give someone that role under Members & keys.`;
+}
+
+/** The choices of a filter as typed, with commas between. */
+export const readChoices = (text: string): string[] =>
+  text
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+
 /** A page's short name from its name ("Deliveries today" → deliveries-today),
  * not one of taken (the next free: -2, -3). */
 export function pageName(title: string, taken: string[]): string {
@@ -842,7 +913,7 @@ export function newPart(kind: string, t: Table | undefined, parts: { id: string 
       return { id: freeId(parts, "heading"), type: "heading", title: "A heading" };
     case "sum": {
       const num = columnsFor(t, "sum")[0];
-      return { id: freeId(parts, "total"), type: "figure", label: num ? `Total ${num.words.toLowerCase()}` : "Total", value: "sum", of: num?.name ?? "", source: { table } };
+      return { id: freeId(parts, "total"), type: "figure", label: num ? `Total ${num.words.toLowerCase()}` : "Total", value: "sum", of: num?.name ?? "", ...recordMoney(t, num?.name ?? ""), source: { table } };
     }
     case "list": {
       const title = text[0]?.name ?? any[0]?.name ?? "";
@@ -853,11 +924,11 @@ export function newPart(kind: string, t: Table | undefined, parts: { id: string 
         title: t?.title || t?.name || "List",
         source: { table, order: [{ column: "created_at", desc: true }] },
         item: { title: showColumn(title) || "='#' + row.id", ...(sub ? { sub: showColumn(sub) } : {}) },
-        detail: { title: showColumn(title) || "='#' + row.id", lines: any.slice(0, 11).map((c) => ({ label: c.words, value: showColumn(c.name) })) },
+        detail: { title: showColumn(title) || "='#' + row.id", lines: any.slice(0, 11).map((c) => ({ label: c.words, value: showColumn(c.name), ...recordMoney(t, c.name) })) },
       };
     }
     case "table":
-      return { id: freeId(parts, "table"), type: "table", title: t?.title || t?.name || "Table", source: { table }, columns: any.slice(0, 3).map((c) => ({ column: c.name })) };
+      return { id: freeId(parts, "table"), type: "table", title: t?.title || t?.name || "Table", source: { table }, columns: any.slice(0, 3).map((c) => ({ column: c.name, ...recordMoney(t, c.name) })) };
     case "board": {
       const title = text[0]?.name ?? any[0]?.name ?? "";
       const by = columnsFor(t, "group").find((c) => /status|state|stage/.test(c.name)) ?? columnsFor(t, "group")[0];

@@ -9,7 +9,7 @@ import { Decide } from "./Approvals";
 import { useConfirm } from "./ConfirmSheet";
 import { MadeToolSheet } from "./MadeToolSheet";
 import { DescribePageModal, StartersModal } from "./PageStarters";
-import { Board, Chart, type Move } from "./PageG4";
+import { Board, Chart, WhyOff, type Move } from "./PageG4";
 import {
   stillWorking,
   workedWords,
@@ -29,6 +29,7 @@ import {
   EMPTY,
   isRecords,
   newPageDoc,
+  pageName,
   recordTables,
   withUses,
   type RecordView,
@@ -110,7 +111,7 @@ export function Pages() {
           {data.pages.map((p) => (
             <Item
               key={p.name}
-              to={`/pages/${p.name}`}
+              to={!p.published && data.can_edit ? `/pages/${p.name}/edit` : `/pages/${p.name}`}
               icon={pageIcon(p.icon)}
               title={p.title}
               side={p.pinned ? <span className="badge sf-status ok">Pinned</span> : !p.published ? <span className="badge sf-status muted">Draft</span> : undefined}
@@ -180,12 +181,16 @@ function NewPage({ onClose }: { onClose: () => void }) {
   const pages = useLoad(() => get<PageList>("/v1/pages"), []);
   const [table, setTable] = useState("");
   const [title, setTitle] = useState("");
+  // The name's short form is one the chat uses already (orders): another is asked for.
+  const [short, setShort] = useState<string>();
+  const [refused, setRefused] = useState<string>();
   const act = useAction();
   const navigate = useNavigate();
   const list = (tables.data?.tables ?? []).filter((t) => !t.kept_by);
   const views = recordTables(records.data?.records ?? []);
   const picked = table || list[0]?.id || views[0]?.id || EMPTY;
   const own = picked === EMPTY || isRecords(picked);
+  const taken = (pages.data?.pages ?? []).map((p) => p.name);
   return (
     <Modal title="New page" onClose={onClose}>
       {!!tables.error && <ErrorBox error={tables.error} />}
@@ -199,9 +204,17 @@ function NewPage({ onClose }: { onClose: () => void }) {
                 navigate(`/pages/${pg.name}/edit`);
                 return;
               }
-              const doc = newPageDoc(title, (pages.data?.pages ?? []).map((p) => p.name), views.find((v) => v.id === picked));
-              const pg = await post<PageDetail>("/v1/pages", { document: withUses(doc, views) });
-              navigate(`/pages/${pg.name}/edit`);
+              const doc = newPageDoc(title, taken, views.find((v) => v.id === picked));
+              if (short !== undefined) doc.name = pageName(short, []);
+              try {
+                const pg = await post<PageDetail>("/v1/pages", { document: withUses(doc, views) });
+                navigate(`/pages/${pg.name}/edit`);
+              } catch (err) {
+                const why = err instanceof ApiError && (err.problems as { path?: string; message?: string }[]).find((p) => p.path === "/name")?.message;
+                if (!why) throw err;
+                setRefused(why);
+                setShort(short ?? pageName(`my ${title}`, taken));
+              }
             }, false);
           }}
         >
@@ -224,6 +237,16 @@ function NewPage({ onClose }: { onClose: () => void }) {
             <Field label="Its name">
               <input value={title} maxLength={60} required onChange={(e) => setTitle(e.target.value)} />
             </Field>
+          )}
+          {own && short !== undefined && (
+            <>
+              <p className="warning" role="alert" data-testid="page-name-refused">
+                {refused}
+              </p>
+              <Field label="Its short name" hint="What people type to open it in the Taskiem chat. The page keeps the name you gave it above.">
+                <input value={short} maxLength={24} required onChange={(e) => setShort(e.target.value)} />
+              </Field>
+            </>
           )}
           <ErrorBox error={act.error} />
           <div className="toolbar">
@@ -531,7 +554,7 @@ export function DrawnPageView({
  * sheet. The server reads the row again and works the values out. */
 function usePagePress(name: string, draft: boolean, values: Record<string, string>, reload: () => void) {
   const { confirm, node: asking } = useConfirm();
-  const [tool, setTool] = useState<{ command: string; values: Record<string, unknown>; button: string } | null>(null);
+  const [tool, setTool] = useState<{ command: string; values: Record<string, unknown>; button: string; about?: string } | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
   const q = [filtersParam(values), draft ? "draft=1" : ""].filter(Boolean).join("&");
   const path = `/v1/pages/${name}/act${q ? `?${q}` : ""}`;
@@ -543,7 +566,7 @@ function usePagePress(name: string, draft: boolean, values: Record<string, strin
     try {
       const r = await post<ActResult>(path, body);
       if (r.kind === "tool" && r.tool) {
-        setTool({ command: r.tool.command, values: r.tool.inputs, button: r.tool.button });
+        setTool({ command: r.tool.command, values: r.tool.inputs, button: r.tool.button, about: r.tool.about });
       } else if (r.kind === "signal") {
         if (!(await confirm({ title: r.asks ?? `${a.label}?`, ok: `Yes, ${a.label.toLowerCase()}` }))) return;
         const sent = await post<ActResult>(path, { ...body, yes: true });
@@ -565,6 +588,7 @@ function usePagePress(name: string, draft: boolean, values: Record<string, strin
           command={tool.command}
           values={tool.values}
           button={tool.button}
+          about={tool.about}
           onClose={() => (setTool(null), reload())}
         />
       )}
@@ -956,7 +980,12 @@ function Rows({
                     </td>
                   )
                 )}
-                {hasActions && onPress && <td data-label="Buttons">{rowActions(r)}</td>}
+                {hasActions && onPress && (
+                  <td data-label="Buttons">
+                    {rowActions(r)}
+                    <WhyOff actions={r.actions} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

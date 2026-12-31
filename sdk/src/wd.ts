@@ -174,6 +174,8 @@ export interface ApprovalStep extends StepBase {
     count?: number;
     timeout?: Duration;
     on_timeout?: "reject" | "fail" | `escalate:${string}`;
+    /** What a no does: stop skips every step that needs this one; continue, and none, carry on. */
+    on_reject?: "stop" | "continue";
     subject?: Values;
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Step, WorkflowDefinition } from "@sdk/wd";
-import { earlierAnywhere, inForeach, sampleWords, sourcesAnywhere, valueAt, withStarted } from "./sources";
+import { earlierAnywhere, inForeach, sampleWords, sourcesAnywhere, valueAt, withStarted, hearsTransfers, missesTransfers, MONEY_IN_EVENTS } from "./sources";
 import { newChoice } from "../lib/flow";
+import { segmentsOf } from "../lib/fieldtext";
+import { rulesOf } from "../lib/plaincanvas";
 
 const form = (id: string, needs?: string[]): Step =>
   ({ id, type: "form", config: { title: id, to: { role: "owner" }, schema: { type: "object", properties: { qty: { type: "integer", title: "Quantity" } } } }, ...(needs ? { needs } : {}) }) as Step;
@@ -25,6 +27,30 @@ describe("what a step can use", () => {
     expect(labels).toEqual(["What was filled in: Customer name", "From “ask”: Quantity", "From “more”: Quantity"]);
     expect(inForeach(def().steps, "per")).toBe(true);
     expect(sourcesAnywhere(def(), "per", [])[0]).toEqual({ label: "This item", expr: "=item" });
+  });
+});
+
+describe("an item's parts in a for each", () => {
+  const over = (items: string, read?: object): Pick<WorkflowDefinition, "trigger" | "inputs" | "steps"> => ({
+    trigger: { type: "manual" },
+    inputs: { schema: { type: "object", properties: { people: { type: "array", items: { type: "object", properties: { phone: { type: "string", title: "Phone" }, owed_kobo: { type: "integer" } } } } } } },
+    steps: [...(read ? [read as Step] : []), { id: "each", type: "foreach", ...(read ? { needs: ["read"] } : {}), config: { items, steps: [form("per")] } } as unknown as Step],
+  });
+  const parts = (d: Parameters<typeof sourcesAnywhere>[0], more?: Parameters<typeof sourcesAnywhere>[4]) => sourcesAnywhere(d, "per", [], [], more).filter((s) => s.expr.includes("item.")).map((s) => [s.label, s.expr]);
+  it("come from a form's list, a data table's columns or the last test", () => {
+    expect(parts(over("=trigger.body.people"))).toEqual([
+      ["This item: Phone", "=item.phone"],
+      ["This item: owed (₦)", "=double(item.owed_kobo) / 100.0"],
+    ]);
+    const read = { id: "read", type: "connector", connector: "xenibase@1", action: "read_rows", connection: "data_tables", input: { table: "customers" } };
+    const tables = { customers: [{ name: "full_name", title: "Name" }, { name: "owes", title: "Owes", type: "number" }] };
+    expect(parts(over("=steps.read.output.rows", read), { tables })).toEqual([
+      ["This item: Name", "=item.full_name"],
+      ["This item: Owes", "=item.owes"],
+    ]);
+    const http = { id: "read", type: "http", config: { method: "GET", url: "https://x.example" } };
+    expect(parts(over("=steps.read.output.body.list", http), { result: { outputs: { read: { body: { list: [{ email: "a@b.example" }] } } } } })).toEqual([["This item: email", "=item.email"]]);
+    expect(parts(over("=steps.read.output.body.list", http))).toEqual([]);
   });
 });
 
@@ -53,5 +79,31 @@ describe("what started it", () => {
     expect(hook.map((s) => s.expr)).toEqual(["=trigger.body.name", "=steps.check.output.ok"]);
     const form = [{ label: "What was filled in: Name", expr: "=trigger.body.name" }];
     expect(withStarted(form, { type: "form" }, { trigger: { body: { name: "Ada", extra: 1 } } })).toBe(form);
+  });
+});
+
+describe("money in, both ways it comes", () => {
+  const both = { type: "capability_event", config: { events: MONEY_IN_EVENTS } };
+  it("knows a workflow that hears payments but not transfers", () => {
+    expect(hearsTransfers(both)).toBe(true);
+    expect(missesTransfers(both)).toBe(false);
+    expect(missesTransfers({ type: "capability_event", config: { events: ["payment.received"] } })).toBe(true);
+    expect(missesTransfers({ type: "capability_event", config: { events: ["payout.failed"] } })).toBe(false);
+    expect(missesTransfers({ type: "webhook" })).toBe(false);
+  });
+  it("offers what both give, read whichever came", () => {
+    const [amount, who, reference] = withStarted([], both).map((s) => s.expr);
+    const card = { trigger: { fields: { amount_kobo: 500000, payment_id: "P1" } }, outputs: {} };
+    const transfer = { trigger: { fields: { amount_kobo: 500000, reference: "R1", payer_name: "Ada" } }, outputs: {} };
+    expect(valueAt(card, amount ?? "")).toBe(5000);
+    expect([valueAt(card, who ?? ""), valueAt(transfer, who ?? "")]).toEqual(["a customer", "Ada"]);
+    expect([valueAt(card, reference ?? ""), valueAt(transfer, reference ?? "")]).toEqual(["P1", "R1"]);
+  });
+  it("keeps them readable in a message and in a rule", () => {
+    for (const s of withStarted([], both)) {
+      const e = s.expr.slice(1);
+      expect(segmentsOf(`='Hi ' + string(${e})`, () => "x")).toEqual([{ text: "Hi " }, { expr: s.expr, label: "x" }]);
+    }
+    expect(rulesOf("=trigger.fields.?payer_name.orValue('a customer') == 'Ada'")?.rules).toHaveLength(1);
   });
 });

@@ -116,7 +116,7 @@ func (s *Server) tellAt(ctx context.Context, c *chat, page, action, tell string)
 // officeKept are typed commands that do as they always did.
 var officeKept = []*regexp.Regexp{payrollShowWords, payrollMonthWords, payrollApproveWords, payrollLockWords, payrollRejectWords, payrollPrepareWords, payrollAddWords, payrollEndWords,
 	payrollPayWords, payrollMoveWords, payrollBankWords, payrollMineWords, payrollBonusWords, payrollGiveWords, payrollDeductWord, payrollLeaveWords, payrollBackWords,
-	inviteRe, regexp.MustCompile(`(?i)^\s*invite\b`), runAutoRe, savedSaveWords, officeRemindCmd}
+	inviteRe, regexp.MustCompile(`(?i)^\s*invite\b`), runAutoRe, savedSaveWords, officeRemindCmd, addColumnRe}
 
 // officeWords reads a sentence of the office; false when it is none, and
 // is read as before.
@@ -705,6 +705,10 @@ func (s *Server) inviteOut(ctx context.Context, c *chat, n officeSaid, said bool
 
 // listAddOut is an entry for one of the lists kept.
 func (s *Server) listAddOut(ctx context.Context, c *chat, n officeSaid) (namedOut, bool, error) {
+	// "add a column town to customers", said aloud: a column, never an entry.
+	if m := addColumnRe.FindStringSubmatch("add " + strings.TrimSpace(n.Who) + " to " + strings.TrimSpace(n.What)); m != nil {
+		return namedOut{Cmd: "add column " + m[1] + " to " + m[2], Kind: "waiting", Action: "lists.add"}, true, nil
+	}
 	if _, err := s.tables(); err != nil {
 		return namedOut{}, false, nil //nolint:nilerr // no lists here
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,11 @@ const AlertFormRequest = "form.request"
 // forms goes over its own submission limit and asks for a phone code
 // first for the next hour (forms 7.3): once per guard.
 const AlertFormGuarded = "form.guarded"
+
+// AlertFormUnsent is the alert a business's owners get when a form step
+// asked nobody (a wrong number, a run nobody started by hand): the run
+// waits for an answer that cannot come. Once a day for a step.
+const AlertFormUnsent = "form.unsent"
 
 // Tick sends what is due: form steps' links and reminders, verification
 // codes, and expires requests past their time. The api role runs it.
@@ -91,6 +97,11 @@ func (s *Service) alertGuarded(ctx context.Context) error {
 
 type pending struct {
 	id        uuid.UUID
+	run       uuid.UUID
+	step      string
+	workflow  uuid.UUID
+	name      string // the workflow's
+	noted     bool   // its owners were told it was not sent
 	title     string
 	recipient map[string]any
 	prefill   map[string]any
@@ -126,8 +137,9 @@ func (s *Service) sendRequests(ctx context.Context, tenant uuid.UUID) error {
 		// fill it and hold back a newer request's first link. The app clock
 		// ($1) decides a reminder, as sendRequest does.
 		rows, err := tx.Query(ctx, `SELECT r.id, r.title, r.recipient, r.prefill, r.via, r.verify,
-			ARRAY(SELECT extract(epoch FROM x)::bigint FROM unnest(r.remind) x), r.sent_at, r.reminders_sent, r.expires_at, t.name, r.schema
-			FROM form_requests r JOIN tenants t ON t.id = r.tenant_id
+			ARRAY(SELECT extract(epoch FROM x)::bigint FROM unnest(r.remind) x), r.sent_at, r.reminders_sent, r.expires_at, t.name, r.schema,
+			r.run_id, r.step_id, w.id, w.name, r.note IS NOT NULL
+			FROM form_requests r JOIN tenants t ON t.id = r.tenant_id JOIN runs u ON u.id = r.run_id JOIN workflows w ON w.id = u.workflow_id
 			WHERE r.status = 'pending' AND (r.sent_at IS NULL
 			   OR (r.reminders_sent < cardinality(r.remind) AND r.sent_at + r.remind[r.reminders_sent + 1] <= $1))
 			ORDER BY r.sent_at IS NOT NULL, r.created_at LIMIT 50 FOR UPDATE OF r SKIP LOCKED`, s.now())
@@ -137,7 +149,8 @@ func (s *Service) sendRequests(ctx context.Context, tenant uuid.UUID) error {
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pending, error) {
 			var p pending
 			var secs []int64
-			err := r.Scan(&p.id, &p.title, &p.recipient, &p.prefill, &p.via, &p.verify, &secs, &p.sent, &p.reminders, &p.expires, &p.business, &p.schema)
+			err := r.Scan(&p.id, &p.title, &p.recipient, &p.prefill, &p.via, &p.verify, &secs, &p.sent, &p.reminders, &p.expires, &p.business, &p.schema,
+				&p.run, &p.step, &p.workflow, &p.name, &p.noted)
 			for _, x := range secs {
 				p.remind = append(p.remind, time.Duration(x)*time.Second)
 			}
@@ -192,8 +205,7 @@ func (s *Service) sendRequest(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		if !first {
 			return nil, nil
 		}
-		_, err = tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = $2 WHERE id = $1`, p.id, "No way to ask: nobody started this run by hand")
-		return nil, err
+		return nil, s.unsent(ctx, tx, tenant, p, "Nobody could be asked: this step asks whoever started the run, and nobody started this one by hand.", true)
 	}
 	if member != "" {
 		if _, err := uuid.Parse(member); err != nil {
@@ -202,12 +214,16 @@ func (s *Service) sendRequest(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 			if !first {
 				return nil, nil
 			}
-			_, err = tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = $2 WHERE id = $1`, p.id, "No way to ask: the member named is not a member of this business")
-			return nil, err
+			return nil, s.unsent(ctx, tx, tenant, p, noMember, true)
 		}
 	}
 	if l, _ := to["link"].(string); l != "" || role != "" || member != "" {
 		if !first {
+			if l == "" && !p.noted {
+				if err := s.remindMembers(ctx, tx, tenant, p, role, member); err != nil {
+					return nil, err
+				}
+			}
 			_, err = tx.Exec(ctx, `UPDATE form_requests SET reminders_sent = reminders_sent + 1 WHERE id = $1`, p.id)
 			return nil, err
 		}
@@ -226,6 +242,67 @@ func (s *Service) sendRequest(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	return nil, s.sendLink(ctx, tx, tenant, p, to, first)
 }
 
+// noMember is a form step's note when who it names is not in the business.
+const noMember = "Nobody could be asked: the person this step names is not a member of your business."
+
+// unsent notes on a form step's request why nobody was asked, for the run's
+// page, and tells the business's owners once. done: it is not tried again.
+func (s *Service) unsent(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p pending, why string, done bool) error {
+	if !p.noted {
+		s.log().Warn("forms: a form step was not sent", "request", p.id, "why", why)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE form_requests SET sent_at = CASE WHEN $3 THEN now() END, note = $2 WHERE id = $1`, p.id, why, done); err != nil {
+		return err
+	}
+	if p.noted {
+		return nil
+	}
+	next := "The workflow waits for an answer until " + p.expires.In(lagos).Format("2 January, 15:04") + ". Open the run to see it, or to stop it."
+	if !done {
+		next = "Taskiem goes on trying until " + p.expires.In(lagos).Format("2 January, 15:04") + ". Open the run to see it, or to stop it."
+	}
+	_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: AlertFormUnsent,
+		Dedup:  p.workflow.String() + ":" + p.step + ":" + s.now().UTC().Format("2006-01-02"),
+		Title:  "Nobody was asked: " + p.title,
+		Body:   why + " This is in " + p.name + ". " + next,
+		Link:   strings.TrimRight(s.AppURL, "/") + "/runs/" + p.run.String(),
+		Detail: map[string]any{"run": p.run.String(), "step": p.step, "request": p.id.String()}})
+	return err
+}
+
+// lagos is the time businesses read.
+var lagos = time.FixedZone("WAT", 3600)
+
+// linkNotSent is why a link did not go by a channel, without the address it was
+// for: the run's page is read by people who may not see it.
+func linkNotSent(err error, channel string) string {
+	switch {
+	case errors.Is(err, sender.ErrAllowance):
+		return "The link could not be sent: this month's text messages are used up."
+	case errors.Is(err, sender.ErrRecipientLimit):
+		return "The link could not be sent: too many messages went to this person today."
+	case channel == sender.Email:
+		return "The link could not be sent: the email address is not written the right way."
+	case strings.Contains(err.Error(), "parts"):
+		return "The link could not be sent: the title is too long for a text message."
+	}
+	return "The link could not be sent: the phone number is not one Taskiem can send a text to."
+}
+
+// remindMembers tells members again of a request waiting for them: a new
+// notification, as the first was.
+func (s *Service) remindMembers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p pending, role, member string) error {
+	n := strconv.Itoa(p.reminders + 1)
+	al := alerts.Alert{Kind: AlertFormRequest, Dedup: p.id.String() + ":remind:" + n, Title: "Reminder, to fill in: " + p.title,
+		Body: "For members with the role " + role + ".", Link: strings.TrimRight(s.AppURL, "/") + "/forms/requests/" + p.id.String(),
+		Detail: map[string]any{"role": role, "request": p.id.String()}}
+	if member != "" {
+		al.Body, al.Detail = "It still waits for an answer.", map[string]any{"member": member, "request": p.id.String()}
+	}
+	_, err := alerts.Notify(ctx, tx, tenant, al)
+	return err
+}
+
 // sendToMembers asks members by role, or one member: their request opens
 // in the app and the web, under To fill in, with an alert; then in their
 // chat apps (the ChatAsk returned).
@@ -242,8 +319,7 @@ func (s *Service) sendToMembers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 				}
 				// Not a member of this business: nobody can answer it.
 				s.log().Warn("forms: a form step's member is not a member", "request", p.id)
-				_, err = tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = $2 WHERE id = $1`, p.id, "No way to ask: the member named is not a member of this business")
-				return nil, err
+				return nil, s.unsent(ctx, tx, tenant, p, noMember, true)
 			}
 			al.Body, al.Detail = "For "+name+".", map[string]any{"member": member, "request": p.id.String()}
 		}
@@ -277,7 +353,7 @@ func (s *Service) sendLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p p
 		key = fmt.Sprintf("form:%s:remind:%d", p.id, p.reminders+1)
 	}
 	sent := false
-	var lastErr error
+	why, again := "Nobody could be asked: the step has no phone number or email address to send the link to.", false
 	for _, ch := range p.via {
 		addr := phone
 		channel := sender.SMS
@@ -293,8 +369,10 @@ func (s *Service) sendLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p p
 			m.Subject = p.title
 		}
 		_, err := s.Messages.Enqueue(ctx, tx, m)
-		if errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrRecipientLimit) {
-			lastErr = err
+		if errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrRecipientLimit) || errors.Is(err, sender.ErrAllowance) {
+			// The next way, if it has one. Texts used up are tried again:
+			// more can be bought, or a new month begins.
+			why, again = linkNotSent(err, channel), errors.Is(err, sender.ErrAllowance)
 			continue
 		}
 		if err != nil {
@@ -308,15 +386,10 @@ func (s *Service) sendLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p p
 		return err
 	}
 	if !sent {
-		note := "No way to send the link: the step has no phone or email it can reach"
 		if s.Messages == nil {
-			note = "No way to send the link: messages are not configured on this deployment"
-		} else if lastErr != nil {
-			note = "The link could not be sent: " + lastErr.Error()
+			why = "The link could not be sent: this Taskiem is not set up to send messages yet."
 		}
-		s.log().Warn("forms: a form step's link was not sent", "request", p.id, "why", note)
-		_, err := tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = $2 WHERE id = $1`, p.id, note)
-		return err
+		return s.unsent(ctx, tx, tenant, p, why, !again)
 	}
 	prefill, err := s.openAny(ctx, tx, tenant, p.prefill)
 	if err != nil {
@@ -337,7 +410,7 @@ func (s *Service) sendLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p p
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), token_hash = $2, public_view = $3 WHERE id = $1`,
+	_, err = tx.Exec(ctx, `UPDATE form_requests SET sent_at = now(), note = NULL, token_hash = $2, public_view = $3 WHERE id = $1`,
 		p.id, TokenHash(s.Keys.RequestToken(p.id.String())), sealed)
 	return err
 }

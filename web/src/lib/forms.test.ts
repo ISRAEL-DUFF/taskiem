@@ -13,6 +13,7 @@ import {
   localToRFC3339,
   nameFromLabel,
   newField,
+  onceChoices,
   parseDuration,
   parseNaira,
   parseRecipients,
@@ -231,6 +232,41 @@ describe("schema and field editor", () => {
       "x-form": { from: "member.email" },
     });
   });
+  it("keeps a place, photo, scan or signature question as it is", () => {
+    const schema: FormSchema = {
+      type: "object",
+      properties: {
+        where: { type: "location", title: "Where are you?", "x-form": { why: "So the driver finds it", order: 1 }, required_source: "device" },
+        code: { type: "scan", title: "Scan it", formats: ["qr"], "x-form": { order: 2 } },
+        sign: { type: "signature", "x-form": { label: "Sign", order: 3 } },
+        name: { type: "string", "x-form": { order: 4 } },
+      },
+    };
+    const { fields } = loadFields(schema);
+    expect(fields.map((f) => f.type)).toEqual(["location", "scan", "signature", "text"]);
+    Object.assign(fields[3] ?? {}, { help: "As on your card" });
+    Object.assign(fields[0] ?? {}, { label: "Where is it?" });
+    expect(saveFields(fields, schema).schema).toEqual({
+      ...schema,
+      properties: {
+        ...schema.properties,
+        where: { ...schema.properties?.where, title: "Where is it?" },
+        name: { type: "string", "x-form": { help: "As on your card", order: 4 } },
+      },
+    });
+    // Made another kind by hand, it is that kind and nothing of the old.
+    expect(propertyOf({ ...(fields[1] as (typeof fields)[number]), type: "text" })).toEqual({ type: "string", title: "Scan it" });
+  });
+
+  it("offers one answer each only where a code proves who it is", () => {
+    expect(onceChoices({})).toEqual({ offered: [], idle: false });
+    expect(onceChoices({ once_per: "phone" })).toEqual({ offered: [], idle: true });
+    expect(onceChoices({ verify: "email", once_per: "phone" })).toEqual({ offered: ["email"], idle: true });
+    expect(onceChoices({ verify: "phone", once_per: "phone" })).toEqual({ offered: ["phone"], idle: false });
+    expect(onceChoices({ access: "members", once_per: "member" })).toEqual({ offered: [], idle: true });
+    expect(onceChoices({ access: "link", once_per: "email" })).toEqual({ offered: ["phone", "email"], idle: false });
+  });
+
   it("names fields from labels", () => {
     expect(nameFromLabel("Your full name", [])).toBe("your_full_name");
     expect(nameFromLabel("Reason", ["reason"])).toBe("reason_2");

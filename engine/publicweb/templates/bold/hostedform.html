@@ -3,9 +3,9 @@
 {{- else if eq .Widget "checkbox"}}
 <label class="check"><input id="{{.ID}}" type="checkbox" name="{{.Input}}" value="true"{{if .Checked}} checked{{end}}> {{.Label}}</label>
 {{- else if eq .Widget "consent"}}
-<label class="check"><input id="{{.ID}}" type="checkbox" name="{{.Input}}" value="true" required{{if .Checked}} checked{{end}}> {{.Consent}}</label>
+<label class="check"><input id="{{.ID}}" type="checkbox" name="{{.Input}}" value="true" required{{if .Checked}} checked{{end}}> {{.Consent}} <span class="req" aria-hidden="true">*</span></label>
 {{- else if or (eq .Widget "radio") (eq .Widget "checkboxes")}}
-<fieldset class="options"><legend>{{.Label}}{{if .Required}} <span class="req" aria-hidden="true">*</span>{{end}}</legend>
+<fieldset class="options"><legend>{{.Label}}{{if .Required}} <span class="req" aria-hidden="true">*</span>{{else}} <span class="hint">(optional)</span>{{end}}</legend>
 {{- $f := .}}{{range .Options}}
 <label class="check option"><input type="{{if eq $f.Widget "radio"}}radio{{else}}checkbox{{end}}" name="{{$f.Input}}" value="{{.Value}}"{{if .Checked}} checked{{end}}{{if and $f.Required (eq $f.Widget "radio")}} required{{end}}> {{.Label}}</label>
 {{- end}}
@@ -70,5 +70,5 @@
 </div>
 {{end}}
 </form>
-<form method="post" action="/report" class="report"><input type="hidden" name="form" value="{{.Report}}"><button class="btn-link" type="submit">Report this form</button></form>
+<form method="post" action="/report" class="report"{{if .Embed}} target="_blank" rel="noopener noreferrer"{{end}}><input type="hidden" name="form" value="{{.Report}}"><button class="btn-link" type="submit">Report this form</button></form>
 {{template "ffoot" .}}

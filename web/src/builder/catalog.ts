@@ -44,12 +44,16 @@ interface CapabilityLike {
   title: string;
   description?: string;
   kind?: string;
+  /** The services that can do it; none, and it is not offered. */
+  rails?: string[];
 }
 
 const MESSAGES = new Set(["gmail", "email"]);
 const TABLES = new Set(["googlesheets", "xenibase", "postgres", "mysql"]);
 const BUSINESS = new Set(["invoices", "storefront", "schools"]);
-const HIDDEN = new Set(["internal", "builtin", "form"]);
+/** Steps only Taskiem's own workflows can run: anyone else's run is refused, so they are not offered. */
+export const TASKIEM_ONLY = new Set(["bills", "payments"]);
+const HIDDEN = new Set(["internal", "builtin", "form", ...TASKIEM_ONLY]);
 
 function groupOf(c: ConnectorLike): string | null {
   if (HIDDEN.has(c.id)) return null;
@@ -61,14 +65,46 @@ function groupOf(c: ConnectorLike): string | null {
   return "Other services";
 }
 
+/** Whether a payment-list step is about the business's books, not its money. */
+export const isBooks = (uses: string) => uses.startsWith("books_");
+
+/** What some of those steps do, in a line: the set's own descriptions are written for who connects services. */
+const CAP_SUBS: Record<string, string> = {
+  collect_link: "A link to a page where the customer pays",
+  collect_transfer: "An account number for one amount, for a short time",
+  virtual_account: "One customer's own account number, to pay into again and again",
+  pay_bank: "Sends money from your payments account to a bank account",
+  pay_wallet: "Sends money to another customer of the same payment service",
+  refund: "Sends a payment back to the customer",
+  await_payment: "Waits until the customer pays, or the time you choose is up",
+  await_settlement: "Waits until the bank says whether the money arrived",
+  await_reversal: "Waits to see whether the money is sent back",
+  list_credits: "What customers paid into their own account numbers",
+  list_settlements: "What the payment company sent to your bank account",
+  settlement_payments: "Which payments one of those sums is made of",
+  list_sales: "What a card machine sold, up to seven days at a time",
+  get_sale: "One card machine sale as it stands now",
+  list_billers: "Who sells airtime, data, electricity or TV",
+  list_bill_products: "A network's data plans or a TV company's packages, with prices",
+  validate_bill_customer: "Whose phone, meter or smartcard it is, before you pay",
+  pay_bill: "Airtime, data, electricity or TV, paid from your wallet",
+};
+
+/** How long a wait for a payment starts with; a wait always has one. */
+export const WAIT_START: Record<string, string> = { await_settlement: "72h", await_payment: "24h", await_reversal: "72h" };
+
 const named = (s: Step, name: string): Step => ({ ...s, name }) as Step;
 
-/** Everything that can be added, from what this Taskiem connects to. */
-export function catalog(connectors: ConnectorLike[], capabilities: CapabilityLike[]): Pick[] {
+/** The steps whose windows have nothing to fill in without the technical parts. */
+const TECHNICAL = new Set<string>(["http", "code", "respond", "callback", "signal"]);
+
+/** Everything that can be added, from what this Taskiem connects to; the
+ * technical steps only with the technical parts shown (technical). */
+export function catalog(connectors: ConnectorLike[], capabilities: CapabilityLike[], technical = true): Pick[] {
   const out: Pick[] = [];
   for (const c of capabilities) {
-    if (c.kind === "event") continue;
-    out.push({ key: `cap:${c.name}`, title: c.title, sub: c.description ?? "With whichever payments account you connected", icon: "card", tone: "warn", group: "Payments", base: c.name, make: (id) => named({ id, type: "capability", uses: c.name, input: {} } as Step, c.title) });
+    if (c.kind === "event" || c.rails?.length === 0) continue;
+    out.push({ key: `cap:${c.name}`, title: c.title, sub: CAP_SUBS[c.name] ?? (isBooks(c.name) ? "In your QuickBooks or Zoho Books" : "With whichever payments account you connected"), icon: "card", tone: "warn", group: "Payments", base: c.name, make: (id) => named({ id, type: "capability", uses: c.name, input: {}, ...(WAIT_START[c.name] ? { timeout: WAIT_START[c.name] } : {}) } as Step, c.title) });
   }
   for (const c of connectors) {
     const group = groupOf(c);
@@ -97,6 +133,7 @@ export function catalog(connectors: ConnectorLike[], capabilities: CapabilityLik
     ["Advanced", "Wait for an event", "Until a payment service says something happened", "signal", "inbox", "wait_event", "muted"],
   ];
   for (const [group, title, sub, type, icon, base, tone] of own) {
+    if (!technical && TECHNICAL.has(type)) continue;
     out.push({ key: `own:${type}`, title, sub, icon, tone, group, base, make: (id) => named(type === "choice" ? newChoice(id) : newStep(type, id), title === "If" ? "Is it so?" : title) });
   }
   return out;

@@ -66,6 +66,17 @@ func TestGitLedConnectionNeedsASecondPerson(t *testing.T) {
 		t.Errorf("a rejected change applied: %v", c)
 	}
 
+	// Whoever asked is named, and takes their own back; nobody else's word
+	// is needed for that, and nothing changes.
+	owner.must(202, "PUT", "/v1/git/prod", settings)
+	if q := bob.must(200, "GET", "/v1/git", nil)["requests"].([]any)[0].(map[string]any); q["requested_by_name"] == "" {
+		t.Errorf("who asked: %v", q)
+	}
+	owner.must(200, "POST", "/v1/git/prod/reject", nil)
+	if after := owner.must(200, "GET", "/v1/git", nil); len(after["requests"].([]any)) != 0 || after["connections"].([]any)[0].(map[string]any)["branch"] != "main" {
+		t.Errorf("taken back: %v", after)
+	}
+
 	// The platform's Git secrets are not tenant secrets.
 	if raw := toJSON(owner.must(200, "GET", "/v1/secrets", nil)); strings.Contains(raw, "git_") || strings.Contains(raw, "credentials") {
 		t.Errorf("git secrets are listed: %s", raw)

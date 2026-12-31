@@ -245,6 +245,14 @@ func CheckColumns(cols []Column, limit int) error {
 	return nil
 }
 
+// said is what a refusal calls the column: the name the owner gave it.
+func (c Column) said() string {
+	if c.Title != "" {
+		return c.Title
+	}
+	return c.Name
+}
+
 // --- values ---
 
 var (
@@ -270,7 +278,7 @@ func CheckValue(c Column, v any) (any, error) {
 		return nil, nil
 	}
 	bad := func(want string) error {
-		return fmt.Errorf("%w: column %q takes %s", ErrInvalid, c.Name, want)
+		return fmt.Errorf("%w: column %q takes %s", ErrInvalid, c.said(), want)
 	}
 	switch c.Type {
 	case "text":
@@ -342,23 +350,23 @@ func CheckValue(c Column, v any) (any, error) {
 	case "date":
 		s, ok := v.(string)
 		if !ok || !dateRe.MatchString(s) {
-			return nil, bad("a date as YYYY-MM-DD")
+			return nil, bad("a date, like 2026-11-30")
 		}
 		if _, err := time.Parse("2006-01-02", s); err != nil {
-			return nil, bad("a date as YYYY-MM-DD")
+			return nil, bad("a date, like 2026-11-30")
 		}
 		return s, nil
 	case "datetime":
 		s, ok := v.(string)
 		if !ok {
-			return nil, bad("a time as RFC 3339 (2026-10-17T09:30:00+01:00)")
+			return nil, bad("a date and time, like 2026-10-17T09:30:00+01:00")
 		}
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
 			if d, err2 := time.Parse("2006-01-02 15:04:05", s); err2 == nil {
 				t = d.UTC()
 			} else {
-				return nil, bad("a time as RFC 3339 (2026-10-17T09:30:00+01:00)")
+				return nil, bad("a date and time, like 2026-10-17T09:30:00+01:00")
 			}
 		}
 		return t.Format(time.RFC3339), nil
@@ -444,7 +452,7 @@ func CheckRow(cols []Column, row map[string]any, insert, allowID bool) (map[stri
 	for _, c := range cols {
 		v, present := out[c.Name]
 		if c.Required && (insert && !present || present && v == nil) {
-			return nil, fmt.Errorf("%w: column %q is required", ErrInvalid, c.Name)
+			return nil, fmt.Errorf("%w: column %q must be filled in", ErrInvalid, c.said())
 		}
 	}
 	if len(out) == 0 {

@@ -16,6 +16,7 @@ import { Badge, ErrorBox, Field, JsonInput, fmtTime, useAction, useLoad } from "
 import type { EmbedClient, EmbedMe } from "./client";
 import { addFontStylesheet, parseBranding, themeVariables } from "./theme";
 import { workflowID } from "../lib/aitables";
+import { STOPPED, isStopped } from "../lib/lists";
 
 const nodeTypes = { step: StepNode };
 /** Step types an app's end users may add; http and code only when the app allows them. */
@@ -159,7 +160,7 @@ function Builder({ client, me, emit }: { client: EmbedClient; me: EmbedMe; emit:
             {list.data.workflows.map((w) => (
               <tr key={w.id} className="clickable" onClick={() => setOpen(w.id)}>
                 <td>{w.name}</td>
-                <td>{w.active_version ? `v${w.active_version}` : "—"}</td>
+                <td>{w.active_version ? `v${w.active_version}${isStopped(w) ? " (stopped)" : ""}` : "—"}</td>
                 <td>{fmtTime(w.created_at)}</td>
               </tr>
             ))}
@@ -340,12 +341,12 @@ function Editor({ client, id, can, emit, onBack }: { client: EmbedClient; id: st
           </>
         )}
         {can("workflow.publish") && (
-          <button className="primary" onClick={() => void publish()} disabled={act.busy || (!dirty && current?.state === "published")}>
+          <button className="primary" onClick={() => void publish()} disabled={act.busy || (!dirty && current?.state === "published" && !isStopped(wf.data.workflow))}>
             Publish
           </button>
         )}
         {can("run.start") && wf.data.workflow.active_version && (
-          <button onClick={() => setStarting(true)} disabled={act.busy}>
+          <button onClick={() => setStarting(true)} disabled={act.busy || isStopped(wf.data.workflow)} title={isStopped(wf.data.workflow) ? STOPPED : undefined}>
             Run
           </button>
         )}

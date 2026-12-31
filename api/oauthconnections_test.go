@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/connectors/paystack"
 	"github.com/israel-duff/taskiem/connectors/xenibase"
 	"github.com/israel-duff/taskiem/connectors/xenibase/xenibasetest"
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -275,6 +276,87 @@ func TestOAuthConnection(t *testing.T) {
 	if actions["connection.oauth_start"] != 2 || actions["connection.create"] != 2 || actions["connection.credentials_replace"] != 1 || actions["connection.delete"] != 2 || !strings.Contains(created, `"via": "oauth"`) && !strings.Contains(created, `"via":"oauth"`) {
 		t.Fatalf("audit: %v (create detail %s)", actions, created)
 	}
+}
+
+// Connect again: a saved connection whose sign-in ended moves onto a new
+// one in place, keeping its name and what a person added to it; another
+// account is refused and nothing changes. Change the key, for one made
+// with a key: checked with the service first, the same mode only, and the
+// old key kept when it is refused.
+func TestConnectAgainAndChangeKey(t *testing.T) {
+	ctx := context.Background()
+	w := newOAuthWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	tenant := tenantID(t, owner)
+	id := w.link(t, owner, "shop", "code-1")
+	w.fake.AddSecretKey(oauthProject, "xb_sec_shop")
+	owner.must(204, "PUT", "/v1/connections/"+id+"/credentials", map[string]any{"credentials": map[string]string{"secret_key": "xb_sec_shop"}})
+	if err := w.env.Vault.ExpireConnection(ctx, tenant, "prod", "xenibase", "shop"); err != nil {
+		t.Fatal(err)
+	}
+	again := func(code, project string) url.Values {
+		t.Helper()
+		q := w.startFor(t, owner, map[string]any{"connection": id})
+		w.fake.AddOAuthCode(xenibasetest.OAuthCode{Code: code, Challenge: q.Get("code_challenge"), Scopes: []string{"read", "write"}, ProjectIDs: []string{project}})
+		return w.callback(t, url.Values{"code": {code}, "state": {q.Get("state")}})
+	}
+	if back := again("code-2", oauthOther); !strings.Contains(back.Get("error"), "another Xenibase account") {
+		t.Fatalf("another account: %v", back)
+	}
+	if _, err := w.env.Vault.Credentials(ctx, tenant, "prod", "xenibase", "shop"); err == nil {
+		t.Fatal("a refused account brought the connection back")
+	}
+	if back := again("code-3", oauthProject); back.Get("linked") != id {
+		t.Fatalf("again: %v", back)
+	}
+	creds, err := w.env.Vault.Credentials(ctx, tenant, "prod", "xenibase", "shop")
+	if err != nil || creds["secret_key"] != "xb_sec_shop" || !w.fake.HasToken(creds["token"]) {
+		t.Fatalf("after connecting again: %v %v", creds, err)
+	}
+	if n := len(owner.must(200, "GET", "/v1/connections", nil)["connections"].([]any)); n != 1 {
+		t.Fatalf("%d connections, want the same one", n)
+	}
+
+	ps := fakePaystack(t, "sk_test_new")
+	if err := w.env.Registry.Register(paystack.New(paystack.Options{BaseURL: ps.URL})); err != nil {
+		t.Fatal(err)
+	}
+	key := owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "paystack@1", "credentials": map[string]string{"secret_key": "sk_test_old"}})["id"].(string)
+	put := func(status int, k string) string {
+		t.Helper()
+		out := owner.must(status, "PUT", "/v1/connections/"+key+"/credentials", map[string]any{"check": true, "credentials": map[string]string{"secret_key": k}})
+		e, _ := out["error"].(string)
+		return e
+	}
+	if e := put(400, "sk_test_wrong"); !strings.Contains(e, "did not accept") || !strings.Contains(e, "Nothing was changed") {
+		t.Errorf("a refused key: %q", e)
+	}
+	if e := put(409, "sk_live_new"); !strings.Contains(e, "a test connection and this is a live key") {
+		t.Errorf("a live key on a test connection: %q", e)
+	}
+	if e := put(400, "pk_test_new"); !strings.Contains(e, "public key") {
+		t.Errorf("a public key: %q", e)
+	}
+	if c, err := w.env.Vault.Credentials(ctx, tenant, "prod", "paystack", "main"); err != nil || c["secret_key"] != "sk_test_old" {
+		t.Fatalf("the old key: %v %v", c, err)
+	}
+	put(204, "sk_test_new")
+	if c, err := w.env.Vault.Credentials(ctx, tenant, "prod", "paystack", "main"); err != nil || c["secret_key"] != "sk_test_new" {
+		t.Fatalf("the new key: %v %v", c, err)
+	}
+	if e, _ := owner.must(409, "POST", "/v1/connections/oauth/start", map[string]any{"connection": key})["error"].(string); !strings.Contains(e, "change its key instead") {
+		t.Errorf("signing in again for a key: %q", e)
+	}
+
+	// Disconnecting an account customers pay through names what stops.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, status, customer, subject_id, lines, total_kobo, connection, fee_paid_by, allow_part_payments, sent_at, created_by)
+		VALUES (gen_random_uuid(), $1, 'INV-1', 'sent', '{}', 's', '[]', 100, 'main', 'business', false, now(), 'user:x')`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	if out := owner.must(409, "DELETE", "/v1/connections/"+key, nil); out["code"] != "in_use" || !strings.Contains(toJSON(out["payments"]), "1 invoice is still to be paid") {
+		t.Fatalf("in use by an invoice: %v", out)
+	}
+	owner.must(204, "DELETE", "/v1/connections/"+key+"?force=true", nil)
 }
 
 func TestOAuthConnectionRefusals(t *testing.T) {

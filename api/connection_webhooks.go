@@ -121,7 +121,10 @@ func moneyWebhooks(c *connector.Connector, base string, tenant uuid.UUID, connec
 // carries placeholder, the part the business replaces with it.
 func triggerURL(c *connector.Connector, base string, tenant uuid.UUID, name string, spec connector.TriggerSpec, env, connection, secret string) (addr, placeholder string) {
 	path := base + "/" + tenant.String() + "/connectors/" + url.PathEscape(c.Ref()) + "/" + url.PathEscape(name)
-	q := url.Values{"env": {env}, "connection": {connection}}
+	q := url.Values{"env": {env}}
+	if connection != "" {
+		q.Set("connection", connection)
+	}
 	if spec.Verify == nil {
 		return path + "?" + q.Encode(), ""
 	}
@@ -220,10 +223,94 @@ func connectionWebhooks(c *connector.Connector, base string, tenant uuid.UUID, e
 func fieldLabel(m *connector.Manifest, key string) string {
 	for _, f := range m.Auth.Fields {
 		if f.Key == key && f.Label != "" {
-			return f.Label
+			// "Callback token: a long random value…" is called "Callback token".
+			name, _, _ := strings.Cut(f.Label, ":")
+			return name
 		}
 	}
 	return key
+}
+
+// How a service's events reach a workflow's trigger (triggerInfo.Arrives).
+const (
+	// arrivesPaste: the address is pasted into the service's dashboard.
+	arrivesPaste = "paste"
+	// arrivesApp: through Taskiem's own app at the service; the address by
+	// workflow takes nothing.
+	arrivesApp = "app"
+	// arrivesAsked: only Taskiem asking; nothing else can sign for it.
+	arrivesAsked = "asked"
+	// arrivesGiven: the connector gives the service the address with each
+	// request, made from the connection's own box (hooks_url).
+	arrivesGiven = "given"
+)
+
+// pollSignature is the header Taskiem signs what it polled with; no service
+// sends it.
+const pollSignature = "X-Taskiem-Signature"
+
+// triggerAddress fills where t, a workflow's trigger of c, hears its
+// service: the address as it must be pasted, and what to do with it.
+// connections are the active ones of the service in t's environment.
+func triggerAddress(t *triggerInfo, c *connector.Connector, tenant uuid.UUID, connections []string) {
+	spec, ok := c.Manifest.Triggers[*t.Trigger]
+	if !ok {
+		return
+	}
+	if spec.Poll != nil && t.Environment == "prod" {
+		t.Polled, t.PollMinutes = true, int(spec.Poll.Interval().Minutes())
+	}
+	connection := ""
+	switch {
+	case t.connection != nil:
+		connection = *t.connection
+	case len(connections) > 0:
+		connection = connections[0]
+		if len(connections) > 1 {
+			t.Connections = connections
+		}
+	}
+	name := c.Manifest.Name
+	hasField := func(key string) bool {
+		return slices.ContainsFunc(c.Manifest.Auth.Fields, func(f connector.AuthField) bool { return f.Key == key })
+	}
+	switch {
+	case spec.Delivery == "app":
+		t.Arrives, t.URL = arrivesApp, ""
+		return
+	case spec.Verify != nil && spec.Verify.Header == pollSignature:
+		t.Arrives, t.URL = arrivesAsked, ""
+		return
+	case hasField("hooks_url") && spec.Verify != nil:
+		// The connector adds the trigger, and the token, itself.
+		t.Arrives = arrivesGiven
+		t.URL = "/hooks/" + tenant.String() + "/connectors/" + url.PathEscape(c.Ref())
+		t.Verification = "Taskiem gives " + name + " its address with each request. In your " + name + " connection, put this in the box " + fieldLabel(c.Manifest, "hooks_url") +
+			", and a long random value of your own in the box " + fieldLabel(c.Manifest, spec.Verify.SecretField) + "."
+		if spec.Verify.Scheme == "path_secret" {
+			if hasField("hooks_connection") {
+				t.Verification += " Put the connection's name in the box “" + fieldLabel(c.Manifest, "hooks_connection") + "”."
+			}
+			return
+		}
+		q := url.Values{"env": {t.Environment}}
+		if connection != "" {
+			q.Set("connection", connection)
+		}
+		t.URL += "?" + q.Encode()
+		return
+	}
+	t.Arrives = arrivesPaste
+	t.URL, t.Placeholder = triggerURL(c, "/hooks", tenant, *t.Trigger, spec, t.Environment, connection, "")
+	if t.Placeholder == "" {
+		return
+	}
+	field := spec.Verify.SecretField
+	t.Verification = howVerified(name, spec.Verify.Scheme, fieldLabel(c.Manifest, field), t.Placeholder)
+	if slices.Contains(c.Manifest.WebhookTokenFields(), field) {
+		t.Verification = "Paste the whole address Taskiem showed when you connected " + name + ": it has the connection's own token in place of " + t.Placeholder +
+			", and Taskiem refuses any delivery without it. If you no longer have it, connect " + name + " again to get a new one."
+	}
 }
 
 // howVerified says, in plain words, how a trigger's deliveries are checked.

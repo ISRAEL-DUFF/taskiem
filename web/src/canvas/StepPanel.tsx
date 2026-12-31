@@ -2,15 +2,17 @@
 // on_error) are edited as JSON inside their parent.
 import { useState } from "react";
 import type { Step, WorkflowDefinition } from "@sdk/wd";
-import { get, type CapabilityInfo, type ConnectorInfo, type Problem, type WorkflowSummary } from "../api";
+import { get, type CapabilityInfo, type ConnectorInfo, type JSONSchema, type Problem, type WorkflowSummary } from "../api";
 import { FormStepEditor } from "./FormEditor";
 import { RolePicker } from "../forms/RolePicker";
 import { ConnectionPicker, type ConnectionName } from "../forms/ConnectionPicker";
 import { capableConnections } from "../lib/capabilities";
+import { needsConnection } from "../lib/connections";
+import { plainInput } from "../lib/capwords";
 import type { FormStepConfig } from "../lib/forms";
 import { SchemaForm } from "../forms/SchemaForm";
 import { merge } from "../lib/schema";
-import { Field, JsonInput, useLoad } from "../ui";
+import { Field, FieldGroup, JsonInput, useLoad } from "../ui";
 import { useAdvanced } from "../auth";
 import { isExpression } from "../lib/schema";
 import type { Source } from "../lib/plaincanvas";
@@ -18,6 +20,8 @@ import { DurationPicker, RulesBuilder, ValuePicker } from "./PlainPickers";
 import { ParamField } from "../pages/Templates";
 import { effectWords, toParams, type CallableWorkflow, type Template } from "../lib/templates";
 import { stepFromJson } from "../lib/flow";
+import { isBooks, TASKIEM_ONLY, WAIT_START } from "../builder/catalog";
+import { fieldWords } from "../lib/fieldtext";
 
 const ID = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -123,9 +127,9 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
           <input className="mono" value={step.when ?? ""} placeholder="=" onChange={(e) => set({ when: e.target.value })} />
         </Field>
       ) : (
-        <Field label="Run only when">
+        <FieldGroup label="Run only when">
           <RulesBuilder sources={sources} value={step.when ?? ""} onChange={(when) => set({ when: when || undefined })} />
-        </Field>
+        </FieldGroup>
       )}
 
       {!bare && <h3>Configuration</h3>}
@@ -133,7 +137,7 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
       {step.type === "capability" && <CapabilityConfig step={step} connectors={connectors} set={set} advanced={advanced} sources={sources} />}
       {step.type === "template" && <TemplateConfig step={step} set={set} advanced={advanced} sources={sources} />}
       {step.type === "subflow" && <SubflowConfig step={step} set={set} advanced={advanced} sources={sources} />}
-      {step.type === "ai" && <AIConfig step={step} set={set} advanced={advanced} />}
+      {step.type === "ai" && <AIConfig step={step} set={set} advanced={advanced} sources={sources} />}
       {!advanced && ["http", "code", "signal", "branch", "foreach", "parallel", "callback", "respond"].includes(step.type) && <ByHand />}
       {advanced && step.type === "http" && (
         <>
@@ -233,16 +237,35 @@ export function StepPanel({ step, others, connectors, onChange, onRename, onDele
           </Field>
         </>
       )}
+      {step.type === "signal" && (
+        <label className="switch-line">
+          <input type="checkbox" checked={cfg.pages === true} onChange={(e) => setCfg({ pages: e.target.checked || undefined })} />{" "}
+          <span>A page&apos;s button can send this (whoever may start this workflow can press it)</span>
+        </label>
+      )}
       {step.type === "approval" && (
         <>
-          <div className="row">
-            <Field label="Who decides" hint="Members with this role, and the business's owners">
-              <RolePicker label="Who decides" value={String(cfg.role ?? "")} allowNone onChange={(role) => setCfg({ role: role || undefined })} />
-            </Field>
-            <Field label="Approvals needed">
-              <input type="number" min={1} value={Number(cfg.count ?? 1)} onChange={(e) => setCfg({ count: Number(e.target.value) > 1 ? Number(e.target.value) : undefined })} />
-            </Field>
-          </div>
+          {cfg.policy ? (
+            <p data-testid="approval-policy">
+              Who is asked, and how many must say yes, comes from the approval policy <strong>{String(cfg.policy).replace(/_/g, " ")}</strong>. So does the time to decide, unless you set one here.
+            </p>
+          ) : (
+            <div className="row">
+              <Field label="Who decides" hint="Members with this role, and the business's owners">
+                <RolePicker label="Who decides" value={String(cfg.role ?? "")} allowNone onChange={(role) => setCfg({ role: role || undefined })} />
+              </Field>
+              <Field label="Approvals needed">
+                <input type="number" min={1} value={Number(cfg.count ?? 1)} onChange={(e) => setCfg({ count: Number(e.target.value) > 1 ? Number(e.target.value) : undefined })} />
+              </Field>
+            </div>
+          )}
+          <Field label="If the answer is no" hint={ON_REJECT_HINT[String(cfg.on_reject ?? "")]}>
+            <select value={String(cfg.on_reject ?? "")} onChange={(e) => setCfg({ on_reject: e.target.value })}>
+              {!cfg.on_reject && <option value="">Carries on, unless a step has a rule</option>}
+              <option value="stop">Stop here: nothing after it runs</option>
+              <option value="continue">Carry on to the next step</option>
+            </select>
+          </Field>
           {advanced ? (
             <>
               <div className="row">
@@ -347,6 +370,13 @@ function FixedValues({ value, onChange }: { value: unknown; onChange: (v: Any) =
   );
 }
 
+/** What a no does, said under the choice (wd-v1 approval on_reject). "" is a step made before there was one. */
+const ON_REJECT_HINT: Record<string, string> = {
+  "": "The steps after this one run on a no too, each unless its “Run only when” reads the decision. Nobody deciding in time, when that counts as rejected, is a no as well.",
+  stop: "Nobody deciding in time, when that counts as rejected, is a no as well. To do something on a no, such as telling whoever asked, choose Carry on.",
+  continue: "Give each step that must wait for a yes the rule “the decision is approved” under “Run only when”. Nobody deciding in time, when that counts as rejected, is a no as well.",
+};
+
 const ON_TIMEOUT: [string, string][] = [
   ["reject", "Count it as rejected"],
   ["fail", "Stop the workflow"],
@@ -380,7 +410,7 @@ function ApprovalPlain({ cfg, setCfg, sources }: { cfg: Any; setCfg: (p: Any) =>
           </Field>
         )}
       </div>
-      <Field label="What the approver sees">
+      <FieldGroup label="What the approver sees">
         {plainSubject ? (
           <div>
             {Object.entries(subject).map(([k, v]) => (
@@ -420,7 +450,7 @@ function ApprovalPlain({ cfg, setCfg, sources }: { cfg: Any; setCfg: (p: Any) =>
         ) : (
           <ByHand />
         )}
-      </Field>
+      </FieldGroup>
     </>
   );
 }
@@ -431,21 +461,24 @@ function CapabilityConfig({ step, connectors, set, advanced, sources }: { step: 
   const names = useLoad(() => get<{ connections: ConnectionName[] }>("/v1/connection-names"), []);
   const cap = caps.data?.capabilities.find((c) => c.name === step.uses);
   const options = capableConnections(names.data?.connections ?? [], cap?.rails ?? [], connectors);
+  const waits = step.uses in WAIT_START;
+  const books = isBooks(step.uses);
   return (
     <>
       <Field label="What to do">
-        <select value={step.uses} onChange={(e) => set({ uses: e.target.value, input: undefined })}>
+        <select value={step.uses} onChange={(e) => set({ uses: e.target.value, input: undefined, ...(WAIT_START[e.target.value] || waits ? { timeout: WAIT_START[e.target.value] } : {}) })}>
           {!cap && <option value={step.uses}>{step.uses}</option>}
-          {(caps.data?.capabilities ?? []).filter((c) => c.kind !== "event").map((c) => (
+          {(caps.data?.capabilities ?? []).filter((c) => c.kind !== "event" && (c.rails.length > 0 || c.name === step.uses)).map((c) => (
             <option key={c.name} value={c.name}>
               {c.title}
+              {c.rails.length === 0 && " (no service can do this yet)"}
             </option>
           ))}
         </select>
       </Field>
-      <Field label="Pay through" hint="Any of your connections whose service can do it. Change it and redeploy to move to another service; runs already going finish where they started.">
+      <Field label={books ? "Which books" : "Pay through"} hint="Any of your connections whose service can do it. Change it and publish again to move to another service; runs already going finish where they started.">
         <select value={step.connection ?? ""} onChange={(e) => set({ connection: e.target.value || undefined })}>
-          <option value="">{options.length === 1 ? `${options[0]?.label} (the only one that can)` : options.length === 0 ? "None of your connections can do this yet" : "Choose a connection…"}</option>
+          <option value="">{options.length === 1 ? options[0]?.label : options.length === 0 ? "None of your connections can do this yet" : "Choose a connection…"}</option>
           {step.connection && !options.some((o) => o.name === step.connection) && <option value={step.connection}>{step.connection} (cannot do this)</option>}
           {options.map((o) => (
             <option key={o.name} value={o.name}>
@@ -457,8 +490,18 @@ function CapabilityConfig({ step, connectors, set, advanced, sources }: { step: 
       {cap && cap.rails.length > 0 && options.length === 0 && (
         <p className="hint">Services that can: {[...new Set(cap.rails.map((r) => connectors.find((c) => c.ref === r)?.name ?? r))].join(", ")}. Connect one under Connections.</p>
       )}
+      {cap && cap.rails.length === 0 && (
+        <p className="notice" role="status">
+          No service Taskiem connects to can do this yet, so this step would fail. Choose something else under What to do, or take the step out.
+        </p>
+      )}
+      {waits && (
+        <Field label="How long to wait" hint="When this is up, the workflow goes on with what is known by then. Use an If after it to do one thing when it is paid and another when it is not.">
+          <DurationPicker label="How long to wait" allowNone={!step.timeout} none="Choose how long…" value={step.timeout ?? ""} onChange={(timeout) => set({ timeout: timeout || undefined })} />
+        </Field>
+      )}
       <h3>Input</h3>
-      <SchemaForm schema={cap?.input as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      <SchemaForm schema={plainInput(step.uses, cap?.input as JSONSchema | undefined) as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} money />
       {advanced && cap && !step.uses.startsWith("await_") && !["balance", "resolve_account", "list_banks", "get_payout", "get_payment"].includes(step.uses) && (
         <Field label="Idempotency seed" hint="Optional expression that makes this payment once per item, e.g. =trigger.body.payroll_id + ':' + item.employee_id">
           <input className="mono" value={step.effect?.idempotency_seed ?? ""} onChange={(e) => set({ effect: e.target.value ? { idempotency_seed: e.target.value } : undefined })} />
@@ -527,7 +570,7 @@ function TemplateConfig({ step, set, advanced, sources }: { step: Extract<Step, 
         />
       ))}
       <h3>What it starts with</h3>
-      <SchemaForm schema={iface?.inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      <SchemaForm schema={iface?.inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} money />
       {iface && iface.outputs.length > 0 && (
         <>
           <h3>What it gives back</h3>
@@ -565,7 +608,53 @@ interface AIStatus {
   steps_plan: boolean;
 }
 
-function AIConfig({ step, set, advanced }: { step: Extract<Step, { type: "ai" }>; set: (p: Any) => void; advanced: boolean }) {
+/** What an AI step reads, chosen from what came before; each keeps the name the question can use. */
+function AIReads({ input, sources, onChange }: { input: Record<string, unknown>; sources: Source[]; onChange: (input: Record<string, unknown>) => void }) {
+  return (
+    <FieldGroup label="What it reads" hint="It sees only these. Choose the message, the answer or the amount your question is about.">
+      <div>
+        {Object.entries(input).map(([k, v]) => (
+          <span key={k} className="toolbar" style={{ marginBottom: 4 }}>
+            <span>{k.replace(/_/g, " ")}:</span>
+            {isExpression(v) ? (
+              <ValuePicker
+                label={`What it reads: ${k.replace(/_/g, " ")}`}
+                // One no list names (the message a webhook sends) stays as it is until another is chosen.
+                sources={sources.some((s) => s.expr === v) ? sources : [{ label: `${fieldWords(String(v))}, if it comes`, expr: String(v) }, ...sources]}
+                value={String(v)}
+                onChange={(x) => x && onChange({ ...input, [k]: x })}
+              />
+            ) : (
+              <input aria-label={k} value={typeof v === "string" ? v : JSON.stringify(v)} onChange={(e) => onChange({ ...input, [k]: e.target.value })} />
+            )}
+            <button type="button" className="link" onClick={() => onChange(Object.fromEntries(Object.entries(input).filter(([x]) => x !== k)))}>
+              Remove
+            </button>
+          </span>
+        ))}
+        <ValuePicker
+          label="Let it read something else"
+          sources={sources.filter((s) => !Object.values(input).includes(s.expr))}
+          value=""
+          onChange={(x) => {
+            const src = sources.find((s) => s.expr === x);
+            if (src) onChange({ ...input, [sourceKey(src, input)]: x });
+          }}
+        />
+      </div>
+    </FieldGroup>
+  );
+}
+
+/** A name for a value among others, from its words: "From “Pay”: page link" is page_link. */
+function sourceKey(src: Source, taken: Record<string, unknown>): string {
+  const key = (src.label.split(": ").pop() ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "detail";
+  let out = key;
+  for (let n = 2; out in taken; n++) out = `${key}_${n}`;
+  return out;
+}
+
+function AIConfig({ step, set, advanced, sources }: { step: Extract<Step, { type: "ai" }>; set: (p: Any) => void; advanced: boolean; sources: Source[] }) {
   const status = useLoad(() => get<AIStatus>("/v1/ai/status"), []);
   const cfg = step.config;
   const input = (step.input ?? {}) as Record<string, unknown>;
@@ -582,7 +671,7 @@ function AIConfig({ step, set, advanced }: { step: Extract<Step, { type: "ai" }>
       </Field>
       {!advanced && (
         <>
-          <p className="hint">It reads: {Object.keys(input).join(", ") || "nothing yet"}.</p>
+          <AIReads input={input} sources={sources} onChange={(next) => set({ input: next, ...(through.length ? { config: { ...cfg, personal_data: through.some((k) => k in next) ? through.filter((k) => k in next) : undefined } } : {}) })} />
           <p className="hint">It answers with: {answerFields(cfg.output_schema).join(", ") || "nothing yet"}.</p>
         </>
       )}
@@ -679,7 +768,7 @@ function SubflowConfig({ step, set, advanced, sources }: { step: Extract<Step, {
         </Field>
       )}
       <h3>What it starts with</h3>
-      <SchemaForm schema={inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      <SchemaForm schema={inputs as never} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} money />
       {waits && outputs.length > 0 && (
         <>
           <h3>What it gives back</h3>
@@ -712,7 +801,7 @@ function ConnectorConfig({ step, connectors, set, advanced, sources }: { step: E
         <Field label="Connector">
           <select value={step.connector} onChange={(e) => set({ connector: e.target.value, action: Object.keys(connectors.find((c) => c.ref === e.target.value)?.actions ?? {})[0] ?? "", input: undefined })}>
             {!conn && <option value={step.connector}>{step.connector} (not available)</option>}
-            {connectors.map((c) => (
+            {connectors.filter((c) => !TASKIEM_ONLY.has(c.id) || c.ref === step.connector).map((c) => (
               <option key={c.ref} value={c.ref}>
                 {advanced ? `${c.name} (${c.ref})` : c.name}
               </option>
@@ -731,11 +820,17 @@ function ConnectorConfig({ step, connectors, set, advanced, sources }: { step: E
         </Field>
       </div>
       {advanced && action && <div className="hint" style={{ marginBottom: 8 }}>Class: {action.class.replaceAll("_", " ")}</div>}
-      <Field label="Connection" hint="Which of your connections to this service it uses">
-        <ConnectionPicker connector={step.connector ?? ""} value={step.connection ?? ""} onChange={(connection) => set({ connection: connection || undefined })} />
-      </Field>
+      {conn && !needsConnection(conn) ? (
+        <p className="hint" data-testid="nothing-to-connect">
+          This is part of Taskiem: nothing to connect.
+        </p>
+      ) : (
+        <Field label="Connection" hint="Which of your connections to this service it uses">
+          <ConnectionPicker connector={step.connector ?? ""} value={step.connection ?? ""} onChange={(connection) => set({ connection: connection || undefined })} />
+        </Field>
+      )}
       <h3>Input</h3>
-      <SchemaForm schema={action?.input} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} />
+      <SchemaForm schema={action?.input} value={step.input} onChange={(v) => set({ input: v })} expressions={advanced} sources={sources} money />
       {advanced && action && action.class !== "read" && (
         <Field label="Idempotency seed" hint="Optional expression replacing the run id in the idempotency key, e.g. =trigger.body.payroll_id + ':' + item.employee_id">
           <input className="mono" value={step.effect?.idempotency_seed ?? ""} onChange={(e) => set({ effect: e.target.value ? { idempotency_seed: e.target.value } : undefined })} />

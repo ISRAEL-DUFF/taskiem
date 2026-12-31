@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/expr"
@@ -177,6 +178,37 @@ func (p *Policy) Match(subject any) (*Rule, error) {
 		}
 	}
 	return nil, ErrNoRule
+}
+
+// CatchesAll reports whether a rule applies whatever the subject: one
+// without a condition. Without it some approvals may match no rule.
+func (p *Policy) CatchesAll() bool {
+	for _, r := range p.Rules {
+		if r.When == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Roles are the roles the policy names, once each, in order: its levels',
+// then the one it escalates to.
+func (p *Policy) Roles() []string {
+	var out []string
+	add := func(role string) {
+		if !slices.Contains(out, role) {
+			out = append(out, role)
+		}
+	}
+	for _, r := range p.Rules {
+		for _, l := range r.Levels {
+			add(l.Role)
+		}
+	}
+	if role, ok := strings.CutPrefix(p.OnTimeout, "escalate:"); ok {
+		add(role)
+	}
+	return out
 }
 
 // Normalised returns levels with counts defaulted to 1.

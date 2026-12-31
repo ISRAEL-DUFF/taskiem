@@ -17,11 +17,11 @@ category: messaging
 auth:
   type: api_key
   fields:
-    - { key: access_token, label: System user access token, secret: true }
-    - { key: phone_number_id, label: Business phone number ID (not the phone number) }
-    - { key: app_secret, label: App secret (verifies webhook signatures), secret: true, required: false }
-    - { key: verify_token, label: Verify token (any string; enter the same in the App Dashboard), secret: true, required: false }
-    - { key: business_account_id, label: WhatsApp Business Account ID (to choose your message templates by name), required: false }
+    - { key: access_token, label: System user access token, help: "Use a system user's token: a temporary one stops after a day.", where: Meta Business Settings → System users → Generate token, secret: true }
+    - { key: phone_number_id, label: Phone number ID, help: "The number's ID at Meta, not the phone number itself." }
+    - { key: app_secret, label: App secret, help: Needed to receive messages., where: Meta App Dashboard → App settings → Basic, secret: true, required: false }
+    - { key: verify_token, label: Verify token, help: "Any words you choose. Put the same ones in Meta, in the App Dashboard, WhatsApp, Configuration.", secret: true, required: false }
+    - { key: business_account_id, label: WhatsApp Business Account ID, help: "With it, you choose your message templates by name.", required: false }
   test: { action: get_phone_number }
 # Meta: 80 messages a second per business phone number by default.
 rate_limit: { requests: 80, per: 1s, scope: connection }

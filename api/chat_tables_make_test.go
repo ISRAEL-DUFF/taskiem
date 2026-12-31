@@ -17,7 +17,7 @@ func TestChatMakesAndChangesTables(t *testing.T) {
 	viewer := w.member(t, owner, "vic@acme.test", "viewer")
 	w.bind(t, viewer, vn)
 
-	if r := w.say(t, vn, "new table"); !strings.Contains(r, "table.edit") {
+	if r := w.say(t, vn, "new table"); !strings.Contains(r, "Ask the owner") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, on, "tables"); !strings.Contains(r, "*new table*") {

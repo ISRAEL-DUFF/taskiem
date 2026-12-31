@@ -68,6 +68,7 @@ Map<String, dynamic> _view({bool oauth = false}) => {
               _secretKey,
               {'key': 'hash', 'label': 'Hash', 'required': false},
             ],
+            'test': {'action': 'list_banks'},
           },
   },
 };
@@ -95,6 +96,31 @@ void main() {
       expect(modesOf(auth), [(mode: 'live', label: 'Live (real money)', available: true), (mode: 'test', label: 'Test (practice)', available: true)]);
       expect(splitFields(auth).main.map((f) => f['key']), ['secret_key']);
       expect(splitFields(auth).more.map((f) => f['key']), ['hash']);
+      // What a service still needs is shown first and not said to be optional;
+      // what signing in fills is nobody's to type.
+      final remita = {
+        'type': 'api_key',
+        'fields': [
+          {'key': 'secret_key', 'label': 'Secret key', 'required': false},
+          {'key': 'webhook_secret', 'label': 'Webhook secret', 'required': false},
+        ],
+      };
+      expect(splitFields(remita, 'remita').main.map((f) => f['key']), ['secret_key']);
+      expect(splitFields(remita, 'remita').more.map((f) => f['key']), ['webhook_secret']);
+      expect(
+        splitFields({
+          'fields': [
+            {'key': 'secret_key', 'label': 'Secret key', 'required': false},
+            {'key': 'token', 'label': 'Token', 'required': false},
+          ],
+          'oauth2': {
+            'fields_from_token': {'token': 'access_token'},
+          },
+        }).main.map((f) => f['key']),
+        ['secret_key'],
+      );
+      expect(canCheck({'test': {'action': 'balance'}}), isTrue);
+      expect(canCheck({}), isFalse);
       expect(
         modesOf({
           'modes': [
@@ -241,6 +267,43 @@ void main() {
       await t.tap(find.bySemanticsLabel('Done'));
       await t.pumpAndSettle();
       expect(find.text('Paystack is connected'), findsNothing);
+    });
+
+    testWidgets('a service Taskiem cannot ask says so, and a pair of keys is made on the link’s page', (t) async {
+      final opened = <Uri>[];
+      final was = openInBrowser;
+      openInBrowser = (u) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() => openInBrowser = was);
+      final view = _view();
+      (view['connector']! as Map)
+        ..['name'] = 'OPay Business'
+        ..['auth'] = {
+          'type': 'api_key',
+          'fields': [
+            {'key': 'private_key', 'label': 'Private key', 'required': true, 'secret': true, 'multiline': true, 'generate': 'rsa_key_pair', 'where': 'the dashboard'},
+          ],
+        };
+      await ask(t, '$_said\nConnect OPay Business: $_link', also: (req) async => req.method == 'GET' && req.url.path == '/v1/connect/$_tok' ? _json(view) : null);
+      await tapLink(t, _link);
+      expect(find.textContaining('Taskiem cannot ask OPay Business if it is right'), findsOneWidget);
+      expect(find.textContaining('makes a pair for you', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Find it in', findRichText: true), findsNothing);
+      await t.tap(find.bySemanticsLabel('Open the page'));
+      await settle(t);
+      expect(opened, [Uri.parse(_link)]);
+    });
+
+    testWidgets('one that is only signed in to, where that is not set up, says so and shows no boxes', (t) async {
+      final view = _view(oauth: true);
+      (view['connector']! as Map)['oauth_linkable'] = false;
+      await ask(t, '$_said\nConnect it: $_link', also: (req) async => req.method == 'GET' && req.url.path == '/v1/connect/$_tok' ? _json(view) : null);
+      await tapLink(t, _link);
+      expect(find.textContaining('signing in to it is not set up on this Taskiem'), findsOneWidget);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
     });
 
     testWidgets('a service that signs in: its connect page in the browser tab', (t) async {

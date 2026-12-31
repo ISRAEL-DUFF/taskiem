@@ -76,4 +76,12 @@ func TestConcurrentEditsMerge(t *testing.T) {
 		t.Errorf("resolved steps: %v", v4)
 	}
 	owner.must(409, "POST", "/v1/workflows/"+wf+"/versions", map[string]any{"definition": doc(1, 2), "parent_digest": strings.Repeat("0", 64)})
+
+	// Version 1 brought back (the editor's button): saved as made on the
+	// newest version, it is version 1 again, with nothing merged in.
+	back := owner.must(201, "POST", "/v1/workflows/"+wf+"/versions", map[string]any{"definition": doc(1, 2), "parent_digest": carol["digest"]})
+	v5 := owner.must(200, "GET", fmt.Sprintf("/v1/workflows/%s/versions/%v", wf, back["version"]), nil)["definition"].(map[string]any)["steps"].([]any)
+	if back["merged"] != false || v5[0].(map[string]any)["config"].(map[string]any)["output"] != float64(1) || v5[1].(map[string]any)["config"].(map[string]any)["output"] != float64(2) {
+		t.Errorf("brought back: %v %v", back, v5)
+	}
 }

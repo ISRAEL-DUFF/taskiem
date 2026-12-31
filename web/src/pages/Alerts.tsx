@@ -33,7 +33,7 @@ const KIND_LABELS: Record<string, string> = {
   run_failed: "A run fails",
   slow_run: "A run takes longer than",
   stuck_approval: "An approval waits longer than",
-  needs_reconciliation: "A step needs reconciliation",
+  needs_reconciliation: "It is not known whether a step went through",
   connector_drift: "A provider changes its responses",
   credential_expiry: "A credential or API key expires within",
   audit_anchor: "The audit log is anchored (email the signed anchor)",
@@ -41,7 +41,7 @@ const KIND_LABELS: Record<string, string> = {
   repair_proposed: "A fix is proposed for a failed run (AI repair)",
   key_health: "Your own encryption key (BYOK) is unavailable, or works again",
 };
-const THRESHOLDS: Record<string, string> = { slow_run: "1h", stuck_approval: "24h", credential_expiry: "168h" };
+const THRESHOLDS: Record<string, string> = { slow_run: "1h", stuck_approval: "24h", credential_expiry: "7d" };
 
 export function Alerts() {
   const channels = useLoad(() => get<{ channels: Channel[]; email_configured: boolean }>("/v1/alerts/channels"), []);
@@ -51,6 +51,14 @@ export function Alerts() {
   const [notice, setNotice] = useState("");
   const chans = channels.data?.channels ?? [];
   const name = (id: string) => chans.find((c) => c.id === id)?.name ?? "deleted";
+  // Not theirs to see: the refusal alone, not a page that cannot be used.
+  if (channels.error && !channels.data)
+    return (
+      <>
+        <PageHeader title="Alerts" />
+        <ErrorBox error={channels.error} />
+      </>
+    );
   return (
     <>
       <PageHeader title="Alerts" description="Tell your team when a run fails, an approval waits too long, or a credential is about to expire." />
@@ -70,7 +78,10 @@ export function Alerts() {
         <div>
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Channels</h2>
-        {channels.data && !channels.data.email_configured && <p className="hint">Email is not configured on this deployment (TASKIEM_SMTP_URL); email channels will show their deliveries as failing.</p>}
+        {channels.data && !channels.data.email_configured && <p className="hint">Taskiem cannot send email here yet, so messages to email channels will show as failed.</p>}
+        {chans.length > 0 && (
+          <p className="hint">Every channel gets what the rules send to it. It also gets the notices the owners get about the business itself, such as a web address that stopped working or a connector that was withdrawn. So choose channels only people you trust with those can read.</p>
+        )}
         {chans.length > 0 && (
           <ul className="items" aria-label="Channels">
             {chans.map((c) => (
@@ -95,7 +106,7 @@ export function Alerts() {
                 }
               >
                 <button onClick={() => void act.run(async () => (await post(`/v1/alerts/channels/${c.id}/test`), setNotice(`A test message reached ${c.name}.`)), false)}>Send test</button>
-                <button className="danger" onClick={() => void act.run(async () => (await del(`/v1/alerts/channels/${c.id}`), channels.reload(), rules.reload()), "Channel deleted")}>
+                <button className="danger" onClick={() => confirm(deleteWords(c, rules.data?.rules ?? [])) && void act.run(async () => (await del(`/v1/alerts/channels/${c.id}`), channels.reload(), rules.reload()), "Channel deleted")}>
                   Delete
                 </button>
               </Row>
@@ -106,7 +117,7 @@ export function Alerts() {
       </section>
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Rules</h2>
-        {(rules.data?.rules ?? []).length === 0 && <p className="hint">No rules yet. A rule says what to alert on and which channels hear about it.</p>}
+        {(rules.data?.rules ?? []).length === 0 && <p className="hint">No rules yet. A rule says what to watch for and which channels hear about it. The people a channel names see it in their bell too.</p>}
         {(rules.data?.rules ?? []).length > 0 && (
           <ul className="items" aria-label="Rules">
             {(rules.data?.rules ?? []).map((r) => (
@@ -155,6 +166,7 @@ export function Alerts() {
               <strong>{a.title}</strong> <span className="hint">{fmtTime(a.created_at)}</span> {a.link && <a href={a.link}>open</a>}
             </div>
             <div className="hint">
+              {a.deliveries.length === 0 && "No message of its own: it was told together with others, or no channel was set."}
               {a.deliveries.map((d) => (
                 <span key={d.channel} title={d.last_error ?? ""}>
                   {d.channel}: {d.status}
@@ -169,6 +181,15 @@ export function Alerts() {
       </div>
     </>
   );
+}
+
+/** What deleting a channel does, by the names of the rules that use it. */
+function deleteWords(c: Channel, rules: Rule[]): string {
+  const uses = rules.filter((r) => r.channel_ids.includes(c.id));
+  if (uses.length === 0) return `Delete ${c.name}? No rule sends to it.`;
+  const alone = uses.filter((r) => r.channel_ids.length === 1);
+  const names = (rs: Rule[]) => rs.map((r) => r.name).join(", ");
+  return `Delete ${c.name}? These rules send to it: ${names(uses)}.${alone.length > 0 ? ` These then reach no channel: ${names(alone)}.` : ""}`;
 }
 
 function AddChannel({ onAdded }: { onAdded: (signingKey?: string) => void }) {
@@ -254,7 +275,7 @@ function AddRule({ channels, onAdded }: { channels: Channel[]; onAdded: () => vo
           </select>
         </Field>
         {THRESHOLDS[kind] && (
-          <Field label="Threshold">
+          <Field label="How long" hint="Like 30m, 4h or 7d. Empty: what is shown.">
             <input value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={THRESHOLDS[kind]} />
           </Field>
         )}
