@@ -61,6 +61,7 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(edit, s.tenantWide).Get("/app/requests", s.businessAppRequests)
 	r.With(edit, s.tenantWide).Get("/app/requests/{id}", s.businessAppRequest)
 	r.With(edit, s.tenantWide).Get("/app/people", s.businessAppPeople)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/answers/{request}", s.answerAppLater)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
@@ -701,6 +702,11 @@ func appWaits(d, live *bizapps.Document, checked bool) []string {
 		if slices.ContainsFunc(d.Sees, func(x string) bool { return !slices.Contains(live.Sees, x) }) {
 			why = append(why, "sees")
 		}
+		// A PIN of its own is looked at when it is new, says something else
+		// it is for, or is opened by another key.
+		if d.Pin != nil && (live.Pin == nil || live.Pin.Why != d.Pin.Why || live.Pin.Key != d.Pin.Key) {
+			why = append(why, "pin")
+		}
 	}
 	if len(why) > 0 && bizapps.Protected(d.Handle) {
 		why = append(why, "protected")
@@ -750,13 +756,13 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// Another word, or another address for people's details to go to, is
-	// confirmed by the person changing it.
+	// Another word, another address for people's details to go to, or
+	// another key that opens their PINs, is confirmed by the person changing it.
 	if live, moves, err := s.appMoves(ctx, p.TenantID); err != nil {
 		s.fail(w, r, err)
 		return
 	} else if live && moves {
-		if _, ok := s.personStepUp(w, r, req.stepUpProof, appMoveOp, p.TenantID.String(), "changes to your app's word or its address", "changing your app's word or its address"); !ok {
+		if _, ok := s.personStepUp(w, r, req.stepUpProof, appMoveOp, p.TenantID.String(), "changes to your app's word, its address or its PIN's key", "changing your app's word, its address or its PIN's key"); !ok {
 			return
 		}
 	}
@@ -882,7 +888,8 @@ func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bo
 		if err != nil {
 			return err
 		}
-		moves = d.Handle != old.Handle || d.CallsSystem() && d.Host() != old.Host()
+		moves = d.Handle != old.Handle || d.CallsSystem() && d.Host() != old.Host() ||
+			d.Pin != nil && (old.Pin == nil || old.Pin.Key != d.Pin.Key)
 		return nil
 	})
 	return true, moves, err
@@ -893,6 +900,9 @@ func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bo
 func appWords(d, live *bizapps.Document) []moderation.Text {
 	of := func(d *bizapps.Document) []moderation.Text {
 		out := []moderation.Text{{Field: "name", Text: d.Name}, {Field: "about", Text: d.About}}
+		if d.Pin != nil {
+			out = append(out, moderation.Text{Field: "pin", Text: d.Pin.Why})
+		}
 		for _, c := range d.Commands {
 			out = append(out, moderation.Text{Field: c.Name, Text: c.Label()}, moderation.Text{Field: c.Name, Text: c.About})
 			for _, say := range c.Says {
@@ -1128,6 +1138,9 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 		out["sorry"] = res.Reply.Sorry
 	case res.Reply.Answer != nil:
 		out["answer"] = res.Reply.Answer
+	case !res.Reply.Ends():
+		// More is needed, or it comes later: said, and that is all a try does.
+		out["more"] = res.Reply
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, version, kind, command, state, reads, trouble, why, took_ms, tries, ended_at)
@@ -1240,7 +1253,7 @@ func (s *Server) businessAppRequest(w http.ResponseWriter, r *http.Request) {
 		if !out.Kept {
 			return nil
 		}
-		if out.State == "asking" || out.State == "cancelled" || out.State == "expired" {
+		if out.State == "asking" || out.State == "needs" || out.State == "cancelled" || out.State == "expired" {
 			out.Input = nil
 		}
 		if out.Kind != "try" && !p.Can(PermPIIReveal) {

@@ -121,6 +121,9 @@ const (
 	// passkey (decision 0101; docs/spec/business-apps.md §17.3).
 	AppEdit    = "app.edit"
 	AppPublish = "app.publish"
+	// AppAnswer is what the company's own system holds, on a key made for
+	// it: the answers it promised for later, and nothing else.
+	AppAnswer = "app.answer"
 	// DeskWork answers the orders the desk gave to the person, and opens
 	// those buyers' details; DeskManage sees every order on the desk, gives
 	// and takes orders back, and keeps the desk's settings (E-commerce;
@@ -134,7 +137,7 @@ var All = []string{WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStar
 	RunResolve, ApprovalDecide, PIIReveal, PIIErase, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage, ConnectorManage, RoleManage, SCIM, AlertManage,
 	TableRead, TableEdit, StorefrontManage, FormLinks,
 	BillingManage, InvoiceRead, InvoiceManage, KeyManage, PartnerRead, PartnerManage,
-	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish, DeskWork, DeskManage, AppEdit, AppPublish}
+	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish, DeskWork, DeskManage, AppEdit, AppPublish, AppAnswer}
 
 // Descriptions say what each permission lets a person do, for the role
 // editor.
@@ -184,6 +187,7 @@ var Descriptions = map[string]string{
 	PagePublish:          "Publish pages: show a page to the people allowed to open it",
 	AppEdit:              "Make and change the business's app (the /name people type in their own Taskiem chat) as a draft, try it, and see what people asked it",
 	AppPublish:           "Publish, pause and close the business's app, and keep the key its requests are signed with",
+	AppAnswer:            "Business app: send the answers your system promised for later (for the key your own system uses)",
 	DeskWork:             "E-commerce: answer the orders the desk gave to them, and see those buyers' details (not other people's orders, costs or profit)",
 	DeskManage:           "E-commerce: see every order on the desk, give an order to someone or take it back, and change the desk's settings",
 }
@@ -211,7 +215,7 @@ var Roles = map[string][]string{
 	"owner": All,
 	"admin": {WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStart, RunCancel, RunResolve, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage,
 		ConnectorManage, RoleManage, SCIM, AlertManage, TableRead, TableEdit, StorefrontManage, FormLinks, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, LinkManage, ChatTrade,
-		OrderHandle, SavedManage, PageEdit, PagePublish, DeskWork, DeskManage, AppEdit, AppPublish},
+		OrderHandle, SavedManage, PageEdit, PagePublish, DeskWork, DeskManage, AppEdit, AppPublish, AppAnswer},
 	// Staff who work from chat (chat tools phase 5): a cashier sells, keeps
 	// the stock and works the orders; a shift manager also takes payments,
 	// writes to linked businesses and hands the shift over.

@@ -81,6 +81,11 @@ type Document struct {
 	Commands   []Command   `json:"commands"`
 	On         On          `json:"on,omitzero"`
 	Help       Help        `json:"help,omitzero"`
+	// Pin: the company checks a PIN of its own (pin.go).
+	Pin *Pin `json:"pin,omitempty"`
+	// Accounts: people may have an account with the company already, and
+	// bring it (turn.go, kind link).
+	Accounts bool `json:"accounts,omitempty"`
 }
 
 // Connection is the company's own system: one address that answers, and
@@ -310,8 +315,42 @@ func (d *Document) Problems() []Problem {
 	if d.Help.Email != "" && !emailRe.MatchString(d.Help.Email) {
 		bad("/help/email", "Write the email in full, like help@yourcompany.com.")
 	}
+	d.pinProblems(bad, line)
+	if d.Accounts && !d.CallsSystem() {
+		bad("/accounts", "Your own system finds the account someone has with you, and no command of yours goes to one.")
+	}
 	line("/help/hours", "your hours", d.Help.Hours, 80, false)
 	return out
+}
+
+func (d *Document) pinProblems(bad func(path, format string, args ...any), line func(path, what, s string, longest int, need bool)) {
+	p := d.Pin
+	if p == nil {
+		return
+	}
+	if !d.CallsSystem() {
+		bad("/pin", "A PIN is opened and checked by your own system, and no command of yours goes to one.")
+	}
+	line("/pin/why", "why you ask for a PIN", p.Why, maxAbout, true)
+	if p.Digits < 4 || p.Digits > 8 {
+		bad("/pin/digits", "A PIN has 4 to 8 digits.")
+	}
+	if _, err := p.Key.Public(); err != nil {
+		bad("/pin/key", "Give the public half of a P-256 key, as a JWK with kty, crv, x and y.")
+	}
+	if f := p.Forgot; f != nil {
+		c, ok := d.Command(f.Command)
+		switch {
+		case (f.Command == "") == (f.Link == ""):
+			bad("/pin/forgot", "Choose one of your commands, or a page of yours, for someone who forgot their PIN.")
+		case f.Command != "" && !ok:
+			bad("/pin/forgot/command", "%q is not one of the commands.", f.Command)
+		case f.Command != "" && c.needs():
+			bad("/pin/forgot/command", "%s is opened with one press, so it cannot need anything filled in.", c.Name)
+		case f.Link != "" && !strings.HasPrefix(f.Link, "https://"):
+			bad("/pin/forgot/link", "Write the whole https:// address of the page.")
+		}
+	}
 }
 
 func (d *Document) connectionProblems(bad func(path, format string, args ...any)) {

@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). A2 to A5 are not built: the company's own PIN, bringing an account, later answers, messages, sharing, and paying from the Taskiem wallet.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). The first part of **A2** is built: one more question, the company's own PIN, later answers and bringing an account. Not built yet: the rest of A2 (messages an app starts, live choices, sharing), and A3 to A5 with paying from the Taskiem wallet.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -433,7 +433,7 @@ When a company's service asks for a PIN, it is **the person's PIN with that comp
 
 **How it works**
 
-1. The company's system answers `{"pin": {"for": "Withdraw ₦5,000 from Everyday", "length": 4}}`. `length` is 4 to 8 digits.
+1. The company's system answers `{"pin": {"for": "Withdraw ₦5,000 from Everyday", "pairs": […]}}`. How many digits it has, 4 to 8, is in the document with the public key.
 2. Taskiem shows its screen for a company's PIN: the company's mark, *Enter your Gorro PIN*, *Not your Taskiem PIN*, and what it is for. It never looks like the payment sheet.
 3. The phone locks what was typed with the company's **public key**, together with the number of this request, so it opens only at the company and is no use for any other request. (JWE, `ECDH-ES` with `A256GCM`.)
 4. Taskiem sends the same request again with `"pin": "eyJhbGciOi…"`. Its servers hold no key that opens it.

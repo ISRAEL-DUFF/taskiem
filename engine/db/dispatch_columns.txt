@@ -43,6 +43,7 @@ api_keys.owner_id
 api_keys.permissions
 api_keys.revoked_at
 api_keys.tenant_id
+app_customers.account
 app_customers.home
 app_customers.home_at
 app_customers.person_id
@@ -60,10 +61,14 @@ app_handles.live_at
 app_handles.once
 app_handles.tenant_id
 app_requests.answer
+app_requests.asked
 app_requests.created_at
+app_requests.id
 app_requests.input
+app_requests.needs
 app_requests.person_id
 app_requests.state
+app_requests.tenant_id
 approval_decisions.run_id
 approvals.run_id
 audit_anchors.anchored_at

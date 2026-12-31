@@ -25,6 +25,7 @@ import '../kit/tiles.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_apps.dart';
+import 'biz_app_turns.dart';
 import 'biz_apps_page.dart' show AppPage;
 import 'my_chat.dart' show sayFailure;
 import 'words.dart' show clock, dayInWords;
@@ -71,6 +72,55 @@ class AppAnswer {
 /// A command offered to press.
 typedef AppOption = ({String handle, String name, String colour, String command, String title, String about, AppJson values});
 
+/// One more thing a company asks: a choice, or something typed.
+class AppAsk {
+  AppAsk(AppJson j)
+    : text = _s(j['text']),
+      name = _s(j['name']),
+      form = _map(j['form']) ?? const {},
+      choices = [for (final x in _maps(j['choices'])) (value: _s(x['value']), label: _s(x['label']), sub: _s(x['sub']), note: _s(x['note']))];
+  final String text, name;
+  final AppJson form;
+  final List<({String value, String label, String sub, String note})> choices;
+}
+
+/// What the screen for the company's own PIN needs: its public key, and the
+/// number of the turn the PIN will go with.
+class AppPin {
+  AppPin(AppJson j)
+    : title = _s(j['for']),
+      pairs = [for (final p in _maps(j['pairs'])) (_s(p['label']), _s(p['value']))],
+      digits = j['digits'] is int ? j['digits'] as int : 4,
+      key = _map(j['key']) ?? const {},
+      keyId = _s(j['key_id']),
+      request = _s(j['request']),
+      wrong = j['wrong'] == true,
+      triesLeft = j['tries_left'] as int?,
+      forgotCommand = _s(_map(j['forgot'])?['command']),
+      forgotLink = _s(_map(j['forgot'])?['link']);
+  final String title, keyId, request, forgotCommand, forgotLink;
+  final List<(String, String)> pairs;
+  final int digits;
+  final AppJson key;
+  final bool wrong;
+  final int? triesLeft;
+}
+
+/// The code a company sent, to bring an account.
+class AppCode {
+  AppCode(AppJson j)
+    : sentTo = _s(j['sent_to']),
+      digits = j['digits'] is int ? j['digits'] as int : 6,
+      pairs = [for (final p in _maps(j['pairs'])) (_s(p['label']), _s(p['value']))],
+      wrong = j['wrong'] == true,
+      triesLeft = j['tries_left'] as int?;
+  final String sentTo;
+  final int digits;
+  final List<(String, String)> pairs;
+  final bool wrong;
+  final int? triesLeft;
+}
+
 class AppCardData {
   AppCardData(AppJson j)
     : view = _s(j['view']),
@@ -99,8 +149,20 @@ class AppCardData {
           (handle: _s(o['handle']), name: _s(o['name']), colour: _s(o['colour']), command: _s(o['command']), title: _s(o['title']), about: _s(o['about']), values: _map(o['values']) ?? const {}),
       ],
       app = _map(j['app']) == null ? null : PersonApp.fromJson(_map(j['app'])!),
+      ask = _map(j['ask']) == null ? null : AppAsk(_map(j['ask'])!),
+      pin = _map(j['pin']) == null ? null : AppPin(_map(j['pin'])!),
+      code = _map(j['code']) == null ? null : AppCode(_map(j['code'])!),
+      until = DateTime.tryParse(_s(j['until'])),
+      stop = _s(j['stop']),
       words = _s(j['words']);
 
+  final AppAsk? ask;
+  final AppPin? pin;
+  final AppCode? code;
+
+  /// Of waiting for a later answer, with the company's word for giving up.
+  final DateTime? until;
+  final String stop;
   final String view, handle, name, colour, command, title, request, sorry, state, trouble, note, words;
   final AppAnswer? answer, last;
   final List<AppButton> buttons;
@@ -205,6 +267,10 @@ class _AppChatCardState extends State<AppChatCard> {
       final got = await ask();
       if (got == null) return false;
       widget.onSaid(got);
+      // Its PIN, or its code, is asked for as part of what they just did.
+      final next = appCardOf(got);
+      if (mounted && next?.view == 'pin' && next!.pin != null) unawaited(_pin(next));
+      if (mounted && next?.view == 'code' && next!.code != null) unawaited(_code(next));
       return true;
     } on Object catch (e) {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
@@ -234,6 +300,39 @@ class _AppChatCardState extends State<AppChatCard> {
     // Asked or not, the card is what the server says it is now.
     await widget.onChanged();
     if (mounted && (!ok || c.state != 'asking')) setState(() => _chose = null);
+  }
+
+  Future<void> _pin(AppCardData card) => askAppPin(context, widget.auth, card, onSaid: widget.onSaid, onChanged: widget.onChanged, onAsk: (command) => unawaited(_do(() => _api.ask(c.handle, command, const {}))));
+
+  Future<void> _code(AppCardData card) async {
+    await askAppCode(context, widget.auth, card, onSaid: widget.onSaid);
+    await widget.onChanged();
+  }
+
+  /// A choice pressed, until the card is read again.
+  String? _picked;
+  Future<void> _pickedOne(String value) async {
+    setState(() => _picked = value);
+    final ok = await _do(() => _api.answer(c.request, value));
+    await widget.onChanged();
+    if (mounted && !ok) setState(() => _picked = null);
+  }
+
+  Future<void> _typeAnswer() async {
+    final got = await showTkOpenSheet<List<TaskiemMessage>>(context, (_) => AppAskSheet(auth: widget.auth, card: c));
+    if (got == null) return;
+    await _do(() async => got);
+    await widget.onChanged();
+  }
+
+  /// Not now, or no longer: what it waits for is over.
+  Future<void> _leave() async {
+    final ok = await _do(() async {
+      await _api.cancel(c.request);
+      return const [];
+    });
+    if (ok && mounted) setState(() => _chose = false);
+    await widget.onChanged();
   }
 
   /// What it is and asks to see now, not when the card was drawn.
@@ -278,6 +377,11 @@ class _AppChatCardState extends State<AppChatCard> {
         TkSlipSmall(c.note.isEmpty ? 'It needs a few details first.' : c.note, size: 14.5),
       ], const [], foot: TkSlipAnswers([slipAnswer('Fill it in', _tap(() => unawaited(_fill())))])),
       'confirm' => _confirm(),
+      'ask' when c.ask != null => _asks(),
+      'pin' when c.pin != null => _pinned(),
+      'link' => _links(),
+      'code' when c.code != null => _coded(),
+      'waiting' when c.until != null => _later(),
       'waiting' => _slip([..._head(line: c.title), const SizedBox(height: 10), TkSlipWaits('${c.name} is working on it')], const []),
       'unknown' => _unknown(),
       'trouble' => _trouble(),
@@ -412,35 +516,7 @@ class _AppChatCardState extends State<AppChatCard> {
     ];
   }
 
-  Widget _pairs(List<(String, String)> pairs) {
-    final t = TkTheme.tokens(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (label, value) in pairs)
-            MergeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(flex: 4, child: Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))),
-                    const SizedBox(width: 14),
-                    Flexible(
-                      flex: 6,
-                      child: Text(value, textAlign: TextAlign.end, style: tkText(size: 14.8, weight: 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _pairs(List<(String, String)> pairs) => Padding(padding: const EdgeInsets.only(top: 9), child: AppPairs(pairs));
 
   List<Widget> _rows(List<({String title, String sub, String value, AppWord? state, AppButton? button})> rows) {
     final t = TkTheme.tokens(context);
@@ -542,6 +618,161 @@ class _AppChatCardState extends State<AppChatCard> {
     );
   }
 
+  /// What a card that waited for the person says once it is over.
+  String _over(String done) => switch (c.state) {
+    'cancelled' => 'You left this. Nothing was done.',
+    'expired' => 'This waited too long, so nothing was done. Ask again if you still want it.',
+    _ => done,
+  };
+
+  Widget _overLine(String words) => Padding(padding: const EdgeInsets.only(top: 9), child: TkSlipSmall(words, size: 14.5));
+
+  Widget _asks() {
+    final t = TkTheme.tokens(context);
+    final a = c.ask!;
+    final open = c.state == 'needs' && (_picked == null || _busy);
+    final said = a.choices.where((x) => x.value == _picked).firstOrNull?.label;
+    return _slip(
+      [
+        ..._head(big: true, line: c.title),
+        _says(a.text),
+        if (!open) _overLine(_over(said ?? 'Answered')),
+        if (open && a.choices.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          for (final (i, x) in a.choices.indexed) ...[
+            if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule),
+            _choice(
+              said: [x.label, x.sub, x.note].where((w) => w.isNotEmpty).join(', '),
+              onTap: () => unawaited(_pickedOne(x.value)),
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(x.label, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: TkLook.of(context).accent)),
+                      if (x.sub.isNotEmpty) Text(x.sub, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                    ],
+                  ),
+                ),
+                if (x.note.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: Text(x.note, textAlign: TextAlign.end, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ],
+      const [],
+      foot: open && a.choices.isEmpty ? TkSlipAnswers([slipAnswer('Answer', _tap(() => unawaited(_typeAnswer())))]) : null,
+    );
+  }
+
+  Widget _pinned() {
+    final n = c.name, needs = c.state == 'needs';
+    return _slip(
+      [
+        ..._head(line: c.title),
+        const SizedBox(height: 10),
+        TkSlipSays('lock', needs ? '$n asks for your $n PIN' : _over(c.pin!.wrong ? 'You tried your $n PIN again' : 'You entered your $n PIN'), bold: needs, size: 15),
+      ],
+      const [],
+      foot: needs ? TkSlipAnswers([slipAnswer('Enter it', _tap(() => unawaited(_pin(c))))]) : null,
+    );
+  }
+
+  Widget _links() {
+    final n = c.name, needs = c.state == 'needs' && _chose == null;
+    return _slip(
+      [
+        ..._head(line: c.title),
+        _says('$n does not know this Taskiem account yet. If you have an account with $n, bring it here.'),
+        if (!needs) _overLine(c.state == 'expired' ? 'This waited too long. Ask again if you still want it.' : c.state == 'cancelled' || _chose == false ? 'Not now' : 'Done'),
+      ],
+      const [],
+      foot: needs
+          ? TkSlipAnswers([
+              slipAnswer('Not now', _tap(() => unawaited(_leave())), quiet: true),
+              slipAnswer(_busy ? 'Asking…' : 'Bring my account', _tap(() => unawaited(_do(() => _api.bring(c.handle, c.request)).then((_) => widget.onChanged())))),
+            ])
+          : null,
+    );
+  }
+
+  Widget _coded() {
+    final n = c.name, needs = c.state == 'needs', to = c.code!.sentTo;
+    return _slip(
+      [
+        ..._head(line: c.title),
+        const SizedBox(height: 10),
+        TkSlipSays(
+          'lock',
+          switch (c.state) {
+            'needs' => to.isEmpty ? '$n sent you a code' : '$n sent a code to $to',
+            'cancelled' => 'You did not bring an account',
+            'expired' => 'That code waited too long',
+            _ => 'You typed the code',
+          },
+          bold: needs,
+          size: 15,
+        ),
+      ],
+      const [],
+      foot: needs ? TkSlipAnswers([slipAnswer('Type the code', _tap(() => unawaited(_code(c))))]) : null,
+    );
+  }
+
+  /// The company answers later, by itself: they can leave the chat.
+  Widget _later() {
+    final n = c.name, h = c.help, look = TkPaperLook.of(context);
+    final stopped = c.state == 'cancelled' || _chose == false;
+    final waits = !stopped && (c.state == 'waiting' || c.state == 'overdue');
+    return _slip(
+      [
+        ..._head(line: c.title),
+        const SizedBox(height: 10),
+        TkSlipSays(
+          waits ? 'b-clock' : 'b-check',
+          stopped
+              ? 'You stopped this'
+              : switch (c.state) {
+                  'waiting' => c.note,
+                  'overdue' => '$n has not answered yet. We still tell you when it does.',
+                  _ => '$n has answered this',
+                },
+          iconInk: waits ? look.warn : look.good,
+          bold: true,
+          size: 15,
+        ),
+      ],
+      const [],
+      foot: !waits
+          ? null
+          : TkSlipAnswers([
+              if (c.state == 'overdue' && h.phone.isNotEmpty) slipAnswer('Call $n', _call(h.phone), quiet: true) else if (c.state == 'overdue' && h.email.isNotEmpty) slipAnswer('Email $n', _email(h.email), quiet: true),
+              slipAnswer(_busy ? 'Asking $n…' : c.stop.isEmpty ? 'Stop waiting' : c.stop, _tap(() => unawaited(_leave()))),
+            ]),
+    );
+  }
+
+  /// One of a few to press, a line of its own.
+  Widget _choice({required String said, required VoidCallback onTap, required List<Widget> children}) => Semantics(
+    container: true,
+    button: true,
+    label: said,
+    onTap: _tap(onTap),
+    excludeSemantics: true,
+    child: TkPress(
+      scale: 0.985,
+      onTap: _tap(onTap),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 50),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AnimatedOpacity(duration: tkStill(context) ? Duration.zero : Tk.tPicker, opacity: _busy ? 0.5 : 1, child: Row(children: children)),
+      ),
+    ),
+  );
+
   Widget _unknown() {
     final settled = c.state == 'done' || c.state == 'sorry';
     // Ended badly, or never known and too long ago to ask here.
@@ -640,38 +871,21 @@ class _AppChatCardState extends State<AppChatCard> {
       const SizedBox(height: 6),
       for (final (i, o) in c.options.indexed) ...[
         if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule),
-        Semantics(
-          container: true,
-          button: true,
-          label: '${many ? '${o.name}: ' : ''}${o.title}${o.about.isEmpty ? '' : ', ${o.about}'}',
-          onTap: _tap(() => unawaited(_do(() => _api.ask(o.handle, o.command, o.values)))),
-          excludeSemantics: true,
-          child: TkPress(
-            scale: 0.985,
-            onTap: _tap(() => unawaited(_do(() => _api.ask(o.handle, o.command, o.values)))),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 50),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: AnimatedOpacity(
-                duration: tkStill(context) ? Duration.zero : Tk.tPicker,
-                opacity: _busy ? 0.5 : 1,
-                child: Row(
-                  children: [
-                    if (many) ...[AppMark(name: o.name, colour: o.colour, size: 34), const SizedBox(width: 11)],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(o.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: TkLook.of(context).accent)),
-                          if (o.about.isNotEmpty || many) Text([if (many) o.name, if (o.about.isNotEmpty) o.about].join(' · '), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+        _choice(
+          said: '${many ? '${o.name}: ' : ''}${o.title}${o.about.isEmpty ? '' : ', ${o.about}'}',
+          onTap: () => unawaited(_do(() => _api.ask(o.handle, o.command, o.values))),
+          children: [
+            if (many) ...[AppMark(name: o.name, colour: o.colour, size: 34), const SizedBox(width: 11)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(o.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: TkLook.of(context).accent)),
+                  if (o.about.isNotEmpty || many) Text([if (many) o.name, if (o.about.isNotEmpty) o.about].join(' · '), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                ],
               ),
             ),
-          ),
+          ],
         ),
       ],
     ], const []);
@@ -691,6 +905,40 @@ class _AppChatCardState extends State<AppChatCard> {
         slipAnswer('What it sees', _open, quiet: h.phone.isNotEmpty || h.email.isNotEmpty),
         if (h.phone.isNotEmpty) slipAnswer('Call ${c.name}', _call(h.phone)) else if (h.email.isNotEmpty) slipAnswer('Email ${c.name}', _email(h.email)),
       ]),
+    );
+  }
+}
+
+/// What a company says, a label and its value to a line.
+class AppPairs extends StatelessWidget {
+  const AppPairs(this.pairs, {super.key});
+  final List<(String, String)> pairs;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (label, value) in pairs)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(flex: 4, child: Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))),
+                  const SizedBox(width: 14),
+                  Flexible(
+                    flex: 6,
+                    child: Text(value, textAlign: TextAlign.end, style: tkText(size: 14.8, weight: 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

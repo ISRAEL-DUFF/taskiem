@@ -1398,6 +1398,11 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .ba-steps .next .ba-row-title { font-weight: 400; color: var(--muted); }
 .ba-options button, .ba-options button:hover:not(:disabled) { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px; padding: 8px 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: start; font-weight: 400; }
 .ba-options b { display: block; font-size: 15px; font-weight: 600; color: var(--slip-go); }
+.ba-options button > .ba-row-words { flex: 1; }
+.ba-options button > .ba-row-side { align-self: center; }
+.ba-pin { max-width: 220px; font-size: 24px; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
+.ba-lock { display: flex; align-items: flex-start; gap: 7px; }
+.ba-lock svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .tk-slip-acts.ba-one { justify-content: flex-end; }
 .tk-slip-acts.ba-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .tk-slip-acts.ba-many > * { justify-self: start; }

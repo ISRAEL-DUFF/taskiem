@@ -21,6 +21,7 @@ import '../kit/open_money.dart' show TkQuiet;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
 import '../theme/theme.dart';
+import 'biz_app_turns.dart';
 import 'biz_apps.dart';
 import 'groups.dart' show askSure;
 import 'my_chat.dart' show sayFailure;
@@ -157,6 +158,36 @@ class _AppPageState extends State<AppPage> {
     }
   }
 
+  /// The account they have there: the company sends its code, and what it
+  /// answers is said here, or in the chat this was opened from.
+  Future<void> _bring(PersonApp a) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final got = await _api.bring(a.handle);
+      widget.onSaid?.call(got);
+      if (!mounted) return;
+      final card = appCardOf(got);
+      if (card?.view != 'code' || card!.code == null) return showTkToast(context, card?.sorry.isNotEmpty ?? false ? card!.sorry : '${a.name} is not answering now.', error: true);
+      await askAppCode(
+        context,
+        widget.auth,
+        card,
+        onSaid: (m) {
+          widget.onSaid?.call(m);
+          final now = appCardOf(m);
+          final words = now == null ? '' : now.sorry.isNotEmpty ? now.sorry : now.answer?.text ?? '';
+          if (mounted && words.isNotEmpty) showTkToast(context, words, error: now!.sorry.isNotEmpty);
+        },
+      );
+      unawaited(_load());
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _remove(PersonApp a) async {
     final yes = await askSure(
       context,
@@ -246,6 +277,16 @@ class _AppPageState extends State<AppPage> {
                 chevron: false,
                 onTap: () => tkPush<void>(context, AppSentPage(auth: widget.auth, handle: a.handle, name: a.name, now: widget.now)),
               ),
+              if (a.accounts)
+                TkListRow(
+                  title: 'Your ${a.name} account',
+                  titleLines: 2,
+                  sub: a.linkedAt == null ? 'If you had one before Taskiem, bring it here' : 'Brought in ${calendarDayLabel(a.linkedAt!.toLocal()).split(' ').skip(1).join(' ')}. Bring another',
+                  subLines: 2,
+                  icon: 'b-person',
+                  chevron: false,
+                  onTap: _busy ? null : () => unawaited(_bring(a)),
+                ),
               if (a.help.phone.isNotEmpty || a.help.email.isNotEmpty)
                 TkListRow(
                   title: 'Talk to ${a.name}',
@@ -326,7 +367,10 @@ class _AppSentPageState extends State<AppSentPage> {
     'unknown' => 'Not known yet',
     'working' => 'Being done',
     'asking' => 'Waiting for your yes',
-    'cancelled' => 'You said no',
+    'needs' => 'Waiting for you',
+    'waiting' => 'It answers later',
+    'overdue' => 'It has not answered yet',
+    'cancelled' => 'You stopped it',
     _ => 'Not done',
   };
 

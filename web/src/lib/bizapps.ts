@@ -1,5 +1,6 @@
 import { get } from "../api";
 import type { JSONSchema } from "../api";
+import type { PinKey } from "./lockpin";
 import type { Suggestion, SuggestionGroup } from "./mentions";
 
 // Business apps (docs/spec/business-apps.md): what a company hooked to
@@ -35,6 +36,9 @@ export interface PersonApp {
   asks?: string[];
   sees?: string[];
   added?: boolean;
+  /** One may have an account there already, and bring it; linked_at is when. */
+  accounts?: boolean;
+  linked_at?: string | null;
   reminders?: boolean;
   added_at?: string | null;
   help?: AppHelp;
@@ -76,6 +80,20 @@ export interface AppOption {
   values?: Record<string, unknown>;
 }
 
+/** What the company's own PIN screen needs. */
+export interface AppPin {
+  for?: string;
+  pairs?: { label: string; value: string }[];
+  digits: number;
+  key: PinKey;
+  key_id: string;
+  /** The number of the turn it will go with. */
+  request: string;
+  wrong?: boolean;
+  tries_left?: number;
+  forgot?: { command?: string; link?: string };
+}
+
 /** An `app` message's text. */
 export interface AppCard {
   view: string;
@@ -95,7 +113,7 @@ export interface AppCard {
   at?: string;
   /** It changes nothing, so it may be asked again as it was. */
   reads?: boolean;
-  /** Of a question or one on its way: asking, working, done, sorry, trouble, unknown, lost (too long ago to ask about), cancelled, expired. */
+  /** Of a question or one on its way: asking, working, done, sorry, trouble, unknown, lost (too long ago to ask about), cancelled, expired; needs (waits for you), answered (went on), waiting (the company answers later), overdue. */
   state?: string;
   trouble?: string;
   note?: string;
@@ -104,6 +122,14 @@ export interface AppCard {
   help?: AppHelp;
   options?: AppOption[];
   app?: PersonApp;
+  /** One more thing it asks: a choice, or something typed. */
+  ask?: { text: string; name: string; choices?: { value: string; label: string; sub?: string; note?: string }[]; form?: JSONSchema };
+  pin?: AppPin;
+  /** The code the company sent, to bring an account. */
+  code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
+  /** Of waiting for a later answer, with the company's word for giving up. */
+  until?: string;
+  stop?: string;
   words?: string;
 }
 
@@ -170,7 +196,10 @@ export function appSentWords(state: string, trouble = ""): string {
       unknown: "Not known yet",
       working: "Being done",
       asking: "Waiting for your yes",
-      cancelled: "You said no",
+      needs: "Waiting for you",
+      waiting: "It answers later",
+      overdue: "It has not answered yet",
+      cancelled: "You stopped it",
       expired: "It waited too long",
     }[state] ?? "Not done"
   );
@@ -181,6 +210,10 @@ const DAY = 24 * 60 * 60 * 1000;
 export const appOld = (c: Pick<AppCard, "at">, now = Date.now()) => !!c.at && now - Date.parse(c.at) > 7 * DAY;
 /** An answer over an hour old that can be asked for again: a balance moves. */
 export const appStale = (c: Pick<AppCard, "at" | "reads" | "command">, now = Date.now()) => !!c.reads && !!c.command && !!c.at && now - Date.parse(c.at) > 60 * 60 * 1000;
+
+/** What a card that waited for the person says once it is over. */
+export const appOver = (c: Pick<AppCard, "state" | "view" | "name">, done: string): string =>
+  c.state === "cancelled" ? "You left this. Nothing was done." : c.state === "expired" ? "This waited too long, so nothing was done. Ask again if you still want it." : done;
 
 /** Where a link goes, written on its button. */
 export function linkHost(link: string): string {

@@ -60,7 +60,7 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 			switch {
 			case err != nil:
 				t.Problem = said(err)
-			case res.Reply.Answer == nil && res.Reply.Sorry == nil && cm.AnswersAtOnce:
+			case res.Reply.Empty() && cm.AnswersAtOnce:
 				t.Problem = "it answered 204, with nothing to show"
 			default:
 				t.OK = true

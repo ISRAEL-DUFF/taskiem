@@ -29,6 +29,13 @@ const (
 	KindCommand = "command"
 	KindAdded   = "added"
 	KindRemoved = "removed"
+	// KindLink brings in an account the person has with the company.
+	KindLink = "link"
+	// KindStopped: the person gave up on an answer that was to come later.
+	KindStopped = "stopped"
+	// KindUnlinked: the account they brought is no longer theirs to use
+	// here, as their phone number changed; they may bring it again.
+	KindUnlinked = "unlinked"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.
@@ -56,6 +63,15 @@ type Request struct {
 	Customer Customer `json:"customer"`
 	Channel  string   `json:"channel"`
 	Mode     string   `json:"mode"`
+	// Turn is 2 and on when the same command comes again with one more
+	// thing the system asked for; First is then the number of its first
+	// turn. Each turn has a number of its own.
+	Turn  int    `json:"turn,omitempty"`
+	First string `json:"first,omitempty"`
+	// Pin is the company's own PIN, locked so only the company opens it.
+	Pin string `json:"pin,omitempty"`
+	// Link is the step of a request of kind link.
+	Link *LinkStep `json:"link,omitempty"`
 }
 
 // Customer is who is asking, filled in by Taskiem's server from the person
@@ -69,7 +85,10 @@ type Customer struct {
 	PhoneVerifiedAt *time.Time `json:"phone_verified_at,omitempty"`
 	Email           string     `json:"email,omitempty"`
 	WalletAccount   *Account   `json:"wallet_account,omitempty"`
-	Language        string     `json:"language"`
+	// Account is the company's own number for them, once they brought an
+	// account they had.
+	Account  string `json:"account,omitempty"`
+	Language string `json:"language"`
 }
 
 // Account is the bank account number of a person's Taskiem wallet, so a
@@ -89,6 +108,27 @@ func RequestID(id uuid.UUID, preview bool) string {
 		s += "_preview"
 	}
 	return s
+}
+
+// TurnID is RequestID of a later turn: what the person added makes it
+// another request, so a system that answers one number one way is right.
+func TurnID(id uuid.UUID, preview bool, turn int) string {
+	s := RequestID(id, preview)
+	if turn > 1 {
+		s += "_" + strconv.Itoa(turn)
+	}
+	return s
+}
+
+// ParseRequestID reads a request's number back, whichever its turn.
+func ParseRequestID(s string) (uuid.UUID, bool) {
+	hexes, ok := strings.CutPrefix(s, "req_")
+	hexes, _, _ = strings.Cut(hexes, "_")
+	if !ok || len(hexes) != 32 {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(hexes)
+	return id, err == nil
 }
 
 // Sign is the signature header for body at now: a v1 for each key, two

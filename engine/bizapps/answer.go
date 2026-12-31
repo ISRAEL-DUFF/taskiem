@@ -110,9 +110,23 @@ type Button struct {
 // Reply is what came back: an answer, a no with a reason, or nothing to
 // say (204).
 type Reply struct {
-	Answer *Answer
-	Sorry  *Sorry
+	Answer *Answer `json:"answer,omitempty"`
+	Sorry  *Sorry  `json:"sorry,omitempty"`
+	// Not the end yet: one more thing is needed, the company's PIN is, the
+	// answer comes later, or the company does not know this customer.
+	Ask  *Ask    `json:"ask,omitempty"`
+	Pin  *PinAsk `json:"pin,omitempty"`
+	Wait *Wait   `json:"wait,omitempty"`
+	Link bool    `json:"link,omitempty"`
+	// Linked answers a request of kind link.
+	Linked *LinkReply `json:"linked,omitempty"`
 }
+
+// Empty reports whether there was nothing to say.
+func (r Reply) Empty() bool { return r == Reply{} }
+
+// Ends reports whether the reply ends the request.
+func (r Reply) Ends() bool { return r.Ask == nil && r.Pin == nil && r.Wait == nil && !r.Link }
 
 // Sorry is a no, with a reason and what else the person can do.
 type Sorry struct {
@@ -125,7 +139,7 @@ type Sorry struct {
 var ErrAnswer = errors.New("bizapps: an answer Taskiem cannot show")
 
 // later are answers of the contract that come in a later phase.
-var later = []string{"ask", "pay", "pin", "wait", "link"}
+var later = []string{"pay"}
 
 // ReadReply reads a 200's body. links are the web hosts the company has
 // proved are its own; doc has the commands a button may start.
@@ -167,12 +181,64 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 		}
 		return Reply{Sorry: &out}, nil
 	}
+	read := func(k string, into any) bool {
+		a, ok := top[k]
+		if ok && json.Unmarshal(a, into) != nil {
+			r.fail("%s is not of the contract's shape", k)
+		}
+		return ok
+	}
+	var out Reply
+	switch {
+	case read("ask", &out.Ask) && out.Ask != nil:
+		r.ask(out.Ask)
+	case read("pin", &out.Pin) && out.Pin != nil:
+		r.pin(out.Pin)
+	case read("wait", &out.Wait) && out.Wait != nil:
+		r.wait(out.Wait)
+	case read("link", &out.Link) && out.Link && (r.doc == nil || !r.doc.Accounts):
+		r.fail("it asks for an account to be brought, and your app does not say people may have one with you (Who and trust)")
+	}
+	if r.wrong != "" {
+		return wrong("%s", r.wrong)
+	}
+	if !out.Ends() {
+		return out, nil
+	}
 	for _, k := range later {
 		if _, ok := top[k]; ok {
-			return wrong("%q is not here yet; answer with answer or sorry", k)
+			return wrong("%q is not here yet; answer with answer, sorry, ask, pin, wait or link", k)
 		}
 	}
 	return wrong("it has neither answer nor sorry")
+}
+
+// ReadLink reads the body of a 200 to a request of kind link.
+func ReadLink(raw []byte, doc *Document, links []string) (Reply, error) {
+	var top struct {
+		Link    *LinkReply      `json:"link"`
+		Account string          `json:"account"`
+		Sorry   json.RawMessage `json:"sorry"`
+	}
+	if len(raw) > MaxResponse || !utf8.Valid(raw) || json.Unmarshal(raw, &top) != nil {
+		return Reply{}, fmt.Errorf("%w: it is not of the contract's shape", ErrAnswer)
+	}
+	if top.Sorry != nil {
+		return ReadReply(raw, doc, links)
+	}
+	l := top.Link
+	if top.Account != "" {
+		l = &LinkReply{Account: top.Account}
+	}
+	if l == nil {
+		return Reply{}, fmt.Errorf("%w: a request of kind link is answered with link, account or sorry", ErrAnswer)
+	}
+	r := reader{doc: doc, links: links}
+	r.link(l)
+	if r.wrong != "" {
+		return Reply{}, fmt.Errorf("%w: %s", ErrAnswer, r.wrong)
+	}
+	return Reply{Linked: l}, nil
 }
 
 // reader reads one reply, keeping the first thing wrong with it.

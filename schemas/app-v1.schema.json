@@ -31,6 +31,32 @@
       "properties": { "command": { "$ref": "#/$defs/word" } }
     },
     "commands": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "$ref": "#/$defs/command" } },
+    "pin": {
+      "description": "The company checks a PIN of its own. A phone locks what is typed with this key; only the company opens it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["why", "digits", "key"],
+      "properties": {
+        "why": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "digits": { "type": "integer", "minimum": 4, "maximum": 8 },
+        "key": {
+          "description": "The public half of a P-256 key, as a JWK.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kty", "crv", "x", "y"],
+          "properties": { "kty": { "const": "EC" }, "crv": { "const": "P-256" }, "x": { "$ref": "#/$defs/coordinate" }, "y": { "$ref": "#/$defs/coordinate" } }
+        },
+        "forgot": {
+          "description": "Where someone goes who forgot it: one of the commands, or a page of the company's.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": { "command": { "$ref": "#/$defs/word" }, "link": { "$ref": "#/$defs/address" } }
+        }
+      }
+    },
+    "accounts": { "description": "People may have an account with the company already, and bring it.", "type": "boolean" },
     "on": {
       "description": "What else the company's system wants to hear.",
       "type": "object",
@@ -49,6 +75,7 @@
     }
   },
   "$defs": {
+    "coordinate": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
     "address": { "type": "string", "maxLength": 500, "pattern": "^https://" },
     "word": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,23}$" },
     "command": {

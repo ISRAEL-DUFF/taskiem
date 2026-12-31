@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { axe, describe } from "./a11y";
@@ -127,6 +128,18 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Prove that api.gorro.example is yours first/)).toBeVisible();
     await look(page, `connection-new-${at}`);
+    await page.getByLabel("Our system asks for a PIN of our own").check();
+    await page.getByLabel("Why you ask for it").fill("To take money out");
+    const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    await page.getByLabel("Your public key").fill(pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString());
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/That is the private half/)).toBeVisible();
+    await page.getByLabel("Your public key").fill(pair.publicKey.export({ format: "pem", type: "spki" }).toString());
+    const saved = page.waitForResponse((x) => x.url().endsWith("/v1/app") && x.request().method() === "PUT");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+    await page.getByTestId("app-own-pin").scrollIntoViewIfNeeded();
+    await look(page, `own-pin-${at}`);
 
     // Live, with what its system answers given here.
     let now = live();
@@ -364,6 +377,102 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   added = false;
   await page.goto("/a/gorro");
   await expect(page.getByTestId("app-add")).toBeVisible();
+});
+
+test("a company asks, checks its own PIN, answers later, and takes an account in", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const jwk = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
+  const app = { handle: "gorro", name: "Gorro", about: "Save", colour: "purple", company: "Gorro Technologies Ltd", checked_at: "2026-12-20T09:00:00Z", status: "live", commands: [{ name: "withdraw", title: "Withdraw" }], asks: [], sees: [], added: true, reminders: true, accounts: true, help: { phone: "+2348031234567" } };
+  type M = { id: string; channel: string; inbound: boolean; kind: string; text: string; created_at: string };
+  const rows: M[] = [];
+  const say = (view: string, more: Record<string, unknown>) => {
+    const m = { id: `m${rows.length + 1}`, channel: "web", inbound: false, kind: "app", text: JSON.stringify({ v: 1, view, handle: "gorro", name: "Gorro", colour: "purple", ...more }), created_at: new Date(Date.now() - 60_000 + rows.length * 1000).toISOString() };
+    rows.push(m);
+    return m;
+  };
+  /** The server's word on where a card stands when the chat is read. */
+  const settle = (view: string, state: string) => {
+    for (const m of rows) {
+      const c = JSON.parse(m.text) as { view: string; state?: string };
+      if (c.view === view) m.text = JSON.stringify({ ...c, state });
+    }
+  };
+  const of = { command: "withdraw", title: "Withdraw", request: "r1" };
+  const pin = { for: "Withdraw ₦5,000", pairs: [{ label: "From", value: "Everyday, at Gorro" }], digits: 4, key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, key_id: "k1", request: "req_1_3", forgot: { command: "withdraw" } };
+  say("ask", { ...of, state: "needs", ask: { text: "Which savings?", name: "from", choices: [{ value: "sv_1", label: "Rent", sub: "₦40,000 · Locked until 1 June", note: "₦50 fee" }, { value: "sv_2", label: "Everyday", sub: "₦10,000 · Any time", note: "Free" }] } });
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => r.fulfill(json({ messages: rows })));
+  await page.route("**/v1/me/apps", (r) => r.fulfill(json({ apps: [app] })));
+  await page.route("**/v1/me/apps/gorro", (r) => r.fulfill(json({ app })));
+  const sent: string[] = [];
+  let pins = 0;
+  await page.route("**/v1/me/app-requests/r1/*", (r) => {
+    const what = r.request().url().split("/").pop() ?? "";
+    const body = (r.request().postDataJSON() ?? {}) as Record<string, string>;
+    sent.push(`${what} ${what === "pin" ? "" : Object.values(body).join()}`.trim());
+    if (what === "answer") {
+      settle("ask", "answered");
+      return r.fulfill(json({ messages: [say("confirm", { ...of, state: "asking", pairs: [{ label: "How much", value: "₦5,000" }, { label: "Which savings?", value: "Everyday" }] })] }));
+    }
+    if (what === "confirm") {
+      settle("confirm", "working");
+      return r.fulfill(json({ messages: [say("pin", { ...of, state: "needs", pin })] }));
+    }
+    if (what === "pin") {
+      expect(JSON.stringify(body)).not.toContain("4821");
+      expect(body.pin).toMatch(/^[\w-]+\.\.[\w-]{16}\.[\w-]+\.[\w-]{22}$/);
+      settle("pin", "answered");
+      if (pins++ === 0) return r.fulfill(json({ messages: [say("pin", { ...of, state: "needs", pin: { ...pin, request: "req_1_4", wrong: true, tries_left: 2 } })] }));
+      return r.fulfill(json({ messages: [say("waiting", { ...of, state: "waiting", until: new Date(Date.now() + 1_200_000).toISOString(), note: "Sending it to your bank. You can leave this chat.", stop: "Stop it" })] }));
+    }
+    settle("waiting", "cancelled");
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/you/taskiem");
+  await expect(page.getByTestId("app-choice")).toHaveCount(2);
+  await look(page, "turn-ask");
+  await page.getByTestId("app-choice").nth(1).click();
+  await expect(page.getByTestId("app-choice")).toHaveCount(0);
+  await page.getByTestId("app-yes").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Not your Taskiem PIN");
+  await look(page, "turn-pin");
+  await sheet.getByLabel("Your Gorro PIN").fill("4821");
+  await sheet.getByRole("button", { name: "Go on" }).click();
+  await expect(sheet).toContainText("Gorro says that is not it. 2 tries left.");
+  await expect(sheet.getByLabel("Your Gorro PIN")).toHaveValue("");
+  await look(page, "turn-pin-wrong");
+  await sheet.getByLabel("Your Gorro PIN").fill("4821");
+  await sheet.getByRole("button", { name: "Go on" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText("Sending it to your bank. You can leave this chat.")).toBeVisible();
+  await look(page, "turn-wait");
+  await page.getByTestId("app-stop").click();
+  await expect(page.getByText("You stopped this")).toBeVisible();
+  expect(sent).toEqual(["answer sv_2", "confirm", "pin", "pin", "cancel"]);
+
+  // The account they have there, from its page.
+  await page.route("**/v1/me/apps/gorro/link", (r) => r.fulfill(json({ messages: [say("code", { title: "Your account", request: "l1", state: "needs", code: { sent_to: "t•••@gmail.com", digits: 6, pairs: [{ label: "Account", value: "GR••• 4471" }, { label: "Name", value: "Tunde B." }] } })] })));
+  await page.route("**/v1/me/app-requests/l1/code", (r) => {
+    expect(r.request().postDataJSON()).toEqual({ code: "491735" });
+    Object.assign(app, { linked_at: "2026-12-30T10:00:00Z" });
+    return r.fulfill(json({ messages: [say("answer", { title: "Your account", answer: { type: "text", text: "Your Gorro account is here." } })] }));
+  });
+  await page.goto("/you/apps/gorro");
+  await page.getByTestId("app-account").getByRole("button", { name: "Bring it" }).click();
+  await expect(sheet).toContainText("t•••@gmail.com");
+  await look(page, "turn-code");
+  await sheet.getByLabel("The code").fill("491735");
+  await sheet.getByRole("button", { name: "Bring it here" }).click();
+  await expect(page.getByText("Your Gorro account is here.")).toBeVisible();
+  await expect(page.getByTestId("app-account")).toContainText("Brought in");
+  await look(page, "turn-account");
 });
 
 test("Taskiem's people look at an app that waits", async ({ page }) => {

@@ -153,7 +153,16 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 	default:
 		return res, &Trouble{Kind: Down, Why: fmt.Sprintf("it answered %d", s), Maybe: s != http.StatusTooManyRequests}
 	}
-	res.Reply, err = ReadReply(res.Got, q.Doc, q.Links)
+	if q.Request.Kind == KindLink {
+		res.Reply, err = ReadLink(res.Got, q.Doc, q.Links)
+	} else {
+		res.Reply, err = ReadReply(res.Got, q.Doc, q.Links)
+	}
+	if err == nil && q.Request.Preview && (res.Reply.Pin != nil || res.Reply.Wait != nil) {
+		// Before the yes there is nothing to be sure of, and nothing to
+		// wait for.
+		return res, &Trouble{Kind: Nonsense, Why: "it answered pin or wait to a preview; say what would happen, and ask for it once the person has said yes"}
+	}
 	if err != nil {
 		return res, &Trouble{Kind: Nonsense, Why: strings.TrimPrefix(err.Error(), ErrAnswer.Error()+": "), Maybe: true}
 	}

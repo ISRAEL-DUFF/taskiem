@@ -1,5 +1,6 @@
+import nodeCrypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { commandLabel, commandNameFrom, formFields, formInput, handleFrom, homeChoices, problemsAt, problemTab, requestWords, tookWords, waitsWords, type AppDoc } from "./appmaker";
+import { commandLabel, commandNameFrom, formFields, formInput, handleFrom, homeChoices, problemsAt, problemTab, readPinKey, requestWords, tookWords, waitsWords, type AppDoc } from "./appmaker";
 
 const doc: AppDoc = {
   app: "app/v1",
@@ -64,5 +65,18 @@ describe("your app", () => {
     expect(tookWords(2000)).toBe("2 seconds");
     expect(requestWords({ state: "trouble", trouble: "slow" })).toBe("Your system took too long");
     expect(waitsWords(["first", "protected"])).toBe("We look at this version because it is your first and its word looks like a well-known name.");
+  });
+});
+
+describe("a company's public key", () => {
+  it("is read from a PEM or a JWK, and the private half is refused", async () => {
+    const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const jwk = publicKey.export({ format: "jwk" });
+    const want = { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
+    expect(await readPinKey(publicKey.export({ format: "pem", type: "spki" }).toString())).toEqual(want);
+    expect(await readPinKey(JSON.stringify(jwk))).toEqual(want);
+    await expect(readPinKey(JSON.stringify(privateKey.export({ format: "jwk" })))).rejects.toThrow("private half");
+    await expect(readPinKey(privateKey.export({ format: "pem", type: "pkcs8" }).toString())).rejects.toThrow("private half");
+    await expect(readPinKey("hello")).rejects.toThrow("P-256");
   });
 });

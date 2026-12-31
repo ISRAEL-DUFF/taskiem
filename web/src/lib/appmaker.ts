@@ -1,5 +1,6 @@
 import type { JSONSchema } from "../api";
-import type { AppAnswer, AppHelp } from "./bizapps";
+import type { AppAnswer, AppCard, AppHelp } from "./bizapps";
+import type { PinKey } from "./lockpin";
 
 // Your app (docs/spec/business-apps.md §8, §9.7): a business's own /name in
 // people's Taskiem chat, as the business makes it (/v1/app…,
@@ -27,6 +28,10 @@ export interface AppDoc {
   connection?: { url: string; test_url?: string };
   home?: { command: string };
   commands: AppDocCommand[];
+  /** The company checks a PIN of its own: a phone locks it with this key. */
+  pin?: { why: string; digits: number; key: PinKey; forgot?: { command?: string; link?: string } };
+  /** People may have an account with the company already, and bring it. */
+  accounts?: boolean;
   on?: { added?: boolean; removed?: boolean };
   help?: AppHelp;
 }
@@ -107,6 +112,8 @@ export interface AppTry {
   got: string;
   answer?: AppAnswer;
   sorry?: { text?: string; buttons?: AppAnswer["buttons"] };
+  /** What it asked for in place of an answer: a question, its PIN, time, or an account. */
+  more?: { ask?: { text: string; field?: { choices?: NonNullable<AppCard["ask"]>["choices"] } }; pin?: { for?: string }; wait?: { text: string }; link?: boolean };
   trouble?: string;
   why?: string;
 }
@@ -141,7 +148,7 @@ export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t ===
 export function problemTab(path: string): AppTab {
   if (path.startsWith("/commands")) return "commands";
   if (path.startsWith("/home")) return "home";
-  if (path.startsWith("/connection")) return "connection";
+  if (/^\/(connection|pin|accounts)/.test(path)) return "connection";
   return "trust";
 }
 
@@ -283,13 +290,33 @@ export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
   return r.state;
 }
 
-const KINDS: Record<string, string> = { added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
+const KINDS: Record<string, string> = { link: "Someone brings their account", unlinked: "An account was let go", stopped: "Someone stopped waiting", added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
 /** What was asked: the command's name, or what happened. */
 export const requestTitle = (r: Pick<AppRequest, "kind" | "command">, d: AppDoc | null) => {
   const c = d?.commands.find((x) => x.name === r.command);
   const label = c ? commandLabel(c) : r.command ? commandLabel({ name: r.command }) : "";
   return r.kind === "command" ? label : r.kind === "try" && label ? `${label} (your own try)` : (KINDS[r.kind] ?? label);
 };
+
+/** The public half of a company's P-256 key, from what was pasted: a JWK or
+ * a PEM. In a sentence, why not. */
+export async function readPinKey(text: string): Promise<PinKey> {
+  const t = text.trim();
+  if (/PRIVATE KEY/.test(t) || /"d"\s*:/.test(t)) throw new Error("That is the private half. Keep it in your system only, make a new pair now, and paste the public half here.");
+  let jwk: Partial<PinKey> | null = null;
+  try {
+    if (t.startsWith("{")) jwk = JSON.parse(t) as Partial<PinKey>;
+    else {
+      const body = /-----BEGIN PUBLIC KEY-----([\s\S]+)-----END PUBLIC KEY-----/.exec(t)?.[1] ?? "";
+      const der = Uint8Array.from(atob(body.replace(/\s/g, "")), (x) => x.charCodeAt(0));
+      jwk = (await crypto.subtle.exportKey("jwk", await crypto.subtle.importKey("spki", der, { name: "ECDH", namedCurve: "P-256" }, true, []))) as Partial<PinKey>;
+    }
+  } catch {
+    // Said below.
+  }
+  if (jwk?.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y) throw new Error("That is not the public half of a P-256 key. Paste it as PEM (-----BEGIN PUBLIC KEY-----) or as a JWK.");
+  return { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
+}
 
 /** Why a new version waits for Taskiem, in words. */
 const WHY: Record<string, string> = {
@@ -299,6 +326,7 @@ const WHY: Record<string, string> = {
   host: "its web address changed",
   sees: "it asks to see something new",
   protected: "its word looks like a well-known name",
+  pin: "it asks for a PIN of its own",
   words: "some of its words need a person to read them",
 };
 export function waitsWords(why: string[] = []): string {

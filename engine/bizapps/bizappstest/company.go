@@ -42,11 +42,12 @@ type Company struct {
 	ids   []string
 	// Bad, when set, answers in place of the company.
 	bad func(w http.ResponseWriter, r *http.Request, q bizapps.Request) bool
+	two twoWay
 }
 
 // New starts a company that accepts keys.
 func New(t testing.TB, keys ...string) *Company {
-	c := &Company{T: t, keys: keys, saved: map[string]int64{}, done: map[string]any{}}
+	c := &Company{T: t, keys: keys, saved: map[string]int64{}, done: map[string]any{}, two: newTwoWay()}
 	c.Server = httptest.NewTLSServer(http.HandlerFunc(c.serve))
 	t.Cleanup(c.Server.Close)
 	return c
@@ -126,7 +127,7 @@ func (c *Company) serve(w http.ResponseWriter, r *http.Request) {
 	// The same request is answered the same way, and done once.
 	out, ok := c.done[id]
 	if !ok {
-		out = c.answer(q)
+		out = c.answer(id, q)
 		c.done[id] = out
 	}
 	if out == nil {
@@ -143,7 +144,7 @@ func (c *Company) Do(id string, q bizapps.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.done[id]; !ok {
-		c.done[id] = c.answer(q)
+		c.done[id] = c.answer(id, q)
 	}
 }
 
@@ -155,7 +156,10 @@ func naira(n int64) string {
 	return "₦" + s
 }
 
-func (c *Company) answer(q bizapps.Request) any {
+func (c *Company) answer(id string, q bizapps.Request) any {
+	if out, ok := c.twoWay(id, q); ok {
+		return out
+	}
 	if q.Kind != bizapps.KindCommand {
 		return nil
 	}

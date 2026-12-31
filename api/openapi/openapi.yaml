@@ -60828,6 +60828,45 @@ paths:
                 $ref: '#/components/schemas/AppTry'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/answers/{request}:
+    post:
+      operationId: answerAppLater
+      tags:
+      - Tools
+      summary: 'An answer your system said would come later'
+      description: 'From the company''s own system, on an API key with only `app.answer`: the answer (`answer` or `sorry`, as in app/v1) to a request it answered `wait`, by its number (`Taskiem-Request`). It is shown to the person as a new card, and their phone told, without what it says. The same answer again is accepted and shown once; another one, or one for a request the person stopped or whose app they removed, is refused (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      parameters:
+      - name: request
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                answer:
+                  type: object
+                  additionalProperties: true
+                sorry:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '204':
+          description: 'Shown to the person'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/requests:
     get:
       operationId: listBusinessAppRequests
@@ -61551,6 +61590,161 @@ paths:
             schema:
               type: object
               additionalProperties: true
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/answer:
+    post:
+      operationId: answerAppRequest
+      tags:
+      - Account
+      summary: 'Answer what an app asked'
+      description: 'A card of view `ask`: one more thing the company''s system needs, one of its choices or something typed. The same command goes to it again, as its next turn.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  description: 'One of the choices'' values, or what was typed'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/pin:
+    post:
+      operationId: pinAppRequest
+      tags:
+      - Account
+      summary: 'The company''s own PIN, locked'
+      description: 'A card of view `pin`: the person''s PIN with that company, never their Taskiem PIN. The phone locks it with the company''s key for this one turn (JWE, ECDH-ES with A256GCM, `apv` the `request` on the card, `kid` its `key_id`). Taskiem cannot open it, passes it on and keeps it nowhere. One not locked for this turn is refused (422).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pin]
+              properties:
+                pin:
+                  type: string
+                  description: 'The JWE, in its compact form'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/code:
+    post:
+      operationId: codeAppRequest
+      tags:
+      - Account
+      summary: 'The code a company sent, to bring an account'
+      description: 'A card of view `code`: the code the company sent to where it reaches its customer. Passed on, kept nowhere. The right one brings the account, and what was first asked is asked again.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: '4 to 8 digits'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/link:
+    post:
+      operationId: linkMyApp
+      tags:
+      - Account
+      summary: 'Bring the account you have with a company'
+      description: 'The company''s system finds the account and sends a code of its own; the answer is a card of view `code`. `request` is the one it did not know the person for (a card of view `link`), asked again once the account is here. Four codes, then one every ten minutes (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                request:
+                  type: string
+                  format: uuid
+                  description: 'The request it did not know them for'
       responses:
         '200':
           description: 'The messages'
@@ -64459,6 +64653,10 @@ components:
           - text
         answer:
           $ref: '#/components/schemas/AppAnswer'
+        more:
+          type: object
+          description: 'What it asked for, when that was not its last word: ask, pin, wait or link.'
+          additionalProperties: true
       additionalProperties: false
       required:
       - request
@@ -64563,6 +64761,13 @@ components:
             type: string
         added:
           type: boolean
+        accounts:
+          type: boolean
+          description: 'People may have an account with the company already, and bring it (POST /v1/me/apps/{handle}/link).'
+        linked_at:
+          type: string
+          format: date-time
+          description: 'When this person brought theirs.'
         reminders:
           type: boolean
         added_at:
@@ -64625,6 +64830,7 @@ components:
           type: integer
         view:
           type: string
+          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link or code; more may come, for which `words` says the same.'
         handle:
           type: string
         name:
@@ -64686,6 +64892,106 @@ components:
             $ref: '#/components/schemas/AppOption'
         app:
           $ref: '#/components/schemas/PersonApp'
+        turn:
+          type: integer
+          description: 'Of ask, pin, link and code: the turn it was shown at. Its `state` is needs while it waits for the person, and answered once it went on.'
+        ask:
+          type: object
+          additionalProperties: false
+          required: [text, name]
+          properties:
+            text:
+              type: string
+            name:
+              type: string
+            choices:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [value, label]
+                properties:
+                  value:
+                    type: string
+                  label:
+                    type: string
+                  sub:
+                    type: string
+                  note:
+                    type: string
+            form:
+              type: object
+              description: 'A form of one field, when there are no choices.'
+              additionalProperties: true
+        pin:
+          type: object
+          description: 'What is needed to ask for the company''s own PIN and lock it.'
+          additionalProperties: false
+          required: [digits, key, key_id, request]
+          properties:
+            for:
+              type: string
+            pairs:
+              type: array
+              items:
+                $ref: '#/components/schemas/AppPair'
+            digits:
+              type: integer
+            key:
+              type: object
+              description: 'The company''s public key, a P-256 JWK.'
+              additionalProperties: false
+              required: [kty, crv, x, y]
+              properties:
+                kty:
+                  type: string
+                crv:
+                  type: string
+                x:
+                  type: string
+                y:
+                  type: string
+            key_id:
+              type: string
+            request:
+              type: string
+              description: 'The number of the turn the PIN will go with.'
+            wrong:
+              type: boolean
+            tries_left:
+              type: integer
+            forgot:
+              type: object
+              additionalProperties: false
+              properties:
+                command:
+                  type: string
+                link:
+                  type: string
+        code:
+          type: object
+          additionalProperties: false
+          required: [digits]
+          properties:
+            sent_to:
+              type: string
+            digits:
+              type: integer
+            pairs:
+              type: array
+              items:
+                $ref: '#/components/schemas/AppPair'
+            wrong:
+              type: boolean
+            tries_left:
+              type: integer
+        until:
+          type: string
+          format: date-time
+          description: 'Of waiting: when the company said it would have answered.'
+        stop:
+          type: string
+          description: 'Of waiting: the company''s own word for giving up.'
         words:
           type: string
       additionalProperties: false

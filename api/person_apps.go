@@ -44,8 +44,8 @@ import (
 // asked about, never a new one made.
 
 // personAppRoutesRe are the person's routes (personalAllowed).
-var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/report$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel)$|^POST /v1/me/app-buttons/[^/]+$`)
+var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code)$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -78,12 +78,17 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/apps/{handle}/commands/{command}", y(s.askMyApp))
 	r.Post("/me/app-requests/{id}/confirm", y(s.confirmAppRequest))
 	r.Post("/me/app-requests/{id}/cancel", y(s.cancelAppRequest))
+	r.Post("/me/app-requests/{id}/answer", y(s.answerAppRequest))
+	r.Post("/me/app-requests/{id}/pin", y(s.pinAppRequest))
+	r.Post("/me/app-requests/{id}/code", y(s.codeAppRequest))
+	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 }
 
 // appStateNow is a request's state as it is now: a "yes?" nobody answered
 // in time is over, and one cut off on its way ended without a word.
-var appStateNow = fmt.Sprintf(`CASE WHEN state = 'asking' AND created_at < now() - interval '%d seconds' THEN 'expired'
+var appStateNow = fmt.Sprintf(`CASE WHEN state IN ('asking', 'needs') AND COALESCE(needs_at, created_at) < now() - interval '%d seconds' THEN 'expired'
+	WHEN state = 'waiting' AND wait_until < now() THEN 'overdue'
 	WHEN state = 'working' AND run_id IS NULL AND COALESCE(ended_at, created_at) < now() - interval '%d seconds' THEN CASE WHEN tries > 0 THEN 'unknown' ELSE 'trouble' END
 	ELSE state END`, int(appAskFor.Seconds()), int(appStuck.Seconds()))
 
@@ -130,9 +135,13 @@ type appOut struct {
 	Note      string          `json:"note,omitempty"`
 	Commands  []appCommandOut `json:"commands"`
 	// Asks is what the app asks to see; Sees what the person agreed to.
-	Asks      []string     `json:"asks"`
-	Sees      []string     `json:"sees"`
-	Added     bool         `json:"added"`
+	Asks  []string `json:"asks"`
+	Sees  []string `json:"sees"`
+	Added bool     `json:"added"`
+	// Accounts: they may have one there already, and bring it; LinkedAt is
+	// when they did.
+	Accounts  bool         `json:"accounts,omitempty"`
+	LinkedAt  *time.Time   `json:"linked_at,omitempty"`
 	Reminders bool         `json:"reminders"`
 	AddedAt   *time.Time   `json:"added_at,omitempty"`
 	LastUsed  *time.Time   `json:"last_used_at,omitempty"`
@@ -141,7 +150,7 @@ type appOut struct {
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status,
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Reminders: a.Reminders, LastUsed: a.LastUsed, Help: a.Doc.Help}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, LastUsed: a.LastUsed, Help: a.Doc.Help}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 	}
@@ -305,7 +314,8 @@ func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *pe
 	if sees(bizapps.SeesAccount) {
 		c.WalletAccount = account
 	}
-	return c, nil
+	c.Account, err = s.appTieTx(ctx, tx, who, a, c, strOr(phone))
+	return c, err
 }
 
 // appWalletAccount is the account number of the person's Taskiem wallet,
@@ -369,6 +379,12 @@ type appJob struct {
 	// got and status are what came back and could not be shown.
 	got    []byte
 	status int
+	// turn counts from 1; asked is what the person added on the way; pin is
+	// the company's own, locked: passed on, never kept.
+	turn  int
+	tries int // how often it was sent for real, after the yes
+	asked []appAsked
+	pin   string
 }
 
 // appToolJob is the customers' tool behind a command.
@@ -540,12 +556,12 @@ func (s *Server) previewApp(ctx context.Context, a *personApp, j *appJob, card a
 		if err != nil {
 			return card, err
 		}
-		if trouble != nil || res.Reply.Sorry != nil {
+		if trouble != nil || res.Reply.Sorry != nil || !res.Reply.Ends() {
 			return s.settleApp(ctx, a, j, res, trouble, card)
 		}
 		reply = res.Reply
 	}
-	card.View, card.State, card.Pairs = "confirm", "asking", appPairs(j.fields, j.input)
+	card.View, card.State, card.Pairs = "confirm", "asking", append(appPairs(j.fields, j.input), askedPairs(j.asked)...)
 	if reply.Answer != nil {
 		// Nothing to press in it but yes and no.
 		ans := *reply.Answer
@@ -622,8 +638,11 @@ func (s *Server) callApp(ctx context.Context, a *personApp, j *appJob, preview b
 	if j.home {
 		timeout = bizapps.HomeTimeout
 	}
-	return s.sendApp(ctx, a, j.conn, bizapps.Call{ID: bizapps.RequestID(j.id, preview), Timeout: timeout,
-		Request: bizapps.Request{Kind: bizapps.KindCommand, Command: j.cmd.Name, Input: j.input, Preview: preview, Customer: j.cust, Channel: "app", Mode: bizapps.ModeLive}}, j.reads || preview)
+	q := bizapps.Request{Kind: bizapps.KindCommand, Command: j.cmd.Name, Input: j.said(), Preview: preview, Customer: j.cust, Channel: "app", Mode: bizapps.ModeLive, Pin: j.pin}
+	if j.turn > 1 {
+		q.Turn, q.First = j.turn, bizapps.RequestID(j.id, preview)
+	}
+	return s.sendApp(ctx, a, j.conn, bizapps.Call{ID: bizapps.TurnID(j.id, preview, j.turn), Timeout: timeout, Request: q}, j.reads || preview)
 }
 
 func (s *Server) sendApp(ctx context.Context, a *personApp, conn *appConnRow, q bizapps.Call, reads bool) (bizapps.Result, *bizapps.Trouble, error) {
@@ -733,7 +752,7 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if t != nil {
 		kind, why = t.Kind, cutRunes(t.Why, 500)
 	}
-	_, err = tx.Exec(ctx, `UPDATE app_requests SET state = $2, answer = $3, trouble = $4, why = $5, took_ms = $6, ended_at = CASE WHEN $2 IN ('asking', 'working') THEN NULL ELSE now() END WHERE id = $1`,
+	_, err = tx.Exec(ctx, `UPDATE app_requests SET state = $2, answer = $3, trouble = $4, why = $5, took_ms = $6, needs = NULL, needs_at = CASE WHEN $2 = 'asking' THEN now() ELSE needs_at END, ended_at = CASE WHEN $2 IN ('asking', 'working') THEN NULL ELSE now() END WHERE id = $1`,
 		j.id, state, body, kind, why, took.Milliseconds())
 	if err != nil || !j.home || state != "done" || body == nil {
 		return err
@@ -745,6 +764,13 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 // settleApp keeps how a request ended, and draws it.
 func (s *Server) settleApp(ctx context.Context, a *personApp, j *appJob, res bizapps.Result, t *bizapps.Trouble, card appCard) (appCard, error) {
 	ctx = context.WithoutCancel(ctx)
+	if t == nil && !res.Reply.Ends() {
+		if why := appTurnTooMany(j, res.Reply); why != "" {
+			t = &bizapps.Trouble{Kind: bizapps.Nonsense, Why: why}
+		} else {
+			return s.needApp(ctx, a, j, res, card)
+		}
+	}
 	if t != nil {
 		j.got, j.status = res.Got, res.Status
 	}
@@ -975,12 +1001,13 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 	j := &appJob{id: req}
 	err = s.appDoorTx(ctx, who.person, a.Tenant, "app.use", map[string]any{"reads": "true"}, func(tx pgx.Tx) error {
 		var state, command string
-		var version, tries int
+		var version, tries, turn int
+		var asked map[string]any
 		var env map[string]any
 		var at time.Time
 		var run *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT state, command, version, tries, input, run_id, COALESCE(ended_at, created_at) FROM app_requests WHERE id = $1 AND person_id = $2 AND kind = 'command' FOR UPDATE`, req, who.person).
-			Scan(&state, &command, &version, &tries, &env, &run, &at); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT state, command, version, tries, input, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, turn, asked FROM app_requests WHERE id = $1 AND person_id = $2 AND kind = 'command' FOR UPDATE`, req, who.person).
+			Scan(&state, &command, &version, &tries, &env, &run, &at, &turn, &asked); err != nil {
 			return err
 		}
 		c, ok := a.Doc.Command(command)
@@ -1018,6 +1045,9 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 			return errAppRequestGone
 		}
 		j.input = in
+		if j.asked = s.openAppAsked(ctx, tx, a.Tenant, asked); state != "asking" {
+			j.turn = turn // about that same turn again, never a new one
+		}
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
 			return changed
 		} else if err != nil {
@@ -1026,7 +1056,7 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 		if j.tool != nil && !s.appRunAllowed(who, a) {
 			return errAppBusy
 		}
-		j.unsure = state != "asking"
+		j.unsure, j.tries = state != "asking", tries+1
 		j.reads = false // it was asked about: whatever it is now, treat it so
 		var err error
 		if j.cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
@@ -1035,10 +1065,10 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 		if j.conn, err = loadAppConn(ctx, tx, a.Tenant); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'working', tries = tries + 1, ended_at = now() WHERE id = $1`, req); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'working', tries = tries + 1, turn = $2, ended_at = now() WHERE id = $1`, req, max(j.turn, 1)); err != nil {
 			return err
 		}
-		raw, _ := json.Marshal(map[string]any{"door": "app", "customer": j.cust.ID, "command": command, "request": bizapps.RequestID(req, false)})
+		raw, _ := json.Marshal(map[string]any{"door": "app", "customer": j.cust.ID, "command": command, "request": bizapps.TurnID(req, false, j.turn)})
 		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'system', 'app', 'app.command', $2, $3)`, a.Tenant, j.cust.ID, raw)
 		return err
 	})
@@ -1160,7 +1190,21 @@ func (s *Server) getMyApp(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": a.out()})
+	out := a.out()
+	if a.Added && out.Accounts {
+		person := principalFrom(r.Context()).UserID
+		if err := s.appDoorTx(r.Context(), person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
+			err := tx.QueryRow(r.Context(), `SELECT linked_at FROM app_customers WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&out.LinkedAt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}); err != nil {
+			s.personFail(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"app": out})
 }
 
 // appSeesWords is what the person agrees to, in the words they are shown.
@@ -1359,8 +1403,8 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 			return err
 		}
 		for _, q := range []string{
-			`UPDATE app_requests SET state = 'cancelled', ended_at = now() WHERE person_id = $1 AND tenant_id = $2 AND state = 'asking'`,
-			`UPDATE app_customers SET removed_at = now(), home = NULL WHERE person_id = $1 AND tenant_id = $2`,
+			`UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE person_id = $1 AND tenant_id = $2 AND state IN ('asking', 'needs', 'waiting')`,
+			`UPDATE app_customers SET removed_at = now(), home = NULL, account = NULL, linked_at = NULL WHERE person_id = $1 AND tenant_id = $2`,
 			`DELETE FROM person_apps WHERE person_id = $1 AND tenant_id = $2`,
 		} {
 			if _, err := tx.Exec(ctx, q, who.person, a.Tenant); err != nil {
@@ -1512,18 +1556,19 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, COALESCE(trouble, ''), kind FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND kind IN ('command', 'added', 'removed') ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
+		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, asked, COALESCE(trouble, ''), kind FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND kind IN ('command', 'added', 'removed', 'link', 'unlinked') ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
 		if err != nil {
 			return err
 		}
 		type row struct {
 			sent
-			env  map[string]any
-			kind string
+			env   map[string]any
+			asked map[string]any
+			kind  string
 		}
 		got, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (row, error) {
 			var v row
-			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.Trouble, &v.kind)
+			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.asked, &v.Trouble, &v.kind)
 		})
 		if err != nil {
 			return err
@@ -1539,6 +1584,10 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 				g.Title = "You added it"
 			case bizapps.KindRemoved:
 				g.Title = "You removed it"
+			case bizapps.KindLink:
+				g.Title = "Your account there"
+			case bizapps.KindUnlinked:
+				g.Title = "Your phone number changed"
 			}
 			if in, _ := s.openAppBody(ctx, tx, a.Tenant, g.env).(map[string]any); in != nil {
 				fields, read := forms[g.Command]
@@ -1549,7 +1598,7 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 					}
 					fields, forms[g.Command] = j.fields, j.fields
 				}
-				g.Values = appPairs(fields, in)
+				g.Values = append(appPairs(fields, in), askedPairs(s.openAppAsked(ctx, tx, a.Tenant, g.asked))...)
 			}
 			out = append(out, g.sent)
 		}
@@ -1601,13 +1650,20 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 	ctx, person := r.Context(), principalFrom(r.Context()).UserID
 	req, a, err := s.myAppRequest(ctx, person, chi.URLParam(r, "id"))
 	if err == nil {
+		var waits bool
 		err = s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', ended_at = now() WHERE id = $1 AND person_id = $2 AND state = 'asking'`, req, person)
-			if err == nil && tag.RowsAffected() == 0 {
-				return customerSendErr{http.StatusConflict, "That was answered already."}
+			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE id = $1 AND person_id = $2 AND state IN ('asking', 'needs')`, req, person)
+			if err != nil || tag.RowsAffected() > 0 {
+				return err
 			}
-			return err
+			if err := tx.QueryRow(ctx, `SELECT state = 'waiting' FROM app_requests WHERE id = $1`, req).Scan(&waits); err != nil || waits {
+				return err
+			}
+			return customerSendErr{http.StatusConflict, "That was answered already."}
 		})
+		if err == nil && waits {
+			err = s.stopApp(ctx, s.appWhoOf(r), a, req)
+		}
 	}
 	if err != nil {
 		s.personFail(w, r, err)

@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, patch } from "../api";
 import { Icon } from "../icons";
-import { appPath, appSentWords, appStands, readApps, type PersonApp } from "../lib/bizapps";
+import { appPath, appSentWords, appStands, appTroubleWords, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
+import { AppCodeSheet, appCardOf, bringAccount } from "./BizAppTurns";
 import { useConfirm } from "./ConfirmSheet";
 import { useSwitch } from "./Switch";
 
@@ -79,6 +80,8 @@ export function YourAppPage() {
   const act = useAction();
   const sure = useConfirm();
   const [reporting, setReporting] = useState(false);
+  // Bringing the account they have there: its code, then what came of it.
+  const [code, setCode] = useState<AppCard>();
   const a = app.data;
   const gone = app.error instanceof ApiError && (app.error.status === 404 || app.error.status === 409);
   const remove = async () => {
@@ -166,6 +169,18 @@ export function YourAppPage() {
                 sub={<div className="sub">When something is due</div>}
               />
               <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
+              {a.accounts && (
+                <Row
+                  icon="members"
+                  title={`Your ${a.name} account`}
+                  testid="app-account"
+                  sub={<div className="sub">{a.linked_at ? `Brought in: ${fmtTime(a.linked_at)}` : "If you had one before Taskiem, bring it here"}</div>}
+                >
+                  <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(async () => setCode(appCardOf(await bringAccount(a.handle)) ?? undefined), false)}>
+                    {act.busy ? "Asking…" : a.linked_at ? "Bring another" : "Bring it"}
+                  </button>
+                </Row>
+              )}
               {contact && (
                 <Row
                   icon="phone"
@@ -189,6 +204,15 @@ export function YourAppPage() {
               </button>
             </div>
           </section>
+          {code?.view === "code" ? (
+            <AppCodeSheet card={code} onClose={() => setCode((x) => (x?.view === "code" ? undefined : x))} onSaid={(m) => setCode(appCardOf(m) ?? undefined)} onChanged={() => app.reload()} />
+          ) : (
+            code && (
+              <p className="notice" role="status">
+                {code.sorry || code.answer?.text || appTroubleWords(code)}
+              </p>
+            )
+          )}
           {reporting && <AppReportSheet app={a} onClose={() => setReporting(false)} />}
         </>
       )}
@@ -198,7 +222,7 @@ export function YourAppPage() {
 }
 
 interface Sent {
-  customer: { id?: string; name?: string; phone?: string; email?: string; wallet_account?: { number: string; bank?: string; name?: string } };
+  customer: { id?: string; account?: string; name?: string; phone?: string; email?: string; wallet_account?: { number: string; bank?: string; name?: string } };
   sent: { id: string; title: string; state: string; trouble?: string; at: string; values?: { label: string; value: string }[] }[];
 }
 
@@ -213,6 +237,7 @@ export function AppSentPage() {
     ["Your phone number", c.phone, "phone"],
     ["Your email", c.email, "mail"],
     ["Your wallet’s account number", c.wallet_account && [c.wallet_account.number, c.wallet_account.bank, c.wallet_account.name].filter(Boolean).join(", "), "bank"],
+    ["Your account there", c.account, "members"],
     ["The number it knows you by", c.id, "lock"],
   ].filter((x): x is [string, string, string] => !!x[1]);
   return (

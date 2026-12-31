@@ -90,6 +90,7 @@ const (
 	// Taskiem chat (business_app.go).
 	PermAppEdit    = access.AppEdit
 	PermAppPublish = access.AppPublish
+	PermAppAnswer  = access.AppAnswer
 )
 
 // allPermissions are every permission, in the role editor's order.

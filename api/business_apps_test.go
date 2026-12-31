@@ -917,7 +917,7 @@ func TestBusinessAppReviewFound(t *testing.T) {
 	// A yes nobody gave in time is over everywhere; the 7 days take what
 	// was filled in, and one never known cannot be asked about after.
 	old := oneCard(t, tolu.must(200, "POST", ask, move(700)), "confirm")["request"].(string)
-	w.exec(t, `UPDATE app_requests SET created_at = now() - interval '31 minutes' WHERE id = $1`, old)
+	w.exec(t, `UPDATE app_requests SET created_at = now() - interval '31 minutes', needs_at = now() - interval '31 minutes' WHERE id = $1`, old)
 	for _, at := range []struct {
 		c    *client
 		path string

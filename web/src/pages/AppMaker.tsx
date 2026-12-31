@@ -31,12 +31,13 @@ import {
   type AppTry,
   type BizApp,
   type FieldKind,
+  readPinKey,
 } from "../lib/appmaker";
 import type { AppButton } from "../lib/bizapps";
 import { useLeaveWarning } from "../lib/leave";
 import { useStepUp } from "../stepup";
 import { toast } from "../toast";
-import { ErrorBox, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
 import { useConfirm } from "./ConfirmSheet";
 import { Copy } from "./Forms";
@@ -590,6 +591,13 @@ function ConnectionTab({
   const [test, setTest] = useState(d.connection?.test_url ?? "");
   const [added, setAdded] = useState(d.on?.added ?? false);
   const [removed, setRemoved] = useState(d.on?.removed ?? false);
+  const [accounts, setAccounts] = useState(d.accounts ?? false);
+  const [asksPin, setAsksPin] = useState(!!d.pin);
+  const [why, setWhy] = useState(d.pin?.why ?? "");
+  const [digits, setDigits] = useState(d.pin?.digits ?? 4);
+  const [forgot, setForgot] = useState(d.pin?.forgot?.command ?? d.pin?.forgot?.link ?? "");
+  const [pinKey, setPinKey] = useState(d.pin ? JSON.stringify(d.pin.key) : "");
+  const [pinTrouble, setPinTrouble] = useState("");
   const step = useStepUp();
   const act = useAction();
   const sure = useConfirm();
@@ -613,11 +621,25 @@ function ConnectionTab({
         onChange={onTouched}
         onSubmit={(e) => {
           e.preventDefault();
-          void save({
+          void (async () => {
+            let pin: AppDoc["pin"];
+            setPinTrouble("");
+            if (asksPin) {
+              try {
+                pin = { why: why.trim(), digits, key: await readPinKey(pinKey), ...(forgot.trim() ? { forgot: /^https?:/.test(forgot.trim()) ? { link: forgot.trim() } : { command: forgot.trim() } } : {}) };
+              } catch (x) {
+                setPinTrouble(errorText(x));
+                return;
+              }
+            }
+            await save({
             ...d,
+            pin,
+            accounts: accounts || undefined,
             connection: url.trim() ? { url: url.trim(), ...(test.trim() ? { test_url: test.trim() } : {}) } : undefined,
             on: added || removed ? { ...(added ? { added } : {}), ...(removed ? { removed } : {}) } : undefined,
-          });
+            });
+          })();
         }}
       >
         <Field
@@ -643,6 +665,41 @@ function ConnectionTab({
         <label className="inline">
           <input type="checkbox" checked={removed} onChange={(e) => setRemoved(e.target.checked)} /> Tell your system when someone removes it
         </label>
+        <label className="inline">
+          <input type="checkbox" checked={accounts} onChange={(e) => setAccounts(e.target.checked)} /> People may have an account with us already, and bring it
+        </label>
+        {accounts && <p className="hint">Your system finds the account and sends its own code to where you reach them. They type it in Taskiem.</p>}
+        <label className="inline">
+          <input type="checkbox" checked={asksPin} onChange={(e) => setAsksPin(e.target.checked)} /> Our system asks for a PIN of our own
+        </label>
+        {asksPin && (
+          <fieldset className="am-fields" data-testid="app-own-pin">
+            <legend>Your PIN</legend>
+            <p className="hint">The PIN people have with you, never their Taskiem PIN. Their phone locks it with your key, and only your system can open it. We never see it.</p>
+            <Field label="Why you ask for it" hint="A person at Taskiem reads this.">
+              <input required maxLength={120} value={why} placeholder="To take money out" onChange={(e) => setWhy(e.target.value)} />
+            </Field>
+            <Field label="How many digits">
+              <select value={digits} onChange={(e) => setDigits(Number(e.target.value))}>
+                {[4, 5, 6, 7, 8].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Your public key" hint="The public half of a P-256 key, as PEM or JWK. Keep the private half in your system only.">
+              <textarea required rows={4} spellCheck={false} autoComplete="off" value={pinKey} onChange={(e) => setPinKey(e.target.value)} />
+            </Field>
+            <ErrorBox error={pinTrouble} />
+            <Field label="If they forgot it (optional)" hint="One of your commands, or a page on your website.">
+              <input maxLength={500} value={forgot} list="am-forgot" onChange={(e) => setForgot(e.target.value)} />
+            </Field>
+            <datalist id="am-forgot">
+              {d.commands.map((x) => (
+                <option key={x.name} value={x.name} />
+              ))}
+            </datalist>
+          </fieldset>
+        )}
         <div className="row-actions">
           <button className="primary" disabled={busy || closed}>
             Save
@@ -1125,10 +1182,12 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
                   <Icon name="warn" />
                   {d.name} did not answer.
                 </p>
+              ) : got.more ? (
+                <TriedMore more={got.more} name={d.name} />
               ) : (
                 <p className="ba-sub">Your system had nothing to say.</p>
               )}
-              {got.preview && !got.trouble && !got.sorry ? (
+              {got.more ? null : got.preview && !got.trouble && !got.sorry ? (
                 <AppButtons all={[{ label: "No" }, { label: "Yes" }]} busy={act.busy} onButton={(b) => (b.label === "Yes" ? void send(got.command, got.input, false) : setGot(undefined))} />
               ) : (
                 <AppButtons all={got.answer?.buttons ?? got.sorry?.buttons ?? []} onButton={press} busy={act.busy} />
@@ -1147,5 +1206,29 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
         </>
       )}
     </aside>
+  );
+}
+
+/** What a person would be asked next. A try stops there: the next turn is theirs. */
+function TriedMore({ more: m, name }: { more: NonNullable<AppTry["more"]>; name: string }) {
+  const choices = m.ask?.field?.choices ?? [];
+  return (
+    <>
+      <p className="ba-says">{m.ask?.text ?? m.wait?.text ?? (m.pin ? `Enter your ${name} PIN${m.pin.for ? `: ${m.pin.for}` : ""}` : `Bring the account you have with ${name}`)}</p>
+      {choices.length > 0 && (
+        <ul className="ba-rows">
+          {choices.map((x) => (
+            <li key={x.value}>
+              <span className="ba-row-words">
+                <span className="ba-row-title">{x.label}</span>
+                {x.sub && <span className="ba-row-sub">{x.sub}</span>}
+              </span>
+              {x.note && <span className="ba-row-side ba-row-sub">{x.note}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="ba-sub">{m.wait ? "They are told when you answer." : "A try stops here."}</p>
+    </>
   );
 }

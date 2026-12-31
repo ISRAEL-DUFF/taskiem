@@ -11,6 +11,7 @@ import {
   appSeesWords,
   appsNamed,
   appOld,
+  appOver,
   appStale,
   appStands,
   appTroubleWords,
@@ -30,6 +31,7 @@ import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
+import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
 import { SlipAct, SlipActs } from "./ChatBuySlip";
 
 // Business apps in the Taskiem chat on You (docs/spec/business-apps.md §9;
@@ -68,7 +70,7 @@ function whenWords(at: string): string {
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
 
-export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form"; card: AppCard } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
+export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code"; card: AppCard } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
 
 export interface AppActs {
   /** What the server answered, for the conversation. */
@@ -150,7 +152,7 @@ export function AppFacts({ a, onButton, busy }: { a: AppAnswer; onButton?: (b: A
   );
 }
 
-function Pairs({ pairs }: { pairs: { label: string; value: string }[] }) {
+export function Pairs({ pairs }: { pairs: { label: string; value: string }[] }) {
   return (
     <dl className="ba-pairs">
       {pairs.map((p, i) => (
@@ -231,7 +233,11 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     if (busy) return false;
     setBusy(true);
     try {
-      onSaid(await f());
+      const got = await f();
+      onSaid(got);
+      // Its PIN, or its code, is asked for as part of what they just did.
+      const next = appCardOf(got);
+      if (next?.view === "pin" || next?.view === "code") onSheet({ k: next.view, card: next });
       return true;
     } catch (e) {
       toast(errorText(e), "error");
@@ -242,14 +248,20 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   };
   const ask = (handle: string, command: string, input: Record<string, unknown> = {}) => void run(() => post<{ messages: TaskiemMessage[] }>(appPath(handle, "commands", command), { input }).then(said));
   const press = (b: AppButton) => b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
-  const request = `/v1/me/app-requests/${encodeURIComponent(c.request ?? "")}`;
   const yes = async () => {
-    if (await run(() => post<{ messages: TaskiemMessage[] }>(`${request}/confirm`).then(said))) setChose("yes");
+    if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "confirm")).then(said))) setChose("yes");
     onChanged();
   };
   const no = async () => {
-    if (await run(() => post(`${request}/cancel`).then(() => []))) setChose("no");
+    if (await run(() => post(requestPath(c, "cancel")).then(() => []))) setChose("no");
     onChanged();
+  };
+  const answer = async (value: string) => {
+    if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "answer"), { value }).then(said))) setChose(value);
+    onChanged();
+  };
+  const bring = async () => {
+    if (await run(() => bringAccount(c.handle, c.request))) onChanged();
   };
   const remove = () =>
     run(async () => {
@@ -353,7 +365,115 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
           )}
         </>,
       );
+    case "ask": {
+      const open = c.state === "needs" && !chose;
+      const picks = c.ask?.choices ?? [];
+      return frame(
+        <>
+          <AppHead c={c} big line={c.title} />
+          <p className="ba-says">{c.ask?.text}</p>
+          {!open ? (
+            <p className="ba-sub" role="status">
+              {appOver(c, chose ? (picks.find((x) => x.value === chose)?.label ?? "Answered") : "Answered")}
+            </p>
+          ) : picks.length > 0 ? (
+            <ul className="ba-options">
+              {picks.map((x) => (
+                <li key={x.value}>
+                  <button type="button" disabled={busy} onClick={() => void answer(x.value)} data-testid="app-choice">
+                    <span className="ba-row-words">
+                      <b>{x.label}</b>
+                      {x.sub && <span className="ba-row-sub">{x.sub}</span>}
+                    </span>
+                    {x.note && <span className="ba-row-side ba-row-sub">{x.note}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="tk-slip-acts ba-one">
+              <SlipAct onClick={() => onSheet({ k: "ask", card: c })}>Answer</SlipAct>
+            </div>
+          )}
+        </>,
+      );
+    }
+    case "pin":
+      return frame(
+        <>
+          <AppHead c={c} line={c.title} />
+          <p className="ba-note" role="status">
+            <Icon name="lock" />
+            {c.state === "needs" ? `${c.name} asks for your ${c.name} PIN` : appOver(c, c.pin?.wrong ? `You tried your ${c.name} PIN again` : `You entered your ${c.name} PIN`)}
+          </p>
+          {c.state === "needs" && (
+            <div className="tk-slip-acts ba-one">
+              <SlipAct onClick={() => onSheet({ k: "pin", card: c })}>Enter it</SlipAct>
+            </div>
+          )}
+        </>,
+      );
+    case "link":
+      return frame(
+        <>
+          <AppHead c={c} line={c.title} />
+          <p className="ba-says">{c.name} does not know this Taskiem account yet. If you have an account with {c.name}, bring it here.</p>
+          {c.state === "needs" ? (
+            <SlipActs>
+              <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => void no()}>
+                Not now
+              </SlipAct>
+              <SlipAct disabled={busy} what={`: ${c.name}`} onClick={() => void bring()} testid="app-bring">
+                {busy ? `Asking ${c.name}…` : "Bring my account"}
+              </SlipAct>
+            </SlipActs>
+          ) : (
+            <p className="ba-sub" role="status">
+              {c.state === "expired" ? "This waited too long. Ask again if you still want it." : "Done with"}
+            </p>
+          )}
+        </>,
+      );
+    case "code":
+      return frame(
+        <>
+          <AppHead c={c} line={c.title} />
+          <p className="ba-note" role="status">
+            <Icon name="lock" />
+            {c.state === "needs" ? (c.code?.sent_to ? `${c.name} sent a code to ${c.code.sent_to}` : `${c.name} sent you a code`) : c.state === "cancelled" ? "You did not bring an account" : c.state === "expired" ? "That code waited too long" : "You typed the code"}
+          </p>
+          {c.state === "needs" && (
+            <div className="tk-slip-acts ba-one">
+              <SlipAct onClick={() => onSheet({ k: "code", card: c })}>Type the code</SlipAct>
+            </div>
+          )}
+        </>,
+      );
     case "waiting":
+      if (c.until)
+        return frame(
+          <>
+            <AppHead c={c} line={c.title} />
+            <p className="ba-note" role="status">
+              <Icon name={c.state === "waiting" || c.state === "overdue" ? "clock" : "check"} />
+              {c.state === "waiting" && chose !== "no"
+                ? c.note
+                : c.state === "cancelled" || chose === "no"
+                  ? "You stopped this"
+                  : c.state === "overdue"
+                    ? `${c.name} has not answered yet. We still tell you when it does.`
+                    : `${c.name} has answered this`}
+            </p>
+            {(c.state === "waiting" || c.state === "overdue") && !chose && (
+              <div className={`tk-slip-acts${c.state === "overdue" && (h.phone || h.email) ? "" : " ba-one"}`}>
+                {c.state === "overdue" && call(true)}
+                <SlipAct disabled={busy} onClick={() => void no()} testid="app-stop">
+                  {busy ? `Asking ${c.name}…` : c.stop || "Stop waiting"}
+                </SlipAct>
+              </div>
+            )}
+          </>,
+        );
       return frame(
         <>
           <AppHead c={c} line={c.title} />
@@ -506,7 +626,23 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
 export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppSheetOf; onSheet: (s: AppSheetOf | undefined) => void; onSaid: (m: TaskiemMessage[]) => void; onChanged: () => void }) {
   const close = () => onSheet(undefined);
   if (sheet.k === "report") return <AppReportSheet app={sheet.app} onClose={close} />;
-  if (sheet.k === "form") return <AppFormSheet card={sheet.card} onClose={close} onSaid={onSaid} />;
+  if (sheet.k === "ask") return <AppAskSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;
+  if (sheet.k === "code") return <AppCodeSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;
+  if (sheet.k === "pin")
+    return (
+      <AppPinSheet
+        card={sheet.card}
+        onClose={close}
+        onSaid={onSaid}
+        onChanged={onChanged}
+        onAsk={(command) =>
+          void post<{ messages: TaskiemMessage[] }>(appPath(sheet.card.handle, "commands", command), { input: {} })
+            .then(said)
+            .then(onSaid, (e: unknown) => toast(errorText(e), "error"))
+        }
+      />
+    );
+  if (sheet.k !== "add") return <AppFormSheet card={sheet.card} onClose={close} onSaid={onSaid} />;
   return (
     <AddAppSheet
       app={sheet.app}

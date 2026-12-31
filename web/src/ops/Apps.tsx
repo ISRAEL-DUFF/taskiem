@@ -93,6 +93,20 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
         <dd>{a.hosts.join(", ") || "None"}</dd>
         <dt>Asks to see</dt>
         <dd>{d.sees?.map(seesWord).join(", ") || "Nothing"}</dd>
+        {d.pin && (
+          <>
+            <dt>Asks for its own PIN</dt>
+            <dd>
+              {d.pin.why} ({d.pin.digits} digits)
+            </dd>
+          </>
+        )}
+        {d.accounts && (
+          <>
+            <dt>Accounts</dt>
+            <dd>People can bring the one they have there</dd>
+          </>
+        )}
         <dt>Help</dt>
         <dd>{[d.help?.phone, d.help?.email, d.help?.hours].filter(Boolean).join(" · ")}</dd>
         <dt>Version</dt>

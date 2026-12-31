@@ -3,7 +3,7 @@
 A business's own `/name` in people's Taskiem chat ([decision 0101](../decisions/0101-business-apps.md), [the plan](../spec/business-apps.md)). Your system answers each request; Taskiem carries the question, says who is asking, and draws the answer. This page is what a developer needs to connect one.
 
 - The document: `schemas/app-v1.schema.json`, checked by `engine/bizapps`.
-- What is here is phase A1. Later phases only add; they are listed [at the end](#still-to-come).
+- What is here is phase A1 and the first part of A2. Later phases only add; they are listed [at the end](#still-to-come).
 
 ## In short
 
@@ -29,12 +29,14 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | Field | Meaning |
 | --- | --- |
 | `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
-| `kind` | `command`; `added` and `removed` if you ask for them. Answer `204` to a kind you do not know |
+| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn). Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
 | `customer.id` in `removed` | The same id, with `language` and nothing else about them |
 | `customer.name`, `phone`, `phone_verified_at`, `email`, `wallet_account` | Only what you asked to see and the person agreed to. They can take each one back, and may not have it at all, so any of them can be missing: say so with `sorry`. `wallet_account` is an object: `number`, `bank`, `name` |
+| `customer.account` | Your own number for them, once they [brought an account](#an-account-they-already-have) |
+| `turn`, `first`, `pin`, `link` | [More than one turn](#more-than-one-turn) |
 | `mode` | `live`, or `test` for your own tries and our checks. Change nothing real in `test` |
 
 Read the fields you know and ignore the rest: new ones are added.
@@ -111,7 +113,7 @@ Answer `200` with one of these, or `204` when there is nothing to say, within **
 - Write a figure as it should be read (`"₦45,000"`). A `value` has at most 40 letters and is never cut: a longer one is refused.
 - Titles and labels that are too long are cut with "…". Control characters and `https://` are taken out of words.
 - An account number written beside a bank's name or the word account is shown with its last four digits only.
-- An answer that asks a person to type a PIN, a code, a password, a BVN or a card is refused.
+- An answer that asks a person to type a PIN (use [`pin`](#your-pin)), a code, a password, a BVN or a card is refused.
 
 Anything else is trouble. The person is told in plain words, and you see why under **Activity**:
 
@@ -126,6 +128,112 @@ When it does not answer, answers `5xx`, or answers `401` 5 times one after anoth
 ## Previews
 
 A command that is not `answers_at_once` comes first with `"preview": true`. Answer with what will happen ("Save ₦5,000, new balance ₦50,000"), or `sorry` when it cannot be done. The person sees it with **No** and **Yes**. A yes sends the request with `"preview": false`.
+
+## More than one turn
+
+A command need not be over in one go. Instead of `answer` or `sorry`, send one of these. Taskiem asks the person in its own screens and sends the **same command again as its next turn**, with what they gave.
+
+| You send | The person sees | What comes next |
+| --- | --- | --- |
+| `ask` | Your question, with choices or a field | The same `input`, and your field in it |
+| `pin` | Taskiem's screen for **your** PIN | The same request, with `pin`: locked, for you alone |
+| `wait` | Your words, and that they can leave the chat | Nothing. You answer later |
+| `link` | "Bring the account you have" | Requests of `kind` `link`, and then the command from its start |
+
+- **Each turn has a number of its own**, so "the same request, the same answer" still holds: `req_…`, `req_…_2`, `req_…_3`. From the second on, `turn` says which and `first` is the number without its turn.
+- **Do nothing until you have what you asked for.** A person may leave: half an hour later the request is over, and you are not told.
+- At most 3 questions, and 12 turns in all.
+- In a preview you may send `ask` and `link`. `pin` and `wait` come after the yes.
+
+### One more question
+
+```json
+{"ask": {"text": "Which savings?", "field": {"name": "from", "choices": [
+  {"value": "sv_1", "label": "Rent", "sub": "₦40,000 · Locked until 1 June", "note": "₦50 fee"},
+  {"value": "sv_2", "label": "Everyday", "sub": "₦10,000 · Any time", "note": "Free"}]}}}
+```
+
+Up to 20 choices: `value` comes back in `input`, the rest is shown. For something typed, give a `schema` in place of `choices`, written as a field of a form: `{"name": "amount", "schema": {"type": "number", "minimum": 100}}`. Something you always need belongs on the command's form.
+
+### Your PIN
+
+If people have a PIN with you, your system checks it. Taskiem never learns it: the phone locks it with your public key, and Taskiem's servers pass on what they cannot open, and keep it nowhere.
+
+1. Make a P-256 key pair. Keep the private half in your system. Put the public half in the document, under `pin`, with why you ask and how many digits. A person at Taskiem looks before it is live, and changing the key later asks you for a passkey.
+2. After the yes, answer with `pin`: what it is for, and up to 8 pairs shown above it.
+
+```json
+{"pin": {"for": "Withdraw ₦5,000", "pairs": [{"label": "From", "value": "Everyday, at Gorro"}]}}
+```
+
+3. The next turn has `"pin": "eyJhbGciOi…"`: a JWE (RFC 7516) in compact form, `ECDH-ES` with `A256GCM`. `kid` is the thumbprint (RFC 7638) of the key it was locked with; `apv` is the number of this turn. Any JOSE library opens it, or:
+
+```js
+// Node. priv is your private key (crypto.createPrivateKey), request the
+// number of the request it came with.
+function openPin(jwe, priv, request) {
+  const [head, , iv, body, tag] = jwe.split(".");
+  const h = JSON.parse(Buffer.from(head, "base64url"));
+  if (h.alg !== "ECDH-ES" || h.enc !== "A256GCM" || Buffer.from(h.apv, "base64url").toString() !== request) throw new Error("not for this request");
+  const z = crypto.diffieHellman({ privateKey: priv, publicKey: crypto.createPublicKey({ key: h.epk, format: "jwk" }) });
+  const n = (v) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+  const part = (s) => { const b = Buffer.from(s); return Buffer.concat([n(b.length), b]); };
+  const key = crypto.createHash("sha256").update(Buffer.concat([n(1), z, part("A256GCM"), n(0), part(request), n(256)])).digest();
+  const d = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+  d.setAAD(Buffer.from(head)); d.setAuthTag(Buffer.from(tag, "base64url"));
+  const { pin, request: inside } = JSON.parse(Buffer.concat([d.update(Buffer.from(body, "base64url")), d.final()]));
+  if (inside !== request) throw new Error("not for this request");
+  return pin;
+}
+```
+
+4. Compare the number inside with this request's, then check the PIN, and count the tries. Answer as usual; or that it was wrong, and the person is asked again; or `sorry` when there are none left.
+
+```json
+{"pin": {"error": "wrong", "tries_left": 2}}
+```
+
+When we do not hear back after a PIN, asking again sends the same number **without** the PIN: give the answer you kept by that number, or ask for the PIN again if you did nothing.
+
+### An answer that comes later
+
+```json
+{"wait": {"text": "Looking for a rider. You can leave this chat.", "for": "20m", "stop": "Stop looking"}}
+```
+
+`for` is from `1m` to `24h` (an hour if you leave it out). When you know, send the answer yourself, with an API key that holds only **Business app: send answers** (`app.answer`; **Settings → API keys**):
+
+```http
+POST /v1/app/answers/req_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f
+Authorization: Bearer <your API key>
+
+{"answer": {"type": "card", "title": "Musa is coming", "sub": "On a green motorbike, in about 8 minutes"}}
+```
+
+- `204`: it is a new card in their chat, and their phone says that you answered, not what. The same answer again is `204` too, and shown once.
+- `409`: you answered already in another way, the person stopped or removed your app, or `wait` has not reached us yet (try again in a few seconds). `422`: it cannot be shown, with why.
+- After `for` the card says you have not answered; a later answer is still taken for 7 days.
+- When the person presses your `stop` you get `kind` `stopped` with `first`, the number you are to stop. `204` or an answer: it is stopped. `sorry` ("The rider is already on the way."): it is not, and they read why.
+
+### An account they already have
+
+A phone number in Nigeria is given out again, so "has this number today" does not prove "is your old customer". Set `"accounts": true` and answer `{"link": true}` when you do not know `customer`. When the person says yes to bringing theirs, you get `kind` `link` with `"link": {"step": "start"}` and the `input` of what they first asked. Find the account, send your own code to where **you** reach them, and say where, mostly hidden:
+
+```json
+{"link": {"sent_to": "t•••@gmail.com", "digits": 6, "pairs": [{"label": "Account", "value": "GR••• 4471"}]}}
+```
+
+They type it in Taskiem, and you get `"link": {"step": "code", "code": "491735"}`. Answer with your own number for them, that the code was wrong, or `sorry`:
+
+```json
+{"account": "GR4471"}
+```
+
+```json
+{"link": {"error": "wrong", "tries_left": 2}}
+```
+
+From then on every request has `customer.account`, until they remove your app or their phone number changes. Then you get `kind` `unlinked`, with the account it was.
 
 ## The document
 
@@ -147,6 +255,9 @@ A command that is not `answers_at_once` comes first with `"preview": true`. Answ
      "input": {"type": "object", "required": ["amount"],
                "properties": {"amount": {"type": "integer", "title": "How much", "minimum": 100}}}}
   ],
+  "pin": {"why": "To take money out", "digits": 4, "forgot": {"command": "balance"},
+          "key": {"kty": "EC", "crv": "P-256", "x": "9shqzhdB9F86gaVZzV8f86vkm8syNS3YLmSMFTSdq1E", "y": "kV2tSYlz1qX8Tk-my5FrmNbQpgAu16rTfrLR4xcpIGE"}},
+  "accounts": true,
   "on": {"added": true, "removed": true},
   "help": {"phone": "+2348031234567", "hours": "Monday to Friday, 9 to 5"}
 }
@@ -161,14 +272,16 @@ A command that is not `answers_at_once` comes first with `"preview": true`. Answ
 | `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits. No PIN, password, code, BVN, NIN or card, and no field called `customer` |
 | `commands[].answers_at_once` | It only reads. Say it only when it is true: nobody is asked first |
 | `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking |
+| `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |
+| `accounts` | People may have an account with you already, and bring it |
 | `help` | A phone number or an email people can reach you by |
 
 ## What is tried before it is published
 
 Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
 
-What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word or another web address, and closing it, ask you for a passkey or an authenticator code.
+What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word, another web address or another key for its PIN, and closing it, ask you for a passkey or an authenticator code.
 
 ## Still to come
 
-Not accepted yet, and refused if sent: `ask` (one more question), `pin` (your own PIN, locked so only you can open it), `wait` (answer later) and `link` (bring an account they have) in phase A2; `pay` in phase A3. Choices from your system in a form, and messages you start, come in A2.
+Not accepted yet, and refused if sent: `pay`, in phase A3. Choices from your system in a form, and messages you start, come later in A2.

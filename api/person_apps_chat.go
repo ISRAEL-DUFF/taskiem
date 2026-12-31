@@ -37,7 +37,9 @@ import (
 type appCard struct {
 	V int `json:"v"`
 	// View: answer, sorry, form, confirm, waiting, unknown, trouble, pick,
-	// add, remove or help.
+	// add, remove or help; and from an app that needs more: ask, pin, link
+	// (it does not know them: bring the account you have) and code (the one
+	// the company sent, to bring it).
 	View    string    `json:"view"`
 	Handle  string    `json:"handle"`
 	Name    string    `json:"name"`
@@ -70,6 +72,16 @@ type appCard struct {
 	Help    *bizapps.Help   `json:"help,omitempty"`
 	Options []appOption     `json:"options,omitempty"`
 	App     *appOut         `json:"app,omitempty"`
+	// Of ask, pin, link and code (person_apps_turns.go). Turn is which turn
+	// of the request it was shown at: a card whose request went on is over.
+	Turn int         `json:"turn,omitempty"`
+	Ask  *appAskOut  `json:"ask,omitempty"`
+	Pin  *appPinOut  `json:"pin,omitempty"`
+	Code *appCodeOut `json:"code,omitempty"`
+	// Of waiting for the company's later answer: until when, and its own
+	// word for giving up.
+	Until *time.Time `json:"until,omitempty"`
+	Stop  string     `json:"stop,omitempty"`
 	// Words is the same in words, for an app too old to draw it.
 	Words string `json:"words"`
 }
@@ -193,7 +205,13 @@ func (c *appCard) inWords() string {
 	case "unknown":
 		out = append(out, "We do not know yet whether "+c.Name+" did this.")
 	case "waiting":
-		out = append(out, c.Name+" is working on it.")
+		out = append(out, cmp.Or(c.Note, c.Name+" is working on it."))
+	case "ask":
+		out = append(out, c.Ask.inWords()...)
+	case "pin":
+		out = append(out, "It asks for your "+c.Name+" PIN. Update Taskiem to enter it, and never write it in a chat.")
+	case "link", "code":
+		out = append(out, "Update Taskiem to bring your "+c.Name+" account here.")
 	default:
 		out = append(out, "Update Taskiem to use "+c.Name+" here.")
 	}
@@ -237,7 +255,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			continue
 		}
 		var c appCard
-		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || c.View != "confirm" && c.View != "waiting" && c.View != "unknown" {
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || !slices.Contains([]string{"confirm", "waiting", "unknown", "ask", "pin", "link", "code"}, c.View) {
 			continue
 		}
 		cards = append(cards, held{i, c})
@@ -254,10 +272,13 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		at     time.Time
 		cust   *string
 		reads  bool
+		// as it is now, and at which turn
+		nowIs string
+		turn  int
 	}
 	now := map[uuid.UUID]stands{}
 	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, COALESCE(ended_at, created_at), customer_id, reads FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, customer_id, reads, `+appStateNow+`, turn FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
 		if err != nil {
 			return err
 		}
@@ -265,7 +286,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		for rows.Next() {
 			var id uuid.UUID
 			var x stands
-			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust, &x.reads); err != nil {
+			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust, &x.reads, &x.nowIs, &x.turn); err != nil {
 				return err
 			}
 			now[id] = x
@@ -287,10 +308,15 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		default:
 			c.State = x.state
 		}
-		if ok && c.State == "unknown" && time.Since(x.at) > appInputKept {
+		if ok && (c.Turn > 0 || c.Until != nil) {
+			// Asked for more, or promised for later: as it stands now.
+			if c.State = x.nowIs; c.Turn > 0 && x.nowIs != "expired" && x.nowIs != "cancelled" && (x.nowIs != "needs" || appCardTurn(x.tries, x.turn) != c.Turn) {
+				c.State = "answered"
+			}
+		} else if ok && c.State == "unknown" && time.Since(x.at) > appInputKept {
 			c.State = "lost"
 		}
-		if ok && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
+		if ok && c.Turn == 0 && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
 			// Cut off after the yes, before any card said how it ended: this
 			// one says so, and asks again under the same number.
 			c.View, c.Answer, c.Pairs = "unknown", nil, nil

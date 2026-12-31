@@ -53,6 +53,8 @@ class PersonApp {
       added = j['added'] == true,
       reminders = j['reminders'] == true,
       addedAt = _at(j['added_at']),
+      accounts = j['accounts'] == true,
+      linkedAt = _at(j['linked_at']),
       help = appHelpOf(j['help']);
 
   final String handle, name, about, colour;
@@ -69,6 +71,10 @@ class PersonApp {
   final List<String> asks, sees;
   final bool added, reminders;
   final DateTime? addedAt;
+
+  /// One may have an account there already, and bring it; when they did.
+  final bool accounts;
+  final DateTime? linkedAt;
   final AppHelp help;
 }
 
@@ -119,7 +125,7 @@ class AppsApi {
     final c = (j['customer'] as Map?)?.cast<String, dynamic>() ?? const {};
     return (
       person: [
-        for (final (k, label) in const [('name', 'Your name'), ('phone', 'Your phone number'), ('email', 'Your email'), ('wallet_account', 'Your wallet’s account number'), ('id', 'The number it knows you by')])
+        for (final (k, label) in const [('name', 'Your name'), ('phone', 'Your phone number'), ('email', 'Your email'), ('wallet_account', 'Your wallet’s account number'), ('account', 'Your account there'), ('id', 'The number it knows you by')])
           if (switch (c[k]) {
                 final String s => s,
                 // The account: its number, bank and the name on it.
@@ -144,6 +150,17 @@ class AppsApi {
   /// Yes; or asked again, for one nobody knows the end of.
   Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/confirm'));
   Future<void> cancel(String request) => _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/cancel');
+
+  static String _request(String id, String what) => '/v1/me/app-requests/${Uri.encodeComponent(id)}/$what';
+
+  /// The one more thing it asked; its own PIN, locked; the code it sent.
+  Future<List<TaskiemMessage>> answer(String request, Object? value) async => _said(await _send('POST', _request(request, 'answer'), body: {'value': value}));
+  Future<List<TaskiemMessage>> pin(String request, String locked) async => _said(await _send('POST', _request(request, 'pin'), body: {'pin': locked}));
+  Future<List<TaskiemMessage>> code(String request, String code) async => _said(await _send('POST', _request(request, 'code'), body: {'code': code}));
+
+  /// Has the company find the account they have there and send its code;
+  /// [request]: what is asked again once it is here.
+  Future<List<TaskiemMessage>> bring(String handle, [String request = '']) async => _said(await _send('POST', '${_of(handle)}/link', body: {if (request.isNotEmpty) 'request': request}));
   Future<List<TaskiemMessage>> press(String token) async => _said(await _send('POST', '/v1/me/app-buttons/${Uri.encodeComponent(token)}'));
   Future<String> report(String handle, String reason, String note) async => _s((await _send('POST', '${_of(handle)}/report', body: {'reason': reason, if (note.isNotEmpty) 'note': note}))['words']);
 }
