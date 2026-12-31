@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -299,30 +300,42 @@ func maskCustomer(c *storefront.Customer) {
 func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 	s.chatHooks()
 	// Staff: who is late, shifts left open (staff_clock.go).
+	s.jobBegan(ctx, jobwatch.StaffClock)
 	go every(ctx, time.Minute, func() {
-		if err := s.StaffTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.StaffTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("staff: the job", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.StaffClock, err)
 	})
 	// The order desk: call-backs due, orders nobody opened, cards to send (desk_work.go).
+	s.jobBegan(ctx, jobwatch.OrderDesk)
 	go every(ctx, 20*time.Second, func() {
-		if err := s.DeskTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.DeskTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("desk: the sweep", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.OrderDesk, err)
 	})
 	// Reminders on saved things' dates, told in the morning (saved_reminders.go).
+	s.jobBegan(ctx, jobwatch.Reminders)
 	go every(ctx, time.Minute, func() {
-		if err := s.SavedRemindersTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.SavedRemindersTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("saved: the reminders", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Reminders, err)
 	})
 	// The phone index's one-time fill: orders made before it, a few
 	// businesses at a time (docs/spec/taskiem-for-everyone.md §13).
 	if s.PhoneIndex.Ready() {
+		s.jobBegan(ctx, jobwatch.PhoneIndex)
 		go every(ctx, 10*time.Minute, func() {
-			if _, err := s.PhoneIndex.Backfill(ctx, 20); err != nil && ctx.Err() == nil {
+			_, err := s.PhoneIndex.Backfill(ctx, 20)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("phone index: filling it", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.PhoneIndex, err)
 		})
 	}
 	if s.Orders == nil {
@@ -331,10 +344,16 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 	}
 	// The provider lookups run in a loop of their own (as invoices' do,
 	// invoices.go): a slow provider must not hold back the order inbox.
+	s.jobBegan(ctx, jobwatch.OrderPayments)
+	s.jobBegan(ctx, jobwatch.Orders)
+	s.jobBegan(ctx, jobwatch.Bookings)
+	s.jobBegan(ctx, jobwatch.OrderRetention)
 	go every(ctx, 30*time.Second, func() {
-		if err := s.Orders.CheckPayments(ctx); err != nil && ctx.Err() == nil {
+		err := s.Orders.CheckPayments(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("storefront: payments", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.OrderPayments, err)
 	})
 	tick, bookings := time.NewTicker(time.Second), time.NewTicker(15*time.Second)
 	retention := time.NewTicker(time.Hour)
@@ -346,25 +365,32 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-			if err := s.Orders.Drain(ctx); err != nil && ctx.Err() == nil {
+			err := s.Orders.Drain(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("storefront: inbox", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.Orders, err)
 		case <-retention.C:
 			// Ended orders past the business's retention lose their
 			// customer's details (docs/storefronts.md, Privacy).
-			if err := s.Orders.ForgetExpired(ctx); err != nil && ctx.Err() == nil {
+			err := s.Orders.ForgetExpired(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("storefront: retention", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.OrderRetention, err)
 		case <-bookings.C:
-			if err := s.Orders.CheckBookings(ctx); err != nil && ctx.Err() == nil {
+			err := s.Orders.CheckBookings(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("storefront: bookings", "err", err)
 			}
 			// Offers that ran out, quiet riders, remittances (dispatch).
+			var riders error
 			if s.Dispatch.Ready() {
-				if err := s.Dispatch.Sweep(ctx); err != nil && ctx.Err() == nil {
-					s.Logger.Error("dispatch: sweep", "err", err)
+				if riders = s.Dispatch.Sweep(ctx); riders != nil && ctx.Err() == nil {
+					s.Logger.Error("dispatch: sweep", "err", riders)
 				}
 			}
+			s.jobBeat(ctx, jobwatch.Bookings, err, riders)
 		}
 	}
 }

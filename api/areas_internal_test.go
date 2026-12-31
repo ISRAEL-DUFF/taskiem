@@ -83,7 +83,7 @@ var alwaysOn = map[string]string{}
 
 func init() {
 	for _, r := range []string{
-		"GET /v1/billing", "GET /v1/billing/invoices/{id}", "GET /v1/billing/status", "POST /v1/billing/cancel",
+		"GET /v1/billing", "GET /v1/billing/credit-notes/{id}", "GET /v1/billing/invoices/{id}", "GET /v1/billing/status", "POST /v1/billing/cancel",
 		"POST /v1/billing/checkout", "POST /v1/billing/plan", "POST /v1/billing/payments/{reference}/check", "POST /v1/billing/webhooks/{provider}",
 	} {
 		alwaysOn[r] = "the business's own Taskiem subscription, not its customers' invoices"

@@ -289,6 +289,22 @@ func TestWhatsAppPin(t *testing.T) {
 	if st != 200 || !strings.Contains(fmt.Sprint(screenData(t, resp)["error"]), "4 tries left") {
 		t.Fatalf("wrong PIN: %d %v", st, resp)
 	}
+	// While her account is locked no form sent before does anything, of any
+	// kind, though the PIN is right.
+	admin := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(context.Background(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin(`INSERT INTO account_locks (user_id, reason, locked_by) VALUES ($1, 'x', 'operator:a')`, userID(t, alice))
+	for _, kind := range []string{"pin_set", "pin_wake", "connect", "pay_pin", "payroll_add", "inputs", "pin"} {
+		admin(`UPDATE whatsapp_flows SET kind = $1`, kind)
+		if st, resp := w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"}); st != 427 {
+			t.Errorf("locked, a %s form: %d %v", kind, st, resp)
+		}
+	}
+	admin(`DELETE FROM account_locks`)
 	st, resp = w.flowCall(t, ep, waSecret, "data_exchange", "PIN", f.FlowToken, map[string]any{"pin": "4825"})
 	if st != 200 || flowToken(t, resp) != f.FlowToken {
 		t.Fatalf("right PIN: %d %v", st, resp)

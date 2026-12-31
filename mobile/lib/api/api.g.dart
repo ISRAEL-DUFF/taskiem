@@ -119,6 +119,18 @@ class TaskiemApi {
     return PhoneSignin.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Agree to the terms, or not now (`POST /v1/me/terms`)
+  Future<AnswerTermsResponse> answerTerms({required AnswerTermsRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/terms', body: body.toJson());
+    return AnswerTermsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say a long unused number is still yours (`POST /v1/auth/phone/mine`)
+  Future<PhoneSignin> phoneStillMine({required PhoneStillMineRequest body}) async {
+    final j = await _t.send('POST', '/v1/auth/phone/mine', body: body.toJson());
+    return PhoneSignin.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Prove it is you by email (`POST /v1/auth/second-proof/email/start`)
   Future<SecondProofEmailStartResponse> secondProofEmailStart() async {
     final j = await _t.send('POST', '/v1/auth/second-proof/email/start');
@@ -230,6 +242,12 @@ class TaskiemApi {
   Future<SendLinkMessageResponse> sendLinkMessage({required SendLinkMessageRequest body, required String link}) async {
     final j = await _t.send('POST', '/v1/link-chats/${Uri.encodeComponent(link)}/messages', body: body.toJson());
     return SendLinkMessageResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Report the other business to Taskiem (`POST /v1/link-chats/{link}/report`)
+  Future<ReportLinkChatResponse> reportLinkChat({required ReportLinkChatRequest body, required String link}) async {
+    final j = await _t.send('POST', '/v1/link-chats/${Uri.encodeComponent(link)}/report', body: body.toJson());
+    return ReportLinkChatResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// Read a conversation (`POST /v1/link-chats/{link}/read`)
@@ -1158,6 +1176,24 @@ class TaskiemApi {
     await _t.send('DELETE', '/v1/me/addresses/${Uri.encodeComponent(id)}');
   }
 
+  /// Ask for a code to get a copy of your data (`POST /v1/me/data-copy/start`)
+  Future<DataCopyStartResponse> dataCopyStart({required DataCopyStartRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/data-copy/start', body: body.toJson());
+    return DataCopyStartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A passkey challenge for getting a copy of your data (`POST /v1/me/data-copy/passkey/options`)
+  Future<DataCopyPasskeyOptionsResponse> dataCopyPasskeyOptions() async {
+    final j = await _t.send('POST', '/v1/me/data-copy/passkey/options');
+    return DataCopyPasskeyOptionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask for a copy of your data (`POST /v1/me/data-copy`)
+  Future<AskDataCopyResponse> askDataCopy({required AskDataCopyRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/data-copy', body: body.toJson());
+    return AskDataCopyResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Ask for a code to delete your account (`POST /v1/me/delete/start`)
   Future<DeleteAccountStartResponse> deleteAccountStart({required DeleteAccountStartRequest body}) async {
     final j = await _t.send('POST', '/v1/me/delete/start', body: body.toJson());
@@ -1458,6 +1494,30 @@ class TaskiemApi {
   /// Mark the moderators' notices seen (`POST /v1/me/standing/seen`)
   Future<void> seenMyStanding() async {
     await _t.send('POST', '/v1/me/standing/seen');
+  }
+
+  /// What you asked Taskiem's support (`GET /v1/me/support`)
+  Future<MySupportResponse> mySupport() async {
+    final j = await _t.send('GET', '/v1/me/support');
+    return MySupportResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask a person at Taskiem (`POST /v1/me/support`)
+  Future<AskSupportResponse> askSupport({required AskSupportRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/support', body: body.toJson());
+    return AskSupportResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One question, with its messages (`GET /v1/me/support/{id}`)
+  Future<SupportCase> mySupportCase({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/support/${Uri.encodeComponent(id)}');
+    return SupportCase.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Write again in a question (`POST /v1/me/support/{id}`)
+  Future<SupportCase> writeSupport({required WriteSupportRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/support/${Uri.encodeComponent(id)}', body: body.toJson());
+    return SupportCase.fromJson(j as Map<String, dynamic>);
   }
 
   /// How many lawful requests Taskiem received (`GET /v1/transparency/lawful-requests`)
@@ -3424,6 +3484,41 @@ class TaskiemApi {
     final j = await _t.send('POST', '/v1/debtors/merges/${Uri.encodeComponent(id)}/undo');
     return CustomerMerge.fromJson(j as Map<String, dynamic>);
   }
+
+  /// Taskiem's staff looking inside (`GET /v1/support-access`)
+  Future<ListSupportAccessResponse> listSupportAccess() async {
+    final j = await _t.send('GET', '/v1/support-access');
+    return ListSupportAccessResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Let staff look for 24 hours (`POST /v1/support-access/{id}/allow`)
+  Future<SupportAccess> allowSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/allow', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Refuse a request to look (`POST /v1/support-access/{id}/refuse`)
+  Future<SupportAccess> refuseSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/refuse', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Stop staff looking (`POST /v1/support-access/{id}/end`)
+  Future<SupportAccess> endSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/end', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// What Taskiem tells everyone now (`GET /v1/me/announcement`)
+  Future<MyAnnouncementResponse> myAnnouncement() async {
+    final j = await _t.send('GET', '/v1/me/announcement');
+    return MyAnnouncementResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say an announcement was shown, or close it (`POST /v1/me/announcement/{id}`)
+  Future<void> seeAnnouncement({required SeeAnnouncementRequest body, required String id}) async {
+    await _t.send('POST', '/v1/me/announcement/${Uri.encodeComponent(id)}', body: body.toJson());
+  }
 }
 
 class AppConfig {
@@ -3843,7 +3938,7 @@ class TermsAsked {
 }
 
 class SignupRequest {
-  const SignupRequest({this.acceptTerms, this.bearer, this.device, required this.email, this.kinds, this.name, required this.password, required this.tenant, this.website});
+  const SignupRequest({this.acceptTerms, this.bearer, this.device, required this.email, this.kinds, this.name, required this.password, this.privacyVersion, required this.tenant, this.termsVersion, this.website});
 
   /// The person agrees to the terms and privacy notice (`terms` on GET
   /// /v1/signup). Required true when the deployment has them.
@@ -3864,8 +3959,15 @@ class SignupRequest {
   /// The person's name.
   final String? name;
   final String password;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
   /// The organisation's name.
   final String tenant;
+  /// The version of the terms that was shown (`terms` on GET /v1/signup). When
+  /// others are in force by now nothing is made, and the answer is 409 with
+  /// `terms_changed` and `terms`, the ones to read. Left out, agreeing is taken
+  /// only when the versions in force have stood for an hour.
+  final String? termsVersion;
   /// The form's hidden field. Leave it out; anything in it is refused.
   final String? website;
 
@@ -3877,7 +3979,9 @@ class SignupRequest {
         kinds: j['kinds'] == null ? null : (j['kinds'] as List).map((e) => e as String).toList(),
         name: j['name'] == null ? null : j['name'] as String,
         password: j['password'] as String,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
         tenant: j['tenant'] as String,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
         website: j['website'] == null ? null : j['website'] as String,
       );
 
@@ -3889,7 +3993,9 @@ class SignupRequest {
         'kinds': ?kinds?.map((e) => e).toList(),
         'name': ?name,
         'password': password,
+        'privacy_version': ?privacyVersion,
         'tenant': tenant,
+        'terms_version': ?termsVersion,
         'website': ?website,
       };
 }
@@ -3921,7 +4027,7 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.decides, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.decides, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.held, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
@@ -3931,8 +4037,9 @@ class Me {
   /// (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain
   /// words.
   final Map<String, dynamic>? areas;
-  /// How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`);
-  /// empty for an API key.
+  /// How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`;
+  /// `phone_held`, a personal session that waits for a second proof on a long
+  /// unused number); empty for an API key.
   final String authMethod;
   /// The person's businesses, for the switcher, each with what locks it for
   /// this session.
@@ -3954,6 +4061,9 @@ class Me {
   /// A gate session: the gate role's school.gate and nothing else. Every route
   /// but GET /v1/me and sign-out answers 403 with gate_only.
   final bool? gateOnly;
+  /// A held session (POST /v1/auth/phone/mine): only the second proofs are
+  /// open, and nothing of the account is answered.
+  final bool? held;
   /// Someone in no organisation, with invitations waiting.
   final bool? invitationsOnly;
   final List<String> permissions;
@@ -4000,6 +4110,7 @@ class Me {
         factors: j['factors'],
         fieldAgent: j['field_agent'] == null ? null : j['field_agent'] as bool,
         gateOnly: j['gate_only'] == null ? null : j['gate_only'] as bool,
+        held: j['held'] == null ? null : j['held'] as bool,
         invitationsOnly: j['invitations_only'] == null ? null : j['invitations_only'] as bool,
         permissions: (j['permissions'] as List).map((e) => e as String).toList(),
         personal: j['personal'] == null ? null : j['personal'] as bool,
@@ -4027,6 +4138,7 @@ class Me {
         'factors': ?factors,
         'field_agent': ?fieldAgent,
         'gate_only': ?gateOnly,
+        'held': ?held,
         'invitations_only': ?invitationsOnly,
         'permissions': permissions.map((e) => e).toList(),
         'personal': ?personal,
@@ -4383,30 +4495,38 @@ class PhoneVerifyRequest {
 }
 
 /// What the phone way in answers: `signed_in` or `created` with a personal
-/// session (as Session), or `new` with a ticket for POST /v1/auth/phone/create.
+/// session (as Session), or `new` with a ticket for POST /v1/auth/phone/create;
+/// `ask_new`, a ticket and the question whether the number is new to the
+/// person; `prove` with `ways` and a held session, or `no_way` (POST
+/// /v1/auth/phone/mine).
 class PhoneSignin {
-  const PhoneSignin({this.expiresIn, this.invitationsOnly, this.personal, required this.status, this.tenantId, this.tenants, this.ticket, this.token, this.userId});
+  const PhoneSignin({this.expiresIn, this.invitationsOnly, this.personal, required this.status, this.supportEmail, this.tenantId, this.tenants, this.ticket, this.token, this.userId, this.ways});
 
   final int? expiresIn;
   final bool? invitationsOnly;
   final bool? personal;
   final String status;
+  /// Where to write for help, when `no_way`.
+  final String? supportEmail;
   final Object? tenantId;
   final List<String>? tenants;
   final String? ticket;
   final String? token;
   final String? userId;
+  final SecondProofWays? ways;
 
   factory PhoneSignin.fromJson(Map<String, dynamic> j) => PhoneSignin(
         expiresIn: j['expires_in'] == null ? null : (j['expires_in'] as num).toInt(),
         invitationsOnly: j['invitations_only'] == null ? null : j['invitations_only'] as bool,
         personal: j['personal'] == null ? null : j['personal'] as bool,
         status: j['status'] as String,
+        supportEmail: j['support_email'] == null ? null : j['support_email'] as String,
         tenantId: j['tenant_id'],
         tenants: j['tenants'] == null ? null : (j['tenants'] as List).map((e) => e as String).toList(),
         ticket: j['ticket'] == null ? null : j['ticket'] as String,
         token: j['token'] == null ? null : j['token'] as String,
         userId: j['user_id'] == null ? null : j['user_id'] as String,
+        ways: j['ways'] == null ? null : SecondProofWays.fromJson(j['ways'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -4414,22 +4534,60 @@ class PhoneSignin {
         'invitations_only': ?invitationsOnly,
         'personal': ?personal,
         'status': status,
+        'support_email': ?supportEmail,
         'tenant_id': ?tenantId,
         'tenants': ?tenants?.map((e) => e).toList(),
         'ticket': ?ticket,
         'token': ?token,
         'user_id': ?userId,
+        'ways': ?ways?.toJson(),
+      };
+}
+
+/// The second proofs a person could give (docs/spec/taskiem-for-everyone.md
+/// §5.4): `passkey` (POST /v1/auth/second-proof/passkey), `email` (a link to
+/// their real email, confirmed or not), and `password` (POST
+/// /v1/auth/second-proof/password: set, usable in a business of theirs, and
+/// chosen by the person or on a confirmed email where this server sends email).
+/// The PIN is for paying and approving only, never a second proof.
+class SecondProofWays {
+  const SecondProofWays({required this.email, required this.passkey, required this.password});
+
+  final bool email;
+  final bool passkey;
+  final bool password;
+
+  factory SecondProofWays.fromJson(Map<String, dynamic> j) => SecondProofWays(
+        email: j['email'] as bool,
+        passkey: j['passkey'] as bool,
+        password: j['password'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'passkey': passkey,
+        'password': password,
       };
 }
 
 class PhoneCreateRequest {
-  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, required this.terms, required this.ticket});
+  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, this.newToMe, this.privacyVersion, required this.terms, this.termsVersion, required this.ticket});
 
   final bool adult;
   final bool? bearer;
   final DeviceRequest? device;
   final String name;
+  /// The answer "Yes, it's new to me" to `ask_new`.
+  final bool? newToMe;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
   final bool terms;
+  /// The version of the terms that was shown (`terms` on GET /v1/signup). When
+  /// others are in force by now nothing is made, the ticket stays good, and the
+  /// answer is 409 with `terms_changed` and `terms`, the ones to read. Left
+  /// out, agreeing is taken only when the versions in force have stood for an
+  /// hour.
+  final String? termsVersion;
   final String ticket;
 
   factory PhoneCreateRequest.fromJson(Map<String, dynamic> j) => PhoneCreateRequest(
@@ -4437,7 +4595,10 @@ class PhoneCreateRequest {
         bearer: j['bearer'] == null ? null : j['bearer'] as bool,
         device: j['device'] == null ? null : DeviceRequest.fromJson(j['device'] as Map<String, dynamic>),
         name: j['name'] as String,
+        newToMe: j['new_to_me'] == null ? null : j['new_to_me'] as bool,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
         terms: j['terms'] as bool,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
         ticket: j['ticket'] as String,
       );
 
@@ -4446,7 +4607,66 @@ class PhoneCreateRequest {
         'bearer': ?bearer,
         'device': ?device?.toJson(),
         'name': name,
+        'new_to_me': ?newToMe,
+        'privacy_version': ?privacyVersion,
         'terms': terms,
+        'terms_version': ?termsVersion,
+        'ticket': ticket,
+      };
+}
+
+class AnswerTermsRequest {
+  const AnswerTermsRequest({required this.accept, this.privacyVersion, this.termsVersion});
+
+  final bool accept;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
+  /// The version of the terms that was shown.
+  final String? termsVersion;
+
+  factory AnswerTermsRequest.fromJson(Map<String, dynamic> j) => AnswerTermsRequest(
+        accept: j['accept'] as bool,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accept': accept,
+        'privacy_version': ?privacyVersion,
+        'terms_version': ?termsVersion,
+      };
+}
+
+class AnswerTermsResponse {
+  const AnswerTermsResponse({required this.accepted});
+
+  final bool accepted;
+
+  factory AnswerTermsResponse.fromJson(Map<String, dynamic> j) => AnswerTermsResponse(
+        accepted: j['accepted'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accepted': accepted,
+      };
+}
+
+class PhoneStillMineRequest {
+  const PhoneStillMineRequest({this.bearer, this.device, required this.ticket});
+
+  final bool? bearer;
+  final DeviceRequest? device;
+  final String ticket;
+
+  factory PhoneStillMineRequest.fromJson(Map<String, dynamic> j) => PhoneStillMineRequest(
+        bearer: j['bearer'] == null ? null : j['bearer'] as bool,
+        device: j['device'] == null ? null : DeviceRequest.fromJson(j['device'] as Map<String, dynamic>),
+        ticket: j['ticket'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bearer': ?bearer,
+        'device': ?device?.toJson(),
         'ticket': ticket,
       };
 }
@@ -4711,32 +4931,6 @@ class InvitationAccepted {
         'tenants': ?tenants?.map((e) => e).toList(),
         'token': ?token,
         'ways': ?ways?.toJson(),
-      };
-}
-
-/// The second proofs a person could give (docs/spec/taskiem-for-everyone.md
-/// §5.4): `passkey` (POST /v1/auth/second-proof/passkey), `email` (a link to
-/// their real email, confirmed or not), and `password` (POST
-/// /v1/auth/second-proof/password: set, usable in a business of theirs, and
-/// chosen by the person or on a confirmed email where this server sends email).
-/// The PIN is for paying and approving only, never a second proof.
-class SecondProofWays {
-  const SecondProofWays({required this.email, required this.passkey, required this.password});
-
-  final bool email;
-  final bool passkey;
-  final bool password;
-
-  factory SecondProofWays.fromJson(Map<String, dynamic> j) => SecondProofWays(
-        email: j['email'] as bool,
-        passkey: j['passkey'] as bool,
-        password: j['password'] as bool,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'email': email,
-        'passkey': passkey,
-        'password': password,
       };
 }
 
@@ -6577,6 +6771,46 @@ class SendLinkMessageResponse {
 
   Map<String, dynamic> toJson() => {
         'message': message.toJson(),
+      };
+}
+
+class ReportLinkChatRequest {
+  const ReportLinkChatRequest({required this.consent, this.note, required this.reason});
+
+  final bool consent;
+  final String? note;
+  final String reason;
+
+  factory ReportLinkChatRequest.fromJson(Map<String, dynamic> j) => ReportLinkChatRequest(
+        consent: j['consent'] as bool,
+        note: j['note'] == null ? null : j['note'] as String,
+        reason: j['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'consent': consent,
+        'note': ?note,
+        'reason': reason,
+      };
+}
+
+class ReportLinkChatResponse {
+  const ReportLinkChatResponse({required this.id, required this.messagesSent, required this.said});
+
+  final String id;
+  final bool messagesSent;
+  final String said;
+
+  factory ReportLinkChatResponse.fromJson(Map<String, dynamic> j) => ReportLinkChatResponse(
+        id: j['id'] as String,
+        messagesSent: j['messages_sent'] as bool,
+        said: j['said'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'messages_sent': messagesSent,
+        'said': said,
       };
 }
 
@@ -16883,6 +17117,96 @@ class SavedAddressIn {
       };
 }
 
+class DataCopyStartRequest {
+  const DataCopyStartRequest({this.via});
+
+  final String? via;
+
+  factory DataCopyStartRequest.fromJson(Map<String, dynamic> j) => DataCopyStartRequest(
+        via: j['via'] == null ? null : j['via'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'via': ?via,
+      };
+}
+
+class DataCopyStartResponse {
+  const DataCopyStartResponse({required this.expiresIn, required this.sentVia, this.testCode});
+
+  final int expiresIn;
+  final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
+
+  factory DataCopyStartResponse.fromJson(Map<String, dynamic> j) => DataCopyStartResponse(
+        expiresIn: (j['expires_in'] as num).toInt(),
+        sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expires_in': expiresIn,
+        'sent_via': sentVia,
+        'test_code': ?testCode,
+      };
+}
+
+class DataCopyPasskeyOptionsResponse {
+  const DataCopyPasskeyOptionsResponse({required this.publicKey});
+
+  final Map<String, dynamic> publicKey;
+
+  factory DataCopyPasskeyOptionsResponse.fromJson(Map<String, dynamic> j) => DataCopyPasskeyOptionsResponse(
+        publicKey: j['publicKey'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'publicKey': publicKey,
+      };
+}
+
+class AskDataCopyRequest {
+  const AskDataCopyRequest({this.code, this.credential, this.password});
+
+  final String? code;
+  final PasskeyCredential? credential;
+  final String? password;
+
+  factory AskDataCopyRequest.fromJson(Map<String, dynamic> j) => AskDataCopyRequest(
+        code: j['code'] == null ? null : j['code'] as String,
+        credential: j['credential'] == null ? null : PasskeyCredential.fromJson(j['credential'] as Map<String, dynamic>),
+        password: j['password'] == null ? null : j['password'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': ?code,
+        'credential': ?credential?.toJson(),
+        'password': ?password,
+      };
+}
+
+class AskDataCopyResponse {
+  const AskDataCopyResponse({required this.expiresIn, required this.url});
+
+  /// Seconds.
+  final int expiresIn;
+  /// A path of this server.
+  final String url;
+
+  factory AskDataCopyResponse.fromJson(Map<String, dynamic> j) => AskDataCopyResponse(
+        expiresIn: (j['expires_in'] as num).toInt(),
+        url: j['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expires_in': expiresIn,
+        'url': url,
+      };
+}
+
 class DeleteAccountStartRequest {
   const DeleteAccountStartRequest({this.via});
 
@@ -18832,6 +19156,169 @@ class AppealMyStandingResponse {
   Map<String, dynamic> toJson() => {
         'appeal': appeal.toJson(),
         'said': said,
+      };
+}
+
+class MySupportResponse {
+  const MySupportResponse({required this.cases, required this.email});
+
+  final List<SupportCase> cases;
+  final String email;
+
+  factory MySupportResponse.fromJson(Map<String, dynamic> j) => MySupportResponse(
+        cases: (j['cases'] as List).map((e) => SupportCase.fromJson(e as Map<String, dynamic>)).toList(),
+        email: j['email'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cases': cases.map((e) => e.toJson()).toList(),
+        'email': email,
+      };
+}
+
+/// A question to the people who work at Taskiem.
+class SupportCase {
+  const SupportCase({required this.about, required this.at, required this.id, required this.last, this.messages, required this.openedAt, this.replyDueAt, required this.state, required this.subject});
+
+  final String about;
+  /// When something was last said in it.
+  final DateTime at;
+  final int id;
+  final SupportCaseLast last;
+  /// Everything said, oldest first; with one question only.
+  final List<SupportCaseMessagesItem>? messages;
+  final DateTime openedAt;
+  /// When the first answer is due, while there is none.
+  final Object? replyDueAt;
+  final String state;
+  final String subject;
+
+  factory SupportCase.fromJson(Map<String, dynamic> j) => SupportCase(
+        about: j['about'] as String,
+        at: DateTime.parse(j['at'] as String),
+        id: (j['id'] as num).toInt(),
+        last: SupportCaseLast.fromJson(j['last'] as Map<String, dynamic>),
+        messages: j['messages'] == null ? null : (j['messages'] as List).map((e) => SupportCaseMessagesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        openedAt: DateTime.parse(j['opened_at'] as String),
+        replyDueAt: j['reply_due_at'],
+        state: j['state'] as String,
+        subject: j['subject'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'at': at.toUtc().toIso8601String(),
+        'id': id,
+        'last': last.toJson(),
+        'messages': ?messages?.map((e) => e.toJson()).toList(),
+        'opened_at': openedAt.toUtc().toIso8601String(),
+        'reply_due_at': ?replyDueAt,
+        'state': state,
+        'subject': subject,
+      };
+}
+
+class SupportCaseLast {
+  const SupportCaseLast({required this.mine, required this.text});
+
+  final bool mine;
+  /// How the last message begins (200 characters).
+  final String text;
+
+  factory SupportCaseLast.fromJson(Map<String, dynamic> j) => SupportCaseLast(
+        mine: j['mine'] as bool,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mine': mine,
+        'text': text,
+      };
+}
+
+class SupportCaseMessagesItem {
+  const SupportCaseMessagesItem({required this.at, required this.id, required this.mine, required this.text});
+
+  final DateTime at;
+  final String id;
+  /// Yours; false for Taskiem's answer.
+  final bool mine;
+  final String text;
+
+  factory SupportCaseMessagesItem.fromJson(Map<String, dynamic> j) => SupportCaseMessagesItem(
+        at: DateTime.parse(j['at'] as String),
+        id: j['id'] as String,
+        mine: j['mine'] as bool,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'id': id,
+        'mine': mine,
+        'text': text,
+      };
+}
+
+class AskSupportRequest {
+  const AskSupportRequest({this.about, this.clientId, this.from, required this.text});
+
+  final String? about;
+  /// An id the sender made; the same question sent again is answered with the
+  /// first and opens nothing.
+  final String? clientId;
+  final String? from;
+  /// What you need help with, at most 3,000 characters. It starts with what
+  /// names the question.
+  final String text;
+
+  factory AskSupportRequest.fromJson(Map<String, dynamic> j) => AskSupportRequest(
+        about: j['about'] == null ? null : j['about'] as String,
+        clientId: j['client_id'] == null ? null : j['client_id'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': ?about,
+        'client_id': ?clientId,
+        'from': ?from,
+        'text': text,
+      };
+}
+
+class AskSupportResponse {
+  const AskSupportResponse({required this.id, required this.replyDueAt});
+
+  final int id;
+  final DateTime replyDueAt;
+
+  factory AskSupportResponse.fromJson(Map<String, dynamic> j) => AskSupportResponse(
+        id: (j['id'] as num).toInt(),
+        replyDueAt: DateTime.parse(j['reply_due_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'reply_due_at': replyDueAt.toUtc().toIso8601String(),
+      };
+}
+
+class WriteSupportRequest {
+  const WriteSupportRequest({this.clientId, required this.text});
+
+  /// An id the sender made; the same message sent again is not added twice.
+  final String? clientId;
+  final String text;
+
+  factory WriteSupportRequest.fromJson(Map<String, dynamic> j) => WriteSupportRequest(
+        clientId: j['client_id'] == null ? null : j['client_id'] as String,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'client_id': ?clientId,
+        'text': text,
       };
 }
 
@@ -32057,7 +32544,7 @@ class FingerprintPayConfirmResponse {
 
 /// Receiving money with Taskiem (decision 0052).
 class ReceiveMoney {
-  const ReceiveMoney({this.account, this.accountProblem, required this.available, this.connection, required this.defaultOwnerType, this.mode, required this.on, this.ownerType, required this.plan, this.planNote, this.sweep, required this.twoApproversAboveKobo, this.withdrawTo, this.withdrawWaiting, this.withdrawWorkflowId});
+  const ReceiveMoney({this.account, this.accountProblem, required this.available, this.connection, required this.defaultOwnerType, this.mode, required this.on, this.ownerType, this.payoutsHeld, required this.plan, this.planNote, this.sweep, required this.twoApproversAboveKobo, this.withdrawTo, this.withdrawWaiting, this.withdrawWorkflowId});
 
   /// The business's own account number; transfers to it reach To match.
   final ReceiveMoneyAccount? account;
@@ -32071,6 +32558,9 @@ class ReceiveMoney {
   final String? mode;
   final bool on;
   final String? ownerType;
+  /// Whose hold stops payments out of the wallet now, the business's own (one)
+  /// or everyone's; absent when none does. Money still comes in.
+  final String? payoutsHeld;
   /// The business's plan includes it.
   final bool plan;
   final String? planNote;
@@ -32092,6 +32582,7 @@ class ReceiveMoney {
         mode: j['mode'] == null ? null : j['mode'] as String,
         on: j['on'] as bool,
         ownerType: j['owner_type'] == null ? null : j['owner_type'] as String,
+        payoutsHeld: j['payouts_held'] == null ? null : j['payouts_held'] as String,
         plan: j['plan'] as bool,
         planNote: j['plan_note'] == null ? null : j['plan_note'] as String,
         sweep: j['sweep'] == null ? null : ReceiveMoneySweep.fromJson(j['sweep'] as Map<String, dynamic>),
@@ -32110,6 +32601,7 @@ class ReceiveMoney {
         'mode': ?mode,
         'on': on,
         'owner_type': ?ownerType,
+        'payouts_held': ?payoutsHeld,
         'plan': plan,
         'plan_note': ?planNote,
         'sweep': ?sweep?.toJson(),
@@ -34416,5 +34908,156 @@ class CustomerMerge {
         'invoices': invoices,
         'merged_at': mergedAt.toUtc().toIso8601String(),
         'undone_at': ?undoneAt?.toUtc().toIso8601String(),
+      };
+}
+
+class ListSupportAccessResponse {
+  const ListSupportAccessResponse({required this.access});
+
+  final List<SupportAccess> access;
+
+  factory ListSupportAccessResponse.fromJson(Map<String, dynamic> j) => ListSupportAccessResponse(
+        access: (j['access'] as List).map((e) => SupportAccess.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'access': access.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// One of Taskiem's staff asking to look at one part of a business.
+class SupportAccess {
+  const SupportAccess({required this.askedAt, required this.by, this.decidedAt, this.endedAt, this.endedBy, this.endsAt, required this.id, required this.lapsesAt, required this.looks, required this.looksCount, required this.mine, required this.part, required this.reason, required this.state});
+
+  final DateTime askedAt;
+  /// The name of who asked
+  final String by;
+  final Object? decidedAt;
+  final Object? endedAt;
+  final Object? endedBy;
+  final Object? endsAt;
+  final String id;
+  /// When it can no longer be answered
+  final DateTime lapsesAt;
+  /// What they opened, the last first (100)
+  final List<SupportAccessLooksItem> looks;
+  final int looksCount;
+  /// Always false here
+  final bool mine;
+  final String part;
+  final String reason;
+  final String state;
+
+  factory SupportAccess.fromJson(Map<String, dynamic> j) => SupportAccess(
+        askedAt: DateTime.parse(j['asked_at'] as String),
+        by: j['by'] as String,
+        decidedAt: j['decided_at'],
+        endedAt: j['ended_at'],
+        endedBy: j['ended_by'],
+        endsAt: j['ends_at'],
+        id: j['id'] as String,
+        lapsesAt: DateTime.parse(j['lapses_at'] as String),
+        looks: (j['looks'] as List).map((e) => SupportAccessLooksItem.fromJson(e as Map<String, dynamic>)).toList(),
+        looksCount: (j['looks_count'] as num).toInt(),
+        mine: j['mine'] as bool,
+        part: j['part'] as String,
+        reason: j['reason'] as String,
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asked_at': askedAt.toUtc().toIso8601String(),
+        'by': by,
+        'decided_at': ?decidedAt,
+        'ended_at': ?endedAt,
+        'ended_by': ?endedBy,
+        'ends_at': ?endsAt,
+        'id': id,
+        'lapses_at': lapsesAt.toUtc().toIso8601String(),
+        'looks': looks.map((e) => e.toJson()).toList(),
+        'looks_count': looksCount,
+        'mine': mine,
+        'part': part,
+        'reason': reason,
+        'state': state,
+      };
+}
+
+class SupportAccessLooksItem {
+  const SupportAccessLooksItem({required this.at, required this.item});
+
+  final DateTime at;
+  /// An order's or an invoice's number, a conversation's or a run's id; empty
+  /// for the list
+  final String item;
+
+  factory SupportAccessLooksItem.fromJson(Map<String, dynamic> j) => SupportAccessLooksItem(
+        at: DateTime.parse(j['at'] as String),
+        item: j['item'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'item': item,
+      };
+}
+
+class MyAnnouncementResponse {
+  const MyAnnouncementResponse({this.announcement});
+
+  final Announcement? announcement;
+
+  factory MyAnnouncementResponse.fromJson(Map<String, dynamic> j) => MyAnnouncementResponse(
+        announcement: j['announcement'] == null ? null : Announcement.fromJson(j['announcement'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'announcement': ?announcement?.toJson(),
+      };
+}
+
+/// Something Taskiem tells everyone in the app.
+class Announcement {
+  const Announcement({required this.id, this.link, required this.seen, required this.title, required this.until, required this.words});
+
+  final String id;
+  /// A web address to read more at.
+  final String? link;
+  /// They were shown it before.
+  final bool seen;
+  final String title;
+  final DateTime until;
+  final String words;
+
+  factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
+        id: j['id'] as String,
+        link: j['link'] == null ? null : j['link'] as String,
+        seen: j['seen'] as bool,
+        title: j['title'] as String,
+        until: DateTime.parse(j['until'] as String),
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'link': ?link,
+        'seen': seen,
+        'title': title,
+        'until': until.toUtc().toIso8601String(),
+        'words': words,
+      };
+}
+
+class SeeAnnouncementRequest {
+  const SeeAnnouncementRequest({this.closed});
+
+  final bool? closed;
+
+  factory SeeAnnouncementRequest.fromJson(Map<String, dynamic> j) => SeeAnnouncementRequest(
+        closed: j['closed'] == null ? null : j['closed'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closed': ?closed,
       };
 }

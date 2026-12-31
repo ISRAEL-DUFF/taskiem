@@ -170,6 +170,11 @@ const (
 	KindGroupInvite = "group_invite"
 )
 
+// KindTest is a test staff send for someone whose notifications do not come
+// (docs/operator-console.md#messages-and-addresses): it goes to every
+// device of theirs in the business, whatever kinds it takes.
+const KindTest = "test"
+
 // youSide is whether a push kind is one of a person's own side.
 func youSide(kind string) bool {
 	return kind == KindYou || kind == KindPerson || kind == KindRequest || kind == KindGroup || kind == KindGroupInvite
@@ -543,6 +548,9 @@ func (t Target) Takes(kind string) bool {
 	if kind == KindPerson || kind == KindRequest || kind == KindGroup || kind == KindGroupInvite {
 		kind = KindYou
 	}
+	if kind == KindTest {
+		return true
+	}
 	for _, k := range t.Kinds {
 		if k == kind {
 			return true
@@ -561,6 +569,7 @@ func TargetsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UU
 		FROM push_subscriptions WHERE `+scope(tenant)+` AND user_id = ANY ($2)
 		  -- A phone signed out (from Your phones, or its session ended) is not notified.
 		  AND (device_id IS NULL OR taskiem_push_device_live(user_id, device_id))
+		  AND NOT taskiem_account_locked(user_id) -- whoever holds it may not be its owner
 		ORDER BY created_at, id`, tenantArg(tenant), users)
 	if err != nil {
 		return nil, err
@@ -590,7 +599,7 @@ func LiveYouTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, browsers, phones 
 	var live bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE tenant_id IS NULL AND user_id = $1
 		AND $2 = ANY (kinds) AND kind = ANY ($3) AND failed_since IS NULL AND unreached_since IS NULL
-		AND (device_id IS NULL OR taskiem_push_device_live(user_id, device_id)))`, user, KindYou, kinds).Scan(&live)
+		AND (device_id IS NULL OR taskiem_push_device_live(user_id, device_id)) AND NOT taskiem_account_locked(user_id))`, user, KindYou, kinds).Scan(&live)
 	return live, err
 }
 

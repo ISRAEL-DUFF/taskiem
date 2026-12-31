@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -131,11 +132,13 @@ func (s *Schools) processAsk(ctx context.Context, id, tenant, family uuid.UUID, 
 	// role needs nothing the inbox table itself holds.
 	if len(payload) < 33 {
 		s.log().Error("schools: a family inbox payload too short; dropped", "id", id)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Family, tenant)
 		return nil
 	}
 	ask, err := OpenFamilyAsk(s.InboxKey, payload[:32], payload[32:])
 	if err != nil || ask.Kind != kind {
 		s.log().Error("schools: a family inbox payload that does not open; dropped", "id", id, "err", err)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Family, tenant)
 		return nil
 	}
 	return s.In(ctx, tenant, func(tx pgx.Tx) error {

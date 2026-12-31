@@ -22,6 +22,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
@@ -148,6 +149,10 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 	if sts, err := whatsapp.ParseStatuses(body); err == nil && len(sts) > 0 {
 		s.customerStatuses(ctx, hook, sts)
 		s.followupStatuses(ctx, hook, sts)
+		s.waChannel(ctx, hook, sts)
+	}
+	if !hook.Own() && len(msgs) > 0 {
+		s.Channels.Came(ctx, channelwatch.WhatsApp)
 	}
 	for _, m := range msgs {
 		if m.ID == "" {
@@ -187,6 +192,21 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// waChannel tells from what became of the shared number's messages whether
+// WhatsApp takes them: it says only here that an account is locked or not
+// paid for, having accepted each at first.
+func (s *Server) waChannel(ctx context.Context, hook *whatsapp.Platform, sts []whatsapp.StatusUpdate) {
+	for _, st := range sts {
+		switch {
+		case hook.Own() || st.PhoneNumberID != hook.Config.PhoneNumberID:
+		case st.Status != "failed":
+			s.Channels.Sent(ctx, channelwatch.WhatsApp, nil)
+		case st.Code != 0 && whatsapp.FaultCode(st.Code):
+			s.Channels.Sent(ctx, channelwatch.WhatsApp, fmt.Errorf("whatsapp (code %d): %s", st.Code, st.Failure))
+		}
+	}
 }
 
 // chat is one inbound message being handled.
@@ -374,6 +394,8 @@ type chatData struct {
 	// PayAsk is a payment or a purchase waiting for the one thing it
 	// needs (pay_ask.go).
 	PayAsk *payAsk `json:"pay_ask,omitempty"`
+	// Support is a message for a person at Taskiem (chat_support.go).
+	Support *chatSupport `json:"support,omitempty"`
 	// Void is an invoice to void, waiting for Yes (invoice_words.go).
 	Void *chatVoid `json:"void,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
@@ -501,12 +523,19 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 			return err
 		}
 	}
-	// An owner agreeing to a field agent, or ending their sessions (agents.go).
-	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
-		return err
-	}
 	user, err := s.WhatsApp.UserOf(ctx, number)
 	if err != nil {
+		return err
+	}
+	// Someone else may hold this phone (ops_locks.go). On a business's own
+	// number they may be its customer: converse asks there.
+	if !wa.Own() {
+		if locked, err := s.lockedChat(ctx, wa, number, user); locked || err != nil {
+			return err
+		}
+	}
+	// An owner agreeing to a field agent, or ending their sessions (agents.go).
+	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
 		return err
 	}
 	if user == uuid.Nil {
@@ -534,6 +563,9 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	var err error
 	ch, number, in := c.ch, c.addr, c.in
+	if locked, err := s.lockedChat(ctx, ch, number, user); locked || err != nil {
+		return err
+	}
 	c.lang = s.chooseLang(ctx, ch.OwnTenant(), number, "")
 	if c.tenants, err = s.tenantsOf(ctx, user); err != nil {
 		return err
@@ -605,6 +637,9 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		c.tenant, c.tenants = c.tenants[i], c.tenants[i:i+1]
 	} else {
 		if len(c.tenants) == 0 {
+			if asksPerson(text, c.lang.Match()) || strings.HasPrefix(in.Reply, supportPrefix) {
+				return s.waSay(ctx, ch, number, "", s.supportAway(c.lang.Tag))
+			}
 			if s.signupOn(ch) {
 				return s.waSay(ctx, ch, number, "", c.t("signup.no_org"), whatsapp.Button{ID: "su:start", Title: c.t("signup.button_start")},
 					whatsapp.Button{ID: "su:no", Title: c.t("signup.button_no")})
@@ -628,6 +663,9 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		}
 	}
 	if c.p, err = s.principalOf(ctx, c.tenant.ID, user); err != nil {
+		if asksPerson(text, c.lang.Match()) || strings.HasPrefix(in.Reply, supportPrefix) {
+			return s.waSay(ctx, ch, number, "", s.supportAway(c.lang.Tag))
+		}
 		return s.waSay(ctx, ch, number, "", c.t("wa.cannot_act", "org", c.tenant.Name))
 	}
 	if ownApp {
@@ -703,6 +741,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		if err := s.endDirectWait(ctx, c); err != nil {
 			return err
 		}
+	}
+	// What happened is asked for in words (chat_support.go).
+	if c.data.Support != nil && c.state != stateIdle && (in.Image != nil || in.Document != nil || in.Media != nil) {
+		return c.say(ctx, s, c.t("support.words_only"))
 	}
 	if in.Image != nil || in.Document != nil {
 		caption, marked := cutDirect(in.Text)
@@ -798,6 +840,10 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 			}
 			return s.waSay(ctx, wa, number, "", tr(l, "wa.linked"))
 		}
+	}
+	// Someone who cannot sign in may be asking (chat_support.go).
+	if !guest && !wa.Own() && asksPerson(text, s.chooseLang(ctx, wa.Tenant, number, text).Match()) {
+		return s.waSay(ctx, wa, number, "", s.supportAway(l))
 	}
 	// A rider's photo or location at the door (dispatch.go).
 	if done, err := s.riderMedia(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, reach.WhatsApp); done || err != nil {
@@ -1048,6 +1094,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.p != nil && c.p.you {
 		// The Taskiem chat on You reads only what You has (you_chat.go).
 		return s.waYouCommand(ctx, c)
+	}
+	// Something for a person at Taskiem (chat_support.go).
+	if done, err := s.waSupport(ctx, c); done || err != nil {
+		return err
 	}
 	text := c.in.Text
 	if c.in.Reply != "" {
@@ -1888,12 +1938,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return c.say(ctx, s, whatsapp.SafeText(c.modelCannot)+"\n\n"+c.t("wa.not_understood_help"))
 	}
 	if c.cards() && c.state == stateIdle {
-		if err := c.say(ctx, s, c.t("wa.not_understood")); err != nil {
+		if err := c.say(ctx, s, c.t("wa.not_understood"), supportButton(c)); err != nil {
 			return err
 		}
 		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.say_another")})
 	}
-	return c.say(ctx, s, notUnderstood(c))
+	return c.say(ctx, s, notUnderstood(c), supportButton(c))
 }
 
 // waIntent does what a recognised command asks; false when it is not one
@@ -1923,6 +1973,8 @@ func (s *Server) waIntent(ctx context.Context, c *chat, m lang.Match) (bool, err
 	// chat_invites.go, connect_links.go).
 	case lang.IntentPlan:
 		return true, s.waPlan(ctx, c)
+	case lang.IntentPerson:
+		return true, s.supportAsk(ctx, c)
 	case lang.IntentConnect:
 		if arg == "" {
 			return false, nil

@@ -144,7 +144,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		definers = append(definers, n)
 	}
 	rows.Close()
-	allowed := map[string]bool{"taskiem_public_host(text)": true, "taskiem_public_embed_origins(uuid)": true,
+	allowed := map[string]bool{
+		// Taskiem's own words in each language, as native speakers checked them (02350).
+		"taskiem_content()": true, "taskiem_translations()": true,
+		"taskiem_public_host(text)": true, "taskiem_public_embed_origins(uuid)": true,
 		"taskiem_public_storefront(uuid)": true, "taskiem_public_storefront_catalogue(uuid)": true,
 		// Fronts (F3): a front's list, by its table.
 		"taskiem_public_storefront_list(uuid,text)": true,
@@ -237,7 +240,11 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_discount(uuid,text)": true,
 		// E-commerce phase 4 (§10.5): adds a count of visits to an enabled order form of a published storefront's
 		// active business, by source word and a day about today; writes totals only, reads nothing back.
-		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true}
+		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true,
+		// The mail server, which has this role, says whether it takes calls (02250): writes that one line, reads nothing back.
+		"taskiem_mail_in_checked(text)": true,
+		// What Taskiem pays for, such as putting a family's spoken question into words (02270): adds to a day's count, of nobody, reads nothing back.
+		"taskiem_used(text,text,text,text,bigint,bigint,bigint,bigint,bigint,bigint)": true, "taskiem_switched_off()": true}
 	for _, f := range definers {
 		if !allowed[f] {
 			t.Errorf("taskiem_public may execute the privileged function %s", f)

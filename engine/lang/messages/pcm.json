@@ -514,6 +514,130 @@
       "reviewed": false,
       "same": true
     },
+    "account.locked": {
+      "text": "We don lock your Taskiem account make e safe: person wey no suppose use am fit dey use am. Nobody fit sign in, and money no fit comot. Money still dey enter.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "To collect am back, write to {email}.",
+      "reviewed": false
+    },
+    "ops.account.frozen.title": {
+      "text": "Dem don freeze one bank account",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem don freeze the bank account wey end with {last4}, e no dey pay anything enter am. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "The bank account don dey work again",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem fit pay the bank account wey end with {last4} again. Send any payment wey dem refuse again.",
+      "reviewed": false
+    },
+    "ops.payouts.held.title": {
+      "text": "Dem don pause payments wey dey go out",
+      "reviewed": false
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem don pause payments from the Taskiem wallet. Money still dey enter. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem don pause all payments wey dey go out. Money still dey enter. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Payments wey dey go out don dey work again",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Payments from the Taskiem wallet don dey work again. Send any one wey dem refuse again.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.all": {
+      "text": "All payments wey dey go out don dey work again. Send any one wey dem refuse again.",
+      "reviewed": false
+    },
+    "ops.settled.title": {
+      "text": "Payment wey dem dey check don clear",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "{amount} to {to} don pay. Taskiem check am with {provider}.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "{amount} to {to} no pay: di money dey with {provider}, or e don come back. Check before you pay again.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "One payment",
+      "reviewed": false
+    },
+    "bill.token_again.title": {
+      "text": "Your prepaid light, we don send am again",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Taskiem support don send you the numbers for your meter again. Open wetin you buy make you see dem.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Your riders dey wait for you",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Payouts wey stop before bank talk how e go: {count}, {amount} all together. Check your bank, then mark the ones wey no reach as not paid.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Riders wey still hold your cash pass your limit: {count}, {amount} all together. Ask for am, and record am when e come.",
+      "reviewed": false
+    },
+    "order.refund_remind.title": {
+      "text": "Return customers their {paid}",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Money wey dey wait to return: {count}. Taskiem support dey beg you make you send am, then mark each order refunded.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Something dey wait for your yes",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "One work don stop until person approve am. Taskiem support dey beg you make you look: talk yes or no for Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Make you connect {service} again",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Work wey dey use {service} fit dey stop, because e no dey let Taskiem enter again. Taskiem support dey beg you make you connect am again. We no dey ever ask for your password.",
+      "reviewed": false
+    },
+    "domain.released.title": {
+      "text": "{domain} no dey show your page again",
+      "reviewed": false
+    },
+    "domain.released.body": {
+      "text": "The record wey show say the domain na your own no dey there again, so Taskiem support comot am from your page. If e still be your own, put the record back and press Check now. Your page still dey work for im Taskiem address.",
+      "reviewed": false
+    },
+    "address.released.title": {
+      "text": "Your page get new address",
+      "reviewed": false
+    },
+    "address.released.body": {
+      "text": "You never publish your page and nobody change am for 90 days, so Taskiem support don free im address, {address}, make other people fit use am. Everything wey dey inside still dey. Choose another address when you wan publish.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
       "reviewed": false
@@ -3702,6 +3826,10 @@
       "text": "OK, nothing save.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem don pause AI for everybody for now. Abeg try again later.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "Building with AI never set up for this Taskiem. You fit build workflows for the web app.",
       "reviewed": false
@@ -4249,6 +4377,10 @@
       "text": "Try again",
       "reviewed": false,
       "same": true
+    },
+    "wa.build.template_down": {
+      "text": "Taskiem don comot “{name}” for now make dem fix am, so nothing save. Try again later.",
+      "reviewed": false
     },
     "wa.build.too_long": {
       "text": "E too long for me; talk am for less than {max} characters.",
@@ -7803,6 +7935,14 @@
       "text": "This number don make {count} business today, na the most for one day. Try again tomorrow.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "You no fit open new account like this for now. Abeg try again later, or sign up for the website.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "You no fit open new account for now. Abeg try again later.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "We dey busy dey sign people up now. Abeg try again after one hour.",
       "reviewed": false
@@ -8041,6 +8181,10 @@
       "text": "I agree",
       "reviewed": false,
       "same": true
+    },
+    "terms.changed": {
+      "text": "The terms or the privacy notice don change since then, so we never record your answer.",
+      "reviewed": false
     },
     "terms.thanks": {
       "text": "Thank you: we don record say you agree.",
@@ -8821,6 +8965,10 @@
     },
     "link.denied": {
       "text": "Na only owner or admin of {org} fit link with other businesses.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "You no fit ask new business to link for now, because plenty don talk no. The ones wey you don link with still dey. To talk about am, write Taskiem support.",
       "reviewed": false
     },
     "link.too_many": {
@@ -14219,8 +14367,9 @@
       "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
     },
     "wa.office.list_new": {
-      "text": "New list wey be {list}",
+      "text": "New list: {list}",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: A button: make a new list of that name"
     },
     "wa.office.list_none": {
@@ -14472,11 +14621,6 @@
       "text": "I no fit write all your customers at once. Call one customer name, I go write dem.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
-    },
-    "wa.office.no_human": {
-      "text": "I no fit connect you to person from here. Tell me wetin you need, or talk “what can you do?” make you see examples.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
     },
     "wa.office.task_alone": {
       "text": "Nobody wey dem dey call {name} dey your team yet, so I no fit give this work: {what}. First invite dem: talk “add {name} as cashier” with dem phone number.",
@@ -14830,7 +14974,118 @@
       "reviewed": false
     },
     "withdraw_to.owners.one": {
-      "text": "One owner go now approve every withdrawal, no matter how much. If no be any of una owners do am, change am back.",
+      "text": "One owner go now approve every withdrawal, no matter how much. If no be any of una owners do am, change am back."
+    },
+    "button.talk_person": {
+      "text": "Talk to person",
+      "reviewed": false
+    },
+    "button.support_add": {
+      "text": "Add join am",
+      "reviewed": false
+    },
+    "button.support_new": {
+      "text": "Another thing",
+      "reviewed": false
+    },
+    "support.ask": {
+      "text": "I go pass am give person for Taskiem. Talk wetin happen, inside one message: wetin you do, wetin you see, and the order number if e dey. No ever send password, PIN or code. To stop, talk *cancel*.",
+      "reviewed": false
+    },
+    "support.ask_more": {
+      "text": "Write your message, I go add am join question {number}. No ever send password, PIN or code. To stop, talk *cancel*.",
+      "reviewed": false
+    },
+    "support.open_one": {
+      "text": "You get question {number} with us: “{subject}”. Na about am be this, abi another thing?",
+      "reviewed": false
+    },
+    "support.sent": {
+      "text": "I don send am give person for Taskiem. Na question {number}, you go get answer before {when} (Lagos time), for your chat, inside the app or by email. Read am or add join am:",
+      "reviewed": false
+    },
+    "support.added": {
+      "text": "I don add am join question {number}, and send am give person for Taskiem. Read am here:",
+      "reviewed": false
+    },
+    "support.too_many": {
+      "text": "You get 5 questions wey still open with us. Talk *talk to a person* and add join one of them.",
+      "reviewed": false
+    },
+    "support.too_fast": {
+      "text": "You don write plenty message for one hour, so this one no go. We get the others, and we go answer. Write again later.",
+      "reviewed": false
+    },
+    "support.too_long": {
+      "text": "E too long to send. Talk am with small words, or send am for Help for the web.",
+      "reviewed": false
+    },
+    "menu.account.person": {
+      "text": "Talk to person",
+      "reviewed": false
+    },
+    "menu.account.person.line": {
+      "text": "Somebody for Taskiem go answer you",
+      "reviewed": false
+    },
+    "support.on_web": {
+      "text": "To talk to person for Taskiem, open Help and write us: {link}",
+      "reviewed": false
+    },
+    "support.no_sign_in": {
+      "text": "If you no fit sign in, write to {email}.",
+      "reviewed": false
+    },
+    "support.voice": {
+      "text": "Write to person for Taskiem inside Help. Talk am there with your own words, dem go answer you.",
+      "reviewed": false
+    },
+    "support.words_only": {
+      "text": "Abeg type wetin happen, with words. To stop, talk *cancel*.",
+      "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Allow for 24 hours o",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support dey ask to look inside {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} for Taskiem support wan look {part}, to help you. Why: {reason}\n\nDem fit only look, for 24 hours. Dem no go change anything, and dem no go ever see password, PIN or full account number. You fit see wetin dem open, and stop am anytime.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "your orders, with your customers name and address",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "your chats with your customers dem",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "your invoices and wetin people pay on top dem",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "your workflows run and wetin dey inside",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "E don set. {name} fit look till {until}. See wetin dem open, or stop am: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "OK, dem no fit look. We don tell Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "Person don answer this one already, or the time don pass.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Abeg answer this one inside Taskiem: {link}",
       "reviewed": false
     }
   }

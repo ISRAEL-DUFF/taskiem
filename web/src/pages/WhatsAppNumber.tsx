@@ -16,6 +16,8 @@ interface NumberView {
   shared_number?: string;
   created_at?: string;
   flows_key_error?: string;
+  stopped: boolean;
+  problem?: string;
 }
 
 /** The organisation's own WhatsApp number (spec 11.4): people hear from it
@@ -38,11 +40,21 @@ export function WhatsAppNumber() {
       </p>
       <ErrorBox error={act.error} />
       {notice && <p className="hint">{notice}</p>}
-      {!v.connected && <OwnNumberGuide />}
+      {v.stopped && (
+        <div className="warning" role="alert">
+          Taskiem has switched off your own WhatsApp number, so messages go from Taskiem’s number and no other can be connected. Write to support if you think this is wrong.
+        </div>
+      )}
+      {!v.stopped && v.problem && (
+        <div className="warning" role="alert">
+          Messages may not go from your number. Meta answered: {v.problem} Put it right in WhatsApp Manager, or disconnect the number and connect it again with a new key.
+        </div>
+      )}
+      {!v.connected && !v.stopped && <OwnNumberGuide />}
       {v.connected ? (
         <>
           <p>
-            Connected: <strong>{v.display_number}</strong> <span className="hint">(phone number id {v.phone_number_id}, WABA {v.waba_id}{v.created_at && `, since ${fmtTime(v.created_at)}`})</span>
+            {v.stopped ? "Switched off" : "Connected"}: <strong>{v.display_number}</strong> <span className="hint">(phone number id {v.phone_number_id}, WABA {v.waba_id}{v.created_at && `, since ${fmtTime(v.created_at)}`})</span>
           </p>
           <p className="hint">
             In your Meta app, set the webhook callback to <code>{v.webhook_path}</code> and the WhatsApp Flows endpoint to <code>{v.flows_endpoint_path}</code> on
@@ -52,10 +64,14 @@ export function WhatsAppNumber() {
           <button className="danger" disabled={act.busy} onClick={() => confirm("Disconnect this number? Messages go from the shared number again.") && void act.run(async () => (await del("/v1/whatsapp/number"), view.reload()), "Disconnected")}>
             Disconnect
           </button>
-          <Templates />
-          <CustomerMenu />
+          {!v.stopped && (
+            <>
+              <Templates />
+              <CustomerMenu />
+            </>
+          )}
         </>
-      ) : (
+      ) : v.stopped ? null : (
         <form
           onSubmit={(e) => {
             e.preventDefault();

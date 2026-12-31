@@ -115,7 +115,7 @@ func emailService(cfg config, e *engine, log *slog.Logger) (*inmail.Service, err
 		return nil, err
 	}
 	s := &inmail.Service{Pool: e.pool, Keys: keys, Start: e.store.Start, Domain: cfg.Mail.Domain, AppURL: cfg.PublicURL,
-		Logger: log.With("component", "email")}
+		Logger: log.With("component", "email"), Channels: e.channels}
 	s.Files = &media.Service{Credentials: e.tables().Credentials, Guard: &egress.Guard{Logger: log}, Logger: log}
 	if addr := strings.TrimSpace(os.Getenv("TASKIEM_CLAMD_ADDR")); addr != "" {
 		s.Scanner = &forms.ClamdScanner{Addr: addr}
@@ -167,6 +167,7 @@ func mailTask(ctx context.Context, cfg config, log *slog.Logger) (func(context.C
 			return fmt.Errorf("mail: %w", err)
 		}
 		log.Info("mail listening", "addr", cfg.Mail.Listen, "domain", cfg.Mail.Domain)
+		go watchMailIn(ctx, pool, l.Addr(), log)
 		return srv.Serve(ctx, l)
 	}
 	return task, pool, nil

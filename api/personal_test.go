@@ -47,6 +47,16 @@ func (f *fakeSMS) code(t *testing.T, number string) string {
 	return codeRe.FindString(got[len(got)-1])
 }
 
+// last is the last text to number, a code or not.
+func (f *fakeSMS) last(number string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if got := f.sent[number]; len(got) > 0 {
+		return got[len(got)-1]
+	}
+	return ""
+}
+
 func (f *fakeSMS) count(number string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

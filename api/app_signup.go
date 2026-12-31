@@ -82,7 +82,7 @@ func (*appChannel) Touch(context.Context, string, bool, bool, *uuid.UUID) error 
 
 // appSignupOn reports whether the app may sign people up here.
 func (s *Server) appSignupOn() bool {
-	return s.WhatsApp != nil && s.Terms.On() && slices.Contains(s.ChatSignup.Channels, "app")
+	return s.WhatsApp != nil && s.terms().On() && slices.Contains(s.ChatSignup.Channels, "app")
 }
 
 func appAddr(number string) string { return "app:" + number }
@@ -174,6 +174,7 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 		c = &appCode{}
 	}
 	if c.Sends >= appSignupCodeSends {
+		s.signupTried(ctx, "app", "too_many_codes", number)
 		writeErr(w, http.StatusTooManyRequests, "We have sent this number several codes. Wait ten minutes, then ask again.")
 		return
 	}
@@ -188,6 +189,7 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 	// template, counted against no business (there is none yet).
 	if _, err := s.WhatsApp.SendTemplate(ctx, uuid.Nil, number, whatsapp.TplOTP, map[string]string{"code": code}, nil); err != nil {
 		s.Logger.Warn("app sign-up: sending the code", "err", err)
+		s.signupTried(ctx, "app", "code_not_sent", number)
 		writeErr(w, http.StatusBadGateway, "The code could not be sent to WhatsApp just now. Try again in a moment.")
 		return
 	}
@@ -234,6 +236,7 @@ func (s *Server) appSignupVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if outcome != "ok" {
+		s.signupTried(ctx, "app", "code_wrong", number)
 		writeErr(w, http.StatusUnauthorized, chatCodeWrong)
 		return
 	}
@@ -244,6 +247,7 @@ func (s *Server) appSignupVerify(w http.ResponseWriter, r *http.Request) {
 	err = s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_chat_user($1)`, number).Scan(&user)
 	switch {
 	case err == nil:
+		s.signupTried(ctx, "app", "exists", number)
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "This number is already on a Taskiem account. Sign in with WhatsApp instead.", "sign_in": true})
 		return
 	case !errors.Is(err, pgx.ErrNoRows):

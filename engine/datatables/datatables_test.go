@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 var ctx = context.Background()
@@ -278,6 +279,43 @@ func TestFailedOperation(t *testing.T) {
 	if st := w.project(t); st.Status != "failed" || !strings.Contains(st.Error, "no room") {
 		t.Fatalf("status %+v", st)
 	}
+}
+
+// The platform's own token is looked at too: staff hear a month before it
+// ends, and when it stops working.
+func TestThePlatformsTokenIsWatched(t *testing.T) {
+	w := newWorld(t)
+	look := func(until func(k stuckwatch.Key) bool) stuckwatch.Key {
+		t.Helper()
+		run, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); _ = w.svc.RunRenewals(run) }()
+		defer func() { stop(); <-done }()
+		var k []stuckwatch.Key
+		for range 200 {
+			var err error
+			if k, err = stuckwatch.Keys(ctx, w.DB.App); err != nil {
+				t.Fatal(err)
+			}
+			if len(k) == 1 && until(k[0]) {
+				return k[0]
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("not seen: %+v", k)
+		return stuckwatch.Key{}
+	}
+	if k := look(func(k stuckwatch.Key) bool { return k.EndsAt != nil }); k.Name != stuckwatch.DataTables || k.Bad || k.Warns || !k.EndsAt.Equal(w.now.Add(10*365*24*time.Hour)) {
+		t.Errorf("well: %+v", k)
+	}
+	w.now = w.now.Add(11 * 365 * 24 * time.Hour)
+	// One look that fails is a slip; it is looked at again in minutes.
+	look(func(k stuckwatch.Key) bool { return k.BadSince != nil })
+	if k, err := stuckwatch.Keys(ctx, w.DB.App); err != nil || k[0].Down {
+		t.Errorf("one failed look: %+v (%v)", k, err)
+	}
+	w.svc.LookAgain = 10 * time.Millisecond
+	look(func(k stuckwatch.Key) bool { return k.Down && !strings.Contains(k.Error, platformToken) })
 }
 
 // Tokens are renewed two weeks before they expire: a new one is minted

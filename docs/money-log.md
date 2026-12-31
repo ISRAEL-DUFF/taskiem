@@ -72,7 +72,7 @@ Payment companies hold what customers paid and send it to the business's bank in
 - **Failed, then sent again.** A failed payout is something to ask about until at least half its payments are in a later one (one may have been refunded in between), or, where the company lists none for it, until the same amount is paid within two weeks; it then reads **Sent again**. It is a leak only once the payments of both were asked for.
 - **Disconnected.** Of a company no longer connected, the page says since when nothing was heard. What it held is not shown, a payout that was to come reads **Not known yet**, and a leak about a late one closes with that as its note.
 
-API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
+API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are added by staff in the [operator console](operator-console.md#public-holidays).
 
 ### Terminals paid sale by sale
 

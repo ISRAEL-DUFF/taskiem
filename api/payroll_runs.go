@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/payrolla"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/payouts"
 )
 
 // This month's run in Taskiem (P4b-3 of docs/spec/chat-pay-people.md;
@@ -780,6 +781,10 @@ func (s *Server) startPayrollRunCode(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p := principalFrom(ctx)
+	if err := s.payrollHeld(ctx, p.TenantID, in.Action); err != nil {
+		s.runFail(w, r, err)
+		return
+	}
 	cl, conn, wr, err := s.runWrite(ctx, p, "run-code:"+in.Action+":"+run, in.Key)
 	if err == nil {
 		var ch payrolla.Challenge
@@ -867,8 +872,27 @@ func (s *Server) decidePayrollRun(action string) http.HandlerFunc {
 	}
 }
 
+// payrollHeld refuses what makes Payrolla pay while the business's payments
+// out are on hold: Payrolla pays, not a step of a run, so it is asked here.
+func (s *Server) payrollHeld(ctx context.Context, tenant uuid.UUID, action string) error {
+	if action == payrolla.ActionApprove { // moves no money
+		return nil
+	}
+	var held *payouts.Held
+	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) (err error) {
+		held, err = payouts.Check(ctx, tx, tenant, false)
+		return err
+	}); err != nil || held == nil {
+		return err
+	}
+	return runRefused{status: http.StatusLocked, code: payouts.Code, msg: held.Error()}
+}
+
 // decide sends a code for action on run, made by p, to Payrolla once.
 func (s *Server) decideRunCode(ctx context.Context, p *Principal, run, action, challenge, code, client string, l lang.Tag) (payrolla.Decided, error) {
+	if err := s.payrollHeld(ctx, p.TenantID, action); err != nil {
+		return payrolla.Decided{}, err
+	}
 	// Each attempt at a code is its own write.
 	cl, conn, wr, err := s.runWrite(ctx, p, "run-"+action+":"+run+":"+challenge, client)
 	if err == nil {

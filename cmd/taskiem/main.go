@@ -96,6 +96,20 @@ Usage:
                                      the platform number's WhatsApp templates: their statuses, submit them to Meta, check now (docs/whatsapp.md)
   taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]
                                      Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
+  taskiem payments stuck|check RUN|settle RUN --note WHY [--iswallet-told-us paid|not-paid]
+                                     payments nobody knows the end of: list them, ask the payment company, settle one (audited; docs/runbooks/stuck-withdrawals.md)
+  taskiem alarms [check | close ID --note HOW]
+                                     money only a person can put right (a business charged twice, money with no owner, a closed account's money)
+                                     and background jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)
+  taskiem ran backup|server_check [--failed WHY]
+                                     the server says its own job finished, or could not (docs/runbooks/background-jobs.md)
+  taskiem people requests [--all | add KIND --from WHO --note WHAT | close N --done|--refused --note HOW]
+                                     what people asked about their data, each due in 30 days (audited; docs/runbooks/data-requests.md)
+  taskiem people find|warn|delete PHONE|EMAIL|ID [--request N] [--note HOW]
+                                     delete an account for a person who cannot sign in: look at it, write to its owner, delete it three days later
+                                     (audited; docs/runbooks/data-requests.md)
+  taskiem people keep-number PHONE --note WHY
+                                     a long unused number is still its owner's: let them sign in with a code (audited; docs/runbooks/reissued-numbers.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
   taskiem media check TENANT_ID      round trip through a tenant's Xenibase storage (docs/media.md)
   taskiem healthcheck [ADDR]         probe the local API, or ADDR's /readyz (container health checks)
@@ -160,6 +174,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return tenantsCmd(context.Background(), args[1:], stdout)
 	case "billing":
 		return billingCmd(context.Background(), args[1:], stdout)
+	case "people":
+		return peopleCmd(context.Background(), args[1:], stdout)
+	case "alarms":
+		return alarmsCmd(context.Background(), args[1:], stdout)
+	case "ran":
+		return ranCmd(context.Background(), args[1:])
+	case "payments":
+		return paymentsCmd(context.Background(), args[1:], stdout)
 	case "pools":
 		return poolsCmd(context.Background(), args[1:], stdout)
 	case "connector":

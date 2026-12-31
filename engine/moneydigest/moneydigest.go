@@ -49,6 +49,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -128,12 +129,15 @@ func (d *Digester) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 5 * time.Minute
 	}
+	jobwatch.Began(ctx, d.Pool, d.log(), jobwatch.MoneyDigest)
 	for {
-		if r, err := d.Tick(ctx); err != nil && ctx.Err() == nil {
+		r, err := d.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			d.log().Error("money digests", "err", err)
 		} else if r.Daily+r.Monthly > 0 {
 			d.log().Info("money digests sent", "daily", r.Daily, "monthly", r.Monthly)
 		}
+		jobwatch.Beat(ctx, d.Pool, d.log(), jobwatch.MoneyDigest, err)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -261,14 +261,9 @@ class Auth extends ChangeNotifier {
       }
     }
     // An app older than the server serves asks to be updated, rather than
-    // failing in ways nobody can see (GET /v1/app/config). Offline, or the
-    // server not saying, the app goes on.
-    try {
-      final c = await api.appConfig();
-      if (olderThan(version, c.minVersion)) return _set(AuthState.outdated);
-    } on Object {
-      // Asked again next time the app opens (an answer not understood too).
-    }
+    // failing in ways nobody can see. Offline, or the server not saying, the
+    // app goes on.
+    if (await _tooOld() == true) return _set(AuthState.outdated);
     if (t == null) return _set(AuthState.signedOut);
     transport.token = t;
     restored = true;
@@ -298,15 +293,66 @@ class Auth extends ChangeNotifier {
     }
   }
 
-  /// Opened from what was kept: the server asked, its answer taking over.
+  /// Whether the server no longer serves this version (GET /v1/app/config);
+  /// null when it could not be asked, or its answer not read.
+  Future<bool?> _tooOld() async {
+    try {
+      final old = olderThan(version, (await api.appConfig()).minVersion);
+      _looked = now();
+      return old;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// When [_tooOld] last had an answer, by the clock [now] (a test's own).
+  DateTime? _looked;
+  DateTime Function() now = DateTime.now;
+
+  /// How long before the app, come back to, asks again.
+  static const _lookAgain = Duration(minutes: 10);
+
+  /// Asking now, for an app come back to twice, or a press beside it.
+  Future<bool>? _asking;
+
+  /// The app is in front again: an app left open for days would otherwise
+  /// never hear that it is too old, nor of what is new about its person (new
+  /// terms).
+  Future<void> again() async {
+    final at = _looked;
+    if (state == AuthState.outdated) {
+      await tryAgain();
+    } else if (state != AuthState.checking && (at == null || now().difference(at) > _lookAgain)) {
+      if (state == AuthState.signedIn) return _checkKept();
+      final turn = _turn;
+      if (await _tooOld() == true && turn == _turn && state == AuthState.signedOut) _set(AuthState.outdated);
+    }
+  }
+
+  /// Update Taskiem's Try again, and every time it is come back to: the app
+  /// goes on once the server serves it. False when it could not be asked.
+  Future<bool> tryAgain() => _asking ??= _tryAgain().whenComplete(() => _asking = null);
+
+  Future<bool> _tryAgain() async {
+    final old = await _tooOld();
+    if (old != false || state != AuthState.outdated) return old != null;
+    if (transport.token == null) {
+      await start();
+    } else {
+      // It was open when it became too old: on as it was, asking for the
+      // phone's lock as a session opened again does.
+      restored = true;
+      _set(AuthState.signedIn);
+      unawaited(_checkKept());
+    }
+    return true;
+  }
+
+  /// Opened from what was kept, or come back to: the server asked, its
+  /// answer taking over.
   Future<void> _checkKept() async {
     final at = _turn;
-    try {
-      final c = await api.appConfig();
-      if (at == _turn && olderThan(version, c.minVersion)) return _set(AuthState.outdated);
-    } on Object {
-      // Asked again next time.
-    }
+    if (await _tooOld() == true && at == _turn) return _set(AuthState.outdated);
     try {
       final m = await api.me();
       if (at != _turn) return;
@@ -365,22 +411,77 @@ class Auth extends ChangeNotifier {
       api.phoneStart(body: PhoneStartRequest(phone: phone, via: sms ? 'sms' : null, chatCode: chatCode));
 
   /// Checks the code: a number with an account signs in to it (null comes
-  /// back); a new number answers the ticket that makes its account.
-  Future<String?> verifyPhoneCode(String phone, String code) async {
+  /// back); a new number answers the ticket that makes its account, and one
+  /// whose account was long unused the same with `ask` (§5.4: "Is this a
+  /// new number for you?").
+  Future<({String ticket, bool ask})?> verifyPhoneCode(String phone, String code) async {
     final r = await api.phoneVerify(body: PhoneVerifyRequest(phone: phone, code: code, bearer: true, device: await store.device()));
-    if (r.status == 'new') {
+    if (r.status == 'new' || r.status == 'ask_new') {
       final ticket = r.ticket;
       if (ticket == null) throw ApiError(500, {'error': 'Something went wrong. Try again.'});
-      return ticket;
+      return (ticket: ticket, ask: r.status == 'ask_new');
     }
     await _signedIn(r.token, personal: r.personal ?? true);
     return null;
   }
 
+  /// The session of a long unused number said to be still theirs: it opens
+  /// nothing until a second proof (POST /v1/auth/phone/mine), so the app is
+  /// not signed in with it, and it is never kept on the phone.
+  ({String token, bool personal})? _held;
+  bool get holding => _held != null;
+
+  /// "It's still mine": the ways to prove it as the server names them (the
+  /// held session waiting for one), or none and where to write for help.
+  Future<({Map<String, dynamic>? ways, String? support})> phoneStillMine(String ticket) async {
+    final r = await api.phoneStillMine(body: PhoneStillMineRequest(ticket: ticket, bearer: true, device: await store.device()));
+    final token = r.token;
+    if (r.status != 'prove' || token == null) return (ways: null, support: r.supportEmail);
+    transport.token = token;
+    _held = (token: token, personal: r.personal ?? true);
+    return (ways: r.ways?.toJson() ?? const <String, dynamic>{}, support: null);
+  }
+
+  /// Proved: the held session is an ordinary one, and the app opens.
+  Future<void> openHeld() async {
+    final h = _held;
+    if (h == null) return;
+    _held = null;
+    await _signedIn(h.token, personal: h.personal);
+  }
+
+  /// The email's link opened in the app while the proof waits.
+  Future<void> proveHeldByLink(String token) async {
+    await api.secondProofEmailVerify(body: SecondProofEmailVerifyRequest(token: token));
+    await openHeld();
+  }
+
+  /// Not proving it now: the held session ends.
+  Future<void> letHeldGo() async {
+    if (_held == null) return;
+    _held = null;
+    try {
+      await api.logout();
+    } on Object {
+      // It opens nothing, and ends by itself.
+    }
+    if (state == AuthState.signedOut) transport.token = null;
+  }
+
+  /// Whether this phone has been proved, by an email's link opened
+  /// somewhere: the server says (GET /v1/me).
+  Future<bool> deviceProved() async {
+    if (_held != null) return (await api.me()).secondProof?.deviceProved == true;
+    await refreshMe();
+    return me?.secondProof?.deviceProved == true;
+  }
+
   /// A personal account on a new number: its name, 18 or over, the terms.
-  Future<void> createPersonal(String ticket, String name) async {
+  /// [newToMe] answers "Is this a new number for you?" with yes; [terms] are
+  /// those that were shown.
+  Future<void> createPersonal(String ticket, String name, {bool newToMe = false, TermsAsked? terms}) async {
     final r = await api.phoneCreate(
-      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, bearer: true, device: await store.device()),
+      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, termsVersion: terms?.termsVersion, privacyVersion: terms?.privacyVersion, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
     );
     // A new account: Set your PIN is offered before the app opens.
     offerPin = true;

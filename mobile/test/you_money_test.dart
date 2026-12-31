@@ -58,7 +58,7 @@ const _why = {
 
 const _bank = {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'Tolu Ade', 'checked': true};
 
-Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish = false, String status = 'active', Map<String, dynamic>? to = _bank, int? limit}) => {
+Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish = false, String status = 'active', String? held, Map<String, dynamic>? to = _bank, int? limit}) => {
   'available': true,
   'asks': open ? <String>[] : ['email', 'bvn'],
   'why': _why,
@@ -75,6 +75,7 @@ Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish =
           'limits': {'payment_kobo': 5000000, 'day_kobo': 5000000, 'words': 'Up to ₦50,000 a payment and ₦50,000 a day.'},
           'opened_at': '2026-11-10T10:00:00Z',
           'status': status,
+          'payouts_held': ?held,
         }
       : null,
 };
@@ -343,6 +344,20 @@ void main() {
     await t.tap(find.text('Send'));
     await settle(t);
     expect(api.sent('GET', '/v1/me/chat/actions'), isEmpty);
+    await drain(t);
+  });
+
+  testWidgets('payments out paused by Taskiem: said, whose it is, and its movements still shown', (t) async {
+    phone(t);
+    final api = money(w: wallet(held: 'one'));
+    await openWallet(t, api);
+    expect(find.text('Payments out are paused'), findsOneWidget);
+    expect(find.textContaining('for this wallet. Money still comes in.'), findsOneWidget);
+    expect(find.text('Recent transactions'), findsOneWidget);
+    await drain(t);
+    final all = money(w: wallet(held: 'everyone'));
+    await openWallet(t, all);
+    expect(find.textContaining('for everyone for now'), findsOneWidget);
     await drain(t);
   });
 
@@ -938,6 +953,7 @@ void main() {
     expect(title('no_wallet'), 'Open your wallet first');
     expect(title('wallet_closed'), 'Your wallet is closed');
     expect(title('on_hold'), 'Your wallet is on hold');
+    expect(title('payouts_held'), 'Payments out are paused');
     expect(title('key_reused'), 'Start again');
     // Every refusal of the person's money, and paying from the wallet, has
     // a title of its own (phase 5's table and bank_account_new).

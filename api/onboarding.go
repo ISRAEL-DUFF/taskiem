@@ -19,7 +19,6 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/links"
-	"github.com/israel-duff/taskiem/engine/telemetry"
 )
 
 // Self-serve signup and onboarding (Phase 4, P4-2; docs/onboarding.md).
@@ -154,11 +153,26 @@ type signupReq struct {
 	// AcceptTerms is the person agreeing to the terms and privacy notice,
 	// needed when the deployment has them (TASKIEM_TERMS_VERSION).
 	AcceptTerms bool `json:"accept_terms,omitempty"`
+	termsShown
 	// Kinds is what the business says it does: shop, service, school, any
 	// number, or none for "just workflows". Each switches on the parts of
 	// Taskiem that go with it (docs/spec/business-areas.md). Left out, the
 	// business has every part, as before the question was asked.
 	Kinds *[]string `json:"kinds,omitempty"`
+}
+
+// termsShown are the versions of the terms an answer is to: those that were
+// on the screen. A client from before this sends none (chat_signup.go).
+type termsShown struct {
+	Terms   string `json:"terms_version,omitempty"`
+	Privacy string `json:"privacy_version,omitempty"`
+}
+
+// termsChangedOut answers an answer to other versions than those in force:
+// nothing was recorded, and here are the ones to read.
+func (s *Server) termsChangedOut(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]any{"error": "Our terms or privacy notice changed while this was open. Read them, then answer again.",
+		"terms_changed": true, "terms": s.termsOut()})
 }
 
 // signupOptions tells the web app whether to offer signup: enabled is the
@@ -168,7 +182,7 @@ type signupReq struct {
 // the SMS sender's approvals are pending (docs/onboarding.md).
 func (s *Server) signupOptions(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{"enabled": s.AllowSignup, "phone_codes": s.canSendPhoneCodes()}
-	if s.Terms.On() {
+	if s.terms().On() {
 		out["terms"] = s.termsOut()
 	}
 	if s.slackInstallOn() {
@@ -180,7 +194,7 @@ func (s *Server) signupOptions(w http.ResponseWriter, _ *http.Request) {
 
 // termsOut is the terms people are asked to agree to.
 func (s *Server) termsOut() map[string]any {
-	return map[string]any{"url": s.termsLink(), "terms_version": s.Terms.Version, "privacy_version": s.Terms.PrivacyVersion}
+	return map[string]any{"url": s.termsLink(), "terms_version": s.terms().Version, "privacy_version": s.terms().PrivacyVersion}
 }
 
 // signup creates a tenant with its owner, a default workspace, and the dev
@@ -189,8 +203,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
+	// The email, once it reads as one: who a refusal is kept for.
+	who := ""
 	refuse := func(outcome string, status int, msg string) {
-		telemetry.Signups.WithLabelValues("signup", outcome).Inc()
+		s.signupTried(r.Context(), "signup", outcome, who)
 		writeErr(w, status, msg)
 	}
 	ip := clientIP(r)
@@ -213,31 +229,48 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	email, domain, ok := signupEmail(req.Email)
 	if !ok {
-		refuse("invalid", http.StatusBadRequest, "a valid email address is required")
+		refuse("bad_email", http.StatusBadRequest, "a valid email address is required")
 		return
 	}
-	if s.blockedDomain(domain) {
+	who = email
+	if blocked, err := s.emailBlocked(r.Context(), domain); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if blocked {
 		refuse("blocked_domain", http.StatusBadRequest, "use a work or personal email address you keep: throwaway mailboxes cannot sign up")
+		return
+	}
+	if paused, err := s.signupPaused(r.Context(), "signup", who); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if paused {
+		writeErr(w, http.StatusForbidden, s.signupPausedSay(r.Context()))
 		return
 	}
 	tenantName, ok := plainName(req.Tenant, 2, 80)
 	if !ok {
-		refuse("invalid", http.StatusBadRequest, "the organisation name needs 2 to 80 characters, and no links or email addresses")
+		refuse("bad_name", http.StatusBadRequest, "the organisation name needs 2 to 80 characters, and no links or email addresses")
 		return
 	}
 	userName := ""
 	if strings.TrimSpace(req.Name) != "" {
 		if userName, ok = plainName(req.Name, 1, 80); !ok {
-			refuse("invalid", http.StatusBadRequest, "your name needs at most 80 characters, and no links or email addresses")
+			refuse("bad_name", http.StatusBadRequest, "your name needs at most 80 characters, and no links or email addresses")
 			return
 		}
 	}
 	if len(req.Password) < minPasswordLen || len(req.Password) > 1024 || strings.EqualFold(req.Password, email) {
-		refuse("invalid", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
+		refuse("bad_password", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
 		return
 	}
-	if s.Terms.On() && !req.AcceptTerms {
-		refuse("invalid", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
+	if s.terms().On() && !req.AcceptTerms {
+		refuse("no_terms", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
+		return
+	}
+	terms := s.terms()
+	if !terms.shown(req.Terms, req.Privacy, termsStoodJoining) {
+		s.signupTried(r.Context(), "signup", "terms_changed", who)
+		s.termsChangedOut(w)
 		return
 	}
 	var start areas.State
@@ -275,7 +308,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_onboarding (tenant_id, source, signed_up_by) VALUES ($1, 'signup', $2)`, tenant, user); err != nil {
 			return err
 		}
-		if err := s.termsAcceptTx(r.Context(), tx, tenant, user, "web", nil); err != nil {
+		if err := s.termsAcceptTx(r.Context(), tx, terms, tenant, user, "web", nil); err != nil {
 			return err
 		}
 		// What the business said it does decides which parts it starts with.
@@ -296,10 +329,11 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.signupTried(r.Context(), "signup", "error", email)
 		s.fail(w, r, err)
 		return
 	}
-	telemetry.Signups.WithLabelValues("signup", "created").Inc()
+	s.signupTried(r.Context(), "signup", "created", email)
 	// With billing on, a new tenant starts its trial (docs/billing.md).
 	if err := s.Billing.Ensure(r.Context(), tenant, "user:"+user.String()); err != nil {
 		s.fail(w, r, err)
@@ -627,11 +661,11 @@ func (s *Server) dismissOnboarding(w http.ResponseWriter, r *http.Request) {
 // agreed to the current versions, until they answer once, on the web or
 // in chat; nil otherwise.
 func (s *Server) meTerms(ctx context.Context, user uuid.UUID) map[string]any {
-	if !s.Terms.On() || user == uuid.Nil {
+	if !s.terms().On() || user == uuid.Nil {
 		return nil
 	}
 	var accepted, asked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, user, s.Terms.Version, s.Terms.PrivacyVersion).
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, user, s.terms().Version, s.terms().PrivacyVersion).
 		Scan(&accepted, &asked); err != nil || accepted || asked {
 		return nil
 	}
@@ -639,32 +673,43 @@ func (s *Server) meTerms(ctx context.Context, user uuid.UUID) map[string]any {
 }
 
 // answerTerms records the signed-in person's answer to the current terms:
-// agreed, or not now (asked once: not asked again for these versions).
+// agreed, or not now (asked once: not asked again for these versions). An
+// answer to versions no longer in force is 409 with those that are.
 func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.EndUser != nil || p.KeyID != uuid.Nil {
 		writeErr(w, http.StatusForbidden, "the terms are agreed to by a person, not an API key")
 		return
 	}
-	if !s.Terms.On() {
+	t := s.terms()
+	if !t.On() {
 		s.fail(w, r, fmt.Errorf("%w: this deployment asks no terms", errConflict))
 		return
 	}
 	var req struct {
 		Accept bool `json:"accept"`
+		termsShown
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	if !t.shown(req.Terms, req.Privacy, termsStoodPage) {
+		s.termsChangedOut(w)
+		return
+	}
+	channel := "web"
+	if p.Device {
+		channel = "app"
+	}
 	var err error
 	switch {
 	case req.Accept && p.TenantID == uuid.Nil:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, 'web')`, p.UserID, s.Terms.Version, s.Terms.PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, $4)`, p.UserID, t.Version, t.PrivacyVersion, channel)
 	case req.Accept:
-		err = s.tx(r, func(tx pgx.Tx) error { return s.termsAcceptTx(r.Context(), tx, p.TenantID, p.UserID, "web", nil) })
+		err = s.tx(r, func(tx pgx.Tx) error { return s.termsAcceptTx(r.Context(), tx, t, p.TenantID, p.UserID, channel, nil) })
 	default:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, 'web')`, p.UserID, s.Terms.Version, s.Terms.PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, $4)`, p.UserID, t.Version, t.PrivacyVersion, channel)
 	}
 	if err != nil {
 		s.fail(w, r, err)

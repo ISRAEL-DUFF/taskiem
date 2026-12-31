@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
@@ -38,8 +40,13 @@ type fakePaystack struct {
 	// 504 after the card was charged); verifyDown makes verify answer 500.
 	lose       int
 	verifyDown bool
-	srv        *httptest.Server
-	calls      map[string]int
+	// refunds are those asked for. refund says how one goes: "" takes it,
+	// "refuse" does not, "lose" takes it and loses the answer, "drop" loses
+	// it before it is taken.
+	refunds []map[string]any
+	refund  string
+	srv     *httptest.Server
+	calls   map[string]int
 }
 
 func newFakePaystack(t *testing.T) *fakePaystack {
@@ -104,6 +111,52 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "message": "Charge attempted", "data": tx})
+	})
+	mux.HandleFunc("POST /refund", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.calls["refund"]++
+		if f.refund == "refuse" {
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": false, "message": "Insufficient balance"})
+			return
+		}
+		x := map[string]any{"id": 100 + len(f.refunds), "status": "pending", "amount": body["amount"], "merchant_note": body["merchant_note"], "of": body["transaction"]}
+		if f.refund != "drop" {
+			f.refunds = append(f.refunds, x)
+		}
+		if f.refund != "" {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": x})
+	})
+	mux.HandleFunc("GET /refund", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": append([]map[string]any{{"id": 1, "status": "processed", "merchant_note": "someone else's"}}, f.refunds...)})
+	})
+	mux.HandleFunc("GET /refund/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, x := range f.refunds {
+			if fmt.Sprint(x["id"]) == r.PathValue("id") {
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": x})
+				return
+			}
+		}
+		w.WriteHeader(404)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -398,9 +451,19 @@ func TestDue(t *testing.T) {
 	if a := s.Due(now.AddDate(0, 0, 7), c); a != billing.ActDegrade {
 		t.Fatalf("grace over: %q", a)
 	}
+	// Degraded waits for payment; a week before customers' orders stop the
+	// owners are told, once (Advance clears NextActionAt).
 	s.Status = billing.StatusDegraded
-	if !s.Refuses() || s.Due(now.AddDate(1, 0, 0), c) != billing.ActNone {
-		t.Fatal("degraded waits for payment")
+	s.Schedule(c)
+	if !s.Refuses() || s.NextActionAt == nil || !s.NextActionAt.Equal(now.AddDate(0, 0, 23)) || s.Due(now.AddDate(0, 0, 22), c) != billing.ActNone {
+		t.Fatalf("degraded waits: %+v", s)
+	}
+	if a := s.Due(now.AddDate(0, 0, 23), c); a != billing.ActOrdersSoon {
+		t.Fatalf("a week before orders stop: %q", a)
+	}
+	s.NextActionAt = nil
+	if a := s.Due(now.AddDate(1, 0, 0), c); a != billing.ActNone {
+		t.Fatalf("said once: %q", a)
 	}
 	s.Activate(now, now.AddDate(0, 1, 0), billing.IntervalMonthly, now.AddDate(0, 2, 0))
 	if s.Status != billing.StatusActive || !s.PeriodStart.Equal(now.AddDate(0, 2, 0)) || s.PastDueSince != nil {
@@ -540,8 +603,8 @@ func TestLifecycle(t *testing.T) {
 	if s.Status != billing.StatusDegraded || s.DunningAttempts != 3 {
 		t.Fatalf("degraded: %+v", s)
 	}
-	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") != 3 || w.mail.count("bill is unpaid: some work has stopped") != 1 {
-		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill"), w.mail.count("bill is unpaid: some work has stopped"))
+	if w.mail.count("payment due") != 3 || w.mail.count("your plan is unpaid") != 1 {
+		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("payment due"), w.mail.count("your plan is unpaid"))
 	}
 	w.e.Store.ForgetLimits(tenant)
 	_, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod"})
@@ -549,7 +612,7 @@ func TestLifecycle(t *testing.T) {
 		t.Fatalf("degraded start: %v", err)
 	}
 	// Their own wallet to their own bank still goes out (receive_money.go).
-	if _, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod", OwnMoney: true}); err != nil {
+	if _, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod", WhenUnpaid: runtime.UnpaidAlways}); err != nil {
 		t.Fatalf("their own money while unpaid: %v", err)
 	}
 	// Running work continues: the approval is decided and the run ends.
@@ -952,7 +1015,8 @@ func TestPlanChanges(t *testing.T) {
 		if _, err := tx.Exec(ctx, `INSERT INTO scim_config (tenant_id, updated_by) VALUES ($1, 'u')`, tenant); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'clerk', '{run.read}', 'u')`, tenant)
+		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'clerk', '{run.read}', 'u'),
+			($1, 'desk_manager', '{order.handle,desk.work,desk.manage}', 'u')`, tenant)
 		return err
 	})
 	if err != nil {
@@ -976,12 +1040,27 @@ func TestPlanChanges(t *testing.T) {
 	if _, ok := got["feature:scim"]; ok {
 		t.Fatalf("no SCIM in use: %+v", de.Blockers)
 	}
+	// The Desk manager role comes with E-commerce: it is not one of them.
 	if b := got["feature:custom_roles"]; b.Used != 1 {
 		t.Fatalf("custom roles blocker: %+v", de.Blockers)
 	}
+	// Given more than it is added with, it is a custom role like any other.
+	setPerms := func(perms string) {
+		t.Helper()
+		if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE roles SET permissions = $2::text[] WHERE tenant_id = $1 AND name = 'desk_manager'`, tenant, perms); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPerms("{order.handle,desk.work,desk.manage,run.read}")
+	de = nil
+	if _, err = w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1"); !errors.As(err, &de) || len(de.Blockers) != 1 || de.Blockers[0].Used != 2 {
+		t.Fatalf("a changed desk manager role: %v", err)
+	}
+	setPerms("{order.handle,desk.work,desk.manage}")
 
-	// To growth (100 workflows; custom roles: none in growth either) once the role is gone.
-	if _, err := w.e.DB.Admin.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1`, tenant); err != nil {
+	// To growth (100 workflows; custom roles: none in growth either) once
+	// the business's own role is gone, the Desk manager role kept.
+	if _, err := w.e.DB.Admin.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1 AND name = 'clerk'`, tenant); err != nil {
 		t.Fatal(err)
 	}
 	res, err = w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1")
@@ -1072,7 +1151,7 @@ func TestInvoicesAreImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	year := w.clock.Now().Format("2006")
+	year := w.clock.Now().Add(time.Hour).Format("2006") // in Lagos
 	if res.Invoice.Number != "TKM-"+year+"-000001" || res2.Invoice.Number != "TKM-"+year+"-000002" {
 		t.Fatalf("numbers: %s %s", res.Invoice.Number, res2.Invoice.Number)
 	}
@@ -1288,6 +1367,19 @@ func TestInvoicePaidTwice(t *testing.T) {
 	if paid != 1 || unapplied != 1 {
 		t.Fatalf("audits: %d paid, %d unapplied (want 1 and 1)", paid, unapplied)
 	}
+	// An alarm on the second, once, until someone says it was refunded.
+	body := chargeSuccess(b.Reference, b.Invoice.TotalKobo)
+	if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+		t.Fatal(err)
+	}
+	open, err := moneywatch.Open(ctx, w.e.DB.App)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("alarms: %v %v", open, err)
+	}
+	if x := open[0]; x.Kind != moneywatch.ChargedTwice || x.Ref != b.Reference || x.Tenant == nil || *x.Tenant != tenant || x.AmountKobo == nil || *x.AmountKobo != b.Invoice.TotalKobo ||
+		x.Detail["why"] != "already_paid" || x.Detail["paid_reference"] != a.Reference || x.Detail["invoice"] != a.Invoice.Number {
+		t.Fatalf("the alarm: %+v", x)
+	}
 	var st, ref string
 	if err := w.e.DB.Admin.QueryRow(ctx, `SELECT p.status, i.paid_reference FROM billing_payments p JOIN invoices i ON i.id = p.invoice_id WHERE p.reference = $1`,
 		b.Reference).Scan(&st, &ref); err != nil || st != "success" || ref != a.Reference {
@@ -1359,5 +1451,34 @@ func TestDunningWaitsForPendingCharge(t *testing.T) {
 	}
 	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") == 0 {
 		t.Fatal("no reminder while the charge was pending")
+	}
+}
+
+// A payment that arrives for an invoice cancelled meanwhile raises the
+// alarm too.
+func TestPaymentOfACancelledInvoiceRaisesAnAlarm(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	if err := w.svc.Ensure(ctx, tenant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET billing_email = 'finance@acme.test' WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{}, "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'test' WHERE id = $1`, res.Invoice.ID); err != nil {
+		t.Fatal(err)
+	}
+	w.pay.pay(res.Reference, res.Invoice.TotalKobo)
+	body := chargeSuccess(res.Reference, res.Invoice.TotalKobo)
+	if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+		t.Fatal(err)
+	}
+	open, err := moneywatch.Open(ctx, w.e.DB.App)
+	if err != nil || len(open) != 1 || open[0].Kind != moneywatch.ChargedTwice || open[0].Ref != res.Reference || open[0].Detail["why"] != "cancelled" {
+		t.Fatalf("alarms: %+v %v", open, err)
 	}
 }

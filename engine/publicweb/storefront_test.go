@@ -192,6 +192,25 @@ func TestStorefrontTrustStates(t *testing.T) {
 	if w := get(s.Handler(), "GET", "ada-kitchen.shops.test", "/a/order"); !strings.Contains(w.Body.String(), "not taking orders online right now") {
 		t.Fatalf("paused: %d %s", w.Code, w.Body.String())
 	}
+	// A plan's month closes orders and bookings only; one unpaid too long,
+	// every form, sent as well as opened.
+	p = samplePage("classic", 2)
+	p.OrdersPaused = true
+	p.Model.Actions = []storefront.PublicAction{{Kind: "enquiry", Label: "Ask us"}, {Kind: "order", Label: "Order"}}
+	s, _ = storefrontServer(t, p, true)
+	if w := get(s.Handler(), "GET", "ada-kitchen.shops.test", "/a/enquiry"); strings.Contains(w.Body.String(), "online right now") {
+		t.Fatalf("an enquiry in a full month: %d", w.Code)
+	}
+	p.Unpaid = true
+	s, _ = storefrontServer(t, p, true)
+	for path, what := range map[string]string{"/a/enquiry": "messages", "/a/order": "orders"} {
+		if w := get(s.Handler(), "GET", "ada-kitchen.shops.test", path); !strings.Contains(w.Body.String(), "not taking "+what+" online right now") {
+			t.Errorf("unpaid, %s: %d %s", path, w.Code, w.Body.String())
+		}
+		if w := post(s.Handler(), "ada-kitchen.shops.test", path, "name=Bola&phone=08031234567"); w.Code != 409 {
+			t.Errorf("unpaid, sent to %s: %d", path, w.Code)
+		}
+	}
 }
 
 func post(h http.Handler, host, path, form string) *httptest.ResponseRecorder {

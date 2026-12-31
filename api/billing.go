@@ -32,6 +32,7 @@ func (s *Server) billingRoutes(r chi.Router) {
 	manage := s.need(PermBillingManage)
 	r.With(manage).Get("/", s.getBilling)
 	r.With(manage).Get("/invoices/{id}", s.getInvoice)
+	r.With(manage).Get("/credit-notes/{id}", s.getTaskiemCreditNote)
 	r.With(manage, s.tenantWide).Post("/checkout", s.billingCheckout)
 	r.With(manage, s.tenantWide).Post("/payments/{reference}/check", s.checkBillingPayment)
 	r.With(manage, s.tenantWide).Post("/plan", s.changePlan)
@@ -153,12 +154,35 @@ func (s *Server) getInvoice(w http.ResponseWriter, r *http.Request) {
 		s.billingFail(w, r, err)
 		return
 	}
+	if r.URL.Query().Get("format") == "pdf" {
+		s.writeInvoicePDF(w, r, in)
+		return
+	}
 	if r.URL.Query().Get("format") == "html" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = renderInvoice(w, in)
 		return
 	}
 	writeJSON(w, http.StatusOK, in)
+}
+
+// getTaskiemCreditNote is GET /v1/billing/credit-notes/{id}: what Taskiem took off
+// an invoice, as a PDF.
+func (s *Server) getTaskiemCreditNote(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	var c billing.Credit
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		c, err = billing.CreditNoteByID(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
+		return err
+	}); err != nil {
+		s.billingFail(w, r, err)
+		return
+	}
+	s.writeNotePDF(w, r, c)
 }
 
 func (s *Server) billingCheckout(w http.ResponseWriter, r *http.Request) {
@@ -258,7 +282,8 @@ var invoiceTmpl = template.Must(template.New("invoice").Funcs(template.FuncMap{
 td,th{padding:6px 4px;border-bottom:1px solid #ddd;text-align:left}td.n,th.n{text-align:right}.muted{color:#666}</style></head><body>
 <h1>Invoice {{.Number}}</h1>
 <p class="muted">Issued {{day .IssuedAt}} · due {{day .DueAt}} · status <strong>{{.Status}}</strong>{{if .PaidAt}} · paid {{day .PaidAt}}{{end}}</p>
-<p>Bill to: {{index .BillTo "name"}}{{with index .BillTo "email"}} ({{.}}){{end}}<br>Period: {{day .PeriodStart}} to {{day .PeriodEnd}}</p>
+{{with .Issuer}}<p>From: {{.Name}}<br><span style="white-space:pre-line">{{.Address}}</span>{{with .TIN}}<br>TIN {{.}}{{end}}{{with .Email}}<br>{{.}}{{end}}</p>
+{{end}}<p>Bill to: {{index .BillTo "name"}}{{with index .BillTo "email"}} ({{.}}){{end}}<br>Period: {{day .PeriodStart}} to {{day .PeriodEnd}}</p>
 <table><tr><th>Description</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">Amount</th></tr>
 {{range .Lines}}<tr><td>{{.Description}}</td><td class="n">{{.Quantity}}</td><td class="n">{{naira .UnitKobo}}</td><td class="n">{{naira .AmountKobo}}</td></tr>{{end}}
 <tr><td colspan="3" class="n">Subtotal</td><td class="n">{{naira .SubtotalKobo}}</td></tr>

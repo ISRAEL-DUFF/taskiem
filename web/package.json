@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/inter-tight": "5.2.7",
     "@tesseract.js-data/eng": "1.0.0",
     "@xyflow/react": "^12.12.0",
     "react": "^19.3.0",

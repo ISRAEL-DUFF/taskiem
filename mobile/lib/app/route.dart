@@ -3,10 +3,10 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, links }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, links, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -79,6 +79,12 @@ YouRoute? _youRouteOf(String path) {
     case 'settings':
       if (parts.length == 3 && parts[2] == 'standing') return r(YouPage.standing);
       return r(YouPage.chats);
+    // Help from a person at Taskiem, and one question (a push of kind you,
+    // tag support-{id}, and the link the chat answers with).
+    case 'help':
+      if (parts.length == 2) return r(YouPage.help);
+      if (parts.length != 3) return null;
+      return r(YouPage.help, int.tryParse(parts[2]) == null ? '' : parts[2]);
     // The person's own wallet (personal-money.md: money in, a withdrawal
     // or a payment ended is pushed with /you/wallet).
     case 'wallet':
@@ -137,6 +143,8 @@ AppRoute routeOf(String path) {
     if (with_.startsWith('c-')) return (tab: tabChats, screen: RouteScreen.customer, id: with_.substring(2));
     return (tab: tabChats, screen: RouteScreen.conversation, id: with_);
   }
+  // Someone at Taskiem asks to look inside the business.
+  if (p == '/support-access') return (tab: tabToday, screen: RouteScreen.supportAccess, id: '');
   if (p == '/approvals' || p.startsWith('/approvals/')) return (tab: tabChats, screen: RouteScreen.taskiem, id: '');
   // A batch to check and pay (the link Taskiem sends in the chat for a
   // list pasted there): Payments over Money, the batch over it.

@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -121,10 +122,13 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 func (s *Server) runAutoAccept(ctx context.Context) {
 	tick := time.NewTicker(autoAcceptEvery)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.AutoAccept)
 	for {
-		if _, err := s.AutoAcceptTick(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.AutoAcceptTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("orders: accepting by themselves", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.AutoAccept, err)
 		select {
 		case <-ctx.Done():
 			return

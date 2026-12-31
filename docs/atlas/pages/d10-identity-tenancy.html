@@ -80,6 +80,8 @@
   <p>The spec's builder can "publish only to dev" (<x-ref path="docs/spec/architecture.md" symbol="| Builder | Create and edit workflows; publish only to dev |">spec 13.3</x-ref>); the code's builder cannot publish at all. The spec's auditor has "read-only access to everything"; the code's reads workflows, runs, tables, invoices and the audit log, not secrets, connections or members.</p>
 </div>
 
+<p>A phone code alone does not open a personal account unused for 180 days on a device new to it. The person is asked "Is this a new number for you?", and "it's still mine" gives a held session that reaches only the second proofs until one is given (<x-ref path="api/reissued.go" symbol="func heldAllowed("><code>heldAllowed</code></x-ref>). "It's new to me" sets the old account aside for 90 days for its owner, then it is deleted.</p>
+
 <h2 id="identity-tenancy--step-up">Step-up</h2>
 <p>Some actions need a second proof, given with the request itself:</p>
 <ul>

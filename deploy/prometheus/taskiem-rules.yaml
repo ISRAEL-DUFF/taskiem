@@ -753,6 +753,167 @@ groups:
     for: 1h
     labels:
       severity: ticket
+  - alert: TaskiemBusinessChargedTwice
+    annotations:
+      description: A business paid an invoice that was already paid, or cancelled.
+        The payment changed nothing for it, so it is owed back. Up until someone refunds
+        it and says so (Money alarms in the staff console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiembusinesschargedtwice
+      summary: A business paid Taskiem twice
+    expr: max(taskiem_money_alarms_open{kind="charged_twice"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemMoneyNoOwner
+    annotations:
+      description: 'Money reached a wallet at iswallet, under Taskiem''s client, that
+        no business or person on Taskiem holds: a closed account, or a connection
+        removed by hand. Up until someone finds whose it is and says so (Money alarms
+        in the staff console).'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneynoowner
+      summary: Money came in for a wallet nobody holds
+    expr: max(taskiem_money_alarms_open{kind="no_owner"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemClosedAccountMoney
+    annotations:
+      description: Moderators closed a person's account while its Taskiem wallet held
+        money, or could not say that it was empty. The money is still the person's.
+        Up until someone pays it out and says so (Money alarms in the staff console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemclosedaccountmoney
+      summary: An account was closed with money in its wallet
+    expr: max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemRecordsDiffer
+    annotations:
+      description: The daily check found payments that iswallet or Paystack has and
+        Taskiem does not, or the other way round, or could not look at all. Up until
+        someone looks into it and says so (Records check and Money alarms in the staff
+        console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemrecordsdiffer
+      summary: A day of Taskiem's money records does not agree with the payment company's
+    expr: max(taskiem_money_alarms_open{kind="records_differ"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemMoneyJobStopped
+    annotations:
+      description: 'A background job that moves or counts money has not finished a
+        round for 15 minutes to an hour, by the job: payments wait, or are not seen.
+        Background jobs in the staff console lists the jobs, and why one cannot finish.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
+      summary: A background job that moves or counts money has stopped
+    expr: max by (background_job) (taskiem_job_stopped{money="yes"}) > 0
+    for: 2m
+    labels:
+      severity: page
+  - alert: TaskiemJobStopped
+    annotations:
+      description: 'A background job that does not move money has not finished a round
+        for 15 minutes to a day and a half, by the job: messages, orders, forms, copies
+        or the backup wait. Background jobs in the staff console lists the jobs, and
+        why one cannot finish.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemjobstopped
+      summary: A background job has stopped
+    expr: max by (background_job) (taskiem_job_stopped{money="no"}) > 0
+    for: 2m
+    labels:
+      severity: ticket
+  - alert: TaskiemChannelDown
+    annotations:
+      description: A service that sign-in codes and most messages go by has not answered
+        for some minutes, refuses what Taskiem sends, or is no longer set up on the
+        server. Message channels in the staff console says which, since when, and
+        what it answers.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchanneldown
+      summary: WhatsApp, texts or email are down
+    expr: max by (channel) (taskiem_channel_down{main="yes"}) > 0
+    for: 1m
+    labels:
+      severity: page
+  - alert: TaskiemOtherChannelDown
+    annotations:
+      description: A service that carries some messages has not answered for some
+        minutes, refuses what Taskiem sends, or is no longer set up on the server.
+        Message channels in the staff console says which, since when, and what it
+        answers.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemotherchanneldown
+      summary: Telegram, Slack, email in or USSD are down
+    expr: max by (channel) (taskiem_channel_down{main="no"}) > 0
+    for: 1m
+    labels:
+      severity: ticket
+  - alert: TaskiemChannelWarns
+    annotations:
+      description: The money left with a texts provider runs out, Meta warns of the
+        shared WhatsApp number, or message templates wait to be submitted or put right.
+        Message channels in the staff console says what.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchannelwarns
+      summary: A service that carries messages will not work for long
+    expr: max by (channel) (taskiem_channel_warns) > 0
+    for: 10m
+    labels:
+      severity: ticket
+  - alert: TaskiemOrdersStuck
+    annotations:
+      description: 'Orders placed on businesses'' pages, or forms filled in, have
+        waited over 10 minutes to be taken in: the customers have had no answer. Stuck
+        work in the staff console says whose, and since when.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemordersstuck
+      summary: Orders or forms are not taken in
+    expr: max by (kind) (taskiem_stuck_work{alarm="page"}) > 0
+    for: 5m
+    labels:
+      severity: page
+  - alert: TaskiemWorkStuck
+    annotations:
+      description: Emails to businesses are not taken in, copies between linked businesses
+        fail again and again, files of deleted forms are not deleted, data table keys
+        are not renewed, or something sent to a business could not be read. Stuck
+        work in the staff console says whose, and since when.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemworkstuck
+      summary: Work has waited too long
+    expr: max by (kind) (taskiem_stuck_work{alarm="ticket"}) > 0
+    for: 10m
+    labels:
+      severity: ticket
+  - alert: TaskiemServiceFailing
+    annotations:
+      description: Most calls to a service that businesses connect, for more than
+        one of them, got no answer in the last hour. Connected services in the staff
+        console says which, since when, and how it fails.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemservicefailing
+      summary: A connected service does not answer
+    expr: max by (connector) (taskiem_service_failing) > 0
+    for: 5m
+    labels:
+      severity: ticket
+  - alert: TaskiemServerKeyFailing
+    annotations:
+      description: The key that seals every secret does not open them, the Xenibase
+        key for data tables is refused, or one of the two, or the model that hears
+        voice notes, ends within a week. Connected services in the staff console says
+        which.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyfailing
+      summary: One of the server's own keys does not work, or ends within a week
+    expr: max by (key) (taskiem_server_key_trouble{urgent="yes"}) > 0
+    for: 1m
+    labels:
+      severity: page
+  - alert: TaskiemServerKeyEnds
+    annotations:
+      description: The Xenibase key for data tables, or the model that hears voice
+        notes, ends within a month and is to be replaced before. Connected services
+        in the staff console says which, and when.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyends
+      summary: One of the server's own keys ends within a month
+    expr: max by (key) (taskiem_server_key_trouble{urgent="no"}) > 0
+    for: 10m
+    labels:
+      severity: ticket
   - alert: TaskiemTargetDown
     annotations:
       description: Prometheus cannot scrape a Taskiem pod. If it serves traffic, the

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -224,39 +225,71 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 	return finish("done", "This chat is yours again. Send *help* to carry on.")
 }
 
+// termsAgreePrefix starts the id of the I agree button; the mark of the
+// versions it was sent with follows.
+const termsAgreePrefix = "terms:agree"
+
 // termsInChat asks an account from before the current terms to agree, once
 // (as a message of its own, then the person's message goes on), and takes
-// their agreement: the button, or "I agree". true: answered.
+// their agreement: the button, or "I agree". Typed, it is to the versions
+// they were last asked about, as is a button from before it carried them;
+// when those are no longer the ones in force, nothing is recorded and they
+// are asked again. true: answered.
 func (s *Server) termsInChat(ctx context.Context, c *chat, text string) (bool, error) {
-	if !s.Terms.On() {
+	t := s.terms()
+	if !t.On() {
 		return false, nil
 	}
-	if c.in.Reply == "terms:agree" || normalizeCommand(text) == "i agree" {
+	state := func() (accepted, asked bool, err error) {
+		err = s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, c.p.UserID, t.Version, t.PrivacyVersion).Scan(&accepted, &asked)
+		return
+	}
+	// ask records that they were asked; true the first time.
+	ask := func() (first bool, err error) {
+		err = s.Store.Pool.QueryRow(ctx, `SELECT taskiem_terms_asked($1, $2, $3, $4)`, c.p.UserID, t.Version, t.PrivacyVersion, c.ch.Name()).Scan(&first)
+		return
+	}
+	button := whatsapp.Button{ID: termsAgreePrefix + ":" + t.mark(), Title: c.t("terms.button")}
+	mark, tapped := strings.CutPrefix(c.in.Reply, termsAgreePrefix)
+	if tapped || normalizeCommand(text) == "i agree" {
+		if mark = strings.TrimPrefix(mark, ":"); mark == "" {
+			_, asked, err := state()
+			if err != nil {
+				return true, err
+			}
+			if asked {
+				mark = t.mark()
+			}
+		}
+		if mark != t.mark() {
+			if _, err := ask(); err != nil {
+				return true, err
+			}
+			return true, s.waSay(ctx, c.ch, c.addr, "", c.t("terms.changed")+"\n\n"+c.t("terms.ask", "link", s.termsLink()), button)
+		}
 		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-			return s.termsAcceptTx(ctx, tx, c.tenant.ID, c.p.UserID, c.ch.Name(), nil)
+			return s.termsAcceptTx(ctx, tx, t, c.tenant.ID, c.p.UserID, c.ch.Name(), nil)
 		})
 		if err != nil {
 			return true, err
 		}
 		return true, c.say(ctx, s, c.t("terms.thanks"))
 	}
-	key := c.p.UserID.String() + "|" + s.Terms.Version + "|" + s.Terms.PrivacyVersion
+	key := c.p.UserID.String() + "|" + t.Version + "|" + t.PrivacyVersion
 	if _, seen := s.termsAsked.Load(key); seen {
 		return false, nil
 	}
-	var accepted, asked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, c.p.UserID, s.Terms.Version, s.Terms.PrivacyVersion).
-		Scan(&accepted, &asked); err != nil {
+	accepted, asked, err := state()
+	if err != nil {
 		return true, err
 	}
 	if !accepted && !asked {
-		var first bool
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_terms_asked($1, $2, $3, $4)`, c.p.UserID, s.Terms.Version, s.Terms.PrivacyVersion, c.ch.Name()).
-			Scan(&first); err != nil {
+		first, err := ask()
+		if err != nil {
 			return true, err
 		}
 		if first {
-			if err := s.waSay(ctx, c.ch, c.addr, "", c.t("terms.ask", "link", s.termsLink()), whatsapp.Button{ID: "terms:agree", Title: c.t("terms.button")}); err != nil {
+			if err := s.waSay(ctx, c.ch, c.addr, "", c.t("terms.ask", "link", s.termsLink()), button); err != nil {
 				return true, err
 			}
 		}
@@ -267,8 +300,8 @@ func (s *Server) termsInChat(ctx context.Context, c *chat, text string) (bool, e
 
 // termsLink is where the terms and privacy notice are read.
 func (s *Server) termsLink() string {
-	if s.Terms.URL != "" {
-		return s.Terms.URL
+	if s.terms().URL != "" {
+		return s.terms().URL
 	}
 	if s.PublicURL != "" {
 		return s.PublicURL + "/terms"

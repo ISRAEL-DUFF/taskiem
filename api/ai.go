@@ -26,6 +26,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/wdmerge"
 	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
@@ -147,6 +148,9 @@ type aiBuildReq struct {
 func (s *Server) aiBuild(w http.ResponseWriter, r *http.Request) {
 	if s.AI == nil || s.AI.Provider == nil {
 		s.aiDisabled(w)
+		return
+	}
+	if switchedOff(w, s.Switches.AI(r.Context())) {
 		return
 	}
 	p := principalFrom(r.Context())
@@ -343,6 +347,8 @@ func (s *Server) finishBuild(ctx context.Context, id uuid.UUID, who aiActor, pro
 		s.Store.LimitHit(ctx, who.tenant, "ai_monthly_tokens")
 	case errors.Is(buildErr, builder.ErrRefused):
 		status, msg = "failed", "the model declined this request; rephrase the goal or build the workflow on the canvas"
+	case errors.As(buildErr, new(*switches.OffError)):
+		status, msg = "failed", switches.PausedAI
 	case buildErr != nil:
 		status, msg = "failed", "the AI build failed; try again or build the workflow on the canvas"
 		s.Logger.Error("ai build failed", "build", id, "err", buildErr)
@@ -962,6 +968,13 @@ func (s *Server) saveAIBuildTx(ctx context.Context, tx pgx.Tx, p *Principal, id 
 	}
 	if err := json.Unmarshal(prop, &pr); err != nil || len(pr.Definition) == 0 {
 		return wf, 0, nil, nil, fmt.Errorf("%w: the proposal has no definition to save", errConflict)
+	}
+	if templateID != nil {
+		// Taken down since it was drafted: nobody starts from it, saving here
+		// or in a chat.
+		if tpl, ok := templates.Default().Get(*templateID); ok && tpl.Hidden() {
+			return wf, 0, nil, nil, errTemplateDown(tpl)
+		}
 	}
 	doc, err := canonical(pr.Definition)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -216,61 +217,6 @@ func (s *Service) ensureTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by 
 	return audit(ctx, tx, tenant, at, actor, "billing.trial.start", planID, map[string]any{"plan": planID, "trial_end": end})
 }
 
-// Grant puts a tenant on a plan without payment (design partners, comps),
-// until a time or indefinitely. Operators only (taskiem billing grant).
-func (s *Service) Grant(ctx context.Context, tenant uuid.UUID, planID string, until *time.Time, by string) error {
-	if s.Config == nil {
-		return errors.New("billing: no plans config loaded")
-	}
-	return s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		var parent *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT parent_id FROM tenants WHERE id = $1`, tenant).Scan(&parent); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("tenant %s: %w", tenant, ErrNotFound)
-			}
-			return err
-		}
-		if parent != nil {
-			return fmt.Errorf("%w: a sub-tenant runs on its partner's plan", ErrInvalid)
-		}
-		p, err := PlanByID(ctx, tx, planID)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		if until != nil && !until.After(now) {
-			return fmt.Errorf("%w: --until must be in the future", ErrInvalid)
-		}
-		sub, err := loadSub(ctx, tx, tenant, true)
-		if err != nil {
-			return err
-		}
-		if sub == nil {
-			sub = &Subscription{TenantID: tenant, Interval: IntervalMonthly}
-		}
-		end := PeriodEnd(now, IntervalMonthly)
-		if until != nil {
-			end = *until
-		}
-		sub.PlanID, sub.Status, sub.PeriodStart, sub.PeriodEnd, sub.CompUntil = p.ID, StatusComped, now, end, until
-		sub.PastDueSince, sub.DunningAttempts, sub.CancelAtPeriodEnd, sub.PendingPlanID, sub.PendingInterval = nil, 0, false, "", ""
-		sub.Schedule(s.Config)
-		if err := saveSub(ctx, tx, sub, by); err != nil {
-			return err
-		}
-		// Open invoices are forgiven: the operator decided.
-		if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'comped by the operator' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
-			return err
-		}
-		s.Store.ForgetLimits(tenant)
-		detail := map[string]any{"plan": p.ID}
-		if until != nil {
-			detail["until"] = *until
-		}
-		return audit(ctx, tx, tenant, "system", by, "billing.grant", p.ID, detail)
-	})
-}
-
 // ---- invoices ----
 
 // Invoice is an issued invoice.
@@ -359,6 +305,13 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, sub *Subscription, kind 
 	if meta == nil {
 		meta = map[string]any{}
 	}
+	issuer, err := CurrentIssuer(ctx, tx)
+	if err != nil {
+		return Invoice{}, 0, err
+	}
+	if issuer != nil {
+		meta["issuer"] = issuer
+	}
 	in := Invoice{ID: uuid.Must(uuid.NewV7()), Number: number, Kind: kind, PlanID: p.ID, Interval: interval, PeriodStart: start, PeriodEnd: end,
 		Currency: "NGN", Lines: lines, SubtotalKobo: t.Subtotal, VATRateBP: t.VATBasisPoints, VATKobo: t.VAT, TotalKobo: t.Total,
 		BillTo: map[string]any{"tenant_id": sub.TenantID, "name": name, "email": sub.BillingEmail}, Meta: meta, Status: "open",
@@ -369,7 +322,7 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, sub *Subscription, kind 
 	linesRaw, _ := json.Marshal(lines)
 	billTo, _ := json.Marshal(in.BillTo)
 	metaRaw, _ := json.Marshal(meta)
-	_, err := tx.Exec(ctx, `INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo,
+	_, err = tx.Exec(ctx, `INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo,
 		vat_rate_bp, vat_kobo, total_kobo, bill_to, meta, status, issued_at, due_at, paid_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
 		in.ID, sub.TenantID, in.Number, in.Kind, in.PlanID, in.Interval, in.PeriodStart, in.PeriodEnd, linesRaw, in.SubtotalKobo,
@@ -435,7 +388,11 @@ func (s *Service) overageLines(ctx context.Context, tx pgx.Tx, sub *Subscription
 				sub.TenantID, m, m.AddDate(0, 1, 0)).Scan(&used); err != nil {
 				return nil, err
 			}
-			if over := used - lim.AIMonthlyTokens; lim.AIMonthlyTokens > 0 && over > 0 {
+			allowed, err := runtime.RaisedIn(ctx, tx, sub.TenantID, "ai_monthly_tokens", lim.AIMonthlyTokens, m, m.AddDate(0, 1, 0))
+			if err != nil {
+				return nil, err
+			}
+			if over := used - allowed; allowed > 0 && over > 0 {
 				amount := (over*rate + 999_999) / 1_000_000
 				lines = append(lines, Line{Kind: "ai_overage", Quantity: over, UnitKobo: rate, AmountKobo: amount,
 					Description: fmt.Sprintf("AI tokens beyond the budget, %s (per million tokens)", m.Format("Jan 2006"))})
@@ -524,12 +481,19 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment."+t.Status, ref, map[string]any{"message": t.Message})
 	}
 	if t.AmountKobo != pay.AmountKobo || (t.Currency != "" && t.Currency != "NGN") {
-		if _, err := tx.Exec(ctx, `UPDATE billing_payments SET status = 'mismatch', failure = $2, verified_at = $3, provider_txn = NULLIF($4, '') WHERE id = $1`,
-			pay.ID, fmt.Sprintf("paid %d %s, invoiced %d NGN", t.AmountKobo, t.Currency, pay.AmountKobo), now, t.ProviderID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE billing_payments SET status = 'mismatch', failure = $2, verified_at = $3, provider_txn = NULLIF($4, ''), channel = NULLIF($5, ''), paid_kobo = $6, paid_currency = COALESCE(NULLIF($7, ''), 'NGN') WHERE id = $1`,
+			pay.ID, fmt.Sprintf("paid %d %s, invoiced %d NGN", t.AmountKobo, t.Currency, pay.AmountKobo), now, t.ProviderID, t.Channel, t.AmountKobo, t.Currency); err != nil {
 			return false, err
 		}
 		if err := audit(ctx, tx, tenant, "system", by, "billing.payment.mismatch", ref,
 			map[string]any{"paid_kobo": t.AmountKobo, "currency": t.Currency, "invoiced_kobo": pay.AmountKobo}); err != nil {
+			return false, err
+		}
+		in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
+		if err != nil {
+			return false, err
+		}
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "wrong_amount"); err != nil {
 			return false, err
 		}
 		return false, ErrAmountMismatch
@@ -538,11 +502,12 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		pay.ID, t.Channel, t.ProviderID, now); err != nil {
 		return false, err
 	}
-	in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
+	// The subscription is locked first: whoever voids its invoices holds it.
+	sub, err := loadSub(ctx, tx, tenant, true)
 	if err != nil {
 		return false, err
 	}
-	sub, err := loadSub(ctx, tx, tenant, true)
+	in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
 	if err != nil {
 		return false, err
 	}
@@ -556,7 +521,9 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		// Paid after it was voided and something else took its place
 		// (comped, another plan paid): record it for a refund by the
 		// operator; nothing else changes.
-		s.log().Error("billing: payment of a closed invoice", "tenant", tenant, "invoice", in.Number, "reference", ref, "amount_kobo", t.AmountKobo)
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "cancelled"); err != nil {
+			return false, err
+		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo})
 	}
 	if in.Status == "paid" && in.PaidReference != ref {
@@ -566,21 +533,37 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		// plan or a scheduled change to the invoice's, so it is recorded
 		// for a refund by the operator and nothing else changes.
 		s.log().Error("billing: invoice paid twice", "tenant", tenant, "invoice", in.Number, "reference", ref, "paid_reference", in.PaidReference)
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "already_paid"); err != nil {
+			return false, err
+		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref,
 			map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "already_paid", "paid_reference": in.PaidReference})
 	}
-	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible', 'void')`, in.ID, now, ref); err != nil {
+	// A closed business (decision 0090) is not started again by a payment
+	// that was on its way: it goes back, also when it is opened again.
+	var closed bool
+	if err := tx.QueryRow(ctx, `SELECT taskiem_closing_stands($1)`, tenant).Scan(&closed); err != nil {
 		return false, err
 	}
-	if late {
-		// It is what they paid for: the bills issued in its place close.
-		if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'superseded by a payment' WHERE tenant_id = $1 AND status = 'open' AND id <> $2`,
-			tenant, in.ID); err != nil {
+	if closed {
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "closed"); err != nil {
 			return false, err
 		}
-		if in.Kind == "renewal" {
-			sub.PlanID, sub.CreditKobo = in.PlanID, Compute(in.Lines, in.VATRateBP).CreditLeft
+		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "closed"})
+	}
+	if late {
+		if err := s.reopen(ctx, tx, sub, in); err != nil {
+			return false, err
 		}
+	}
+	return s.paid(ctx, tx, sub, in, pay, t, by)
+}
+
+// paid settles an unpaid invoice with a payment, and puts it into effect.
+func (s *Service) paid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice, pay Payment, t Transaction, by string) (bool, error) {
+	tenant, ref, now := sub.TenantID, pay.Reference, s.now()
+	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible')`, in.ID, now, ref); err != nil {
+		return false, err
 	}
 	if a := t.Authorization; a != nil && a.Reusable {
 		sub.Provider, sub.AuthorizationCode, sub.CardBrand, sub.CardLast4, sub.CardExp = pay.Provider, a.Code, a.Brand, a.Last4, a.Exp
@@ -617,27 +600,60 @@ func (s *Service) paidLate(ctx context.Context, tx pgx.Tx, sub *Subscription, in
 	return !since, err
 }
 
-// creditUsed is the credit an invoice was issued with.
-func creditUsed(in Invoice) int64 {
-	var n int64
-	for _, l := range in.Lines {
-		if l.Kind == "credit" {
-			n -= l.AmountKobo
+// reopen makes a closed invoice payable again, for a payment that came late
+// (paidLate): the bills issued in its place close, and the credit it used,
+// given back when it closed, is used again.
+func (s *Service) reopen(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice) error {
+	if err := s.voidOpen(ctx, tx, sub, "superseded by a payment"); err != nil {
+		return err
+	}
+	if _, later := in.Meta["credit_left_kobo"]; !later {
+		for _, l := range in.Lines {
+			if l.Kind == "credit" {
+				sub.CreditKobo = max(0, sub.CreditKobo+l.AmountKobo+Compute(in.Lines, in.VATRateBP).CreditLeft)
+			}
 		}
 	}
-	return n
+	if in.Kind == "renewal" {
+		sub.PlanID = in.PlanID
+	}
+	_, err := tx.Exec(ctx, `UPDATE invoices SET status = 'open', closed_reason = NULL WHERE tenant_id = $1 AND id = $2`, sub.TenantID, in.ID)
+	return err
+}
+
+// owedBack raises the alarm on a payment that is owed back, until it is
+// refunded (docs/runbooks/money-alarms.md).
+func owedBack(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, t Transaction, in Invoice, why string) error {
+	kobo := &t.AmountKobo
+	if t.Currency != "" && t.Currency != "NGN" {
+		kobo = nil // not naira: the payment's page says what it is
+	}
+	detail := map[string]string{"invoice": in.Number, "why": why}
+	if why == "already_paid" {
+		detail["paid_reference"] = in.PaidReference
+	}
+	return moneywatch.Raise(ctx, tx, moneywatch.Alarm{Kind: moneywatch.ChargedTwice, Ref: ref, Tenant: &tenant, AmountKobo: kobo, Detail: detail})
 }
 
 // apply puts a paid invoice into effect on its subscription.
-func (s *Service) apply(_ context.Context, _ pgx.Tx, sub *Subscription, in Invoice, now time.Time) error {
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice, now time.Time) error {
 	if in.Kind == "upgrade" || in.Kind == "subscription" {
-		// The invoice used the credit the subscription had; what its lines
-		// left over is the credit now.
+		// A checkout's invoice used the credit the subscription had only on
+		// paper: what its lines left over is the credit now. One it owes (a
+		// trial that ended) took its credit when it was issued, and credit
+		// given since stays.
 		sub.PlanID = in.PlanID
 		sub.PendingPlanID, sub.PendingInterval = "", ""
 		sub.CancelAtPeriodEnd = false
 		sub.TrialEnd = nil
-		sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo")
+		if _, ok := in.Meta["credit_left_kobo"]; ok {
+			// Credit staff gave since it was issued is not on it, and stays.
+			var since int64
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(subtotal_kobo), 0) FROM billing_credits WHERE tenant_id = $1 AND way = 'next' AND issued_at > $2`, sub.TenantID, in.IssuedAt).Scan(&since); err != nil {
+				return err
+			}
+			sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo") + since
+		}
 	}
 	// A renewal's plan is already the subscription's.
 	sub.Activate(in.PeriodStart, in.PeriodEnd, in.Interval, now)

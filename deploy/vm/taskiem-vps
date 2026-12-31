@@ -1193,6 +1193,7 @@ cmd_backup() {
   # hour), waiting for a running update to finish.
   exec 9>"$STATE/update.lock"
   flock -w "${TASKIEM_VPS_LOCK_WAIT:-1800}" 9 || {
+    tell_console backup --failed "an update held the server too long"
     notify "backup failed" "The backup did not run: an update held the server for more than $(( ${TASKIEM_VPS_LOCK_WAIT:-1800} / 60 )) minutes. Run taskiem-vps status, then taskiem-vps backup."
     die "an update is still running: the backup did not start"
   }
@@ -1212,14 +1213,17 @@ cmd_backup() {
   compose start openbao >/dev/null
   trap - EXIT
   if [ "$copied" = no ]; then
+    tell_console backup --failed "the copy of OpenBao's storage did not match the original"
     notify "backup failed" "The copy of OpenBao's storage did not match the original, so nothing was stored. Run taskiem-vps backup to try again."
     return 1
   fi
   if OPENBAO_SOURCE=$copy restic_run backup /backup --tag taskiem --exclude /backup/kit/openbao-unseal.env --exclude /backup/etc/backup.env &&
     restic_run forget --tag taskiem --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune >/dev/null; then
     date -u +%FT%TZ >"$STATE/last-backup"
+    tell_console backup
     log "backup done"
   else
+    tell_console backup --failed "the backup could not be stored"
     notify "backup failed" "The nightly backup to $(env_get "$ETC/backup.env" RESTIC_REPOSITORY) failed. Run taskiem-vps backup to see why."
     return 1
   fi
@@ -1269,6 +1273,10 @@ cmd_restore() {
   log "restored $(conf DOMAIN): point its DNS at this server if it is not already"
 }
 
+# Background jobs in the staff console shows that these ran. A release from
+# before `taskiem ran` does not know the command: nothing is said then.
+tell_console() { compose exec -T taskiem /taskiem ran "$@" >/dev/null 2>&1 || true; }
+
 # Each failing check prints one line; alerts go out when the set changes.
 run_checks() {
   local id status domain days age
@@ -1283,6 +1291,10 @@ run_checks() {
   mail_healthy || echo "the mail server (email triggers) is not healthy: mail to workflows is refused until it is back, and senders retry"
   ! external_proxy || proxy_checks
   if compose logs --since 30h openbao-renew 2>/dev/null | grep 'RENEWAL FAILED' >/dev/null; then echo "OpenBao token renewal failed: secrets stop working when the token expires"; fi
+  # Money only a person can put right (docs/runbooks/money-alarms.md), jobs
+  # that stopped and queues behind (docs/runbooks/background-jobs.md), a line
+  # each.
+  [ "$status" != healthy ] || compose exec -T taskiem /taskiem alarms check 2>/dev/null || echo "the alarms of money and background jobs could not be read"
   df -P / /var/lib/docker 2>/dev/null | awk 'NR>1 && $5+0 >= 85 {print "disk " $6 " is " $5 " full"}' | sort -u
   if [ -z "${TASKIEM_VPS_INSECURE_TLS:-}" ]; then
     days=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$domain" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
@@ -1329,6 +1341,7 @@ cmd_check() {
   need_root check
   local now before
   now=$(run_checks || true)
+  tell_console server_check
   before=$(cat "$STATE/alerts" 2>/dev/null || true)
   if [ "$now" != "$before" ]; then
     if [ -n "$now" ]; then notify "problems" "$now"; else notify "all checks pass again" "Previously: $before"; fi

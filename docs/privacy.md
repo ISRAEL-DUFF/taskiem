@@ -59,6 +59,10 @@ What is not sealed goes with the key, in the same transaction:
 - **Kept tables** in the business's data tables: a student's rows in `school_students` and `school_term_fees` are copied again with the name `(erased)`, and a payer's entries in `money_log` get the payer `[erased]` ([kept tables](data-tables.md#kept-tables)).
 - **Keyed hashes of a phone**, which whoever holds the platform's hash key could reverse by trying every number: the person's contact (how Taskiem reaches them on Telegram or WhatsApp) is deleted and their number taken off the business's request links; a rider's or supplier's row keeps its history with a hash that matches no number, and what the rider told the platform number is dropped once no business has them.
 
+### A whole business
+
+A business that is closed is removed after 30 days ([operator console](operator-console.md#close-a-business), [decision 0090](decisions/0090-close-a-business.md)): its rows are deleted from every table that is not in [`closing_kept.tsv`](../engine/db/closing_kept.tsv), its data tables' project is deleted, and all its subject keys and tenant keys are destroyed, so no person in what stays, or in archives, can be read. A new table with a `tenant_id` must be in one or the other: `TestClosingReachesEveryTable`.
+
 ## Sign-in sessions
 
 Each sign-in keeps a session: the hash of its token, the person, the organisation, when it began, when it expires or was revoked, the sign-in method and the client's IP address. A session the phone app keeps signed in also keeps the phone's name as the app gives it ("Ada's Tecno"), whether it is Android or iPhone, a random id for the app's install, and when it was last used ([the phone app](spec/mobile-app.md#52-s2-staying-signed-in-on-a-phone)); the person sees and ends these under Your phones. A session is deleted, IP address and all, 30 days after it expires; a revoked session keeps its expiry, so it goes 30 days after it would have expired. The scheduler does this every hour (`taskiem_purge_sessions`, migration 00356). The audit log's record of each sign-in is not touched.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/payouts"
 )
 
 // Refunds (decision 0036, accepted 2026-10-20). An order or booking paid
@@ -31,6 +32,21 @@ var ErrRefund = errors.New("storefront: the refund was refused")
 // from their bank and marks it refunded (MarkRefunded). The order stays
 // refund_due, with a note saying so.
 var ErrRefundByHand = errors.New("storefront: refund it by hand")
+
+// payoutsHeld is the hold that stops the business's payments out, refunds
+// with them (docs/operator-console.md#payouts-on-hold). Those made here go
+// straight to Paystack: no run's step asks.
+func (o *Orders) payoutsHeld(ctx context.Context, tenant uuid.UUID) error {
+	var held *payouts.Held
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		held, err = payouts.Check(ctx, tx, tenant, false)
+		return err
+	})
+	if err == nil && held != nil {
+		return held
+	}
+	return err
+}
 
 // Refund refunds a refund_due order in full and tells the customer. A
 // second call on a refunded order reports it.
@@ -75,9 +91,13 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 		// asked of Paystack (an amount of 0 would refund it all again).
 	case ord.PartRefundedKobo > 0:
 		// Part of it was given back already (an item taken off it): the rest.
-		_, rerr = o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, ord.RefundKobo(), "Refund for "+reference)
+		if rerr = o.payoutsHeld(ctx, tenant); rerr == nil {
+			_, rerr = o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, ord.RefundKobo(), "Refund for "+reference)
+		}
 	default:
-		_, rerr = o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
+		if rerr = o.payoutsHeld(ctx, tenant); rerr == nil {
+			_, rerr = o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
+		}
 	}
 	if rerr != nil && !errors.Is(rerr, effects.ErrFatal) {
 		return ord, rerr // tried again

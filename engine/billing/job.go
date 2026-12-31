@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // Run is the billing job (scheduler role): it moves subscriptions along
@@ -20,21 +20,31 @@ func (s *Service) Run(ctx context.Context) error {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var lastSnap time.Time
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.Billing)
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.UsageSnapshots)
 	for {
+		var tickErr, payErr error
 		if s.On() {
-			if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
-				s.log().Error("billing tick", "err", err)
+			if tickErr = s.Tick(ctx); tickErr != nil && ctx.Err() == nil {
+				s.log().Error("billing tick", "err", tickErr)
 			}
-			if err := s.Reconcile(ctx, 2*time.Minute); err != nil && ctx.Err() == nil {
-				s.log().Error("billing reconcile", "err", err)
+			if payErr = s.Reconcile(ctx, 2*time.Minute); payErr != nil && ctx.Err() == nil {
+				s.log().Error("billing reconcile", "err", payErr)
+			}
+			if err := s.SendRefunds(ctx); err != nil && ctx.Err() == nil {
+				s.log().Error("billing refunds", "err", err)
+				payErr = errors.Join(payErr, err)
 			}
 		}
+		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.Billing, tickErr, payErr)
 		if now := s.now(); now.Sub(lastSnap) >= time.Hour {
-			if err := s.SnapshotAll(ctx); err != nil && ctx.Err() == nil {
+			err := s.SnapshotAll(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.log().Error("usage snapshots", "err", err)
 			} else {
 				lastSnap = now
 			}
+			jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.UsageSnapshots, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -80,6 +90,8 @@ func (s *Service) Tick(ctx context.Context) error {
 			break
 		}
 	}
+	// The emails that did not go out before.
+	errs = append(errs, s.sendWaiting(ctx))
 	return errors.Join(errs...)
 }
 
@@ -102,14 +114,32 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			sub.Schedule(s.Config)
 			return saveSub(ctx, tx, sub, "billing")
 		case ActCancel:
+			if sub.Status == StatusComped && sub.PendingPlanID != "" {
+				// The plan it was given ends with it: what it chose is its own.
+				sub.PlanID, sub.Interval, sub.PendingPlanID, sub.PendingInterval, sub.CompUntil = sub.PendingPlanID, sub.PendingInterval, "", "", nil
+			}
 			sub.Status = StatusCancelled
 			sub.CancelAtPeriodEnd = false
+			if err := voidBegun(ctx, tx, tenant); err != nil {
+				return err
+			}
 			note = &notice{kind: "cancelled", ref: sub.PeriodEnd.Format("2006-01-02"), subject: "Your Taskiem subscription has ended",
-				body: "Your subscription ended at the end of its period, as you asked. Everything you have is kept. Paying people and automatic work wait until you choose a plan on the Billing page."}
+				body: "Your subscription ended at the end of its period, as you asked. Your reports and automations are paused until you choose a plan on the Billing page. Customer orders keep working until " + sub.ordersStop().Format("2 Jan 2006") + ", and withdrawals always work. Your workflows and history are kept."}
 		case ActDegrade:
 			sub.Status = StatusDegraded
-			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Your Taskiem bill is unpaid: some work has stopped",
-				body: "Your bill is still unpaid, so paying people and automatic work have stopped. Orders still come in and you can still withdraw your money, and what was already started goes on. Pay the bill on the Billing page and everything works again at once."}
+			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Taskiem: your plan is unpaid",
+				body: "Your plan is unpaid, so your reports and automations are paused. Customer orders keep working until " + sub.ordersStop().Format("2 Jan 2006") + ", and withdrawals always work. What is already running continues. Pay the open invoice on the Billing page to turn everything back on at once."}
+		case ActOrdersSoon:
+			// Nothing to warn of when the plan was let go for longer than
+			// orders keep: the page has said so since (orders_paused).
+			if stop := sub.ordersStop(); now.Before(stop) {
+				do := "your plan is paid"
+				if sub.Status == StatusCancelled {
+					do = "you choose a plan"
+				}
+				note = &notice{kind: "orders_soon", ref: fmt.Sprint(stop.Unix()), subject: "Taskiem: new orders stop on " + stop.Format("2 Jan 2006"),
+					body: "Your shop stops taking new orders and bookings on " + stop.Format("2 Jan 2006") + " unless " + do + " on the Billing page. Withdrawals keep working."}
+			}
 		case ActDun:
 			ref, err := s.openInvoiceNumber(ctx, tx, tenant)
 			if err != nil {
@@ -142,20 +172,37 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 					chargeRef = pay.Reference
 				}
 			}
-			note = &notice{kind: "past_due", ref: fmt.Sprintf("%s/%d", ref, sub.DunningAttempts), subject: "Please pay your Taskiem bill " + ref,
-				body: fmt.Sprintf("Your Taskiem bill %s is not paid. Pay it on the Billing page by %s. After that, paying people and automatic work stop until it is paid.",
+			note = &notice{kind: "past_due", ref: fmt.Sprintf("%s/%d", ref, sub.DunningAttempts), subject: "Taskiem: payment due for invoice " + ref,
+				body: fmt.Sprintf("We could not collect payment for invoice %s. Pay it on the Billing page by %s to keep everything working. After that your reports and automations are paused until it is paid; customer orders and withdrawals still work.",
 					ref, sub.graceEnd(s.Config).Format("2 Jan 2006"))}
 			sub.DunningAttempts++
 		case ActRenew:
+			if sub.Status == StatusComped && sub.CompThenFree && sub.PendingPlanID != "" {
+				// Back to the plan it had free with no end.
+				sub.PlanID, sub.PendingPlanID, sub.PendingInterval = sub.PendingPlanID, "", ""
+				sub.PeriodStart, sub.PeriodEnd = now, PeriodEnd(now, IntervalMonthly)
+				sub.CompUntil, sub.PaidUntil, sub.CompThenFree = nil, nil, false
+				break
+			}
 			if chargeRef, err = s.renew(ctx, tx, sub, now); err != nil {
 				return err
 			}
 		}
 		sub.Schedule(s.Config)
+		if act == ActOrdersSoon {
+			sub.NextActionAt = nil // said once
+		}
 		if err := saveSub(ctx, tx, sub, "billing"); err != nil {
 			return err
 		}
 		s.Store.ForgetLimits(tenant)
+		// Written down with what it tells of: a crash or a mail server that is
+		// down only makes it late.
+		if note != nil {
+			if err := s.queueNotice(ctx, tx, tenant, *note); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, tenant, "system", "billing", "billing."+act, sub.PlanID, map[string]any{"from": from, "status": sub.Status})
 	})
 	if err != nil || act == ActNone {
@@ -167,7 +214,7 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 		}
 	}
 	if note != nil {
-		s.notify(ctx, tenant, note.kind, note.ref, note.subject, note.body)
+		s.sendSoon(ctx, tenant)
 	}
 	return true, nil
 }
@@ -209,7 +256,10 @@ func (s *Service) renew(ctx context.Context, tx pgx.Tx, sub *Subscription, now t
 	if sub.CreditKobo > 0 {
 		lines = append(lines, Line{Kind: "credit", Description: "Credit from earlier changes", Quantity: 1, UnitKobo: -sub.CreditKobo, AmountKobo: -sub.CreditKobo})
 	}
-	in, left, err := s.issue(ctx, tx, sub, kind, p, interval, start, end, lines, map[string]any{"credit_left_kobo": Compute(lines, s.Config.VATBasisPoints()).CreditLeft})
+	if err := voidBegun(ctx, tx, sub.TenantID); err != nil {
+		return "", err
+	}
+	in, left, err := s.issue(ctx, tx, sub, kind, p, interval, start, end, lines, nil)
 	if err != nil {
 		return "", err
 	}
@@ -351,45 +401,4 @@ func (s *Service) CheckPayment(ctx context.Context, tenant uuid.UUID, ref string
 		return pay, nil
 	}
 	return pay, s.tx(ctx, tenant, read)
-}
-
-type notice struct{ kind, ref, subject, body string }
-
-// notify emails the tenant's owners (and billing email) once per kind and
-// ref. Without a mailer it records nothing: the in-app banner remains.
-func (s *Service) notify(ctx context.Context, tenant uuid.UUID, kind, ref, subject, body string) {
-	if s.Mailer == nil || s.From == "" {
-		return
-	}
-	var to []string
-	err := s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, tenant, kind, ref)
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		if to, err = ownerEmails(ctx, tx, tenant); err != nil {
-			return err
-		}
-		sub, err := loadSub(ctx, tx, tenant, false)
-		if err != nil {
-			return err
-		}
-		if sub != nil && sub.BillingEmail != "" {
-			to = append(to, sub.BillingEmail)
-		}
-		if len(to) == 0 {
-			return nil
-		}
-		link := ""
-		if s.PublicURL != "" {
-			link = "\n\nBilling: " + s.PublicURL + "/settings/billing"
-		}
-		msg := alerts.BuildEmail(s.From, to, "[Taskiem] "+subject, body+link, kind+"-"+ref)
-		// Sent inside the transaction: a failure rolls the notice back so
-		// the next tick retries it.
-		return s.Mailer.Send(ctx, s.From, to, msg)
-	})
-	if err != nil {
-		s.log().Warn("billing: email", "tenant", tenant, "kind", kind, "err", err)
-	}
 }

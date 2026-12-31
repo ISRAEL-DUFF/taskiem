@@ -471,6 +471,21 @@ func AskRefundTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 // tried again by itself.
 const RefundRetry = 5 * time.Minute
 
+// RefundLaterTx tries a refund again in a while, as it stands: nothing about
+// it changed.
+func RefundLaterTx(ctx context.Context, tx pgx.Tx, r OrderRefund) error {
+	return dueTx(ctx, tx, r.Seller, "refund", r.ID, RefundRetry)
+}
+
+// RefundUnaskedTx tries a refund again in a while whose rail has no record of
+// it: nothing of it moved, so it is as if it was never asked for.
+func RefundUnaskedTx(ctx context.Context, tx pgx.Tx, r OrderRefund) error {
+	if _, err := tx.Exec(ctx, `UPDATE link_refunds SET asked_at = NULL, updated_at = now() WHERE id = $1 AND status IN ('due', 'short')`, r.ID); err != nil {
+		return err
+	}
+	return RefundLaterTx(ctx, tx, r)
+}
+
 // HoldRefundTx keeps why a refund waits, nothing of it having moved: short,
 // with what the seller adds to its wallet first (kobo), or by_hand, for the
 // seller to send itself. It reports whether that is news; both sides'

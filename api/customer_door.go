@@ -20,7 +20,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
-	"github.com/israel-duff/taskiem/engine/peoplesafety"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -1411,6 +1410,9 @@ func (s *Server) blockBusiness(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	if block {
+		s.offersUnwanted(ctx, out.Business)
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -1424,28 +1426,13 @@ func (s *Server) reportBusiness(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	var in struct {
-		Reason  string `json:"reason"`
-		Note    string `json:"note"`
-		Consent bool   `json:"consent"`
-	}
+	var in chatReport
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	switch in.Reason {
-	case "spam", "scam", "abuse", "other":
-	default:
-		writeErr(w, http.StatusBadRequest, "reason is spam, scam, abuse or other")
-		return
-	}
-	in.Note = strings.TrimSpace(in.Note)
-	if len([]rune(in.Note)) > 1000 {
-		writeErr(w, http.StatusBadRequest, "a note is up to 1,000 characters")
-		return
-	}
-	if !in.Consent {
-		writeErr(w, http.StatusBadRequest, "A report sends the last 20 messages to Taskiem's moderators: agree to send them (consent) to report.")
+	if msg := in.check(); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	if !s.limiter("person-report:"+person.String(), 2*time.Hour, 12).Allow() {
@@ -1463,42 +1450,11 @@ func (s *Server) reportBusiness(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		type sent struct {
-			FromYou bool      `json:"from_customer"`
-			Kind    string    `json:"kind"`
-			Body    string    `json:"body"`
-			Offer   bool      `json:"offer,omitempty"`
-			At      time.Time `json:"at"`
-		}
-		msgs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (sent, error) {
-			var m sent
-			return m, r.Scan(&m.FromYou, &m.Kind, &m.Body, &m.Offer, &m.At)
-		})
+		msgs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[reportedMessage])
 		if err != nil {
 			return err
 		}
-		if msgs == nil {
-			msgs = []sent{}
-		}
-		raw, _ := json.Marshal(msgs)
-		// Sealed under the report's own key, as a people report is; kept
-		// plain only on a server with no key service (none seals then).
-		if s.Vault == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO customer_reports (id, person_id, tenant_id, reason, note, consent, messages) VALUES ($1, $2, $3, $4, $5, true, $6)`,
-				id, person, c.Business, in.Reason, in.Note, raw)
-			return err
-		}
-		box, err := peoplesafety.NewBox(ctx, s.Vault, peoplesafety.CustomerReportPurpose(id), id)
-		if err != nil {
-			return err
-		}
-		sealed, err := box.Seal(peoplesafety.MessagesRow, raw)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO customer_reports (id, person_id, tenant_id, reason, note, consent, messages, sealed, box_key, kms_key, message_count)
-			VALUES ($1, $2, $3, $4, $5, true, '[]', $6, $7, $8, $9)`, id, person, c.Business, in.Reason, in.Note, sealed, box.Sealed, box.KMSKey, len(msgs))
-		return err
+		return s.keepReportTx(ctx, tx, id, person, c.Business, nil, in, msgs)
 	})
 	if err != nil {
 		s.personFail(w, r, err)

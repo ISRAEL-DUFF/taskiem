@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestChatSignupOnWhatsApp(t *testing.T) {
 	}
 	// No to the terms makes nothing; nor does cancel later on.
 	terms := w.press(t, other, "su:start")
-	if len(terms) != 1 || !strings.Contains(terms[0].Text, testTerms.URL) || fmt.Sprint(buttonIDs(terms[0].Buttons)) != "[su:yes su:no]" {
+	if len(terms) != 1 || !strings.Contains(terms[0].Text, testTerms.URL) || !regexp.MustCompile(`^\[su:yes:[0-9a-f]{12} su:no\]$`).MatchString(fmt.Sprint(buttonIDs(terms[0].Buttons))) {
 		t.Fatalf("terms: %+v", terms)
 	}
 	if got := w.say(t, other, "no"); !strings.Contains(got, "Nothing was made") {
@@ -618,6 +619,50 @@ func TestTermsOnTheWeb(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM terms_acceptances a JOIN users u ON u.id = a.user_id
 		WHERE u.email = 'older@shop.test' AND a.accepted_at IS NOT NULL`).Scan(&accepted); err != nil || accepted != 2 {
 		t.Fatalf("accepted: %d %v", accepted, err)
+	}
+}
+
+// One document changing alone asks everyone again, on the web and in chat,
+// also people who said not now to the last; and again only once.
+func TestOneDocumentChangesAsksAgain(t *testing.T) {
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Bola Stores", "bola@stores.test")
+	other := w.tenant(t, "Chi Foods", "chi@foods.test")
+	const bola = "+2348031230333"
+	w.bind(t, owner, bola)
+	w.srv.Terms = testTerms
+	asksTerms := func(c *client) bool { return c.must(200, "GET", "/v1/me", nil)["terms"] != nil }
+	inChat := func() int {
+		n := 0
+		for _, m := range w.send(t, bola, whatsapptest.Text("help")) {
+			if strings.Contains(m.Text, "I agree") {
+				n++
+			}
+		}
+		return n
+	}
+	if n := inChat(); n != 1 {
+		t.Fatalf("asked %d times in chat", n)
+	}
+	other.must(200, "POST", "/v1/me/terms", map[string]any{"accept": true})
+	if asksTerms(owner) || asksTerms(other) || inChat() != 0 {
+		t.Fatal("asked twice for the same versions")
+	}
+	for _, change := range []func(*api.TermsConfig){
+		func(c *api.TermsConfig) { c.PrivacyVersion = "2026-11p" },
+		func(c *api.TermsConfig) { c.Version = "2026-12" },
+	} {
+		change(&w.srv.Terms)
+		if !asksTerms(owner) || !asksTerms(other) {
+			t.Fatalf("not asked for %+v", w.srv.Terms)
+		}
+		if n := inChat(); n != 1 {
+			t.Fatalf("asked %d times in chat for %+v", n, w.srv.Terms)
+		}
+		other.must(200, "POST", "/v1/me/terms", map[string]any{"accept": false})
+		if asksTerms(owner) || asksTerms(other) || inChat() != 0 {
+			t.Fatalf("asked twice for %+v", w.srv.Terms)
+		}
 	}
 }
 

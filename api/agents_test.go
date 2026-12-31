@@ -279,8 +279,42 @@ func TestFieldAgents(t *testing.T) {
 	acme.must(400, "POST", "/v1/agent-visits", map[string]any{"agent_code": code})
 	op.must(200, "POST", "/v1/ops/agents/"+agentID+"/retire", map[string]any{"note": "Left", "step_up": op.stepUp(a, "ops.agent.retire", agentID)})
 	op.must(409, "POST", "/v1/ops/agents/"+agentID+"/reactivate", map[string]any{"step_up": op.stepUp(a, "ops.agent.reactivate", agentID)})
+	// Its visits stay until staff take one back: the badge goes, as when
+	// staff take it away by hand, and nothing another check gave.
+	agentVisits := func() []any { return op.must(200, "GET", "/v1/ops/agents/"+agentID+"/visits", nil)["visits"].([]any) }
+	recorded := agentVisits()
+	if len(recorded) != 1 || recorded[0].(map[string]any)["business"] != "Mama Bisi Foods" || recorded[0].(map[string]any)["removed_at"] != nil || recorded[0].(map[string]any)["lat"] == nil {
+		t.Fatalf("visits: %v", recorded)
+	}
+	visitID, bisi := recorded[0].(map[string]any)["id"].(string), recorded[0].(map[string]any)["tenant_id"].(string)
+	badge := func() any {
+		return op.must(200, "GET", "/v1/ops/tenants/"+bisi, nil)["verification"].(map[string]any)["business"]
+	}
+	if badge() != true {
+		t.Fatalf("not verified before: %v", badge())
+	}
+	undo := map[string]any{"visits": []string{visitID}, "reason": "Nobody was there"}
+	op.must(403, "POST", "/v1/ops/agents/"+agentID+"/undo", undo)
+	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(visitID))
+	if got := op.must(200, "POST", "/v1/ops/agents/"+agentID+"/undo", undo); got["undone"] != float64(1) || got["unverified"] != float64(1) {
+		t.Fatalf("undone: %v", got)
+	}
+	if badge() != false {
+		t.Errorf("verified after: %v", badge())
+	}
+	if x := agentVisits(); len(x) != 1 || x[0].(map[string]any)["reason"] != "Nobody was there" || x[0].(map[string]any)["removed_at"] == nil {
+		t.Errorf("visits after: %v", x)
+	}
+	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(visitID))
+	op.must(409, "POST", "/v1/ops/agents/"+agentID+"/undo", undo)
+	// Many at once, however long their list: the passkey is taken.
+	many := []string{visitID}
+	for len(many) < 20 {
+		many = append(many, uuid.NewString())
+	}
+	op.must(409, "POST", "/v1/ops/agents/"+agentID+"/undo", map[string]any{"visits": many, "reason": "x", "step_up": op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(many...))})
 	audit := toJSON(op.must(200, "GET", "/v1/ops/audit", nil))
-	for _, x := range []string{"ops.agent.add", "ops.agent.suspend", "ops.agent.retire"} {
+	for _, x := range []string{"ops.agent.undo", "ops.agent.add", "ops.agent.suspend", "ops.agent.retire"} {
 		if !strings.Contains(audit, x) {
 			t.Errorf("no %s in the platform chain", x)
 		}

@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import '../app/config.dart' show appVersion;
+
 /// An answer that is not a success: its status and the server's body, which
 /// always has a human-readable `error` and sometimes a machine-readable
 /// reason (`passkey_required`, `sso_required`, `step_up`...).
@@ -372,6 +374,8 @@ class Transport {
   /// signed with.
   String? _sign(http.BaseRequest req) {
     final t = token;
+    // Which version this is: staff see how many phones use each.
+    req.headers['X-Taskiem-App'] = appVersion;
     if (t != null) req.headers['Authorization'] = 'Bearer $t';
     return t;
   }
@@ -410,7 +414,7 @@ class Transport {
   /// expired code while changing the number. It signs
   /// nobody out (docs/spec/taskiem-for-everyone.md §5.4, §5.5); any other
   /// 401 to the session does, as on the web (web/src/api.ts keepsSession).
-  static const stillSignedIn = {'code_wrong', 'ticket_expired', 'tries_left', 'password_wrong', 'sso_required', 'passkey_required', 'second_proof_required'};
+  static const stillSignedIn = {'code_wrong', 'ticket_expired', 'tries_left', 'password_wrong', 'passkey_wrong', 'sso_required', 'passkey_required', 'second_proof_required'};
 
   // Plain http only to a server on this machine or the emulator's host,
   // for development.

@@ -1,7 +1,8 @@
 // Package ops is the operator identity behind the operator console
 // (decision 0027, docs/operator-console.md): Taskiem's own staff, a
-// platform-level identity apart from every tenant. Accounts are managed
-// from the CLI only (taskiem operators); the API signs operators in with a
+// platform-level identity apart from every tenant. Owners manage accounts
+// in the console, two together, and the CLI does too (taskiem operators,
+// decision 0078); the API signs operators in with a
 // passkey or single sign-on and keeps their sessions apart from tenants'.
 // Every operator action is appended to the platform audit chain.
 package ops
@@ -48,6 +49,7 @@ type Operator struct {
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSignIn *time.Time `json:"last_sign_in"`
+	Roles      []Role     `json:"roles"`
 }
 
 // HashToken is how session and enrolment tokens are kept.
@@ -72,21 +74,23 @@ func notFound(err error) error {
 }
 
 // Add creates an operator, or reactivates one; audited in the platform
-// chain as by.
-func Add(ctx context.Context, pool *pgxpool.Pool, email, name, by string) (uuid.UUID, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	if !emailRe.MatchString(email) || len(email) > 254 {
-		return uuid.Nil, fmt.Errorf("%q is not an email address", email)
+// chain as by. With no roles the first account is an Owner's, one that is
+// active keeps what it has, and any other is ErrRoleNeeded.
+func Add(ctx context.Context, pool *pgxpool.Pool, email, name, by string, roles ...Role) (uuid.UUID, error) {
+	email, err := CleanEmail(email)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	if len(name) > 200 {
 		return uuid.Nil, errors.New("a name has at most 200 characters")
 	}
 	var id uuid.UUID
-	err := inChain(ctx, pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_operator_add($1, $2, $3)`, email, strings.TrimSpace(name), by).Scan(&id); err != nil {
-			return err
+	err = inChain(ctx, pool, func(tx pgx.Tx) error {
+		var has []Role
+		if err := tx.QueryRow(ctx, `SELECT id, roles FROM taskiem_ops_operator_add($1, $2, $3, $4)`, email, strings.TrimSpace(name), by, roles).Scan(&id, &has); err != nil {
+			return roleNeeded(err)
 		}
-		return AuditTx(ctx, tx, by, "operator.add", email, map[string]any{"operator": id})
+		return AuditTx(ctx, tx, by, "operator.add", email, map[string]any{"operator": id, "roles": has})
 	})
 	return id, err
 }
@@ -118,7 +122,7 @@ func Reset(ctx context.Context, pool *pgxpool.Pool, email, by string) (int64, er
 
 // List returns every operator.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Operator, error) {
-	rows, err := pool.Query(ctx, `SELECT id, email, name, status, passkeys, sso, created_by, created_at, last_sign_in FROM taskiem_ops_operators()`)
+	rows, err := pool.Query(ctx, `SELECT id, email, name, status, passkeys, sso, created_by, created_at, last_sign_in, roles FROM taskiem_ops_operators()`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,18 +138,39 @@ func Enrol(ctx context.Context, pool *pgxpool.Pool, email, publicURL string, ttl
 	if ttl <= 0 {
 		ttl = EnrolTTL
 	}
-	tok := NewToken()
-	err := inChain(ctx, pool, func(tx pgx.Tx) error {
-		var id uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_enrol_issue($1, $2, make_interval(secs => $3), $4)`, email, HashToken(tok), ttl.Seconds(), by).Scan(&id); err != nil {
-			return notFound(err)
-		}
-		return AuditTx(ctx, tx, by, "operator.enrol.issue", strings.ToLower(email), map[string]any{"operator": id, "expires_in": ttl.String()})
+	var tok string
+	err := inChain(ctx, pool, func(tx pgx.Tx) (err error) {
+		tok, err = EnrolTx(ctx, tx, email, ttl, by)
+		return err
 	})
 	if err != nil {
 		return "", err
 	}
 	return EnrolURL(publicURL, tok), nil
+}
+
+// EnrolTx is Enrol in a transaction scoped to PlatformChain; it returns the
+// token.
+func EnrolTx(ctx context.Context, tx pgx.Tx, email string, ttl time.Duration, by string, why ...string) (string, error) {
+	tok := NewToken()
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_enrol_issue($1, $2, make_interval(secs => $3), $4)`, email, HashToken(tok), ttl.Seconds(), by).Scan(&id); err != nil {
+		return "", notFound(err)
+	}
+	detail := map[string]any{"operator": id, "expires_in": ttl.String()}
+	if len(why) > 0 {
+		detail["reason"] = why[0]
+	}
+	return tok, AuditTx(ctx, tx, by, "operator.enrol.issue", strings.ToLower(email), detail)
+}
+
+// CleanEmail is an email as an operator's is kept, or an error.
+func CleanEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if !emailRe.MatchString(email) || len(email) > 254 {
+		return "", fmt.Errorf("%q is not an email address", email)
+	}
+	return email, nil
 }
 
 // EnrolURL is where an enrolment token is used. The token goes in the

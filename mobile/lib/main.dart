@@ -13,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api/transport.dart';
 import 'app/auth.dart';
 import 'app/openers.dart';
+import 'app/phone.dart' show sentence;
 import 'app/config.dart';
 import 'kit/keyboard.dart';
 import 'app/lock.dart';
@@ -43,6 +44,7 @@ import 'chat/payroll_page.dart' show PayrollPage, PayrollRunPage;
 import 'chat/payroll_links.dart' show payrollPageOf;
 import 'chat/pages_page.dart' show PageScreen, PagesPage;
 import 'chat/purchases_page.dart' show openPurchase;
+import 'chat/support_access.dart' show SupportAccessScreen;
 import 'chat/storefront_orders_page.dart' show StorefrontOrdersPage, openStorefrontOrder;
 import 'chat/trade_orders_page.dart' show openTradeOrder;
 import 'chat/order_sheet.dart' show showOrderSheet;
@@ -60,6 +62,7 @@ import 'chat/profile_screen.dart';
 import 'chat/live.dart';
 import 'chat/taskiem.dart';
 import 'chat/scan_start.dart' show scanFromHome;
+import 'screens/announcement.dart';
 import 'screens/sign_in_way.dart' show SignInWayScreen;
 import 'screens/chat_link.dart';
 import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
@@ -75,6 +78,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/outdated.dart' show OutdatedScreen;
 import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
@@ -82,6 +86,7 @@ import 'screens/forgot_password.dart';
 import 'screens/sign_in.dart';
 import 'screens/switcher.dart' show showSwitcher;
 import 'screens/sign_up.dart';
+import 'screens/terms.dart' show TermsLine;
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
@@ -243,19 +248,26 @@ class _Root extends StatefulWidget {
   State<_Root> createState() => _RootState();
 }
 
-class _RootState extends State<_Root> {
+class _RootState extends State<_Root> with WidgetsBindingObserver {
   late int _session;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.auth.session;
     widget.auth.addListener(_changed);
     widget.prefs?.addListener(_prefs);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.auth.again());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.auth.removeListener(_changed);
     widget.prefs?.removeListener(_prefs);
     super.dispose();
@@ -290,7 +302,7 @@ class _RootState extends State<_Root> {
     return switch (auth.state) {
       AuthState.checking => const _Opening(),
       AuthState.signedOut => _SignedOut(auth: auth, links: widget.links),
-      AuthState.outdated => const _Outdated(),
+      AuthState.outdated => OutdatedScreen(auth: auth),
       // A personal session: the person's own side (taskiem-for-everyone §7).
       // Just made an account: Set your PIN, or Not now (when it has none).
       AuthState.signedIn when auth.offerPin => PinStepScreen(key: ValueKey('pin ${auth.session}'), auth: auth, onDone: () => setState(() => auth.offerPin = false)),
@@ -330,6 +342,14 @@ class _SignedOutState extends State<_SignedOut> {
 
   void _linked() {
     if (!mounted) return;
+    // The email's link while a long unused number is being proved: used
+    // here, for nobody is signed in yet.
+    final page = widget.links?.peek;
+    if (widget.auth.holding && page != null && page.startsWith('/second-proof')) {
+      widget.links!.take();
+      unawaited(_prove(Uri.parse(page).queryParameters['token'] ?? ''));
+      return;
+    }
     final token = widget.links?.takeReset();
     setState(() {
       if (token != null) {
@@ -337,6 +357,14 @@ class _SignedOutState extends State<_SignedOut> {
         _at = 'reset';
       }
     });
+  }
+
+  Future<void> _prove(String token) async {
+    try {
+      await widget.auth.proveHeldByLink(token);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError ? sentence(e.message) : 'Something went wrong. Try again.', error: true);
+    }
   }
 
   @override
@@ -442,37 +470,6 @@ class _TypingInks extends StatelessWidget {
   }
 }
 
-/// This app is older than the server serves: the brand on pine, and why.
-class _Outdated extends StatelessWidget {
-  const _Outdated();
-
-  @override
-  Widget build(BuildContext context) {
-    const white = Color(0xFFFFFFFF);
-    return ColoredBox(
-      color: TkTheme.tokens(context).brand,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Update Taskiem', textAlign: TextAlign.center, style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: white)),
-              const SizedBox(height: 12),
-              Text(
-                'This version of the app is older than Taskiem works with. Update it from the Play Store or the App Store, then open it again.',
-                textAlign: TextAlign.center,
-                style: tkText(size: 14, color: white),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Signed in: the chats; the menu opens the app's settings.
 class _Home extends StatefulWidget {
   const _Home({super.key, required this.auth, this.prefs, this.unlocker, this.notify, this.links, this.shortcuts});
@@ -544,6 +541,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     _live.start();
     _chats.follow(true);
+    unawaited(_told.load());
     // Voice: the microphone's settings read, and what waits on the phone
     // sent (docs/spec/voice.md §13).
     _voice.start();
@@ -564,6 +562,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     Openers.orderFrom = (context, link, business) =>
         showOrderSheet(context, chats: _chats, link: link, business: business, browse: !_chats.auth.can('table.edit'));
   }
+
+  /// What Taskiem tells everyone.
+  late final _told = Announcements(widget.auth);
 
   bool _authWaited = false;
 
@@ -589,6 +590,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       _live.start();
       _chats.follow(true);
       _chats.load();
+      _told.again();
       _voice.foreground(true);
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _live.stop();
@@ -831,6 +833,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => id.isEmpty ? PayrollPage(auth: auth, live: _live) : PayrollRunPage(auth: auth, run: id)));
       case RouteScreen.payrollPage:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => payrollPageOf(auth, id, live: _live) ?? PayrollPage(auth: auth, live: _live)));
+      case RouteScreen.supportAccess:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SupportAccessScreen(auth: auth)));
       case RouteScreen.pages:
         // A page, with the filters its link set (a Tell me message's button).
         final pg = pageRouteOf(id, pageFiltersOf);
@@ -883,8 +887,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Nothing more sent for this session (the next has its own queue).
     _voice.stop();
     VoiceTyping.detach(this);
-    final chats = _chats, live = _live, voice = _voice;
+    final chats = _chats, live = _live, voice = _voice, told = _told;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      told.dispose();
       chats.dispose();
       live.dispose();
       voice.dispose();
@@ -925,6 +930,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
+      news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

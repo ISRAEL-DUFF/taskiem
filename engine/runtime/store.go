@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/lru"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -162,9 +163,17 @@ type StartRequest struct {
 	// with it (api: a tool's start, the Run). Otherwise any such input is
 	// kept unavailable: nothing but those readers may say a device answered.
 	DevicesRead bool
-	// OwnMoney is a business withdrawing its own wallet to its own bank: not
-	// refused while Taskiem is unpaid.
-	OwnMoney bool
+	// WhenUnpaid is what this start does when the tenant's plan is unpaid
+	// (unpaid.go): refused, unless the code that starts it says otherwise.
+	WhenUnpaid WhenUnpaid
+	// TakenAt is when what the run is about came in, for
+	// UnpaidUntilOrdersStop: an order taken before orders stopped still
+	// starts after. Zero: now.
+	TakenAt time.Time
+	// Pays: the run is started to send money, so it is refused while
+	// payments out are on hold (*payouts.Held), before anyone is asked to
+	// approve it. The step that sends it asks again (worker.go).
+	Pays bool
 }
 
 // ParentRun is the subflow step a child run was started by.
@@ -288,16 +297,25 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		if fork != nil && fork.resumedBy != nil {
 			return &NotResumableError{Reason: fmt.Sprintf("run %s was already resumed as run %s; resume that run if it failed", fork.parent, *fork.resumedBy)}
 		}
+		if req.Pays {
+			wallet := false
+			def.Walk(func(st *wd.Step) {
+				wallet = wallet || walletStep(st.Connector, st.Connection)
+			})
+			if held, err := payouts.Check(ctx, tx, req.TenantID, wallet); err != nil {
+				return err
+			} else if held != nil {
+				return held
+			}
+		}
 		lim, err := s.limitsTx(ctx, tx, req.TenantID)
 		if err != nil {
 			return err
 		}
-		if req.Fork == nil && !req.OwnMoney && lim.BillingRefusesRuns() {
-			// Unpaid past the grace period, or cancelled: no new runs. Forks
-			// finish work already started, and running runs continue; a
-			// business always takes out its own money.
-			return &LimitError{Limit: "billing", Code: "billing_degraded",
-				Message: "Taskiem has not been paid for this business, so this was not done and no money moved. An owner can pay on the Billing page, or by typing pay in chat; then do it again. What was already started goes on"}
+		// Unpaid past the grace period, or cancelled: only the essentials
+		// start (unpaid.go); running runs continue.
+		if err := lim.refusesUnpaid(req, time.Now()); err != nil {
+			return err
 		}
 		if err := checkQuota(ctx, tx, req.TenantID, lim); err != nil {
 			return err

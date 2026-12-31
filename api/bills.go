@@ -18,12 +18,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -200,29 +202,40 @@ func (s *Server) runLinkMirrors(ctx context.Context) {
 	defer tick.Stop()
 	defer payments.Stop()
 	defer hourly.Stop()
+	for _, job := range []string{jobwatch.BillPayments, jobwatch.LinkedBills, jobwatch.LinkedBillsHourly} {
+		s.jobBegan(ctx, job)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-payments.C:
-			if _, err := s.BillPaymentsTick(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.BillPaymentsTick(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: settling bill payments", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.BillPayments, err)
 		case <-tick.C:
-			if _, err := s.LinkMirrorTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: mirroring bills", "err", err)
+			_, bills := s.LinkMirrorTick(ctx)
+			if bills != nil && ctx.Err() == nil {
+				s.Logger.Error("links: mirroring bills", "err", bills)
 			}
-			if _, err := s.LinkOrdersTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: linked orders", "err", err)
+			_, orders := s.LinkOrdersTick(ctx)
+			if orders != nil && ctx.Err() == nil {
+				s.Logger.Error("links: linked orders", "err", orders)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBills, bills, orders)
 		case <-hourly.C:
-			if _, err := s.LinkReconcile(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.LinkReconcile(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: reconciling bills", "err", err)
 			}
 			// The link trigger's starts past their retention (link_connector.go).
-			if err := s.purgeLinkStarts(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: purging queued starts", "err", err)
+			purged := s.purgeLinkStarts(ctx)
+			if purged != nil && ctx.Err() == nil {
+				s.Logger.Error("links: purging queued starts", "err", purged)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBillsHourly, err, purged)
 		}
 	}
 }
@@ -395,6 +408,7 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		done, err := s.mirrorInvoice(ctx, d.seller, d.invoice)
 		if err != nil {
 			s.Logger.Warn("links: mirroring an invoice", "tenant", d.seller, "invoice", d.invoice, "err", err)
+			s.copyFailed(ctx, d.seller, `UPDATE link_mirrors_due SET last_error = $1, failing_since = `+failingSince+` WHERE tenant_id = $2 AND invoice_id = $3`, err, d.seller, d.invoice)
 			continue
 		}
 		if done {
@@ -402,6 +416,21 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// failingSince is when a copy began to fail: one put back to be made again
+// begins anew.
+const failingSince = `CASE WHEN tries <= 1 THEN now() ELSE COALESCE(failing_since, now()) END`
+
+// copyFailed keeps why a copy between businesses could not be made, on what
+// is still due: staff see its kind (Stuck work).
+func (s *Server) copyFailed(ctx context.Context, tenant uuid.UUID, sql string, cause error, args ...any) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, sql, append([]any{stuckwatch.Words(cause)}, args...)...)
+		return err
+	}); err != nil && ctx.Err() == nil {
+		s.Logger.Warn("links: writing down why a copy failed", "tenant", tenant, "err", err)
+	}
 }
 
 // mirrorInvoice writes one invoice's bill: in the seller's scope it reads
@@ -1121,7 +1150,7 @@ func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill str
 	}
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: *st.WorkflowID, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": body},
-		StartedBy: startedBy, TriggerID: "bills/pay", DedupKey: "bill-payment:" + pay.ID.String()})
+		StartedBy: startedBy, TriggerID: "bills/pay", Pays: true, DedupKey: "bill-payment:" + pay.ID.String()})
 	if err != nil {
 		// Nothing will pay it: the bill is not left paying.
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {

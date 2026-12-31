@@ -414,7 +414,7 @@ func (s *Server) linkOrderStep(ctx context.Context, p *Principal, c linkconn.Cal
 	if checked != nil {
 		// The flag was set by the refused check (its transaction rolled
 		// back with the step): set again on its own, and both sides told.
-		if cr, flagged := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over {
+		if cr, flagged, _ := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over {
 			s.creditTold(ctx, p.TenantID, *flagged, cr)
 		}
 	}

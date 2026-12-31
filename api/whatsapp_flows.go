@@ -202,6 +202,18 @@ func (s *Server) waFlowRequest(ctx context.Context, wa *whatsapp.Platform, req w
 			return nil, flowTokenInvalid
 		}
 	}
+	// A form sent before their account was locked does nothing after, whatever
+	// it is: whoever holds the phone may know the PIN too.
+	if row.user != nil {
+		var locked bool
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_account_locked($1)`, *row.user).Scan(&locked); err != nil {
+			s.Logger.Error("whatsapp: a Flow request", "err", err)
+			return nil, http.StatusInternalServerError
+		}
+		if locked {
+			return nil, flowTokenInvalid
+		}
+	}
 	if row.kind == "pin" {
 		return s.waFlowPin(ctx, row, req), http.StatusOK
 	}

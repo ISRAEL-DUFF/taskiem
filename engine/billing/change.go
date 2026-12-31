@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -214,8 +215,7 @@ func (s *Service) swapDue(ctx context.Context, tx pgx.Tx, sub *Subscription, old
 	} else if len(blockers) > 0 {
 		return Invoice{}, &DowngradeError{Plan: p.Name, Blockers: blockers}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'superseded by a new checkout'
-		WHERE tenant_id = $1 AND status = 'open' AND kind <> 'upgrade'`, sub.TenantID); err != nil {
+	if err := s.voidOpen(ctx, tx, sub, "superseded by a new checkout"); err != nil {
 		return Invoice{}, err
 	}
 	start := old.PeriodStart
@@ -225,12 +225,14 @@ func (s *Service) swapDue(ctx context.Context, tx pgx.Tx, sub *Subscription, old
 	}
 	lines := []Line{planLine(p, interval, start, end)}
 	for _, l := range old.Lines {
-		if l.Kind != "plan" { // overage, and the credit the old one used
+		if l.Kind != "plan" && l.Kind != "credit" {
 			lines = append(lines, l)
 		}
 	}
-	t := Compute(lines, s.Config.VATBasisPoints())
-	in, left, err := s.issue(ctx, tx, sub, "subscription", p, interval, start, end, lines, map[string]any{"from_plan": old.PlanID, "credit_left_kobo": t.CreditLeft})
+	if sub.CreditKobo > 0 {
+		lines = append(lines, Line{Kind: "credit", Description: "Credit from earlier changes", Quantity: 1, UnitKobo: -sub.CreditKobo, AmountKobo: -sub.CreditKobo})
+	}
+	in, left, err := s.issue(ctx, tx, sub, "subscription", p, interval, start, end, lines, map[string]any{"from_plan": old.PlanID})
 	if err != nil {
 		return in, err
 	}
@@ -271,20 +273,14 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	if err != nil {
 		return nil, err
 	}
-	// Operator overrides stay with the tenant whatever the plan.
-	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT jsonb_strip_nulls(to_jsonb(l) - 'tenant_id' - 'updated_by' - 'updated_at') FROM tenant_limits l WHERE tenant_id = $1`, tenant).Scan(&raw)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	// Operator overrides stay with the tenant whatever the plan; a limit
+	// raised only until a date does not count.
+	over, _, err := runtime.OwnLimits(ctx, tx, tenant)
+	if err != nil {
 		return nil, err
 	}
-	if len(raw) > 0 {
-		over := map[string]any{}
-		if err := jsonUnmarshal(raw, &over); err != nil {
-			return nil, err
-		}
-		if target, err = target.With(over); err != nil {
-			return nil, err
-		}
+	if target, err = target.With(over); err != nil {
+		return nil, err
 	}
 	var out []Blocker
 	count := func(limit string, allowed int64, q, noun string) error {
@@ -324,8 +320,11 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	}{
 		{FeatureSSO, `SELECT count(*) FROM sso_connections WHERE tenant_id = $1 AND disabled_at IS NULL`, "turn off your company's sign-in (Members > Single sign-on)"},
 		{FeatureSCIM, `SELECT count(*) FROM api_keys WHERE tenant_id = $1 AND 'scim.provision' = ANY (permissions) AND revoked_at IS NULL AND expires_at > now()`, "revoke the provisioning (SCIM) tokens (Members > Provisioning)"},
-		// Not the school results roles, which Taskiem adds itself on every plan.
-		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1 AND name <> ALL ('{` + strings.Join(ResultsRoles, ",") + `}')`, "delete the custom roles"},
+		// Neither the school results roles, which Taskiem adds itself on every
+		// plan, nor the Desk manager role, which comes with E-commerce; that
+		// one changed from what it is added with is a role like any other.
+		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1 AND name <> ALL ('{` + strings.Join(ResultsRoles, ",") + `}')
+			AND NOT (name = $2 AND permissions @> $3::text[] AND permissions <@ $3::text[])`, "delete the custom roles"},
 		{FeatureGit, `SELECT count(*) FROM git_connections WHERE tenant_id = $1`, "disconnect Git from every environment"},
 		{FeatureEmbedded, `SELECT count(*) FROM embed_apps WHERE tenant_id = $1`, "delete the embed apps"},
 		{FeatureWhiteLabel, `SELECT count(*) FROM embed_app_domains WHERE tenant_id = $1`, "remove the embed apps' custom domains"},
@@ -335,8 +334,12 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 		if p.Has(f.feature) {
 			continue
 		}
+		args := []any{tenant}
+		if f.feature == FeatureCustomRoles {
+			args = append(args, access.DeskManager, access.DeskManagerPermissions)
+		}
 		var n int64
-		if err := tx.QueryRow(ctx, f.q, tenant).Scan(&n); err != nil {
+		if err := tx.QueryRow(ctx, f.q, args...).Scan(&n); err != nil {
 			return nil, err
 		}
 		if n > 0 {
@@ -587,22 +590,18 @@ func (s *Service) Cancel(ctx context.Context, tenant uuid.UUID, resume bool, by 
 				return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
 			}
 		case StatusComped:
-			return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			// Free until a day: whether it is paid for after that is theirs.
+			if sub.CompUntil == nil || sub.CompThenFree {
+				return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			}
 		default:
 			return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
 		}
 		if (sub.Status == StatusPastDue || sub.Status == StatusDegraded) && !resume {
 			// Unpaid: cancelling now ends it (the open invoice is voided, and
 			// the credit it used is the subscription's again).
-			if in, err := s.openInvoice(ctx, tx, tenant); err == nil {
-				if used := creditUsed(in); used > 0 {
-					sub.CreditKobo = used
-				}
-			} else if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
 			sub.Status = StatusCancelled
-			if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'subscription cancelled' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
+			if err := s.voidOpen(ctx, tx, sub, "subscription cancelled"); err != nil {
 				return err
 			}
 		}
@@ -712,6 +711,8 @@ type Overview struct {
 	History           []Snapshot         `json:"history"`
 	SubTenants        []PartnerUsage     `json:"subtenant_usage,omitempty"`
 	Invoices          []Invoice          `json:"invoices"`
+	Refunds           []SentBack         `json:"refunds"`
+	CreditNotes       []NoteSeen         `json:"credit_notes"`
 	OpenInvoice       *Invoice           `json:"open_invoice,omitempty"`
 	PendingPlan       *Plan              `json:"pending_plan,omitempty"`
 	Banner            *Banner            `json:"banner,omitempty"`
@@ -728,7 +729,7 @@ type Banner struct {
 
 // Overview reads the tenant's billing page.
 func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, error) {
-	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Plans: []Plan{}, History: []Snapshot{}}
+	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Refunds: []SentBack{}, CreditNotes: []NoteSeen{}, Plans: []Plan{}, History: []Snapshot{}}
 	view, err := s.Store.ViewLimits(ctx, tenant)
 	if err != nil {
 		return out, err
@@ -759,6 +760,12 @@ func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, err
 			return err
 		}
 		if out.Invoices, err = Invoices(ctx, tx, tenant, 24); err != nil {
+			return err
+		}
+		if out.Refunds, err = SentBacks(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if out.CreditNotes, err = NotesSeen(ctx, tx, tenant); err != nil {
 			return err
 		}
 		for i := range out.Invoices {
@@ -800,13 +807,18 @@ func (s *Service) Banner(sub *Subscription) *Banner {
 	case StatusPastDue:
 		msg := "Your payment is overdue."
 		if sub.PastDueSince != nil {
-			msg += " Pay by " + day(sub.graceEnd(s.Config)) + ", or paying people and automatic work stop."
+			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep your reports and automations running."
 		}
 		return &Banner{Level: "warning", Message: msg}
-	case StatusDegraded:
-		return &Banner{Level: "error", Message: "Taskiem has not been paid, so paying people and automatic work have stopped. What was already started goes on. Pay the bill and everything works again at once."}
-	case StatusCancelled:
-		return &Banner{Level: "error", Message: "Your plan has ended, so paying people and automatic work have stopped. Choose a plan and everything works again."}
+	case StatusDegraded, StatusCancelled:
+		what, do := "Your plan is unpaid", "Pay the open invoice to turn everything back on."
+		if sub.Status == StatusCancelled {
+			what, do = "Your plan has ended", "Choose a plan to turn everything back on."
+		}
+		if stop := sub.ordersStop(); s.now().Before(stop) {
+			return &Banner{Level: "error", Message: what + ", so your reports and automations are paused. Customer orders keep working until " + day(stop) + ", and withdrawals always work. " + do}
+		}
+		return &Banner{Level: "error", Message: what + ", so your shop has stopped taking new orders. Withdrawals still work. " + do}
 	case StatusTrial:
 		if sub.TrialEnd != nil && sub.TrialEnd.Sub(s.now()) < 3*24*time.Hour {
 			return &Banner{Level: "warning", Message: "Your trial ends on " + day(*sub.TrialEnd) + ". Choose a plan to keep going."}

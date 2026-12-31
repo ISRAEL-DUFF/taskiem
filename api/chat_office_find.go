@@ -329,10 +329,10 @@ func (s *Server) officeOut(ctx context.Context, c *chat, text string, n officeSa
 		}
 		return namedOut{Ask: c.t("wa.office.message_all")}, true, nil
 	case officeHuman:
-		if !said {
-			return no, false, nil // the menu
+		if said { // the question is typed, in Help
+			return namedOut{Tell: c.t("support.voice"), Open: &chatPage{path: "/you/help", title: "Help"}}, true, nil
 		}
-		return namedOut{Tell: c.t("wa.office.no_human")}, true, nil
+		return namedOut{Cmd: "talk to a person"}, true, nil // chat_support.go
 	case officeCan:
 		if !said {
 			return no, false, nil // the menu

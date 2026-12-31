@@ -401,7 +401,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 	}
 	say := func(text string) error { return s.Telegram.Client.SendClearing(ctx, sc.tg.FromID, text) }
 	if !chatBorn {
-		signupCount(sc.ch.Name(), "exists")
+		s.signupTried(ctx, sc.ch.Name(), "exists", number)
 		if s.mailOn() && !strings.HasSuffix(email, ".taskiem.invalid") {
 			if err := s.chatLinkIssue(ctx, owner, email, "telegram", strconv.FormatInt(sc.tg.FromID, 10), sc.tg.Username); err != nil {
 				return true, err
@@ -411,6 +411,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	var outcome string
+	terms := s.terms()
 	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_chat_bind_telegram($1, $2, $3)`, owner, sc.tg.FromID, sc.tg.Username).Scan(&outcome); err != nil || outcome != "ok" {
 			return err
@@ -418,19 +419,19 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 		if _, err := tx.Exec(ctx, `SELECT taskiem_chat_telegram_number($1, $2)`, owner, number); err != nil {
 			return err
 		}
-		return s.termsAcceptTx(ctx, tx, uuid.Nil, owner, "telegram", st.Agreed)
+		return s.termsAcceptTx(ctx, tx, terms, uuid.Nil, owner, "telegram", st.Agreed)
 	})
 	if err != nil {
 		return true, err
 	}
 	if outcome != "ok" {
-		signupCount(sc.ch.Name(), "exists")
+		s.signupTried(ctx, sc.ch.Name(), "exists", number)
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	if err := s.auditEverywhere(ctx, owner, "telegram.bind", map[string]any{"channel": "telegram", "via": "shared_number", "number": whatsapp.MaskNumber(number)}); err != nil {
 		s.Logger.Warn("chat sign-up: audit", "err", err)
 	}
-	signupCount(sc.ch.Name(), "linked")
+	s.signupTried(ctx, sc.ch.Name(), "linked", number)
 	return true, say(sc.t("door.tg_joined"))
 }
 
@@ -493,8 +494,15 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "this deployment cannot send email; ask your operator")
 		return
 	}
-	email, _, ok := signupEmail(req.Email)
+	email, domain, ok := signupEmail(req.Email)
 	if !ok {
+		s.fail(w, r, fmt.Errorf("%w: that is not an email address Taskiem can use", errBadRequest))
+		return
+	}
+	if blocked, err := s.emailBlocked(r.Context(), domain); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if blocked {
 		s.fail(w, r, fmt.Errorf("%w: that is not an email address Taskiem can use", errBadRequest))
 		return
 	}
@@ -617,7 +625,14 @@ func (s *Server) waEmail(ctx context.Context, c *chat, arg string) error {
 	if !s.mailOn() {
 		return c.say(ctx, s, c.t("door.email_off"))
 	}
-	email, _, ok := signupEmail(arg)
+	email, domain, ok := signupEmail(arg)
+	if ok {
+		blocked, err := s.emailBlocked(ctx, domain)
+		if err != nil {
+			return err
+		}
+		ok = !blocked
+	}
 	if !ok {
 		return c.say(ctx, s, c.t("door.email_bad"))
 	}

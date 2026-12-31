@@ -19,6 +19,7 @@
     "qr": ["qr", "qr code", "my qr", "my qr code"],
     "fronts": ["fronts", "my fronts"],
     "signup": ["sign up", "signup", "register", "open account", "open an account", "i want to open account", "i want to open an account", "new business", "start my business", "start a business"],
+    "person": ["talk to a person", "speak to a person", "talk to someone", "speak to someone", "talk to a human", "speak to a human", "talk to support", "contact support", "customer care", "customer service", "help me talk to a person"],
     "plan": ["plan", "my plan", "subscription", "trial", "pay for taskiem"]
   },
   "prefixes": {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/leaks"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -515,10 +516,13 @@ func (s *Server) putCreditTerms(w http.ResponseWriter, r *http.Request) {
 func (s *Server) runOverdue(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.Overdue)
 	for {
-		if _, err := s.Invoices.Overdue(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.Invoices.Overdue(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: overdue", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Overdue, err)
 		select {
 		case <-ctx.Done():
 			return
@@ -554,20 +558,24 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runInvoicePayments(ctx)
 	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
+	go s.runWalletRail(ctx)  // Taskiem's own key at iswallet (ops_wallet.go)
+	go s.runRecords(ctx)     // yesterday against iswallet and Paystack (ops_records.go)
 	go s.runSettlements(ctx) // money_payouts.go
 	go s.runSchoolFamilyInbox(ctx)
 	go s.runOverdue(ctx)
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.SchoolDays)
 	for {
 		// Schools' promises past their date and plans' instalments missed
 		// (docs/schools.md#promises), each decided once.
-		if _, err := s.schoolsSvc().CheckAllChasing(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.schoolsSvc().CheckAllChasing(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("schools: chasing check", "err", err)
 		}
 		// Schools' daily close of yesterday (docs/schools.md#the-daily-close),
 		// taken once per school and day.
-		s.runSchoolCloses(ctx)
+		s.jobBeat(ctx, jobwatch.SchoolDays, err, s.runSchoolCloses(ctx))
 		select {
 		case <-ctx.Done():
 			return nil
@@ -584,46 +592,63 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 // a while, and must not hold back a customer waiting for an account
 // number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened, Calendar: s.Payouts}
+	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened}
 	if s.Invoices.LinkReceived == nil {
 		// A payment through a customer's link is the customer's money.
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
 			return s.matcher().LinkPaid(ctx, tenant, link, r)
 		}
 	}
+	for _, job := range []string{jobwatch.InvoicePayments, jobwatch.Matching, jobwatch.InvoiceRuns} {
+		s.jobBegan(ctx, job)
+	}
 	go every(ctx, 30*time.Second, func() {
-		if err := s.Invoices.CheckPayments(ctx); err != nil && ctx.Err() == nil {
+		err := s.Invoices.CheckPayments(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: payments", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.InvoicePayments, err)
 	})
 	go every(ctx, 10*time.Second, func() {
-		if err := s.matcher().Tick(ctx); err != nil && ctx.Err() == nil {
+		err := s.matcher().Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: matching", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Matching, err)
 	})
+	s.jobBegan(ctx, jobwatch.Receipts)
 	go every(ctx, 3*time.Second, func() {
 		// Receipts and credit notes into the chats (receipts.go).
-		if _, err := s.TellReceipts(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.TellReceipts(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: receipts", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Receipts, err)
 	})
 	// Receipts for payments counted before receipts were issued (sales_backfill.go).
 	go s.runReceiptBackfill(ctx)
+	s.jobBegan(ctx, jobwatch.Leaks)
 	go every(ctx, 15*time.Minute, func() {
-		if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := detector.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: leaks", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Leaks, err)
 	})
 	every(ctx, time.Second, func() {
-		if err := s.Invoices.Drain(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: requests", "err", err)
+		issued := s.Invoices.Drain(ctx)
+		if issued != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: requests", "err", issued)
 		}
-		if err := s.Invoices.StartPaid(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: runs on paid", "err", err)
+		paid := s.Invoices.StartPaid(ctx)
+		if paid != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on paid", "err", paid)
 		}
-		if err := s.Invoices.StartPayments(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: runs on payments", "err", err)
+		payments := s.Invoices.StartPayments(ctx)
+		if payments != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on payments", "err", payments)
 		}
+		s.jobBeat(ctx, jobwatch.InvoiceRuns, issued, paid, payments)
 	})
 }
 

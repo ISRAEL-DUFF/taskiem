@@ -17,10 +17,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/forms"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -48,8 +51,10 @@ type Service struct {
 	OwnSenders []string
 	// AppURL is the web app's, for links in owners' notices.
 	AppURL string
-	Logger *slog.Logger
-	Now    func() time.Time
+	// Channels is told that email comes in.
+	Channels *channelwatch.Recorder
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // Limits on what a run gets of a message: the text and HTML are cut
@@ -108,6 +113,9 @@ func (s *Service) Drain(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	if len(list) > 0 {
+		s.Channels.Came(ctx, channelwatch.EmailIn)
+	}
 	for _, x := range list {
 		if err := s.process(ctx, x); err != nil {
 			errs = append(errs, fmt.Errorf("email %s: %w", x.id, err))
@@ -124,10 +132,13 @@ func (s *Service) Drain(ctx context.Context) error {
 func (s *Service) Run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.EmailIn)
 	for {
-		if err := s.Drain(ctx); err != nil && ctx.Err() == nil {
+		err := s.Drain(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.log().Error("email: draining the inbox", "err", err)
 		}
+		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.EmailIn, err)
 		select {
 		case <-ctx.Done():
 			return
@@ -170,11 +181,13 @@ func (s *Service) process(ctx context.Context, x inboxRow) error {
 	metaRaw, err := s.Keys.OpenBytes(MetaAAD(x.id), x.meta)
 	if err != nil {
 		s.log().Error("email: an inbox row that does not open; dropped", "id", x.id)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Emails, x.tenant)
 		return nil //nolint:nilerr // dropped on purpose: retrying cannot open it
 	}
 	raw, err := s.Keys.OpenBytes(RawAAD(x.id), x.raw)
 	if err != nil {
 		s.log().Error("email: an inbox message that does not open; dropped", "id", x.id)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Emails, x.tenant)
 		return nil //nolint:nilerr // as above
 	}
 	var meta Meta
@@ -319,7 +332,7 @@ func (s *Service) startRun(ctx context.Context, x inboxRow, meta Meta, msg *Mess
 	st, err := s.Start(ctx, runtime.StartRequest{TenantID: x.tenant, WorkflowID: ep.workflow, Version: ep.version, Environment: ep.env,
 		Trigger: plain, StartedBy: "email:" + Domain(msg.From.Address), TriggerID: "email/" + ep.workflow.String() + "/" + ep.env, DedupKey: hex.EncodeToString(x.idem)})
 	if le, ok := runtime.IsLimit(err); ok {
-		return record{status: "refused", note: "Not started: the plan's limit " + le.Limit + " was reached."}, nil, nil
+		return record{status: "refused", note: le.NotStarted()}, nil, nil
 	}
 	if err != nil {
 		return record{}, nil, err

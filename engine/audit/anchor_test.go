@@ -130,3 +130,33 @@ func TestAnchorsCatchARewrittenChain(t *testing.T) {
 		t.Error("an anchor was changed")
 	}
 }
+
+// One business's anchor that cannot be written leaves the others anchored;
+// when not one can be, the place itself does not answer, and that is said
+// as the job's own failure (jobwatch.Beat tells the two apart).
+func TestOneAnchorThatCannotBeWritten(t *testing.T) {
+	d := dbtest.New(t)
+	a, b := d.SeedTenant(t, nil), d.SeedTenant(t, nil)
+	appendEntries(t, d, a.ID, 1)
+	appendEntries(t, d, b.ID, 1)
+	signer, err := audit.NewSigner(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, a.ID.String()+".jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	joined := func(err error) bool { _, ok := err.(interface{ Unwrap() []error }); return ok }
+	x := &audit.Anchorer{Pool: d.App, Signer: signer, Dir: dir, Interval: time.Hour}
+	if n, err := x.Tick(ctx); n < 1 || err == nil || !joined(err) || !strings.Contains(err.Error(), a.ID.String()) {
+		t.Fatalf("one that cannot be written: %d %v", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, b.ID.String()+".jsonl")); err != nil {
+		t.Fatalf("the other: %v", err)
+	}
+	// Only the one that fails is due now.
+	if n, err := x.Tick(ctx); n != 0 || err == nil || joined(err) {
+		t.Fatalf("when none can be: %d %v", n, err)
+	}
+}

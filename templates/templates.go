@@ -43,6 +43,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -513,12 +514,32 @@ func (t *Template) TablesFor(values map[string]any) []Table {
 // (workflows made from them still load them).
 func (l *Library) List() []*Template { return l.list }
 
+// hidden are the templates Taskiem's staff took down for now.
+var hidden atomic.Pointer[map[string]bool]
+
+// Hide takes these templates, and no others, out of what people are offered
+// or can start from (docs/operator-console.md#ready-workflows). What was
+// made from one goes on, and so does what Taskiem makes itself.
+func Hide(ids []string) {
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		m[id] = true
+	}
+	hidden.Store(&m)
+}
+
+// Hidden reports whether the template is taken down for now.
+func (t *Template) Hidden() bool {
+	m := hidden.Load()
+	return m != nil && (*m)[t.ID]
+}
+
 // Offered returns the templates offered to people: every one not
-// superseded, in id order.
+// superseded or taken down, in id order.
 func (l *Library) Offered() []*Template {
 	var out []*Template
 	for _, t := range l.list {
-		if t.SupersededBy == "" {
+		if t.SupersededBy == "" && !t.Hidden() {
 			out = append(out, t)
 		}
 	}

@@ -187,7 +187,7 @@ export function Billing() {
                 </dd>
               </>
             )}
-            {data.pending_plan && (
+            {data.pending_plan && !sub.cancel_at_period_end && (
               <>
                 <dt>From {day(sub.period_end)}</dt>
                 <dd>{data.pending_plan.name}</dd>
@@ -354,6 +354,56 @@ export function Billing() {
                   Open {i.number}
                 </a>
               </Row>
+            ))}
+          </Items>
+        </section>
+      )}
+
+      {!!data.credit_notes?.length && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Credit notes</h2>
+          <Items label="Credit notes">
+            {data.credit_notes.map((c) => (
+              <Row
+                key={c.id}
+                icon="invoices"
+                tone="ok"
+                title={c.number}
+                side={<span className="item-figure">{naira(c.total_kobo)}</span>}
+                sub={
+                  <span className="sub">
+                    {fmtTime(c.at)} · off invoice {c.invoice}
+                  </span>
+                }
+                testid="billing-credit-note"
+              >
+                <a className="button small" href={`/v1/billing/credit-notes/${c.id}`} target="_blank" rel="noreferrer">
+                  Open {c.number}
+                </a>
+              </Row>
+            ))}
+          </Items>
+        </section>
+      )}
+
+      {!!data.refunds?.length && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Sent back to you</h2>
+          <Items label="Sent back to you">
+            {data.refunds.map((r) => (
+              <Row
+                key={r.id}
+                icon="money"
+                tone={r.done ? "ok" : "warn"}
+                title={r.invoice}
+                side={<span className="item-figure">{r.currency === "NGN" ? naira(r.amount_kobo) : `${(r.amount_kobo / 100).toFixed(2)} ${r.currency}`}</span>}
+                sub={
+                  <span className="sub">
+                    {fmtTime(r.at)} <span className={`badge ${r.done ? "ok" : "open"}`}>{r.done ? "Sent back" : "On its way"}</span>
+                  </span>
+                }
+                testid="billing-refund"
+              />
             ))}
           </Items>
         </section>

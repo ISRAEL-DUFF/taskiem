@@ -42,6 +42,7 @@ import '../chat/addresses.dart' show SavedAddressesPage;
 import '../chat/discover.dart' show DiscoverTab;
 import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/group_new.dart' show GroupJoinScreen;
+import '../chat/help.dart' show HelpScreen;
 import '../chat/my_chat.dart';
 import '../chat/your_orders.dart' show YourOrdersTab;
 import '../chat/you_taskiem.dart' show YouTaskiemScreen;
@@ -66,6 +67,7 @@ import 'sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'forgot_password.dart' show ResetPasswordScreen;
+import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
 import 'sign_in_way.dart';
@@ -73,10 +75,12 @@ import 'start_something.dart';
 import 'you_links.dart';
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you_pin.dart' show PinScreen;
+import 'data_copy.dart';
 import 'you_account.dart';
 import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
 import 'switcher.dart';
+import 'terms.dart' show TermsLine;
 import 'test_code.dart';
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
@@ -154,6 +158,9 @@ class _YouHomeState extends State<YouHome> with Polling {
     if (i == youTabWallet && tabs?.open == i) _walletShown.value++;
     tabs?.show(i);
   }
+
+  /// What Taskiem tells everyone.
+  late final _told = Announcements(widget.auth);
 
   /// The tabs, for a link that opens one.
   final _tabs = GlobalKey<HomeTabsState>();
@@ -265,6 +272,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     standingSeen.removeListener(_standingSeen);
     _chats.dispose();
     _q.dispose();
+    _told.dispose();
     _ordersShown.dispose();
     _walletShown.dispose();
     super.dispose();
@@ -290,6 +298,7 @@ class _YouHomeState extends State<YouHome> with Polling {
   Future<void> _load() async {
     await Future.wait([
       _readStanding(),
+      _told.load(),
       _chats.load(),
       () async {
         try {
@@ -522,6 +531,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     count: () => _chats.unread,
     counted: _chats,
     offline: widget.auth.transport.offline,
+    news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
     onShow: (i) {
       if (i == youTabOrders) _ordersShown.value++;
       if (i == youTabWallet) _walletShown.value++;
@@ -1076,6 +1086,8 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
+                TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', square: look.teal, onTap: () => tkPush<void>(context, HelpScreen(auth: auth, now: now))),
+                TkListRow(title: 'Get a copy of your data', icon: 'b-file', square: look.blue, onTap: () => tkPush<void>(context, DataCopyScreen(auth: auth))),
                 TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
                 TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],

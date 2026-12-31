@@ -29,8 +29,11 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/content"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
@@ -41,10 +44,12 @@ import (
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/lru"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
@@ -55,9 +60,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
-	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
@@ -68,9 +73,6 @@ import (
 
 // Server serves the API.
 type Server struct {
-	// Payouts knows the days payment companies pay on (TASKIEM_PUBLIC_HOLIDAYS
-	// adds Eid and declared holidays); nil knows the fixed ones.
-	Payouts *settlements.Calendar
 	// PageOrderCards writes an order from the page its own card in the
 	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
 	// off, the day's card and the pinned bar say how many there are.
@@ -310,10 +312,21 @@ type Server struct {
 	RetiredAnchorKeys []ed25519.PublicKey
 	// WhatsApp is the platform number (spec 11); nil turns the channel off.
 	WhatsApp *whatsapp.Platform
+	// Channels writes down how WhatsApp, Slack, USSD and the others do
+	// (engine/channelwatch); nil writes nothing.
+	Channels *channelwatch.Recorder
 	// WhatsAppPublic answers numbers bound to no one; nil sends how to link.
 	WhatsAppPublic WhatsAppPublic
 	// Telegram is the platform bot (decision 0035); nil turns the channel off.
 	Telegram *telegram.Platform
+	// Costs counts sign-in codes sent on Telegram; nil counts nothing (the
+	// other ways count themselves as they send).
+	Costs *costs.Recorder
+	// Content is what staff set for everyone: translations, ready workflows
+	// taken down, the terms and privacy notice; nil: nothing.
+	Content *content.Watch
+	// Switches is what staff switched off for everyone; nil: nothing.
+	Switches *switches.Watch
 	// Slack is Taskiem's Slack app, for approvals in a business's workspace
 	// (decision 0051, slack.go); nil turns the channel off.
 	Slack *SlackApp
@@ -326,6 +339,8 @@ type Server struct {
 	ReachKeys *forms.Keys
 	ReachHost string
 	Messages  *sender.Queue
+	// handler is this server's own, once Handler made it.
+	handler http.Handler
 	// CodeSMS texts a person their own sign-in code (phone_signin.go), with
 	// no tenant and no outbox; nil when no SMS provider is configured, and
 	// codes then go by WhatsApp only.
@@ -342,6 +357,9 @@ type Server struct {
 	// PhoneIndex finds a person's storefront orders by their verified
 	// phone (engine/phoneindex); nil: none are found.
 	PhoneIndex *phoneindex.Index
+	// PayAccounts are the bank accounts staff froze (ops_frozen.go); the
+	// worker that sends payments asks the same.
+	PayAccounts payouts.Accounts
 	// People is finding people and what each may see of another
 	// (people.go, engine/people); nil: one with no key (no links, contact
 	// matching or adding contacts).
@@ -427,6 +445,7 @@ type Server struct {
 	// previewAnyPort lets a link preview reach any port (tests' local pages).
 	previewAnyPort bool
 	bg             sync.WaitGroup
+	supportKeys    supportBoxes // what support cases are sealed with (support_box.go)
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
 	// failShopRefresh makes every refresh of a shop's copy fail (tests:
 	// FailShopRefresh).
@@ -488,6 +507,11 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/phone/start", s.phoneStart) // the phone way in (phone_signin.go)
 		r.Post("/auth/phone/verify", s.phoneVerify)
 		r.Post("/auth/phone/create", s.phoneCreate)
+		r.Post("/auth/phone/mine", s.phoneStillMine) // "Is this a new number for you?": no (reissued.go)
+		r.Post("/auth/set-aside/claim", s.claimSetAside)
+		r.Post("/auth/recovery/look", s.recoveryLook) // the links of an account being recovered (ops_recovery.go)
+		r.Post("/auth/recovery/confirm", s.recoveryConfirm)
+		r.Post("/auth/recovery/stop", s.recoveryStop)
 		r.Post("/signup/app/code", s.appSignupCode) // signing up in the app as on WhatsApp (app_signup.go)
 		r.Post("/signup/app/verify", s.appSignupVerify)
 		r.Post("/signup/app/turn", s.appSignupTurn)
@@ -545,7 +569,9 @@ func (s *Server) Handler() http.Handler {
 			r.Route("/keys", s.keyRoutes)                            // encryption keys and BYOK (keys.go)
 			r.Post("/auth/logout", s.logout)
 			r.Get("/me", s.me)
-			r.Post("/me/terms", s.answerTerms) // agreeing to the terms (onboarding.go)
+			r.Post("/me/terms", s.answerTerms)          // agreeing to the terms (onboarding.go)
+			r.Get("/me/announcement", s.myAnnouncement) // what Taskiem tells everyone (announcements.go)
+			r.Post("/me/announcement/{id}", s.seeAnnouncement)
 			r.Post("/me/password", s.changePassword)
 			r.Put("/me/chat-signin", s.setChatSignin)   // signing in with the chat, on or off (chat_signin.go)
 			r.Put("/me/passkey-only", s.setPasskeyOnly) // only sign in with my passkey (passkey_rule.go)
@@ -561,6 +587,14 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermMemberManage)).Get("/agent-visits", s.listAgentVisits)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits", s.inviteAgent)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits/{id}/end", s.endAgentVisit)
+			r.With(s.tenantWide).Get("/support-access", s.supportAccess) // Taskiem's staff looking inside, an owner's to allow (support_access.go)
+			r.With(s.tenantWide).Post("/support-access/{id}/allow", s.answerSupportAccess("allow"))
+			r.With(s.tenantWide).Post("/support-access/{id}/refuse", s.answerSupportAccess("refuse"))
+			r.With(s.tenantWide).Post("/support-access/{id}/end", s.answerSupportAccess("end"))
+			r.Get("/me/support", s.mySupport) // help from a person at Taskiem (support.go)
+			r.Post("/me/support", s.askSupport)
+			r.Get("/me/support/{id}", s.mySupport)
+			r.Post("/me/support/{id}", s.writeSupport)
 			r.Get("/me/invitations", s.myInvitations)
 			r.Post("/me/invitations/{tenant}/accept", s.acceptInvitation)
 			r.Post("/me/invitations/{tenant}/decline", s.declineInvitation)
@@ -1107,6 +1141,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Post("/workflows/{wf}/versions/{v}/git-request", s.retryProposal)
 		})
 	})
+	for document := range legalTitles { // for anyone (legal.go)
+		r.Get("/"+document, s.legalPage(document))
+		r.Head("/"+document, s.legalPage(document))
+	}
 	if s.Static != nil {
 		r.Handle("/*", s.Static)
 	} else {
@@ -1116,6 +1154,7 @@ func (s *Server) Handler() http.Handler {
 		// A person's link's page (people.go).
 		r.Get("/p/{code}", s.personLinkHTML)
 	}
+	s.handler = r // a copy of someone's data asks their own pages (data_copy.go)
 	return r
 }
 
@@ -1265,8 +1304,15 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, runtime.ErrNotFound), errors.Is(err, secrets.ErrNotFound), errors.Is(err, pgx.ErrNoRows):
 		writeErr(w, http.StatusNotFound, "not found")
+	case isAccountLocked(err):
+		// Signing in, by whatever way (ops_locks.go).
+		writeJSON(w, http.StatusLocked, map[string]string{"error": s.lockedWords(lang.EN), "code": "account_locked"})
 	case errors.Is(err, runtime.ErrTenantSuspended):
 		writeErr(w, http.StatusLocked, err.Error())
+	case switchedOff(w, err):
+		// Off for everyone, for now (ops_switches.go).
+	case errors.As(err, new(*payouts.Held)):
+		writeJSON(w, http.StatusLocked, map[string]string{"error": err.Error(), "code": payouts.Code})
 	case errors.Is(err, errUpstream):
 		// A provider that did not answer, or answered what cannot be read.
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": strings.TrimPrefix(err.Error(), "upstream: "), "code": "provider"})

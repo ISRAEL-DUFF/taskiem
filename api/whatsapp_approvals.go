@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -50,10 +51,13 @@ func (s *Server) RunWhatsApp(ctx context.Context) error {
 	if len(s.chatChannelsOn()) == 0 {
 		return nil
 	}
+	s.jobBegan(ctx, jobwatch.Chats)
 	for {
-		if err := s.WhatsAppTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.WhatsAppTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("whatsapp notifier", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Chats, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -171,6 +175,45 @@ func (s *Server) waNotifyApprovals(ctx context.Context, tenant uuid.UUID) error 
 	return errors.Join(errs...)
 }
 
+// approversSQL finds who could decide open approvals now: %[1]s says which
+// (a), and %[2]s for whom (c). $2 is the roles that work the orders. Whether
+// each really may is their principal's to say (mayDecide).
+const approversSQL = `WITH open AS (
+	  SELECT a.run_id, a.step_id, a.level, a.role,
+	         COALESCE((a.constraints->>'forbid_self_approval')::boolean, true) AS forbid_self,
+	         COALESCE((a.constraints->>'distinct_approvers')::boolean, true) AS distinct_ap,
+	         COALESCE((a.constraints->>'forbid_sole_approver')::boolean, false) AS forbid_sole
+	    FROM approvals a WHERE a.status = 'open' AND %[1]s),
+	cand AS (
+	  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, m.user_id FROM open o
+	    JOIN memberships m ON o.role IS NULL OR m.role IN (o.role, 'owner')
+	  UNION
+	  -- The shop's own order steps go to those who work the orders
+	  -- too (order.handle: a cashier), by a built-in or own role.
+	  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, m.user_id FROM open o
+	    JOIN runs ro ON ro.id = o.run_id
+	    JOIN memberships m ON true LEFT JOIN roles rr ON rr.tenant_id = m.tenant_id AND rr.name = m.role
+	   WHERE ro.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') AND o.step_id IN ('decide', 'done', 'done_paid')
+	     AND ((rr.name IS NULL AND m.role = ANY ($2)) OR rr.permissions && ARRAY['order.handle', 'storefront.manage'])
+	  UNION
+	  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
+	     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
+	     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
+	SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role,
+	       c.step_id IN ('decide', 'done', 'done_paid') AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
+	  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
+	 WHERE %[2]s
+	   AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = c.run_id AND d.step_id = c.step_id
+	                     AND (d.level = c.level OR c.distinct_ap) AND (d.user_id = c.user_id OR d.on_behalf_of = c.user_id))
+	   AND NOT (c.forbid_self AND c.user_id::text IN (COALESCE(taskiem_actor_human(r.started_by), ''),
+	                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.created_by), '') END,
+	                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.published_by::text), '') END)
+	            AND (c.forbid_sole OR NOT taskiem_sole_approver(c.role, c.user_id))
+	            -- One of the two owners a withdrawal takes (vote).
+	            AND NOT (wv.kept AND c.distinct_ap AND taskiem_approvers_short(c.role, c.user_id,
+	                (SELECT CASE WHEN jsonb_typeof(a.levels) = 'array' THEN jsonb_array_length(a.levels) ELSE 0 END FROM approvals a WHERE a.run_id = c.run_id AND a.step_id = c.step_id))))
+	 LIMIT 200`
+
 // notifyApprovalsOn queues requests to the approvers linked on one channel
 // who have not had them there.
 func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channel string) error {
@@ -181,45 +224,11 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			return err
 		}
 		_, _ = tx.Exec(ctx, `DELETE FROM whatsapp_tokens WHERE expires_at < now() - interval '7 days'`)
-		rows, err := tx.Query(ctx, `WITH open AS (
-			  SELECT a.run_id, a.step_id, a.level, a.role,
-			         COALESCE((a.constraints->>'forbid_self_approval')::boolean, true) AS forbid_self,
-			         COALESCE((a.constraints->>'distinct_approvers')::boolean, true) AS distinct_ap,
-			         COALESCE((a.constraints->>'forbid_sole_approver')::boolean, false) AS forbid_sole
-			    FROM approvals a WHERE a.status = 'open' AND a.requested_at > now() - interval '7 days'),
-			cand AS (
-			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, m.user_id FROM open o
-			    JOIN memberships m ON o.role IS NULL OR m.role IN (o.role, 'owner')
-			  UNION
-			  -- The shop's own order steps go to those who work the orders
-			  -- too (order.handle: a cashier), by a built-in or own role.
-			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, m.user_id FROM open o
-			    JOIN runs ro ON ro.id = o.run_id
-			    JOIN memberships m ON true LEFT JOIN roles rr ON rr.tenant_id = m.tenant_id AND rr.name = m.role
-			   WHERE `+fmt.Sprintf(shopOrderStep, "ro", "o")+`
-			     AND ((rr.name IS NULL AND m.role = ANY ($2)) OR rr.permissions && ARRAY['order.handle', 'storefront.manage'])
-			  UNION
-			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
-			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
-			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
-			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role,
-			       c.step_id IN ('decide', 'done', 'done_paid') AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
-			  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
-			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
+		rows, err := tx.Query(ctx, fmt.Sprintf(approversSQL, "a.requested_at > now() - interval '7 days'", `NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
 			                     AND n.channel = $1
 			                     -- Set aside as not able to decide it: looked at again
 			                     -- after an hour (a role given since).
-			                     AND (n.error IS DISTINCT FROM 'may_not_decide' OR n.sent_at > now() - interval '1 hour'))
-			   AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = c.run_id AND d.step_id = c.step_id
-			                     AND (d.level = c.level OR c.distinct_ap) AND (d.user_id = c.user_id OR d.on_behalf_of = c.user_id))
-			   AND NOT (c.forbid_self AND c.user_id::text IN (COALESCE(taskiem_actor_human(r.started_by), ''),
-			                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.created_by), '') END,
-			                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.published_by::text), '') END)
-			            AND (c.forbid_sole OR NOT taskiem_sole_approver(c.role, c.user_id))
-			            -- One of the two owners a withdrawal takes (vote).
-			            AND NOT (wv.kept AND c.distinct_ap AND taskiem_approvers_short(c.role, c.user_id,
-			                (SELECT CASE WHEN jsonb_typeof(a.levels) = 'array' THEN jsonb_array_length(a.levels) ELSE 0 END FROM approvals a WHERE a.run_id = c.run_id AND a.step_id = c.step_id))))
-			 LIMIT 200`, channel, holdingAll(PermOrders))
+			                     AND (n.error IS DISTINCT FROM 'may_not_decide' OR n.sent_at > now() - interval '1 hour'))`), channel, holdingAll(PermOrders))
 		if err != nil {
 			return err
 		}
@@ -335,10 +344,13 @@ const approvalBellEvery = 15 * time.Second
 func (s *Server) RunApprovalBell(ctx context.Context) {
 	tick := time.NewTicker(approvalBellEvery)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.Bell)
 	for {
-		if err := s.ApprovalBellTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.ApprovalBellTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Warn("approvals: the bell", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Bell, err)
 		select {
 		case <-ctx.Done():
 			return

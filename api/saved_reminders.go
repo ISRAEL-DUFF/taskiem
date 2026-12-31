@@ -742,25 +742,34 @@ func (s *Server) tellSavedReminder(ctx context.Context, tenant, user uuid.UUID, 
 	}
 }
 
-// tellOwnReminder sends one's own reminder to one's own chats: the
-// WhatsApp number and Telegram account they linked, on Taskiem's own
-// number and bot, tied to no business.
+// tellOwnReminder sends one's own reminder to one's own chats.
 func (s *Server) tellOwnReminder(ctx context.Context, user uuid.UUID, title, body string) {
-	msg := linkPhoneMessage(uuid.Nil, "", whatsapp.SafeText(title), whatsapp.SafeText(body), nil)
+	s.sendOwnChats(ctx, user, linkPhoneMessage(uuid.Nil, "", whatsapp.SafeText(title), whatsapp.SafeText(body), nil))
+}
+
+// sendOwnChats sends msg to a person's own chats: the WhatsApp number and
+// Telegram account they linked, on Taskiem's own number and bot, tied to no
+// business. It returns those that took it.
+func (s *Server) sendOwnChats(ctx context.Context, user uuid.UUID, msg whatsapp.Message) (sent []string) {
 	number, telegram, err := s.ownChats(ctx, user)
 	if err != nil {
-		s.Logger.Warn("saved: one's own chats", "err", err)
+		s.Logger.Warn("a person's own chats", "err", err)
 	}
 	if number != "" {
 		if _, err := s.WhatsApp.Send(ctx, number, msg); err != nil {
-			s.Logger.Warn("saved: one's own reminder on WhatsApp", "err", err)
+			s.Logger.Warn("a person's own message on WhatsApp", "err", err)
+		} else {
+			sent = append(sent, "whatsapp")
 		}
 	}
 	if telegram != 0 {
 		if _, err := s.Telegram.Send(ctx, "tg:"+strconv.FormatInt(telegram, 10), msg); err != nil {
-			s.Logger.Warn("saved: one's own reminder on Telegram", "err", err)
+			s.Logger.Warn("a person's own message on Telegram", "err", err)
+		} else {
+			sent = append(sent, "telegram")
 		}
 	}
+	return sent
 }
 
 // ownChats are the WhatsApp number and the Telegram account a person

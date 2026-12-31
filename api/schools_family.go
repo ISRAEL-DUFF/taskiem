@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -398,14 +399,17 @@ func (s *Server) runSchoolFamilyInbox(ctx context.Context) {
 	}
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
+	s.jobBegan(ctx, jobwatch.SchoolFamilies)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := s.schoolsSvc().DrainFamilyInbox(ctx); err != nil && ctx.Err() == nil {
+			err := s.schoolsSvc().DrainFamilyInbox(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("schools: family inbox", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.SchoolFamilies, err)
 		}
 	}
 }

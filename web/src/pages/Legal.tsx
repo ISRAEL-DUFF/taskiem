@@ -12,7 +12,7 @@ import { get } from "../api";
 import { useLoad } from "../ui";
 
 /** When the words below last changed, as the pages say it. */
-export const LEGAL_UPDATED = "20 November 2026";
+export const LEGAL_UPDATED = "28 December 2026";
 
 /** Where people write to Taskiem (TASKIEM_SUPPORT_EMAIL), when it is set. */
 function useSupportEmail(): string | undefined {
@@ -40,7 +40,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** /privacy: the privacy notice. */
+/** /privacy: the privacy notice, until one is published in the staff console (api/legal.go). */
 export function PrivacyPage() {
   const email = useSupportEmail();
   return (
@@ -131,6 +131,17 @@ export function PrivacyPage() {
             <b>The people you chat with</b> see your name and photo, and your number only if you choose to show it.
           </li>
           <li>
+            <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
+            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. If that is not enough to help, one of
+            them can ask the business's owner to let them look at one part of it: its orders, its messages with customers, its invoices or its workflows, with the
+            names, numbers and addresses in them. They can look only if the owner says yes, for 24 hours at most, and change nothing. The owner sees what they
+            opened. Schools are never opened in this way. Some of them can also
+            find your account by your whole phone number or email, to help you sign in. The search shows them part of your number or email and how many
+            businesses you are in. Once they write down why, they see your name, number and email, how and on what kind of device you sign in and when,
+            which codes you asked for (never the codes), whether you use WhatsApp or Telegram with us, which businesses you are in, whether your chats
+            were suspended or someone asked us to delete your account, and whether you have a money space (never what is in it). Each time they look is recorded.
+          </li>
+          <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver
             notifications), Meta when you use Taskiem on WhatsApp, the services that send sign-in codes by text message and email, AI model providers
             (for the help described above), a speech-to-text service when a voice note is turned into words, and each business's own payment
@@ -164,6 +175,10 @@ export function PrivacyPage() {
             A business's records, including its copy of its conversations with you and your orders with it: as long as that business keeps them under
             its own rules and the law (for example, tax records).
           </li>
+          <li>
+            What you ask Taskiem's support, with the answers and our staff's notes: until you delete your account, and at most a year after the question
+            is closed. Notes our staff keep about your account go with it.
+          </li>
           <li>Records kept for safety and the law (the record of important actions, reports, payments): for the time the law or our safety needs.</li>
         </ul>
       </Section>
@@ -179,7 +194,9 @@ export function PrivacyPage() {
       <Section title="Your choices and rights">
         <p>Under Nigeria's Data Protection Act 2023 and similar laws, you can:</p>
         <ul>
-          <li>see the data we keep about you, and have a copy;</li>
+          <li>
+            see the data we keep about you, and have a copy (<Link to="/you/settings/copy">You › Settings › Get a copy of your data</Link>);
+          </li>
           <li>have it corrected;</li>
           <li>
             have it deleted: delete your account at any time (<Link to="/delete-account">how to delete your account</Link>);
@@ -245,7 +262,8 @@ export function DeleteAccountPage() {
           <li>Confirm it is you, then press Delete my account.</li>
         </ol>
         <p>
-          If you cannot sign in, write to <WriteToUs email={email} /> from the phone number or email on your account, and we will delete it for you.
+          If you cannot sign in, write to <WriteToUs email={email} /> from the phone number or email on your account, and we will delete it for
+          you. We make sure it is you, write to that phone and email first, and delete it three days later.
         </p>
       </Section>
 
@@ -284,7 +302,7 @@ export function DeleteAccountPage() {
       </Section>
 
       <p className="legal-links">
-        <Link to="/privacy">Privacy notice</Link> · <Link to="/login">Back to Taskiem</Link>
+        <a href="/privacy">Privacy notice</a> · <Link to="/login">Back to Taskiem</Link>
       </p>
     </article>
   );

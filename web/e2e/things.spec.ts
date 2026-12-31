@@ -44,6 +44,7 @@ async function axeAt(page: Page, where: string) {
 
 /** Without a permission: /v1/me as the server says it, less those. */
 async function without(page: Page, ...perms: string[]) {
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r) => {
     const res = await r.fetch();
     const me = await res.json();

@@ -59,6 +59,7 @@ func (s *Server) linkChatRoutes(r chi.Router) {
 	r.Get("/link-chats/{link}/refs", s.linkChatRefs)
 	r.Get("/link-chats/{link}/card", s.linkChatCard)
 	r.Post("/link-chats/{link}/read", s.readLinkChat)
+	r.With(write, s.tenantWide).Post("/link-chats/{link}/report", s.reportLinkChat)
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/typing", s.linkTyping)
 	r.With(write, s.tenantWide, paced).Post("/link-chats/{link}/forward", s.forwardLinkMessage)
 	r.With(write, s.tenantWide).Post("/link-chats/{link}/messages/{id}/hide", s.hideLinkMessage)
