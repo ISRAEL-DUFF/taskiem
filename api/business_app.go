@@ -62,6 +62,7 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(edit, s.tenantWide).Get("/app/requests/{id}", s.businessAppRequest)
 	r.With(edit, s.tenantWide).Get("/app/people", s.businessAppPeople)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/answers/{request}", s.answerAppLater)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/tell", s.tellAppPerson)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
@@ -1205,7 +1206,7 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		return tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE (`+appStateNow+`) IN ('trouble', 'unknown')), COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY took_ms), 0)
-			FROM app_requests WHERE tenant_id = $1 AND kind <> 'try' AND created_at > now() - interval '24 hours'`, tenant).Scan(&asked, &went, &slow)
+			FROM app_requests WHERE tenant_id = $1 AND kind NOT IN ('try', 'tell') AND created_at > now() - interval '24 hours'`, tenant).Scan(&asked, &went, &slow)
 	})
 	if err != nil {
 		s.fail(w, r, err)

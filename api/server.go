@@ -199,6 +199,8 @@ type Server struct {
 	// uses DNS and fetches through a default egress guard.
 	SiteProver *embedsites.Prover
 	// AppsGuard is the egress guard calls to companies' own systems go
+	// AppNow is the time apps' messages are counted by; nil is the clock.
+	AppNow func() time.Time
 	// through (business apps); nil uses a default one, to public
 	// addresses only.
 	AppsGuard *egress.Guard

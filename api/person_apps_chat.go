@@ -78,6 +78,9 @@ type appCard struct {
 	Ask  *appAskOut  `json:"ask,omitempty"`
 	Pin  *appPinOut  `json:"pin,omitempty"`
 	Code *appCodeOut `json:"code,omitempty"`
+	// Tell is what kind of message it is, of view told: one the company
+	// started (person_apps_tell.go). Its State and Until are an ask's.
+	Tell *appTellOut `json:"tell,omitempty"`
 	// Of waiting for the company's later answer: until when, and its own
 	// word for giving up.
 	Until *time.Time `json:"until,omitempty"`
@@ -181,6 +184,11 @@ func (c *appCard) inWords() string {
 			}
 			out = append(out, "Update Taskiem to say yes or no.")
 		}
+	case "told":
+		out = append(out, c.Answer.Words())
+		if c.Tell.Yes != "" {
+			out = append(out, "Update Taskiem to answer "+c.Tell.Yes+" or "+c.Tell.No+".")
+		}
 	case "sorry":
 		out = append(out, c.Sorry)
 	case "trouble":
@@ -255,8 +263,11 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			continue
 		}
 		var c appCard
-		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || !slices.Contains([]string{"confirm", "waiting", "unknown", "ask", "pin", "link", "code"}, c.View) {
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || !slices.Contains([]string{"confirm", "waiting", "unknown", "ask", "pin", "link", "code", "told"}, c.View) {
 			continue
+		}
+		if c.View == "told" && c.State == "" {
+			continue // it asks nothing
 		}
 		cards = append(cards, held{i, c})
 		ids = append(ids, *c.Request)
@@ -275,10 +286,11 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		// as it is now, and at which turn
 		nowIs string
 		turn  int
+		said  *bool
 	}
 	now := map[uuid.UUID]stands{}
 	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, customer_id, reads, `+appStateNow+`, turn FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, CASE WHEN state = 'asking' THEN COALESCE(needs_at, created_at) ELSE COALESCE(ended_at, created_at) END, customer_id, reads, `+appStateNow+`, turn, said FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
 		if err != nil {
 			return err
 		}
@@ -286,7 +298,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		for rows.Next() {
 			var id uuid.UUID
 			var x stands
-			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust, &x.reads, &x.nowIs, &x.turn); err != nil {
+			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust, &x.reads, &x.nowIs, &x.turn, &x.said); err != nil {
 				return err
 			}
 			now[id] = x
@@ -299,6 +311,8 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		c, ended := h.card, false
 		x, ok := now[*c.Request]
 		switch {
+		case ok && c.View == "told":
+			c.State, c.Tell.Said = x.nowIs, x.said
 		case !ok:
 			c.State = "expired"
 		case x.state == "asking" && time.Since(x.at) > appAskFor:
@@ -308,7 +322,9 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		default:
 			c.State = x.state
 		}
-		if ok && (c.Turn > 0 || c.Until != nil) {
+		if c.View == "told" {
+			// As it stands, whatever became of it.
+		} else if ok && (c.Turn > 0 || c.Until != nil) {
 			// Asked for more, or promised for later: as it stands now.
 			if c.State = x.nowIs; c.Turn > 0 && x.nowIs != "expired" && x.nowIs != "cancelled" && (x.nowIs != "needs" || appCardTurn(x.tries, x.turn) != c.Turn) {
 				c.State = "answered"
@@ -316,7 +332,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		} else if ok && c.State == "unknown" && time.Since(x.at) > appInputKept {
 			c.State = "lost"
 		}
-		if ok && c.Turn == 0 && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
+		if ok && c.View != "told" && c.Turn == 0 && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
 			// Cut off after the yes, before any card said how it ended: this
 			// one says so, and asks again under the same number.
 			c.View, c.Answer, c.Pairs = "unknown", nil, nil

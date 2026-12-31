@@ -36,6 +36,8 @@ const (
 	// KindUnlinked: the account they brought is no longer theirs to use
 	// here, as their phone number changed; they may bring it again.
 	KindUnlinked = "unlinked"
+	// KindEvent: what a person said to a yes or no the company sent (tell.go).
+	KindEvent = "event"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.
@@ -72,6 +74,8 @@ type Request struct {
 	Pin string `json:"pin,omitempty"`
 	// Link is the step of a request of kind link.
 	Link *LinkStep `json:"link,omitempty"`
+	// Event is the yes or no of a request of kind event.
+	Event *Event `json:"event,omitempty"`
 }
 
 // Customer is who is asking, filled in by Taskiem's server from the person

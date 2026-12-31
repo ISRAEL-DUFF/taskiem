@@ -656,7 +656,9 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		a = *v
+		if a = *v; a.Status == "stopped" {
+			return customerSendErr{http.StatusConflict, "Taskiem stopped your app, so nothing of it is shown."}
+		}
 		reply, err := bizapps.ReadReply(raw, a.Doc, a.Links)
 		if err == nil && (!reply.Ends() || reply.Empty()) {
 			err = errors.New("a later answer is an answer or a sorry")
@@ -730,10 +732,10 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 
 // liveAppTx is a business's own app as it answers people now.
 func liveAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*personApp, error) {
-	a := &personApp{Tenant: tenant, Status: "live"}
+	a := &personApp{Tenant: tenant}
 	var doc []byte
-	if err := tx.QueryRow(ctx, `SELECT v.version, v.document, v.links FROM business_apps b JOIN business_app_versions v ON v.tenant_id = b.tenant_id AND v.version = b.live_version WHERE b.tenant_id = $1`, tenant).
-		Scan(&a.Version, &doc, &a.Links); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN b.stopped_at IS NOT NULL THEN 'stopped' ELSE b.status END, v.version, v.document, v.links FROM business_apps b JOIN business_app_versions v ON v.tenant_id = b.tenant_id AND v.version = b.live_version WHERE b.tenant_id = $1`, tenant).
+		Scan(&a.Status, &a.Version, &doc, &a.Links); err != nil {
 		return nil, err
 	}
 	d, err := bizapps.Parse(doc)

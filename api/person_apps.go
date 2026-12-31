@@ -45,7 +45,7 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code)$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -81,13 +81,15 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/answer", y(s.answerAppRequest))
 	r.Post("/me/app-requests/{id}/pin", y(s.pinAppRequest))
 	r.Post("/me/app-requests/{id}/code", y(s.codeAppRequest))
+	r.Post("/me/app-requests/{id}/say", y(s.sayAppRequest))
 	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 }
 
 // appStateNow is a request's state as it is now: a "yes?" nobody answered
 // in time is over, and one cut off on its way ended without a word.
-var appStateNow = fmt.Sprintf(`CASE WHEN state IN ('asking', 'needs') AND COALESCE(needs_at, created_at) < now() - interval '%d seconds' THEN 'expired'
+var appStateNow = fmt.Sprintf(`CASE WHEN kind = 'tell' AND state = 'asking' THEN CASE WHEN wait_until < now() THEN 'expired' ELSE 'asking' END
+	WHEN state IN ('asking', 'needs') AND COALESCE(needs_at, created_at) < now() - interval '%d seconds' THEN 'expired'
 	WHEN state = 'waiting' AND wait_until < now() THEN 'overdue'
 	WHEN state = 'working' AND run_id IS NULL AND COALESCE(ended_at, created_at) < now() - interval '%d seconds' THEN CASE WHEN tries > 0 THEN 'unknown' ELSE 'trouble' END
 	ELSE state END`, int(appAskFor.Seconds()), int(appStuck.Seconds()))
@@ -103,14 +105,16 @@ type personApp struct {
 	CheckedAt *time.Time
 	// Status: live, paused, closed (by the business) or stopped (by
 	// Taskiem, with why in Note).
-	Status    string
-	Note      *string
-	Version   int
-	Doc       *bizapps.Document
-	Links     []string
-	Added     bool
-	Sees      []string
+	Status  string
+	Note    *string
+	Version int
+	Doc     *bizapps.Document
+	Links   []string
+	Added   bool
+	Sees    []string
+	// Reminders: it may write to them; Offers: and with offers too.
 	Reminders bool
+	Offers    bool
 	AddedAt   time.Time
 	LastUsed  *time.Time
 }
@@ -140,9 +144,12 @@ type appOut struct {
 	Added bool     `json:"added"`
 	// Accounts: they may have one there already, and bring it; LinkedAt is
 	// when they did.
-	Accounts  bool         `json:"accounts,omitempty"`
-	LinkedAt  *time.Time   `json:"linked_at,omitempty"`
+	Accounts bool       `json:"accounts,omitempty"`
+	LinkedAt *time.Time `json:"linked_at,omitempty"`
+	// Reminders: it may write to them (false is muted). Offers: with
+	// offers too, off unless they turn them on.
 	Reminders bool         `json:"reminders"`
+	Offers    bool         `json:"offers"`
 	AddedAt   *time.Time   `json:"added_at,omitempty"`
 	LastUsed  *time.Time   `json:"last_used_at,omitempty"`
 	Help      bizapps.Help `json:"help"`
@@ -150,7 +157,7 @@ type appOut struct {
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status,
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, LastUsed: a.LastUsed, Help: a.Doc.Help}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 	}
@@ -187,7 +194,16 @@ func (s *Server) personApps(ctx context.Context, person uuid.UUID) ([]personApp,
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, scanPersonApp)
+		if out, err = pgx.CollectRows(rows, scanPersonApp); err != nil || len(out) == 0 {
+			return err
+		}
+		if rows, err = tx.Query(ctx, `SELECT tenant_id FROM person_apps WHERE person_id = $1 AND offers`, person); err != nil {
+			return err
+		}
+		on, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		for i := range out {
+			out[i].Offers = slices.Contains(on, out[i].Tenant)
+		}
 		return err
 	})
 	return out, err
@@ -224,7 +240,7 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 		if a.Doc, err = bizapps.Parse(doc); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT sees, reminders, added_at, last_used_at FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed)
+		err = tx.QueryRow(ctx, `SELECT sees, reminders, offers, added_at, last_used_at FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&a.Sees, &a.Reminders, &a.Offers, &a.AddedAt, &a.LastUsed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -1355,12 +1371,13 @@ func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, co
 	})
 }
 
-// patchMyApp is PATCH /v1/me/apps/{handle} {sees, reminders}.
+// patchMyApp is PATCH /v1/me/apps/{handle} {sees, reminders, offers}.
 func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 	ctx, person := r.Context(), principalFrom(r.Context()).UserID
 	var req struct {
 		Sees      *[]string `json:"sees"`
 		Reminders *bool     `json:"reminders"`
+		Offers    *bool     `json:"offers"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -1377,9 +1394,12 @@ func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 	if req.Reminders != nil {
 		a.Reminders = *req.Reminders
 	}
+	if req.Offers != nil {
+		a.Offers = *req.Offers
+	}
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE person_apps SET sees = $3, reminders = $4, words = CASE WHEN $5 THEN $6 ELSE words END WHERE person_id = $1 AND tenant_id = $2`,
-			person, a.Tenant, a.Sees, a.Reminders, req.Sees != nil, appSeesWords(a, a.Sees))
+		_, err := tx.Exec(ctx, `UPDATE person_apps SET sees = $3, reminders = $4, words = CASE WHEN $5 THEN $6 ELSE words END, offers = $7 WHERE person_id = $1 AND tenant_id = $2`,
+			person, a.Tenant, a.Sees, a.Reminders, req.Sees != nil, appSeesWords(a, a.Sees), a.Offers)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -1556,7 +1576,7 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, asked, COALESCE(trouble, ''), kind FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND kind IN ('command', 'added', 'removed', 'link', 'unlinked') ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
+		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, asked, COALESCE(trouble, ''), kind, said FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND (kind IN ('command', 'added', 'removed', 'link', 'unlinked') OR said IS NOT NULL) ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
 		if err != nil {
 			return err
 		}
@@ -1565,10 +1585,11 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 			env   map[string]any
 			asked map[string]any
 			kind  string
+			said  *bool
 		}
 		got, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (row, error) {
 			var v row
-			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.asked, &v.Trouble, &v.kind)
+			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.asked, &v.Trouble, &v.kind, &v.said)
 		})
 		if err != nil {
 			return err
@@ -1588,6 +1609,11 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 				g.Title = "Your account there"
 			case bizapps.KindUnlinked:
 				g.Title = "Your phone number changed"
+			case "tell":
+				g.Command, g.Title = "", "You answered No"
+				if *g.said {
+					g.Title = "You answered Yes"
+				}
 			}
 			if in, _ := s.openAppBody(ctx, tx, a.Tenant, g.env).(map[string]any); in != nil {
 				fields, read := forms[g.Command]
@@ -1652,7 +1678,7 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var waits bool
 		err = s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE id = $1 AND person_id = $2 AND state IN ('asking', 'needs')`, req, person)
+			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE id = $1 AND person_id = $2 AND kind <> 'tell' AND state IN ('asking', 'needs')`, req, person)
 			if err != nil || tag.RowsAffected() > 0 {
 				return err
 			}

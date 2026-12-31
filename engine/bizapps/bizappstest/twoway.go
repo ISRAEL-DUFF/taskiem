@@ -20,6 +20,7 @@ type twoWay struct {
 	onWay  bool
 	old    string // an old customer's account, known by a code alone
 	code   string
+	events []bizapps.Event
 	broken string // what the PIN it opened was, when it was not one
 }
 
@@ -44,6 +45,13 @@ func (c *Company) Waits() []string {
 	return append([]string(nil), c.two.waits...)
 }
 
+// Events are the yeses and noes it was told, each once.
+func (c *Company) Events() []bizapps.Event {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]bizapps.Event(nil), c.two.events...)
+}
+
 // OnTheWay has the rider on the way: too late to stop.
 func (c *Company) OnTheWay(yes bool) { c.mu.Lock(); c.two.onWay = yes; c.mu.Unlock() }
 
@@ -55,6 +63,12 @@ func says(s string) map[string]any {
 func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 	t := &c.two
 	switch {
+	case q.Kind == bizapps.KindEvent && q.Event != nil:
+		t.events = append(t.events, *q.Event)
+		if q.Event.Yes {
+			return says("Thank you. 2 of 3 have said yes."), true
+		}
+		return nil, true
 	case q.Kind == bizapps.KindStopped:
 		if t.onWay {
 			return sorry("The rider is already on the way."), true

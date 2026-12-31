@@ -14,24 +14,37 @@
 -- * app_customers gains the company's own number for the person, sealed
 --   with the phone number they had when it was brought: with another
 --   number, it is not theirs until they bring it again.
+-- * A message a company starts is an app_request of kind tell: command is
+--   its kind (due, done, ...), ref the company's own name for it, digest
+--   what it said, and said the yes or no of one that asks. person_apps
+--   gains offers, off unless the person turns them on.
 
 -- +goose Up
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check, DROP CONSTRAINT app_requests_state_check;
 ALTER TABLE app_requests
-  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked')),
+  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked', 'tell')),
   ADD CONSTRAINT app_requests_state_check CHECK (state IN ('asking', 'needs', 'working', 'waiting', 'done', 'sorry', 'trouble', 'unknown', 'cancelled')),
   ADD COLUMN turn int NOT NULL DEFAULT 1 CHECK (turn BETWEEN 1 AND 100),
   ADD COLUMN needs jsonb,
   ADD COLUMN asked jsonb,
   -- When the person was last asked something: they have 30 minutes.
   ADD COLUMN needs_at timestamptz,
-  ADD COLUMN wait_until timestamptz;
+  ADD COLUMN wait_until timestamptz,
+  ADD COLUMN ref text CHECK (char_length(ref) BETWEEN 1 AND 64),
+  ADD COLUMN digest text,
+  ADD COLUMN said boolean;
+CREATE UNIQUE INDEX app_requests_ref ON app_requests (tenant_id, customer_id, ref) WHERE ref IS NOT NULL;
+CREATE INDEX app_requests_runs ON app_requests (created_at) WHERE state = 'working' AND run_id IS NOT NULL;
+ALTER TABLE person_apps ADD COLUMN offers boolean NOT NULL DEFAULT false;
 ALTER TABLE app_customers
   ADD COLUMN account jsonb,
   ADD COLUMN linked_at timestamptz;
 
 GRANT SELECT (id, tenant_id, needs, asked), UPDATE (needs, asked) ON app_requests TO taskiem_dispatch;
 GRANT SELECT (account), UPDATE (account) ON app_customers TO taskiem_dispatch;
+GRANT SELECT (tenant_id, person_id, customer_id, removed_at) ON app_customers TO taskiem_dispatch;
+GRANT SELECT (offers) ON person_apps TO taskiem_dispatch;
+GRANT SELECT (run_id, reads, customer_id) ON app_requests TO taskiem_dispatch;
 
 -- The space a person's own Taskiem chat is in, for the business one of
 -- whose requests was theirs: an answer that comes later is put there.
@@ -52,6 +65,41 @@ $$;
 ALTER FUNCTION taskiem_app_request_space(uuid, uuid) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_app_request_space(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_app_request_space(uuid, uuid) TO taskiem_app;
+
+-- Whom a business writes to, by the id its system knows them by: only while
+-- they have its app, with what they let it send.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_app_tell_to(p_tenant uuid, p_customer text) RETURNS TABLE (person_id uuid, space_id uuid, messages boolean, offers boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NOT (p_tenant = ANY (taskiem_tenant_scope())) THEN
+    RAISE EXCEPTION 'a business writes to its own app''s people only' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT p.person_id, m.tenant_id, p.reminders, p.offers FROM app_customers c
+     JOIN person_apps p ON p.person_id = c.person_id AND p.tenant_id = c.tenant_id
+     JOIN money_spaces m ON m.user_id = c.person_id
+    WHERE c.tenant_id = p_tenant AND c.customer_id = p_customer AND c.removed_at IS NULL LIMIT 1;
+END
+$$;
+-- Requests a workflow answers whose run is over, and which nobody has
+-- looked at since: the person is told. For the server's own round, in no
+-- one's scope: ids only.
+CREATE FUNCTION taskiem_app_runs_over(p_limit int) RETURNS TABLE (tenant_id uuid, request_id uuid, run_id uuid, person_id uuid, customer_id text, reads boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT q.tenant_id, q.id, q.run_id, q.person_id, q.customer_id, q.reads FROM app_requests q
+    JOIN runs r ON r.id = q.run_id AND r.tenant_id = q.tenant_id
+    JOIN person_apps p ON p.person_id = q.person_id AND p.tenant_id = q.tenant_id
+   WHERE q.state = 'working' AND q.run_id IS NOT NULL AND q.created_at BETWEEN now() - interval '7 days' AND now() - interval '45 seconds'
+     AND r.status IN ('completed', 'failed', 'cancelled')
+   ORDER BY q.created_at LIMIT least(greatest(p_limit, 1), 200)
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION taskiem_app_tell_to(uuid, text) OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) TO taskiem_app;
+ALTER FUNCTION taskiem_app_runs_over(int) OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_app_runs_over(int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_app_runs_over(int) TO taskiem_app;
 
 -- What is new goes with the rest: when an account is deleted, and after 7
 -- days.
@@ -104,11 +152,15 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
+DROP FUNCTION taskiem_app_runs_over(int);
+DROP FUNCTION taskiem_app_tell_to(uuid, text);
 DROP FUNCTION taskiem_app_request_space(uuid, uuid);
-DELETE FROM app_requests WHERE kind IN ('link', 'stopped', 'unlinked');
+DROP INDEX app_requests_runs;
+ALTER TABLE person_apps DROP COLUMN offers;
+DELETE FROM app_requests WHERE kind IN ('link', 'stopped', 'unlinked', 'tell');
 UPDATE app_requests SET state = 'cancelled' WHERE state IN ('needs', 'waiting');
 ALTER TABLE app_customers DROP COLUMN linked_at, DROP COLUMN account;
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check, DROP CONSTRAINT app_requests_state_check;
-ALTER TABLE app_requests DROP COLUMN wait_until, DROP COLUMN needs_at, DROP COLUMN asked, DROP COLUMN needs, DROP COLUMN turn,
+ALTER TABLE app_requests DROP COLUMN said, DROP COLUMN digest, DROP COLUMN ref, DROP COLUMN wait_until, DROP COLUMN needs_at, DROP COLUMN asked, DROP COLUMN needs, DROP COLUMN turn,
   ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try')),
   ADD CONSTRAINT app_requests_state_check CHECK (state IN ('asking', 'working', 'done', 'sorry', 'trouble', 'unknown', 'cancelled'));

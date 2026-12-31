@@ -60867,6 +60867,56 @@ paths:
           description: 'Shown to the person'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/tell:
+    post:
+      operationId: tellAppPerson
+      tags:
+      - Tools
+      summary: 'A message to a person who added your app'
+      description: 'From the company''s own system, on an API key with only `app.answer`: shown as your app''s card in the person''s Taskiem chat, and their phone told that you have a message for them, without what it says. Kinds: `due`, `done`, `changed`, `ask` (a yes or no, told back to your system as an `event`), `security` and `offer` (only to those who turned offers on, one a week). At most three a day to each person, between 7 am and 9 pm; about what is due one a day and three a week, between 8 am and 6 pm; `security` at any hour, three a day beside the others. 429 says when to send it again, in words and in `Retry-After`. The same `id` with the same words again is accepted and shown once; with others it is refused (409), as is a message to someone who muted you. Nobody with your app has that id: 404.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [customer, id, kind, answer]
+              properties:
+                customer:
+                  type: string
+                  description: 'The person, by the id your system is told'
+                id:
+                  type: string
+                  maxLength: 64
+                  description: 'Your own name for the message, one for each to a person'
+                kind:
+                  type: string
+                  enum: [due, done, changed, ask, security, offer]
+                answer:
+                  type: object
+                  additionalProperties: true
+                  description: 'A text, a card, a list or steps, as in app/v1'
+                yes:
+                  type: string
+                  description: 'Of an ask: the word on its yes'
+                no:
+                  type: string
+                for:
+                  type: string
+                  description: 'Of an ask: how long it may be answered, from 1h to 144h; 72h unless you say'
+      responses:
+        '204':
+          description: 'Shown to the person'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/requests:
     get:
       operationId: listBusinessAppRequests
@@ -61336,6 +61386,8 @@ paths:
                     type: string
                 reminders:
                   type: boolean
+                offers:
+                  type: boolean
               additionalProperties: false
       responses:
         '200':
@@ -61706,6 +61758,44 @@ paths:
                 code:
                   type: string
                   description: '4 to 8 digits'
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/say:
+    post:
+      operationId: sayAppRequest
+      tags:
+      - Account
+      summary: 'Yes or no to what an app asked'
+      description: 'A card of view `told` whose kind is `ask`: the answer goes to the company, once. When it did not answer, the card''s state is asking still, or unknown when the answer may have arrived: then only the same one can be sent again.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ['yes']
+              properties:
+                'yes':
+                  type: boolean
       responses:
         '200':
           description: 'The messages'
@@ -64770,6 +64860,10 @@ components:
           description: 'When this person brought theirs.'
         reminders:
           type: boolean
+          description: 'It may write to them; false is muted.'
+        offers:
+          type: boolean
+          description: 'It may write to them with offers too: off unless they turn it on.'
         added_at:
           type: string
           format: date-time
@@ -64830,7 +64924,7 @@ components:
           type: integer
         view:
           type: string
-          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link or code; more may come, for which `words` says the same.'
+          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link, code or told; more may come, for which `words` says the same.'
         handle:
           type: string
         name:
@@ -64968,6 +65062,21 @@ components:
                   type: string
                 link:
                   type: string
+        tell:
+          type: object
+          additionalProperties: false
+          description: 'Of view told: a message the company started. When it asks, `state` is asking until it is answered, and `until` is when it is too late.'
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              description: 'due, done, changed, ask, security or offer'
+            'yes':
+              type: string
+            'no':
+              type: string
+            said:
+              type: boolean
         code:
           type: object
           additionalProperties: false

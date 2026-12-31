@@ -44,10 +44,12 @@ api_keys.permissions
 api_keys.revoked_at
 api_keys.tenant_id
 app_customers.account
+app_customers.customer_id
 app_customers.home
 app_customers.home_at
 app_customers.person_id
 app_customers.removed_at
+app_customers.tenant_id
 app_event_drops.connector
 app_event_drops.day
 app_event_drops.hits
@@ -63,10 +65,13 @@ app_handles.tenant_id
 app_requests.answer
 app_requests.asked
 app_requests.created_at
+app_requests.customer_id
 app_requests.id
 app_requests.input
 app_requests.needs
 app_requests.person_id
+app_requests.reads
+app_requests.run_id
 app_requests.state
 app_requests.tenant_id
 approval_decisions.run_id
@@ -949,6 +954,7 @@ payroll_card_sent.sent_at
 payroll_run_changes.changed_at
 person_apps.added_at
 person_apps.last_used_at
+person_apps.offers
 person_apps.person_id
 person_apps.reminders
 person_apps.sees
