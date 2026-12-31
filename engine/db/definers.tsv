@@ -872,3 +872,8 @@ taskiem_ops_people_action_counts(timestamp with time zone)	@ISRAEL-DUFF (operato
 taskiem_ops_own_business(text[])	@ISRAEL-DUFF (operator-console; to review)	staff: the business that proved Taskiem's own website to be its own: Taskiem's (02370)
 taskiem_ops_followups(uuid,bigint[])	@ISRAEL-DUFF (operator-console; to review)	staff: which who joined the waiting list or wrote from the website were followed up (02370)
 taskiem_ops_followup_set(uuid,bigint,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: marks one as followed up, or not (02370)
+taskiem_push_device_ended(uuid,uuid)	@ISRAEL-DUFF (messaging)	Whether a phone app install's session ended in the last five minutes: yes or no; a changed password signs every phone out, and those very phones are told (02430)
+taskiem_push_elsewhere()	@ISRAEL-DUFF (messaging)	The person in scope only: their own phones and browsers that a business of theirs notifies and their own side does not, so a change to their account or their work is told on those too; the server sends to them and never answers with them (02430)
+taskiem_push_summary_tenants()	@ISRAEL-DUFF (messaging)	The businesses with a device that takes the daily money summary, ids only (02430)
+taskiem_business_payment_ends_due(integer)	@ISRAEL-DUFF (messaging)	The businesses with a payment that ended and was not told of, ids only; told in each business's own scope (02430)
+taskiem_due_tenants(date)	@ISRAEL-DUFF (messaging)	The businesses with a bill due tomorrow, or a bill or invoice just late, not told of yet: ids only (02430)

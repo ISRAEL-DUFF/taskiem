@@ -935,6 +935,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 	}
 	var user uuid.UUID
 	var granted, revoked []string
+	was := workBefore{}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant}, func(tx pgx.Tx) error {
 		var groupsRaw []byte
 		if err := tx.QueryRow(ctx, `SELECT default_roles, group_roles, jit, owner_approved_at IS NOT NULL FROM sso_connections WHERE id = $1`, c.id).
@@ -978,6 +979,9 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 			have[role] = src
 		}
 		rows.Close()
+		for role := range have {
+			was[user] = append(was[user], role)
+		}
 		if len(have) == 0 && !settings.JIT {
 			return errSSONotMember
 		}
@@ -1028,6 +1032,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 		s.ssoFail(w, r, err)
 		return
 	}
+	s.tellWork(ctx, c.tenant, uuid.Nil, was)
 	sess, err := s.createSession(r, user, c.tenant, "sso")
 	if err != nil {
 		s.ssoFail(w, r, err)

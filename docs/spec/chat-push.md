@@ -585,4 +585,33 @@ As drawn and agreed with the founder (five boards: a lock screen, chats, iPhone,
 
 **To try on a real Android phone** (nothing here can): a chat with two unread messages on a locked phone; Reply from it, and with no connection; Mark as read; a deposit; a payment that fails; a sign-in from another browser, then Not me.
 
-Tests: `TestPushDrawn`, `TestPushDeposits`, `TestPushNewSignin`, `TestOrderPushWords`, `TestBillPushWords`, `TestMoneyPushWords`; `mobile/test/notify_test.dart`, `applinks_test.dart`, `you_last_pages_test.dart`.
+### Ten more (2026-12-31)
+
+As drawn and agreed (eight boards). Each is in the bell too, which pushes it (`taskiem_push_from_notice`), but for the account's own changes, being removed from a business and the daily summary, which are pushes alone. Emails and chat messages of the same news go as before.
+
+| What | Who is told | When | Switch |
+| --- | --- | --- | --- |
+| A password, PIN or passkey changed (`tellAccount`, `api/account_told.go`) | The person | At once | Always |
+| A role changed, or no longer in a business (`tellWork`) | The person, unless they did it themselves | At once | Always |
+| Money a business sent: a payment, a bill, a list, a withdrawal (`TellMoneyOut`, `MoneyRunEnded`, `api/money_out_told.go`) | Whoever may see its invoices, and who asked for it (an owner's own account: owners) | Within seconds; the day's not read yet are one notice that adds them up; a list paid together is told once, when its last one ended | Orders and money; one that did not go, or is not confirmed: always |
+| A payment not approved | Who asked for it | At once | Always |
+| A bill due tomorrow; a bill late (`api/due_told.go`) | Who may pay or manage bills | 09:00 in Lagos (until noon), each once for its due day | Orders and money |
+| An invoice not paid | Who manages invoices | 09:00 the day after it was due, once | Orders and money |
+| A booking confirmed by itself (`api/shop_told.go`) | Who handles orders | At once | Orders and money |
+| A rating | Who handles orders | At once; more before the first is read are one notice with their average | Customers |
+| A payslip | The employee | When it is sent | Orders and money |
+| The Taskiem plan not paid, paused, ended, or new orders about to stop (`engine/billing/told.go`) | Owners | With the email; cleared once it is paid | Alerts |
+| The daily money summary (`engine/moneydigest/push.go`) | Whoever may read the money, on a device where it is on | 08:00 in Lagos (until 10:00); nothing on a quiet day | Daily money summary (`summary`), off until turned on |
+
+- **Always** (`Look.Always`): it goes to every device of theirs in that business, whatever kinds each takes. **Every device** (`Look.Ended`, the account's changes and being removed): the person's own devices, the ones only a business notifies (`taskiem_push_elsewhere`), each once, and a phone the change itself signed out in the last five minutes.
+- **Private.** A payslip never says its amount. A rating given as stars alone says "5 stars from a customer", never who or for which order: a business is never told that anywhere. An invoice's customer is named only when one customer owes, and only in the sealed way names are read.
+- **Buttons** open a page and do nothing else: **Pay**, **Remind them**, **See receipt**, **Not me**. A page the app does not have (`/settings/billing`) opens in the phone's browser sheet.
+- **Once.** `business_payment_ends` is written by a trigger in the transaction that ended the payment; `due_told` keeps what was told, by its due day; `money_digests` (`daily_push`) keeps the summary's day (migration 02430).
+- **Ratings on the web** have a page now, `/ratings` (Settings › Customers › Ratings), as on the phone: their notification opens it.
+- **Android** shows the account's and work's in the channel "Your account and security", and the summary in "Daily money summary".
+
+**To try on a real Android phone:** change your PIN and see it on another phone; a payment that fails with Orders and money off; two payments sent close together; a bill due tomorrow at 9; the summary at 8.
+
+Tests: `TestToldMoneyOut`, `TestToldWithdrawal`, `TestToldDue`, `TestToldAccountAndWork`, `TestToldRatings`, `TestPushWords`, `TestAnUnpaidPlanIsInTheBell`, `TestMoreNotificationsMigration`; `web/src/lib/push.test.ts`, `ratings.test.ts`; `mobile/test/notify_test.dart`, `home_open_test.dart`.
+
+Tests of the first five boards: `TestPushDrawn`, `TestPushDeposits`, `TestPushNewSignin`, `TestOrderPushWords`, `TestBillPushWords`, `TestMoneyPushWords`; `mobile/test/notify_test.dart`, `applinks_test.dart`, `you_last_pages_test.dart`.

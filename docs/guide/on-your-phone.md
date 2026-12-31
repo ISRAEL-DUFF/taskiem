@@ -26,11 +26,26 @@ When a business you are linked with writes to you, your phone can show a notific
 - **Orders, bills and approvals** say who, how much and what. Their buttons (**See order**, **Pay**, **Look at it**) only open the right page: nothing is paid or approved until you do it in Taskiem.
 - **Your balance is not shown** unless you turn it on: **You, Settings, Notifications, Show my balance**.
 
+### What you are told
+
+Under **Settings, Notifications** you choose what each phone or browser tells you:
+
+- **Businesses you work with**: their messages.
+- **Customers**: when a customer writes, or rates you. A rating shows the customer's name only when they also wrote words; stars alone never say who gave them. All your ratings are under **Settings, Ratings**.
+- **Orders and money**: new orders, bookings your booking page confirmed by itself, money that comes in, payments your business sent, and your payslip. At 9 in the morning you are also told of a bill due the next day, a bill that is late (once), and a customer who has not paid an invoice (once, the day after it was due). Several at once are one notification. **Pay** and **Remind them** only open the page.
+- **Approvals**: when something waits for your yes or no.
+- **Alerts**: everything else, such as a Taskiem plan that was not paid.
+- **Daily money summary**: at 8 in the morning, what came in and went out yesterday and the bills due soon. It is **off** until you turn it on, and is there for people who can see your business's money.
+
+A payslip's notification never shows how much it is.
+
 ### If someone else signs in as you
 
 When your account is signed in on a phone or browser you have not used before, your other devices are told. Press **It was me** if it was. If not, press **Not me**: it opens **Secure your account**, where **Sign out everywhere else** signs out every other phone and browser at once. Then change your PIN, and your password if you have one. The same page is under **You, Settings, Secure your account**.
 
-This notification, and one for a payment that did not go, always come: they cannot be turned off.
+You are told the same way when your password, your PIN or a passkey changes, on every phone and browser of yours, even one the change signed out.
+
+These always come and cannot be turned off: a new sign-in, a change to your password, PIN or passkeys, a payment that did not go, and a change to your work (a new role, or that you no longer work in a business).
 
 ## When you are offline
 

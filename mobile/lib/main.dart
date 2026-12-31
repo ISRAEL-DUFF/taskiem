@@ -18,6 +18,7 @@ import 'app/config.dart';
 import 'kit/keyboard.dart';
 import 'app/lock.dart';
 import 'app/applinks.dart';
+import 'app/links.dart' show openInBrowser;
 import 'app/notify.dart';
 import 'app/notify_firebase.dart';
 import 'app/prefs.dart';
@@ -60,7 +61,8 @@ import 'chat/my_chat.dart' show MyChatData, MyChatScreen;
 import 'chat/explore.dart' show showExplore;
 import 'chat/profile_screen.dart';
 import 'chat/live.dart';
-import 'chat/taskiem.dart';
+import 'chat/taskiem.dart' hide appPageOf;
+import 'chat/taskiem.dart' as pages show appPageOf;
 import 'chat/scan_start.dart' show scanFromHome;
 import 'screens/announcement.dart';
 import 'screens/sign_in_way.dart' show SignInWayScreen;
@@ -93,7 +95,7 @@ import 'screens/you_links.dart' show openYouPage;
 import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
-import 'kit/modal.dart' show showTkToast;
+import 'kit/modal.dart' show openOrSay, showTkToast;
 import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
@@ -810,6 +812,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => _OpenTaskiem(chats: _chats)));
       case RouteScreen.money:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyPage(auth: auth)));
+      case RouteScreen.page:
+        if (id == planPage) {
+          unawaited(openOrSay(context, () => openInBrowser(Uri.parse('${auth.transport.base}$id')), 'That page could not be opened.'));
+          return;
+        }
+        final page = pages.appPageOf(auth, id, live: _live);
+        if (page != null) nav.push(TkRoute<void>(pageBuilder: (_, _, _) => page));
       case RouteScreen.invoice:
         openInvoice(context, auth, id);
       case RouteScreen.bill:

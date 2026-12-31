@@ -29,6 +29,8 @@ class TaskiemApplication : Application() {
             "orders" to "Orders and money",
             "approvals" to "Approvals",
             "alerts" to "Alerts",
+            // The morning's money, off until turned on in Settings.
+            "summary" to "Daily money summary",
             // A business answering the person's own chat (You).
             "you" to "Chats with businesses",
             // Chats with people (people-chatting §13): a person's message,
@@ -42,13 +44,13 @@ class TaskiemApplication : Application() {
             // The person's own wallet and sign-ins (Notes.kt): quieted apart
             // from chats.
             "money" to "Your money",
-            "security" to "Sign-ins and security",
+            "security" to "Your account and security",
         )
 
         fun makeChannels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for ((id, name) in CHANNELS) {
-                val importance = if (id == "alerts") NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
+                val importance = if (id == "alerts" || id == "summary") NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
                 manager.createNotificationChannel(NotificationChannel(id, name, importance).apply { setShowBadge(true) })
             }
         }

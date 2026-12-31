@@ -281,7 +281,8 @@ object Notes {
         if (kind != "you") return kind
         return when (data["sign"]) {
             "in", "out", "not_sent" -> "money"
-            "lock" -> "security"
+            // A change to the account, or to their work in a business.
+            "lock", "people" -> "security"
             else -> kind
         }
     }
@@ -410,6 +411,13 @@ object Notes {
             "order" -> R.drawable.sign_order
             "bill" -> R.drawable.sign_bill
             "customer" -> R.drawable.sign_customer
+            "calendar" -> R.drawable.sign_calendar
+            "star" -> R.drawable.sign_star
+            "slip" -> R.drawable.sign_slip
+            "people" -> R.drawable.sign_people
+            "card" -> R.drawable.sign_card
+            "bars" -> R.drawable.sign_bars
+            "clock" -> R.drawable.sign_clock
             else -> return null
         }
         val icon = ContextCompat.getDrawable(context, id)?.mutate() ?: return null

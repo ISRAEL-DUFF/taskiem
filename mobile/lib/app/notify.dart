@@ -31,6 +31,13 @@ import 'session.dart';
 /// The kinds of notification a device may take, in the web's order and words.
 const pushKinds = ['business', 'customers', 'orders', 'approvals', 'alerts'];
 
+/// The morning's money: for those who may see the business's money (the
+/// server says), off until turned on.
+const summaryKind = 'summary';
+
+/// What no switch turns off.
+const alwaysTold = 'A payment that did not go, a change to your password, PIN or passkeys, and a change to your work are always told.';
+
 /// The kind of a push on the person's own side (a business wrote to them).
 const youKind = 'you';
 
@@ -39,10 +46,11 @@ const kindWords = {
   'person': ('Chats with people', 'When someone you chat with writes to you'),
   'request': ('Message requests', 'When someone new writes to you first'),
   'business': ('Businesses you work with', 'Messages from linked businesses'),
-  'customers': ('Customers', 'When a customer writes'),
-  'orders': ('Orders and money', 'New orders, bills, payments and reminders'),
+  'customers': ('Customers', 'When a customer writes or rates you'),
+  'orders': ('Orders and money', 'New orders and bookings, bills, and money in or out'),
   'approvals': ('Approvals', 'When something waits for your yes or no'),
   'alerts': ('Alerts', 'Everything else the bell tells you'),
+  summaryKind: ('Daily money summary', 'Every morning: what came in, what went out, and bills due soon'),
 };
 
 enum PushPermission { granted, denied, notAsked }
@@ -525,7 +533,7 @@ class PhoneNotifications extends ChangeNotifier {
   Future<void> setKind(String kind, bool take) => _run(() async {
     final d = mine;
     if (d == null || personal) return;
-    final kinds = [for (final k in pushKinds) if (k == kind ? take : d.kinds.contains(k)) k];
+    final kinds = [for (final k in [...pushKinds, summaryKind]) if (k == kind ? take : d.kinds.contains(k)) k];
     view = await auth.api.patchPush(id: d.id, body: PatchPushRequest(kinds: kinds));
   });
 

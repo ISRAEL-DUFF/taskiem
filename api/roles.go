@@ -329,7 +329,11 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	}
 	role := chi.URLParam(r, "role")
 	p := principalFrom(r.Context())
+	was := workBefore{}
 	err = s.tx(r, func(tx pgx.Tx) error {
+		if was[user], err = heldRolesTx(r.Context(), tx, p.TenantID, user); err != nil {
+			return err
+		}
 		if err := mayTakeRoles(r.Context(), tx, p, user, []string{role}); err != nil {
 			return err
 		}
@@ -360,6 +364,7 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWork(r.Context(), p.TenantID, p.UserID, was)
 	w.WriteHeader(http.StatusNoContent)
 }
 

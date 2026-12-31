@@ -77,6 +77,11 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 			s.Logger.Error("you: telling payments' ends", "err", err)
 			errs = append(errs, err)
 		}
+		// A business's payments that ended (money_out_told.go).
+		if _, err := s.TellMoneyOut(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("payments: telling businesses of money out", "err", err)
+			errs = append(errs, err)
+		}
 		// Money staff send back out of wallets nobody holds (ops_returns.go).
 		if err := s.SendReturns(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("ops: sending money back", "err", err)

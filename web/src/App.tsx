@@ -151,6 +151,7 @@ import { SchoolAccountsPage } from "./pages/SchoolAccounts";
 import { SchoolPaymentsPage } from "./pages/SchoolPayments";
 import { SchoolReceiptsPage } from "./pages/SchoolReceipts";
 import { SchoolDebtorsPage } from "./pages/SchoolDebtors";
+import { RatingsPage } from "./pages/Ratings";
 import { WhoOwesPage } from "./pages/WhoOwes";
 import {
   GateHome,
@@ -1296,6 +1297,7 @@ function SignedIn() {
                       path="/settings/customers"
                       element={<CustomerChatSettings />}
                     />
+                    <Route path="/ratings" element={<RatingsPage />} />
                     <Route
                       path="/settings/discover"
                       element={<DiscoverSettings />}

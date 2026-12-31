@@ -3,14 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/push"
-	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // A new sign-in, told (docs/spec/chat-push.md, "What a phone shows"): a
@@ -27,11 +24,9 @@ const securePath = "/you/settings/secure"
 // is new to them. Called once it is made, before the answer is written (a
 // browser is given its cookie here).
 func (s *Server) tellNewSignin(w http.ResponseWriter, r *http.Request, user uuid.UUID, bearer bool) {
-	where, app := "", (*uuid.UUID)(nil)
+	app := (*uuid.UUID)(nil)
 	if d := deviceOf(r.Context()); d != nil {
-		where, app = d.Name, &d.ID
-	} else {
-		where = uaSummary(r.UserAgent())
+		app = &d.ID
 	}
 	// A client that is neither a phone app nor a browser is never known.
 	if key := s.signinDeviceKey(w, r, bearer); key != nil {
@@ -44,7 +39,7 @@ func (s *Server) tellNewSignin(w http.ResponseWriter, r *http.Request, user uuid
 			return
 		}
 	}
-	body := strings.TrimPrefix(where+", "+time.Now().In(storefront.Lagos).Format("15:04"), ", ")
+	body := whereWhen(r)
 	s.background(r.Context(), "new sign-in told", func(ctx context.Context) {
 		if _, err := s.PersonPusher().PushPerson(ctx, user, chatlinks.PersonPush{Title: "New sign-in to your account", Body: body, Link: securePath, Tag: "signin:" + uuid.NewString(),
 			Look: push.Look{Sign: push.SignLock, Buttons: []push.Button{{Label: "It was me"}, {Label: "Not me", Link: securePath}}}}); err != nil {

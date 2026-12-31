@@ -78,6 +78,7 @@ const PAGES = [
   "/settings/links",
   "/settings/links/profile",
   "/settings/customers",
+  "/ratings",
   "/settings/discover",
   "/bills",
   "/trade-orders",

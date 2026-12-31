@@ -25,7 +25,8 @@ export type PushKind =
   | "customers"
   | "orders"
   | "approvals"
-  | "alerts";
+  | "alerts"
+  | "summary";
 
 export const KIND_WORDS: Record<PushKind, { title: string; sub: string }> = {
   business: {
@@ -34,11 +35,11 @@ export const KIND_WORDS: Record<PushKind, { title: string; sub: string }> = {
   },
   customers: {
     title: "Customers",
-    sub: "When a customer writes",
+    sub: "When a customer writes or rates you",
   },
   orders: {
     title: "Orders and money",
-    sub: "New orders, bills, payments and reminders",
+    sub: "New orders and bookings, bills, and money in or out",
   },
   approvals: {
     title: "Approvals",
@@ -48,6 +49,10 @@ export const KIND_WORDS: Record<PushKind, { title: string; sub: string }> = {
     title: "Alerts",
     sub: "Everything else the bell tells you",
   },
+  summary: {
+    title: "Daily money summary",
+    sub: "Every morning: what came in, what went out, and bills due soon",
+  },
 };
 
 export interface PushView {
@@ -55,6 +60,8 @@ export interface PushView {
   max: number;
   /** The kinds a device may take, in order. */
   kinds?: PushKind[];
+  /** This person may also be sent the morning's money (kind summary). */
+  summary?: boolean;
   /** The device a PUT just added or updated (this browser). */
   added?: string;
 }
@@ -412,10 +419,14 @@ export async function disablePush(
 export function offeredKinds(
   kinds: PushKind[],
   can: (perm: string) => boolean,
+  summary = false,
 ): PushKind[] {
-  return kinds.filter(
-    (k) =>
-      (k !== "business" || can("chat.trade")) &&
-      (k !== "customers" || can("storefront.manage") || can("order.handle")),
-  );
+  return [
+    ...kinds.filter(
+      (k) =>
+        (k !== "business" || can("chat.trade")) &&
+        (k !== "customers" || can("storefront.manage") || can("order.handle")),
+    ),
+    ...(summary ? (["summary"] as const) : []),
+  ];
 }

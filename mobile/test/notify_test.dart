@@ -102,11 +102,14 @@ class PushServer extends FakeServer {
   /// The side each push request was for.
   final sides = <String>[];
 
+  /// The person may see the business's money.
+  bool summary = false;
+
   List<Map<String, dynamic>> listOf(String side) => side == 'you' ? youDevices : devices;
 
   Map<String, dynamic> view(String side) => {
     'devices': [for (final d in listOf(side)) Map.of(d)..remove('token')],
-    'max': 10, 'kinds': side == 'you' ? ['you'] : pushKinds, 'browsers': true, 'phones': firebase, 'side': side,
+    'max': 10, 'kinds': side == 'you' ? ['you'] : pushKinds, 'browsers': true, 'phones': firebase, 'side': side, 'summary': summary && side != 'you',
   };
 
   /// /v1/me/push, by side.
@@ -582,7 +585,7 @@ void main() {
       t.view.physicalSize = const Size(390, 2400);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final server = PushServer();
+      final server = PushServer()..summary = true;
       late PhoneNotifications n;
       await t.runAsync(() async {
         final (_, nn, _, _) = await signedIn(server);
@@ -599,6 +602,21 @@ void main() {
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }
+      // The morning's money, off until turned on, kept as others change;
+      // and what no switch turns off.
+      expect(find.text(alwaysTold), findsOneWidget);
+      expect(find.text('Daily money summary'), findsOneWidget);
+      expect(n.mine!.kinds, isNot(contains(summaryKind)));
+      await t.runAsync(() async {
+        await n.setKind(summaryKind, true);
+        await n.setKind('approvals', false);
+      });
+      expect(n.mine!.kinds, allOf(contains(summaryKind), isNot(contains('approvals'))));
+      await t.runAsync(() async {
+        await n.setKind(summaryKind, false);
+        await n.setKind('approvals', true);
+      });
+      expect(n.mine!.kinds, pushKinds);
       server.devices.add({'id': 'd90', 'token': 'x', 'kind': 'web', 'platform': 'web', 'label': 'Chrome on Windows', 'preview': true, 'kinds': pushKinds, 'created_at': '2026-11-10T10:00:00Z'});
       server.youDevices.add({'id': 'd91', 'token': 'y', 'kind': 'fcm', 'platform': 'ios', 'label': 'Ada’s iPhone', 'preview': true, 'kinds': ['you'], 'created_at': '2026-11-10T10:00:00Z'});
       await t.runAsync(() async {

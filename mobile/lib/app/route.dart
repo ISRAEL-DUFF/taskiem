@@ -3,7 +3,7 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, page, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
 enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, payment, secure }
@@ -128,6 +128,12 @@ const tabChats = 0, tabToday = 1, tabWallet = 2, tabOrders = 3;
 /// Money, its invoices, bills, payments or payroll opens under.
 const tabMoney = tabWallet;
 
+/// The pages a notification opens whole (the taskiem.dart appPageOf of its
+/// path), over their tab. The plan is paid for on the web: its page opens
+/// in the app's browser.
+const planPage = '/settings/billing';
+const _wholePages = {'/bills': tabMoney, '/money/owed': tabMoney, '/money/transactions': tabMoney, '/ratings': tabToday, planPage: tabToday};
+
 typedef AppRoute = ({int tab, RouteScreen screen, String id});
 
 /// The route of [path] (a path with at most its question).
@@ -229,6 +235,8 @@ AppRoute routeOf(String path) {
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }
+  final whole = _wholePages[p];
+  if (whole != null) return (tab: whole, screen: RouteScreen.page, id: p);
   // Money (its figures, invoices and bills) is pushed over the Wallet tab.
   if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabWallet, screen: RouteScreen.money, id: '');
   return (tab: tabToday, screen: RouteScreen.none, id: '');

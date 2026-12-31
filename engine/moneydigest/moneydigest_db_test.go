@@ -235,6 +235,45 @@ func TestDigests(t *testing.T) {
 		}
 	}
 
+	// On a phone that takes it: once, to those who may see the money, whatever
+	// the chat summary's setting; not one turned on after the morning, nor
+	// one that has not turned it on.
+	phone := func(user uuid.UUID, kinds string) {
+		t.Helper()
+		if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO push_subscriptions (id, tenant_id, user_id, kind, endpoint, endpoint_hash, p256dh, auth, platform, label, kinds)
+			VALUES (gen_random_uuid(), $1, $2, 'fcm', $3, sha256(convert_to($3::text, 'UTF8')), '', '', 'android', 'Tecno', $4::text[])`, e.Tenant, user, "token-"+user.String(), kinds); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pushed := func() []string {
+		t.Helper()
+		rows, err := e.DB.Admin.Query(ctx, `SELECT user_id::text || ' ' || title || ' | ' || body FROM push_outbox WHERE tenant_id = $1 AND kind = 'summary'`, e.Tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	phone(offOwner, "{orders,summary}")
+	phone(owner, "{orders}")
+	phone(builder, "{summary}")
+	d.Now = at(tomorrow, 14)
+	if _, err := d.Tick(ctx); err != nil || len(pushed()) != 0 {
+		t.Fatalf("in the afternoon: %v %q", err, pushed())
+	}
+	d.Now = at(tomorrow, 9)
+	for range 2 {
+		if _, err := d.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := pushed(); !slices.Contains(got, offOwner.String()+" ₦300,000 came in yesterday | ₦12,000 went out · 1 invoice paid") || slices.ContainsFunc(got, func(s string) bool { return strings.HasPrefix(s, builder.String()) }) {
+		t.Fatalf("pushed: %q", got)
+	}
+
 	// A quiet day sends nothing.
 	d.Now = at(tomorrow.AddDate(0, 0, 1), 9)
 	if r, err := d.Tick(ctx); err != nil || queued(owner) != 1 {

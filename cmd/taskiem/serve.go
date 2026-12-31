@@ -1044,6 +1044,8 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// An order from a linked business to be paid now moves with its
 	// invoice's payment (business links).
 	api.WirePayNow(e.invoices, e.orders, vault)
+	// A booking confirmed by itself is told to those who handle orders.
+	api.TellBookings(e.orders)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).
@@ -1889,7 +1891,7 @@ func redactAttr(_ []string, a slog.Attr) slog.Attr {
 // alerter delivers alerts; email needs TASKIEM_SMTP_URL and
 // TASKIEM_ALERT_FROM.
 func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
-	a := &alerts.Alerter{Pool: e.pool, Secrets: e.vault, Egress: &egress.Guard{Logger: log}, PublicURL: c.PublicURL, From: c.AlertFrom, Logger: log}
+	a := &alerts.Alerter{Pool: e.pool, Secrets: e.vault, Egress: &egress.Guard{Logger: log}, PublicURL: c.PublicURL, From: c.AlertFrom, Logger: log, Ended: api.MoneyRunEnded}
 	// How often rules are evaluated and run outcomes told (default 30s;
 	// shorter in browser tests).
 	if v := os.Getenv("TASKIEM_ALERT_INTERVAL"); v != "" {

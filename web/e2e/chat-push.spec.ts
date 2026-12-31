@@ -200,6 +200,21 @@ test("the switch turns notifications on for this device, with its own switch for
     .poll(async () => (await devices(page))[0]?.kinds)
     .toEqual(["business", "customers", "orders", "approvals"]);
 
+  // The daily money summary is off until it is turned on; what is always
+  // told is said under the switches.
+  const summary = section
+    .getByTestId("chat-push-kind-summary")
+    .getByRole("switch", { name: "Daily money summary" });
+  await expect(summary).not.toBeChecked();
+  await summary.click();
+  await expect(summary).toBeChecked();
+  await expect
+    .poll(async () => (await devices(page))[0]?.kinds)
+    .toEqual(["business", "customers", "orders", "approvals", "summary"]);
+  await expect(section.getByTestId("chat-push-always")).toContainText(
+    "are always told",
+  );
+
   // It is still on after a reload (the browser's subscription and the id kept).
   await page.reload();
   await expect(section.getByTestId("chat-push-switch")).toBeChecked();

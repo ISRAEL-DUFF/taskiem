@@ -82,6 +82,7 @@ import 'smarto_sheets.dart';
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'purchases_page.dart' show SuppliersPage, openPurchase;
+import 'ratings_page.dart' show RatingsPage;
 import 'riders_page.dart' show RidersPage;
 import 'stock_page.dart' show StockPage;
 import 'table_tool.dart' show TablesPage;
@@ -93,6 +94,7 @@ import 'storefront_orders_page.dart' show DeliveriesPage, StorefrontOrdersPage, 
 import 'tool_sheet.dart';
 import 'tools.dart';
 import 'tools_panel.dart';
+import 'transactions_page.dart' show MoneyTransactionsPage;
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
@@ -2390,6 +2392,8 @@ Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? 
   '/staff' => StaffPage(auth: auth),
   '/tables' => TablesPage(auth: auth),
   '/money/owed' => WhoOwesPage(auth: auth),
+  '/money/transactions' => MoneyTransactionsPage(auth: auth, backLabel: backLabel),
+  '/ratings' => RatingsPage(auth: auth, backLabel: backLabel),
   '/storefront/stock' => StockPage(auth: auth, backLabel: backLabel),
   '/storefront/suppliers' => SuppliersPage(auth: auth),
   '/storefront/price-lists' => PriceListsPage(auth: auth),

@@ -383,6 +383,7 @@ func (s *Server) personRatingRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var out personRating
 	created := false
+	var business, rating uuid.UUID
 	now := time.Now()
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chi.URLParam(r, "id"))
@@ -474,6 +475,7 @@ func (s *Server) personRatingRoute(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		business, rating = c.Business, id
 		out, _, err = ratingViewTx(ctx, tx, c.Business, o, c.Name, view.ShownAs, now)
 		return err
 	})
@@ -484,6 +486,8 @@ func (s *Server) personRatingRoute(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.personFail(w, r, err)
 	case created:
+		// Told once, when it is given: a change of it is not news.
+		s.background(ctx, "telling a business of a rating", func(ctx context.Context) { s.tellRating(ctx, business, rating) })
 		writeJSON(w, http.StatusCreated, out)
 	default:
 		writeJSON(w, http.StatusOK, out)

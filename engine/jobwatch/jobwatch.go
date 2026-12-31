@@ -52,6 +52,7 @@ const (
 	MoneyDigest     = "money_digest"
 	MoneyWeek       = "money_week"
 	PayrollFunds    = "payroll_funds"
+	Due             = "due"
 	UsageSnapshots  = "usage_snapshots"
 
 	AutoAccept        = "auto_accept"
@@ -177,6 +178,7 @@ var Jobs = []Job{
 	{Name: MoneyDigest, Group: GroupMoney, What: "sending owners their money summaries", Late: hour},
 	{Name: MoneyWeek, Group: GroupMoney, What: "sending Monday's money card", Late: hour},
 	{Name: PayrollFunds, Group: GroupMoney, What: "checking there is money for payroll", Late: 4 * hour},
+	{Name: Due, Group: GroupMoney, What: "reminding businesses of bills due and invoices not paid", Late: hour},
 	{Name: UsageSnapshots, Group: GroupMoney, What: "counting what each business used", Late: 4 * hour},
 
 	{Name: AutoAccept, Group: GroupOrders, What: "accepting orders where a shop chose that", Late: 15 * minute},

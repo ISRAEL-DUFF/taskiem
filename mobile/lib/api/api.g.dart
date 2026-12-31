@@ -16277,7 +16277,7 @@ class PutAIPhotoReadingRequest {
 }
 
 class PushDevices {
-  const PushDevices({this.added, required this.browsers, required this.devices, required this.kinds, required this.max, required this.phones, required this.side});
+  const PushDevices({this.added, required this.browsers, required this.devices, required this.kinds, required this.max, required this.phones, required this.side, this.summary});
 
   /// The browser a PUT just added or updated
   final String? added;
@@ -16292,6 +16292,10 @@ class PushDevices {
   /// Whose devices these are, the session's business's or the person's own
   /// (personal session, or side=you)
   final String side;
+  /// True when the person may see this business's money, so a device may also
+  /// take the kind `summary` (the daily money summary, off until turned on); it
+  /// is not one of kinds
+  final bool? summary;
 
   factory PushDevices.fromJson(Map<String, dynamic> j) => PushDevices(
         added: j['added'] == null ? null : j['added'] as String,
@@ -16301,6 +16305,7 @@ class PushDevices {
         max: (j['max'] as num).toInt(),
         phones: j['phones'] as bool,
         side: j['side'] as String,
+        summary: j['summary'] == null ? null : j['summary'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -16311,6 +16316,7 @@ class PushDevices {
         'max': max,
         'phones': phones,
         'side': side,
+        'summary': ?summary,
       };
 }
 
@@ -16366,9 +16372,11 @@ class PutPushRequest {
   final PutPushRequestKeys? keys;
   final String? kind;
   /// The kinds of notification the device takes; left out, a new device takes
-  /// the defaults (all for owners and admins, all but alerts for others; `you`
-  /// for a person's own device). A business's device never takes `you`, a
-  /// person's own takes nothing else (400)
+  /// the defaults (all but summary for owners and admins, all but alerts and
+  /// summary for others; `you` for a person's own device). `summary` is the
+  /// daily money summary, off until turned on and sent only to those who may
+  /// see the business's money (the answer's summary says so). A business's
+  /// device never takes `you`, a person's own takes nothing else (400)
   final Object? kinds;
   /// Only find this device (a page that lost which one it is); one the server
   /// does not have is not added again (404)

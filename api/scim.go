@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -137,7 +138,9 @@ func (s *Server) scimAuth(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxKey{}, p)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, scimGrantorKey{}, grantor)))
+		ctx, was := withWork(context.WithValue(ctx, scimGrantorKey{}, grantor))
+		next.ServeHTTP(w, r.WithContext(ctx))
+		s.tellWork(ctx, p.TenantID, uuid.Nil, was)
 	})
 }
 
@@ -818,6 +821,7 @@ func (s *Server) scimSync(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID
 		have[role] = src
 	}
 	rows.Close()
+	noteWork(ctx, user, slices.Collect(maps.Keys(have)))
 	if !active && have["owner"] != "" {
 		ch.ownerKept = true
 		return ch, nil
@@ -1406,8 +1410,8 @@ func (s *Server) putSCIM(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	raw, _ := json.Marshal(req.GroupRoles)
+	ctx, was := withWork(r.Context())
 	err := s.tx(r, func(tx pgx.Tx) error {
-		ctx := r.Context()
 		if err := canGrant(ctx, tx, p, all); err != nil {
 			return err
 		}
@@ -1445,6 +1449,7 @@ func (s *Server) putSCIM(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWork(ctx, p.TenantID, p.UserID, was)
 	s.getSCIM(w, r)
 }
 

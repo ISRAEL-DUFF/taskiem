@@ -354,7 +354,7 @@ func (s *Server) payloadOf(q push.Queued, tenant uuid.UUID, in string, chat *dra
 	// The words are often a chat app's too, with its *bold*: a phone would
 	// show the stars.
 	p := push.Payload{Title: plain.Unmarked(q.Title), Body: plain.Unmarked(q.Body), Link: q.Link, Tag: q.Tag, Icon: q.Icon, Kind: q.Kind, In: in,
-		More: plain.Unmarked(q.Look.More), Sign: q.Look.Sign, Who: q.Look.Who, Buttons: q.Look.Buttons}
+		More: plain.Unmarked(q.Look.More), Sign: q.Look.Sign, Who: q.Look.Who, Buttons: q.Look.Buttons, Hidden: q.Look.Hidden}
 	if tenant != uuid.Nil {
 		p.Business = tenant.String() // on You, in no business
 	}

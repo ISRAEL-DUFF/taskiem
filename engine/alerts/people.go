@@ -227,8 +227,16 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 				Link: link, Group: "finished:" + o.run.String(), Run: &o.run}
 			al = Alert{Kind: "run_completed", Dedup: "outcome:" + o.run.String(), Title: "Your run of " + wf + " finished in " + env, Link: a.link(link), Detail: detail}
 		}
-		if err := notices.AddTx(ctx, tx, o.tenant, users, n); err != nil {
-			return err
+		told := false
+		if a.Ended != nil {
+			if told, err = a.Ended(ctx, tx, o.tenant, o.run, o.status); err != nil {
+				return err
+			}
+		}
+		if !told {
+			if err := notices.AddTx(ctx, tx, o.tenant, users, n); err != nil {
+				return err
+			}
 		}
 		// Beyond the app: chat, else email, as each person chose.
 		chat, email, err := notices.Wants(ctx, tx, owners, notices.GroupOf(n.Kind))

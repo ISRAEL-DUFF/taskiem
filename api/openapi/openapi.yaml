@@ -38464,8 +38464,8 @@ paths:
                   type: [array, 'null']
                   items:
                     type: string
-                    enum: [business, customers, orders, approvals, alerts, you]
-                  description: The kinds of notification the device takes; left out, a new device takes the defaults (all for owners and admins, all but alerts for others; `you` for a person's own device). A business's device never takes `you`, a person's own takes nothing else (400)
+                    enum: [business, customers, orders, approvals, alerts, summary, you]
+                  description: The kinds of notification the device takes; left out, a new device takes the defaults (all but summary for owners and admins, all but alerts and summary for others; `you` for a person's own device). `summary` is the daily money summary, off until turned on and sent only to those who may see the business's money (the answer's summary says so). A business's device never takes `you`, a person's own takes nothing else (400)
                 replaces:
                   type: string
                   maxLength: 2048
@@ -38579,7 +38579,7 @@ paths:
                   type: [array, 'null']
                   items:
                     type: string
-                    enum: [business, customers, orders, approvals, alerts, you]
+                    enum: [business, customers, orders, approvals, alerts, summary, you]
       responses:
         '200':
           description: This person's browsers
@@ -83262,7 +83262,7 @@ components:
           type: array
           items:
             type: string
-            enum: [business, customers, orders, approvals, alerts, you]
+            enum: [business, customers, orders, approvals, alerts, summary, you]
           description: The kinds of notification it takes
         label:
           type: string
@@ -83290,6 +83290,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PushDevice'
+        summary:
+          type: boolean
+          description: True when the person may see this business's money, so a device may also take the kind `summary` (the daily money summary, off until turned on); it is not one of kinds
         max:
           type: integer
         kinds:

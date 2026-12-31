@@ -567,6 +567,7 @@ class NotificationsPage extends StatelessWidget {
     'orders': 'b-receipt',
     'approvals': 'b-check-ring',
     'alerts': 'b-alert',
+    summaryKind: 'b-bars',
     'you': 'b-chat',
     'person': 'b-person',
     'request': 'b-inbox',
@@ -581,9 +582,10 @@ class NotificationsPage extends StatelessWidget {
     final mine = n.mine;
     final others = (n.view?.devices ?? const <PushDevice>[]).where((d) => d.id != mine?.id).toList();
     final can = n.auth.can;
-    final offered = (n.view?.kinds ?? pushKinds).where(
-      (k) => (k != 'business' || can('chat.trade')) && (k != 'customers' || can('storefront.manage|order.handle')),
-    );
+    final offered = [
+      ...(n.view?.kinds ?? pushKinds).where((k) => (k != 'business' || can('chat.trade')) && (k != 'customers' || can('storefront.manage|order.handle'))),
+      if (n.view?.summary ?? false) summaryKind,
+    ];
     TkListRow turn(String icon, String title, String line, bool on, ValueChanged<bool>? set) => TkListRow(
       title: title,
       sub: line,
@@ -640,6 +642,7 @@ class NotificationsPage extends StatelessWidget {
               inset: 56,
               children: [for (final k in offered) turn(_icons[k] ?? 'b-bell', kindWords[k]!.$1, kindWords[k]!.$2, mine.kinds.contains(k), (v) => n.setKind(k, v))],
             ),
+          if (n.isOn && mine != null && !n.personal) const TkQuiet(alwaysTold),
           // From a business: the person's own chats with businesses
           // (You's), on this phone too.
           if (!n.personal)

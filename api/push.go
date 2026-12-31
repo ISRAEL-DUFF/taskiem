@@ -112,6 +112,9 @@ type pushOut struct {
 	Added *uuid.UUID `json:"added,omitempty"`
 	// Kinds are the kinds of notification a device may take, in order.
 	Kinds []string `json:"kinds"`
+	// Summary: the person may read this business's money, so a device may
+	// also take the kind summary (the morning's money), off until turned on.
+	Summary bool `json:"summary"`
 	// Browsers and Phones say which devices this server can notify.
 	Browsers bool `json:"browsers"`
 	Phones   bool `json:"phones"`
@@ -125,6 +128,8 @@ func (s *Server) pushView(r *http.Request, p *Principal) (pushOut, error) {
 	out := pushOut{Max: push.MaxDevices, Kinds: push.KindsFor(side), Browsers: s.Push.WebPushOn(), Phones: s.Push.FCMOn(), Side: "business"}
 	if side == uuid.Nil {
 		out.Side = "you"
+	} else {
+		out.Summary = p.Can(PermInvoiceRead)
 	}
 	err := s.pushTx(r, p, side, func(tx pgx.Tx) error {
 		var err error
@@ -564,6 +569,13 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 			// The person's chats with businesses, and with people, with
 			// something unread.
 			unread = pushUnread{chat: map[uuid.UUID]bool{person: true}}
+			if slices.ContainsFunc(queued, func(q push.Queued) bool { return q.Look.Ended }) {
+				more, err := push.ElsewhereTx(ctx, tx)
+				if err != nil {
+					return err
+				}
+				targets = append(targets, more...)
+			}
 			return tx.QueryRow(ctx, `SELECT (SELECT count(DISTINCT conversation_id) FROM person_messages WHERE person_id = $1 AND NOT mine AND read_at IS NULL)
 				+ (SELECT count(DISTINCT chat_id) FROM people_messages WHERE person_id = $1 AND NOT mine AND read_at IS NULL AND deleted_at IS NULL)`, person).Scan(&unread.links)
 		}
@@ -614,7 +626,7 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 		payload.Unread = unread.of(q.User)
 		for _, t := range targets {
 			// A retry is not sent again to the devices that took it.
-			if t.User != q.User || !t.Takes(q.Kind) || slices.Contains(q.SentTo, t.ID) {
+			if !q.Gets(t) || slices.Contains(q.SentTo, t.ID) {
 				continue
 			}
 			payload := payload

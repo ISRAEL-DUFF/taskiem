@@ -367,6 +367,7 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var returned []staffTask
+	var held []string
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var roles []string
 		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(array_agg(role), '{}') FROM memberships WHERE tenant_id = $1 AND user_id = $2`, p.TenantID, user).Scan(&roles); err != nil {
@@ -409,11 +410,13 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `DELETE FROM member_invitations WHERE tenant_id = $1 AND user_id = $2`, p.TenantID, user); err != nil {
 			return err
 		}
+		held = roles
 		return auditTx(r, tx, "member.remove", user.String(), map[string]any{"roles": roles})
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWork(r.Context(), p.TenantID, p.UserID, workBefore{user: held})
 	s.diaryChange(r.Context(), p, "Removed "+name+" from the business")
 	s.background(r.Context(), "tasks", func(ctx context.Context) {
 		for _, t := range returned {

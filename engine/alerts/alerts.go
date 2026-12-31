@@ -159,7 +159,12 @@ type Alerter struct {
 	// PublicURL builds links back into the web app.
 	PublicURL string
 	Interval  time.Duration // default 30s
-	Logger    *slog.Logger
+	// Ended, when set, tells the bell how a run ended in its own words (a
+	// run that moved money: api.MoneyRunEnded), and answers whether it did:
+	// the bell then says nothing of the run itself. Chat and email go as
+	// they do.
+	Ended  func(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID, status string) (bool, error)
+	Logger *slog.Logger
 	// Client, when set, replaces the egress-guarded client (tests).
 	Client *http.Client
 	// lastExpiry is when old notifications were last deleted.

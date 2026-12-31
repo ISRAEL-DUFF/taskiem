@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
@@ -281,14 +282,17 @@ func (s *Server) BillPaymentsTick(ctx context.Context) (int, error) {
 		// Pay from wallet paid: the bill's account number is closed now.
 		s.closeBillTransfers(ctx, tenant)
 		for _, p := range unknown {
-			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
+			amount, link := invoicing.Naira(p.AmountKobo), "/bills/"+p.BillID.String()
+			look := push.Look{Title: amount + " is not confirmed yet", Body: "To " + p.SupplierName + ". Taskiem is checking with the bank. Don’t send it again.", Sign: push.SignNotSent, Always: true,
+				Buttons: []push.Button{{Label: "See bill", Link: link}}}
+			s.tellHoldersWith(withLook(ctx, look), tenant, []string{PermInvoiceManage, PermLinkManage}, billPaymentGroup(p.ID), link,
 				func(l lang.Tag) (string, string) {
 					return tr(l, "bill.unknown_title", "reference", p.Reference), tr(l, "bill.unknown", "supplier", whatsapp.SafeText(p.SupplierName),
 						"reference", p.Reference, "amount", invoicing.Naira(p.AmountKobo))
 				}, nil)
 		}
 		for _, p := range unpaired {
-			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
+			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, billPaymentGroup(p.ID), "/bills/"+p.BillID.String(),
 				func(l lang.Tag) (string, string) {
 					return tr(l, "bill.unpaired_title", "reference", p.Reference), tr(l, "bill.unpaired", "supplier", whatsapp.SafeText(p.SupplierName),
 						"reference", p.Reference, "amount", invoicing.Naira(p.AmountKobo), "token", p.Token)

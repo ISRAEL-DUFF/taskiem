@@ -261,6 +261,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notifyPasswordChanged(ctx, email, clientIP(r))
+	s.tellAccount(ctx, *user, "Your password was changed", whereWhen(r), "")
 	writeJSON(w, http.StatusOK, map[string]any{"status": "Your password is changed and you are signed out everywhere. Sign in with the new password."})
 }
 
@@ -436,6 +437,11 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notifyPasswordChanged(ctx, email, clientIP(r))
+	title := "Your password was changed"
+	if !f.Password {
+		title = "A password was set on your account"
+	}
+	s.tellAccount(ctx, p.UserID, title, whereWhen(r), "")
 	s.proveFirstWay(ctx, r, p.UserID, first, "password")
 	w.WriteHeader(http.StatusNoContent)
 }
