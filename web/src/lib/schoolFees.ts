@@ -60,6 +60,11 @@ export interface PlanStudent {
   name: string;
   class: string;
   total_kobo?: number;
+  /** Their voided invoice for the term, and what had been paid on it. */
+  void_invoice?: string;
+  void_paid_kobo?: number;
+  /** A person ticked them to be invoiced all the same. */
+  anyway?: boolean;
 }
 
 export interface TermPlan {
@@ -74,14 +79,24 @@ export interface TermPlan {
   no_fees: PlanStudent[];
   nothing_to_pay: PlanStudent[];
   needs_approval: PlanStudent[];
+  /** A discount asked for and not yet approved: left out unless ticked. */
+  discount_waits: PlanStudent[];
+  /** Their invoice for the term was voided: left out unless ticked. */
+  voided: PlanStudent[];
+  /** The term's drafts now, which invoicing the term leaves as they are. */
+  drafts: number;
   hash: string;
 }
 
 export interface TermInvoiced extends TermPlan {
   created: number;
+  /** Students sent to a second person now, for their discount. */
+  requested: number;
   send: boolean;
   sent: number;
   failed: number;
+  /** Numbers of the invoices whose message went to nobody. */
+  unreached?: string[];
 }
 
 export interface TermInvoice {
@@ -117,6 +132,8 @@ export interface StudentFees {
 
 /** One fee item as typed: the amount in naira. */
 export interface FeeRow {
+  /** The item it is now, so that a new name keeps the students who take it. */
+  id?: string;
   name: string;
   amount: string;
   kind: FeeKind;
@@ -128,7 +145,7 @@ export function emptyFeeRow(): FeeRow {
 }
 
 export function feeRows(items: FeeItem[]): FeeRow[] {
-  return items.map((it) => ({ name: it.name, amount: koboInput(it.amount_kobo), kind: it.kind, passThroughFor: it.pass_through_for ?? "" }));
+  return items.map((it) => ({ id: it.id, name: it.name, amount: koboInput(it.amount_kobo), kind: it.kind, passThroughFor: it.pass_through_for ?? "" }));
 }
 
 /** Why the structure would be refused here, or null. Empty rows are left out. */
@@ -150,12 +167,13 @@ export function feeRowsProblem(rows: FeeRow[]): string | null {
 }
 
 /** The PUT /v1/schools/terms/{id}/fees/{class} body. */
-export function feeRowsRequest(rows: FeeRow[]): { items: { name: string; amount_kobo: number; kind: FeeKind; pass_through_for?: string }[] } {
+export function feeRowsRequest(rows: FeeRow[]): { items: { id?: string; name: string; amount_kobo: number; kind: FeeKind; pass_through_for?: string }[] } {
   return {
     items: rows
       .filter((r) => r.name.trim() || r.amount.trim())
       .map((r) => {
-        const it: { name: string; amount_kobo: number; kind: FeeKind; pass_through_for?: string } = { name: r.name.trim(), amount_kobo: toKobo(r.amount) ?? 0, kind: r.kind };
+        const it: { id?: string; name: string; amount_kobo: number; kind: FeeKind; pass_through_for?: string } = { name: r.name.trim(), amount_kobo: toKobo(r.amount) ?? 0, kind: r.kind };
+        if (r.id) it.id = r.id;
         if (r.passThroughFor.trim()) it.pass_through_for = r.passThroughFor.trim();
         return it;
       }),
@@ -228,7 +246,7 @@ export function discountWords(d: Pick<Discount, "kind" | "percent" | "amount_kob
 /** A refusal that waits for a second person (409 needs_approval): its words, else null. */
 export function needsApproval(status: number, body: Record<string, unknown> | undefined): string | null {
   if ((status !== 409 && status !== 202) || body?.code !== "needs_approval") return null;
-  return "This discount is at or above the school's discount threshold, so it waits for a second person to approve it: it is recorded, and given once someone who may approve for the school does. They are told in the app and on the chat app they linked.";
+  return "This discount is at or above the school's discount threshold, so it waits for a second person to approve it: it is not given yet. Someone who may approve for the school is told, in the app and on the chat app they linked. Until they approve it, invoicing the term leaves this student out.";
 }
 
 // --- invoicing the term ---
@@ -236,7 +254,9 @@ export function needsApproval(status: number, body: Record<string, unknown> | un
 /** The plan in sentences, for the preview. */
 export function planSummary(p: TermPlan): string[] {
   const out: string[] = [];
-  if (p.to_invoice === 0) out.push(p.already_invoiced > 0 ? "Every student who can be invoiced has their invoice for the term." : "Nobody can be invoiced yet.");
+  const waits = p.discount_waits.filter((s) => !s.anyway).length;
+  const voided = p.voided.filter((s) => !s.anyway).length;
+  if (p.to_invoice === 0) out.push(p.needs_approval.length + waits + voided > 0 ? "Nobody is invoiced now." : p.already_invoiced > 0 ? "Every student who can be invoiced has their invoice for the term." : "Nobody can be invoiced yet.");
   else {
     out.push(`${p.to_invoice} ${p.to_invoice === 1 ? "student" : "students"} to invoice, ${naira(p.total_kobo)} in all.`);
     if (p.pass_through_kobo) out.push(`${naira(p.pass_through_kobo)} of it is collected for others (such as exam bodies), not the school's own.`);
@@ -246,11 +266,44 @@ export function planSummary(p: TermPlan): string[] {
   left(p.no_contact.length, "no guardian to send it to (add one on the Families page)");
   left(p.no_fees.length, "their class has no fees for the term");
   left(p.nothing_to_pay.length, "nothing to pay after discounts");
-  left(p.needs_approval.length, "a standing discount waits for a second person");
+  left(p.needs_approval.length, "their discount needs a second person first; their invoice is made once it is approved");
+  left(waits, "a discount waits for a second person");
+  left(voided, "their invoice for the term was voided");
+  if (p.to_invoice > 0 && p.drafts > 0) out.push(`The term has ${p.drafts} other ${p.drafts === 1 ? "draft: it stays a draft" : "drafts: they stay drafts"}.`);
   return out;
 }
 
+/** What each left-out list is called, in the plan's order; the last two can be ticked. */
+export const LEFT_OUT: { key: "no_contact" | "no_fees" | "nothing_to_pay" | "needs_approval"; title: string }[] = [
+  { key: "no_contact", title: "No guardian to send to" },
+  { key: "no_fees", title: "Their class has no fees for the term" },
+  { key: "nothing_to_pay", title: "Nothing to pay after discounts" },
+  { key: "needs_approval", title: "Their discount needs a second person" },
+];
+
+/** The tick that invoices a left-out student all the same. */
+export function anywayLabel(s: PlanStudent, why: "waits" | "voided"): string {
+  const who = `${s.admission_number}, ${s.class}`;
+  const amount = naira(s.total_kobo ?? 0);
+  const paid = s.void_paid_kobo ? `; ${naira(s.void_paid_kobo)} had been paid on it and stays there` : "";
+  const was = s.void_invoice ? ` (${s.void_invoice} was voided${paid})` : "";
+  return why === "waits" ? `Invoice ${who} anyway, ${amount} without the discount that waits${was}` : `Invoice ${who} again, ${amount}${was}`;
+}
+
+/** What the press that sends does, before it: the families are messaged. */
+export function sendWarning(n: number): string {
+  return n === 1 ? "The student's family gets a message with their fees page. It cannot be taken back." : `The families of these ${n} students each get a message with their fees page. It cannot be taken back.`;
+}
+
 export function invoicedLine(r: TermInvoiced): string {
+  const asked = r.requested ? ` ${r.requested} sent to a second person to approve: ${r.requested === 1 ? "that invoice is" : "those invoices are"} made once approved.` : "";
+  const nobody = r.unreached?.length ? ` Nobody could be reached for ${r.unreached.join(", ")}: check the guardian's phone, then open the invoice and send it again.` : "";
+  return madeLine(r) + asked + nobody;
+}
+
+function madeLine(r: TermInvoiced): string {
+  if (r.created === 0 && r.requested) return "No invoice made now.";
+  if (r.created === 0 && !r.send && r.needs_approval.length > 0) return "A second person was asked already: these invoices are made once they approve.";
   if (r.created === 0 && !r.send) return "Nobody new to invoice: every student has their invoice for the term.";
   if (r.created === 0) return `Nobody new to invoice; ${r.sent} ${r.sent === 1 ? "draft" : "drafts"} sent${r.failed ? `, ${r.failed} could not be` : ""}.`;
   const made = `${r.created} ${r.created === 1 ? "invoice" : "invoices"} made`;

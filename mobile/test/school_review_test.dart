@@ -48,7 +48,7 @@ Future<void> _worked(WidgetTester t) async {
 void main() {
   setUpAll(loadFonts);
 
-  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 1400, Future<http.Response?> Function(http.Request r)? first}) async {
+  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 1400, List<String> may = _all, Future<http.Response?> Function(http.Request r)? first}) async {
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -58,7 +58,7 @@ void main() {
       sent.add((method: req.method, path: req.url.path, body: req.body.isEmpty ? null : jsonDecode(req.body)));
       return await first?.call(req) ?? await resultsServer(req) ?? await schoolServer(req);
     });
-    auth.me = Me.fromJson({...auth.me!.toJson(), 'schools': true, 'permissions': _all});
+    auth.me = Me.fromJson({...auth.me!.toJson(), 'schools': true, 'permissions': may});
     final chats = ChatsData(auth, now: () => f.at);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home(chats)));
     await _settle(t);
@@ -75,6 +75,13 @@ void main() {
   List<_Sent> writes(List<_Sent> sent) => [for (final x in sent) if (x.method != 'GET') x];
 
   Future<void> quiet(WidgetTester t) => t.pump(const Duration(seconds: 6));
+
+  testWidgets('account numbers, for someone who only looks: how the last issuing went, and nothing asked for that they may not have', (t) async {
+    final sent = await open(t, (c) => AccountNumbersPage(auth: c.auth), may: const ['school.read'], first: (r) async => r.url.path == '/v1/schools/accounts/jobs' ? _j({'jobs': [{'id': 'J', 'status': 'done', 'total': 418, 'issued': 402, 'failed': 16, 'pending': 0}]}) : null);
+    expect(writes(sent), isEmpty);
+    expect(find.text('402 of 418'), findsOneWidget);
+    expect(find.textContaining('Each student’s number is on their page'), findsOneWidget);
+  });
 
   testWidgets('a corrected sheet with one change names whose it is', (t) async {
     final k = {...(publishedClass['corrections']! as List).first as Map<String, dynamic>, 'kind': 'sheet', 'student': '', 'subject': '', 'file_name': 'x.xlsx'};

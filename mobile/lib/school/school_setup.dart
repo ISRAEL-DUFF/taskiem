@@ -82,12 +82,14 @@ class _TermsPageState extends State<_TermsPageOpen> {
   }
 
   Future<void> _start(Map<String, dynamic> term) async {
+    final skips = skippedTerms(_sessions ?? const [], term);
     final ok = await askSure(
       context,
-      title: 'Start ${str(term['name'])} now?',
-      body: 'Every active student is enrolled in their class for it, and it becomes the current term.',
-      ok: 'Start it',
+      title: skips.isEmpty ? 'Start ${str(term['name'])} now?' : 'Start ${str(term['name'])} and skip ${skips.length == 1 ? skips.first : '${skips.length} terms'}?',
+      body: startTermWords(_sessions ?? const [], term),
+      ok: skips.isEmpty ? 'Start it' : 'Skip and start',
       cancel: 'Not now',
+      danger: skips.isNotEmpty,
       icon: 'b-calendar',
     );
     if (!ok) return;
@@ -109,7 +111,11 @@ class _TermsPageState extends State<_TermsPageOpen> {
       choices: const [('class', 'A class', 'Its name and arm, as JSS 1A'), ('term', 'A term', 'Its dates, and the day fees are due'), ('session', 'A session', 'A school year, as 2026/2027')],
     );
     if (!mounted || pick == null) return;
-    if (await schoolSheet(context, _AddSheet(auth: _auth, what: pick, sessions: _sessions ?? const [], nextOrder: _classes.length + 1))) await _load();
+    if (pick == 'term' && (_sessions ?? const []).isEmpty) {
+      said(context, 'Add a session first, such as ${nextSessionLabel(const [])}: a term is in one.', error: true);
+      return;
+    }
+    if (await schoolSheet(context, _AddSheet(auth: _auth, what: pick, sessions: _sessions ?? const [], nextOrder: nextClassOrder(_classes)))) await _load();
   }
 
   @override
@@ -174,7 +180,13 @@ class _TermsPageState extends State<_TermsPageOpen> {
                   ),
                 ],
                 if (x['promoted_at'] != null)
-                  TkListRow(title: 'Promoted', sub: dayWords(str(x['promoted_at'])), icon: 'b-arrow')
+                  TkListRow(
+                    title: 'Promoted',
+                    sub: '${dayWords(str(x['promoted_at']))}; see who moved',
+                    icon: 'b-arrow',
+                    trailing: const TkGoes(),
+                    onTap: () => pushSchool<void>(context, PromotionPage(auth: _auth, session: x)),
+                  )
                 else
                   TkListRow(
                     title: now == null ? 'Promotion' : 'Promotion at the end',
@@ -197,7 +209,17 @@ class _TermsPageState extends State<_TermsPageOpen> {
               TkListRow(
                 leading: const SizedBox.shrink(),
                 title: str(c['label']),
-                trailing: _Quiet('${kobo(c['students'])} ${kobo(c['students']) == 1 ? 'student' : 'students'}'),
+                sub: manage ? '${kobo(c['students'])} ${kobo(c['students']) == 1 ? 'student' : 'students'} · order ${kobo(c['order'])}' : '',
+                trailing: manage
+                    ? TkInWords(
+                        label: 'Change',
+                        semantics: 'Change ${str(c['label'])}',
+                        size: 15,
+                        onTap: () async {
+                          if (await schoolSheet(context, _AddSheet(auth: _auth, what: 'class', sessions: const [], nextOrder: 0, klass: c))) await _load();
+                        },
+                      )
+                    : _Quiet('${kobo(c['students'])} ${kobo(c['students']) == 1 ? 'student' : 'students'}'),
                 onTap: () => pushSchool<void>(context, StudentsPage(auth: _auth, classId: str(c['id']))),
               ),
           ],
@@ -345,14 +367,15 @@ class _TermPage extends StatelessWidget {
   }
 }
 
-/// Adding a class, a term or a session; or changing [term].
+/// Adding a class, a term or a session; or changing [term] or [klass].
 class _AddSheet extends StatefulWidget {
-  const _AddSheet({required this.auth, required this.what, required this.sessions, required this.nextOrder, this.term});
+  const _AddSheet({required this.auth, required this.what, required this.sessions, required this.nextOrder, this.term, this.klass});
   final Auth auth;
   final String what;
   final List<Map<String, dynamic>> sessions;
   final int nextOrder;
   final Map<String, dynamic>? term;
+  final Map<String, dynamic>? klass;
 
   @override
   State<_AddSheet> createState() => _AddSheetState();
@@ -363,16 +386,17 @@ const _termNames = ['First term', 'Second term', 'Third term'];
 class _AddSheetState extends State<_AddSheet> with TkSending {
   final _a = TextEditingController();
   final _b = TextEditingController();
-  late final _order = TextEditingController(text: '${widget.nextOrder}');
+  late final _order = TextEditingController(text: '${widget.klass == null ? widget.nextOrder : kobo(widget.klass!['order'])}');
   late String _session = widget.sessions.isEmpty ? '' : str(widget.sessions.last['id']);
   late final _dates = <String, DateTime?>{for (final k in const ['starts_on', 'ends_on', 'fees_due_on']) k: widget.term == null ? null : DateTime.tryParse(str(widget.term![k]))};
 
   @override
   void initState() {
     super.initState();
-    if (widget.what == 'session') {
-      final y = DateTime.now().year;
-      _a.text = '$y/${y + 1}';
+    if (widget.what == 'session') _a.text = nextSessionLabel(widget.sessions);
+    if (widget.klass != null) {
+      _a.text = str(widget.klass!['name']);
+      _b.text = str(widget.klass!['arm']);
     }
     // The next term of the year, to change if the school says it otherwise.
     if (widget.what == 'term') _a.text = widget.term == null ? _next() : str(widget.term!['name']);
@@ -406,6 +430,10 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
       await widget.auth.transport.send('PUT', '$schoolApi/terms/${Uri.encodeComponent(str(widget.term!['id']))}', body: dates);
       return '$_named saved';
     }
+    if (widget.klass != null) {
+      await widget.auth.transport.send('PUT', _class, body: {'name': _a.text.trim(), 'arm': _b.text.trim(), 'order': int.tryParse(_order.text.trim()) ?? kobo(widget.klass!['order'])});
+      return '$_named saved';
+    }
     final (path, body) = switch (widget.what) {
       'class' => ('$schoolApi/classes', {'name': _a.text.trim(), 'arm': _b.text.trim(), 'order': int.tryParse(_order.text.trim()) ?? widget.nextOrder}),
       'session' => ('$schoolApi/sessions', {'label': _a.text.trim()}),
@@ -414,6 +442,18 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
     await widget.auth.transport.send('POST', path, body: body);
     return '$_named added';
   });
+
+  String get _class => '$schoolApi/classes/${Uri.encodeComponent(str(widget.klass?['id']))}';
+
+  /// A class no student was ever in, taken off the list.
+  Future<void> _remove() async {
+    final label = str(widget.klass!['label']);
+    if (!await askSure(context, title: 'Remove $label?', body: 'It goes from the list of classes, with its place in the order.', ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
+    await sending(() async {
+      await widget.auth.transport.send('DELETE', _class);
+      return '$label removed';
+    });
+  }
 
   Widget _date(String key, String label, {String? hint}) {
     final d = _dates[key];
@@ -438,19 +478,21 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
 
   @override
   Widget build(BuildContext context) {
-    final change = widget.term != null;
-    final title = change ? 'Change ${str(widget.term!['name'])}' : {'class': 'Add a class', 'term': 'Add a term', 'session': 'Add a session'}[widget.what]!;
+    final change = widget.term != null || widget.klass != null;
+    final empty = widget.klass != null && kobo(widget.klass!['students']) == 0;
+    final title = change ? 'Change ${str(widget.klass?['label'] ?? widget.term?['name'])}' : {'class': 'Add a class', 'term': 'Add a term', 'session': 'Add a session'}[widget.what]!;
     final label = str(widget.sessions.where((s) => str(s['id']) == _session).firstOrNull?['label']);
     return TkFormSheet(
       fit: true,
       title: title,
-      crumb: change ? label : null,
+      crumb: widget.term != null ? label : null,
       wrong: error,
       action: change ? (busy ? 'Saving…' : 'Save') : (busy ? 'Adding…' : (widget.what == 'term' ? 'Add the term' : 'Add $_named'.trim())),
       onAction: busy || !_ready ? null : _save,
       secondUnder: true,
-      second: 'Cancel',
-      onSecond: () => Navigator.of(context).pop(),
+      second: empty ? 'Remove the class' : 'Cancel',
+      secondDanger: empty,
+      onSecond: empty ? (busy ? null : _remove) : () => Navigator.of(context).pop(),
       children: [
         if (widget.what == 'class')
           TkFormGroup(children: [
@@ -459,7 +501,7 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
               TkKitField(label: 'Arm (optional)', hint: 'A, Science', child: TkTextBox(controller: _b, max: 10)),
               wide: 1.5,
             ),
-            TkKitField(label: 'Order in the list', hint: 'Where it stands when students move up.', child: TkTextBox(controller: _order, digits: 3)),
+            TkKitField(label: 'Order in the list', hint: 'Students move up in this order. Arms of one class share it.', child: TkTextBox(controller: _order, digits: 3)),
           ]),
         if (widget.what == 'session') TkFormGroup(children: [TkKitField(label: 'School year', hint: 'As 2026/2027', child: TkTextBox(controller: _a, max: 20))]),
         if (widget.what == 'term')
@@ -482,7 +524,7 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
               ),
             TkKitField(label: 'Term', hint: 'First term, Second term', child: TkTextBox(controller: _a, max: 40)),
             TkTwoFields(_date('starts_on', 'Starts'), _date('ends_on', 'Ends')),
-            _date('fees_due_on', 'Fees due', hint: 'Reminders and lateness count from this day.'),
+            _date('fees_due_on', 'Fees due', hint: change ? 'Invoices already made keep the day they are due.' : 'Reminders and lateness count from this day.'),
           ]),
       ],
     );
@@ -497,10 +539,14 @@ Future<void> openClassFees(BuildContext context, Auth auth, Map<String, dynamic>
 
 class _ItemRow {
   _ItemRow(Map<String, dynamic>? i)
-    : name = str(i?['name']),
+    : id = str(i?['id']),
+      name = str(i?['name']),
       amount = TextEditingController(text: i == null ? '' : nairaText(kobo(i['amount_kobo']))),
       forWhom = str(i?['pass_through_for']),
       optional = str(i?['kind']) == 'optional';
+
+  /// The item it is now: a new name keeps the students who take it.
+  final String id;
   String name;
   final TextEditingController amount;
   String forWhom;
@@ -632,7 +678,7 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
       () => _page.auth.transport.send('PUT', '$_base/${Uri.encodeComponent(_class)}', body: {
         'items': [
           for (final r in _rows)
-            {'name': r.name, 'amount_kobo': r.kobo_, 'kind': r.optional ? 'optional' : 'required', if (r.forWhom.isNotEmpty) 'pass_through_for': r.forWhom},
+            {if (r.id.isNotEmpty) 'id': r.id, 'name': r.name, 'amount_kobo': r.kobo_, 'kind': r.optional ? 'optional' : 'required', if (r.forWhom.isNotEmpty) 'pass_through_for': r.forWhom},
         ],
       }),
       '${str(_c?['class'])}’s fees saved',
@@ -856,6 +902,23 @@ class _ItemSheetState extends State<_ItemSheet> {
 
 // --- Invoicing the term ---
 
+/// What sending [n] term invoices does, said before the press.
+String sendsWords(int n) => n == 1 ? 'The student’s family gets a message with their fees page. It cannot be taken back.' : 'The families of these $n students each get a message with their fees page. It cannot be taken back.';
+
+/// What invoicing the term did, in a sentence.
+String invoicedWords(Map<String, dynamic> r) {
+  final made = kobo(r['created']);
+  final sent = kobo(r['sent']);
+  final asked = kobo(r['requested']);
+  final nobody = r['unreached'] is List ? [for (final x in r['unreached'] as List) str(x)] : const <String>[];
+  return [
+    if (made > 0 || (sent == 0 && asked == 0)) '$made invoiced${sent > 0 ? ', $sent sent' : ''}' else if (sent > 0) '$sent ${sent == 1 ? 'draft' : 'drafts'} sent',
+    if (kobo(r['failed']) > 0) '${kobo(r['failed'])} not sent',
+    if (asked > 0) '$asked sent to a second person to approve',
+    if (nobody.isNotEmpty) 'nobody could be reached for ${nobody.join(', ')}',
+  ].join('; ');
+}
+
 class InvoiceTermSheet extends StatefulWidget {
   const InvoiceTermSheet({super.key, required this.auth, required this.term, required this.termName});
   final Auth auth;
@@ -869,6 +932,10 @@ class InvoiceTermSheet extends StatefulWidget {
 class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
   Map<String, dynamic>? _plan;
   bool _send = true;
+  bool _checking = false;
+
+  /// Students left out who are ticked to be invoiced all the same.
+  Set<String> _anyway = const {};
 
   String get _path => '$schoolApi/terms/${str(widget.term['id'])}/invoice';
 
@@ -878,27 +945,54 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
     _check();
   }
 
-  Future<void> _check() async {
+  Future<void> _check([Set<String> ticked = const {}]) async {
+    if (_checking) return;
+    _checking = true;
     try {
-      final r = mapOf(await widget.auth.transport.send('POST', _path, body: const {}));
-      if (mounted) setState(() => (_plan = mapOf(r?['plan']), error = null));
+      final r = mapOf(await widget.auth.transport.send('POST', _path, body: {if (ticked.isNotEmpty) 'anyway': ticked.toList()}));
+      if (mounted) setState(() => (_plan = mapOf(r?['plan']), _anyway = ticked, error = null));
     } on Object catch (e) {
       if (mounted) setState(() => error = errorWords(e));
     }
+    _checking = false;
   }
 
-  Future<void> _confirm() => sending(() async {
-    final r = mapOf(await widget.auth.transport.send('POST', _path, body: {'confirm': str(_plan!['hash']), 'send': _send}));
-    return '${kobo(r?['created'])} invoiced${kobo(r?['sent']) > 0 ? ', ${kobo(r?['sent'])} sent' : ''}${kobo(r?['requested']) > 0 ? '; ${kobo(r?['requested'])} wait for a second person' : ''}';
+  Future<void> _confirm(Map<String, dynamic> how) => sending(() async {
+    final r = mapOf(await widget.auth.transport.send('POST', _path, body: {'confirm': str(_plan!['hash']), if (_anyway.isNotEmpty) 'anyway': _anyway.toList(), ...how}));
+    return invoicedWords(r ?? const {});
   });
+
+  /// Left out unless ticked: a discount that waits, or an invoice voided.
+  Widget _ticks(String title, List<Map<String, dynamic>> list, String Function(Map<String, dynamic>) why) => TkSection(
+    title: title,
+    inset: 12,
+    children: [
+      for (final x in list)
+        TkListRow(
+          leading: const SizedBox.shrink(),
+          title: nameOr(x),
+          titleLines: 2,
+          sub: why(x),
+          subLines: 4,
+          semanticsLabel: '${nameOr(x)}. ${why(x)}${x['anyway'] == true ? ' Ticked.' : ''}',
+          chevron: false,
+          trailing: TkRoundTick(x['anyway'] == true),
+          onTap: busy ? null : () => _check(x['anyway'] == true ? ({..._anyway}..remove(str(x['id']))) : {..._anyway, str(x['id'])}),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = _plan;
     final n = kobo(p?['to_invoice']);
+    final held = maps(p?['needs_approval']).length;
+    final drafts = kobo(p?['drafts']);
+    final waits = maps(p?['discount_waits']);
+    final voided = maps(p?['voided']);
     const waiting = [
       ('no_contact', 'No guardian to send to'),
-      ('needs_approval', 'Waiting for a discount to be approved'),
+      ('needs_approval', 'Their discount needs a second person'),
       ('no_fees', 'Their class has no fees yet'),
       ('nothing_to_pay', 'Nothing to pay'),
     ];
@@ -906,9 +1000,9 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
       title: 'Invoice the term',
       crumb: widget.termName,
       wrong: error,
-      action: busy ? 'Invoicing…' : (p == null ? 'Invoice the term' : n == 0 ? 'Nothing to invoice' : (_send ? 'Invoice and send $n' : 'Invoice $n as drafts')),
-      actionIcon: _send && n > 0 && !busy ? 'b-send' : null,
-      onAction: busy || p == null || n == 0 ? null : _confirm,
+      action: busy ? 'Invoicing…' : (p == null ? 'Invoice the term' : n == 0 ? (held > 0 ? 'Ask a second person about $held' : (drafts > 0 ? 'Send the ${drafts == 1 ? 'draft' : '$drafts drafts'}' : 'Nothing to invoice')) : (_send ? 'Invoice and send $n' : 'Invoice $n as drafts')),
+      actionIcon: (n > 0 ? _send : held == 0 && drafts > 0) && !busy ? 'b-send' : null,
+      onAction: busy || p == null || (n == 0 && held == 0 && drafts == 0) ? null : () => _confirm(n == 0 && held == 0 ? const {'drafts': true} : {'send': n > 0 && _send}),
       secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
@@ -925,6 +1019,20 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
               if (kobo(p['pass_through_kobo']) > 0) '${naira(kobo(p['pass_through_kobo']))} of it collected for others',
             ].join(' · '),
           ),
+          if (n == 0 && held == 0 && drafts > 0) TkSheetWords(sendsWords(drafts)),
+          if (n > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TkChoiceChips<bool>(label: 'Then', chips: const [(true, 'Send now'), (false, 'Keep as drafts')], on: _send, onPick: (v) => setState(() => _send = v)),
+                  const SizedBox(height: 10),
+                  _Quiet(_send ? sendsWords(n) : 'Nobody is told until you send them.'),
+                  if (drafts > 0) _Quiet(drafts == 1 ? 'The term’s other draft stays a draft.' : 'The term’s $drafts other drafts stay drafts.'),
+                ],
+              ),
+            ),
           if (maps(p['classes']).isNotEmpty)
             TkSection(
               inset: 12,
@@ -948,24 +1056,16 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
                       trailing: _Quiet('${maps(p[k]).length}'),
                       // Who they are, each opening their page.
                       onTap: () async {
-                        final id = await pickOneOf(context, open: true, title: w, choices: [for (final x in maps(p[k])) (str(x['student_id']), nameOr(x), str(x['class']))]);
+                        final id = await pickOneOf(context, open: true, title: w, choices: [for (final x in maps(p[k])) (str(x['id']), nameOr(x), str(x['class']))]);
                         if (id != null && context.mounted) await pushSchool<void>(context, StudentPage(auth: widget.auth, id: id));
                       },
                     ),
               ],
             ),
-          if (n > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TkChoiceChips<bool>(label: 'Then', chips: const [(true, 'Send now'), (false, 'Keep as drafts')], on: _send, onPick: (v) => setState(() => _send = v)),
-                  const SizedBox(height: 10),
-                  _Quiet(_send ? 'Sent by SMS and email.' : 'Nobody is told until you send them.'),
-                ],
-              ),
-            ),
+          if (waits.isNotEmpty)
+            _ticks('A discount waits', waits, (x) => x['anyway'] == true ? 'Invoiced now for ${naira(kobo(x['total_kobo']))}, without the discount: an invoice sent does not change.' : 'Left out until it is approved. Tick to invoice ${naira(kobo(x['total_kobo']))} now, without it: an invoice sent does not change.'),
+          if (voided.isNotEmpty)
+            _ticks('Their invoice was voided', voided, (x) => '${x['anyway'] == true ? '' : 'Left out: '}${str(x['void_invoice'])} was voided${kobo(x['void_paid_kobo']) > 0 ? '; ${naira(kobo(x['void_paid_kobo']))} had been paid on it and stays there' : ''}. ${x['anyway'] == true ? 'Invoiced' : 'Tick to invoice'} ${naira(kobo(x['total_kobo']))} again.'),
         ],
       ],
     );
@@ -1244,6 +1344,7 @@ class _AccountNumbersPageState extends State<_AccountNumbersPageOpen> {
   Map<String, dynamic>? _job;
   Timer? _poll;
   bool _busy = false;
+  bool _read = false;
   String? _error;
 
   @override
@@ -1260,10 +1361,12 @@ class _AccountNumbersPageState extends State<_AccountNumbersPageOpen> {
 
   Future<void> _check() async {
     try {
-      final r = mapOf(await _page.auth.transport.send('POST', '$schoolApi/accounts/issue', body: const {}));
+      // Who gets one is worked out for who may issue; anyone else sees how
+      // the last issuing went.
+      final r = _page.auth.schoolManage ? mapOf(await _page.auth.transport.send('POST', '$schoolApi/accounts/issue', body: const {})) : null;
       final jobs = maps(mapOf(await _page.auth.transport.send('GET', '$schoolApi/accounts/jobs'))?['jobs']);
       if (!mounted) return;
-      setState(() => (_plan = mapOf(r?['plan']), _job = jobs.firstOrNull, _error = null));
+      setState(() => (_plan = mapOf(r?['plan']), _job = jobs.firstOrNull, _read = true, _error = null));
       if (str(_job?['status']) == 'running') _follow();
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -1324,7 +1427,20 @@ class _AccountNumbersPageState extends State<_AccountNumbersPageOpen> {
           : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
-        if (p == null && _error == null) const TkLoading(rows: 3, label: 'Checking who gets one…'),
+        if (p == null && !_read && _error == null) const TkLoading(rows: 3, label: 'Checking who gets one…'),
+        if (p == null && _read) ...[
+          if (job != null)
+            TkSection(
+              title: running ? 'Being issued now' : 'The last time numbers were issued',
+              inset: 56,
+              children: [
+                TkListRow(title: 'Issued', icon: 'b-hash', amount: '${kobo(job['issued'])} of ${kobo(job['total'])}'),
+                if (kobo(job['failed']) > 0) TkListRow(title: 'Not issued', icon: 'b-alert', amount: '${kobo(job['failed'])}'),
+                if (kobo(job['pending']) > 0) TkListRow(title: 'Waiting on the bank', icon: 'b-clock', amount: '${kobo(job['pending'])}'),
+              ],
+            ),
+          TkQuiet('${job == null ? 'No numbers have been issued to the whole school at once yet. ' : ''}Each student’s number is on their page. The bursar or an owner issues new ones.'),
+        ],
         if (p != null) ...[
           TkPageFigure(
             semanticsLabel: '$issued of $active issued',
@@ -1419,8 +1535,20 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
     }
   }
 
+  /// How many move up, repeat, leave and graduate, with what was chosen.
+  Map<String, int> get _counts {
+    final n = <String, int>{};
+    for (final s in maps(_p?['students'])) {
+      var a = _exceptions[str(s['id'])] ?? str(s['action']);
+      // Moving up from the last class is graduating.
+      if (a == 'promote' && str(s['next']).isEmpty) a = 'graduate';
+      n[a] = (n[a] ?? 0) + 1;
+    }
+    return n;
+  }
+
   Future<void> _promote() async {
-    final ok = await askSure(context, title: 'Promote ${str(_page.session['label'])} now?', body: 'Every class moves up once, with the exceptions you chose. It happens once.', ok: 'Promote', cancel: 'Not now', icon: 'b-school');
+    final ok = await askSure(context, title: 'Promote ${str(_page.session['label'])} now?', body: '${promotionWords(_counts)}. It happens once and cannot be undone.', ok: 'Promote', cancel: 'Not now', icon: 'b-school');
     if (!ok) return;
     setState(() => (_busy = true, _error = null));
     try {
@@ -1428,6 +1556,8 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
       if (!mounted) return;
       setState(() => (_p = r, _busy = false));
       said(context, '${str(_page.session['label'])} is promoted');
+      // Read again, for the names of who moved.
+      await _load();
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
     }
@@ -1438,6 +1568,8 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
     final p = _p;
     final done = p?['done'] == true;
     final label = str(_page.session['label']);
+    final notYet = done ? '' : str(p?['not_yet']);
+    String moved(Map<String, dynamic> s) => switch (str(s['action'])) { 'repeat' => 'Repeats', 'leave' => 'Left', 'graduate' => 'Graduated', _ => 'To ${str(s['next'])}' };
     String action(Map<String, dynamic> s) => _exceptions[str(s['id'])] ?? str(s['action']);
     String words(String a) => switch (a) { 'repeat' => 'Repeat', 'leave' => 'Leave', 'graduate' => 'Graduate', _ => 'Move up' };
     final students = maps(p?['students']);
@@ -1461,14 +1593,30 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
     return TkPageScreen(
       title: 'Promotion',
       backLabel: 'Back to Classes and terms',
-      foot: p != null && !done && _page.auth.schoolManage ? TkCta(label: _busy ? 'Promoting…' : 'Promote $label…', onTap: _busy ? null : _promote) : null,
+      foot: p != null && !done && notYet.isEmpty && _page.auth.schoolManage ? TkCta(label: _busy ? 'Promoting…' : 'Promote $label…', onTap: _busy ? null : _promote) : null,
       children: [
         // As drawn: what promotion does, under the title.
-        TkSheetWords('At the end of ${label.isEmpty ? 'a school year' : label} every class moves up once. Choose who repeats, leaves or graduates first; it happens once.'),
+        TkSheetWords('At the end of ${label.isEmpty ? 'a school year' : label} every class moves up once. Choose who repeats, leaves or graduates first; it happens once and cannot be undone.'),
         if (_error != null) TkErrorBox(_error!),
         if (p == null && _error == null) const TkLoading(rows: 4, label: 'Loading classes…'),
         if (p != null) ...[
           if (done) TkSaid(['Promoted ${dayWords(str(p['promoted_at']))}']),
+          if (notYet.isNotEmpty) TkQuiet('${notYet[0].toUpperCase()}${notYet.substring(1)}.'),
+          if (!done && notYet.isEmpty) TkQuiet('${promotionWords(_counts)}.'),
+          if (done)
+            TkSection(
+              title: 'Who moved',
+              empty: 'The list was not kept for this one.',
+              children: [
+                for (final s in students)
+                  TkListRow(
+                    title: nameOr(s),
+                    sub: studentLine(s),
+                    trailing: _Quiet(moved(s)),
+                    onTap: () => pushSchool<void>(context, StudentPage(auth: _page.auth, id: str(s['id']))),
+                  ),
+              ],
+            ),
           // Each class and where it goes, an arrow between.
           TkSection(
             inset: 12,
@@ -1559,6 +1707,38 @@ class _SchoolSettingsPageState extends State<_SchoolSettingsPageOpen> {
     }
   }
 
+  /// Off, asked first with what stops (web Areas.tsx, TurnOff); the
+  /// workflows that use it are named, and asked about again.
+  Future<void> _off({List<String>? used}) async {
+    final ok = await askSure(
+      context,
+      title: used == null ? 'Turn off Schools?' : 'Turn off Schools anyway?',
+      body: used == null
+          ? 'The school’s pages go for everyone in the business. The daily close stops, no more fee reminders go to families, and the gate page stops working. Nothing is deleted. Turn it on again on the web.'
+          : 'These workflows of yours use it, and will stop at that step: ${used.join(', ')}.',
+      ok: used == null ? 'Turn off' : 'Turn off anyway',
+      cancel: 'Keep it on',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _auth.transport.send('PUT', '/v1/settings/areas', body: {'areas': {'schools': false}, 'confirm': used != null});
+      if (!mounted) return;
+      said(context, 'Schools is off');
+      await _load();
+    } on ApiError catch (e) {
+      final hit = maps(e.body['affected']);
+      if (!mounted) return;
+      if (e.status == 409 && hit.isNotEmpty && used == null) {
+        await _off(used: [for (final u in hit) '${str(u['workflow'])} (${str(u['step'])})']);
+      } else {
+        said(context, e.words, error: true);
+      }
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+  }
+
   /// An amount or a number of days, changed on its sheet; [clearable]: empty
   /// is an answer too.
   Future<void> _number(String title, String crumb, String hint, String key, {bool money = true, bool clearable = false, int min = 0, int? max, String empty = ''}) async {
@@ -1595,7 +1775,7 @@ class _SchoolSettingsPageState extends State<_SchoolSettingsPageOpen> {
                 title: 'Schools',
                 sub: s['enabled'] == true ? 'Students, fees, clearance, the gate' : 'Off',
                 chevron: false,
-                trailing: TkSwitch(label: 'Schools', on: s['enabled'] == true, onChanged: owner ? (v) => _put({'enabled': v}, v ? 'Schools is on' : 'Schools is off') : null),
+                trailing: TkSwitch(label: 'Schools', on: s['enabled'] == true, onChanged: owner ? (v) => v ? _put({'enabled': true}, 'Schools is on') : _off() : null),
               ),
             ],
           ),
@@ -1614,8 +1794,8 @@ class _SchoolSettingsPageState extends State<_SchoolSettingsPageOpen> {
               TkListRow(
                 title: 'Discounts at or above',
                 icon: 'b-tag',
-                amount: naira(kobo(s['discount_threshold_naira']) * 100),
-                onTap: owner ? () => _number('Discounts at or above', 'A second person', 'A discount at or above this waits for a second person.', 'discount_threshold_naira') : null,
+                amount: kobo(s['discount_threshold_naira']) == 0 ? 'Never needed' : naira(kobo(s['discount_threshold_naira']) * 100),
+                onTap: owner ? () => _number('Discounts at or above', 'A second person', 'A discount at or above this waits for a second person. ₦0, and no discount waits.', 'discount_threshold_naira') : null,
               ),
             ],
           ),

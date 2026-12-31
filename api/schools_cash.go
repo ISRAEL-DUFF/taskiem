@@ -37,6 +37,7 @@ func (s *Server) schoolCashRoutes(r chi.Router) {
 	r.With(read).Get("/schools/receipts", s.listSchoolReceipts)
 	r.With(read).Get("/schools/receipts/{id}", s.getSchoolReceipt)
 	r.With(read).Get("/schools/receipts/{id}/pdf", s.getSchoolReceiptPDF)
+	r.With(manage, s.tenantWide).Post("/schools/receipts/{id}/send", s.sendSchoolReceipt)
 }
 
 // approvalNeeded answers a request recorded for a second person: 202
@@ -82,6 +83,10 @@ func (s *Server) postSchoolPayment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		approvalNeeded(w, err)
+		return
+	}
+	if errors.Is(err, schools.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no student has the admission number "+strings.TrimSpace(in.Student)+". Check it under Schools, Students; nothing was posted")
 		return
 	}
 	if err != nil {
@@ -130,10 +135,14 @@ func (s *Server) listSchoolPayments(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var list []schools.Posting
+	var goOut bool
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if list, err = s.schoolsSvc().Postings(r.Context(), tx, p.TenantID, f); err != nil {
 			return schoolErr(err)
+		}
+		if goOut, err = schools.ReceiptsGoOut(r.Context(), tx, p.TenantID); err != nil {
+			return err
 		}
 		// Who will decide each waiting one, when one person can: the
 		// phone and web say "Waiting: <name> approves it".
@@ -159,7 +168,7 @@ func (s *Server) listSchoolPayments(w http.ResponseWriter, r *http.Request) {
 			maskPosting(&list[i])
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"postings": list, "revealed": rev})
+	writeJSON(w, http.StatusOK, map[string]any{"postings": list, "revealed": rev, "receipts_go_out": goOut})
 }
 
 // listSchoolApprovals serves GET /v1/schools/approvals: the requests
@@ -366,6 +375,41 @@ func (s *Server) getSchoolReceiptPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out) //nolint:gosec // a PDF made here from the school's own record, sent as application/pdf with nosniff
+}
+
+// sendSchoolReceipt serves POST /v1/schools/receipts/{id}/send: sends a
+// receipt to the student's family again, on each guardian's chat app or by
+// SMS, once for the request's Idempotency-Key (audited). A voided one is
+// refused.
+func (s *Server) sendSchoolReceipt(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(key) > 200 {
+		s.fail(w, r, fmt.Errorf("%w: Idempotency-Key is up to 200 characters", errBadRequest))
+		return
+	}
+	if key == "" {
+		key = uuid.NewString()
+	}
+	p := principalFrom(r.Context())
+	var rc schools.Receipt
+	var sent schools.FamilySent
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if rc, err = s.schoolsSvc().ReceiptByID(r.Context(), tx, p.TenantID, chi.URLParam(r, "id")); err != nil {
+			return schoolErr(err)
+		}
+		if sent, err = s.schoolsSvc().SendReceiptAgain(r.Context(), tx, p.TenantID, rc, uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String(), p.Actor()); err != nil {
+			return schoolErr(err)
+		}
+		return auditTx(r, tx, "school.receipt.send", rc.Number, map[string]any{"student": rc.StudentID, "channels": sent.Channels, "nobody": sent.Nobody})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"number": rc.Number, "channels": sent.Channels, "expires_at": sent.ExpiresAt, "nobody": sent.Nobody, "limited": sent.Limited})
 }
 
 // schoolMatcher is the matcher with the receipts hook: money that went

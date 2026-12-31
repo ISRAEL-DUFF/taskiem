@@ -112,8 +112,8 @@ const (
 )
 
 var (
-	swOwes = regexp.MustCompile(`(?i)^(?:who|which\s+(?:students?|pupils?|children))\s+(?:still\s+|never\s+|do\s+|does\s+)?(?:owes?|is\s+(?:still\s+)?owing|are\s+(?:still\s+)?owing|dey\s+owe|(?:has|have)(?:\s+not|n't)\s+paid|never\s+paid|no\s+pay)` +
-		`(?:\s+(?:school\s+)?fees?)?(?:\s+(?:in|from|for|of|at)\s+(.+?))?(?:\s+(?:school\s+)?fees?)?$`)
+	swOwes = regexp.MustCompile(`(?i)^(?:who|which\s+(?:students?|pupils?|children))\s+(?:still\s+|never\s+|do\s+|does\s+)?(?:owes?|is\s+(?:still\s+)?owing|are\s+(?:still\s+)?owing|dey\s+owe|(?:has|have)(?:\s+not|n['’]?t)\s+paid|never\s+paid|no\s+pay)` +
+		`(?:\s+(?:school\s+)?fees?)?(?:\s+yet)?(?:\s+(?:in|from|for|of|at)\s+(.+?))?(?:\s+(?:school\s+)?fees?)?(?:\s+yet)?$`)
 	swDebtors = regexp.MustCompile(`(?i)^(?:show\s+(?:me\s+)?|list\s+)?(?:the\s+)?(school\s+|fees?\s+)?debtors(?:\s+(?:in|for|of|from)\s+(.+?))?$`)
 
 	swBal = []*regexp.Regexp{
@@ -540,7 +540,31 @@ type schoolFound struct {
 	// elsewhere: no student of that name is in the class said, so those
 	// found are of other classes, and asked about, never taken.
 	elsewhere bool
+	// two: one payment was said for more than one child ("Ada and Chidi
+	// paid 5k"), so none of them is taken.
+	two bool
 }
+
+// schoolTwoSaid: what a payment is for, or who paid it, names more than
+// one child.
+func schoolTwoSaid(classes []schools.Class, list []schools.Student, sd schoolSaid) bool {
+	who := sd.Name
+	if sd.For != "" {
+		who = sd.For
+	}
+	names := ssAnd.Split(who, -1)
+	if len(names) < 2 {
+		return false
+	}
+	for _, n := range names {
+		if found, _, _ := schoolNamed(classes, list, strings.TrimSpace(n)); len(found) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+var ssAnd = regexp.MustCompile(`(?i)\s*(?:,|&|\+)\s*(?:and\s+)?|\s+(?:and|with|plus)\s+`)
 
 // schoolLook is the school's record as one message is read, looked up
 // once however many ways it may be meant.
@@ -681,11 +705,14 @@ func (s *Server) schoolFind(ctx context.Context, c *chat, sd schoolSaid, look *s
 			if f, err = s.schoolPayFor(ctx, tx, c.tenant.ID, classes, list, sd); err != nil {
 				return err
 			}
-			claim = len(f.students) > 0 || sd.Cue || !shop
+			if len(f.students) == 0 {
+				f.two = schoolTwoSaid(classes, list, sd)
+			}
+			claim = len(f.students) > 0 || f.two || sd.Cue || !shop
 		}
 		return nil
 	})
-	if found := f.whole || len(f.classes)+len(f.students) > 0; !found && sd.Do != "today" && (sd.Found || sd.Wide && !sd.Cue) {
+	if found := f.whole || f.two || len(f.classes)+len(f.students) > 0; !found && sd.Do != "today" && (sd.Found || sd.Wide && !sd.Cue) {
 		claim = false
 	}
 	return f, claim, err
@@ -842,6 +869,9 @@ func (s *Server) schoolAnswer(ctx context.Context, c *chat, sd schoolSaid, f sch
 			cs.Said = sd.For
 		}
 		switch {
+		case f.two:
+			one := strings.TrimSpace(ssAnd.Split(cs.Said, 2)[0])
+			return c.say(ctx, s, c.t("school.words.one_child", "name", whatsapp.SafeText(one)))
 		case len(f.students) == 0:
 			return c.say(ctx, s, c.t("school.words.no_student", "name", whatsapp.SafeText(cs.Said), "org", whatsapp.SafeText(c.tenant.Name)))
 		case len(f.students) == 1 && !f.elsewhere:
@@ -954,6 +984,9 @@ func (s *Server) schoolWaitingReply(ctx context.Context, c *chat, text, cmd stri
 			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 				return true, err
 			}
+			if cs.Do == "cash" {
+				return true, c.say(ctx, s, c.t("school.words.cash_none", "name", whatsapp.SafeText(cs.Said)))
+			}
 			return true, c.say(ctx, s, c.t("school.words.nothing_done"))
 		}
 		return true, c.say(ctx, s, c.t("wa.rows.reminder"), tableYesButtons(c)...)
@@ -1024,6 +1057,7 @@ func (s *Server) schoolOwes(ctx context.Context, c *chat, sd schoolSaid, f schoo
 		return c.say(ctx, s, c.t("school.words.owes_none", "who", whatsapp.SafeText(who)))
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].BalanceKobo > list[j].BalanceKobo })
+	who = capitalFirst(who)
 	head := c.t("school.words.owes", "who", whatsapp.SafeText(who), "amount", invoicing.Naira(total), "students", strconv.Itoa(len(list)), "overdue", strconv.Itoa(overdue))
 	if len(list) == 1 {
 		head = c.t("school.words.owes_one", "who", whatsapp.SafeText(who), "amount", invoicing.Naira(total), "overdue", strconv.Itoa(overdue))

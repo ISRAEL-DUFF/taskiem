@@ -2703,6 +2703,9 @@ function Payments({
                         Take {naira(p.amount_kobo)} out of this invoice? Do this
                         when it was matched to the wrong invoice. The payment
                         and its undoing both stay in the history.
+                        {rc &&
+                          !rc.voided &&
+                          ` Receipt ${rc.number} is voided, and the family is told if they were sent it.`}
                       </p>
                       <div className="toolbar" style={{ marginBottom: 0 }}>
                         <button

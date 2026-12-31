@@ -73,7 +73,7 @@ This is there once **Schools** is turned on (`schools/turning-schools-on`).
 3. Tap **Write** beside **Head's comments** to write your own.
 4. Tap **Approve** at the bottom. Read it, then tap **Approve** again.
 
-**What happens next:** the class says **Approved**. Score sheets, scores and comments are locked. No family is told. You now see how many families will get the result, how many will be told to see the bursar, and how many cannot be reached.
+**What happens next:** the class says **Approved**. Score sheets, scores and comments are locked. No family is told. You now see whose families will get the result, whose will be told to see the bursar, and whose cannot be reached. The numbers there count students.
 
 **To undo it:** use **Send back**, before you publish.
 
@@ -110,27 +110,28 @@ Use this when you approved a class and then saw a mistake. It works only before 
 1. Open the class. Tap the three dots at the top, then **Send back**.
 2. Type **Why**, then tap **Send it back**.
 
-**What happens next:** the scores and comments can be changed again. Everyone who uploaded a sheet for the class gets a notice in the bell with your reason. Tell the class teacher yourself if only a comment is wrong, because they may get no notice. When the work is done, check and approve again. You get no new notice that it is ready.
+**What happens next:** the scores and comments can be changed again. Everyone who uploaded a sheet for the class, and the class teacher, get a notice in the bell with your reason. When something in the class is changed, you get a notice that it can be checked again. Look at it, then approve again.
 
-Read the head's comments again before you approve. Comments filled in the first time stay as they are, even if the student's average has changed.
+Head's comments filled from the ready words are worked out again when you approve, by the new average. A comment the head typed stays as it is. The class says how many were typed before, so read those again.
 
 **To undo it:** approve the class again.
 
 ### Publish one class
 
-This cannot be undone. Messages go to the families at once. On the web there is no second question after you press the button.
+This cannot be undone. Messages go to the families at once. Taskiem says how many families it will message, and asks you first.
 
-In the last term, make sure the class's earlier terms are right and published first. The card shows the whole session, and it uses their scores.
+In the last term, the card shows the whole session. An earlier term counts only when it is approved. If the class says that a term is not approved yet, approve that one first.
 
 **On the web**
 
-1. Open the approved class. Read how many families get the result, are told to see the bursar, or cannot be reached.
+1. Open the approved class. Read whose families get the result, are told to see the bursar, or cannot be reached.
 2. Press **Publish** with the class's name **and tell families**.
+3. Read how many families are messaged, then press **Publish**.
 
 **On the phone**
 
 1. Open the approved class and read **When it is published**.
-2. Tap **Publish** at the bottom, then **Publish** again.
+2. Tap **Publish** at the bottom. Read how many families are messaged, then tap **Publish** again.
 
 **What happens next:** the class says **Published**. A report card is made for each student with a score. Each family gets a message with a link, or is told to see the bursar. Bursars, auditors and viewers can now see the class.
 
@@ -143,14 +144,14 @@ This cannot be undone. Every family in those classes gets a message at once.
 **On the web**
 
 1. In **Results**, press the button that says how many, such as **Publish 2 approved classes**.
-2. Read the names of the classes, then press **Publish**.
+2. Read the names of the classes and how many families are messaged. Then press **Publish**.
 
-The box does not say how many families are held or cannot be reached. Open each class first to see that.
+Open each class first to see whose result is held for fees or who cannot be reached.
 
 **On the phone**
 
 1. In **Results**, tap the button at the bottom, such as **Publish 2 approved classes**.
-2. Tap **Publish**.
+2. Read how many families are messaged, then tap **Publish**.
 
 **What happens next:** the same as for one class, for all of them. Classes that are not approved stay as they are.
 
@@ -165,7 +166,8 @@ There is nothing to set here. The ready words for the head's comments, and holdi
 | Message | Who gets it | Where |
 | --- | --- | --- |
 | "JSS 1's results are ready to check" | Everyone who can approve results, when the last subject first comes in | The bell on the web |
-| "JSS 1's results were sent back", with the reason | Everyone who uploaded sheets for the class, except the person who sent it back | The bell on the web |
+| "JSS 1's results were sent back", with the reason | Everyone who uploaded sheets for the class and its class teacher, except the person who sent it back | The bell on the web |
+| "JSS 1's results were changed since they were sent back" | Everyone who can approve results, except the person who changed it | The bell on the web |
 | The result is ready, or please see the bursar | Each student's family, when you publish | WhatsApp or Telegram if they get the school's updates there, and by SMS if not |
 
 The words families read are in Results sent to families (`schools/results-to-families`).
@@ -174,7 +176,7 @@ The words families read are in Results sent to families (`schools/results-to-fam
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "You brought in some of these scores, so … checks and approves them." | You uploaded, read or changed a score in this class. | Ask one of the people named. |
+| "You brought in some of these scores, so … checks and approves them." | You uploaded a sheet, read scores aloud or changed a score in this class. | Ask one of the people named. |
 | "JSS 2 isn't ready to approve: Mathematics and Basic Science still to come in" | Some subjects have no scores. | Bring them in (`schools/score-sheets`). |
 | "no student is in … for …" | The class has no students this term. | Check **Classes and terms**. |
 | "…'s results are approved: send them back to change them" | The class is locked. | Ask the head to send it back. |

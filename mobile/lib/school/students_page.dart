@@ -16,7 +16,7 @@ import '../chat/groups.dart' show askSure, pickOneOf;
 import '../chat/invoices_page.dart' show openInvoice;
 import '../chat/saved_fill.dart' show SavedButton, pickSavedPhone;
 import '../chat/words.dart' show naira;
-import '../kit/forms.dart' show errorWords, nairaKobo;
+import '../kit/forms.dart' show FormProblem, errorWords, nairaKobo;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
@@ -33,7 +33,8 @@ import '../theme/look.dart';
 import '../chat/words.dart' show CardTone;
 import '../kit/forms.dart' show TkSwitch;
 import '../theme/theme.dart';
-import 'claims.dart' show ClaimCard;
+import 'claims.dart' show ClaimCard, claimAmountWords, claimLine;
+import 'family_edit.dart';
 import 'school_chasing.dart' show PromiseSheet, RemindSheet, PlanSheet;
 import 'school_clearance.dart' show OverrideSheet;
 import 'school_money.dart' show CashSheet, ReceiptsPage;
@@ -293,6 +294,9 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
     }
   }
 
+  /// The family of a brother or sister they join, in place of a new guardian.
+  Map<String, dynamic>? _family;
+
   bool get _ready => _name.text.trim().isNotEmpty && _adm.text.trim().isNotEmpty && _classId.isNotEmpty;
 
   Future<void> _save() => sending(() async {
@@ -302,7 +306,9 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
       'admission_number': _adm.text.trim(),
       'class_id': _classId,
       if (_born != null) 'date_of_birth': dayKey(_born!),
-      if (_gName.text.trim().isNotEmpty || _gPhone.text.trim().isNotEmpty)
+      if (_family != null)
+        'family_id': str(_family!['id'])
+      else if (_gName.text.trim().isNotEmpty || _gPhone.text.trim().isNotEmpty)
         'guardians': [
           {
             'name': _gName.text.trim(),
@@ -316,13 +322,7 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
   });
 
   Future<void> _relationship() async {
-    final v = await pickOneOf(
-      context,
-      open: true,
-      title: 'Relationship',
-      value: _gRel.text.trim(),
-      choices: [for (final w in ['Mother', 'Father', 'Guardian', 'Grandparent', 'Aunt', 'Uncle', 'Sister', 'Brother']) (w, w, '')],
-    );
+    final v = await pickRelationship(context, _gRel.text.trim());
     if (v != null && mounted) _gRel.text = v;
   }
 
@@ -376,6 +376,21 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
             ),
           ],
         ),
+        if (_family != null)
+          TkSection(
+            title: 'Family',
+            children: [
+              TkListRow(
+                title: maps(_family!['guardians']).map((g) => str(g['name'])).where((x) => x.isNotEmpty).join(' and '),
+                titleLines: 3,
+                sub: 'With ${childrenWords(_family!)}',
+                subLines: 3,
+                trailing: TkInWords(label: 'Take off', semantics: 'Take this family off: a new one', size: 15, onTap: busy ? null : () => setState(() => _family = null)),
+              ),
+            ],
+          )
+        else ...[
+        tkOnLine(TkWordsLine(bottom: 0, TkInWords(label: 'A brother or sister is here already', size: 15.5, flush: true, onTap: busy ? null : () => schoolSheet(context, JoinFamilySheet(auth: widget.auth, onFound: (f) => setState(() => _family = f)))))),
         TkFormGroup(
           title: 'Guardian',
           children: [
@@ -395,6 +410,7 @@ class _AddStudentSheetState extends State<AddStudentSheet> with TkSending {
             ),
           ],
         ),
+        ],
       ],
     );
   }
@@ -430,6 +446,10 @@ class _StudentPageState extends State<_StudentPageOpen> {
   Map<String, dynamic>? _fees;
   String? _noTerm;
   List<Map<String, dynamic>> _accounts = const [];
+
+  /// The connection the school issues account numbers on now, as
+  /// connector/name; '' when none is chosen.
+  String _issuing = '';
   Map<String, dynamic>? _clearance;
   List<Map<String, dynamic>> _overrides = const [];
   List<Map<String, dynamic>> _discounts = const [];
@@ -483,7 +503,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
         get('clearance', '$base/clearance'),
         get('discounts', '$base/discounts'),
         get('plans', '$schoolApi/plans?status=any&student=$id'),
-        get('claims', '$schoolApi/claims?status=open&student=$id'),
+        get('claims', '$schoolApi/claims?status=any&student=$id'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -491,6 +511,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
         _chasing = got[0];
         _fees = got[1];
         _accounts = maps(got[2]?['accounts']);
+        _issuing = str(got[2]?['issuing_connection']);
         _clearance = mapOf(got[3]?['clearance']);
         _overrides = maps(got[3]?['overrides']);
         _discounts = maps(got[4]?['discounts']).where((d) => d['ended_at'] == null).toList();
@@ -533,10 +554,18 @@ class _StudentPageState extends State<_StudentPageOpen> {
       title: nameOr(s),
       note: studentLine(s),
       subLines: 2,
-      icons: const {'class': 'b-swap', 'status': 'b-person'},
-      choices: const [('class', 'Move to another class', 'From today; an invoice already sent stays as it is'), ('status', 'Change the status', 'Active, withdrawn or graduated')],
+      icons: const {'class': 'b-swap', 'status': 'b-person', 'family': 'b-family'},
+      choices: [
+        const ('class', 'Move to another class', 'From today; an invoice already sent stays as it is'),
+        const ('status', 'Change the status', 'Active, withdrawn or graduated'),
+        if (s['family'] != null) const ('family', 'Change family', 'To a brother’s or sister’s'),
+      ],
     );
     if (!mounted || pick == null) return;
+    if (pick == 'family') {
+      await _sheet(JoinFamilySheet(auth: _auth, student: s));
+      return;
+    }
     if (pick == 'class') {
       final List<Map<String, dynamic>> classes;
       try {
@@ -547,7 +576,16 @@ class _StudentPageState extends State<_StudentPageOpen> {
       }
       if (!mounted) return;
       final c = await pickOneOf(context, open: true, title: 'Move to', note: nameOr(s), value: str(s['class_id']), choices: [for (final c in classes) (str(c['id']), str(c['label']), '')]);
-      if (c != null && c != str(s['class_id'])) await _run(() => _auth.transport.send('PATCH', _path, body: {'class_id': c}), 'Moved');
+      if (c == null || c == str(s['class_id']) || !mounted) return;
+      final to = classes.where((x) => str(x['id']) == c).map((x) => str(x['label'])).firstOrNull ?? 'the class';
+      final sure = await askSure(
+        context,
+        title: 'Move ${nameOr(s)} to $to?',
+        body: 'While a term runs, they are in $to for it at once. An invoice already made for the term stays as it is.',
+        ok: 'Move',
+        icon: 'b-swap',
+      );
+      if (sure) await _run(() => _auth.transport.send('PATCH', _path, body: {'class_id': c}), 'Moved');
     } else {
       final st = await pickOneOf(
         context,
@@ -557,7 +595,15 @@ class _StudentPageState extends State<_StudentPageOpen> {
         value: str(s['status']),
         choices: const [('active', 'Active', 'In class'), ('withdrawn', 'Withdrawn', 'Left the school'), ('graduated', 'Graduated', 'Finished here')],
       );
-      if (st != null && st != str(s['status'])) await _run(() => _auth.transport.send('PATCH', _path, body: {'status': st}), 'Status changed');
+      if (st == null || st == str(s['status']) || !mounted) return;
+      final sure = await askSure(
+        context,
+        title: 'Mark ${nameOr(s)} as $st?',
+        body: st == 'active' ? 'They are in their class again. While a term runs, they are enrolled in it.' : 'They are not enrolled in the terms after this. What they owe stays owed, and nothing is deleted.',
+        ok: 'Mark as $st',
+        icon: 'b-person',
+      );
+      if (sure) await _run(() => _auth.transport.send('PATCH', _path, body: {'status': st}), 'Status changed');
     }
   }
 
@@ -603,7 +649,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
     final total = kobo(inv?['total_kobo']);
     final paid = kobo(inv?['paid_kobo']);
     final status = str(_clearance?['status']);
-    final cleared = status.isEmpty ? '' : (clearanceWords[status] ?? status);
+    final cleared = status.isEmpty ? '' : clearanceWord(status, str(_clearance?['reason']));
     final number = str(inv?['number']);
     final sub = [
       if (inv != null) 'of ${naira(total)} for ${str(inv['term'])}' else ?_noTerm,
@@ -656,16 +702,24 @@ class _StudentPageState extends State<_StudentPageOpen> {
     final status = str(_clearance?['status']);
     final family = mapOf(s['family']);
     final id = str(s['id']);
-    final account = _accounts.where((a) => str(a['status']) == 'issued').firstOrNull ?? _accounts.firstOrNull;
+    // The one on the connection the school issues on now; one from before
+    // stays shown, with the new one to issue.
+    final now = _issuing.isEmpty ? null : _accounts.where((a) => str(a['connection']) == _issuing).firstOrNull;
+    final before = _accounts.where((a) => str(a['status']) == 'issued' && str(a['connection']) != _issuing).firstOrNull;
+    final account = str(now?['status']) == 'issued' ? now : (before ?? now ?? (_issuing.isEmpty ? _accounts.firstOrNull : null));
+    final another = before != null && _issuing.isNotEmpty && str(now?['status']) != 'issued';
     final promises = maps(c?['promises']);
     final reminders = maps(c?['reminders']);
     final plan = mapOf(c?['plan']);
+    final claims = _claims.where((c) => str(c['status']) == 'open').toList();
+    final answered = _claims.where((c) => str(c['status']) != 'open').toList();
     final asked = _plans.where((p) => str(p['status']) == 'requested').toList();
     final lines = maps(_fees?['lines']);
     final optional = maps(_fees?['items']).where((i) => str(i['kind']) == 'optional').toList();
     return [
       if (account != null || (manage && !_missing.contains('accounts'))) _account(account, manage),
-      if (family != null) _familySection(family, id, manage),
+      if (another) _account(now, manage, another: true),
+      if (family != null) _familySection(family, id, manage) else if (manage) _noFamily(s),
       if (lines.isNotEmpty || optional.isNotEmpty || _discounts.isNotEmpty || (manage && !_missing.contains('discounts')))
         TkSection(
           title: inv == null ? 'This term’s fees' : '${str(inv['term']).split(' · ').first} fees',
@@ -743,10 +797,10 @@ class _StudentPageState extends State<_StudentPageOpen> {
               final clear = status != 'cleared' && _auth.schoolApprove ? () => _sheet(OverrideSheet(auth: _auth, student: s)) : null;
               final held = _overrides.where((o) => o['in_force'] == true).toList();
               return TkListRow(
-                title: clearanceWords[status] ?? status,
+                title: clearanceWord(status, str(_clearance!['reason'])),
                 sub: [
                   clearanceReasons[str(_clearance!['reason'])] ?? str(_clearance!['reason']),
-                  for (final o in held) 'override until ${dayWords(str(o['ends_on']))}: ${str(o['reason'])}',
+                  for (final o in held) 'override until ${dayWords(str(o['ends_on']))}${str(o['created_by_name']).isEmpty ? '' : ' by ${str(o['created_by_name'])}'}${str(o['reason']).isEmpty ? '' : ': ${str(o['reason'])}'}',
                 ].join(' · '),
                 subLines: 4,
                 icon: 'b-shield',
@@ -781,12 +835,12 @@ class _StudentPageState extends State<_StudentPageOpen> {
             }(),
           ],
         ),
-      if (_claims.isNotEmpty)
+      if (claims.isNotEmpty)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkSection(title: 'The family says it paid', count: _claims.length, children: const []),
-            for (final cl in _claims)
+            TkSection(title: 'The family says it paid', count: claims.length, children: const []),
+            for (final cl in claims)
               ClaimCard(
                 key: ValueKey('claim card ${cl['id']}'),
                 auth: _auth,
@@ -796,6 +850,26 @@ class _StudentPageState extends State<_StudentPageOpen> {
                   said(context, line);
                   _load();
                 },
+              ),
+          ],
+        ),
+      if (answered.isNotEmpty)
+        TkSection(
+          title: 'What they said they paid, answered',
+          children: [
+            for (final cl in answered.take(10))
+              TkListRow(
+                key: ValueKey('claim answered ${cl['id']}'),
+                title: claimAmountWords(cl),
+                sub: [
+                  claimLine(cl, student: false),
+                  if (str(cl['status']) == 'dismissed' && str(cl['resolution_reason']).isNotEmpty) '${str(cl['family_note']).isEmpty ? 'why' : 'the family was told'}: ${str(cl['resolution_reason'])}',
+                ].join(' · '),
+                subLines: 4,
+                icon: 'b-query',
+                chevron: false,
+                status: str(cl['status']) == 'dismissed' ? 'Dismissed' : 'Found',
+                statusTone: str(cl['status']) == 'dismissed' ? CardTone.plain : CardTone.lime,
               ),
           ],
         ),
@@ -827,7 +901,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
         '$done of ${parts.length} paid',
       ].join(' · '),
       icon: 'b-plan',
-      status: state == 'arrears' ? 'Behind' : (state == 'settled' ? 'Settled' : 'In good standing'),
+      status: state == 'arrears' ? 'Behind' : (state == 'settled' ? 'Paid up' : 'In good standing'),
       statusTone: state == 'arrears' ? CardTone.warn : CardTone.lime,
       level: total == 0 ? null : (paid / total).clamp(0.0, 1.0),
       levelColor: look.on,
@@ -845,8 +919,8 @@ class _StudentPageState extends State<_StudentPageOpen> {
       icon: 'b-hand',
       // With Withdraw at the row's end, how it stands starts the line under it.
       subStart: open ? 'Open ·' : null,
-      status: st.isEmpty || open ? null : st[0].toUpperCase() + st.substring(1),
-      statusTone: st == 'missed' ? CardTone.danger : (st == 'open' ? CardTone.warn : (st == 'kept' ? CardTone.lime : CardTone.plain)),
+      status: st.isEmpty || open ? null : (st == 'part_paid' ? 'Part paid' : st[0].toUpperCase() + st.substring(1)),
+      statusTone: st == 'missed' ? CardTone.danger : (st == 'open' || st == 'part_paid' ? CardTone.warn : (st == 'kept' ? CardTone.lime : CardTone.plain)),
       trailing: open
           ? TkInWords(
               label: 'Withdraw',
@@ -870,7 +944,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
 
   /// Their own account number: to copy, or sent to the family; one not
   /// issued yet, with what will issue it.
-  Widget _account(Map<String, dynamic>? a, bool manage) {
+  Widget _account(Map<String, dynamic>? a, bool manage, {bool another = false}) {
     final t = TkTheme.tokens(context);
     final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
     final status = str(a?['status']);
@@ -909,7 +983,8 @@ class _StudentPageState extends State<_StudentPageOpen> {
                       ? null
                       : () => _run(() async {
                           final r = mapOf(await _auth.transport.send('POST', '$schoolApi/students/$id/account/send', body: const {}));
-                          if (r?['nobody'] == true) throw StateError('No guardian could be reached');
+                          final not = notReached(r);
+                          if (not != null) throw FormProblem(not);
                         }, 'Sent to the family'),
                 ),
               ),
@@ -929,12 +1004,12 @@ class _StudentPageState extends State<_StudentPageOpen> {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Their account number', style: small),
+        Text(another ? 'Their new account number' : 'Their account number', style: small),
         Text(
           a == null ? 'Not issued yet' : (status == 'failed' ? 'Not issued: ${str(a['error'])}' : (unknown ? 'Check with the bank' : 'Being issued…')),
           style: tkText(size: 18, weight: 600, lineHeight: 1.35, color: t.text),
         ),
-        Text('Payments into it count by themselves', style: small),
+        Text(another ? 'The school issues on another connection now; the number above still works' : 'Payments into it count by themselves', style: small),
       ],
     );
     // A long button, or large text: under the words.
@@ -946,20 +1021,63 @@ class _StudentPageState extends State<_StudentPageOpen> {
     );
   }
 
+  /// The family's page link sent; nobody reached: why, and the link to copy.
+  Future<void> _sendLink(Map<String, dynamic> family) async {
+    setState(() => _busy = true);
+    try {
+      final r = mapOf(await _auth.transport.send('POST', '$schoolApi/families/${str(family['id'])}/link', body: const {}));
+      if (!mounted) return;
+      if (r?['nobody'] == true) {
+        await nobodyReached(context, str(r?['link']), why: r?['limited'] == true ? 'Their phone had as many messages this hour as one may get. Send it again after the hour.' : null);
+      } else {
+        said(context, 'The family page link is sent');
+      }
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  /// No family yet: a guardian makes one, or they join a brother's or sister's.
+  Widget _noFamily(Map<String, dynamic> s) {
+    void add() => _sheet(GuardianSheet(auth: _auth, student: s));
+    void join() => _sheet(JoinFamilySheet(auth: _auth, student: s));
+    return TkSection(
+      title: 'Family',
+      inset: 56,
+      children: [
+        TkListRow(title: 'Add a guardian', sub: 'Nobody gets messages about this child yet', subLines: 2, icon: 'plus', onTap: add),
+        TkListRow(title: 'Join a brother’s or sister’s family', titleLines: 2, icon: 'b-family', onTap: join),
+      ],
+    );
+  }
+
   Widget _familySection(Map<String, dynamic> family, String self, bool manage) {
-    final send = !manage || _busy
-        ? null
-        : () => _run(() async {
-            final r = mapOf(await _auth.transport.send('POST', '$schoolApi/families/${str(family['id'])}/link', body: const {}));
-            if (r?['nobody'] == true) throw StateError('No guardian could be reached');
-          }, 'The family page link is sent');
+    final send = !manage || _busy ? null : () => _sendLink(family);
+    final guardians = maps(family['guardians']);
     return TkSection(
       title: 'Family',
       children: [
-        for (final g in maps(family['guardians']))
-          TkListRow(title: nameOr(g), sub: [str(g['relationship']), str(g['phone'])].where((x) => x.isNotEmpty).join(' · ')),
+        for (final g in guardians)
+          () {
+            final change = manage ? () => _sheet(GuardianSheet(auth: _auth, family: family, was: g)) : null;
+            return TkListRow(
+              title: str(g['name']),
+              sub: [str(g['relationship']), str(g['phone'])].where((x) => x.isNotEmpty).join(' · '),
+              trailing: change == null ? null : TkInWords(label: 'Change', semantics: 'Change ${str(g['name'])}', size: 15, onTap: change),
+              alsoTaps: change,
+            );
+          }(),
         for (final o in maps(family['students']).where((x) => str(x['id']) != self))
           TkListRow(title: nameOr(o), sub: studentLine(o), trailing: const TkGoes(), onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(o['id'])))),
+        if (manage && guardians.length < 6)
+          TkListRow(
+            title: 'Add a guardian',
+            sub: guardians.isEmpty ? 'Nobody gets this family’s messages yet' : '',
+            subLines: 2,
+            icon: 'plus',
+            onTap: () => _sheet(GuardianSheet(auth: _auth, family: family)),
+          ),
         if (manage)
           TkListRow(
             title: 'Send the family page link',
@@ -969,6 +1087,17 @@ class _StudentPageState extends State<_StudentPageOpen> {
             trailing: TkInWords(label: 'Send', semantics: 'Send the family page link', size: 15, onTap: send),
             alsoTaps: send,
           ),
+        if (manage)
+          () {
+            final stop = _busy ? null : () => stopFamilyLinks(context, _auth, family);
+            return TkListRow(
+              title: 'Stop the links sent',
+              sub: 'If one went to a wrong number',
+              icon: 'b-link',
+              trailing: TkInWords(label: 'Stop', semantics: 'Stop the links sent', size: 15, danger: true, onTap: stop),
+              alsoTaps: stop,
+            );
+          }(),
       ],
     );
   }
@@ -1077,11 +1206,13 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
       if (_percent) 'percent': int.parse(_value.text.trim()) else 'amount_kobo': nairaKobo(_value.text),
       'reason': _reason.text.trim(),
     }));
-    return str(r?['code']) == 'needs_approval' ? 'Sent for a second person to approve' : 'Discount given';
+    return str(r?['code']) == 'needs_approval' ? 'Not given yet: a second person approves it first. Until then, invoicing the term leaves them out.' : 'Discount given';
   });
 
   Future<void> _end(Map<String, dynamic> d) async {
     if (busy) return;
+    final yes = await askSure(context, title: 'End this discount?', body: 'Invoices already sent keep it. This term’s draft and later invoices are made without it. To give it back, add it again.', ok: 'End it', cancel: 'Keep it', danger: true);
+    if (!yes || !mounted) return;
     setState(() => (busy = true, error = null));
     final route = ModalRoute.of(context);
     try {
@@ -1141,7 +1272,7 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
                     ? TkTextBox(key: const ValueKey('percent'), controller: _value, digits: 3, figure: 31, end: Text('%', style: tkText(size: 22, color: TkTheme.tokens(context).muted)))
                     : TkTextBox(key: const ValueKey('amount'), controller: _value, money: true, prefix: '₦', hint: '0', figure: 31),
               ),
-              TkKitField(label: 'Reason', hint: 'At or above the owner’s amount, a second person approves it.', child: TkTextBox(controller: _reason, max: 200)),
+              TkKitField(label: 'Reason', hint: 'The family reads it on the invoice. At or above the owner’s amount, a second person approves it first.', child: TkTextBox(controller: _reason, max: 200)),
             ],
           ),
       ],

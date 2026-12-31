@@ -2,12 +2,13 @@
 // (docs/spec/school-results.md 7; step R4): typed for the whole class at
 // once (a table on a wide screen, one student at a time on a phone) or for
 // one student from their page. For the class teacher and those who set
-// results up. A class sheet uploaded later changes only the columns it
-// carries.
+// results up. A class sheet uploaded later changes only the cells filled in
+// on it.
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { get, put } from "../api";
 import { useAuth } from "../auth";
+import { useLeaveWarning } from "../lib/leave";
 import { ErrorBox, Modal, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { AreaOff } from "./Schools";
 import {
@@ -21,6 +22,7 @@ import {
   ordinal,
   pct,
   ratingScale,
+  recordsLockedWords,
   sameDraft,
   saveWords,
   termLabel,
@@ -45,16 +47,6 @@ function useWide(): boolean {
     return () => m.removeEventListener("change", on);
   }, []);
   return wide;
-}
-
-/** Warns before the page is left with changes not saved. */
-function useUnsaved(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 }
 
 /** One trait rated 1 to 5: buttons, the one chosen pressed; pressing it again clears it. */
@@ -158,6 +150,7 @@ export function RecordModal({ x, onClose, onSaved }: { x: StudentTerm; onClose: 
   const typedOpen = rec.days_open == null;
   const open = typedOpen ? (daysOf(openDraft) ?? null) : rec.days_open;
   // A comment over its limit (typed by voice goes in whole) waits to be shortened.
+  useLeaveWarning(!sameDraft(draft, start) || openDraft.trim() !== "");
   const bad = !!daysProblem(draft.days, open) || (typedOpen && daysOf(openDraft) === undefined) || draft.comment.length > MAX_COMMENT;
   const save = (next: boolean) =>
     act.run(async () => {
@@ -259,7 +252,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
   const problems = x.students.filter((s) => daysProblem(dr(s.student_id).days, openNum));
   const long = x.students.some((s) => dr(s.student_id).comment.length > MAX_COMMENT);
   const bad = (open.trim() !== "" && openBad) || problems.length > 0 || long;
-  useUnsaved(count > 0);
+  useLeaveWarning(count > 0);
   const done = x.students.filter((s) => draftDone(dr(s.student_id), x.traits)).length;
   const set = (id: string, d: RecordDraft) => setDrafts((all) => ({ ...all, [id]: d }));
   const save = (then?: () => void) =>
@@ -300,6 +293,13 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
     );
   }
 
+  // Approved or published, or someone who may only read them.
+  const locked = !x.may_edit && (
+    <p className="notice" data-testid="records-locked">
+      {recordsLockedWords(x)}
+    </p>
+  );
+
   if (!wide) {
     const s = x.students[Math.min(at, x.students.length - 1)];
     if (!s) return null;
@@ -319,6 +319,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         <div className="record-progress" role="progressbar" aria-label="Done" aria-valuemin={0} aria-valuemax={x.students.length} aria-valuenow={done}>
           <span style={{ width: `${(100 * done) / x.students.length}%` }} />
         </div>
+        {locked}
         <section className="card record-one" aria-labelledby="record-who">
           <div className="record-who">
             <div>
@@ -331,8 +332,10 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
             </div>
             {draftDone(d, x.traits) && <span className="badge results-state ok">Done</span>}
           </div>
-          {baseOpen === "" ? openField : null}
-          <RecordFields who={s.name} traits={x.traits} draft={d} onChange={(v) => set(s.student_id, v)} open={openNum} />
+          <fieldset className="bare-set" disabled={!x.may_edit}>
+            {baseOpen === "" ? openField : null}
+            <RecordFields who={s.name} traits={x.traits} draft={d} onChange={(v) => set(s.student_id, v)} open={openNum} />
+          </fieldset>
         </section>
         <ErrorBox error={act.error} />
         <div className="record-step">
@@ -351,7 +354,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
             onClick={() => void save(next ? () => setAt(at + 1) : undefined)}
             data-testid="record-next"
           >
-            {next ? `Save, next: ${first(next.name)} ›` : count > 0 ? saveWords(count) : "Saved"}
+            {next ? `${x.may_edit ? "Save, next" : "Next"}: ${first(next.name)} ›` : count > 0 ? saveWords(count) : x.may_edit ? "Saved" : "Last student"}
             {next && <span className="sr-only"> ({next.name})</span>}
           </button>
         </div>
@@ -372,18 +375,23 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         actions={
           <>
             <Link className="button" to={back}>
-              Cancel
+              {x.may_edit ? "Cancel" : "Back"}
             </Link>
-            <button type="button" className="primary" disabled={act.busy || bad || count === 0 || typing} onClick={() => void save()} data-testid="records-save">
-              {count === 0 ? "Saved" : saveWords(count)}
-            </button>
+            {x.may_edit && (
+              <button type="button" className="primary" disabled={act.busy || bad || count === 0 || typing} onClick={() => void save()} data-testid="records-save">
+                {count === 0 ? "Saved" : saveWords(count)}
+              </button>
+            )}
           </>
         }
       />
       <ErrorBox error={act.error} />
+      {locked}
       <section className="card" aria-label="The class">
         <div className="record-bar">
-          {openField}
+          <fieldset className="bare-set" disabled={!x.may_edit}>
+            {openField}
+          </fieldset>
           <p className="hint record-counts">
             {counts}
             {x.traits.length > 0 && ` · ${ratingScale()}`}
@@ -398,6 +406,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
           </p>
         )}
         <div className="results-table" tabIndex={0} role="region" aria-label="Each student's record">
+          <fieldset className="bare-set" disabled={!x.may_edit}>
           <table className="record-table">
             <thead>
               <tr>
@@ -465,9 +474,10 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
               })}
             </tbody>
           </table>
+          </fieldset>
           {shown.length === 0 && <p className="hint">No student in {x.class} matches “{q}”.</p>}
         </div>
-        <p className="hint">Changes are kept as you type and saved together. A class sheet uploaded later only changes the columns it carries.</p>
+        {x.may_edit && <p className="hint">Nothing is saved until you press Save. A class sheet uploaded later changes only the cells filled in on it: a blank one leaves what is here.</p>}
       </section>
     </>
   );

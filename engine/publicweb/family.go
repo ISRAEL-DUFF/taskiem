@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -110,6 +111,9 @@ type Families interface {
 	Invoices(ctx context.Context, tokenHash []byte) ([]FamilyInvoice, error)
 	Receipts(ctx context.Context, tokenHash []byte) ([]FamilyReceipt, error)
 	Requests(ctx context.Context, tokenHash []byte) ([]FamilyRequest, error)
+	// Results are the family's published results as they are now, for a
+	// link that works: what the link's own view holds may be older.
+	Results(ctx context.Context, tokenHash []byte) ([]FamilyResultNow, error)
 	// Card is a report card's family copy, for a link that works and a
 	// current card of a child in its family; ok is false otherwise.
 	Card(ctx context.Context, tokenHash []byte, card uuid.UUID) (student uuid.UUID, sealed []byte, ok bool, err error)
@@ -200,6 +204,45 @@ func (d DBFamilies) Requests(ctx context.Context, h []byte) ([]FamilyRequest, er
 	})
 }
 
+// FamilyResultNow is one child's published term as it is now: whether the
+// family was told of it (sent, held or released, "" for not yet), and its
+// current card, nil while it is held.
+type FamilyResultNow struct {
+	Student, Term uuid.UUID
+	State         string
+	Card          *uuid.UUID
+}
+
+// Results implements Families.
+func (d DBFamilies) Results(ctx context.Context, h []byte) ([]FamilyResultNow, error) {
+	rows, err := d.Pool.Query(ctx, `SELECT student_id, term_id, state, card_id FROM taskiem_public_school_family_results($1)`, h)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (FamilyResultNow, error) {
+		var x FamilyResultNow
+		return x, r.Scan(&x.Student, &x.Term, &x.State, &x.Card)
+	})
+}
+
+// markSince marks the results in a link's view that changed after it was
+// sent: a card corrected since, a held result released since.
+func markSince(view schools.FamilyView, now []FamilyResultNow) {
+	for _, n := range now {
+		list := view.Results[n.Student.String()]
+		for i := range list {
+			x := &list[i]
+			switch {
+			case x.TermID != n.Term:
+			case x.Held && (n.State == schools.NoticeSent || n.State == schools.NoticeReleased):
+				x.Since = schools.SinceReleased
+			case !x.Held && x.CardID != uuid.Nil && n.Card != nil && *n.Card != x.CardID:
+				x.Since = schools.SinceCorrected
+			}
+		}
+	}
+}
+
 // Card implements Families.
 func (d DBFamilies) Card(ctx context.Context, h []byte, card uuid.UUID) (uuid.UUID, []byte, bool, error) {
 	var student uuid.UUID
@@ -260,6 +303,9 @@ type familyResultView struct {
 	Held                   bool
 	Average, Line          string
 	CardURL                string
+	// Corrected and Released: it changed after the link was sent, so
+	// nothing the link holds of it is shown, and a new link is offered.
+	Corrected, Released bool
 	// Session is the session's line at its last term (R8): "69.6% average · 2nd of 32".
 	Session string
 }
@@ -269,6 +315,8 @@ type familyResultView struct {
 type familyResults struct {
 	Latest  *familyResultView
 	Earlier []familyResultView
+	// Newer: one of them needs a new link (Corrected, Released).
+	Newer bool
 }
 
 type familyData struct {
@@ -280,20 +328,23 @@ type familyData struct {
 	Children []familyChild
 	Child    *familyChild
 	// Account: the child's own account number, when issued.
-	Account      *accountView
-	AccountNote  string
-	Credit       string
-	CreditNote   string
-	Balance      string
-	BalanceNote  string
-	Invoices     []familyInvoiceView
-	PastOpen     bool
-	Receipts     []familyReceiptView
-	Claims       []familyRequestView
-	Plans        []familyRequestView
-	Notice       string
-	Error        string
-	ErrorFor     string // paid or plan
+	Account     *accountView
+	AccountNote string
+	Credit      string
+	CreditNote  string
+	Balance     string
+	BalanceNote string
+	Invoices    []familyInvoiceView
+	PastOpen    bool
+	Receipts    []familyReceiptView
+	Claims      []familyRequestView
+	Plans       []familyRequestView
+	Notice      string
+	Error       string
+	ErrorFor    string // paid or plan
+	// Typed is what the parent typed on a form that was refused (ErrorFor),
+	// by the field's name, so that only what is wrong is typed again.
+	Typed        map[string]string
 	Idem         string
 	Today        string
 	Hows         []howOption
@@ -497,6 +548,14 @@ func (s *Server) familyPage(w http.ResponseWriter, r *http.Request, token string
 		s.tryLater(w, r, "family page", err)
 		return familyPageOf{}, false
 	}
+	if len(view.Results) > 0 {
+		now, err := s.Families.Results(ctx, hash)
+		if err != nil {
+			s.tryLater(w, r, "family page", err)
+			return familyPageOf{}, false
+		}
+		markSince(view, now)
+	}
 	business := familyBusiness(l)
 	q := r.URL.Query()
 	heading := "School fees"
@@ -630,7 +689,7 @@ func (s *Server) fillChild(d *familyData, token string, view schools.FamilyView,
 		}
 		switch rq.Kind {
 		case "claim":
-			v := familyRequestView{Line: invoicing.Naira(rq.AmountKobo) + " by " + strings.ToLower(schools.ClaimHowWords[rq.How]), Open: rq.Status == "open"}
+			v := familyRequestView{Line: invoicing.Naira(rq.AmountKobo) + " " + claimHowSaid[rq.How], Open: rq.Status == "open", Note: rq.DecisionNote}
 			if rq.PaidOn != nil {
 				v.Line += " on " + rq.PaidOn.Format("2 Jan 2006")
 			}
@@ -665,6 +724,9 @@ func (s *Server) fillChild(d *familyData, token string, view schools.FamilyView,
 	_ = token
 }
 
+// claimHowSaid is how a claim's money was paid, after its amount.
+var claimHowSaid = map[string]string{"transfer": "by bank transfer", "cash": "in cash", "pos": "by POS", "other": "another way"}
+
 // familyResultsOf is a child's Results part from the link's view: a held
 // term says only that it is ready; a card opens only where the view holds
 // its key.
@@ -674,11 +736,12 @@ func familyResultsOf(token string, list []schools.FamilyResult) *familyResults {
 	}
 	out := &familyResults{}
 	for i, x := range list {
-		v := familyResultView{Term: x.Term, Class: x.Class, Held: x.Held}
+		v := familyResultView{Term: x.Term, Class: x.Class, Held: x.Held, Corrected: x.Since == schools.SinceCorrected, Released: x.Since == schools.SinceReleased}
+		out.Newer = out.Newer || x.Since != ""
 		if !x.Published.IsZero() {
 			v.Published = x.Published.In(lagos).Format("2 Jan")
 		}
-		if !x.Held {
+		if !x.Held && x.Since == "" {
 			if x.Average != nil {
 				v.Average = strconv.FormatFloat(*x.Average, 'f', 1, 64) + "%"
 			}
@@ -834,6 +897,18 @@ func (s *Server) serveFamilyAsk(w http.ResponseWriter, r *http.Request, token, k
 		back("", "")
 		return
 	}
+	// A form refused is the page again, with what was typed still in it.
+	refuse := func(code string) {
+		f, ok := s.familyPage(w, r, token)
+		if !ok {
+			return
+		}
+		f.d.Error, f.d.ErrorFor, f.d.Idem, f.d.Typed = familyErrors[code], kind, idem, map[string]string{}
+		for name := range r.PostForm {
+			f.d.Typed[name] = clip(r.PostForm.Get(name), 1000)
+		}
+		s.renderFamily(w, r, http.StatusUnprocessableEntity, f)
+	}
 	ask := schools.FamilyAsk{Kind: kind}
 	var student *uuid.UUID
 	if kind != "link" {
@@ -848,19 +923,19 @@ func (s *Server) serveFamilyAsk(w http.ResponseWriter, r *http.Request, token, k
 	case "paid":
 		ask.Kind = "claim"
 		amount, ok := parseNaira(r.PostForm.Get("amount"))
-		if !ok {
-			back("amount", "")
+		if !ok || amount > invoicing.MaxTotalKobo {
+			refuse("amount")
 			return
 		}
 		ask.AmountKobo = amount
-		if _, err := time.Parse(time.DateOnly, r.PostForm.Get("date")); err != nil {
-			back("date", "")
+		if _, ok := schools.ClaimDay(r.PostForm.Get("date"), s.now()); !ok {
+			refuse("date")
 			return
 		}
 		ask.PaidOn = r.PostForm.Get("date")
 		ask.How = r.PostForm.Get("how")
 		if _, ok := schools.ClaimHowWords[ask.How]; !ok {
-			back("how", "")
+			refuse("how")
 			return
 		}
 		ask.Reference = clip(r.PostForm.Get("reference"), 80)
@@ -873,18 +948,18 @@ func (s *Server) serveFamilyAsk(w http.ResponseWriter, r *http.Request, token, k
 			}
 			kobo, ok := parseNaira(a)
 			if _, err := time.Parse(time.DateOnly, dt); !ok || err != nil {
-				back("instalments", "")
+				refuse("instalments")
 				return
 			}
 			ask.Instalments = append(ask.Instalments, schools.Instalment{AmountKobo: kobo, DueOn: dt})
 		}
 		if _, err := schools.CheckInstalments(ask.Instalments, s.now()); err != nil {
-			back("instalments", "")
+			refuse("instalments")
 			return
 		}
 		ask.Message = strings.TrimSpace(r.PostForm.Get("message"))
-		if len(ask.Message) > 500 {
-			back("message", "")
+		if utf8.RuneCountInString(ask.Message) > 500 {
+			refuse("message")
 			return
 		}
 	}
@@ -918,7 +993,7 @@ func (s *Server) serveFamilyAsk(w http.ResponseWriter, r *http.Request, token, k
 			back("", "link")
 			return
 		}
-		back(res, "")
+		refuse(res)
 	}
 }
 

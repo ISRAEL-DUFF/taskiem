@@ -51,6 +51,7 @@ export function ClassFamiliesCard({ c, onDone }: { c: ClassResult; onDone: () =>
   const approve = can("school.approve");
   const shown = f.rows.filter((n) => n.state === "held" || n.nobody);
   const released = f.rows.filter((n) => n.state === "released" && !n.nobody);
+  const notTold = (n: FamilyNotice) => (n.correction_untold ? "Not told of the correction" : "Not reached");
   return (
     <section className="card" aria-labelledby="results-families" data-testid="class-families">
       <h2 id="results-families">Families</h2>
@@ -66,14 +67,14 @@ export function ClassFamiliesCard({ c, onDone }: { c: ClassResult; onDone: () =>
               attrs={{ "data-state": n.state }}
               title={n.name}
               sub={<span className="sub">{noticeLine(n, naira, day)}</span>}
-              side={n.state === "held" ? <span className="badge warn">Held</span> : <span className="badge danger">Not reached</span>}
+              side={n.state === "held" ? <span className="badge warn">Held</span> : <span className="badge danger">{notTold(n)}</span>}
             >
               {n.state === "held" && approve && (
                 <button type="button" className="small" onClick={() => setClearing(n)}>
                   Clear by override
                 </button>
               )}
-              {n.nobody && (
+              {n.nobody && n.no_phone && (
                 <Link className="button small" to={`/schools/students/${encodeURIComponent(n.student_id)}`}>
                   Add a phone
                 </Link>
@@ -114,7 +115,7 @@ export function StudentFamilyCard({ x }: { x: StudentTerm }) {
   if (!n) return null;
   const w = studentFamilyWords(n, first(x.result.name), naira, day);
   const tone = n.state === "held" ? "warn" : n.nobody ? "danger" : "ok";
-  const badge = n.state === "held" ? "Held" : n.nobody ? "Not reached" : "Sent";
+  const badge = n.state === "held" ? "Held" : n.correction_untold ? "Not told" : n.nobody ? "Not reached" : "Sent";
   return (
     <section className="card" aria-labelledby="student-family" data-testid="student-family">
       <h2 id="student-family">Family</h2>

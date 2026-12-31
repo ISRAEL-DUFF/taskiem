@@ -37,7 +37,7 @@ It is the first thing to fill in. Students go into classes, and fees are set for
 - **Term**: a part of the session. Most schools have three.
 - **Current term**: the term that is running. There is one at a time.
 - **Not started** (**Planned** on the phone): a term you added and have not started.
-- **Past**: a term that is over. You can read it and not change it.
+- **Past**: a term that is over. You can read it and not change it. The one thing you can still set is whether it ends the session.
 - **Fees due**: the last day to pay. Lateness counts from it.
 - **Enrolled**: put in a class for the term, so that the child can have an invoice.
 - **Ends the session**: this is the last term of the year. Its results also show the average for the whole year.
@@ -58,8 +58,6 @@ Only an Owner, Admin, Operator or Bursar adds classes, sessions and terms, start
 
 ### Add your classes
 
-**Check the spelling before you add a class. No page lets you rename or remove one.**
-
 Add them from the lowest to the highest. Classes of the same level share one order number, and that is what makes promotion work at the end of the year.
 
 **On the web**
@@ -76,7 +74,7 @@ Add them from the lowest to the highest. Classes of the same level share one ord
 1. Open the **School** tab, then **Classes, terms and fees**.
 2. Tap the plus at the top, then **A class**.
 3. Fill in **Name**, and **Arm (optional)** if there is one.
-4. Look at **Order in the list**. The phone always puts a new number. For a second arm of a class, type the same number as the first arm.
+4. Look at **Order in the list**. Taskiem puts the next number. For a second arm of a class, type the same number as the first arm.
 5. Tap the button that says **Add** and the class's name.
 
 For example:
@@ -90,7 +88,25 @@ For example:
 
 **What happens next:** the class is in the list, with "0 students" and its order. You can now add students to it.
 
-**To undo it:** it cannot be undone on any page. A class with no students does no harm.
+**To undo it:** remove the class. See the next task.
+
+### Rename or remove a class
+
+**On the web**
+
+1. In the menu, open **Schools**, then **Classes and terms**.
+2. Beside the class, press **Change**. Correct the **Name**, **Arm** or **Order**, and press **Save**.
+3. To remove a class with no students, press **Remove** beside it, and **Remove** again.
+
+**On the phone**
+
+1. Open the **School** tab, then **Classes, terms and fees**, and go down to **Classes**.
+2. Beside the class, tap **Change**. Correct it, and tap **Save**.
+3. To remove a class with no students, tap **Change**, then **Remove the class**, then **Remove**.
+
+**What happens next:** the students stay in the class, and the new name shows everywhere. A class that a student was ever in is kept, and cannot be removed.
+
+**To undo it:** change the name back. Add a removed class again.
 
 ### Add a session
 
@@ -121,8 +137,7 @@ Add the session first.
 1. In the menu, open **Schools**, then **Classes and terms**.
 2. Under the session, find **Add a term**. Taskiem writes the name of the next term.
 3. Choose the day it **Starts**, the day it **Ends** and the day **Fees due**.
-4. Look at the dates well. The web cannot change them later. The phone can.
-5. Press **Add term**.
+4. Press **Add term**.
 
 **On the phone**
 
@@ -135,11 +150,11 @@ Add the session first.
 
 **What happens next:** the term is under its session, and is not started. You can set its fees now, before it starts. The third term is marked as the end of the session.
 
-**To undo it:** no page removes a term. On the phone you can change its name and dates.
+**To undo it:** no page removes a term. You can change its name and dates.
 
 ### Start a term
 
-**Look at the name of the term before you start it. Starting a term cannot be undone.** The term before becomes past, and nobody can change it again. If you start Third term when you meant Second term, Second term can never be started.
+**Look at the name of the term before you start it. Starting a term cannot be undone.** The term before becomes past, and nobody can change it again. If you skip a term, it can never be started. Taskiem names the term that would be skipped, and the day the new one begins, before you agree.
 
 At the start of a new school year, promote the students first, so that each child starts in the new class.
 
@@ -147,13 +162,13 @@ At the start of a new school year, promote the students first, so that each chil
 
 1. In the menu, open **Schools**, then **Classes and terms**.
 2. Beside the term, press **Start…**.
-3. Press the button with the term's name, such as **Start Second term now**. To stop, press **Cancel**.
+3. Read what happens. Press the button with the term's name, such as **Start Second term now**. If a term is skipped, the button is red and names it. To stop, press **Cancel**.
 
 **On the phone**
 
 1. Open the **School** tab, then **Classes, terms and fees**.
 2. Beside the term, tap **Start**.
-3. Read "Start Second term now?", and tap **Start it**. To stop, tap **Not now**.
+3. Read "Start Second term now?", and tap **Start it**. If a term is skipped, the question names it, and the button is **Skip and start**. To stop, tap **Not now**.
 
 **What happens next:** the web says, for example, "Second term 2026/2027 is the current term: 40 students enrolled." The phone says "Second term has started: 40 enrolled". Every active student is enrolled in the class they are in now. No parent is told, and no invoice is sent. You invoice the term yourself.
 
@@ -165,7 +180,9 @@ Taskiem does not start a term by itself on its first day. You press the button.
 
 **On the web**
 
-The web has no button for this. Use the phone.
+1. In the menu, open **Schools**, then **Classes and terms**.
+2. Beside the term, press **Change dates**. A past term does not have it.
+3. Change the name, **Starts**, **Ends** or **Fees due**, and press **Save**.
 
 **On the phone**
 
@@ -175,7 +192,7 @@ The web has no button for this. Use the phone.
 4. Change the name, **Starts**, **Ends** or **Fees due**.
 5. Tap **Save**.
 
-**What happens next:** the phone says, for example, "Second term saved". An invoice you already sent keeps its own due day.
+**What happens next:** the web says "Term changed". The phone says, for example, "Second term saved". An invoice already made keeps its own due day. Nobody gets a message.
 
 **To undo it:** change it back the same way.
 
@@ -205,9 +222,9 @@ On the phone this is **Order in the list**.
 
 - **What it does:** says which class comes after which. At the end of the year, children move from one number to the next.
 - **Choices:** a whole number from 0 to 1000. Arms of one class have the same number.
-- **Starts as:** the number after your highest class. On the web, it stays the same after you add an arm. On the phone, it is the count of your classes and one more.
-- **When you change it:** you cannot change it after the class is added.
-- **Who can change it:** an Owner, Admin, Operator or Bursar, when they add the class.
+- **Starts as:** the number after your highest class. On the web, it stays the same after you add an arm.
+- **When you change it:** the next promotion follows it. Press **Change** beside the class.
+- **Who can change it:** an Owner, Admin, Operator or Bursar.
 - **Where:** web and phone.
 
 ### Fees due
@@ -215,9 +232,9 @@ On the phone this is **Order in the list**.
 - **What it does:** is the last day to pay the term's fees. Reminders and lateness count from it.
 - **Choices:** any day up to the last day of the term.
 - **Starts as:** empty. You must choose one.
-- **When you change it:** it counts for invoices you send from then on. Invoices already sent keep their day.
+- **When you change it:** it counts for invoices made from then on. Invoices already made keep their day.
 - **Who can change it:** an Owner, Admin, Operator or Bursar.
-- **Where:** web and phone when you add the term. After that, the phone only.
+- **Where:** web and phone.
 
 ### Ends the session
 
@@ -250,13 +267,14 @@ None. Adding classes and terms, and starting a term, tells nobody. Parents hear 
 | "the session has a term named First term already" | You added that term before. | Give the new term another name. |
 | "First term 2026/2027 is past: past terms are read-only" or "First term 2026/2027 is past and read-only" | The term is over. | Work in the current term. |
 | "Second term 2026/2027 starts before the current term, Third term 2026/2027" | A later term is running, so this one cannot start. | It cannot be started any more. Go on with the current term. |
-| **Add the term** stays grey on the phone. | A date is missing, or there is no session yet. | Choose the three dates. If **Session** is empty, add a session first. |
+| **Add the term** stays grey on the phone. | A date is missing. | Choose the three dates. |
+| "Add a session first, such as 2026/2027: a term is in one." (phone) | There is no session yet. | Tap the plus, then **A session**. |
 | There is no **Start…** button. | The term has started already, or your role may only look. | Read what the page says beside the term. Ask the bursar or an owner. |
 | "The Schools area is off for this business. An owner turns it on in Settings > Schools." | Schools is off. | Ask an owner. |
 
 ## What it does not do
 
-- It does not rename or remove a class, or change its order.
+- It does not remove a class that a student was ever in.
 - It does not remove a session or a term.
 - It does not start or end a term by itself.
 - It does not send invoices when a term starts.
@@ -271,11 +289,11 @@ None. Adding classes and terms, and starting a term, tells nobody. Parents hear 
 
 **A child joined after the term started. Are they enrolled?** Yes, at once, when you add them.
 
-**I started the wrong term. What now?** It cannot be undone. Go on with the term that is running. On the phone, you can change its name and dates.
+**I started the wrong term. What now?** It cannot be undone. Go on with the term that is running, and correct its dates. The term you skipped can never be started, and its name stays taken. If nothing was invoiced yet, set the fees for the term that is running before you invoice it.
 
 **We have only two terms. What do I do?** Add two, and mark the second as the end of the session.
 
-**I spelt a class wrong. Can I correct it?** Not on any page. If it has no students yet, add the right one and leave the wrong one empty.
+**I spelt a class wrong. Can I correct it?** Yes. Press **Change** beside the class, on the web or the phone.
 
 **When do I add next year's session?** Any time. Its first term does not run until you start it.
 

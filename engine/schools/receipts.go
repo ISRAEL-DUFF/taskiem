@@ -80,6 +80,8 @@ func WireReceipts(inv *invoicing.Invoices, s *Schools) {
 	// A school's invoices carry the family page's link (B6): in the
 	// message an invoice is sent with, and in the payment event's body.
 	inv.FamilyLink = s.FamilyLinkForInvoice
+	inv.FamilyChild = s.childOfInvoice
+	inv.FamilyContact = s.familyContact
 }
 
 // IssueReceipt is the Invoices.Counted hook: for a part counted towards
@@ -151,7 +153,7 @@ func (s *Schools) IssueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	// A payment counted for the student answers an "I have paid" claim of
 	// theirs (claims.go).
-	if err := s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.AmountKobo, p.By); err != nil {
+	if err := s.claimsCounted(ctx, tx, tenant, student, k.PaymentID, p.EntryID, p.AmountKobo, p.By); err != nil {
 		return err
 	}
 	// And may clear them: a result held for their fees goes now (R7).
@@ -165,22 +167,120 @@ func (s *Schools) VoidReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if by == "system:reversal" {
 		reason = "the money went back to the payer"
 	}
-	return voidReceipts(ctx, tx, tenant, []uuid.UUID{part}, reason)
+	return s.voidReceipts(ctx, tx, tenant, []uuid.UUID{part}, reason, by)
 }
 
 // ReceiptsReversed is the matcher's Reversed hook: the receipts of parts
 // undone because their money went back are voided.
 func (s *Schools) ReceiptsReversed(ctx context.Context, tx pgx.Tx, tenant, _ uuid.UUID, parts []uuid.UUID) error {
-	return voidReceipts(ctx, tx, tenant, parts, "the money went back to the payer")
+	return s.voidReceipts(ctx, tx, tenant, parts, "the money went back to the payer", "system:reversal")
 }
 
-func voidReceipts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, parts []uuid.UUID, reason string) error {
+// voidReceipts voids the parts' receipts, opens again the claims the parts
+// answered, and tells the families that were sent one of them.
+func (s *Schools) voidReceipts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, parts []uuid.UUID, reason, by string) error {
 	if len(parts) == 0 {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `UPDATE school_receipts SET voided_at = now(), void_reason = $3 WHERE tenant_id = $1 AND part_id = ANY ($2) AND voided_at IS NULL`, tenant, parts, reason)
+	rows, err := tx.Query(ctx, `UPDATE school_receipts SET voided_at = now(), void_reason = $3 WHERE tenant_id = $1 AND part_id = ANY ($2) AND voided_at IS NULL RETURNING id`, tenant, parts, reason)
+	if err != nil {
+		return err
+	}
+	voided, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	if err := claimsReopened(ctx, tx, tenant, parts); err != nil {
+		return err
+	}
+	for _, id := range voided {
+		if err := s.tellVoided(ctx, tx, tenant, id, by); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tellVoided tells a family that was sent a receipt that it no longer
+// stands, once. A message that cannot be made never keeps the payment from
+// being undone.
+func (s *Schools) tellVoided(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, by string) error {
+	if s.FamilyPageBase() == "" || s.Vault == nil {
+		return nil
+	}
+	sub, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.sendVoided(ctx, sub, tenant, id, by); err != nil {
+		s.log().Warn("schools: telling a family its receipt is voided", "receipt", id, "err", err)
+		return sub.Rollback(ctx)
+	}
+	return sub.Commit(ctx)
+}
+
+func (s *Schools) sendVoided(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, by string) error {
+	r, err := s.ReceiptByID(ctx, tx, tenant, id.String())
+	if err != nil {
+		return err
+	}
+	family, told, err := receiptTold(ctx, tx, tenant, r)
+	if err != nil || !told {
+		return err
+	}
+	var left int64
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN status = 'void' THEN 0 ELSE GREATEST(total_kobo - paid_kobo, 0) END FROM customer_invoices WHERE tenant_id = $1 AND id = $2`, tenant, r.InvoiceID).Scan(&left); err != nil {
+		return err
+	}
+	days, err := FamilyLinkDays(ctx, tx, tenant)
+	if err != nil {
+		return err
+	}
+	text := ReceiptVoidedText(r, left)
+	_, err = s.SendFamily(ctx, tx, tenant, *family, FamilyMessage{Purpose: "receipt", Key: "receipt:" + r.ID.String() + ":voided",
+		Text:     func(link string) string { return text + " Your fees page: " + link },
+		Short:    func(link string) string { return strings.ReplaceAll(text, "₦", "NGN") + " Fees page: " + link },
+		Template: &whatsapp.TplFamilyLink,
+		Vars:     func(link string) map[string]string { return FamilyLinkVars(text, days, link) }}, by)
 	return err
 }
+
+// ReceiptVoidedText is what a family that was sent a receipt is told when
+// it is voided: which, why, and what is owed on its invoice now.
+func ReceiptVoidedText(r Receipt, leftKobo int64) string {
+	s := fmt.Sprintf("Receipt %s, %s for %s, no longer counts: %s.", r.Number, invoicing.Naira(r.AmountKobo), ReceiptWho(r), r.VoidReason)
+	if leftKobo > 0 {
+		s += fmt.Sprintf(" %s is now left to pay on invoice %s.", invoicing.Naira(leftKobo), r.InvoiceNumber)
+	}
+	return s + " Ask the school if this is not right."
+}
+
+// receiptTold is the family of a receipt's student, nil when they are in
+// none, and whether the receipt was sent to anyone in it.
+func receiptTold(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Receipt) (*uuid.UUID, bool, error) {
+	var family *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT family_id FROM school_students WHERE tenant_id = $1 AND id = $2`, tenant, r.StudentID).Scan(&family); err != nil || family == nil {
+		return nil, false, err
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM school_guardians WHERE tenant_id = $1 AND family_id = $2`, tenant, *family)
+	if err != nil {
+		return nil, false, err
+	}
+	guardians, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, false, err
+	}
+	ids := make([]uuid.UUID, 0, len(guardians))
+	for _, g := range guardians {
+		ids = append(ids, familyMessageID(tenant, receiptKey(r.ID), g))
+	}
+	var told bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_family_messages WHERE tenant_id = $1 AND id = ANY ($2))`, tenant, ids).Scan(&told)
+	return family, told, err
+}
+
+// receiptKey is the key a receipt is sent to its family under, once.
+func receiptKey(receipt uuid.UUID) string { return "receipt:" + receipt.String() }
 
 // --- reading ---
 
@@ -334,7 +434,7 @@ func ReceiptVars(r Receipt) map[string]string {
 
 // ReceiptText is the message a family gets for a receipt, inside the
 // window: the number, the amount and the invoice, what is left, the check
-// link, and the family page's link, where the receipt and its PDF are.
+// link, and the family page's link, where the receipt is listed.
 func ReceiptText(r Receipt, familyLink string) string {
 	s := fmt.Sprintf("Receipt %s: we received %s towards %s. %s", r.Number, invoicing.Naira(r.AmountKobo), ReceiptWhat(r), ReceiptRest(r))
 	if r.FeeKobo > 0 && r.FeeKobo < r.AmountKobo {
@@ -345,7 +445,7 @@ func ReceiptText(r Receipt, familyLink string) string {
 		s += " Check the receipt: " + r.Link
 	}
 	if familyLink != "" {
-		s += " Your fees page, with the receipt and its PDF: " + familyLink
+		s += " Your fees page, with all your receipts: " + familyLink
 	}
 	return s
 }
@@ -377,6 +477,24 @@ type ReceiptSent struct {
 // school-receipt template's retry sends nothing twice. A voided receipt
 // is refused, and a student in no family reaches nobody.
 func (s *Schools) SendReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Receipt, by string) (FamilySent, error) {
+	return s.sendReceipt(ctx, tx, tenant, r, receiptKey(r.ID), by)
+}
+
+// SendReceiptAgain sends the family a receipt at the school's word, once
+// per key: one never sent goes as SendReceipt sends it, so that a workflow
+// still trying does not send it a second time.
+func (s *Schools) SendReceiptAgain(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Receipt, key, by string) (FamilySent, error) {
+	_, told, err := receiptTold(ctx, tx, tenant, r)
+	if err != nil {
+		return FamilySent{}, err
+	}
+	if !told {
+		return s.SendReceipt(ctx, tx, tenant, r, by)
+	}
+	return s.sendReceipt(ctx, tx, tenant, r, receiptKey(r.ID)+":again:"+key, by)
+}
+
+func (s *Schools) sendReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Receipt, key, by string) (FamilySent, error) {
 	if r.Voided {
 		return FamilySent{}, refused("receipt %s is voided: %s", r.Number, r.VoidReason)
 	}
@@ -387,7 +505,7 @@ func (s *Schools) SendReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if family == nil {
 		return FamilySent{Channels: map[string]int{}, Nobody: true}, nil
 	}
-	return s.SendFamily(ctx, tx, tenant, *family, FamilyMessage{Purpose: "receipt", Key: "receipt:" + r.ID.String(),
+	return s.SendFamily(ctx, tx, tenant, *family, FamilyMessage{Purpose: "receipt", Key: key,
 		Text:     func(link string) string { return ReceiptText(r, link) },
 		Short:    func(link string) string { return ReceiptShort(r, link) },
 		Template: &whatsapp.TplReceipt,
@@ -407,6 +525,16 @@ func (s Service) SendReceiptOnce(ctx context.Context, tenant uuid.UUID, idOrNumb
 		return err
 	})
 	return out, err
+}
+
+// ReceiptsGoOut is whether the school's families are sent a receipt for each
+// payment: a workflow is on that sends one when a payment is counted (the
+// school-receipt template, or one of the school's own).
+func ReceiptsGoOut(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (on bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM triggers t JOIN workflow_versions v ON v.workflow_id = t.workflow_id AND v.version = t.version
+		WHERE t.tenant_id = $1 AND t.type = 'invoice' AND t.environment = 'prod' AND 'payment' = ANY (t.events)
+		  AND jsonb_path_exists(v.definition, '$.**.action ? (@ == "send_receipt")'))`, tenant).Scan(&on)
+	return on, err
 }
 
 // HowWords is how a receipt's payment was counted, for people.

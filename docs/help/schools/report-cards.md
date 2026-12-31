@@ -144,6 +144,23 @@ Sign on white paper and take a clear photo. Crop it close to the signature.
 
 **To undo it:** a card you have sent to somebody cannot be called back.
 
+### Check that a card is genuine
+
+Anyone who holds a card can do this. They need no account.
+
+**On the web**
+
+1. Open the link printed at the foot of the card.
+2. If it asks, type the eight letters and numbers of the code.
+
+**On the phone**
+
+1. Point the phone's camera at the square on the card, and open the link.
+
+**What happens next:** the page says **A genuine report card**, or **This card was replaced** if a correction made a new one. It shows the student, class, term and average. Compare them with the paper. It does not show the scores.
+
+**To undo it:** there is nothing to undo.
+
 ## Every setting
 
 All of these are in **Results set-up**, under **Report cards**.
@@ -193,8 +210,8 @@ Making or downloading a card sends nothing by itself. Publishing the class sends
 | "Choose a PNG or JPEG picture of the signature." or "the signature must be a PNG or JPEG picture" | The file is another kind. | Take a photo or a screenshot of it, and use that. |
 | "The picture can be up to 300 KB: crop it to the signature." | The picture is too big. | Crop it close to the signature and try again. |
 | "the signature's picture should be between 20 and 3000 pixels wide" | The picture is too small or too wide. | Crop it, or take a new photo. |
-| The card has no signature or address | They were added after the card was made. | Old cards do not change. A correction to that student makes a new card with today's details. |
-| "No report card has this code." when somebody checks the code at the foot of a card | At present this check does not find real cards either. | Do not decide from it that a card is false. Open the student's results in Taskiem and compare. |
+| The card has no signature or address | They were added after the card was made. | Old cards do not change, and there is no button to make a card again. A card made later has them, such as next term's, or the new card after a correction to a score. |
+| "No report card has this code. Check each letter: a forged card has no code that works." | A letter was typed wrongly, or the card did not come from Taskiem. | Check each letter and try again. Then open the student's results in Taskiem and compare. |
 
 **I can't see Report cards on the class page:** the class is not published, or you teach only a subject in it.
 

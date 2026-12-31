@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -313,7 +314,8 @@ func (s *Schools) SaveResultsSetup(ctx context.Context, tx pgx.Tx, tenant uuid.U
 // --- subjects ---
 
 // Subject is one of the school's subjects; Classes is how many classes take
-// it, in any session.
+// it now, in the current session or a later one. A past session's results
+// keep it when it is removed.
 type Subject struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -338,7 +340,9 @@ func (in *SubjectIn) check() error {
 	return nil
 }
 
-const subjectCols = `x.id, x.name, x.short_name, (SELECT count(*) FROM school_class_subjects c WHERE c.subject_id = x.id)`
+const subjectCols = `x.id, x.name, x.short_name, (SELECT count(DISTINCT c.class_id) FROM school_class_subjects c JOIN school_sessions ss ON ss.id = c.session_id JOIN school_classes cl ON cl.id = c.class_id AND cl.deleted_at IS NULL
+	WHERE c.subject_id = x.id AND ss.label >= COALESCE((SELECT s2.label FROM school_terms t JOIN school_sessions s2 ON s2.id = t.session_id WHERE t.tenant_id = x.tenant_id AND t.current LIMIT 1),
+		(SELECT max(s3.label) FROM school_sessions s3 WHERE s3.tenant_id = x.tenant_id), ''))`
 
 func scanSubject(r pgx.Row) (Subject, error) {
 	var x Subject
@@ -412,7 +416,7 @@ func (s *Schools) ChangeSubject(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 	return before, after, err
 }
 
-// RemoveSubject removes a subject no class has taken.
+// RemoveSubject removes a subject no class takes now.
 func (s *Schools) RemoveSubject(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Subject, error) {
 	if err := need(ctx, tx, tenant); err != nil {
 		return Subject{}, err
@@ -422,7 +426,11 @@ func (s *Schools) RemoveSubject(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 		return Subject{}, err
 	}
 	if x.Classes > 0 {
-		return Subject{}, refused("%s is taken by %d class(es): take it off them first", x.Name, x.Classes)
+		n := "1 class"
+		if x.Classes > 1 {
+			n = fmt.Sprintf("%d classes", x.Classes)
+		}
+		return Subject{}, refused("%s is taken by %s: take it off there first, under Classes, subjects and teachers", x.Name, n)
 	}
 	_, err = tx.Exec(ctx, `UPDATE school_subjects SET deleted_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, id)
 	return x, err
@@ -549,7 +557,8 @@ func (s *Schools) ClassSubjectsOf(ctx context.Context, tx pgx.Tx, tenant, class 
 }
 
 // SetClassSubjects sets a class's subjects, their teachers and its class
-// teacher for a session: subjects left out are taken off the class.
+// teacher for a session: subjects left out are taken off the class, unless
+// its results hold them (subjectsMayChange). Those newly named are told.
 func (s *Schools) SetClassSubjects(ctx context.Context, tx pgx.Tx, tenant, class uuid.UUID, session *uuid.UUID, in ClassSubjectsIn, by string) (ClassSubjects, error) {
 	if err := need(ctx, tx, tenant); err != nil {
 		return ClassSubjects{}, err
@@ -563,6 +572,17 @@ func (s *Schools) SetClassSubjects(ctx context.Context, tx pgx.Tx, tenant, class
 	}
 	if len(in.Subjects) > 40 {
 		return ClassSubjects{}, invalid("a class takes up to 40 subjects")
+	}
+	before, err := s.ClassSubjectsOf(ctx, tx, tenant, class, &sid)
+	if err != nil {
+		return ClassSubjects{}, err
+	}
+	want := make([]uuid.UUID, 0, len(in.Subjects))
+	for _, x := range in.Subjects {
+		want = append(want, x.SubjectID)
+	}
+	if err := subjectsMayChange(ctx, tx, tenant, class, sid, before, want); err != nil {
+		return ClassSubjects{}, err
 	}
 	seen := map[uuid.UUID]bool{}
 	keep := make([]uuid.UUID, 0, len(in.Subjects))
@@ -605,7 +625,11 @@ func (s *Schools) SetClassSubjects(ctx context.Context, tx pgx.Tx, tenant, class
 			return ClassSubjects{}, err
 		}
 	}
-	return s.ClassSubjectsOf(ctx, tx, tenant, class, &sid)
+	after, err := s.ClassSubjectsOf(ctx, tx, tenant, class, &sid)
+	if err != nil {
+		return after, err
+	}
+	return after, tellNamed(ctx, tx, tenant, []classChange{{before, after}}, by)
 }
 
 // Staff are the business's members who may be named a subject or class

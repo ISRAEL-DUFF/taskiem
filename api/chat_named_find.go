@@ -715,6 +715,12 @@ func (s *Server) namedSays(ctx context.Context, c *chat, n namedOut) error {
 	if len(n.Choices) == 0 {
 		return c.say(ctx, s, n.Ask)
 	}
+	if name, ok := strings.CutPrefix(n.Choices[0].Say, stopAutoSay); ok && len(n.Choices) == 1 {
+		// Yes, typed, is its button.
+		if err := s.saveSession(ctx, c, stateConfirming, chatData{StopAuto: name}, waPendingTTL); err != nil {
+			return err
+		}
+	}
 	if c.ch.Name() == "whatsapp" {
 		// Its buttons hold twenty letters: a list, which holds the rest too.
 		l := &whatsapp.List{Button: c.t("menu.choose"), Sections: []whatsapp.ListSection{{}}}

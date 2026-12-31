@@ -112,13 +112,24 @@ func TestSchoolResultsWorked(t *testing.T) {
 		save(terms[i+1], head+rows)
 	}
 	third := "/v1/schools/results/terms/" + terms[2] + "/classes/" + j1
+	// The first two terms' scores count in the session only once approved:
+	// until then the class says which are waiting.
+	if s := owner.must(200, "GET", third, nil)["session"].(map[string]any); fmt.Sprint(s["waiting"]) != "[First term Second term]" ||
+		fmt.Sprint(s["students"].([]any)[0].(map[string]any)["averages"]) != "[<nil> <nil> 87]" {
+		t.Fatalf("a session of terms not approved: %v", s)
+	}
+	if s := owner.must(200, "GET", third+"/students/"+ada, nil)["session"].(map[string]any); fmt.Sprint(s["waiting"]) != "[First term Second term]" || s["average"] != float64(87) {
+		t.Fatalf("a student's session of terms not approved: %v", s)
+	}
+	owner.must(200, "POST", base+"/approve", nil)
+	owner.must(200, "POST", strings.Replace(third, terms[2], terms[1], 1)+"/approve", nil)
 	s3 := owner.must(200, "GET", third+"/students/"+ada, nil)["session"].(map[string]any)
 	ss := s3["subjects"].([]any)
 	eng3 := ss[1].(map[string]any)
 	// Ada: Maths 78, 74, 87 = 79.666…; English 86, 74, then the exam missed (27, left out) = 80.0.
 	if fmt.Sprint(s3["terms"]) != "[First term Second term Third term]" || ss[0].(map[string]any)["average"] != 79.7 ||
 		fmt.Sprint(eng3["totals"]) != "[86 74 27]" || fmt.Sprint(eng3["missed_exam"]) != "[false false true]" || eng3["average"] != float64(80) ||
-		s3["average"] != 79.8 || s3["position"] != float64(1) || s3["of"] != float64(3) || fmt.Sprint(s3["averages"]) != "[82 74 87]" {
+		s3["average"] != 79.8 || s3["position"] != float64(1) || s3["of"] != float64(3) || fmt.Sprint(s3["averages"]) != "[82 74 87]" || len(s3["waiting"].([]any)) != 0 {
 		t.Fatalf("the session: %v", s3)
 	}
 
@@ -150,7 +161,6 @@ func TestSchoolResultsWorked(t *testing.T) {
 	}
 	owner.must(200, "PUT", "/v1/schools/results/setup", same)
 	headTeacher := addMember(t, w, owner, "adeyemi", "head_teacher")
-	headTeacher.must(200, "POST", base+"/approve", nil)
 	headTeacher.must(200, "POST", base+"/publish", nil)
 	headTeacher.must(200, "POST", third+"/approve", nil)
 	headTeacher.must(200, "POST", third+"/publish", nil)
@@ -257,5 +267,111 @@ func TestSchoolResultsWorked(t *testing.T) {
 	}
 	if left != 0 || others == 0 || forget() != 0 {
 		t.Fatalf("after erasure: %d of the student's cards still checkable, %d others", left, others)
+	}
+}
+
+// A last-term card shows only approved scores of the earlier terms, and an
+// earlier term approved and published late, or corrected, makes again only
+// the cards of the class it belongs to.
+func TestSchoolResultsSessionApproved(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Hillside", "proprietor@hillside.test")
+	owner.must(200, "PUT", "/v1/settings/schools", map[string]any{"enabled": true})
+	owner.must(200, "PUT", "/v1/schools/results/setup", map[string]any{
+		"assessments": []any{map[string]any{"name": "CA", "max": 40}, map[string]any{"name": "Exam", "max": 60}},
+		"scale":       []any{map[string]any{"from": 50, "to": 100, "grade": "P", "word": "Pass"}, map[string]any{"from": 0, "to": 49, "grade": "F", "word": "Fail"}},
+		"pass_mark":   50, "ratings": []any{}, "show_positions": true, "ties": "skip", "missed_exam": "absent", "withhold": false,
+	})
+	head := addMember(t, w, owner, "adeyemi", "head_teacher")
+	maths := owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": "Mathematics"})["id"].(string)
+	classes := []string{}
+	for i, arm := range []string{"A", "B"} {
+		id := owner.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 1", "arm": arm, "order": 7 + i})["id"].(string)
+		classes = append(classes, id)
+	}
+	sess := owner.must(201, "POST", "/v1/schools/sessions", map[string]any{"label": "2026/2027"})["id"].(string)
+	terms := []string{}
+	for _, x := range [][3]string{{"First term", "2026-09-14", "2026-12-11"}, {"Third term", "2027-04-26", "2027-07-23"}} {
+		terms = append(terms, owner.must(201, "POST", "/v1/schools/sessions/"+sess+"/terms",
+			map[string]any{"name": x[0], "starts_on": x[1], "ends_on": x[2], "fees_due_on": x[1], "ends_session": x[0] == "Third term"})["id"].(string))
+	}
+	students := "Name,Admission number,Class,Guardian name,Phone\n" +
+		"Ada Obi,HS/001,JSS 1 A,Ijeoma Obi,08061112222\nBayo Ade,HS/002,JSS 1 A,Kemi Ade,08061113333\nChi Eze,HS/003,JSS 1 B,Ngozi Eze,08031234567\n"
+	plan := owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students})
+	owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students, "confirm": plan["hash"]})
+	at := func(term, class int) string {
+		return "/v1/schools/results/terms/" + terms[term] + "/classes/" + classes[class]
+	}
+	for i := range terms {
+		for j, rows := range []string{"HS/001,Ada,30,40\nHS/002,Bayo,20,40\n", "HS/003,Chi,30,30\n"} {
+			if i == 0 {
+				owner.must(200, "PUT", "/v1/schools/results/classes/"+classes[j]+"/subjects", map[string]any{"subjects": []any{map[string]any{"subject_id": maths}}})
+			}
+			if j == 0 {
+				owner.must(200, "POST", "/v1/schools/terms/"+terms[i]+"/start", nil)
+			}
+			req := map[string]any{"file_name": "a.csv", "file": []byte("Admission no.,Name,Mathematics CA,Mathematics Exam\n" + rows), "subject_id": maths}
+			req["confirm"] = owner.must(200, "POST", at(i, j)+"/sheets", req)["hash"]
+			owner.must(200, "POST", at(i, j)+"/sheets", req)
+		}
+	}
+	// Both classes' third term goes out while no first term is approved.
+	for j := range classes {
+		head.must(200, "POST", at(1, j)+"/approve", nil)
+		head.must(200, "POST", at(1, j)+"/publish", nil)
+	}
+	type kept struct {
+		cards int
+		first *float64
+	}
+	third := func(class int) kept {
+		t.Helper()
+		var out kept
+		rows, err := w.env.DB.Admin.Query(context.Background(), `SELECT card, replaced_at IS NULL FROM school_report_cards WHERE term_id = $1 AND class_id = $2`, terms[1], classes[class])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			var now bool
+			if err := rows.Scan(&raw, &now); err != nil {
+				t.Fatal(err)
+			}
+			var d schools.CardData
+			if err := json.Unmarshal(raw, &d); err != nil {
+				t.Fatal(err)
+			}
+			out.cards++
+			if now && d.Year == nil {
+				t.Fatalf("a last term's card with no session: %+v", d)
+			}
+			if now {
+				out.first = d.Year.Averages[0]
+			}
+		}
+		return out
+	}
+	if a, b := third(0), third(1); a.cards != 2 || a.first != nil || b.cards != 1 || b.first != nil {
+		t.Fatalf("cards with a term nobody approved: %+v %+v", a, b)
+	}
+	// Class A's first term, approved and published late: its third term's
+	// cards are made again with it, and class B's are left alone.
+	head.must(200, "POST", at(0, 0)+"/approve", nil)
+	head.must(200, "POST", at(0, 0)+"/publish", nil)
+	if a, b := third(0), third(1); a.cards != 4 || a.first == nil || b.cards != 1 || b.first != nil {
+		t.Fatalf("cards after class A's first term: %+v %+v", a, b)
+	}
+	// So does a correction to it: Ada's alone.
+	ada := owner.must(200, "GET", at(0, 0)+"/records", nil)["students"].([]any)[0].(map[string]any)["student_id"].(string)
+	corr := "/v1/schools/results/terms/" + terms[0] + "/corrections"
+	ask := map[string]any{"kind": "score", "student_id": ada, "subject_id": maths, "scores": []any{32, 40}, "reason": "Added up wrongly"}
+	ask["confirm"] = owner.must(200, "POST", corr, ask)["hash"]
+	k := owner.must(200, "POST", corr, ask)["correction"].(map[string]any)["id"].(string)
+	if e := head.must(200, "POST", "/v1/schools/results/corrections/"+k, map[string]any{"decision": "approve"})["effect"].(map[string]any); e["cards"] != float64(2) {
+		t.Fatalf("a first term's correction: %v", e)
+	}
+	if a, b := third(0), third(1); a.cards != 5 || b.cards != 1 {
+		t.Fatalf("cards after the correction: %+v %+v", a, b)
 	}
 }

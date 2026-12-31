@@ -71,7 +71,7 @@ Future<http.Response?> _more(http.Request r) async {
       'reminders': [{'rung': 2, 'balance_kobo': 9600000, 'sent_on': '2026-11-14', 'channels': {'whatsapp': 1, 'sms': 1}}]});
   }
   if (p == '/v1/schools/plans') {
-    return _j({'plans': [{'id': 'PL', 'student_id': 'S1', 'name': 'Amaka Obi', 'class': 'JSS 1A', 'status': 'requested', 'message': 'Please can we pay in three? My salary comes at month end.', 'created_at': '2026-11-17T07:12:00Z',
+    return _j({'plans': [{'id': 'PL', 'student_id': 'S1', 'name': 'Amaka Obi', 'class': 'JSS 1A', 'status': 'requested', 'owed_kobo': 11400000, 'message': 'Please can we pay in three? My salary comes at month end.', 'created_at': '2026-11-17T07:12:00Z',
       'instalments': [{'amount_kobo': 3200000, 'due_on': '2026-11-27'}, {'amount_kobo': 3200000, 'due_on': '2026-12-11'}, {'amount_kobo': 3200000, 'due_on': '2027-01-08'}]}]});
   }
   if (p == '/v1/schools/claims') {
@@ -415,9 +415,14 @@ void main() {
     await tap(t, find.text('Invoice the term'));
     await looks(t, 'school-invoice-term');
     sent.clear();
+    // A discount that waits leaves its student out, unless ticked.
+    await tap(t, find.text('Kunle Bakare'));
+    expect(sent.single.body, {'anyway': ['N3']});
+    sent.clear();
     await tap(t, find.text('Keep as drafts'));
+    expect(find.text('The term’s 2 other drafts stay drafts.'), findsOneWidget);
     await tap(t, find.text('Invoice 6 as drafts'));
-    expect(sent.single.body, {'confirm': 'h', 'send': false});
+    expect(sent.single.body, {'confirm': 'h', 'anyway': ['N3'], 'send': false});
     await t.pump(const Duration(seconds: 6));
   });
 

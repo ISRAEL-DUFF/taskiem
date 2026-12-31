@@ -80,10 +80,12 @@ func (l *Log) UndoEnteredTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.U
 
 // removableSQL is whether money (e) is one a person added on its own and
 // may take out again (RemoveTx): cash or an expense written down
-// (EnterTx), or a line of a statement they uploaded, not changed since and
-// counting for nothing but what someone said it was. What a sale, an
-// order, a delivery or a supplier's order wrote is undone there.
-const removableSQL = `e.corrects IS NULL AND (e.source = 'entered' AND e.kind IN ('cash', 'expense') AND starts_with(e.reference, 'entered:') OR e.source = 'upload' AND e.kind = 'statement')
+// (EnterTx), a payment posted at a school's desk whose fees part was undone
+// (schools.PostPayment), or a line of a statement they uploaded, not
+// changed since and counting for nothing but what someone said it was. What
+// a sale, an order, a delivery or a supplier's order wrote is undone there.
+const removableSQL = `e.corrects IS NULL AND (e.source = 'entered' AND e.kind IN ('cash', 'expense') AND starts_with(e.reference, 'entered:')
+		OR e.source = 'entered' AND e.kind IN ('cash', 'statement', 'pos_sale') AND starts_with(e.reference, 'posting:') OR e.source = 'upload' AND e.kind = 'statement')
 	AND ` + asEntered + `
 	AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)
 	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons r WHERE r.entry_id = e.id AND r.sent_back_at IS NOT NULL)

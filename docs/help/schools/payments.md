@@ -61,12 +61,12 @@ Names may be hidden, as **C•••**, for people who may not see personal deta
 
 ### Record a payment
 
-Count the money, or see that the transfer arrived, before you record it. Check the child and the amount too. A payment recorded by mistake is hard to put right.
+Count the money, or see that the transfer arrived, before you record it. Check the child and the amount too.
 
 **On the web**
 
 1. In the menu, choose **Schools**, then **Payments**.
-2. Under **Post a payment**, type the child's **Student (admission number)**.
+2. Under **Post a payment**, type the child's **Student (admission number)**. Below the form you see whose number it is, with the class. The name is hidden, as **C•••**, if you may not see names.
 3. Type the **Amount (₦)**.
 4. Choose **How it was paid**: **Cash**, **Transfer to the school's account**, **POS** or **Another way**.
 5. If it was not today, choose the **Date paid**.
@@ -88,7 +88,7 @@ Count the money, or see that the transfer arrived, before you record it. Check t
 2. If two children share the name, Taskiem lists them. Reply with the number.
 3. If you did not say how, Taskiem asks "Cash, transfer or POS?"
 4. Read what Taskiem says back: the amount, the child, the class and what they owe now.
-5. Reply **yes** or tap **Yes**. Reply **cancel** to stop.
+5. Reply **yes** or tap **Yes**. Reply **no** to stop: nothing is recorded, and you can write it again as it was.
 
 **What happens next:** a small payment counts at once. The web says, for example, "₦20,000 posted: ₦20,000 towards INV-0002 (receipt RCT-2026T1-0002)." If the payment is more than the child owes, the page says how much is kept as credit. In a school where brothers and sisters share, the rest first pays what they owe.
 
@@ -115,7 +115,7 @@ The person who recorded it cannot decide. Ask to see the cash, the POS slip or t
 **In chat**
 
 1. Write "approvals" to Taskiem. If you linked WhatsApp or Telegram, the request also comes to you there.
-2. Tap **Approve** or **Reject** under the payment.
+2. Tap **Approve** or **Reject** under the payment. Chat does not ask for a reason: tell the person yourself why you rejected it.
 
 **What happens next:** approved, it counts on the child's fees and gets its receipt. Declined, nothing changes on the fees. The person who recorded it gets a notification, with your reason.
 
@@ -152,19 +152,21 @@ You take the payment off the child's invoice. Its receipt is then **Voided**.
 1. Open the student, and press the invoice's number.
 2. Go to **Payments** and press **Undo** beside the payment.
 3. Read the question and press **Undo payment**.
+4. If the money never came in, take it out too: open **Schools**, then **Payments**, and under the payment press **Open the money**. Press **Added by mistake? Take it out**, then **Take it out**.
 
 **On the phone**
 
 1. Open the student, then the invoice.
-2. Under **Payments**, tap **Undo** beside the payment.
+2. Under **Payments**, tap **Undo** beside the payment, then **Undo payment**.
+3. If the money never came in, take it out too: open **Transactions** from the **Today** tab and tap the payment. Tap **Added by mistake? Take it out**, then **Take it out**.
 
 **In chat**
 
 You cannot do this in chat.
 
-**What happens next:** the child owes that money again. The money itself goes to **To match**, under **Money**. If it was for another child, match it to that child's invoice there (`invoices/match-money-to-invoices`). If it was typed twice, or the amount was wrong, it cannot be removed in Taskiem today: mark it as not for an invoice, then record the right payment. The first line under **Postings** does not change: it still says **Posted**.
+**What happens next:** the child owes that money again. If the family was sent the receipt, they get one message that it no longer counts, and what is left to pay. The money itself goes to **To match**. If it was for another child, match it to that child's invoice there (`invoices/match-money-to-invoices`). If it was typed twice, or the amount was wrong, take it out, then record the right payment. It stays in **Transactions** as **Reversed**, and the school's payments say **Undone**.
 
-**To undo it:** match the money to the invoice again. It gets a new receipt.
+**To undo it:** match the money to the invoice again. It gets a new receipt. Money that was taken out cannot be brought back: record it again.
 
 ## Every setting
 
@@ -203,14 +205,16 @@ An owner sets the amount at which a payment waits for a second person. See When 
 
 **To the person who recorded it:** a notification in Taskiem, such as "Approved: a cash posting of ₦120,000 for DEMO/025", or "Declined", with the reason.
 
-**To the family:** recording a payment sends nothing by itself. The receipt goes out only if the school turned on the ready-made workflow for receipts. See School receipts (`schools/receipts`). The payment always shows on the family's page.
+**To the family:** recording a payment sends nothing by itself. The receipt goes out only if the school turned on the ready-made workflow for receipts. If it did not, **Payments** says "Families are not being sent receipts", with the way to turn it on. See School receipts (`schools/receipts`).
+
+When a payment is undone, a family that was sent its receipt is told once. The payment always shows on the family's page.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "Say which student paid (their admission number)." | The student is empty. | Type the admission number. |
-| "Not found." | No child has that admission number. | Check the number under **Students**. |
+| "No student has the admission number …" | No child has that number. | Check the number under **Students**. |
 | "The amount is in naira, at least ₦1." | The amount is empty or has letters. | Type figures, such as 25,000. |
 | "The date is in the future." | The day has not come yet. | Choose today or an earlier day. |
 | "The note is up to 200 characters." | The note is too long. | Make it shorter. |
@@ -225,9 +229,9 @@ An owner sets the amount at which a payment waits for a second person. See When 
 
 ## What it does not do
 
-- It does not take money. It only records what you already received.
+- It does not take money, and it does not read your POS machine. It only records what you already received.
 - It does not check with your bank that a transfer arrived.
-- It does not search for a child by name on the web. Type the admission number, or start from the student's page.
+- It does not search for a child by name on the web. Type the whole admission number, or start from the student's page.
 - It does not let you change a recorded payment.
 - It does not send the receipt to the parent by itself.
 - It is not for shop sales or other income.
@@ -244,7 +248,7 @@ An owner sets the amount at which a payment waits for a second person. See When 
 
 **How long can it wait?** Until somebody decides. The buttons in a chat message stop working after about a day. The person can write "approvals" to get new ones.
 
-**Can I say it with my voice?** Yes. Say who paid, how much and how. Taskiem may record it at once without asking first, so say it clearly and read what it recorded.
+**Can I say it with my voice?** Yes. Say who paid, how much and how. When the child and the amount are clear, Taskiem records it at once without asking first. So say it clearly and read what it recorded.
 
 **Where do I print the receipt?** Under **Schools**, **Receipts**.
 

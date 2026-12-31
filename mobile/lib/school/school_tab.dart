@@ -6,6 +6,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords;
@@ -65,6 +66,9 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
   int? _toCheck;
   String? _error;
 
+  /// No term runs yet: a new school, with nothing to show but the way on.
+  bool _noTerm = false;
+
   /// Needs you (V4): cash this person recorded waiting for approval, and
   /// reminders said by voice not sent.
   List<Map<String, dynamic>> _yours = const [];
@@ -112,7 +116,9 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
           toCheck = null;
         }
       }
-      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null, _yours = yours, _held = held));
+      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null, _noTerm = false, _yours = yours, _held = held));
+    } on ApiError catch (e) {
+      if (mounted) setState(() => e.status == 409 && e.message.contains('no term') ? (_noTerm = true, _error = null) : _error = e.words);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -128,7 +134,7 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
     return TkScreen(
       title: 'School',
       back: false,
-      hero: o == null && _error != null ? null : _green(o),
+      hero: o == null && (_error != null || _noTerm) ? null : _green(o),
       head: Builder(
         builder: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +148,11 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
       onRefresh: _load,
       children: [
         if (_error != null) TkErrorBox(_error!),
-        if (o == null && _error == null) const TkLoading(rows: 4, label: 'Loading the school…'),
+        if (o == null && _noTerm) ...[
+          const TkQuiet('No term is running yet. Add a session and its terms, then start the first one.'),
+          tkOnLine(TkWordsLine(TkInWords(label: 'Set up the terms', semantics: 'Open Classes and terms', size: 15.5, flush: true, onTap: () => _go(TermsPage(auth: _auth))))),
+        ],
+        if (o == null && _error == null && !_noTerm) const TkLoading(rows: 4, label: 'Loading the school…'),
         if (o != null) ..._overview(o, look),
         TkSection(
           title: 'Go to',
@@ -306,13 +316,18 @@ class _SchoolTabState extends State<_SchoolTabOpen> {
             TkListRow(title: 'Owed by debtors', sub: '${kobo(o['debtors'])} students', icon: 'b-people', amountKobo: debtors, summary: true, onTap: () => _go(DebtorsPage(auth: _auth))),
           TkListRow(title: 'Due by today', icon: 'b-calendar', amountKobo: kobo(o['expected_by_now_kobo']), summary: true),
           if (clearance != null)
-            TkListRow(
-              title: 'Cleared',
-              sub: kobo(clearance['students']) == 0 ? 'No students yet' : '${(100 * kobo(clearance['cleared']) / kobo(clearance['students'])).round()}% of students',
-              icon: 'b-shield',
-              amount: '${kobo(clearance['cleared'])} of ${kobo(clearance['students'])}',
-              onTap: () => _go(ClearancePage(auth: _auth)),
-            ),
+            () {
+              final n = kobo(clearance['students']);
+              final none = kobo(clearance['no_fees']);
+              final cleared = kobo(clearance['cleared']) - none;
+              return TkListRow(
+                title: 'Cleared',
+                sub: n == 0 ? 'No students yet' : (none == n ? 'No fees are set for this term' : '${(100 * cleared / n).round()}% of students'),
+                icon: 'b-shield',
+                amount: n > 0 && none == n ? 'No fees yet' : '$cleared of $n',
+                onTap: () => _go(ClearancePage(auth: _auth)),
+              );
+            }(),
           TkListRow(title: 'Matched by itself', sub: 'Payments Taskiem placed alone', icon: 'b-bolt', amount: '${kobo(mapOf(o['matched'])?['auto_percent'])}%'),
           if (last == null)
             TkListRow(title: 'The day’s close', sub: 'Not yet, after midnight', icon: 'b-check-ring', trailing: const TkGoes(), onTap: () => _go(CloseDayPage(auth: _auth)))

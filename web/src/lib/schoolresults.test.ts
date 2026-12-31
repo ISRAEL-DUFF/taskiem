@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, firstToOpen, nextStudent, nextWords, headRowLine, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { addAssessment, blankLine, examBlankLine, examWords, fromLastWords, partlyIn, recordsLines, recordsLockedWords, thisTermWords, termChoiceWords, cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, firstToOpen, nextStudent, nextWords, headRowLine, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -100,21 +100,29 @@ describe("score sheets (R2)", () => {
     const u = { id: "u", subject: null, subjects: ["Mathematics", "English"], file_name: "x.xlsx", by: "Ada", at: "", students: 3, changes: [], kind: "sheet" as const, note: "", student: "" };
     expect(uploadTitle(u)).toBe("Class sheet · Mathematics and English");
     expect(uploadChanges([{ subject: "Mathematics", changed: 0, new: true }])).toBe("first upload");
-    expect(uploadChanges([{ subject: "Mathematics", changed: 12, new: false }, { subject: "English", changed: 0, new: true }])).toBe("12 scores changed");
+    expect(uploadChanges([{ subject: "Mathematics", changed: 12, new: false }, { subject: "English", changed: 0, new: true }])).toBe("12 scores changed · 1 new subject");
+    expect(uploadChanges([{ subject: "Mathematics", changed: 0, new: false }, { subject: "English", changed: 0, new: true }])).toBe("1 new subject");
     expect(uploadChanges([{ subject: "Mathematics", changed: 0, new: false }])).toBe("no changes");
     expect(planChanges([{ subject: "Mathematics", changed: 12, new: false }, { subject: "English", changed: 0, new: true }, { subject: "Basic Science", changed: 0, new: true }])).toBe(
       "Mathematics: 12 scores changed · the others new",
     );
     expect(planChanges([{ subject: "Mathematics", changed: 0, new: true }])).toBe("New: nothing was in before");
-    expect(absentLine({ subject: "Mathematics", students: 2 })).toBe("2 students have a blank Mathematics score: marked absent, not zero");
+    // Only a blank exam is absent; any other blank counts as 0.
+    expect(absentLine({ subject: "Mathematics", students: 2 }, "absent")).toBe("2 students have a blank Mathematics exam: absent, and Mathematics is left out of their average");
+    expect(absentLine({ subject: "Mathematics", students: 1 }, "zero")).toBe("1 student has a blank Mathematics exam: absent, and it counts as 0");
+    expect(examBlankLine(["Mathematics", "English"])).toBe("Mathematics, English: no exam scores on this sheet, so the exam is not changed. For a student who missed it, type ABS");
+    expect(blankLine({ subject: "Mathematics", students: 1 })).toBe("1 student has a blank Mathematics score before the exam: it counts as 0");
+    expect(recordsLines({ extras: ["days present"], records: [{ what: "days present", added: 3, replaced: 1 }, { what: "ratings", added: 0, replaced: 2 }] })).toEqual(["Days present: 3 added, 1 replaced", "Ratings: 2 replaced"]);
+    expect(recordsLines({ extras: ["days present"], records: [] })).toEqual(["Days, comments and ratings: no changes"]);
+    expect(recordsLines({ extras: [], records: [] })).toEqual([]);
     expect(problemsTitle(1)).toBe("Nothing was saved: 1 thing to fix");
     expect(base64Of("data:text/csv;base64,QUJD")).toBe("QUJD");
   });
 });
 
 describe("worked-out results (R3)", () => {
-  const maths = { subject_id: "m", name: "Mathematics", scores: [8, 9, 10, 51], total: 78, grade: "A", word: "Excellent", passed: true, missed_exam: false, counted: true, position: 5 };
-  const sci = { subject_id: "s", name: "Basic Science", scores: [6, 7, null, null], total: 13, grade: "F", word: "Fail", passed: false, missed_exam: true, counted: false };
+  const maths = { subject_id: "m", name: "Mathematics", scores: [8, 9, 10, 51], total: 78, grade: "A", word: "Excellent", passed: true, missed_exam: false, counted: true, exam_waiting: false, position: 5 };
+  const sci = { subject_id: "s", name: "Basic Science", scores: [6, 7, null, null], total: 13, grade: "F", word: "Fail", passed: false, missed_exam: true, counted: false, exam_waiting: false };
   const st = {
     student_id: "a",
     name: "Amina Yusuf",
@@ -159,10 +167,40 @@ describe("worked-out results (R3)", () => {
   });
 });
 
+describe("set up again", () => {
+  it("adds an assessment before the exam, and says which is the exam", () => {
+    const f = setupForm(defaults);
+    const more = addAssessment(f.assessments);
+    expect(more.map((a) => a.name)).toEqual(["CA1", "CA2", "CA3", "", "Exam"]);
+    expect(examWords(f)).toBe("The last one, Exam, is the exam: a student with it blank is absent, and the subject is left out of their average. Any other score left blank counts as 0.");
+    expect(setupProblem({ ...f, assessments: [{ name: "The first continuous test", max: "40" }, { name: "Exam", max: "60" }] })).toContain("up to 20 letters");
+  });
+  it("says what this term uses, and what the new set-up changes for it", () => {
+    const x = { term_id: "t", term: "First term 2026/2027", may_use: true, why: "", differs: [{ what: "Assessments", term: "CA 40, Exam 60", now: "Test 30, Exam 70", keeps: true }, { what: "Pass mark", term: "50", now: "40", keeps: false }] };
+    expect(thisTermWords({ ...x, differs: [] })).toContain("keeps this set-up");
+    expect(thisTermWords(x)).toContain("counts from the next term");
+    expect(termChoiceWords(x)).toBe("Pass mark: 50, becomes 40. Assessments stay as they are, as scores are in for them. Every class's totals, grades and positions for the term are worked out again. No family is told.");
+    expect(fromLastWords({ session: "2027/2028", from: "2026/2027", classes: 2 })).toBe("2 classes with no subjects yet for 2027/2028 take the subjects, teachers and class teacher they had in 2026/2027. Each teacher is told in the app. You can change any class after.");
+  });
+  it("words a subject whose exam is still to come in", () => {
+    const x = { subject_id: "m", name: "Mathematics", scores: [8, null], total: 8, grade: "", word: "", passed: false, missed_exam: false, counted: false, exam_waiting: true };
+    const st = { student_id: "a", name: "Ada", admission_number: "1", subjects: [x], taken: 1, counted: 0, passed: 0, total: 0, average: null, grades: [], missed_exam: [] };
+    expect(scoresLine(x, [{ name: "CA", max: 40 }, { name: "Exam", max: 60 }])).toBe("CA 8 · Exam not in yet");
+    expect(studentLine(st)).toBe("1 subject waiting for the exam");
+    expect(studentSub(st)).toBe("1 subject waiting for the exam");
+    expect(partlyIn({ in: false, assessments: [{ name: "CA", max: 40, in: 5, of: 7, from: "voice", at: null, reading_id: null }, { name: "Exam", max: 60, in: 0, of: 7, from: "", at: null, reading_id: null }] })).toBe("CA 5 of 7 in");
+  });
+  it("titles a reading undone, and locks an approved class's records", () => {
+    const u = { id: "u", subject: "Mathematics", subjects: ["Mathematics"], file_name: "", by: "Kemi", at: "", students: 5, changes: [], kind: "edit" as const, note: "Read aloud undone", student: "" };
+    expect(uploadTitle(u)).toBe("Mathematics · read aloud undone");
+    expect(recordsLockedWords({ class: "JSS 1 A", state: "approved" })).toContain("sends the class back");
+  });
+});
+
 describe("comments, attendance and ratings", () => {
   it("words how much is filled in and the scale", () => {
-    expect(filledLine({ students: 32, days: 32, comments: 18, ratings: 18, done: 18, traits: 4, head: 0 })).toBe("Days present: 32 of 32 · comments: 18 of 32 · ratings: 18 of 32");
-    expect(filledLine({ students: 3, days: 1, comments: 0, ratings: 0, done: 0, traits: 0, head: 0 })).toBe("Days present: 1 of 3 · comments: 0 of 3");
+    expect(filledLine({ students: 32, days: 32, comments: 18, ratings: 18, done: 18, traits: 4, head: 0, head_typed: 0 })).toBe("Days present: 32 of 32 · comments: 18 of 32 · ratings: 18 of 32");
+    expect(filledLine({ students: 3, days: 1, comments: 0, ratings: 0, done: 0, traits: 0, head: 0, head_typed: 0 })).toBe("Days present: 1 of 3 · comments: 0 of 3");
     expect(ratingScale()).toBe("1 Poor · 2 Fair · 3 Good · 4 Very good · 5 Excellent");
     expect(ratingScale(true)).toBe("1 Poor · 3 Good · 5 Excellent");
     expect(saveWords(0)).toBe("Save");
@@ -239,11 +277,14 @@ describe("checking and publishing (R5)", () => {
     const r: ClassScores = { assessments: [], pass_mark: 40, positions: true, average: 50, ranked: 2, passed_all: 0, missed_exam: 1,
       students: [st("Bola Ade", 6, 2), st("Kelechi Umeh", 5, 5, ["Mathematics"])],
       subjects: [{ subject_id: "b", name: "Basic Science", students: 32, average: 38.2, highest: 70, lowest: 10, passed: 13 }] };
-    const outs = standOuts(r, { students: 32, days: 32, comments: 32, ratings: 32, done: 32, traits: 2, head: 3 });
+    const outs = standOuts(r, { students: 32, days: 32, comments: 32, ratings: 32, done: 32, traits: 2, head: 3, head_typed: 3 });
     expect(outs.map((o) => o.title)).toEqual([
       "Basic Science: 19 of 32 failed", "Kelechi Umeh missed the Mathematics exam", "Bola Ade failed 4 of 6 subjects", "Class teacher's comments: 32 of 32", "Head's comments: 3 of 32"]);
     expect(outs[0]?.tone).toBe("danger");
     expect(outs[4]?.sub).toBe("The other 29 take your templates by average when you approve, unless you change them");
+    const again = standOuts(r, { students: 32, days: 32, comments: 32, ratings: 32, done: 32, traits: 2, head: 3, head_typed: 3 }, { sentBack: true, waiting: ["First term"] });
+    expect(again[0]?.title).toBe("First term not approved");
+    expect(again[again.length - 1]?.title).toBe("3 head's comments typed before it was sent back");
   });
 });
 

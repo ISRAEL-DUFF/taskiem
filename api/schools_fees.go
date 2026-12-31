@@ -153,7 +153,7 @@ func (s *Server) copySchoolFees(w http.ResponseWriter, r *http.Request) {
 }
 
 func maskPlan(p *schools.TermPlan) {
-	for _, list := range [][]schools.PlanStudent{p.NoContact, p.NoFees, p.NothingToPay, p.NeedsApproval} {
+	for _, list := range [][]schools.PlanStudent{p.NoContact, p.NoFees, p.NothingToPay, p.NeedsApproval, p.DiscountWaits, p.Voided} {
 		for i := range list {
 			list[i].Name = schoolName(list[i].Name)
 		}
@@ -162,7 +162,10 @@ func maskPlan(p *schools.TermPlan) {
 
 // invoiceSchoolTerm serves POST /v1/schools/terms/{id}/invoice: {} answers
 // the plan; {confirm: <the plan's hash>, send} invoices exactly that plan,
-// one invoice per student once, as drafts or sent at once.
+// one invoice per student once, as drafts or sent at once. anyway names
+// the students to invoice though their discount waits or their invoice was
+// voided, in both calls. {confirm, drafts: true} invoices nobody and sends
+// the term's drafts.
 func (s *Server) invoiceSchoolTerm(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -170,8 +173,10 @@ func (s *Server) invoiceSchoolTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Confirm string `json:"confirm"`
-		Send    bool   `json:"send"`
+		Confirm string      `json:"confirm"`
+		Send    bool        `json:"send"`
+		Drafts  bool        `json:"drafts"`
+		Anyway  []uuid.UUID `json:"anyway"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -186,7 +191,7 @@ func (s *Server) invoiceSchoolTerm(w http.ResponseWriter, r *http.Request) {
 		var plan schools.TermPlan
 		if err := s.tx(r, func(tx pgx.Tx) error {
 			var err error
-			plan, err = s.schoolsSvc().PlanTerm(r.Context(), tx, p.TenantID, id)
+			plan, err = s.schoolsSvc().PlanTerm(r.Context(), tx, p.TenantID, id, req.Anyway...)
 			return schoolErr(err)
 		}); err != nil {
 			s.fail(w, r, err)
@@ -199,7 +204,15 @@ func (s *Server) invoiceSchoolTerm(w http.ResponseWriter, r *http.Request) {
 	var out schools.TermInvoiced
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if out, err = s.schoolsSvc().InvoiceTerm(r.Context(), tx, p.TenantID, id, req.Confirm, req.Send, p.Actor()); err != nil {
+		if req.Drafts {
+			plan, err := s.schoolsSvc().PlanTerm(r.Context(), tx, p.TenantID, id, req.Anyway...)
+			if err != nil {
+				return schoolErr(err)
+			}
+			out = schools.TermInvoiced{TermPlan: plan, Send: true}
+			return auditTx(r, tx, "school.term.send_drafts", id.String(), map[string]any{"drafts": plan.Drafts})
+		}
+		if out, err = s.schoolsSvc().InvoiceTerm(r.Context(), tx, p.TenantID, id, req.Confirm, req.Send, p.Actor(), req.Anyway...); err != nil {
 			return schoolErr(err)
 		}
 		return auditTx(r, tx, "school.term.invoice", id.String(), map[string]any{"created": out.Created, "total_kobo": out.TotalKobo,
@@ -208,14 +221,21 @@ func (s *Server) invoiceSchoolTerm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if req.Send {
-		sent, failed, err := s.schoolsSvc().SendTerm(r.Context(), p.TenantID, id, p.Actor())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		out.Sent, out.Failed = sent, len(failed)
+	var sent schools.TermSent
+	var sendErr error
+	switch {
+	case req.Drafts, req.Send && out.ToInvoice == 0 && len(out.NeedsApproval) == 0:
+		// Nothing to invoice: what is sent is the drafts.
+		sent, sendErr = s.schoolsSvc().SendDrafts(r.Context(), p.TenantID, id, p.Actor())
+	case req.Send:
+		// Those made just now, and no other draft of the term.
+		sent, sendErr = s.schoolsSvc().SendMade(r.Context(), p.TenantID, id, out.Made(), p.Actor())
 	}
+	if sendErr != nil {
+		s.fail(w, r, sendErr)
+		return
+	}
+	out.Sent, out.Failed, out.Unreached = sent.Sent, len(sent.Failed), sent.Unreached
 	maskPlan(&out.TermPlan)
 	writeJSON(w, http.StatusOK, out)
 }
@@ -300,7 +320,7 @@ func (s *Server) termParam(r *http.Request, tx pgx.Tx) (uuid.UUID, error) {
 		return uuid.Nil, schoolErr(err)
 	}
 	if !ok {
-		return uuid.Nil, errors.Join(errConflict, errors.New("no term is current: name one with ?term="))
+		return uuid.Nil, errors.Join(errConflict, errors.New("no term is running yet: under Classes and terms, add a session and its terms, then start the first"))
 	}
 	return cur.ID, nil
 }

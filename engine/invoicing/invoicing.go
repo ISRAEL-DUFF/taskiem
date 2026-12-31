@@ -333,8 +333,18 @@ type Invoices struct {
 	// family_link. purpose says what the link goes out with (invoice,
 	// receipt). Nil: invoices carry their own page link only.
 	FamilyLink func(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, purpose string) (string, error)
-	Logger     *slog.Logger
-	Now        func() time.Time
+	// FamilyChild, when set, is the name of the child a school's invoice is
+	// for, "" for an invoice that is not a school's: a family with two
+	// children reads whose fees the message is about.
+	FamilyChild func(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID) (string, error)
+	// FamilyContact, when set, is who a school's invoice is told to now
+	// (ok false for an invoice that is not a school's): x's own customer
+	// while their phone is one of the family's guardians, else the
+	// family's first guardian, or nobody. A sent invoice keeps the phone
+	// it was made for, which may since be another person's.
+	FamilyContact func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice) (c Customer, ok bool, err error)
+	Logger        *slog.Logger
+	Now           func() time.Time
 }
 
 func (s *Invoices) now() time.Time {
@@ -969,7 +979,11 @@ func (s *Invoices) Send(ctx context.Context, tenant uuid.UUID, idOrNumber, by, k
 		}
 		text := sendText(business, cur, link)
 		if family {
-			text = familySendText(business, cur, link)
+			child, err := s.ChildOf(ctx, tx, tenant, cur.ID)
+			if err != nil {
+				return err
+			}
+			text = familySendText(business, cur, child, link)
 		}
 		if s.LinkOffer != nil {
 			// The SMS must stay within its parts; the invoice goes either
@@ -1070,16 +1084,29 @@ func Naira(kobo int64) string {
 	return "₦" + s
 }
 
-// familySendText is a school's term invoice's message: the balance and the
-// family page, where the fees, what was paid and how to pay are.
-func familySendText(business string, x Invoice, link string) string {
+// ChildOf is the child a school's invoice is for, "" when it is not one.
+func (s *Invoices) ChildOf(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID) (string, error) {
+	if s.FamilyChild == nil {
+		return "", nil
+	}
+	return s.FamilyChild(ctx, tx, tenant, invoice)
+}
+
+// familySendText is a school's term invoice's message: whose fees they
+// are, the balance and the family page, where the fees, what was paid and
+// how to pay are. A name too long for the SMS is left out.
+func familySendText(business string, x Invoice, child, link string) string {
 	// Short: the SMS starts with the school's name, and ₦ makes every
 	// character count double.
+	whose := ""
+	if child != "" {
+		whose = " for " + child
+	}
 	var b strings.Builder
 	if x.PaidKobo >= x.TotalKobo {
-		fmt.Fprintf(&b, "Fees invoice %s: %s, paid from money you paid before. Nothing is due.", x.Number, Naira(x.TotalKobo))
+		fmt.Fprintf(&b, "Fees invoice %s%s: %s, paid from money you paid before. Nothing is due.", x.Number, whose, Naira(x.TotalKobo))
 	} else {
-		fmt.Fprintf(&b, "Fees invoice %s: %s", x.Number, Naira(x.TotalKobo-x.PaidKobo))
+		fmt.Fprintf(&b, "Fees invoice %s%s: %s", x.Number, whose, Naira(x.TotalKobo-x.PaidKobo))
 		if x.PaidKobo > 0 {
 			b.WriteString(" still to pay")
 		}
@@ -1091,7 +1118,9 @@ func familySendText(business string, x Invoice, link string) string {
 	if link != "" {
 		b.WriteString(" See the fees, payments and how to pay: " + link)
 	}
-	_ = business
+	if child != "" && sender.Segments(business+": "+b.String()) > sender.MaxSegments {
+		return familySendText(business, x, "", link)
+	}
 	return b.String()
 }
 
@@ -1119,6 +1148,18 @@ func sendText(business string, x Invoice, link string) string {
 	return b.String()
 }
 
+// told is the invoice with who is told of it now (FamilyContact).
+func (s *Invoices) told(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice) (Invoice, error) {
+	if s.FamilyContact == nil {
+		return x, nil
+	}
+	c, ok, err := s.FamilyContact(ctx, tx, tenant, x)
+	if ok {
+		x.Customer.Name, x.Customer.Phone, x.Customer.Email = c.Name, c.Phone, c.Email
+	}
+	return x, err
+}
+
 // deliver queues a message to the invoice's customer by SMS and email. One
 // too long for an SMS goes in plain letters, and without the business's
 // name said twice (the SMS starts with it); still too long, it is refused.
@@ -1136,6 +1177,10 @@ func (s *Invoices) deliver(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x I
 func (s *Invoices) deliverAs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, business, sms, text, subject, key string, alone bool) ([]string, bool, error) {
 	if s.Messages == nil {
 		return nil, false, errors.New("invoicing: messages to customers are not configured")
+	}
+	x, err := s.told(ctx, tx, tenant, x)
+	if err != nil {
+		return nil, false, err
 	}
 	channels := []string{}
 	over := false

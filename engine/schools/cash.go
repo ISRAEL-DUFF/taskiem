@@ -135,6 +135,15 @@ type Posting struct {
 	DecidedAt       *time.Time     `json:"decided_at,omitempty"`
 	DecisionReason  string         `json:"decision_reason,omitempty"`
 	Result          *PostingResult `json:"result,omitempty"`
+	// UndoneKobo is what the posting put towards invoices that counts there
+	// no more: undone on the invoice since. TakenOut: the money itself was
+	// taken out of the business's money too.
+	UndoneKobo int64 `json:"undone_kobo,omitempty"`
+	TakenOut   bool  `json:"taken_out,omitempty"`
+	// SentInvoice, on a discount, is the number of the student's invoice
+	// for the current term when it was sent already: approving the discount
+	// does not change it.
+	SentInvoice string `json:"sent_invoice,omitempty"`
 	// Yours: the caller asked for it, so they cannot decide it (set by the
 	// API for the inbox).
 	Yours bool `json:"yours,omitempty"`
@@ -275,7 +284,9 @@ func (s *Schools) PostPayment(ctx context.Context, tenant uuid.UUID, in PostingI
 			if d.After(when.Add(24 * time.Hour)) {
 				return invalid("the date is in the future")
 			}
-			when = d
+			if !d.Equal(s.today()) {
+				when = d
+			}
 		}
 		threshold, err := CashThreshold(ctx, tx, tenant)
 		if err != nil {
@@ -552,7 +563,7 @@ func (s *Schools) requestTermInvoices(ctx context.Context, tx pgx.Tx, tenant uui
 		}
 		st := ps.ID
 		term := p.Term.ID
-		if _, err := s.request(ctx, tx, tenant, KindTermInvoice, StatePending, &st, nil, &term, ps.TotalKobo, map[string]any{"send": send, "class": ps.Class}, "", by); err != nil {
+		if _, err := s.request(ctx, tx, tenant, KindTermInvoice, StatePending, &st, nil, &term, ps.TotalKobo, map[string]any{"send": send, "class": ps.Class, "again": ps.VoidInvoice != ""}, "", by); err != nil {
 			return n, err
 		}
 		n++
@@ -564,7 +575,15 @@ func (s *Schools) requestTermInvoices(ctx context.Context, tx pgx.Tx, tenant uui
 
 const postingCols = `p.id, p.kind, p.status, p.student_id, COALESCE(s.admission_number, ''), s.details, COALESCE((SELECT c.name || CASE WHEN c.arm = '' THEN '' ELSE ' ' || c.arm END FROM school_classes c WHERE c.id = s.class_id), ''),
 	p.invoice_id, COALESCE(i.number, ''), p.term_id, p.amount_kobo, p.details, p.requested_by, p.requested_user, COALESCE(ru.email, ''), p.requested_at,
-	COALESCE(p.decided_by, ''), COALESCE(du.email, ''), p.decided_at, COALESCE(p.decision_reason, ''), p.result
+	COALESCE(p.decided_by, ''), COALESCE(du.email, ''), p.decided_at, COALESCE(p.decision_reason, ''), p.result,
+	COALESCE((SELECT x.number FROM school_term_invoices ti JOIN customer_invoices x ON x.id = ti.invoice_id JOIN school_terms ct ON ct.id = ti.term_id AND ct.current
+	  WHERE p.kind = 'discount' AND ti.tenant_id = p.tenant_id AND ti.student_id = p.student_id AND ti.replaced_at IS NULL AND x.status NOT IN ('draft', 'void')
+	    AND x.sent_at < COALESCE(p.decided_at, now())), ''),
+	CASE WHEN p.kind = 'cash_posting' AND p.result ? 'entry_id' THEN COALESCE((SELECT sum(ip.amount_kobo) FROM customer_invoice_payments ip
+	  WHERE ip.tenant_id = p.tenant_id AND ip.entry_id = (p.result->>'entry_id')::uuid AND ip.undoes IS NULL
+	    AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = ip.id)
+	    AND p.result->'parts' @> jsonb_build_array(jsonb_build_object('invoice_id', ip.invoice_id))), 0) END::bigint,
+	p.kind = 'cash_posting' AND EXISTS (SELECT 1 FROM money_entries b WHERE b.tenant_id = p.tenant_id AND b.corrects = (p.result->>'entry_id')::uuid AND b.status = 'reversed')
 	FROM school_pending_postings p LEFT JOIN school_students s ON s.id = p.student_id LEFT JOIN customer_invoices i ON i.id = p.invoice_id
 	LEFT JOIN users ru ON ru.id = p.requested_user LEFT JOIN users du ON du.id = p.decided_user`
 
@@ -574,11 +593,13 @@ func (s *Schools) scanPostings(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		student map[string]any
 		details []byte
 		result  []byte
+		counts  *int64 // what of a posting still counts where it was put
+		out     *bool
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		err := r.Scan(&x.p.ID, &x.p.Kind, &x.p.Status, &x.p.StudentID, &x.p.AdmissionNumber, &x.student, &x.p.Class, &x.p.InvoiceID, &x.p.InvoiceNumber, &x.p.TermID,
-			&x.p.AmountKobo, &x.details, &x.p.RequestedBy, &x.p.RequestedUser, &x.p.RequestedEmail, &x.p.RequestedAt, &x.p.DecidedBy, &x.p.DecidedEmail, &x.p.DecidedAt, &x.p.DecisionReason, &x.result)
+			&x.p.AmountKobo, &x.details, &x.p.RequestedBy, &x.p.RequestedUser, &x.p.RequestedEmail, &x.p.RequestedAt, &x.p.DecidedBy, &x.p.DecidedEmail, &x.p.DecidedAt, &x.p.DecisionReason, &x.result, &x.p.SentInvoice, &x.counts, &x.out)
 		return x, err
 	})
 	if err != nil {
@@ -593,6 +614,13 @@ func (s *Schools) scanPostings(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			p.Result = &PostingResult{}
 			_ = json.Unmarshal(x.result, p.Result)
 		}
+		if x.counts != nil {
+			for _, part := range p.Result.Parts {
+				p.UndoneKobo += part.AmountKobo
+			}
+			p.UndoneKobo = max(p.UndoneKobo-*x.counts, 0)
+		}
+		p.TakenOut = x.out != nil && *x.out
 		if x.student != nil {
 			var d studentSealed
 			erased, err := s.open(ctx, tx, tenant, x.student, &d)
@@ -813,7 +841,8 @@ func (s *Schools) apply(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d *Dec
 		}
 		return s.finish(ctx, tx, tenant, p.ID, PostingResult{AmendmentID: &am.Amendment.ID, InvoiceID: &am.Invoice.ID, InvoiceNumber: am.Invoice.Number})
 	case KindTermInvoice:
-		inv, err := s.invoiceOne(ctx, tx, tenant, *p.TermID, *p.StudentID, by)
+		again, _ := p.Details["again"].(bool)
+		inv, err := s.invoiceOne(ctx, tx, tenant, *p.TermID, *p.StudentID, again, by)
 		if err != nil {
 			return err
 		}
@@ -828,8 +857,8 @@ func (s *Schools) apply(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d *Dec
 
 // invoiceOne makes one held student's term invoice, as the plan would
 // have (their fees, options and discounts as they are now), exactly once
-// under the term and student's key.
-func (s *Schools) invoiceOne(ctx context.Context, tx pgx.Tx, tenant, termID, student uuid.UUID, by string) (invoicing.Invoice, error) {
+// under the term and student's key; again, in place of a voided one.
+func (s *Schools) invoiceOne(ctx context.Context, tx pgx.Tx, tenant, termID, student uuid.UUID, again bool, by string) (invoicing.Invoice, error) {
 	t, err := s.Term(ctx, tx, tenant, termID)
 	if err != nil {
 		return invoicing.Invoice{}, err
@@ -886,7 +915,11 @@ func (s *Schools) invoiceOne(ctx context.Context, tx pgx.Tx, tenant, termID, stu
 			label = c.Label
 		}
 	}
-	inv, err := s.Invoices.CreateOnce(ctx, tx, tenant, TermInvoiceKey(termID, student), invoicing.Draft{
+	key, err := termInvoiceKey(ctx, tx, tenant, termID, student, again)
+	if err != nil {
+		return invoicing.Invoice{}, err
+	}
+	inv, err := s.Invoices.CreateOnce(ctx, tx, tenant, key, invoicing.Draft{
 		Customer: invoicing.Customer{Name: g.Name, Phone: g.Phone, Email: g.Email, Key: StudentKey(student)}, Lines: lines, DueOn: t.FeesDueOn, Note: TermNote(st.AdmissionNumber, label, t),
 	}, by)
 	if err != nil {
@@ -895,6 +928,12 @@ func (s *Schools) invoiceOne(ctx context.Context, tx pgx.Tx, tenant, termID, stu
 	_, err = tx.Exec(ctx, `INSERT INTO school_term_invoices (tenant_id, term_id, student_id, class_id, invoice_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT DO NOTHING`, tenant, termID, student, class, inv.ID, by)
 	return inv, err
+}
+
+// SentInvoiceStays is what a discount approved after the term's invoice
+// went does not do, and what to do about it.
+func SentInvoiceStays(number string) string {
+	return "Invoice " + number + " was sent before this and does not change: the discount counts from their next invoice. To take it off this one too, open the invoice and choose Amend."
 }
 
 // tellRequester tells the person who asked how it was decided.
@@ -909,6 +948,9 @@ func (s *Schools) tellRequester(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	n := notices.Notice{Kind: "school_decision", Level: notices.Success, Title: "Approved: " + what, Link: "/schools/payments"}
 	if p.Status == StateDeclined {
 		n.Level, n.Title, n.Body = notices.Warning, "Declined: "+what, p.DecisionReason
+	}
+	if p.Status == StatePosted && p.SentInvoice != "" {
+		n.Body = SentInvoiceStays(p.SentInvoice)
 	}
 	switch p.Kind {
 	case KindDiscount:

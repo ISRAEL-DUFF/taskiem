@@ -16,7 +16,7 @@ verified: b3899a269
 
 ## What it is
 
-When a parent says "I will pay on Friday", you record it. Taskiem then sends that family no reminder about the child until the day has passed. After that, it marks the promise **Kept** or **Missed**.
+When a parent says "I will pay on Friday", you record it. Taskiem then sends that family no reminder about the child until the day has passed. After that, it marks the promise **Kept**, **Part paid** or **Missed**.
 
 It is there once **Schools** is turned on.
 
@@ -33,7 +33,8 @@ If the parent wants to pay in parts on several days, use a payment plan.
 ## Words you will see
 
 - **Open**: the day has not passed yet.
-- **Kept**: the day passed, and the family paid something towards the fees.
+- **Kept**: the day passed, and the family paid at least what was owed when you recorded the promise.
+- **Part paid**: the day passed, and the family paid some of it, but not all.
 - **Missed**: the day passed, and nothing was paid.
 - **Withdrawn**: you took the promise back.
 - **Chasing**: the part of a student's page with what is owed, promises, plans and reminders.
@@ -103,16 +104,16 @@ Taskiem looks by itself every hour after the day has passed.
 **On the web**
 
 1. In the menu, choose **Schools**, then **Debtors**.
-2. Under **Show**, choose **Promise missed**.
+2. Under **Show**, choose **Promise missed or part paid**.
 3. To make Taskiem look now, press **Check promises and plans now**.
 
 **On the phone**
 
 1. Tap the **School** tab, then **Debtors and reminders**.
-2. Tap **Missed a promise**.
+2. Tap **Missed or part paid**.
 3. To make Taskiem look now, tap the lightning mark at the top of the page, **Check promises and plans now**.
 
-**What happens next:** the check says what it found, such as "1 promise missed, 0 kept". For each missed promise, the bell on the web tells the people who look after fees. The family is not told. Call them, or send a reminder.
+**What happens next:** the check says what it found, such as "1 promise missed, 0 kept". For each promise that was missed or only part paid, the bell on the web tells the people who look after fees. The family is not told. Call them, or send a reminder.
 
 **To undo it:** there is nothing to undo.
 
@@ -140,7 +141,7 @@ Taskiem looks by itself every hour after the day has passed.
 
 | Who gets it | How | When | What it says |
 | --- | --- | --- | --- |
-| Owners, admins, operators and bursars | The bell on the web | The day passed and nothing was paid | "A promise to pay was missed", with the student's admission number and what is still due |
+| Owners, admins, operators and bursars | The bell on the web | The day passed and not all of it was paid | "A promise to pay was missed", or "A promise to pay was part paid" when some of it came in, with the student's admission number and what is still due |
 
 The family gets no message: not when you record a promise, not on the day, and not when it is missed.
 
@@ -154,9 +155,9 @@ The family gets no message: not when you record a promise, not on the day, and n
 | "The date is within a year." | Choose a nearer day. |
 | "a note has up to 300 characters" | Write less. |
 
-### It says Kept, but they paid only a little
+### It says Part paid
 
-**Kept** means that some money came towards the fees after you recorded the promise. It does not mean everything was paid. Look at **Balance**. If they still owe, record a new promise or send a reminder.
+The family paid some of what was owed when you recorded the promise, but not all. Look at **Balance**. Record a new promise, or send a reminder.
 
 ### The day passed, but the promise still says Open
 
@@ -164,7 +165,7 @@ Taskiem looks once an hour. Press **Check promises and plans now**.
 
 ## What it does not do
 
-- It does not record how much was promised. Write the amount in the note.
+- It does not record a smaller amount. A promise is for all that is owed on that day. If the family promises a part, write the amount in the note, or use a payment plan.
 - It does not remind the parent on the day.
 - It does not take money, or change the day the fees are due.
 - It does not clear a child for exams. A payment plan can.
@@ -177,7 +178,7 @@ Taskiem looks once an hour. Press **Check promises and plans now**.
 
 **The parent has two children here. Is one promise enough?** No. Record it for each child. If you do it for one only, a reminder can still go for the other.
 
-**The parent promised Friday and paid on Thursday. What now?** Nothing to do. If everything is paid, the child is no longer on **Debtors**.
+**The parent promised Friday and paid on Thursday. What now?** Nothing to do. The promise stays open until Friday has passed, then it says **Kept**. If everything is paid, the child is no longer on **Debtors**.
 
 **Can I remind a parent who promised?** Not until the day has passed. To remind them before that, withdraw the promise first.
 

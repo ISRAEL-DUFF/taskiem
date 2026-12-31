@@ -22,8 +22,8 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/icon.dart';
 import '../kit/look.dart';
-import '../chat/groups.dart' show pickOneOf;
-import '../chat/product_form.dart' show SaveKey;
+import '../chat/groups.dart' show askSure, pickOneOf;
+import '../chat/product_form.dart' show SaveKey, formKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/open_money.dart';
 import '../kit/mobile.dart';
@@ -102,7 +102,7 @@ class _CashSheetState extends State<CashSheet> with TkSending {
       }
       if (str(r?['code']) == 'needs_approval') return 'Sent for a second person to approve';
       // What the server posted, not what was typed.
-      return 'Posted ${naira(kobo(mapOf(r?['posting'])?['amount_kobo'] ?? k))}; the receipt goes to the family';
+      return 'Posted ${naira(kobo(mapOf(r?['posting'])?['amount_kobo'] ?? k))} towards their fees';
     });
   }
 
@@ -150,7 +150,7 @@ class _CashSheetState extends State<CashSheet> with TkSending {
           TkCallout(
             leading: TkIcon('b-person', size: 26, stroke: 1.7, color: look.orangeInk),
             title: 'A second person approves this',
-            sub: 'Cash at or above ${naira(_threshold!)} waits for an owner; then it counts and the receipt goes out.',
+            sub: 'Cash at or above ${naira(_threshold!)} waits for an owner; then it counts.',
             color: look.orange,
           ),
       ],
@@ -193,6 +193,10 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
   PaymentsPage get _page => widget.page;
   late String _status = _page.status;
   List<Map<String, dynamic>>? _rows;
+
+  /// Whether families are sent receipts by themselves; null from a server
+  /// that does not say.
+  bool? _receiptsGo;
   String? _error;
 
   /// The last time it was read: an answer to one before is dropped.
@@ -210,7 +214,7 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
     final n = ++_asked;
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/payments', query: {if (_status.isNotEmpty) 'status': _status, 'limit': '$_most', if (_auth.mayReveal) 'reveal': 'true'}));
-      if (mounted && n == _asked) setState(() => (_rows = maps(r?['postings']), _error = null));
+      if (mounted && n == _asked) setState(() => (_rows = maps(r?['postings']), _receiptsGo = r?['receipts_go_out'] as bool?, _error = null));
     } on Object catch (e) {
       if (mounted && n == _asked) setState(() => _error = errorWords(e));
     }
@@ -235,6 +239,14 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
       ),
       children: [
         if (_error != null) TkErrorBox(_error!),
+        if (_receiptsGo == false)
+          TkCallout(
+            leading: TkIcon('b-receipt', size: 26, stroke: 1.7, color: TkLook.of(context).orangeInk),
+            title: 'Families are not being sent receipts',
+            sub: 'Turn it on on the web, under Templates: “Send the family a receipt for every school fees payment”.',
+            subLines: 5,
+            color: TkLook.of(context).orange,
+          ),
         if (rows == null && _error == null) const TkLoading(rows: 4, label: 'Loading payments…'),
         if (rows != null)
           TkSection(
@@ -257,8 +269,8 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
       letters: nameOr(p),
       amountKobo: kobo(p['amount_kobo']),
       two: TkTwoLines(
-        state: st == 'pending' ? 'Waiting' : (st == 'posted' ? '' : 'Declined'),
-        tone: st == 'pending' ? CardTone.warn : CardTone.danger,
+        state: st == 'pending' ? 'Waiting' : (st == 'posted' ? (_undone(p).isEmpty ? '' : 'Undone') : 'Declined'),
+        tone: st == 'pending' ? CardTone.warn : (st == 'posted' ? CardTone.plain : CardTone.danger),
         line: st == 'declined' && why.isNotEmpty ? _upper(why) : [_whatPaid(p), str(p['class'])].where((x) => x.isNotEmpty).join(' · '),
         end: _dayTime(str(p['requested_at'])),
       ),
@@ -272,6 +284,15 @@ class _PaymentsPageState extends State<_PaymentsPageOpen> {
   }
 }
 
+/// What became of a payment posted at the desk since: undone on its
+/// invoice, in whole or part, or taken out of the money; '' when it stands.
+String _undone(Map<String, dynamic> p) {
+  if (p['taken_out'] == true) return 'Undone, and taken out of the money';
+  final n = kobo(p['undone_kobo']);
+  if (n <= 0) return '';
+  return n >= kobo(p['amount_kobo']) ? 'Undone: it no longer counts towards the fees' : 'Undone: ${naira(n)} of it no longer counts towards the fees';
+}
+
 /// What was paid or asked for, in a word or two: cash at the desk may be a
 /// transfer or a POS slip.
 String _whatPaid(Map<String, dynamic> p) {
@@ -280,8 +301,14 @@ String _whatPaid(Map<String, dynamic> p) {
   return kind == 'cash_posting' && how.isNotEmpty ? deskWay(how) : _kindWords(kind);
 }
 
-/// "17 Nov 15:40", at a row's end.
-String _dayTime(String at) => at.isEmpty ? '' : '${dayWords(at, weekday: false)} ${lagosClock(at)}';
+/// "17 Nov 15:40", at a row's end; the day alone when only the day was given
+/// (kept as its midnight).
+String _dayTime(String at) {
+  if (at.isEmpty) return '';
+  final t = DateTime.tryParse(at);
+  final day = dayWords(at, weekday: false);
+  return t != null && t.millisecondsSinceEpoch % Duration.millisecondsPerDay == 0 ? day : '$day ${lagosClock(at)}';
+}
 
 String _upper(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
@@ -297,7 +324,7 @@ List<(String, String)> _paymentFacts(Map<String, dynamic> p) {
   return [
     if (str(p['invoice_number']).isNotEmpty) ('Invoice', str(p['invoice_number'])),
     if (numbers.isNotEmpty) (numbers.length == 1 ? 'Receipt' : 'Receipts', numbers.join(', ')),
-    if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
+    if (str(d['kind']).isNotEmpty) ('Discount', '${str(d['kind']) == 'other' ? 'other reason' : str(d['kind']).replaceAll('_', ' ')}${d['percent'] != null ? ' ${kobo(d['percent'])}%' : ''}'),
     if (how.isNotEmpty) ('Paid', '${deskWay(how)}${str(d['date']).isEmpty ? '' : ', ${nearDayWords(str(d['date']))}'}'),
     if (str(d['reason']).isNotEmpty) ('Why', str(d['reason'])),
     (str(p['kind']).startsWith('cash') ? 'Recorded by' : 'Asked by', _asker(p)),
@@ -366,6 +393,7 @@ class SchoolPaymentSheet extends StatelessWidget {
     final (state, ink) = switch (st) {
       'pending' => ('Waiting for ${str(p['approver']).isEmpty ? 'a second person' : str(p['approver'])}', look.orangeInk),
       'declined' => ('Declined', look.redInk),
+      _ when _undone(p).isNotEmpty => (_undone(p), look.orangeInk),
       _ => ('Posted', look.accent),
     };
     return TkSheet(
@@ -494,8 +522,15 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> with TkSending 
             leading: TkIcon('b-shield', size: 26, stroke: 1.7, color: look.accent),
             title: 'You are the second person',
             sub: cash
-                ? 'Approved, it is counted on ${str(p['invoice_number']).isEmpty ? 'the invoice' : str(p['invoice_number'])} and the receipt goes to the family.'
-                : 'Approved, the discount is on the student’s invoice.',
+                ? 'Approved, it is counted on ${str(p['invoice_number']).isEmpty ? 'the invoice' : str(p['invoice_number'])} and its receipt is made.'
+                : str(p['sent_invoice']).isNotEmpty
+                ? 'Invoice ${str(p['sent_invoice'])} was sent already and does not change: the discount counts from their next invoice. To take it off this one too, open the invoice and choose Amend.'
+                : kind == 'discount'
+                ? 'Approved, it comes off this term’s invoice if that is still a draft, and off each one made after.'
+                : kind == 'term_invoice'
+                ? 'Approved, the student’s term invoice is made with its discount${mapOf(p['details'])?['send'] == true ? ', and sent to the family' : ', as a draft'}.'
+                : 'Approved, the invoice changes.',
+            subLines: 6,
             color: look.accent,
           ),
           if (_declining) ...[
@@ -593,6 +628,41 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
     }
   }
 
+  /// The key of a sending whose answer has not come, by receipt: tried
+  /// again, it goes to the family once.
+  final _keys = <String, String>{};
+
+  /// A receipt pressed: its PDF, or, for who works with the fees, that or
+  /// sending it to the family again, asked first.
+  Future<void> _open(Map<String, dynamic> rc) async {
+    if (!_auth.schoolManage || rc['voided'] == true) return _pdf(rc);
+    final pick = await pickOneOf(
+      context,
+      open: true,
+      title: 'Receipt ${str(rc['number'])}',
+      icons: const {'pdf': 'b-file', 'send': 'b-family'},
+      choices: const [('pdf', 'Open its PDF', ''), ('send', 'Send the receipt again', 'To the family’s guardians')],
+    );
+    if (pick == null || !mounted) return;
+    if (pick == 'pdf') return _pdf(rc);
+    final yes = await askSure(
+      context,
+      title: 'Send receipt ${str(rc['number'])} again?',
+      body: 'One family gets it: the guardians of ${nameOr(rc)}, on WhatsApp or Telegram where they get the school’s messages there, otherwise by SMS.',
+      ok: 'Send it',
+      cancel: 'Not now',
+      icon: 'b-receipt',
+    );
+    if (!yes || !mounted) return;
+    try {
+      final r = mapOf(await _auth.transport.send('POST', '$schoolApi/receipts/${Uri.encodeComponent(str(rc['id']))}/send', body: const {}, headers: {'Idempotency-Key': _keys[str(rc['id'])] ??= formKey()}));
+      _keys.remove(str(rc['id']));
+      if (mounted) said(context, notReached(r) ?? 'The receipt is sent to the family', error: r?['nobody'] == true);
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+  }
+
   Future<void> _pdf(Map<String, dynamic> rc) async {
     try {
       final bytes = await _auth.transport.bytes('$schoolApi/receipts/${Uri.encodeComponent(str(rc['id']))}/pdf');
@@ -634,8 +704,8 @@ class _ReceiptsPageState extends State<_ReceiptsPageOpen> {
         line: [str(r['number']), if (!void_) left <= 0 ? 'Paid in full' : '${naira(left)} left'].join(' · '),
         end: _dayTime(str(r['paid_at'])),
       ),
-      semanticsLabel: 'Receipt ${str(r['number'])}, ${nameOr(r)}, ${naira(kobo(r['amount_kobo']))}${void_ ? ', voided' : ''}: open its PDF',
-      onTap: () => _pdf(r),
+      semanticsLabel: 'Receipt ${str(r['number'])}, ${nameOr(r)}, ${naira(kobo(r['amount_kobo']))}${void_ ? ', voided' : ''}: ${void_ || !_auth.schoolManage ? 'open its PDF' : 'open or send it again'}',
+      onTap: () => _open(r),
     );
   }
 }

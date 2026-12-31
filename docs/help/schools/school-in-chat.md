@@ -36,14 +36,13 @@ This is there once **Schools** is turned on.
 - **Overdue**: the day to pay has passed.
 - **Cleared**: the child's fees for the term are settled. See Clearance.
 - **Into their account**: a transfer into the child's own account number.
-- **Card**: in **Today's collections**, this is a payment by POS.
 
 ## Where to find it
 
 - **Web:** in the menu, open the chat with **Taskiem**. Type `school` for the buttons.
 - **Phone:** tap **Chats**, then **Taskiem**. Type `school`. When tools are on for your business, the tools also show **Students**, **Record a payment**, **Debtors** and **Clearance**.
 - **Chat, on WhatsApp or Telegram:** write `school` to Taskiem.
-- **By voice:** say the same words.
+- **By voice:** say the same words. In the app, hold the microphone and speak. On WhatsApp or Telegram, send a voice note.
 
 ## Who can use it
 
@@ -63,11 +62,9 @@ You type the same words on the web, on the phone and in chat.
 
 ### Ask who owes
 
-Use a class, or the words "school fees". If you write only "who owes", Taskiem thinks of a shop's debts.
-
 **On the web**
 
-Open the chat with Taskiem and write, for example, "who owes school fees" or "who owes in JSS 2".
+Open the chat with Taskiem and write, for example, "who owes" or "who owes in JSS 2". If your business also sells and people owe it, write "who owes school fees".
 
 **On the phone**
 
@@ -135,7 +132,7 @@ This sends a real message to parents.
 **On the web**
 
 1. Write whom to remind: "remind Tunde Ade", "remind the Bellos", "remind JSS 2 parents" or "remind all parents".
-2. Read what Taskiem shows: how many families, and the message. Check the date in it. The second reminder to a family says the fees were due and are still not paid.
+2. Read what Taskiem shows: how many families, and the message. Check the date in it. The words follow how late the fees are.
 3. Press **Yes** to send, or **Cancel**. You can also type `yes` or `cancel`.
 
 **On the phone**
@@ -157,7 +154,7 @@ Do the same on WhatsApp or Telegram.
 1. Write who paid, how much and how: "Musa Bello paid 2,000 cash for school fees". One child at a time.
 2. If you did not say how, Taskiem asks "Cash, transfer or POS?"
 3. Read the question. Check the child, the class and the amount.
-4. Press **Yes**, or **Cancel**.
+4. Press **Yes**, or **Cancel**. If you cancel, nothing is recorded and you can write it again as it was.
 
 **On the phone**
 
@@ -169,7 +166,7 @@ Do the same on WhatsApp or Telegram.
 
 **What happens next:** Taskiem says it is recorded, what the child owes now, and the receipt's number. If your school wants a second person for cash, Taskiem tells you who must approve, and it does not count before that.
 
-**To undo it:** not in chat. Undo it on the child's invoice. See Record a payment at the desk (`schools/payments`).
+**To undo it:** not in chat. If you write "undo that", Taskiem says where: undo it on the child's invoice. See Record a payment at the desk (`schools/payments`).
 
 ## Every setting
 
@@ -187,11 +184,12 @@ Asking a question sends nothing to anybody.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "I can't find a student called … in …." | The name is spelt another way, or you named two children. | Write one child's name, or the student's number. |
+| "I can't find a student called … in …." | The name is spelt another way. | Try the other name, or the student's number. |
+| "That payment names more than one child, so nothing was recorded." | You wrote one sum for two children. | Write how much each one paid. |
 | "… has no class called …." | The class has another name in Taskiem. | Look under **Classes and terms**. |
 | "You can't see the school's fees in …. Ask the owner." | Your role may not. | Ask the owner. |
 | "You can't record school fees or send reminders in …. Ask the owner." | You may look, but not change. | Ask the bursar or the owner. |
-| The menu **Debtors** opens when you ask who owes | Taskiem took it for a shop's debts. | Add "school fees" or the class. |
+| You ask who owes and see a shop's debts | Your business sells too. | Add "school fees" or the class. |
 | "Sorry, I did not understand that." | It does not know those words. | Type `school` and press a button. |
 | "You clear a student on the Clearance page, with a reason and the date it ends." | A child is not cleared in chat. | Open **Clearance**. |
 | "Publishing is done with its button on Results, naming the classes." | Results are not published in chat. | Open **Results**. |
@@ -201,7 +199,7 @@ Asking a question sends nothing to anybody.
 
 - It does not send any other message to all parents, such as "school resumes on Monday". It sends only fee reminders.
 - It does not mark who is absent each day.
-- It does not clear a child, publish results, or give a discount.
+- It does not clear a child, publish results, or give a discount. A discount is given on the student's page (`schools/discounts-and-options`).
 - It does not add a student or change a parent's phone number.
 - It does not answer parents. They have their own page. See The family's page.
 

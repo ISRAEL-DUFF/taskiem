@@ -65,7 +65,18 @@ type FamilyResult struct {
 	Counted   int      `json:"counted,omitempty"`
 	// Session is the session's figures at its last term (R8).
 	Session *FamilySession `json:"session,omitempty"`
+	// Since is what happened to it after the link that carries it was sent
+	// (SinceCorrected or SinceReleased, "" for nothing): set by the page
+	// that opens the link, never kept in it. What the link holds is then
+	// out of date, and only a new link has the new card's key.
+	Since string `json:"-"`
 }
+
+// What a family's older link does not know of a result.
+const (
+	SinceCorrected = "corrected"
+	SinceReleased  = "released"
+)
 
 // FamilySession is a third term's session on the family page.
 type FamilySession struct {
@@ -213,6 +224,7 @@ func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student 
 			continue
 		}
 		x.Average, x.Positions, x.Passed, x.Counted = d.Average, d.Positions, d.Passed, d.Counted
+		x.CardID = k.id
 		if d.Positions {
 			x.Position, x.Tied, x.Of = d.Position, d.Tied, d.Of
 		}
@@ -230,7 +242,7 @@ func (s *Schools) familyResults(ctx context.Context, tx pgx.Tx, tenant, student 
 				return nil, err
 			default:
 				if key, ok := v.(string); ok {
-					x.CardID, x.Key = k.id, key
+					x.Key = key
 				}
 			}
 		}
@@ -248,15 +260,32 @@ const (
 	NoticeReleased = "released"
 )
 
-// resultWords are a result message's words, without the link.
+// releasedWords is which words a released result goes with, by why it was:
+// only fees paid are thanked for.
+func releasedWords(reason string) string {
+	switch reason {
+	case ReasonPaid:
+		return NoticeReleased
+	case ReasonOverride, ReasonPlan:
+		return wordsLet
+	}
+	return wordsUnheld
+}
+
 // wordsYear is a result message's words at a session's last term: the
 // session's figures come with it (R8). Its notice is sent.
 const wordsYear = "year"
+
+// wordsLet is a held result's words when the school let it go though fees
+// may still be owed (an override, a payment plan kept to): nothing says
+// the fees are cleared.
+const wordsLet = "let"
 
 // wordsUnheld is a held result's words when it goes because the school
 // stopped withholding: nothing was paid to thank them for.
 const wordsUnheld = "unheld"
 
+// resultWords are a result message's words, without the link.
 func resultWords(kind, name, term string) string {
 	switch kind {
 	case wordsYear:
@@ -267,6 +296,10 @@ func resultWords(kind, name, term string) string {
 		return fmt.Sprintf("%s's fees are cleared, thank you. The %s result is on your family page now.", name, term)
 	case wordsUnheld:
 		return fmt.Sprintf("%s's %s result is on your family page now.", name, term)
+	case wordsLet:
+		return fmt.Sprintf("The school has released %s's %s result. It is on your family page now, with any fees still owed.", name, term)
+	case wordsLet + wordsYear:
+		return fmt.Sprintf("The school has released %s's %s result, with the session's. It is on your family page now, with any fees still owed.", name, term)
 	case NoticeReleased + wordsYear:
 		return fmt.Sprintf("%s's fees are cleared, thank you. The %s result, with the session's, is on your family page now.", name, term)
 	case wordsUnheld + wordsYear:
@@ -307,31 +340,60 @@ type noticeTarget struct {
 	family  *uuid.UUID
 }
 
+// toldFamilies are the families a step messaged, and whether anyone in
+// each was reached.
+type toldFamilies map[string]bool
+
+func (f toldFamilies) note(x noticeTarget, reached bool) {
+	key := "student " + x.student.String() // in no family: counted alone
+	if x.family != nil {
+		key = x.family.String()
+	}
+	f[key] = f[key] || reached
+}
+
+func (f toldFamilies) add(g toldFamilies) {
+	for k, v := range g {
+		f[k] = f[k] || v
+	}
+}
+
+// counts are the families reached, and those not.
+func (f toldFamilies) counts() (int, int) {
+	n := 0
+	for _, reached := range f {
+		if reached {
+			n++
+		}
+	}
+	return n, len(f) - n
+}
+
 // tellClassFamilies tells the family of every student in a published
 // class with a current card and no notice yet: the result, or "see the
 // bursar" while it is held.
-func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, by string) error {
+func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, by string) (toldFamilies, error) {
 	setup, err := resultsSetup(ctx, tx, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	t, err := resultTerm(ctx, tx, tenant, &term)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT c.student_id, s.family_id FROM school_report_cards c JOIN school_students s ON s.id = c.student_id
 		WHERE c.tenant_id = $1 AND c.term_id = $2 AND c.class_id = $3 AND c.replaced_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM school_result_notices n WHERE n.term_id = c.term_id AND n.student_id = c.student_id)
 		ORDER BY c.made_at, c.id`, tenant, term, class)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (noticeTarget, error) {
 		var x noticeTarget
 		return x, r.Scan(&x.student, &x.family)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Held: not cleared for the term; one the term's clearance does not
 	// know of is not held (heldBy).
@@ -339,7 +401,7 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 	if setup.Withhold && len(list) > 0 {
 		l, err := s.TermClearance(ctx, tx, tenant, term, &class)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, r := range l.Rows {
 			held[r.StudentID] = r.Status != Cleared
@@ -347,8 +409,9 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 	}
 	_, last, err := isLastTerm(ctx, tx, tenant, t)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	told := toldFamilies{}
 	for _, x := range list {
 		state := NoticeSent
 		if setup.Withhold && held[x.student] {
@@ -361,51 +424,72 @@ func (s *Schools) tellClassFamilies(ctx context.Context, tx pgx.Tx, tenant, term
 		name := s.studentName(ctx, tx, tenant, x.student)
 		channels, nobody, err := s.tellFamily(ctx, tx, tenant, x.family, kind, "result:"+term.String()+":"+x.student.String()+":"+state, name, t.Label(), by)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO school_result_notices (tenant_id, term_id, student_id, class_id, family_id, state, channels, nobody, told_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (term_id, student_id) DO NOTHING`,
 			tenant, term, x.student, class, x.family, state, channels, nobody, by); err != nil {
-			return err
+			return nil, err
 		}
+		told.note(x, !nobody)
 	}
-	return nil
+	return told, nil
 }
 
-// tellCorrected tells the families already sent a result whose child's
-// card a correction just made again (in this transaction).
-func (s *Schools) tellCorrected(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, by string) error {
+// tellCorrected tells the families already sent a result whose child's own
+// result a correction changed, of the cards it just made (makeCards): a
+// card made again only for a classmate's sake is not theirs to hear of. A
+// family nobody could be reached in is kept so, to be told by the hourly
+// check (retellNobody): of the correction, or of the result itself when
+// that never reached them either.
+func (s *Schools) tellCorrected(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, made []cardDiff, by string) (toldFamilies, error) {
 	t, err := resultTerm(ctx, tx, tenant, &term)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	ids := []uuid.UUID{}
+	for _, x := range made {
+		if x.own && !x.first {
+			ids = append(ids, x.card.StudentID)
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT c.id, c.student_id, s.family_id FROM school_report_cards c JOIN school_students s ON s.id = c.student_id
 		JOIN school_result_notices n ON n.term_id = c.term_id AND n.student_id = c.student_id AND n.state IN ('sent', 'released')
-		WHERE c.tenant_id = $1 AND c.term_id = $2 AND c.class_id = $3 AND c.replaced_at IS NULL AND c.reason = 'correction' AND c.made_at = now()`, tenant, term, class)
+		WHERE c.tenant_id = $1 AND c.term_id = $2 AND c.student_id = ANY($3) AND c.replaced_at IS NULL ORDER BY c.made_at, c.id`, tenant, term, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type made struct {
-		card, student uuid.UUID
-		family        *uuid.UUID
+	type corrected struct {
+		card uuid.UUID
+		noticeTarget
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (made, error) {
-		var m made
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (corrected, error) {
+		var m corrected
 		return m, r.Scan(&m.card, &m.student, &m.family)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	told := toldFamilies{}
 	for _, m := range list {
-		if _, _, err := s.tellFamily(ctx, tx, tenant, m.family, "corrected", "result:"+term.String()+":"+m.student.String()+":corrected:"+m.card.String(),
-			s.studentName(ctx, tx, tenant, m.student), t.Label(), by); err != nil {
-			return err
+		channels, nobody, err := s.tellFamily(ctx, tx, tenant, m.family, "corrected", "result:"+term.String()+":"+m.student.String()+":corrected:"+m.card.String(),
+			s.studentName(ctx, tx, tenant, m.student), t.Label(), by)
+		if err != nil {
+			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE school_result_notices SET corrected_at = now() WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, term, m.student); err != nil {
-			return err
+		if nobody {
+			_, err = tx.Exec(ctx, `UPDATE school_result_notices SET corrected_at = now(), correction_untold = correction_untold OR NOT nobody,
+				nobody = true, tries = 0, retried_at = now() WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, term, m.student)
+		} else {
+			_, err = tx.Exec(ctx, `UPDATE school_result_notices SET corrected_at = now(), correction_untold = false, nobody = false, channels = $4
+				WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, term, m.student, channels)
 		}
+		if err != nil {
+			return nil, err
+		}
+		told.note(m.noticeTarget, !nobody)
 	}
-	return nil
+	return told, nil
 }
 
 // releaseHeld sends each held result whose student is now cleared (or
@@ -465,6 +549,45 @@ func (s *Schools) releaseHeld(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	return n, nil
 }
 
+// HeldNow is how much is held for fees now: the results, the families they
+// go to, and how many of those no message can reach.
+type HeldNow struct {
+	Results   int `json:"results"`
+	Families  int `json:"families"`
+	Unreached int `json:"unreached"`
+}
+
+// HeldNowOf counts what would go out were the school to stop withholding.
+func (s *Schools) HeldNowOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (HeldNow, error) {
+	rows, err := tx.Query(ctx, `SELECT n.student_id, s.family_id FROM school_result_notices n JOIN school_students s ON s.id = n.student_id
+		WHERE n.tenant_id = $1 AND n.state = 'held'`, tenant)
+	if err != nil {
+		return HeldNow{}, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (noticeTarget, error) {
+		var x noticeTarget
+		return x, r.Scan(&x.student, &x.family)
+	})
+	if err != nil || len(list) == 0 {
+		return HeldNow{}, err
+	}
+	ids := make([]uuid.UUID, len(list))
+	for i, x := range list {
+		ids[i] = x.student
+	}
+	nobody, err := s.unreachable(ctx, tx, tenant, ids)
+	if err != nil {
+		return HeldNow{}, err
+	}
+	told := toldFamilies{}
+	for _, x := range list {
+		told.note(x, !nobody[x.student])
+	}
+	out := HeldNow{Results: len(list)}
+	out.Families, out.Unreached = told.counts()
+	return out, nil
+}
+
 // releaseOne sends one held result, when its student is cleared or the
 // school no longer withholds: whether it went.
 func (s *Schools) releaseOne(ctx context.Context, tx pgx.Tx, tenant, term, student uuid.UUID, family *uuid.UUID, withhold bool, by string) (bool, error) {
@@ -478,7 +601,7 @@ func (s *Schools) releaseOne(ctx context.Context, tx pgx.Tx, tenant, term, stude
 			return false, nil
 		}
 		if err == nil {
-			reason, kind = c.Reason, NoticeReleased
+			reason, kind = c.Reason, releasedWords(c.Reason)
 		}
 	}
 	t, err := resultTerm(ctx, tx, tenant, &term)
@@ -538,6 +661,11 @@ type FamilyNotice struct {
 	ReleasedAt     *time.Time     `json:"released_at"`
 	ReleasedReason string         `json:"released_reason"`
 	CorrectedAt    *time.Time     `json:"corrected_at"`
+	// CorrectionUntold: the correction then reached nobody (the result
+	// before it did). NoPhone, when nobody was reached: there is no
+	// guardian with a phone; else the message itself could not be sent.
+	CorrectionUntold bool `json:"correction_untold"`
+	NoPhone          bool `json:"no_phone"`
 	// While held: what is left to pay and the plan's state (for those who
 	// see fees), and why the student is not cleared.
 	BalanceKobo *int64 `json:"balance_kobo"`
@@ -564,11 +692,14 @@ type FamiliesPlan struct {
 	Held     int      `json:"held"`
 	Nobody   int      `json:"nobody"`
 	Names    []string `json:"nobody_names"`
+	// Families is how many families are messaged in all: Get and Held
+	// count students, and brothers and sisters share a family.
+	Families int `json:"families"`
 }
 
 // notices reads a class's (or one student's) notices.
 func (s *Schools) notices(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, class, student *uuid.UUID, names map[uuid.UUID]string, fees bool) ([]FamilyNotice, error) {
-	q := `SELECT student_id, state, channels, nobody, told_at, released_at, released_reason, corrected_at FROM school_result_notices WHERE tenant_id = $1 AND term_id = $2`
+	q := `SELECT student_id, state, channels, nobody, told_at, released_at, released_reason, corrected_at, correction_untold FROM school_result_notices WHERE tenant_id = $1 AND term_id = $2`
 	args := []any{tenant, term}
 	if class != nil {
 		args = append(args, *class)
@@ -584,11 +715,24 @@ func (s *Schools) notices(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (FamilyNotice, error) {
 		var n FamilyNotice
-		err := r.Scan(&n.StudentID, &n.State, &n.Channels, &n.Nobody, &n.ToldAt, &n.ReleasedAt, &n.ReleasedReason, &n.CorrectedAt)
+		err := r.Scan(&n.StudentID, &n.State, &n.Channels, &n.Nobody, &n.ToldAt, &n.ReleasedAt, &n.ReleasedReason, &n.CorrectedAt, &n.CorrectionUntold)
 		return n, err
 	})
 	if err != nil {
 		return nil, err
+	}
+	untold := []uuid.UUID{}
+	for _, n := range list {
+		if n.Nobody {
+			untold = append(untold, n.StudentID)
+		}
+	}
+	noPhone, err := s.unreachable(ctx, tx, tenant, untold)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].NoPhone = list[i].Nobody && noPhone[list[i].StudentID]
 	}
 	// The held students' clearance: a class's at once, rather than one by
 	// one.
@@ -665,7 +809,8 @@ func (s *Schools) classFamilies(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		case NoticeReleased:
 			out.Released++
 		}
-		if n.Nobody {
+		// A family sent the result but not told of its correction has it.
+		if n.Nobody && !n.CorrectionUntold {
 			out.Nobody++
 		}
 		if n.State != NoticeSent || n.Nobody {
@@ -699,6 +844,13 @@ func (s *Schools) familiesPlan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	taken := map[uuid.UUID]bool{}
+	for _, st := range c.work.students {
+		taken[st.StudentID] = st.Taken > 0
+	}
+	if out.Families, err = familiesOf(ctx, tx, tenant, c.ids(), func(id uuid.UUID) bool { return taken[id] && !nobody[id] }); err != nil {
+		return nil, err
+	}
 	for _, st := range c.work.students {
 		if st.Taken == 0 {
 			continue // no card is made
@@ -714,6 +866,47 @@ func (s *Schools) familiesPlan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		}
 	}
 	return out, nil
+}
+
+// familiesOf counts the families of the students counts says yes to.
+func familiesOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, students []uuid.UUID, counts func(uuid.UUID) bool) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT id, family_id FROM school_students WHERE tenant_id = $1 AND id = ANY($2)`, tenant, students)
+	if err != nil {
+		return 0, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (noticeTarget, error) {
+		var x noticeTarget
+		return x, r.Scan(&x.student, &x.family)
+	})
+	if err != nil {
+		return 0, err
+	}
+	f := toldFamilies{}
+	for _, x := range list {
+		if counts(x.student) {
+			f.note(x, true)
+		}
+	}
+	return len(f), nil
+}
+
+// familiesOfClasses is how many families publishing the classes would
+// message: those of the students with a score, a guardian having a phone.
+func (s *Schools) familiesOfClasses(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, classes []uuid.UUID) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT e.student_id FROM school_enrollments e JOIN school_scores sc ON sc.term_id = e.term_id AND sc.student_id = e.student_id
+		WHERE e.tenant_id = $1 AND e.term_id = $2 AND e.class_id = ANY($3)`, tenant, term, classes)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return 0, err
+	}
+	nobody, err := s.unreachable(ctx, tx, tenant, ids)
+	if err != nil {
+		return 0, err
+	}
+	return familiesOf(ctx, tx, tenant, ids, func(id uuid.UUID) bool { return !nobody[id] })
 }
 
 // unreachable are the students whose family no message can reach, as
@@ -778,10 +971,10 @@ func (s *Schools) unreachable(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 // one can be: up to three tries, a day apart, within a month of the
 // result. It reports how many reached someone.
 func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT n.term_id, n.student_id, s.family_id, n.state, n.released_reason, n.tries
+	rows, err := tx.Query(ctx, `SELECT n.term_id, n.student_id, s.family_id, n.state, n.released_reason, n.tries, n.correction_untold, COALESCE(extract(epoch FROM n.corrected_at)::bigint, 0)
 		FROM school_result_notices n JOIN school_students s ON s.id = n.student_id
 		WHERE n.tenant_id = $1 AND n.nobody AND n.tries < 3 AND s.family_id IS NOT NULL
-		  AND n.told_at > now() - interval '30 days' AND (n.retried_at IS NULL OR n.retried_at < now() - interval '1 day')
+		  AND greatest(n.told_at, n.corrected_at) > now() - interval '30 days' AND (n.retried_at IS NULL OR n.retried_at < now() - interval '1 day')
 		ORDER BY n.told_at, n.student_id LIMIT 500`, tenant)
 	if err != nil {
 		return 0, err
@@ -791,10 +984,12 @@ func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		family        *uuid.UUID
 		state, reason string
 		tries         int
+		correction    bool
+		corrected     int64
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (untold, error) {
 		var x untold
-		return x, r.Scan(&x.term, &x.student, &x.family, &x.state, &x.reason, &x.tries)
+		return x, r.Scan(&x.term, &x.student, &x.family, &x.state, &x.reason, &x.tries, &x.correction, &x.corrected)
 	})
 	if err != nil || len(list) == 0 {
 		return 0, err
@@ -813,8 +1008,8 @@ func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 			continue // still no one to tell: not a try
 		}
 		kind := x.state
-		if x.state == NoticeReleased && x.reason == "not_held" {
-			kind = wordsUnheld
+		if x.state == NoticeReleased {
+			kind = releasedWords(x.reason)
 		}
 		sp, err := tx.Begin(ctx)
 		if err != nil {
@@ -833,11 +1028,17 @@ func (s *Schools) retellNobody(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 				kind += wordsYear
 			}
 			key := fmt.Sprintf("result:%s:%s:%s:again:%d", x.term, x.student, x.state, x.tries+1)
+			if x.corrected > 0 {
+				key = fmt.Sprintf("result:%s:%s:%s:corrected:%d:again:%d", x.term, x.student, x.state, x.corrected, x.tries+1)
+			}
+			if x.correction {
+				kind = "corrected"
+			}
 			channels, none, err := s.tellFamily(ctx, sp, tenant, x.family, kind, key, s.studentName(ctx, sp, tenant, x.student), t.Label(), by)
 			if err != nil {
 				return false, err
 			}
-			_, err = sp.Exec(ctx, `UPDATE school_result_notices SET channels = $4, nobody = $5, tries = tries + 1, retried_at = now()
+			_, err = sp.Exec(ctx, `UPDATE school_result_notices SET channels = $4, nobody = $5, correction_untold = correction_untold AND $5, tries = tries + 1, retried_at = now()
 				WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3`, tenant, x.term, x.student, channels, none)
 			return !none, err
 		}()

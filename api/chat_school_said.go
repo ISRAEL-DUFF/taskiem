@@ -577,7 +577,7 @@ func (s *Server) schoolRead(ctx context.Context, c *chat, text string, said bool
 			if !claim {
 				continue
 			}
-			if f.whole || len(f.classes)+len(f.students) > 0 || sd.Do == "today" || sd.Do == "publish" {
+			if f.whole || f.two || len(f.classes)+len(f.students) > 0 || sd.Do == "today" || sd.Do == "publish" {
 				return sd, f, true, nil
 			}
 			// Nobody found: said so only of what could be a name.
@@ -634,6 +634,12 @@ func (s *Server) schoolWorldOf(ctx context.Context, c *chat, look *schoolLook) (
 		return nil
 	})
 	return w, on, err
+}
+
+// schoolOnly reports whether the business is a school and no shop.
+func (s *Server) schoolOnly(ctx context.Context, c *chat) bool {
+	on := s.chatAreas(ctx, c)
+	return s.Invoices != nil && on.On(areas.Schools) && !schoolShop(on)
 }
 
 // schoolOne reports whether a whole sentence is one thing asked of a

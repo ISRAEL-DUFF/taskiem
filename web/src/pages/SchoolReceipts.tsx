@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { get } from "../api";
+import { get, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { RowTable } from "../frame";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM } from "../lib/frame";
-import { EmptyState, ErrorBox, PageHeader, Skeleton, fmtTime, useLoad, Row } from "../ui";
-import { naira } from "../lib/invoices";
-import { receiptHow, receiptPDF, receiptQuery, receiptStatus, type Receipt } from "../lib/schoolPayments";
+import { EmptyState, ErrorBox, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row } from "../ui";
+import { naira, newRequestKey } from "../lib/invoices";
+import { sentLine, type FamilySent } from "../lib/schoolFamily";
+import { schoolAccess } from "../lib/schools";
+import { paidWhen, receiptHow, receiptPDF, receiptQuery, receiptStatus, type Receipt } from "../lib/schoolPayments";
 import { SchoolTabs } from "./Schools";
 
 // Schools > Receipts (docs/spec/schools.md 9, B5; docs/schools.md#receipts):
@@ -101,7 +103,7 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
                 </span>
               </>,
               <>
-                {fmtTime(r.paid_at)}
+                {paidWhen(r.paid_at, fmtTime)}
                 <span className="block">{receiptHow(r.how)}</span>
               </>,
               <>
@@ -120,9 +122,12 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
                 <span className={`badge sf-status ${st.tone}`}>{st.label}</span>
                 {r.voided && r.void_reason && <span className="block">{r.void_reason}</span>}
               </>,
-              <a href={receiptPDF(r)} className="nowrap" target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
-                Open PDF
-              </a>,
+              <>
+                <a href={receiptPDF(r)} className="nowrap" target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
+                  Open PDF
+                </a>
+                <SendAgain receipt={r} />
+              </>,
             ],
           };
         })}
@@ -144,7 +149,7 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
             sub={
               <>
                 <span className="sub">
-                  {receiptHow(r.how)} · paid {fmtTime(r.paid_at)} · {r.balance_after_kobo === 0 ? "paid in full after it" : `${naira(r.balance_after_kobo)} left after it`}
+                  {receiptHow(r.how)} · paid {paidWhen(r.paid_at, fmtTime)} · {r.balance_after_kobo === 0 ? "paid in full after it" : `${naira(r.balance_after_kobo)} left after it`}
                 </span>
                 <span className="sub">
                   {!student && (
@@ -166,10 +171,57 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
             <a className="button" href={receiptPDF(r)} target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
               Open PDF
             </a>
+            <SendAgain receipt={r} />
           </Row>
         );
       })}
     </ul>
+  );
+}
+
+/** Send the receipt again, asked first: to the one family it is for (POST /v1/schools/receipts/{id}/send). */
+function SendAgain({ receipt: r }: { receipt: Receipt }) {
+  const { can } = useAuth();
+  // One key for one asking: pressed twice, or tried again, it goes once.
+  const [key, setKey] = useState("");
+  const [sent, setSent] = useState<FamilySent>();
+  const act = useAction();
+  if (r.voided || !schoolAccess(can).manage) return null;
+  const close = () => {
+    setKey("");
+    setSent(undefined);
+    act.clear();
+  };
+  return (
+    <>
+      <button type="button" className="secondary" onClick={() => setKey(newRequestKey())} aria-label={`Send receipt ${r.number} again`}>
+        Send the receipt again
+      </button>
+      {key && (
+        <Modal title={`Send receipt ${r.number} again?`} onClose={close}>
+          {sent ? (
+            <p role="status" data-testid="receipt-sent">
+              {sentLine(sent).replace(" Copy the link below to pass it on.", "")}
+            </p>
+          ) : (
+            <p>
+              One family gets it: {r.admission_number}&apos;s guardians, on WhatsApp or Telegram where they get the school&apos;s messages there, otherwise by SMS.
+            </p>
+          )}
+          <ErrorBox error={act.error} />
+          <div className="row-actions">
+            {!sent && (
+              <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(async () => setSent(await postOnce<FamilySent>(`/v1/schools/receipts/${encodeURIComponent(r.id)}/send`, key)), false)}>
+                Send it
+              </button>
+            )}
+            <button type="button" onClick={close}>
+              {sent ? "Close" : "Cancel"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

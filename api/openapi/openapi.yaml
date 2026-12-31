@@ -2492,7 +2492,7 @@ paths:
                       $ref: '#/components/schemas/MoneyOpenOrder'
                   claims:
                     type: array
-                    description: A school's open "I have paid" claims, oldest first (docs/schools.md#the-family-page)
+                    description: A school's open "I have paid" claims, oldest first (docs/schools.md#the-family-page); none for a caller without school.read
                     items:
                       $ref: '#/components/schemas/MoneyClaim'
                   to_send_back:
@@ -6005,12 +6005,29 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [setup, defaults]
+                required: [setup, defaults, held, this_term]
                 properties:
+                  this_term:
+                    oneOf:
+                    - $ref: '#/components/schemas/ResultsSetupThisTerm'
+                    - type: 'null'
                   setup:
                     $ref: '#/components/schemas/ResultsSetup'
                   defaults:
                     $ref: '#/components/schemas/ResultsSetup'
+                  held:
+                    type: object
+                    description: The results held for fees now, which saving `withhold` false sends at once
+                    required: [results, families, unreached]
+                    properties:
+                      results:
+                        type: integer
+                      families:
+                        type: integer
+                        description: The families they would be sent to
+                      unreached:
+                        type: integer
+                        description: Families with one that no message can reach
         default:
           $ref: '#/components/responses/Error'
     put:
@@ -6039,8 +6056,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [setup, roles_added]
+                required: [setup, roles_added, this_term]
                 properties:
+                  this_term:
+                    oneOf:
+                    - $ref: '#/components/schemas/ResultsSetupThisTerm'
+                    - type: 'null'
                   setup:
                     $ref: '#/components/schemas/ResultsSetup'
                   roles_added:
@@ -6049,13 +6070,63 @@ paths:
                       type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/setup/this-term:
+    post:
+      operationId: useResultsSetupThisTerm
+      tags:
+      - Schools
+      summary: Use the set-up as it is now for this term too
+      description: 'A term keeps the set-up of its first scores, so a change counts from the next term. This takes the school''s set-up as it is now for the current term too, while none of its classes is approved or published (409 says which are, and when there is nothing to take). Its assessments stay as they are once scores are in. Audited (school.results.setup_term).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: What the term uses now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [this_term]
+                properties:
+                  this_term:
+                    $ref: '#/components/schemas/ResultsSetupThisTerm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/subjects/from-last-session:
+    post:
+      operationId: startSubjectsFromLastSession
+      tags:
+      - Schools
+      summary: Start this session's subjects and teachers from the last one's
+      description: Each class with no subjects this session takes the ones it had in the last session with any, in order, with their teachers and its class teacher where they are still members. A class set already is left as it is. Each teacher is told once. 409 when no class is left to start. Audited (school.class.subjects_from_last).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.results.manage
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The two sessions, and how many classes were started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectsLastSession'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/subjects:
     get:
       operationId: listSchoolSubjects
       tags:
       - Schools
       summary: The school's subjects
-      description: By name, each with how many classes take it (in any session).
+      description: By name, each with how many classes take it now (this session or a later one); and the last session's subjects this session's classes may start from, when some have none yet.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -6068,8 +6139,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [subjects]
+                required: [subjects, last_session]
                 properties:
+                  last_session:
+                    oneOf:
+                    - $ref: '#/components/schemas/SubjectsLastSession'
+                    - type: 'null'
                   subjects:
                     type: array
                     items:
@@ -6144,7 +6219,7 @@ paths:
       tags:
       - Schools
       summary: Remove a subject no class takes
-      description: 409 while any class takes it. Audited.
+      description: 409 while a class takes it this session or a later one; a past session's results keep it. Audited.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -6941,7 +7016,7 @@ paths:
       tags:
       - Schools
       summary: Approve or decline a correction
-      description: "By a person (403 for an API key) who approves results and did not ask for it (409 for the asker). Declining needs a reason. Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. 409 when the scores or records it covers were changed since it was asked (decline it and ask again). Audited (school.results.correction.approved or .declined)."
+      description: "By a person (403 for an API key) who approves results and did not ask for it (409 for the asker). Declining needs a reason. Approving makes the change: the results are worked out again and the class's history shows it; the asker is told. `check` changes and sends nothing and answers the `effect` approving it would have: the new report cards and the families messaged (those whose own child's result changes). 409 when the scores or records it covers were changed since it was asked (decline it and ask again). Audited (school.results.correction.approved or .declined)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -7083,7 +7158,7 @@ paths:
       tags:
       - Schools
       summary: Bring in a score sheet
-      description: "Reads and checks a sheet in full (Excel or CSV, base64 in file): rows by admission number, columns by heading (short forms such as Maths CA 1 are read and said so); a blank score is absent. Without confirm it answers the plan; with the plan's hash it saves it, replacing the scores of the subjects it carries (409 for a hash that is not the sheet's). A sheet with anything it cannot take saves nothing and answers 422 sheet_unreadable with each problem by row and column. A class sheet needs school.results.manage; a subject sheet also its teacher. Audited (school.results.sheet)."
+      description: "Reads and checks a sheet in full (Excel or CSV, base64 in file): rows by admission number, columns by heading (short forms such as Maths CA 1 are read and said so). A blank exam is absent; any other blank score counts as 0; a blank day, comment or rating leaves what is saved. Without confirm it answers the plan; with the plan's hash it saves it, replacing the scores of the subjects it carries (409 for a hash that is not the sheet's). A sheet with anything it cannot take saves nothing and answers 422 sheet_unreadable with each problem by row and column. A class sheet needs school.results.manage; a subject sheet also its teacher. Audited (school.results.sheet)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -7561,7 +7636,7 @@ paths:
       tags:
       - Schools
       summary: Set a class's subjects and teachers for a session
-      description: 'The subjects in their order, each with its teacher or none, and the class teacher or none; subjects left out are taken off the class. Teachers must be members of the business (400). Audited (school.class.subjects).'
+      description: 'The subjects in their order, each with its teacher or none, and the class teacher or none; subjects left out are taken off the class. While the class''s results of the term are approved, which subjects it takes can''t change (409: send them back first); once published, none can be taken off this term (409). Teachers may change at any time, must be members of the business (400), and are told in the app when newly named. Audited (school.class.subjects).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -7809,7 +7884,7 @@ paths:
       tags:
       - Schools
       summary: A session's promotion
-      description: What promoting it would do with no exceptions (every active student up one class, the last class graduating), or, once done, what it did. Names masked.
+      description: What promoting it would do with no exceptions (every active student up one class, the last class graduating) and why it cannot be promoted yet (not_yet), or, once done, what it did and who moved. Names masked unless revealed (pii.reveal, audited).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -7821,6 +7896,11 @@ paths:
         required: true
         schema:
           type: string
+      - name: reveal
+        in: query
+        description: Show names (pii.reveal, audited)
+        schema:
+          type: boolean
       responses:
         '200':
           description: The promotion
@@ -7834,7 +7914,7 @@ paths:
       tags:
       - Schools
       summary: Promote a session
-      description: 'Once per session (409 again): every active student moves up one class, with the exceptions chosen (repeat, leave, graduate). Refused once a later session has a term started. Audited.'
+      description: 'Once per session (409 again): every active student moves up one class, with the exceptions chosen (repeat, leave, graduate). Refused until the last term of the session has started, and once a later session has a term started. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8288,6 +8368,62 @@ paths:
                     $ref: '#/components/schemas/SchoolFamily'
                   revealed: *id003
         default: *id001
+    delete:
+      operationId: removeSchoolFamily
+      tags:
+      - Schools
+      summary: Remove a family no child is in
+      description: With its guardians. A family with a child, or one the school has sent messages or heard from, is kept (409). Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed
+        default: *id001
+  /v1/schools/families/{id}/links/stop:
+    post:
+      operationId: stopSchoolFamilyLinks
+      tags:
+      - Schools
+      summary: Stop the links sent to a family
+      description: Every link to the family's page sent so far stops working, as if its days were up; the page then says to ask the school for a new one. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: How many links were still working
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - stopped
+                properties:
+                  stopped:
+                    type: integer
+        default: *id001
   /v1/schools/families/{id}/guardians:
     post:
       operationId: addSchoolGuardian
@@ -8328,7 +8464,7 @@ paths:
       tags:
       - Schools
       summary: Change a guardian's details
-      description: A new phone must be no other guardian's (409). Audited.
+      description: Only what is given changes. A new phone must be no other guardian's (409), and ends the links to the family's page sent before. Audited.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8352,7 +8488,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SchoolGuardianIn'
+              $ref: '#/components/schemas/SchoolGuardianChange'
       responses:
         '200':
           description: The family, details masked
@@ -8366,7 +8502,7 @@ paths:
       tags:
       - Schools
       summary: Take a guardian out of a family
-      description: Audited.
+      description: Ends the links to the family's page sent before. Audited.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8437,7 +8573,7 @@ paths:
       tags:
       - Schools
       summary: Set a class's fees for a term
-      description: 'The whole structure: items matched by name (an item kept keeps the students who chose it), an item left out removed. Changes reach the term''s draft invoices for the class, rebuilt; sent invoices change only by amendment. A past term''s fees are read-only (409). Audited.'
+      description: 'The whole structure: items matched by id when it is given, else by name (an item kept, renamed too, keeps the students who chose it), an item left out removed. Changes reach the term''s draft invoices for the class, rebuilt; sent invoices change only by amendment. A past term''s fees are read-only (409). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8531,7 +8667,7 @@ paths:
       tags:
       - Schools
       summary: Invoice the term
-      description: 'Without confirm, the plan: how many students, the total, who is invoiced already and who is left out and why (no guardian to send to, no fees for their class, nothing to pay, a discount needing approval), with its hash. With confirm (the plan''s hash; 409 when the plan has changed) it makes one invoice per enrolled student exactly once (key term:<term>:student:<student>), the family''s, customer key student:<id>, due on the term''s fees_due_on, as drafts, and with send sends the term''s drafts (counting each family''s credit first). Running it again invoices only students added since. The current term only. Audited.'
+      description: 'Without confirm, the plan: how many students, the total, who is invoiced already and who is left out and why (no guardian to send to, no fees for their class, nothing to pay, a discount needing approval, a discount that waits for a second person, an invoice for the term that was voided), with its hash. A student left out for one of the last two is invoiced when anyway names them (send the same list with both calls): in full, or again in place of the voided invoice, which stays. With confirm (the plan''s hash; 409 when the plan has changed) it makes one invoice per enrolled student exactly once (key term:<term>:student:<student>), the family''s, customer key student:<id>, due on the term''s fees_due_on, as drafts, and with send sends those it made and no other draft of the term (counting each family''s credit first); with nothing to invoice, or with drafts, it sends the term''s drafts. Running it again invoices only students added since. The current term only. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -8558,6 +8694,15 @@ paths:
                 send:
                   type: boolean
                   description: Send the invoices now (else they are drafts)
+                drafts:
+                  type: boolean
+                  description: Invoice nobody; send the term's drafts
+                anyway:
+                  type: array
+                  description: Students to invoice though their discount waits or their invoice for the term was voided
+                  items:
+                    type: string
+                    format: uuid
       responses:
         '200':
           description: The plan ({plan}), or what was done (the plan's fields with created, send, sent and failed)
@@ -8997,6 +9142,9 @@ paths:
                       $ref: '#/components/schemas/SchoolPosting'
                   revealed:
                     type: boolean
+                  receipts_go_out:
+                    type: boolean
+                    description: Families are sent a receipt for each payment (a workflow that does so is on)
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/approvals:
@@ -9194,6 +9342,48 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/receipts/{id}/send:
+    post:
+      operationId: sendSchoolReceipt
+      tags:
+      - Schools
+      summary: Send a receipt to the family again
+      description: 'Sends the student''s family the receipt with a fresh family page link, to each guardian on WhatsApp or Telegram where they get the school''s updates there, otherwise by SMS: once for the same Idempotency-Key. 409 for a voided receipt. Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The receipt's id or number
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Where the receipt went
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SchoolFamilySent'
+                - type: object
+                  required: [number]
+                  properties:
+                    number:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/claims:
     get:
       operationId: listSchoolClaims
@@ -9253,7 +9443,7 @@ paths:
       tags:
       - Schools
       summary: Dismiss a claim
-      description: 'The bursar looked and found no such payment (or found it another way): the open claim is dismissed with a reason, once (409 after). A claim a payment answered is matched by itself when the payment is counted. Audited.'
+      description: 'The bursar looked and found no such payment (or found it another way): the open claim is dismissed with a reason, once (409 after), and the family is sent the reason and sees it on its page. A claim is matched by itself when a payment of its amount is counted, and open again when that payment is undone. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -9290,6 +9480,8 @@ paths:
                 properties:
                   claim:
                     $ref: '#/components/schemas/SchoolClaim'
+                  sent:
+                    $ref: '#/components/schemas/SchoolFamilySent'
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/plans:
@@ -9485,7 +9677,7 @@ paths:
       tags:
       - Schools
       summary: Send fee reminders
-      description: 'Sends each chosen student''s family one message per guardian with a fresh link to its page, on WhatsApp or Telegram where a guardian gets the business''s updates there, otherwise by SMS, in the school''s wording for the rung (docs/schools.md#the-ladder). At most 50 students per send (400 above). A student with nothing due or no family, a family with a promise to pay not yet due or a plan in good standing, and a family sent the rung today already are skipped and the reason answered. Exactly once per Idempotency-Key, which is required: the same key answers what the first send did (replayed: true). Audited.'
+      description: 'Sends each chosen student''s family one message per guardian with a fresh link to its page, on WhatsApp or Telegram where a guardian gets the business''s updates there, otherwise by SMS, in the school''s wording for the rung (docs/schools.md#the-ladder). At most 50 students per send (400 above). A student with nothing due or no family, a family with a promise to pay not yet due or a plan in good standing, and a family sent the rung about the child today already are skipped and the reason answered (one that reached nobody does not count). Exactly once per Idempotency-Key, which is required: the same key answers what the first send did (replayed: true). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -9526,6 +9718,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SchoolReminded'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/reminders/preview:
+    post:
+      operationId: previewSchoolReminders
+      tags:
+      - Schools
+      summary: What a reminder will do and say
+      description: 'What sending the rung to these students would do now, sending nothing: how many families and children, the first family''s message as it will read ({link} stands as "(their fees page link)"), and who would be left out and why. Names are masked unless the caller holds pii.reveal and asks with ?reveal=true (audited).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: school.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [students, rung]
+              properties:
+                students:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+                rung:
+                  type: integer
+                  minimum: 1
+                  maximum: 3
+      responses:
+        '200':
+          description: What would be sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [families, unreached, students, text, skipped, revealed]
+                properties:
+                  families:
+                    type: integer
+                    description: Families a message would go to
+                  unreached:
+                    type: integer
+                    description: Families with nobody it can go to
+                  students:
+                    type: integer
+                    description: The children those messages are about
+                  text:
+                    type: string
+                    description: The first family's message
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [student_id, admission_number, name, reason]
+                      properties:
+                        student_id:
+                          type: string
+                          format: uuid
+                        admission_number:
+                          type: string
+                        name:
+                          type: string
+                          description: Masked unless revealed
+                        reason:
+                          type: string
+                  revealed:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/students/{id}/chasing:
@@ -9654,7 +9924,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [open, kept, missed, withdrawn]
+          enum: [open, kept, part_paid, missed, withdrawn]
       - name: limit
         in: query
         schema:
@@ -9729,10 +9999,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [promises_kept, promises_missed, arrears, results_released, results_retold]
+                required: [promises_kept, promises_missed, arrears, results_released, results_retold, cards_keyed]
                 properties:
                   promises_kept:
                     type: integer
+                  promises_part_paid:
+                    type: integer
+                    description: Promises some of whose money came
                   promises_missed:
                     type: integer
                   arrears:
@@ -9743,7 +10016,10 @@ paths:
                     description: Results held for fees that went to their families, the students now cleared (results R7)
                   results_retold:
                     type: integer
-                    description: Families nobody could reach with a result, told again now a guardian has a phone
+                    description: Families nobody could reach with a result, or with a correction to it, told again now they can be
+                  cards_keyed:
+                    type: integer
+                    description: Report cards whose code the public check did not find, put right
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/overview:
@@ -9818,6 +10094,9 @@ paths:
                 properties:
                   close:
                     $ref: '#/components/schemas/SchoolClose'
+                  ran_by_name:
+                    type: string
+                    description: Who took the close, by name (Taskiem after midnight)
                   taken_now:
                     type: boolean
                     description: This call took the close; false when it was closed already
@@ -9891,6 +10170,9 @@ paths:
                 properties:
                   close:
                     $ref: '#/components/schemas/SchoolClose'
+                  ran_by_name:
+                    type: string
+                    description: Who took the close, by name (Taskiem after midnight)
         default:
           $ref: '#/components/responses/Error'
   /v1/schools/clearance:
@@ -66778,6 +67060,9 @@ components:
           type: string
         resolution_reason:
           type: string
+        family_note:
+          type: string
+          description: The reason of a dismissed claim as the family was told it; absent on one dismissed while the reason was the school's alone
         explained:
           type: array
           description: For an open claim, money someone said was not for an invoice that could be what the family paid (empty otherwise)
@@ -66833,6 +67118,9 @@ components:
           description: The instalments as approved
           items:
             $ref: '#/components/schemas/SchoolInstalment'
+        owed_kobo:
+          type: integer
+          description: What the student owes now on the invoices sent; a plan for less leaves the rest owed
     SchoolFamilySent:
       type: object
       description: How a family was reached with a fresh link to its page
@@ -66849,6 +67137,9 @@ components:
         nobody:
           type: boolean
           description: No guardian could be reached (no phone, over the limits)
+        limited:
+          type: boolean
+          description: A guardian's number had as many messages this hour, or today, as one may get; sent again later, it goes
     SchoolDebtorInvoice:
       type: object
       description: One open term invoice of a debtor
@@ -67154,7 +67445,7 @@ components:
           description: The balance when the promise was made
         status:
           type: string
-          enum: [open, kept, missed, withdrawn]
+          enum: [open, kept, part_paid, missed, withdrawn]
         created_by:
           type: string
         created_at:
@@ -67288,8 +67579,11 @@ components:
             type: string
     SchoolClearanceTotals:
       type: object
-      required: [students, cleared, partly_paid, not_paid]
+      required: [students, cleared, partly_paid, not_paid, no_fees]
       properties:
+        no_fees:
+          type: integer
+          description: Of cleared, those whose class has no required fees for the term
         students:
           type: integer
         cleared:
@@ -67318,6 +67612,7 @@ components:
           type: string
         reason:
           type: string
+          description: Why; empty for a caller who holds neither school.approve nor school.manage
         starts_on:
           type: string
           format: date
@@ -67326,6 +67621,9 @@ components:
           format: date
         created_by:
           type: string
+        created_by_name:
+          type: string
+          description: Who gave it, by name
         created_at:
           type: string
           format: date-time
@@ -67333,6 +67631,8 @@ components:
           type: string
           format: date-time
         withdrawn_by:
+          type: string
+        withdrawn_by_name:
           type: string
         in_force:
           type: boolean
@@ -67602,6 +67902,12 @@ components:
           type: object
           additionalProperties:
             type: integer
+        families:
+          type: integer
+          description: How many families a message went to; sent counts their children
+        unreached:
+          type: integer
+          description: How many families had nobody the message could go to
         results:
           type: array
           items:
@@ -67694,12 +68000,21 @@ components:
           type: string
         result:
           $ref: '#/components/schemas/SchoolPostingResult'
+        sent_invoice:
+          type: string
+          description: On a discount, the number of the student's invoice for the current term when it was sent already; approving the discount does not change it
         yours:
           type: boolean
           description: The caller asked for it, so they cannot decide it
         approver:
           type: string
           description: 'On the approvals inbox: the one person who can decide it, by name, when only one can (never the requester); absent otherwise.'
+        undone_kobo:
+          type: integer
+          description: 'On a cash posting: what it put towards invoices that was undone there since and counts there no more; absent when nothing was.'
+        taken_out:
+          type: boolean
+          description: 'On a cash posting undone since: the money was taken out of the money too (POST /v1/money/entries/{id}/remove).'
     SchoolPostingResult:
       type: object
       description: What a posting did, or an approved request made.
@@ -68107,6 +68422,10 @@ components:
       type: object
       required: [name, amount_kobo]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: The item it is now, so that a new name keeps the students who take it
         name:
           type: string
           maxLength: 80
@@ -68214,9 +68533,18 @@ components:
           type: string
         total_kobo:
           type: integer
+        void_invoice:
+          type: string
+          description: The number of their voided invoice for the term
+        void_paid_kobo:
+          type: integer
+          description: What had been paid on the voided invoice
+        anyway:
+          type: boolean
+          description: A person asked for them to be invoiced all the same
     SchoolTermPlan:
       type: object
-      required: [term, enrolled, to_invoice, total_kobo, pass_through_kobo, classes, already_invoiced, no_contact, no_fees, nothing_to_pay, needs_approval, hash]
+      required: [term, enrolled, to_invoice, total_kobo, pass_through_kobo, classes, already_invoiced, no_contact, no_fees, nothing_to_pay, needs_approval, discount_waits, voided, drafts, hash]
       properties:
         term:
           $ref: '#/components/schemas/SchoolTerm'
@@ -68261,6 +68589,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SchoolPlanStudent'
+        discount_waits:
+          type: array
+          description: Students with a discount asked for and not yet approved
+          items:
+            $ref: '#/components/schemas/SchoolPlanStudent'
+        voided:
+          type: array
+          description: Students whose invoice for the term was voided
+          items:
+            $ref: '#/components/schemas/SchoolPlanStudent'
+        drafts:
+          type: integer
+          description: The term's invoices that are drafts now, which invoicing the term leaves as they are
         hash:
           type: string
     SchoolTermInvoiced:
@@ -68280,6 +68621,11 @@ components:
             type: integer
           failed:
             type: integer
+          unreached:
+            type: array
+            description: The numbers of the invoices marked sent whose message went to nobody
+            items:
+              type: string
     SchoolTermInvoice:
       type: object
       required: [invoice_id, number, status, term_id, term, student_id, admission_number, name, class_id, class, total_kobo, paid_kobo, due_kobo]
@@ -68441,6 +68787,50 @@ components:
         updated_at:
           type: string
           format: date-time
+    ResultsSetupThisTerm:
+      type: object
+      description: The current term's own set-up, kept since its first scores came in, against the school's now. Null while no score is in.
+      required: [term_id, term, differs, may_use, why]
+      properties:
+        term_id:
+          type: string
+          format: uuid
+        term:
+          type: string
+        differs:
+          type: array
+          description: What the term uses that the school's set-up now says otherwise, in words
+          items:
+            type: object
+            required: [what, term, now, keeps]
+            properties:
+              what:
+                type: string
+              term:
+                type: string
+              now:
+                type: string
+              keeps:
+                type: boolean
+                description: Stays so for the term even when the rest is taken (assessments with scores in)
+        may_use:
+          type: boolean
+          description: The school's set-up now may be used for this term too
+        why:
+          type: string
+          description: Why not, when something differs
+    SubjectsLastSession:
+      type: object
+      required: [session, from, classes]
+      properties:
+        session:
+          type: string
+        from:
+          type: string
+          description: The last session with subjects set
+        classes:
+          type: integer
+          description: How many classes have no subjects this session and had some in that one
     ResultsSetup:
       allOf:
       - $ref: '#/components/schemas/ResultsSetupIn'
@@ -68617,6 +69007,9 @@ components:
           description: Classes approved and not yet published
         may_publish:
           type: boolean
+        publish_families:
+          type: integer
+          description: For one who may publish, how many families are messaged when every approved class is published; 0 otherwise
     ScoreReading:
       type: object
       description: One assessment of a subject read aloud (docs/spec/voice.md §29).
@@ -68755,8 +69148,8 @@ components:
           type: boolean
     SubjectScore:
       type: object
-      description: One student's result in one subject. A null score is blank (on the exam, ABS).
-      required: [subject_id, name, scores, total, grade, word, passed, missed_exam, counted]
+      description: One student's result in one subject. A null score is blank (on the exam, ABS, unless it is still to come in; on another assessment, counted as 0).
+      required: [subject_id, name, scores, total, grade, word, passed, missed_exam, counted, exam_waiting]
       properties:
         subject_id:
           type: string
@@ -68779,7 +69172,10 @@ components:
           type: boolean
         counted:
           type: boolean
-          description: false when a missed exam leaves the subject out of the average
+          description: false when a missed exam leaves the subject out of the average, and while the exam is still to come in
+        exam_waiting:
+          type: boolean
+          description: The exam's scores are not in yet; no grade is given
         position:
           type: integer
           description: in the subject; left out when positions are not shown
@@ -68964,8 +69360,13 @@ components:
           oneOf:
           - type: 'null'
           - type: object
-            required: [terms, averages, subjects, average, of]
+            required: [terms, averages, subjects, average, of, waiting]
             properties:
+              waiting:
+                type: array
+                description: Earlier terms the student has scores in that are not approved yet, left out until they are
+                items:
+                  type: string
               terms:
                 type: array
                 items:
@@ -69035,7 +69436,7 @@ components:
           - type: 'null'
     FamilyNotice:
       type: object
-      required: [student_id, name, state, channels, nobody, told_at, released_at, released_reason, corrected_at, balance_kobo, plan_state, reason]
+      required: [student_id, name, state, channels, nobody, told_at, released_at, released_reason, corrected_at, correction_untold, no_phone, balance_kobo, plan_state, reason]
       properties:
         student_id:
           type: string
@@ -69066,7 +69467,13 @@ components:
         corrected_at:
           type: ['string', 'null']
           format: date-time
-          description: When the family was last told the result was corrected
+          description: When the result the family was sent was last corrected
+        correction_untold:
+          type: boolean
+          description: The correction reached nobody, though the result before it did
+        no_phone:
+          type: boolean
+          description: When nobody was reached, whether no guardian has a phone; false when the message itself could not be sent
         balance_kobo:
           type: ['integer', 'null']
           description: While held, what is left to pay; null for those who don't see fees
@@ -69098,10 +69505,15 @@ components:
     ClassSession:
       type: object
       description: A class's session at its last term (R8). A subject's session average is of the terms a student sat it; a student's is the average of their subjects'.
-      required: [terms, average, ranked, students, subjects]
+      required: [terms, average, ranked, students, subjects, waiting]
       properties:
         terms:
           type: array
+          items:
+            type: string
+        waiting:
+          type: array
+          description: Earlier terms with scores in that are not approved yet for some of the class; those scores count nowhere, on no card, until they are
           items:
             type: string
         average:
@@ -69145,16 +69557,19 @@ components:
                 type: ['number', 'null']
     FamiliesPlan:
       type: object
-      required: [withhold, get, held, nobody, nobody_names]
+      required: [withhold, get, held, nobody, nobody_names, families]
       properties:
         withhold:
           type: boolean
+        families:
+          type: integer
+          description: The families messaged in all, brothers and sisters counted once
         get:
           type: integer
-          description: Families who would get the result
+          description: Students whose family would get the result
         held:
           type: integer
-          description: Families who would be told to see the bursar
+          description: Students whose family would be told to see the bursar
         nobody:
           type: integer
         nobody_names:
@@ -69260,6 +69675,9 @@ components:
         head:
           type: integer
           description: With a head's comment
+        head_typed:
+          type: integer
+          description: Of those, how many the head typed; the rest came from the school's templates
     ClassRecords:
       type: object
       required: [term, class_id, class, class_teacher, traits, days_open, filled, students]
@@ -69589,7 +70007,7 @@ components:
           type: string
     Correction:
       type: object
-      required: [id, kind, class_id, student, subject, file_name, summary, reason, state, asked_by, asked_at, decided_by, decided_at, decision_reason, may_decide]
+      required: [id, kind, class_id, student, subject, file_name, summary, reason, state, asked_by, asked_at, decided_by, decided_at, decision_reason, may_decide, effect]
       properties:
         id:
           type: string
@@ -69627,6 +70045,22 @@ components:
           type: string
         may_decide:
           type: boolean
+        effect:
+          description: What approving it does (decision `check`) or just did (`approve`); null otherwise
+          oneOf:
+          - type: 'null'
+          - type: object
+            required: [cards, families, unreached]
+            properties:
+              cards:
+                type: integer
+                description: New report cards
+              families:
+                type: integer
+                description: Families messaged, those whose own child's result changes
+              unreached:
+                type: integer
+                description: Families whose child's result changes and no message can reach
     CorrectionPlan:
       type: object
       required: [class, summary, hash, correction]
@@ -69650,7 +70084,7 @@ components:
       properties:
         decision:
           type: string
-          enum: [approve, decline]
+          enum: [approve, decline, check]
         reason:
           type: string
           maxLength: 500
@@ -69894,11 +70328,50 @@ components:
       - subjects
       - changes
       - absent
+      - blank
+      - exam_blank
+      - missed_exam_counts
       - read
       - ignored
       - extras
+      - records
       - saved
       properties:
+        blank:
+          type: array
+          description: By subject, the students with an assessment other than the exam blank, which counts as 0
+          items:
+            type: object
+            required: [subject, students]
+            properties:
+              subject:
+                type: string
+              students:
+                type: integer
+        exam_blank:
+          type: array
+          description: 'The subjects whose whole exam column is blank: the exam is not on this sheet, nobody is taken as absent, and an exam score saved before stays'
+          items:
+            type: string
+        missed_exam_counts:
+          type: string
+          enum: [absent, zero]
+          description: 'What a blank exam does: absent, left out of the average; zero, counted as 0'
+        records:
+          type: array
+          description: What a class sheet changes in the days, comments and ratings saved (a blank cell changes nothing)
+          items:
+            type: object
+            required: [what, added, replaced]
+            properties:
+              what:
+                type: string
+                enum: [days present, days open, class teacher's comment, ratings]
+              added:
+                type: integer
+                description: Students with nothing saved for it before
+              replaced:
+                type: integer
         hash:
           type: string
         file_name:
@@ -70215,6 +70688,12 @@ components:
         admission_number: *id002
         class_id: *id003
         date_of_birth: *id002
+        guardians:
+          type: array
+          maxItems: 6
+          description: For a student in no family yet, a new family's guardians
+          items:
+            $ref: '#/components/schemas/SchoolGuardianIn'
         status:
           type: string
           enum:
@@ -70231,6 +70710,16 @@ components:
       properties:
         id: *id003
         name: *id002
+        phone: *id002
+        email: *id002
+        relationship: *id002
+    SchoolGuardianChange:
+      type: object
+      description: What to change; what is left out stays as it is
+      properties:
+        name:
+          type: string
+          maxLength: 120
         phone: *id002
         email: *id002
         relationship: *id002
@@ -70341,6 +70830,9 @@ components:
             type: integer
         promoted_at: *id006
         done: *id001
+        not_yet:
+          type: string
+          description: Why the session cannot be promoted now, when it cannot
     SchoolImportPlan:
       type: object
       required:

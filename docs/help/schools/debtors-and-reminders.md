@@ -39,7 +39,7 @@ It is there once **Schools** is turned on.
 ## Where to find it
 
 - **Web:** in the menu, choose **Schools**, then **Debtors**. On a small screen, press **Menu** at the bottom first.
-- **Phone:** tap the **School** tab, go down to **Go to**, and tap **Debtors and reminders**. To remind one family, open the student's page and tap **Remind**.
+- **Phone:** tap the **School** tab, go down to **Go to**, and tap **Debtors and reminders**. To remind one family, open the student's page and tap **Remind**. Then choose which reminder, read it, and send it.
 - **Chat:** type `who owes in JSS 2`, or `remind the Okafors`. In the school menu, use **Who owes, by how late** and **Remind about fees**.
 - **The wording, web:** **Schools**, then **Settings**, then **Reminder wording**.
 - **The wording, phone:** the **School** tab, then **School settings**, then **Reminders**.
@@ -66,7 +66,7 @@ Reminders go by SMS, or on WhatsApp or Telegram if the guardian asked your schoo
 
 1. In the menu, choose **Schools**, then **Debtors**.
 2. Under **Aging**, press an age, such as **Over 30 days**, to see only those students. Press it again to see all.
-3. Choose a **Class**, or choose under **Show**, such as **Promise missed**.
+3. Choose a **Class**, or choose under **Show**, such as **Promise missed or part paid**.
 4. Press an admission number to open the student.
 
 **On the phone**
@@ -92,17 +92,19 @@ Reminders go by SMS, or on WhatsApp or Telegram if the guardian asked your schoo
 **On the web**
 
 1. In the menu, choose **Schools**, then **Debtors**.
-2. Tick the students. Or press **Select the first 50**. The number is smaller if fewer owe.
+2. Tick the students. Or press **Select the first 50**. It takes the first ones on the list you are looking at, so press an age or choose a class first. The number is smaller if fewer owe. For the next 50, send to these, then tick the ones below them.
 3. If a family has two children who owe, tick both, so that one message names both.
 4. Under **Rung**, choose **1: gentle**, **2: firmer** or **3: final**.
-5. Read the button, such as **Send reminder 1 to 4 families**, and press it. **It sends at once. Taskiem does not ask again.** The button counts students, so the number of families can be smaller.
+5. Press the button, such as **Send reminder 1 about 5 students…**. Nothing is sent yet.
+6. Read how many families get it, who is left out and why, and the words. Then press **Send**, or **Not now** to stop.
 
 **On the phone**
 
 1. Tap the **School** tab, then **Debtors and reminders**.
 2. Tap the round tick beside each student. Then tap **Send**.
 3. Taskiem picks a reminder by how late they are. Tap **1 Gentle**, **2 Firmer** or **3 Final** to change it.
-4. Tap **Send it**, or **Send to 4**. The number is yours.
+4. Read the words, and who is under **Left out** and why.
+5. Tap **Send to 4 families**. The number is yours.
 
 **In chat**
 
@@ -110,13 +112,13 @@ Reminders go by SMS, or on WhatsApp or Telegram if the guardian asked your schoo
 2. Taskiem reads the message back, and says who is not reminded and why.
 3. Tap **Yes**, or type `yes`. To stop, tap **Cancel**.
 
-**What happens next:** each guardian with a phone number gets one message, with a link to the family's fees page. The web lists every student, with "sent" or "skipped" and why. The phone says how many were not sent, but not who. The day of the reminder shows beside the student.
+**What happens next:** each guardian with a phone number gets one message, with a link to the family's fees page. The web lists every student, with "sent" or "skipped" and why. The phone says how many families got it, and how many could not be reached. The day of the reminder shows beside the student.
 
 **Taskiem skips a family when:**
 
 - it promised to pay by a day that has not passed
-- it keeps to a payment plan, or paid all of its last plan
-- it got the same reminder today already
+- it keeps to a payment plan
+- it got the same reminder about that child today already
 - the student has no guardian.
 
 **To undo it:** you cannot. If you sent it by mistake, call the family.
@@ -216,7 +218,7 @@ You cannot change the wording in chat.
 ### Show
 
 - **What it does:** shows students by their promise or plan.
-- **Choices:** **Everyone**, **With a promise to pay**, **Promise missed**, **Plan in good standing**, **Plan in arrears** or **No promise or plan**. The phone says **With a promise**, **Missed a promise**, **On a plan**, **Behind on a plan** and **Nothing yet**.
+- **Choices:** **Everyone**, **With a promise to pay**, **Promise missed or part paid**, **Plan in good standing**, **Plan in arrears** or **No promise or plan**. The phone says **With a promise**, **Missed or part paid**, **On a plan**, **Behind on a plan** and **Nothing yet**.
 - **Starts as:** **Everyone**.
 - **When you change it:** only the list changes.
 - **Who can change it:** everybody who sees the page.
@@ -246,7 +248,7 @@ You cannot change the wording in chat.
 | --- | --- | --- | --- |
 | Each guardian with a phone number | WhatsApp or Telegram if they asked for updates there, if not SMS | You send a reminder | Your school's name, the balance, the child's name, the day it was due, how to pay and a link to the fees page |
 
-No reminder goes by itself from this page. Somebody must send it. No email is sent.
+No reminder goes by itself from this page. Somebody must send it. To have them go by themselves on two days a week, an owner sets up the **Remind families of school fees every week** template: on the web, **Build**, then **Templates**. No email is sent.
 
 ## If something goes wrong
 
@@ -255,10 +257,9 @@ No reminder goes by itself from this page. Somebody must send it. No email is se
 | "At most 50 per send, so a slip cannot message the whole school." | Send to 50. Then choose the next ones. |
 | "skipped: a promise to pay by 8 Jan 2027" | Wait for the day, or withdraw the promise. |
 | "skipped: a payment plan in good standing" | The family keeps to its plan. Nothing to do. |
-| "skipped: a payment plan settled" | The last plan is paid, but money is still owed. Call the family. |
-| "skipped: the family was sent reminder 1 today already" | Wait until tomorrow. |
+| "skipped: the family was sent reminder 1 today already" | They were reminded about this child today. Wait until tomorrow. A brother or sister you forgot can still go today. |
 | "skipped: no family to send to: add a guardian on Families" | Add a guardian with a phone number. |
-| "No guardian could be reached (no phone, or messages are off)" | Correct the phone number. The same reminder can go again tomorrow. Call them today. |
+| "No guardian could be reached (no phone, or messages are off)" | Correct the phone number. Then send the reminder again. You need not wait for tomorrow. |
 | "{name} is not a placeholder. Use {balance}, {child}, {account_number}, {due_date} or {link}." | Use only those words in `{ }`. |
 | "A rung's wording has up to 600 characters." | Write less. |
 | "You can't record school fees or send reminders" (chat) | Your role may not. Ask an owner. |
@@ -273,7 +274,7 @@ The payment may wait for a second person, or it may not be matched to the child 
 
 ## What it does not do
 
-- It does not send reminders by itself on a day from this page.
+- It does not send reminders by itself. That is what the **Remind families of school fees every week** template does, if an owner sets it up.
 - It does not send to more than 50 students at once.
 - It does not remind a student who is not invoiced.
 - It does not add a charge for paying late, or stop a child from coming to school.
@@ -281,7 +282,7 @@ The payment may wait for a second person, or it may not be matched to the child 
 
 ## Questions people ask
 
-**Does each parent get one message for each child?** Each guardian gets one message with all the children you ticked. Tick the brothers and sisters together. If you tick one today, the same reminder cannot go for the other until tomorrow.
+**Does each parent get one message for each child?** Each guardian gets one message with all the children you ticked. Tick the brothers and sisters together. If you forget one, you can still send the same reminder for that child today, and the family gets a second message.
 
 **Can I send reminder 3 first?** Yes. You choose. It says "Final notice", so use it with care.
 

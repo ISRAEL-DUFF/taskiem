@@ -223,10 +223,14 @@ func tellApprovers(ctx context.Context, tx pgx.Tx, tenant, not uuid.UUID, n noti
 }
 
 // tellReady tells those who approve results that a class is ready to
-// check, when a sheet has just brought its last subject in.
-func tellReady(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, before map[uuid.UUID]subjectIn) error {
-	if len(f.class.Subjects) == 0 || allIn(f.class.Subjects, before) {
+// check, when a sheet has just brought its last subject in; or, of a class
+// sent back with every subject in already, that it was changed since.
+func tellReady(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, before map[uuid.UUID]subjectIn, user uuid.UUID, by string) error {
+	if len(f.class.Subjects) == 0 {
 		return nil
+	}
+	if allIn(f.class.Subjects, before) {
+		return tellPutRight(ctx, tx, tenant, f.term, f.class, user, by)
 	}
 	now, err := subjectsIn(ctx, tx, tenant, f.term.ID, f.class.ClassID)
 	if err != nil || !allIn(f.class.Subjects, now) {
@@ -236,6 +240,26 @@ func tellReady(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, bef
 		Title: f.class.Class + "'s results are ready to check",
 		Body:  "Every subject's scores are in for " + f.term.Label() + ". Check them, type the head's comments and approve.",
 		Link:  classLink(f.term.ID, f.class.ClassID), Group: "results_ready:" + f.term.ID.String() + ":" + f.class.ClassID.String()})
+}
+
+// tellPutRight tells those who approve results, but whoever made it, of a
+// change to a class sent back, once every subject is in: it is ready to
+// check again. While one such notice is unread, more changes are counted
+// on it.
+func tellPutRight(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t ResultTerm, cs ClassSubjects, user uuid.UUID, by string) error {
+	a, err := approvalOf(ctx, tx, tenant, t.ID, cs.ClassID, false)
+	if err != nil || a == nil || a.State != ResultSentBack || len(cs.Subjects) == 0 {
+		return err
+	}
+	in, err := subjectsIn(ctx, tx, tenant, t.ID, cs.ClassID)
+	if err != nil || !allIn(cs.Subjects, in) {
+		return err
+	}
+	return tellApprovers(ctx, tx, tenant, user, notices.Notice{Kind: "school_results_ready", Level: notices.Info,
+		Title: cs.Class + "'s results were changed since they were sent back",
+		Many:  cs.Class + "'s results were changed {n} times since they were sent back",
+		Body:  whoIs(ctx, tx, Viewer{UserID: user}, by) + " made the last change, for " + t.Label() + ". Check them again, then approve them when they are right.",
+		Link:  classLink(t.ID, cs.ClassID), Group: "results_put_right:" + t.ID.String() + ":" + cs.ClassID.String()})
 }
 
 func allIn(subjects []ClassSubject, in map[uuid.UUID]subjectIn) bool {
@@ -363,10 +387,15 @@ func (s *Schools) Approve(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 	if v.UserID != uuid.Nil {
 		user = &v.UserID
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO school_class_results (tenant_id, term_id, class_id, state, approved_by_user, approved_by, approved_at)
-		VALUES ($1, $2, $3, 'approved', $4, $5, now())
+	// The results keep the subjects they are approved with (subjectsFor).
+	kept := make([]uuid.UUID, 0, len(c.cs.Subjects))
+	for _, sub := range c.cs.Subjects {
+		kept = append(kept, sub.SubjectID)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO school_class_results (tenant_id, term_id, class_id, state, approved_by_user, approved_by, approved_at, subjects)
+		VALUES ($1, $2, $3, 'approved', $4, $5, now(), $6)
 		ON CONFLICT (term_id, class_id) DO UPDATE SET state = 'approved', approved_by_user = EXCLUDED.approved_by_user,
-			approved_by = EXCLUDED.approved_by, approved_at = now(), updated_at = now()`, tenant, c.term.ID, class, user, name); err != nil {
+			approved_by = EXCLUDED.approved_by, approved_at = now(), updated_at = now(), subjects = EXCLUDED.subjects`, tenant, c.term.ID, class, user, name, kept); err != nil {
 		return out, err
 	}
 	out.State = ResultApproved
@@ -384,8 +413,14 @@ func andList(xs []string) string {
 }
 
 // fillHeadComments fills each blank head's comment from the school's
-// templates by the student's average.
+// templates by the student's average, and works out again those it filled
+// in the last time the class was approved: the average may have moved
+// since. One the head typed is kept.
 func fillHeadComments(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, by string) (int, error) {
+	if _, err := tx.Exec(ctx, `UPDATE school_student_terms SET head_comment = '', head_from_template = false
+		WHERE tenant_id = $1 AND term_id = $2 AND student_id = ANY($3) AND head_from_template`, tenant, c.term.ID, c.ids()); err != nil {
+		return 0, err
+	}
 	now, err := resultsSetup(ctx, tx, tenant)
 	if err != nil || len(now.CommentTemplates) == 0 {
 		return 0, err
@@ -399,9 +434,9 @@ func fillHeadComments(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classT
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO school_student_terms (tenant_id, term_id, student_id, head_comment, updated_by)
-		SELECT $1, $2, x.s, x.t, $5 FROM unnest($3::uuid[], $4::text[]) AS x(s, t)
-		ON CONFLICT (term_id, student_id) DO UPDATE SET head_comment = EXCLUDED.head_comment, updated_by = EXCLUDED.updated_by, updated_at = now()
+	tag, err := tx.Exec(ctx, `INSERT INTO school_student_terms (tenant_id, term_id, student_id, head_comment, updated_by, head_from_template)
+		SELECT $1, $2, x.s, x.t, $5, true FROM unnest($3::uuid[], $4::text[]) AS x(s, t)
+		ON CONFLICT (term_id, student_id) DO UPDATE SET head_comment = EXCLUDED.head_comment, updated_by = EXCLUDED.updated_by, updated_at = now(), head_from_template = true
 		WHERE btrim(school_student_terms.head_comment) = ''`, tenant, c.term.ID, ids, texts, by)
 	return int(tag.RowsAffected()), err
 }
@@ -431,7 +466,8 @@ func (s *Schools) classOf(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 }
 
 // Reopen sends an approved class back to collecting, with why; those who
-// brought in its scores are told.
+// brought in its scores are told, and the class teacher, whose comments,
+// attendance and ratings it may be for.
 func (s *Schools) Reopen(ctx context.Context, tx pgx.Tx, tenant, termID, class uuid.UUID, reason string, v Viewer, by string) (ClassChecked, error) {
 	if !v.Approve {
 		return ClassChecked{}, ErrNotYours
@@ -470,6 +506,9 @@ func (s *Schools) Reopen(ctx context.Context, tx pgx.Tx, tenant, termID, class u
 	users, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
 		return out, err
+	}
+	if ct := cs.ClassTeacher; ct != nil && ct.UserID != v.UserID && !slices.Contains(users, ct.UserID) {
+		users = append(users, ct.UserID)
 	}
 	if len(users) > 0 {
 		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: "school_results_sent_back", Level: notices.Warning,
@@ -524,11 +563,31 @@ func (s *Schools) Publish(ctx context.Context, tx pgx.Tx, tenant, termID, class 
 		return out, err
 	}
 	// And tells the families (resultsfamily.go).
-	if err := s.tellClassFamilies(ctx, tx, tenant, t.ID, class, by); err != nil {
+	if _, err := s.tellClassFamilies(ctx, tx, tenant, t.ID, class, by); err != nil {
+		return out, err
+	}
+	if err := s.addToLaterCards(ctx, tx, tenant, t.ID, class, v.UserID, by); err != nil {
 		return out, err
 	}
 	out.State = ResultPublished
 	return out, nil
+}
+
+// addToLaterCards makes again the session's last term's cards, published
+// before this earlier term was, with its scores now in their session
+// figures. Their families are told of this term just now, with a link
+// that shows both: no second message goes.
+func (s *Schools) addToLaterCards(ctx context.Context, tx pgx.Tx, tenant, term, class, user uuid.UUID, by string) error {
+	list, err := laterCards(ctx, tx, tenant, term, class)
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		if _, err := s.makeClassCards(ctx, tx, tenant, x.term, x.class, user, CardCorrection, by); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PublishedTerm is what publishing every approved class did.
@@ -584,7 +643,10 @@ func (s *Schools) PublishAll(ctx context.Context, tx pgx.Tx, tenant, termID uuid
 		if _, err := s.makeClassCards(ctx, tx, tenant, t.ID, c.id, v.UserID, CardPublished, by); err != nil {
 			return out, err
 		}
-		if err := s.tellClassFamilies(ctx, tx, tenant, t.ID, c.id, by); err != nil {
+		if _, err := s.tellClassFamilies(ctx, tx, tenant, t.ID, c.id, by); err != nil {
+			return out, err
+		}
+		if err := s.addToLaterCards(ctx, tx, tenant, t.ID, c.id, v.UserID, by); err != nil {
 			return out, err
 		}
 		out.Classes = append(out.Classes, c.name)
@@ -630,6 +692,7 @@ func (s *Schools) SaveHeadComments(ctx context.Context, tx pgx.Tx, tenant, termI
 	if err != nil {
 		return SavedRecords{}, err
 	}
+	untypedHeads(recs)
 	seen := map[uuid.UUID]bool{}
 	for i := range edit.Students {
 		e := &edit.Students[i]
@@ -653,7 +716,7 @@ func (s *Schools) SaveHeadComments(ctx context.Context, tx pgx.Tx, tenant, termI
 			continue
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO school_student_terms (tenant_id, term_id, student_id, head_comment, updated_by) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (term_id, student_id) DO UPDATE SET head_comment = EXCLUDED.head_comment, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+			ON CONFLICT (term_id, student_id) DO UPDATE SET head_comment = EXCLUDED.head_comment, updated_by = EXCLUDED.updated_by, updated_at = now(), head_from_template = false`,
 			tenant, c.term.ID, e.StudentID, e.Comment, by); err != nil {
 			return out, err
 		}
@@ -714,10 +777,17 @@ type ChangeSummary struct {
 type RecordChange struct {
 	StudentID uuid.UUID `json:"student_id"`
 	Student   string    `json:"student"`
-	// What: "days present", "days open", "class teacher's comment",
-	// "ratings".
+	// What: recordDaysIn and the rest.
 	What []string `json:"what"`
 }
+
+// What of a student's record a class sheet carries.
+const (
+	recordDaysIn   = "days present"
+	recordDaysOpen = "days open"
+	recordComment  = "class teacher's comment"
+	recordRatings  = "ratings"
+)
 
 // recordChanges are what a sheet's rows change in the stored records:
 // only the columns it carries, as saveSheet saves them.
@@ -728,10 +798,10 @@ func recordChanges(rows []sheetRow, cols sheetCols, recs map[uuid.UUID]storedRec
 		old := recs[r.student.ID]
 		var what []string
 		if cols.daysIn >= 0 && !sameInt(old.daysPresent, r.daysIn) {
-			what = append(what, "days present")
+			what = append(what, recordDaysIn)
 		}
 		if cols.daysOpen >= 0 && !sameInt(old.daysOpen, r.daysOpen) {
-			what = append(what, "days open")
+			what = append(what, recordDaysOpen)
 		}
 		if cols.comment >= 0 {
 			c := ""
@@ -739,11 +809,11 @@ func recordChanges(rows []sheetRow, cols sheetCols, recs map[uuid.UUID]storedRec
 				c = *r.comment
 			}
 			if c != old.comment {
-				what = append(what, "class teacher's comment")
+				what = append(what, recordComment)
 			}
 		}
 		if len(cols.ratings) > 0 && !maps.Equal(old.ratings, r.ratings) && (len(old.ratings) > 0 || len(r.ratings) > 0) {
-			what = append(what, "ratings")
+			what = append(what, recordRatings)
 		}
 		if len(what) == 0 {
 			continue
@@ -844,10 +914,10 @@ func hundredthsOf(xs []*int64) []*float64 {
 	return out
 }
 
+// sameHundredths: an exam not brought in yet (loadScores) is as blank.
 func sameHundredths(a, b []*int64) bool {
-	if len(a) != len(b) {
-		return false
-	}
+	n := max(len(a), len(b))
+	a, b = append(slices.Clone(a), make([]*int64, n-len(a))...), append(slices.Clone(b), make([]*int64, n-len(b))...)
 	for i := range a {
 		if (a[i] == nil) != (b[i] == nil) || (a[i] != nil && *a[i] != *b[i]) {
 			return false
@@ -988,7 +1058,9 @@ func (s *Schools) scoreTarget(ctx context.Context, tx pgx.Tx, tenant, termID, st
 }
 
 // writeScores replaces one student's subject scores, as an upload of its
-// own kind so the class's history shows it.
+// own kind so the class's history shows it. A blank typed for an
+// assessment nobody in the class has yet is not saved as absent: its scores
+// are still to come in.
 func writeScores(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, st enrolledStudent, sub ClassSubject, vals []*int64, isNew bool, kind, note string, userID uuid.UUID, by string) error {
 	setup, _ := json.Marshal(c.setup)
 	if _, err := tx.Exec(ctx, `INSERT INTO school_term_results_setup (tenant_id, term_id, setup) VALUES ($1, $2, $3) ON CONFLICT (term_id) DO NOTHING`, tenant, c.term.ID, setup); err != nil {
@@ -1008,11 +1080,22 @@ func writeScores(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, 
 		hex.EncodeToString(h.Sum(nil))[:32], []uuid.UUID{sub.SubjectID}, changes, user, by, kind, note, st.ID); err != nil {
 		return err
 	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT assessment FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = $3 AND student_id = ANY($4)`, tenant, c.term.ID, sub.SubjectID, c.ids())
+	if err != nil {
+		return err
+	}
+	begun, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = $3 AND student_id = $4`, tenant, c.term.ID, sub.SubjectID, st.ID); err != nil {
 		return err
 	}
 	batch := &pgx.Batch{}
 	for i, a := range c.setup.Assessments {
+		if kind == UploadEdit && vals[i] == nil && !blankAll(vals) && !slices.Contains(begun, a.Name) {
+			continue
+		}
 		var v *float64
 		if vals[i] != nil {
 			v = ptr(hundredths(*vals[i]))
@@ -1062,11 +1145,16 @@ func (s *Schools) EditScores(ctx context.Context, tx pgx.Tx, tenant, termID, stu
 	if out.Summary = summarise(c, was, now); had && sameHundredths(old, vals) {
 		return out, nil
 	}
+	before, err := subjectsIn(ctx, tx, tenant, c.term.ID, c.cs.ClassID)
+	if err != nil {
+		return out, err
+	}
 	if err := writeScores(ctx, tx, tenant, c, st, sub, vals, !had, UploadEdit, "", v.UserID, by); err != nil {
 		return out, err
 	}
 	out.Changed = true
-	return out, nil
+	// A student a reading skipped may have been all the class waited for.
+	return out, tellReady(ctx, tx, tenant, sheetFor{term: c.term, class: c.cs}, before, v.UserID, by)
 }
 
 // --- corrections after publishing ---
@@ -1105,7 +1193,20 @@ type Correction struct {
 	DecisionReason string        `json:"decision_reason"`
 	// MayDecide: the viewer approves results and did not ask for it.
 	MayDecide bool `json:"may_decide"`
-	askedBy   *uuid.UUID
+	// Effect is what approving it does (decision "check") or just did
+	// (decision "approve"); null otherwise.
+	Effect  *CorrectionEffect `json:"effect"`
+	askedBy *uuid.UUID
+}
+
+// CorrectionEffect is what approving a correction does: the report cards
+// it makes again (in the class, and in the session's last term where it is
+// published), and the families messaged at once: those whose own child's
+// result changed. Unreached are the families there is no way to message.
+type CorrectionEffect struct {
+	Cards     int `json:"cards"`
+	Families  int `json:"families"`
+	Unreached int `json:"unreached"`
 }
 
 // CorrectionPlan is a correction checked: what it changes, and the hash to
@@ -1249,6 +1350,9 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 	default:
 		return plan, invalid("a correction is a score or a sheet")
 	}
+	if err := oneCorrection(ctx, tx, tenant, c, plan.Summary); err != nil {
+		return plan, err
+	}
 	plan.Class = c.cs.Class
 	plan.Hash = hex.EncodeToString(h.Sum(nil))[:32]
 	if ask.Confirm == "" {
@@ -1293,6 +1397,38 @@ func (s *Schools) AskCorrection(ctx context.Context, tx pgx.Tx, tenant, termID u
 	}
 	plan.Correction = &list[0]
 	return plan, nil
+}
+
+// oneCorrection refuses a correction to a score another one waiting
+// already changes: approving either would leave the other to be declined.
+// It looks at the changes kept with each (the first 50); one missed is
+// still refused when it is decided, the scores having changed.
+func oneCorrection(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, s ChangeSummary) error {
+	rows, err := tx.Query(ctx, `SELECT summary FROM school_results_corrections WHERE tenant_id = $1 AND term_id = $2 AND class_id = $3 AND state = 'waiting'`, tenant, c.term.ID, c.cs.ClassID)
+	if err != nil {
+		return err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return err
+	}
+	type score struct{ student, subject uuid.UUID }
+	open := map[score]bool{}
+	for _, raw := range list {
+		var x ChangeSummary
+		if err := json.Unmarshal(raw, &x); err != nil {
+			return err
+		}
+		for _, k := range x.Changes {
+			open[score{k.StudentID, k.SubjectID}] = true
+		}
+	}
+	for _, k := range s.Changes {
+		if open[score{k.StudentID, k.SubjectID}] {
+			return refused("a correction to %s's %s is waiting already: it is approved or declined first", k.Student, k.Subject)
+		}
+	}
+	return nil
 }
 
 // sheetScores is the class's scores with a sheet's put in.
@@ -1364,7 +1500,9 @@ func corrections(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, 
 
 // CorrectionDecision approves or declines a correction.
 type CorrectionDecision struct {
-	Decision string `json:"decision"` // approve or decline
+	// Decision is approve or decline; or check, which changes nothing and
+	// answers what approving it would do (Correction.Effect).
+	Decision string `json:"decision"`
 	Reason   string `json:"reason"`
 }
 
@@ -1419,90 +1557,95 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 		return Correction{}, err
 	}
 	changed := refused("the scores this correction changes were changed since it was asked: decline it and ask again against the results as they are now")
-	switch d.Decision {
-	case "approve":
+	var effect *CorrectionEffect
+	apply := func(tx pgx.Tx) error {
 		full := Viewer{UserID: v.UserID, Manage: true, Approve: true}
 		if kind == CorrectionScore {
 			c, st, sub, err := s.scoreTarget(ctx, tx, tenant, term, *student, *subject, full)
 			if err != nil {
-				return Correction{}, err
+				return err
 			}
 			var vals []*float64
 			if err := json.Unmarshal(scoresRaw, &vals); err != nil {
-				return Correction{}, err
+				return err
 			}
 			hv, err := scoreValues(vals, c.setup)
 			if err != nil {
-				return Correction{}, refused("the correction no longer fits the term's assessments: ask for it again")
+				return refused("the correction no longer fits the term's assessments: ask for it again")
 			}
 			was, err := c.scoresNow(ctx, tx, tenant)
 			if err != nil {
-				return Correction{}, err
+				return err
 			}
 			if based != "" && basedOn(was, nil, []uuid.UUID{st.ID}, []uuid.UUID{sub.SubjectID}) != based {
-				return Correction{}, changed
+				return changed
 			}
 			_, had := was[st.ID][sub.SubjectID]
 			if err := writeScores(ctx, tx, tenant, c, st, sub, hv, !had, UploadCorrection, reason, v.UserID, by); err != nil {
-				return Correction{}, err
+				return err
 			}
 		} else {
 			f, err := s.sheetFor(ctx, tx, tenant, term, class, subject, full)
 			if err != nil {
-				return Correction{}, err
+				return err
 			}
 			plan, rows, cols, err := s.readSheet(ctx, tx, tenant, f, fileName, file)
 			if err != nil {
 				var se *SheetError
 				if errors.As(err, &se) {
-					return Correction{}, refused("the corrected sheet no longer fits the class: decline it and ask again")
+					return refused("the corrected sheet no longer fits the class: decline it and ask again")
 				}
-				return Correction{}, err
+				return err
 			}
 			if based != "" {
 				c, err := s.workClass(ctx, tx, tenant, term, class, full)
 				if err != nil {
-					return Correction{}, err
+					return err
 				}
 				was, err := c.scoresNow(ctx, tx, tenant)
 				if err != nil {
-					return Correction{}, err
+					return err
 				}
 				var recs map[uuid.UUID]storedRecord
 				if f.subject == nil && carriesRecords(cols) {
 					if recs, err = loadRecords(ctx, tx, tenant, term, c.ids()); err != nil {
-						return Correction{}, err
+						return err
 					}
 				}
 				students, subjects := sheetTarget(rows)
 				if basedOn(was, recs, students, subjects) != based {
-					return Correction{}, changed
+					return changed
 				}
 			}
 			if err := s.saveSheet(ctx, tx, tenant, f, &plan, rows, cols, fileName, UploadCorrection, reason, v.UserID, by); err != nil {
-				return Correction{}, err
+				return err
 			}
 		}
-		// The students the correction changed get new report cards.
-		if pub, err := published(ctx, tx, tenant, term, class); err != nil {
+		return nil
+	}
+	switch d.Decision {
+	case "check":
+		// Made, looked at, and taken back: nothing is kept or sent.
+		sp, err := tx.Begin(ctx)
+		if err != nil {
 			return Correction{}, err
-		} else if pub {
-			if _, err := s.makeClassCards(ctx, tx, tenant, term, class, v.UserID, CardCorrection, by); err != nil {
-				return Correction{}, err
-			}
-			// Families sent the result are told it was corrected; a student
-			// whose first card this is (no result at publishing) is told
-			// as on publishing.
-			if err := s.tellCorrected(ctx, tx, tenant, term, class, by); err != nil {
-				return Correction{}, err
-			}
-			if err := s.tellClassFamilies(ctx, tx, tenant, term, class, by); err != nil {
-				return Correction{}, err
-			}
 		}
-		// An earlier term corrected changes the session's figures on the
-		// last term's cards, where they are published already.
-		if err := s.refreshSessionCards(ctx, tx, tenant, term, v.UserID, by); err != nil {
+		err = apply(sp)
+		if err == nil {
+			effect, err = s.correctionEffect(ctx, sp, tenant, term, class, v.UserID)
+		}
+		if rb := sp.Rollback(ctx); err == nil {
+			err = rb
+		}
+		if err != nil {
+			return Correction{}, err
+		}
+		return s.oneOf(ctx, tx, tenant, term, class, id, v, effect)
+	case "approve":
+		if err := apply(tx); err != nil {
+			return Correction{}, err
+		}
+		if effect, err = s.correctCards(ctx, tx, tenant, term, class, v.UserID, by); err != nil {
 			return Correction{}, err
 		}
 		state = CorrectionApproved
@@ -1529,10 +1672,19 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 		if why != "" {
 			n.Body += ": " + why
 		}
+		if effect != nil {
+			n.Body += ". " + effect.Words()
+		}
 		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{*asker}, n); err != nil {
 			return Correction{}, err
 		}
 	}
+	return s.oneOf(ctx, tx, tenant, term, class, id, v, effect)
+}
+
+// oneOf is one correction as the class's page lists it, with what
+// approving it does.
+func (s *Schools) oneOf(ctx context.Context, tx pgx.Tx, tenant, term, class, id uuid.UUID, v Viewer, effect *CorrectionEffect) (Correction, error) {
 	students, err := s.enrolled(ctx, tx, tenant, term, class)
 	if err != nil {
 		return Correction{}, err
@@ -1544,5 +1696,129 @@ func (s *Schools) DecideCorrection(ctx context.Context, tx pgx.Tx, tenant, id uu
 	if len(list) == 0 {
 		return Correction{}, ErrNotFound
 	}
+	list[0].Effect = effect
 	return list[0], nil
+}
+
+// Words say what a correction did: "2 new report cards were made and 1
+// family was messaged."
+func (e CorrectionEffect) Words() string {
+	cards, families := "No report card changed", "no family was messaged"
+	switch {
+	case e.Cards == 1:
+		cards = "1 new report card was made"
+	case e.Cards > 1:
+		cards = fmt.Sprintf("%d new report cards were made", e.Cards)
+	}
+	switch {
+	case e.Families == 1:
+		families = "1 family was messaged"
+	case e.Families > 1:
+		families = fmt.Sprintf("%d families were messaged", e.Families)
+	}
+	out := cards + " and " + families
+	switch {
+	case e.Unreached == 1:
+		out += "; 1 family could not be reached"
+	case e.Unreached > 1:
+		out += fmt.Sprintf("; %d families could not be reached", e.Unreached)
+	}
+	return out + "."
+}
+
+// correctedClasses are the published classes a correction to class in term
+// makes cards again for: itself, and at the session's last term those its
+// students are in now.
+func correctedClasses(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) ([]termClassOf, error) {
+	out := []termClassOf{}
+	pub, err := published(ctx, tx, tenant, term, class)
+	if err != nil {
+		return nil, err
+	}
+	if pub {
+		out = append(out, termClassOf{term, class})
+	}
+	later, err := laterCards(ctx, tx, tenant, term, class)
+	return append(out, later...), err
+}
+
+// correctCards makes again the cards a correction changed, and tells the
+// families whose own child's result it changed.
+func (s *Schools) correctCards(ctx context.Context, tx pgx.Tx, tenant, term, class, user uuid.UUID, by string) (*CorrectionEffect, error) {
+	list, err := correctedClasses(ctx, tx, tenant, term, class)
+	if err != nil {
+		return nil, err
+	}
+	out, told := &CorrectionEffect{}, toldFamilies{}
+	for _, x := range list {
+		made, err := s.makeClassCards(ctx, tx, tenant, x.term, x.class, user, CardCorrection, by)
+		if err != nil {
+			return nil, err
+		}
+		out.Cards += len(made)
+		// Families sent the result are told it was corrected; a student
+		// whose first card this is (no result at publishing) is told as on
+		// publishing.
+		a, err := s.tellCorrected(ctx, tx, tenant, x.term, made, by)
+		if err != nil {
+			return nil, err
+		}
+		b, err := s.tellClassFamilies(ctx, tx, tenant, x.term, x.class, by)
+		if err != nil {
+			return nil, err
+		}
+		told.add(a)
+		told.add(b)
+	}
+	out.Families, out.Unreached = told.counts()
+	return out, nil
+}
+
+// correctionEffect is what correctCards would do, making and sending
+// nothing.
+func (s *Schools) correctionEffect(ctx context.Context, tx pgx.Tx, tenant, term, class, user uuid.UUID) (*CorrectionEffect, error) {
+	list, err := correctedClasses(ctx, tx, tenant, term, class)
+	if err != nil {
+		return nil, err
+	}
+	out, told := &CorrectionEffect{}, toldFamilies{}
+	for _, x := range list {
+		c, err := s.workClass(ctx, tx, tenant, x.term, x.class, Viewer{UserID: user, Manage: true, Approve: true})
+		if err != nil {
+			return nil, err
+		}
+		diffs, err := s.cardDiffs(ctx, tx, tenant, c)
+		if err != nil {
+			return nil, err
+		}
+		out.Cards += len(diffs)
+		ids := []uuid.UUID{}
+		for _, d := range diffs {
+			if d.own {
+				ids = append(ids, d.card.StudentID)
+			}
+		}
+		nobody, err := s.unreachable(ctx, tx, tenant, ids)
+		if err != nil {
+			return nil, err
+		}
+		// Held: told nothing new, unless this is their first card.
+		rows, err := tx.Query(ctx, `SELECT s.id, s.family_id FROM school_students s
+			WHERE s.tenant_id = $1 AND s.id = ANY($2) AND NOT EXISTS (SELECT 1 FROM school_result_notices n WHERE n.term_id = $3 AND n.student_id = s.id AND n.state = 'held')`, tenant, ids, x.term)
+		if err != nil {
+			return nil, err
+		}
+		targets, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (noticeTarget, error) {
+			var y noticeTarget
+			return y, r.Scan(&y.student, &y.family)
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, y := range targets {
+			told.note(y, !nobody[y.student])
+		}
+	}
+	out.Families, out.Unreached = told.counts()
+	return out, nil
 }

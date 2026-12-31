@@ -1463,6 +1463,8 @@ func serve(ctx context.Context, args []string) error {
 		// What school families send from their pages is taken from the
 		// inbox with the public host's key (docs/schools.md#the-family-page).
 		srv.SchoolInboxKey = e.schoolInboxKey
+		// Report cards made here are found by the public host's check.
+		srv.SchoolCardKey = e.schoolCardKey
 		// Account numbers asked for with an invoice's chat buttons are
 		// answered in the chat.
 		e.invoices.Answered = srv.InvoiceAnswered

@@ -186,8 +186,11 @@ func (s *Server) sendSchoolApprovalItem(ctx context.Context, it whatsapp.OutboxI
 	}
 	title := whatsapp.SafeText(tr(l, "wa.school.kind."+req.Kind) + " · " + invoicing.Naira(req.AmountKobo))
 	summary := whatsapp.SafeText(schoolRequestLine(l, req))
+	if req.SentInvoice != "" {
+		summary += "\n\n" + tr(l, "wa.school.sent_stays", "number", req.SentInvoice)
+	}
 	text := wa.Prefix(name) + tr(l, "wa.approval.needed", "title", title, "where", "Schools") + "\n\n" + summary +
-		"\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
+		"\n\n" + tr(l, "wa.school.buttons_until", "time", exp.In(lagos()).Format("2 Jan 15:04"))
 	tpl := whatsapp.TplApprovalRequest
 	msg := whatsapp.Message{Text: text, Buttons: []whatsapp.Button{{ID: tokens["approved"], Title: tr(l, "button.approve")}, {ID: tokens["rejected"], Title: tr(l, "button.reject")}},
 		Template: &tpl, Vars: map[string]string{"tenant": name, "title": title, "summary": summary, "environment": "Schools"},
@@ -236,7 +239,9 @@ func (s *Server) waSchoolDecide(ctx context.Context, c *chat, tenant tenantRef, 
 	approve := cl.Decision == "approved"
 	reason := ""
 	if !approve {
-		reason = "Declined from " + c.ch.Name()
+		// The buttons ask for no reason: the requester reads that, not
+		// silence.
+		reason = "Declined on " + chatAppName[c.ch.Name()] + ", with no reason given: ask them."
 	}
 	var d schools.Decision
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
@@ -266,7 +271,7 @@ func (s *Server) waSchoolDecide(ctx context.Context, c *chat, tenant tenantRef, 
 
 	step := c.t("wa.school.kind."+d.Request.Kind) + " · " + invoicing.Naira(d.Request.AmountKobo)
 	if approve {
-		return say(c.t("wa.approval.recorded_approved", "step", step) + " " + c.t("wa.approval.result_approved"))
+		return say(c.t("wa.approval.recorded_approved", "step", step) + " " + c.t("wa.school.approved"))
 	}
-	return say(c.t("wa.approval.recorded_rejected", "step", step) + " " + c.t("wa.approval.result_rejected"))
+	return say(c.t("wa.approval.recorded_rejected", "step", step) + " " + c.t("wa.school.declined"))
 }

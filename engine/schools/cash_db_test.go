@@ -432,6 +432,18 @@ func TestDiscountsNeedASecondPerson(t *testing.T) {
 		_, _, err := w.s.AddDiscount(ctx, tx, tn, c.ID, schools.DiscountIn{Kind: "other", AmountKobo: &one, Reason: "Small"}, "user:ada")
 		return err
 	})
+	// While it waits, invoicing the term leaves Nkem out and says so; a
+	// person may invoice her anyway, in full but for what was given.
+	if p := w.plan(); p.ToInvoice != 0 || len(p.DiscountWaits) != 1 || p.DiscountWaits[0].ID != c.ID || p.DiscountWaits[0].Anyway {
+		t.Fatalf("plan with a discount waiting %+v", p)
+	}
+	w.in(func(tx pgx.Tx) error {
+		p, err := w.s.PlanTerm(ctx, tx, tn, w.first.ID, c.ID)
+		if err != nil || p.ToInvoice != 1 || p.TotalKobo != 11_800_000-1_999_900 || !p.DiscountWaits[0].Anyway {
+			t.Fatalf("plan with Nkem anyway %v %+v", err, p)
+		}
+		return nil
+	})
 	// Approved: the discount stands.
 	if _, err := w.decide(req.ID, true, "", "user:bola"); err != nil {
 		t.Fatal(err)
@@ -443,8 +455,17 @@ func TestDiscountsNeedASecondPerson(t *testing.T) {
 		}
 		return nil
 	})
-	// The plan holds Nkem for the discount at the threshold; confirming it
-	// records a request, once; approval makes the invoice.
+	// A second person approved it: the term does not hold it again.
+	if p := w.plan(); p.ToInvoice != 1 || len(p.NeedsApproval) != 0 || len(p.DiscountWaits) != 0 {
+		t.Fatalf("plan with the discount approved %+v", p)
+	}
+	// The plan holds Nkem for a discount nobody else saw, now at the
+	// threshold; confirming it records a request, once; approval makes the
+	// invoice.
+	w.in(func(tx pgx.Tx) error {
+		_, err := schools.SetDiscountThreshold(ctx, tx, tn, 1_500_000, "user:ada")
+		return err
+	})
 	p := w.plan()
 	if len(p.NeedsApproval) != 1 || p.NeedsApproval[0].ID != c.ID || p.ToInvoice != 0 {
 		t.Fatalf("plan %+v", p)

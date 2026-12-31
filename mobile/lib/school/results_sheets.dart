@@ -72,7 +72,7 @@ Future<void> downloadTemplate(BuildContext context, Auth auth, Map<String, dynam
   final how = await pickAction(
     context,
     title: 'Download template',
-    note: 'It has the class’s students in it already: type the scores only.',
+    note: 'It has the class’s students in it already: type the scores. A blank exam is absent; any other score left blank counts as 0.',
     actions: const [('xlsx', 'Excel (.xlsx)', 'b-download', false), ('csv', 'CSV', 'b-download', false)],
   );
   if (how == null || !context.mounted) return;
@@ -238,7 +238,7 @@ class _SheetPlanPageState extends State<_SheetPlanPageOpen> {
     return TkPageScreen(
       title: _file.name,
       backLabel: 'Back to ${str(_page.c['class'])}',
-      description: 'Taskiem reads every cell before anything is saved. Rows are matched by admission number, never by name; a blank cell is absent (ABS), never zero; a total or grade column is ignored, as Taskiem works them out.',
+      description: 'Taskiem reads every cell before anything is saved. Rows are matched by admission number, never by name; a blank exam is absent, but an exam column blank for everyone is an exam not in yet, and any other blank score counts as 0; a blank day, comment or rating leaves what is saved; a total or grade column is ignored, as Taskiem works them out.',
       foot: problems != null || _error != null
           ? TkCta(label: problems != null ? 'Choose the fixed file' : 'Choose another file', onTap: _again)
           : p != null
@@ -293,6 +293,8 @@ class _SheetPlanPageState extends State<_SheetPlanPageOpen> {
     final read = maps(p['read']);
     final ignored = strs(p['ignored']);
     final extras = strs(p['extras']);
+    final blank = maps(p['blank']);
+    final records = maps(p['records']);
     final n = kobo(p['students']);
     return [
       TkPageFigure(
@@ -316,8 +318,11 @@ class _SheetPlanPageState extends State<_SheetPlanPageOpen> {
                 amount: k > 0 ? '$k' : null,
               );
             }(),
-          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: marked absent, not zero', subLines: 3, icon: 'b-clock', amount: '${kobo(a['students'])}'),
-          if (extras.isNotEmpty) TkListRow(title: 'Also brings in', sub: namesLine(extras), subLines: 4, icon: 'b-plus'),
+          for (final a in absent) TkListRow(title: 'Missed the exam', sub: absentWords(str(a['subject']), str(p['missed_exam_counts'])), subLines: 3, icon: 'b-clock', amount: '${kobo(a['students'])}'),
+          for (final s in strs(p['exam_blank'])) TkListRow(title: 'No exam scores yet', sub: '$s: the exam column is blank, so the exam is not changed. For a student who missed it, type ABS', subLines: 4, icon: 'b-clock'),
+          for (final a in blank) TkListRow(title: 'A score left blank', sub: '${str(a['subject'])}, before the exam: it counts as 0', subLines: 3, icon: 'b-alert', amount: '${kobo(a['students'])}'),
+          for (final r in records) TkListRow(title: '${str(r['what'])[0].toUpperCase()}${str(r['what']).substring(1)}', titleLines: 2, sub: '${recordMoves(r)} · a blank cell leaves what is saved', subLines: 3, icon: kobo(r['replaced']) > 0 ? 'b-swap' : 'b-plus'),
+          if (extras.isNotEmpty && records.isEmpty) const TkListRow(title: 'Days, comments and ratings', titleLines: 2, sub: 'The same as before', icon: 'b-check'),
         ],
       ),
       if (read.isNotEmpty || ignored.isNotEmpty)

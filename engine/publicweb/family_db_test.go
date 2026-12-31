@@ -46,6 +46,17 @@ func TestFamilyPageThroughTheDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Two who run the school's fees, to be told what families send.
+	const bursars = 2
+	for _, role := range []string{"owner", "admin"} {
+		id := uuid.New()
+		if _, err := env.DB.Admin.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'm')`, id, id.String()+"@school.test"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.DB.Admin.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)`, env.Tenant, id, role); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var term schools.Term
 	var fam schools.Family
 	var ebube, chidi schools.StudentDetail
@@ -162,6 +173,10 @@ func TestFamilyPageThroughTheDatabase(t *testing.T) {
 	if body := page("/s/" + token); !strings.Contains(body, "₦50,000 by bank transfer on 21 Oct 2026") || !strings.Contains(body, "The school is looking for it") {
 		t.Error("the claim is not on the page")
 	}
+	// Those who run the fees are told, once.
+	if err := env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND kind = 'school_claim_made'`, env.Tenant).Scan(&paid); err != nil || paid != bursars {
+		t.Errorf("%d told of the claim, of %d: %v", paid, bursars, err)
+	}
 	// The matcher lists it beside the unmatched money.
 	in(func(tx pgx.Tx) error {
 		list, err := s.OpenClaims(ctx, tx, env.Tenant, 50)
@@ -184,6 +199,18 @@ func TestFamilyPageThroughTheDatabase(t *testing.T) {
 	if body := page("/s/" + token); !strings.Contains(body, "Found and counted") {
 		t.Error("the matched claim is not on the page")
 	}
+	// One the school dismisses shows the school's words for it.
+	in(func(tx pgx.Tx) error {
+		c, err := s.RecordClaim(ctx, tx, env.Tenant, fam.ID, schools.ClaimIn{StudentID: ebube.ID, AmountKobo: 900_000, PaidOn: "2026-10-21", How: "pos"}, "family")
+		if err != nil {
+			return err
+		}
+		_, err = s.ResolveClaim(ctx, tx, env.Tenant, c.ID, "The POS slip was declined", "user:ada")
+		return err
+	})
+	if body := page("/s/" + token); !strings.Contains(body, "₦9,000 by POS") || !strings.Contains(body, "From the school: The POS slip was declined") {
+		t.Error("the school's words are not beside the dismissed claim")
+	}
 	// Dismissing needs a reason; a resolved claim is not resolved again.
 	in(func(tx pgx.Tx) error {
 		if _, err := s.ResolveClaim(ctx, tx, env.Tenant, claims[0].ID, "no such transfer", "user:ada"); err == nil {
@@ -201,8 +228,8 @@ func TestFamilyPageThroughTheDatabase(t *testing.T) {
 	if err := s.DrainFamilyInbox(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if res := postForm(h, formHost, "/s/"+token+"/plan", url.Values{"child": {chidi.ID.String()}, "idem": {"p2"}, "amount1": {"50,000"}, "date1": {d1}}); !strings.Contains(res.Header().Get("Location"), "err=pending") {
-		t.Errorf("a second plan: %s", res.Header().Get("Location"))
+	if res := postForm(h, formHost, "/s/"+token+"/plan", url.Values{"child": {chidi.ID.String()}, "idem": {"p2"}, "amount1": {"50,000"}, "date1": {d1}}); !strings.Contains(res.Body.String(), familyErrors["pending"]) {
+		t.Errorf("a second plan: %d", res.Code)
 	}
 	var plans []schools.PlanRequest
 	in(func(tx pgx.Tx) error {

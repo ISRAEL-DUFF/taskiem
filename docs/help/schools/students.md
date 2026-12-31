@@ -8,7 +8,7 @@ who_can_see: [owner, admin, operator, auditor, viewer, bursar, exam_officer, hea
 who_can_change: [owner, admin, operator, bursar]
 needs: [schools, at least one class]
 on: [web, phone, chat]
-sources: [web/src/pages/Schools.tsx, web/src/lib/schools.ts, web/src/pages/SchoolFees.tsx, mobile/lib/school/students_page.dart, mobile/lib/school/school_words.dart, mobile/lib/school/school_tab.dart, api/schools.go, api/chat_school_words.go, api/chat_school_said.go, api/chat_actions.go, engine/schools/students.go, engine/schools/families.go, engine/schools/classes.go, engine/schools/importcsv.go, engine/access/access.go]
+sources: [web/src/pages/Schools.tsx, web/src/pages/SchoolGuardians.tsx, web/src/lib/schools.ts, web/src/pages/SchoolFees.tsx, mobile/lib/school/students_page.dart, mobile/lib/school/family_edit.dart, mobile/lib/school/school_words.dart, mobile/lib/school/school_tab.dart, api/schools.go, api/chat_school_words.go, api/chat_school_said.go, api/chat_actions.go, engine/schools/students.go, engine/schools/families.go, engine/schools/classes.go, engine/schools/importcsv.go, engine/access/access.go]
 verified: b3899a269
 ---
 
@@ -61,7 +61,7 @@ A Teacher does not see this page. The person at the gate has a page of their own
 
 Add the school's classes first. Every student is in one.
 
-This is for a child with no brother or sister in the school yet. If one is here already, their parent's phone number is taken, and Taskiem refuses it. Bring that child in with a file instead. See **Import students**.
+If a brother or sister is in the school already, put the child in the same family. Their parent's phone number is taken, so Taskiem refuses it for a new family.
 
 **On the web**
 
@@ -69,8 +69,9 @@ This is for a child with no brother or sister in the school yet. If one is here 
 2. Fill in **Name** and **Admission number**.
 3. Choose the **Class**.
 4. If you have it, fill in **Date of birth (optional)**.
-5. Under **Their family**, fill in the **Guardian's name** and **Guardian's phone**, such as 08031234567. You can add their email and relationship. Check the phone well: no page lets you correct it later.
-6. Press **Add student**.
+5. Under **Their family**, leave **A new family** and fill in the **Guardian's name** and **Guardian's phone**, such as 08031234567. You can add their email and relationship.
+6. For a brother or sister, choose **The family of a brother or sister already here** in place of it. Type the brother's or sister's admission number and press **Find the family**. Look at the guardians it shows.
+7. Press **Add student**.
 
 **On the phone**
 
@@ -80,7 +81,8 @@ This is for a child with no brother or sister in the school yet. If one is here 
 4. Look at **Class**. The first class is chosen already, so change it if it is not the right one.
 5. If you have it, choose the **Date of birth**.
 6. Under **Guardian**, fill in **Name** and **Phone**. Tap **Saved** to pick a number you saved in Taskiem.
-7. Tap **Add the student**.
+7. For a brother or sister, tap **A brother or sister is here already** in place of it. Type the brother's or sister's admission number, tap **Find the family**, then **Join this family**.
+8. Tap **Add the student**.
 
 **In chat**
 
@@ -142,13 +144,15 @@ Open the student on the web or the phone.
 **On the web**
 
 1. In the menu, open **Schools**, and open the student.
-2. In **Move to**, choose the class. It is saved the moment you choose, and no question is asked.
+2. In **Move to**, choose the class.
+3. Read the question, and press the button with the class's name, such as **Move to JSS 2**.
 
 **On the phone**
 
 1. Open the **School** tab, then **Students**, and open the student.
 2. Tap the three dots at the top.
 3. Tap **Move to another class**, and choose the class.
+4. Read the question, and tap **Move**.
 
 **In chat**
 
@@ -163,13 +167,15 @@ This is not in chat. Use the web or the phone.
 **On the web**
 
 1. In the menu, open **Schools**, and open the student.
-2. In **Status**, choose **Withdrawn**, **Graduated** or **Active**. It is saved the moment you choose, and no question is asked.
+2. In **Status**, choose **Withdrawn**, **Graduated** or **Active**.
+3. Read what it does, and press the button, such as **Mark as withdrawn**.
 
 **On the phone**
 
 1. Open the **School** tab, then **Students**, and open the student.
 2. Tap the three dots at the top.
 3. Tap **Change the status**, and choose **Active**, **Withdrawn** or **Graduated**.
+4. Read what it does, and tap the button, such as **Mark as withdrawn**.
 
 **In chat**
 
@@ -200,19 +206,43 @@ There is nothing to press. An owner sees the names.
 
 **To undo it:** leave the page. The names are hidden when you open it again.
 
-### Correct a name, a date of birth or a family
+### Put a child in another family, or in a first one
+
+**On the web**
+
+1. In the menu, open **Schools**, and open the student.
+2. Go to **Family**, and press **Change family**. If the child has no family, press **Join a brother's or sister's family**, or **Add a guardian** for a new one.
+3. For a family that is here, type a brother's or sister's admission number and press **Find the family**.
+4. Read who the guardians are and what changes, and press **Move to this family** or **Join this family**.
+
+**On the phone**
+
+1. Open the **School** tab, then **Students**, and open the student.
+2. Tap the three dots at the top, then **Change family**. If the child has no family, go down to **Family** and tap **Join a brother's or sister's family**, or **Add a guardian**.
+3. Type a brother's or sister's admission number, and tap **Find the family**.
+4. Look at the guardians, and tap **Move to this family** or **Join this family**.
+
+**In chat**
+
+This is not in chat. Use the web or the phone.
+
+**What happens next:** the new family's guardians see the child's fees and results, and get the messages. The old family gets nothing more about the child. Nothing is sent when you save.
+
+**To undo it:** move the child back the same way.
+
+### Correct a name or a date of birth
 
 No page has a button for this. A file with the same admission number does it.
 
 **On the web**
 
 1. Make a file for this one child, with the right details. Use the same admission number.
-2. Write the guardian's phone exactly as it is now, with their email and relationship. A phone of another family moves the child into that family. An email or a relationship left out is emptied.
+2. Write the guardian's name and phone exactly as they are now. The phone of another family is refused. An email, a relationship or a date of birth you leave out stays as it is. If you cannot see the guardian's name and phone, ask an owner for them. A child with no guardian needs one added first.
 3. Bring the file in with **Import students**. It updates the child, and does not add a second one.
 
 **On the phone**
 
-1. Make a file for this one child, as a CSV, with the same admission number, the right details, and the guardian's phone, email and relationship as they are now.
+1. Make a file for this one child, as a CSV, with the same admission number, the right details, and the guardian's name and phone as they are now.
 2. Open **Students**, tap the arrow at the top, and choose the file.
 
 **In chat**
@@ -273,7 +303,9 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 | "Give the student's name.", "Give the student's admission number." or "Choose the student's class." | That box is empty. | Fill it in. |
 | "An admission number has letters, digits and / _ . or -, such as GCA/2026/014." | It has a space or another sign in it. | Write it with a stroke or a dash in place of the space. |
 | "a student has the admission number GCA/2026/014 already" | Another child has it. | Look for that child under **Everyone**. Give the new child another number. |
-| "the guardian with the phone •••1234 is in another family already: a guardian belongs to one family" | A brother or sister is in the school already. Or the phone is wrong. | Check the phone. If it is right, bring this child in with a file. |
+| "the guardian with the phone •••1234 is in another family already: a guardian belongs to one family" | A brother or sister is in the school already. Or the phone is wrong. | Check the phone. If it is right, choose the family of the brother or sister in place of a new one. |
+| "No other student has the admission number SUN/009." | The brother's or sister's number is wrong. | Look for them on **Students** and copy the number. |
+| "SUN/009 is in no family yet." | The brother or sister has no guardian. | Open their page and add a guardian first. |
 | "Give the guardian's name." or "Give the guardian's phone number." | You gave one without the other. | Give both, or leave both empty. |
 | "Write the phone as 08031234567 or +2348031234567." | The phone number is not right. | Check the digits. |
 | "That email address does not look right." | The email has a mistake. | Correct it, or leave it empty. |
@@ -288,7 +320,6 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 
 - It does not delete a student.
 - It has no button to correct a name, an admission number or a date of birth.
-- It does not add a brother or sister of a child who is already here. Use a file.
 - It does not keep a daily register of who came to school.
 - It does not hold a child's photo, address or health notes.
 - It lists up to 1,000 students at a time. Choose a class to see the rest.
@@ -296,7 +327,7 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 
 ## Questions people ask
 
-**I added a child without a parent. How do I add the parent now?** Bring in a file with the child's line, the same admission number, and the parent's name and phone.
+**I added a child without a parent. How do I add the parent now?** Open the child, go to **Family**, and press **Add a guardian**. It is on the web and the phone.
 
 **Must I give a guardian?** No, in **Add a student**. But no message about fees can reach a family with no phone number.
 
@@ -314,7 +345,7 @@ None. Adding a child, moving them or changing their status sends nothing to anyb
 
 ## Related
 
-- Bringing in students from a file (`schools/import-students`): many at once, brothers and sisters, and corrections.
+- Bringing in students from a file (`schools/import-students`): many at once, and corrections.
 - Families (`schools/families`): guardians, and sending them their page.
 - Classes, sessions and terms (`schools/classes-and-terms`): add these first.
 - Promotion (`schools/promotion`): the whole school moves up together.

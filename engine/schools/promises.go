@@ -16,14 +16,16 @@ import (
 // Promises to pay (docs/spec/schools.md 11.2; docs/schools.md#promises):
 // the bursar records a date and a note ("salary comes on the 25th").
 // Reminders skip the family until the date; the check that runs after it
-// finds the promise kept when the balance moved down, missed when it did
-// not, each exactly once (the row leaves open once), and the student is
-// back on Debtors flagged. A promise can be withdrawn; none is deleted.
+// finds the promise kept when what was owed as it was made has been paid
+// since (or nothing is owed now), part paid when only some was, missed when
+// nothing came, each exactly once (the row leaves open once), and the
+// student is back on Debtors flagged. A promise can be withdrawn; none is deleted.
 
 // Promise states.
 const (
 	PromiseOpen      = "open"
 	PromiseKept      = "kept"
+	PromisePartPaid  = "part_paid"
 	PromiseMissed    = "missed"
 	PromiseWithdrawn = "withdrawn"
 )
@@ -148,7 +150,7 @@ func (s *Schools) Promise(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) 
 // PromiseFilter narrows the promises listed.
 type PromiseFilter struct {
 	Student *uuid.UUID
-	// Status: open, kept, missed, withdrawn, or "" for every status.
+	// Status: open, kept, part_paid, missed, withdrawn, or "" for every status.
 	Status string
 	// Latest keeps only each student's latest promise.
 	Latest bool
@@ -195,38 +197,47 @@ func (s *Schools) WithdrawPromise(ctx context.Context, tx pgx.Tx, tenant, id uui
 	return s.Promise(ctx, tx, tenant, id)
 }
 
-// checkPromises decides each open promise past its date, once: kept when
-// the balance moved down since it was made (or is nothing), missed
-// otherwise. The bursars are told of the missed ones.
-func (s *Schools) checkPromises(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (kept, missed int, err error) {
-	rows, err := tx.Query(ctx, `SELECT id, student_id, balance_kobo FROM school_promises WHERE tenant_id = $1 AND status = 'open' AND promised_on < $2::date ORDER BY promised_on, created_at FOR UPDATE`, tenant, s.today().Format(time.DateOnly))
+// checkPromises decides each open promise past its date, once. A promise is
+// to pay what was owed when it was made: it is kept when at least that was
+// counted for the student since (or nothing is owed now), part paid when
+// less was, missed when nothing was. The bursars are told of the last two.
+func (s *Schools) checkPromises(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (kept, part, missed int, err error) {
+	rows, err := tx.Query(ctx, `SELECT id, student_id, balance_kobo, created_at FROM school_promises WHERE tenant_id = $1 AND status = 'open' AND promised_on < $2::date ORDER BY promised_on, created_at FOR UPDATE`, tenant, s.today().Format(time.DateOnly))
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	type due struct {
 		id, student uuid.UUID
 		balance     int64
+		at          time.Time
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
-		return d, r.Scan(&d.id, &d.student, &d.balance)
+		return d, r.Scan(&d.id, &d.student, &d.balance, &d.at)
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	var lines []string
 	for _, d := range list {
 		now, err := studentBalance(ctx, tx, tenant, d.student)
 		if err != nil {
-			return kept, missed, err
+			return kept, part, missed, err
+		}
+		paid, err := paidSince(ctx, tx, tenant, d.student, d.at)
+		if err != nil {
+			return kept, part, missed, err
 		}
 		status := PromiseMissed
-		if now <= 0 || now < d.balance {
+		switch {
+		case now <= 0 || paid >= d.balance:
 			status = PromiseKept
+		case paid > 0:
+			status = PromisePartPaid
 		}
 		tag, err := tx.Exec(ctx, `UPDATE school_promises SET status = $3, resolved_at = now(), resolved_by = 'system:chasing' WHERE tenant_id = $1 AND id = $2 AND status = 'open'`, tenant, d.id, status)
 		if err != nil {
-			return kept, missed, err
+			return kept, part, missed, err
 		}
 		if tag.RowsAffected() == 0 {
 			continue
@@ -235,22 +246,41 @@ func (s *Schools) checkPromises(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			kept++
 			continue
 		}
-		missed++
+		some := "nothing paid"
+		if status == PromisePartPaid {
+			part++
+			some = invoicing.Naira(paid) + " paid"
+		} else {
+			missed++
+		}
 		var number string
 		if err := tx.QueryRow(ctx, `SELECT admission_number FROM school_students WHERE id = $1`, d.student).Scan(&number); err != nil {
-			return kept, missed, err
+			return kept, part, missed, err
 		}
-		lines = append(lines, fmt.Sprintf("%s: %s still due", number, invoicing.Naira(now)))
+		lines = append(lines, fmt.Sprintf("%s: %s, %s still due", number, some, invoicing.Naira(now)))
 	}
-	if missed > 0 {
-		n := notices.Notice{Kind: "school_promise_missed", Level: notices.Warning, Title: "A promise to pay was missed", Many: "{n} promises to pay were missed",
+	if missed+part > 0 {
+		n := notices.Notice{Kind: "school_promise_missed", Level: notices.Warning, Title: "A promise to pay was missed", Many: "{n} promises to pay were not kept",
 			Body: strings.Join(lines, "\n"), Link: "/schools/debtors?has=missed", Group: "school_promise_missed"}
-		if missed > 1 {
-			n.Title = fmt.Sprintf("%d promises to pay were missed", missed)
+		switch {
+		case missed+part > 1:
+			n.Title = fmt.Sprintf("%d promises to pay were not kept", missed+part)
+		case part == 1:
+			n.Title = "A promise to pay was part paid"
 		}
 		if err := tellBursars(ctx, tx, tenant, n); err != nil {
-			return kept, missed, err
+			return kept, part, missed, err
 		}
 	}
-	return kept, missed, nil
+	return kept, part, missed, nil
+}
+
+// paidSince is what was counted towards a student's term invoices since a
+// time, and not undone.
+func paidSince(ctx context.Context, tx pgx.Tx, tenant, student uuid.UUID, since time.Time) (int64, error) {
+	var n int64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(p.amount_kobo), 0) FROM customer_invoice_payments p JOIN school_term_invoices ti ON ti.invoice_id = p.invoice_id
+		WHERE ti.tenant_id = $1 AND ti.student_id = $2 AND p.created_at >= $3 AND p.undoes IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)`, tenant, student, since).Scan(&n)
+	return n, err
 }

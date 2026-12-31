@@ -272,7 +272,7 @@ Parts found beside invoices whose help is on another area's page.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The proprietor gets the daily close on WhatsApp | Message | No | No | WhatsApp | `schools/daily-close.md` | To do | `whatsapp:taskiem_daily_close` |
+| The owners get the daily close every morning, once it is set up: on WhatsApp or Telegram, or by email | Message | Templates › Send the proprietor the daily close every morning | No | WhatsApp, Telegram | `schools/daily-close.md` | Written | `whatsapp:taskiem_daily_close` |
 | How far ahead (days) customers may book | Setting | The shop's bookings, Booking rules | Bookings, How you take bookings, How far ahead | No | `shop/booking-settings.md` | Written | `web:pages/StorefrontBookings#WindowEditor` `mobile/lib/chat/bookings_page.dart` |
 | How soon a booking may start | Setting | The shop's bookings, Booking rules, How soon | Bookings, Soonest a booking can start | No | `shop/booking-settings.md` | Written | `web:pages/StorefrontBookings#WindowEditor` `mobile/lib/chat/bookings_page.dart` |
 | Change cut-off: how long before the start customers may still move or cancel | Setting | The shop's bookings, Booking rules, Change cut-off | Bookings, Change or cancel | No | `shop/booking-settings.md` | Written | `web:pages/StorefrontBookings#WindowEditor` `mobile/lib/chat/bookings_page.dart` |

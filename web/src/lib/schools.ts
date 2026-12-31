@@ -101,6 +101,8 @@ export interface SchoolPromotion {
   counts: Record<string, number>;
   promoted_at: string | null;
   done: boolean;
+  /** Why the session cannot be promoted yet: its last term has not started. */
+  not_yet?: string;
 }
 
 export interface GuardianInput {
@@ -219,6 +221,28 @@ export function savedLine(p: Pick<ImportPlan, "added" | "updated">): string {
   return `Saved: ${count(p.added, "student", "students")} added, ${p.updated} updated.`;
 }
 
+/** The terms never started that starting this one leaves behind for good, the earliest first. */
+export function skippedTerms(sessions: SchoolSession[], term: Pick<SchoolTerm, "id" | "starts_on">): SchoolTerm[] {
+  return sessions
+    .flatMap((s) => s.terms)
+    .filter((t) => t.state === "planned" && t.id !== term.id && t.starts_on < term.starts_on)
+    .sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+}
+
+/** What starting a term does, said before the press: when it begins, what it skips, what ends. */
+export function startAsk(sessions: SchoolSession[], term: Pick<SchoolTerm, "id" | "name" | "starts_on">, today: string): { skips: string; line: string; button: string } {
+  const skipped = skippedTerms(sessions, term).map((t) => `${t.name} ${t.session}`);
+  const names = skipped.length > 1 ? `${skipped.slice(0, -1).join(", ")} and ${skipped[skipped.length - 1]}` : (skipped[0] ?? "");
+  const begins = term.starts_on > today ? `${term.name} begins on ${dateLabel(term.starts_on)}, not today. ` : "";
+  const now = currentTerm(sessions);
+  const ends = now ? `${now.name} ${now.session} becomes past and read-only. ` : "";
+  return {
+    skips: names ? `This skips ${names}, which ${skipped.length > 1 ? "have" : "has"} not been started. ${skipped.length > 1 ? "They" : "It"} can never be started after this, so no fees can be invoiced for ${skipped.length > 1 ? "them" : "it"}.` : "",
+    line: `${begins}Starting ${term.name} makes it the current term and enrols every active student in their class. ${ends}This cannot be undone.`,
+    button: names ? `Start ${term.name} and skip ${names}` : `Start ${term.name} now`,
+  };
+}
+
 /** What starting a term did. */
 export function startedLine(name: string, session: string, enrolled: number): string {
   return enrolled === 0 ? `${name} ${session} is the current term; everyone was enrolled already.` : `${name} ${session} is the current term: ${count(enrolled, "student", "students")} enrolled.`;
@@ -314,12 +338,67 @@ export function nextTermName(terms: Pick<SchoolTerm, "name">[]): string {
   return names.find((n) => !terms.some((t) => t.name.toLowerCase() === n.toLowerCase())) ?? "";
 }
 
+/** How many guardians a family has at most. */
+export const MAX_GUARDIANS = 6;
+
+/** What a guardian's form changes: only what was written and differs. A detail that is hidden from the person starts empty, and empty keeps it. */
+export function guardianChanges(was: SchoolGuardian, f: GuardianInput): Partial<GuardianInput> {
+  const out: Partial<GuardianInput> = {};
+  for (const k of ["name", "phone", "email", "relationship"] as const) {
+    const before = was[k] ?? "";
+    const now = (f[k] ?? "").trim();
+    if (now === before || (now === "" && (isMasked(before) || k === "name" || k === "phone"))) continue;
+    out[k] = now;
+  }
+  return out;
+}
+
+/** A guardian's form as it opens: what may be seen, and nothing where it is hidden. */
+export function guardianStart(g: SchoolGuardian): GuardianInput {
+  const shown = (v?: string) => (v && !isMasked(v) ? v : "");
+  return { name: shown(g.name), phone: shown(g.phone), email: shown(g.email), relationship: shown(g.relationship) };
+}
+
+export function guardianChangeProblem(c: Partial<GuardianInput>): string | null {
+  if (Object.keys(c).length === 0) return "Write what changes first.";
+  if (c.phone !== undefined && !phoneOK(c.phone)) return "Write the phone as 08031234567 or +2348031234567.";
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return "That email address does not look right.";
+  return null;
+}
+
+/** A family's children in a sentence, by admission number: names may be hidden. */
+export function childrenWords(f: Pick<SchoolFamily, "students">): string {
+  const c = f.students.filter((s) => s.status === "active").map((s) => s.admission_number);
+  if (c.length === 0) return "its children";
+  return c.length === 1 ? (c[0] ?? "") : `${c.slice(0, -1).join(", ")} and ${c[c.length - 1]}`;
+}
+
+/** What removing a guardian stops, said before the press. */
+export function removeGuardianWords(f: SchoolFamily): string {
+  const last = f.guardians.length === 1;
+  return `They get nothing more from the school about ${childrenWords(f)}: no invoices, reminders, receipts or results. Links to the family's page sent before stop working for everyone in the family.${
+    last ? " This family then has no guardian, so nobody gets its messages until you add one." : " The other guardians go on getting everything: send them a new link."
+  }`;
+}
+
+/** What a new phone changes, said before the press. */
+export function newPhoneWords(f: Pick<SchoolFamily, "students">): string {
+  return `Invoices, reminders, receipts and results for ${childrenWords(f)} go to the new number from now on, and nothing more goes to the old one. Links to the family's page sent before stop working for everyone in the family: send a new one after.`;
+}
+
+/** What stopping a family's links did. */
+export function stoppedLine(n: number): string {
+  return n === 0 ? "No link to this family's page was still working." : `${n === 1 ? "1 link" : `${n} links`} stopped. Send a new link when the family needs one.`;
+}
+
 export interface StudentForm {
   name: string;
   admission_number: string;
   class_id: string;
   date_of_birth: string;
   guardian: GuardianInput;
+  /** A family already here the student joins, in place of a new guardian. */
+  family_id?: string;
 }
 
 export function emptyStudentForm(classID = ""): StudentForm {
@@ -350,14 +429,16 @@ export function studentProblem(f: StudentForm): string | null {
   if (!ADMISSION.test(f.admission_number.trim())) return "An admission number has letters, digits and / _ . or -, such as GCA/2026/014.";
   if (!f.class_id) return "Choose the student's class.";
   if (f.date_of_birth && !DATE.test(f.date_of_birth)) return "Give the date of birth as a date.";
-  return guardianProblem(f.guardian, true);
+  return f.family_id ? null : guardianProblem(f.guardian, true);
 }
 
 export function studentRequest(f: StudentForm): Record<string, unknown> {
   const out: Record<string, unknown> = { name: f.name.trim(), admission_number: f.admission_number.trim(), class_id: f.class_id };
   if (f.date_of_birth) out.date_of_birth = f.date_of_birth;
   const g = f.guardian;
-  if (g.name.trim() || g.phone.trim()) {
+  if (f.family_id) {
+    out.family_id = f.family_id;
+  } else if (g.name.trim() || g.phone.trim()) {
     const guardian: Record<string, string> = { name: g.name.trim(), phone: g.phone.trim() };
     if (g.email?.trim()) guardian.email = g.email.trim();
     if (g.relationship?.trim()) guardian.relationship = g.relationship.trim();
@@ -423,6 +504,13 @@ export function promotionLine(c: Record<string, number>): string {
     c.graduate ? `${c.graduate} ${c.graduate === 1 ? "graduates" : "graduate"}` : "",
   ].filter(Boolean);
   return parts.length ? `${parts.join(", ")}.` : "No active students to promote.";
+}
+
+/** What a promotion did to one student. */
+export function movedWords(s: Pick<SchoolPromotion["students"][number], "action" | "class" | "next">): string {
+  if (s.action === "graduate") return "Graduated";
+  if (s.action === "leave") return "Left the school";
+  return s.action === "repeat" ? `Repeats ${s.class}` : `Moved up to ${s.next}`;
 }
 
 /** The current term of the school, if one runs. */

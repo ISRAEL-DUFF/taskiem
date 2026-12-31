@@ -35,7 +35,7 @@ A plan does not change how much is owed. While the family keeps to it, Taskiem s
 - **Waiting for a decision**: the family asked, and the school has not answered.
 - **Plan in good standing**: every part that is due is paid.
 - **Plan in arrears** (web) or **Behind** (phone): a part is late, and not fully paid.
-- **Plan settled** (web) or **Settled** (phone): the whole plan is paid.
+- **Plan paid up** (web) or **Paid up** (phone): every part of the plan is paid. If more is still owed, Taskiem treats the child as any other who owes.
 - **Grace**: extra days after a part's day, before it counts as late.
 - **Fees page**: the family's own page, opened from a link in the school's messages. It needs no Taskiem account.
 
@@ -43,13 +43,14 @@ A plan does not change how much is owed. While the family keeps to it, Taskiem s
 
 - **Web, a child's plan:** in the menu, choose **Schools**, then **Students**, and press the student. Go down to **Payment plans**. On a small screen, press **Menu** at the bottom first.
 - **Phone, a child's plan:** tap the **School** tab, then **Students**, then the student. Go down to **Chasing**.
+- **Families who are asking:** open **Debtors**. They are at the top, under **Families asking for a payment plan**. On the phone it is **Asking for a payment plan**.
 - **All children on a plan:** open **Debtors** and choose **Plan in good standing** or **Plan in arrears** under **Show**. On the phone, tap **On a plan** or **Behind on a plan**.
 - **Family:** open the link in any message from the school. Go down to **Ask for a payment plan**.
 - **Chat:** a plan cannot be approved by typing.
 
 ## Who can use it
 
-**An owner** approves and declines plans. Somebody with a role of your own that may approve for the school can too.
+**An owner** approves and declines plans. So can somebody whose role the owner made with **school.approve** in it.
 
 **An admin, an operator, a bursar, an auditor, a viewer, an exam officer and a head teacher** can see a plan. In place of the buttons, the web says "Someone who may approve for the school decides it." The phone says **Asked**.
 
@@ -59,18 +60,18 @@ A plan does not change how much is owed. While the family keeps to it, Taskiem s
 
 The answer goes to the family by SMS, or on WhatsApp or Telegram if they asked your school for updates there. These may not be on yet for every school. Then the family can still read the answer on its fees page.
 
-**Taskiem does not tell you when a family asks.** Look at the student's page, and ask parents to call you after they ask.
+**When a family asks**, the bell on the web tells the owner, admins, operators and bursars, and anybody who may approve for the school. The request stays on **Debtors** until it is answered.
 
 ## How to
 
 ### Approve a plan
 
-The family is told at once, and an approved plan cannot be taken back. Check that the parts add up to **everything the child owes**.
+The family is told at once, and an approved plan cannot be taken back. The page says how much the child owes now, and how much of it the plan leaves out. When the plan is paid, reminders start again for what was left out.
 
 **On the web**
 
 1. In the menu, choose **Schools**, then **Students**, and press the student.
-2. Under **Payment plans**, read the parts, the total and the family's message.
+2. Under **Payment plans**, read the parts, the total, the family's message and what the child owes now.
 3. Press **Approve…**.
 4. Change an amount or a date if you like. Press **Add an instalment** for one more. To take one out, empty its amount and its date.
 5. Write **A note to the family** if you like. The family reads it.
@@ -79,7 +80,7 @@ The family is told at once, and an approved plan cannot be taken back. Check tha
 **On the phone**
 
 1. Tap the **School** tab, then **Students**, then the student.
-2. Under **Chasing**, tap **Look** beside **A payment plan asked for**.
+2. Under **Chasing**, tap **Look** beside **A payment plan asked for**. Read what the child owes now, under the parts.
 3. Under **In how many parts**, keep the family's number, or tap 2, 3 or 4. Another number splits the same total evenly. To type your own amounts and dates, use the web.
 4. Write a note to the family if you like, and tap **Approve the plan**.
 
@@ -114,7 +115,7 @@ The family is told at once.
 
 1. In the menu, choose **Schools**, then **Debtors**.
 2. Under **Show**, choose **Plan in arrears** to see who is behind. The row says which part, how much is short and for how many days.
-3. Press the student for the whole plan, under **Chasing**.
+3. Press the student for the whole plan. It is under **Payment plans**, in **Chasing**.
 
 **On the phone**
 
@@ -135,7 +136,7 @@ You do not need a Taskiem account.
 1. Open the link in any message from the school. It opens your fees page.
 2. If you have more than one child in the school, choose the child.
 3. Go down to **Ask for a payment plan**.
-4. Type the first amount and the day you will pay it. Do the same for each part, up to six. The days must be in order. Make the parts add up to all that you owe.
+4. Type the first amount and the day you will pay it. Do the same for each part, up to six. The days must be in order. The page says how much is owed now. If your parts come to less, the rest is still owed.
 5. Write a short message if you like, such as "My salary comes at month end".
 6. Press **Ask for this plan**.
 
@@ -164,9 +165,10 @@ You do not need a Taskiem account.
 | --- | --- | --- | --- |
 | Each guardian of the family with a phone number | WhatsApp or Telegram if they asked for updates there, if not SMS | You approve | That the plan is approved, in how many instalments, and a link to the fees page. The child is named by admission number |
 | The same people | The same | You decline | That it was not approved, and a link to the fees page |
+| Owners, admins, operators and bursars, and people who may approve for the school | The bell on the web | A family asks for a plan | Which child, by admission number, and that a plan is asked for |
 | Owners, admins, operators and bursars | The bell on the web | A part is not paid in time | "A payment plan instalment was missed", with the admission number, the part and how much is short |
 
-Nobody at the school gets a message when a family asks. The family gets no message when a part is late. You can send a reminder then.
+The family gets no message when a part is late. You can send a reminder then.
 
 ## If something goes wrong
 
@@ -189,9 +191,9 @@ On the family's page:
 | "The school has not decided your last request yet." | Wait for the answer, or call the school. |
 | "This link has expired. Ask the school for a new one." | Use the link in the newest message, or ask for a new link. |
 
-### The plan is settled, but the child still owes
+### The plan is paid up, but the child still owes
 
-The plan was for less than the fees. Taskiem does not send reminders about a child whose last plan is settled, so call the family. A new plan for what is left puts it right.
+The plan was for less than the fees, or a later term was billed. You can send reminders again, and the child is no longer cleared by the plan. The family can ask for a new plan for what is left.
 
 ## What it does not do
 

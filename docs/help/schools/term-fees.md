@@ -103,9 +103,9 @@ Save before you choose another class. Choosing another class throws away what yo
 
 - **Invoices not made yet** use the new fees.
 - **Drafts** of the class change with the fees. Taskiem says how many: "2 draft invoices follow the change" on the web, "2 drafts updated" on the phone.
-- **Invoices already sent do not change.** To charge more or less on one, add a change on that invoice's own page.
+- **Invoices already sent do not change.** To charge more or less on one, open that invoice and choose **Amend**.
 
-Take care with optional items. If you change an item's **name**, Taskiem takes it as a new item. No student is ticked for it any more, and you must tick them again. The same happens when a required item becomes optional: nobody pays it until you tick them.
+If you change an item's **name**, the students who take it stay ticked. Take care when a required item becomes optional: nobody pays it until you tick them. If you take an optional item out and add it again, its ticks are lost.
 
 **To undo it:** put the old amounts back and save. Ticks that were lost do not come back.
 
@@ -137,7 +137,7 @@ Copying **replaces** the whole list of the class you are on, and saves at once. 
 - **What it does:** names one thing the class pays for. The family sees this name on the invoice.
 - **Choices:** any name of at most 80 characters. A class cannot have the same name twice. A class has at most 40 items.
 - **Starts as:** empty.
-- **When you change it:** drafts show the new name. For an optional item, every student ticked for it is unticked.
+- **When you change it:** drafts show the new name. Students ticked for an optional item stay ticked.
 - **Who can change it:** an owner, an admin, an operator or a bursar.
 - **Where:** web and phone, a term's **Fees**.
 
@@ -193,7 +193,7 @@ That invoice was already sent. Open it and add a change, or leave it as it is.
 
 ### I can't see Schools
 
-Schools is off, or your role may not see the school's records. Ask an owner.
+Schools is off, or your role may not see the school's records. An owner turns Schools on in the web's **Settings**, under **Schools**. If it is on already, ask an owner for the right role.
 
 ## What it does not do
 

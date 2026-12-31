@@ -144,11 +144,17 @@ func (s *Schools) processAsk(ctx context.Context, id, tenant, family uuid.UUID, 
 	return s.In(ctx, tenant, func(tx pgx.Tx) error {
 		switch kind {
 		case "claim":
-			_, err := s.RecordClaim(ctx, tx, tenant, family, ClaimIn{StudentID: ask.StudentID, AmountKobo: ask.AmountKobo, PaidOn: ask.PaidOn, How: ask.How, Reference: ask.Reference, Note: ask.Note}, "family:"+family.String())
-			return dropInvalid(s, id, err)
+			c, err := s.RecordClaim(ctx, tx, tenant, family, ClaimIn{StudentID: ask.StudentID, AmountKobo: ask.AmountKobo, PaidOn: ask.PaidOn, How: ask.How, Reference: ask.Reference, Note: ask.Note}, "family:"+family.String())
+			if err != nil {
+				return dropInvalid(s, id, err)
+			}
+			return s.tellClaim(ctx, tx, tenant, c)
 		case "plan":
-			_, err := s.RequestPlan(ctx, tx, tenant, family, PlanIn{StudentID: ask.StudentID, Instalments: ask.Instalments, Message: ask.Message})
-			return dropInvalid(s, id, err)
+			p, err := s.RequestPlan(ctx, tx, tenant, family, PlanIn{StudentID: ask.StudentID, Instalments: ask.Instalments, Message: ask.Message})
+			if err != nil {
+				return dropInvalid(s, id, err)
+			}
+			return s.tellPlanAsked(ctx, tx, tenant, p)
 		case "link":
 			var business string
 			if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business); err != nil {

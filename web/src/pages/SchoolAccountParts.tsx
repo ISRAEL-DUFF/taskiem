@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Skeleton, useAction, useLoad } from "../ui";
 import { plainMessage, schoolAccess, type SchoolSettings } from "../lib/schools";
 import {
+  accountOn,
   accountStatus,
   feeLine,
   idProblem,
@@ -116,12 +117,12 @@ export function IssuingSettings() {
               ))}
             </select>
           </Field>
-          {chosen?.needs_account && chosen.connection !== TASKIEM_CHANNEL && (
+          {chosen?.needs_account && (
             <Field label="Wallet the numbers pay into" hint={`The wallet's id on ${chosen.rail}.`}>
               <input value={value.account ?? ""} onChange={(e) => setForm({ ...value, account: e.target.value })} placeholder="wal_…" />
             </Field>
           )}
-          {chosen?.creates_wallet && chosen.connection !== TASKIEM_CHANNEL && !settings.data?.issuing?.account && (
+          {chosen?.creates_wallet && !(settings.data?.issuing?.connection === chosen.connection && settings.data.issuing.account) && (
             <CreateWallet
               connection={chosen.connection}
               rail={chosen.rail}
@@ -246,7 +247,7 @@ export function StudentAccountPanel({ studentID }: { studentID: string }) {
   const send = useAction();
   const data = accounts.data;
   const issuing = data?.issuing_connection ?? "";
-  const mine = data?.accounts.find((a) => a.connection === issuing) ?? data?.accounts[0];
+  const mine = data && accountOn(data.accounts, issuing);
   const issued = data?.accounts.filter((a) => a.status === "issued") ?? [];
   // What the issuing connection's rail needs: a parent's BVN or NIN on Flutterwave.
   const settings = useLoad(() => (may.manage ? get<SchoolSettingsWithIssuing>("/v1/settings/schools") : Promise.resolve(undefined)), [may.manage]);
@@ -322,6 +323,11 @@ export function StudentAccountPanel({ studentID }: { studentID: string }) {
           </div>
           <ErrorBox error={send.error} />
         </div>
+      )}
+      {issued.length > 0 && issuing && !issued.some((a) => a.connection === issuing) && (
+        <p className="hint" data-testid="student-account-moved">
+          The school now issues account numbers on {issuing}, where this student has none yet. The number above still works.
+        </p>
       )}
       {mine && mine.status !== "issued" && (
         <div className="notice" data-testid="student-account-problem">

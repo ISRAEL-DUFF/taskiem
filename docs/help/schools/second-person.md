@@ -48,7 +48,7 @@ It is there once **Schools** is turned on. No second person is needed until an o
 
 ## Who can use it
 
-**An owner** answers requests. Somebody with a role of your own that may approve for the school can too. **Nobody can answer their own request**, not even an owner.
+**An owner** answers requests. So can somebody whose role the owner made with **school.approve** in it. **Nobody can answer their own request**, not even an owner.
 
 **Only an owner** chooses the amounts. Others who open the settings can look, but not change them.
 
@@ -58,7 +58,7 @@ It is there once **Schools** is turned on. No second person is needed until an o
 
 **A teacher and the person at the gate** do not see it.
 
-**If your school has only one owner**, nobody can approve what that owner records. Give a second person the right first.
+**If your school has only one owner**, nobody can approve what that owner records. Give a second person the right first: make a role with **school.approve** in it, under **Settings**, then **Team**, and give it to somebody you trust (see `team/make-your-own-role`). That person can then answer what waits already, too.
 
 WhatsApp and Telegram may not be on yet for every business, and each person must link their own number. If they are off, use the web or the phone app.
 
@@ -92,11 +92,11 @@ When you approve, it counts at once. There is no button to take it back.
 
 - **Cash or another payment at the desk** counts towards the student's fees, and a receipt is made.
 - **Money matched by hand** counts towards the invoice.
-- **A discount** is given, and comes off the student's draft and next invoices.
+- **A discount** is given, and comes off the student's draft and next invoices. If the term's invoice was sent already, it does not change. The request says so before you approve, with the invoice's number. To take the discount off that invoice too, open the invoice and choose **Amend**.
 - **A discount on a sent invoice** changes that invoice. The family is told of the change.
 - **A term invoice with a big discount** is made. It is sent to the family if the person who asked chose to send.
 - **Declined**: nothing counts and nothing changes.
-- The person who asked sees the answer in the bell on the web. If you declined on the web or the phone, they see why. **Reject** in WhatsApp or Telegram asks no reason, so they see none: tell them yourself.
+- The person who asked sees the answer in the bell on the web. If you declined on the web or the phone, they see why. **Reject** in WhatsApp or Telegram asks no reason. They see that none was given and that they should ask you, so tell them yourself.
 
 **To undo it:** an answer cannot be changed. If you approved by mistake, put right the payment, the discount or the invoice itself. If you declined by mistake, the person asks again.
 
@@ -126,14 +126,14 @@ You cannot follow your request by typing.
 
 1. In the menu, choose **Schools**, then **Settings**. Go to **Cash threshold**.
 2. Choose **A second person at or above an amount**.
-3. Type the **Cash threshold (₦)**, such as 50000. If you type 0, every posting waits.
+3. Type the **Cash threshold (₦)**, such as 50000. Take care with 0: here it means **every** posting waits. (For discounts, 0 means none waits.)
 4. Press **Save the cash threshold**.
 
 **On the phone**
 
 1. Tap the **School** tab, then **School settings**.
 2. Under **A second person**, tap **Cash at or above**.
-3. Type the amount and save. Leave it empty for never.
+3. Type the amount and save. Leave it empty for never. If you type 0, every posting waits.
 
 **In chat**
 
@@ -155,13 +155,13 @@ You cannot choose it by typing.
 
 1. Tap the **School** tab, then **School settings**.
 2. Under **A second person**, tap **Discounts at or above**.
-3. Type the amount and save. Type 0 for never. The row then shows ₦0, which means that no discount waits.
+3. Type the amount and save. Type 0 for never. The row then shows **Never needed**.
 
 **In chat**
 
 You cannot choose it by typing.
 
-**What happens next:** it counts for the next discount. It also counts for a discount you gave before: if that discount is as big as the amount, the child's next term invoice waits for a second person. Nobody is told.
+**What happens next:** it counts for the next discount. What waits already still needs an answer. It also counts for a discount you gave before: if that discount is as big as the amount, the child's next term invoice waits for a second person. A discount that a second person approved does not wait again. Nobody is told.
 
 **To undo it:** set it to 0 and save.
 
@@ -170,9 +170,9 @@ You cannot choose it by typing.
 ### Cash threshold
 
 - **What it does:** money taken at the desk of this amount or more waits for a second person. It is the same for cash, a transfer, a card machine and any other way recorded by hand. It also counts for money entered by hand and matched to a school invoice.
-- **Choices:** none, or any whole number of naira. On the web, 0 makes every posting wait.
+- **Choices:** none, or any whole number of naira. 0 makes every posting wait.
 - **Starts as:** no second person needed.
-- **When you change it:** it counts from the next payment. Smaller amounts for one student may also wait when they add up.
+- **When you change it:** it counts from the next payment. Smaller amounts recorded for one student are added together, so a few small ones can wait too.
 - **Who can change it:** an owner.
 - **Where:** web, **Schools**, **Settings**. Phone, **School settings**, **Cash at or above**.
 

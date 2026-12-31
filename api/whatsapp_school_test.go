@@ -98,7 +98,7 @@ func TestWhatsAppSchoolApprovals(t *testing.T) {
 	if r := tap(on, om2.Buttons[1].ID); !strings.Contains(r, "rejected") && !strings.Contains(r, "declined") {
 		t.Errorf("declined: %q", r)
 	}
-	if got := owner.must(200, "GET", "/v1/schools/payments?status=declined", nil)["postings"].([]any); len(got) != 1 || got[0].(map[string]any)["decision_reason"] != "Declined from whatsapp" {
+	if got := owner.must(200, "GET", "/v1/schools/payments?status=declined", nil)["postings"].([]any); len(got) != 1 || got[0].(map[string]any)["decision_reason"] != "Declined on WhatsApp, with no reason given: ask them." {
 		t.Fatalf("declined %v", got)
 	}
 	if n := schoolAudits(t, w.world, "Greenfield", "school.approval.decide"); n != 2 {

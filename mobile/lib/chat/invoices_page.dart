@@ -702,10 +702,12 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
 
   /// A payment out of the invoice, asked first.
   Future<void> _undo(Map<String, dynamic> x, Map<String, dynamic> p, String from) async {
+    final rc = _receipts[_str(p['id'])];
+    final voids = rc != null && rc['voided'] != true ? ' Receipt ${_str(rc['number'])} is voided, and the family is told if they were sent it.' : '';
     final yes = await askSure(
       context,
       title: 'Undo this payment?',
-      body: 'Do this when it was matched to the wrong invoice. The payment and its undoing both stay in the history.',
+      body: 'Do this when it was matched to the wrong invoice. The payment and its undoing both stay in the history.$voids',
       icon: 'b-refund',
       danger: true,
       sum: (from, naira(_int(p['amount_kobo']))),

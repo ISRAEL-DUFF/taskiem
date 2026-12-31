@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   clearanceLine,
+  clearedFigure,
+  closedBy,
   closeMatchedLine,
   closeMoneyLine,
   closeSections,
@@ -34,6 +36,12 @@ describe("the overview's words", () => {
     expect(matchedLine({ auto_kobo: 0, person_kobo: 0, auto_percent: 0 })).toBe("Nothing counted yet.");
     expect(matchedLine({ auto_kobo: 10_000_000, person_kobo: 4_000_000, auto_percent: 71 })).toBe("₦100,000 matched by itself, ₦40,000 by a person.");
     expect(clearanceLine({ students: 3, cleared: 1, partly_paid: 1, not_paid: 1 })).toBe("1 cleared, 1 partly paid, 1 not paid of 3");
+    expect(clearanceLine({ students: 3, cleared: 3, partly_paid: 0, not_paid: 0, no_fees: 3 })).toContain("No fees are set");
+    expect(clearedFigure({ students: 3, cleared: 3, partly_paid: 0, not_paid: 0, no_fees: 3 })).toBe("No fees yet");
+    expect(clearedFigure({ students: 3, cleared: 3, partly_paid: 0, not_paid: 0, no_fees: 1 })).toBe("2 of 3");
+    expect(closedBy({ ran_by: "platform" })).toBe("Taskiem");
+    expect(closedBy({ ran_by: "01a2cc1f" }, "Ada Obi")).toBe("Ada Obi");
+    expect(closedBy({ ran_by: "01a2cc1f" })).toBe("a person in the business");
   });
 });
 

@@ -746,6 +746,11 @@
       "text": "Invoice {number} daga {business}: {amount} za a biya. Danna Biya ta transfer don samun lambar asusu da za ku biya ciki, ko Buɗe invoice don ganin ta.",
       "reviewed": false
     },
+    "invoice.chat.child": {
+      "text": "Na {child} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the second line of a school's invoice sent to a family on the chat app: whose fees it is for; {child} is the student's name"
+    },
     "invoice.chat.balance": {
       "text": "{business} na bin ka {amount} a kan takardun kuɗi {count}. Duba su ka biya duka ko wani ɓangare: {link}",
       "reviewed": false
@@ -5183,6 +5188,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "wa.undo.how_school": {
+      "text": "Ba zan iya soke abu ta rubutu ba. Ana soke biyan kuɗin makaranta a kan invoice ɗinsa: buɗe invoice, danna Undo kusa da biyan. Idan kuɗin bai shigo ba, bayan haka cire shi a Money, da Take it out. Abin da ka faɗa da murya, buɗe jerin muryarka ka danna Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\" in a school: where a school payment is undone. Undo, Take it out and Money are button and page names"
+    },
     "wa.not_understood": {
       "text": "Yi haƙuri, ban fahimta ba.",
       "reviewed": false
@@ -5567,8 +5577,28 @@
       "reviewed": false
     },
     "wa.school.discount": {
-      "text": "Rangwamen {kind} na {amount} don {student} ({class}): {reason}. {by} ya nema.",
+      "text": "Rangwame na {amount} ({kind}) don {student} ({class}): {reason}. {by} ya nema.",
       "reviewed": false
+    },
+    "wa.school.sent_stays": {
+      "text": "An riga an aika invoice {number} kuma ba za ta canja ba idan ka amince: rangwamen zai fara daga invoice ta gaba. Don cire shi daga wannan ma, buɗe invoice ɗin ka zaɓi Amend.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: under a school discount waiting for a second person, when the student's invoice for the term went already; {number} is the invoice's; Amend is the button's name"
+    },
+    "wa.school.buttons_until": {
+      "text": "Waɗannan maɓallan za su yi aiki har zuwa {time}. Buƙatar kanta tana jira: aika *approvals* don sabbin maɓallai, ko ka yanke hukunci a Taskiem ƙarƙashin Approvals.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the last line of a school request sent to an approver: its buttons stop after a day, the request does not; {time} is Lagos time; approvals is the word to send"
+    },
+    "wa.school.approved": {
+      "text": "An yi, kuma an sanar da wanda ya nema.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver approves a school request (cash, a discount, a held invoice) from the chat"
+    },
+    "wa.school.declined": {
+      "text": "Babu abin da ya canja, kuma an sanar da wanda ya nema.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver declines a school request from the chat"
     },
     "wa.school.discount_amendment": {
       "text": "Rangwame na {amount} a kan invoice {number}: {reason}. {by} ya nema.",
@@ -11839,7 +11869,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
     },
     "school.words.by.card": {
-      "text": "Card",
+      "text": "POS",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
@@ -11921,6 +11951,11 @@
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.cash_none": {
+      "text": "To, ba a rubuta komai ba. Idan adadin ko hanyar biyan ba daidai ba ne, sake faɗa yadda yake, misali “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a school payment read back; name is the student"
     },
     "school.words.remind_sent": {
       "text": "Reminders sent. Families: {families}. Students: {students}.",
@@ -14146,6 +14181,11 @@
       "text": "A dakatar da {name}? Ba zai sake aiki ba sai ka sake wallafa shi.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_kept": {
+      "text": "To, {name} yana aiki har yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No to stopping an automation: it stays on"
     },
     "wa.office.end_denied": {
       "text": "Ba za ka iya dakatar da ayyukan atomatik a {org} ba. Tambayi wanda yake wallafa su.",

@@ -167,6 +167,8 @@ func (f familyPageOf) familyAnswer(asked string, now time.Time) *familyAnswerVie
 	case schools.AskResults:
 		if len(a.Children) == 1 && a.Children[0].Result != nil && a.Children[0].Result.CardURL != "" {
 			v.Link = &familyAction{URL: a.Children[0].Result.CardURL, Label: "See " + a.Children[0].FirstName() + "'s report card"}
+		} else if len(a.Children) == 1 && a.Children[0].Result != nil && a.Children[0].Result.Since != "" {
+			v.Link = &familyAction{URL: "/s/" + f.token + "?child=" + a.Children[0].ID.String() + "#fam-new-link", Label: "Get a new link"}
 		}
 	default:
 		if len(a.Children) == 1 {

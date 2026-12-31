@@ -237,6 +237,10 @@ type Server struct {
 	// (the public host's inbox key, storefront.InboxKey of
 	// TASKIEM_PUBLIC_KEY); nil: the family inbox is not drained here.
 	SchoolInboxKey []byte
+	// SchoolCardKey keys report cards' codes (schools.CardKey of
+	// TASKIEM_PUBLIC_KEY), as the public host's check of them does; nil:
+	// cards made here are keyed later, by the hourly check, once it is set.
+	SchoolCardKey []byte
 	// SavedFiles makes the links to saved files the chat outbox sends; nil:
 	// SavedFileLinks on the store's pool and PublicURL (saved_file_links.go).
 	SavedFiles notify.FileLinks

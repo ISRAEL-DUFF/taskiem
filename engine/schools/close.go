@@ -527,7 +527,8 @@ func (s *Schools) computeClose(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 	const occurred = `COALESCE(e.occurred_at, e.recorded_at)`
 	const inDay = occurred + ` >= $2 AND ` + occurred + ` < $3`
 	const late = `e.recorded_at >= $2 AND e.recorded_at < $3 AND ` + occurred + ` < $2`
-	rows, err := tx.Query(ctx, `SELECT e.id, e.kind, e.status, e.source, mc.how, mc.customer_id,
+	rows, err := tx.Query(ctx, `SELECT e.id, e.kind, e.status, e.source, mc.how, mc.customer_id, COALESCE((SELECT s.admission_number FROM school_students s
+				WHERE s.tenant_id = e.tenant_id AND 'key:student:' || s.id::text = mc.customer_id), ''),
 			taskiem_money_entry_countable(e.amount_kobo, e.fee_kobo, e.net), taskiem_money_entry_left(e.id), `+inDay+`, `+late+`,
 			EXISTS (SELECT 1 FROM school_close_entries k WHERE k.entry_id = e.id)
 			OR EXISTS (SELECT 1 FROM school_daily_closes k WHERE k.tenant_id = e.tenant_id AND k.day = (`+occurred+` AT TIME ZONE 'Africa/Lagos')::date
@@ -542,10 +543,10 @@ func (s *Schools) computeClose(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 	var counts []uuid.UUID
 	for rows.Next() {
 		var id uuid.UUID
-		var kind, status, source, how, customer string
+		var kind, status, source, how, customer, admission string
 		var countable, left int64
 		var inDay, late, counted bool
-		if err := rows.Scan(&id, &kind, &status, &source, &how, &customer, &countable, &left, &inDay, &late, &counted); err != nil {
+		if err := rows.Scan(&id, &kind, &status, &source, &how, &customer, &admission, &countable, &left, &inDay, &late, &counted); err != nil {
 			rows.Close()
 			return c, err
 		}
@@ -565,9 +566,12 @@ func (s *Schools) computeClose(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 		}
 		if left > 0 {
 			c.Unmatched.add(left)
-			student := strings.TrimPrefix(customer, "key:student:")
+			whose := "a student"
+			if admission != "" {
+				whose = admission
+			}
 			c.UnmatchedList = append(c.UnmatchedList, CloseItem{Kind: ItemUnmatched, AmountKobo: left, Ref: id.String(), Path: PathToMatch,
-				Message: fmt.Sprintf("%s of a student's money (student %s) is not matched to any invoice", invoicing.Naira(left), shortID(student))})
+				Message: fmt.Sprintf("%s paid for %s is not matched to any invoice", invoicing.Naira(left), whose)})
 		}
 	}
 	rows.Close()
@@ -692,14 +696,6 @@ func HowWordsDesk(how string) string {
 		return "POS"
 	}
 	return "another way"
-}
-
-// shortID is the first eight characters of an id, enough to find it.
-func shortID(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
 }
 
 // CloseText is a close in words, for the message a template sends the

@@ -244,7 +244,7 @@ Open it with `saved`. Everybody sees these, except **Import from a file**.
 
 ### Buttons under School
 
-In a school: open it with `school`, `students` or `fees`. It shows only when the Schools part is on. Owners, admins, operators, auditors and viewers see it, except the two marked.
+In a school: open it with `school`, `students` or `fees`. It shows only when the Schools part is on. Owners, admins, operators, bursars, auditors and viewers see it, except the two marked.
 
 | Button | What it does | Type instead | More about it |
 |---|---|---|---|
@@ -252,8 +252,8 @@ In a school: open it with `school`, `students` or `fees`. It shows only when the
 | **Who owes, by how late** | Opens the debtors page | No words | Debtors and reminders |
 | **A student's balance** | Says what one student owes | `balance Ada Obi` | School in chat |
 | **Today's collections** | Says the school fees that came in today | `today's collections` | School in chat |
-| **Remind about fees** | Reminds a family, a student or a class. Owners, admins and operators only | `remind the Okafors` | School in chat |
-| **Record a payment** | Opens the payments page. Owners, admins and operators only | No words | Payments |
+| **Remind about fees** | Reminds a family, a student or a class. Owners, admins, operators and bursars only | `remind the Okafors` | School in chat |
+| **Record a payment** | Opens the payments page. Owners, admins, operators and bursars only | No words | Payments |
 | **Clearance** | Opens who may sit exams | No words | Clearance |
 
 The words work only with the name of one of your students, families or classes.

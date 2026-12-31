@@ -55,6 +55,7 @@ type AskTerm struct {
 type AskResult struct {
 	Term    string
 	Held    bool
+	Since   string // FamilyResult.Since
 	Average string // "69.6%", "" when not shown
 	Place   string // "2nd of 32", "" when not shown
 	CardURL string
@@ -207,6 +208,10 @@ func resultLine(c AskChild) string {
 	switch {
 	case r == nil:
 		return c.FirstName() + "'s result has not come out yet."
+	case r.Since == SinceCorrected:
+		return "Yes, " + c.FirstName() + "'s " + r.Term + " result is out. It was put right after this link was sent: ask for a new link to see it as it is now."
+	case r.Since == SinceReleased:
+		return "Yes, " + c.FirstName() + "'s " + r.Term + " result is out. The school released it after this link was sent: ask for a new link to see it."
 	case r.Held:
 		return c.FirstName() + "'s " + r.Term + " result is ready; the school will release it. Ask the school."
 	}
@@ -585,8 +590,8 @@ func (s *Schools) AskChildren(ctx context.Context, tx pgx.Tx, tenant, family uui
 // AskResultOf is a published term as an answer says it; page is the
 // family page's link, for the card's ("" for none).
 func AskResultOf(x FamilyResult, page string) *AskResult {
-	r := &AskResult{Term: x.Term, Held: x.Held}
-	if x.Held {
+	r := &AskResult{Term: x.Term, Held: x.Held, Since: x.Since}
+	if x.Held || x.Since != "" {
 		return r
 	}
 	if x.Average != nil {

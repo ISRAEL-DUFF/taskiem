@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountOn,
   accountStatus,
   feeLine,
   idProblem,
@@ -12,6 +13,7 @@ import {
   railOf,
   spacedNumber,
   type SchoolIssuer,
+  type StudentAccount,
 } from "./schoolAccounts";
 
 const wallet: SchoolIssuer = {
@@ -56,6 +58,17 @@ describe("the issuing connection", () => {
       siblings_share_credit: true,
     });
     expect(issuingRequest({ connection: "paystack/main", account: "wal_1" }, [wallet, paystack])).toEqual({ connection: "paystack/main", siblings_share_credit: false });
+  });
+  it("asks for no wallet where the server says none is needed (Taskiem's own)", () => {
+    const own = { ...wallet, connection: "iswallet/taskiem", needs_account: false, creates_wallet: false };
+    expect(issuingProblem({ connection: "iswallet/taskiem" }, [own, wallet])).toBeNull();
+    expect(issuingRequest({ connection: "iswallet/taskiem" }, [own, wallet])).toEqual({ connection: "iswallet/taskiem", siblings_share_credit: false });
+  });
+  it("shows the issuing connection's account, not an older connection's", () => {
+    const old = { student_id: "s", connection: "paystack/main", status: "issued", named_by_rail: true, attempts: 1, updated_at: "" } as StudentAccount;
+    expect(accountOn([old], "iswallet/taskiem")).toBeUndefined();
+    expect(accountOn([old], "paystack/main")).toBe(old);
+    expect(accountOn([old], "")).toBe(old);
   });
   it("says the fee, or that none is documented", () => {
     expect(feeLine(wallet)).toBe("No fee per account is documented.");

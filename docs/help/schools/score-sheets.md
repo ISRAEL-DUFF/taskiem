@@ -35,8 +35,8 @@ There are two kinds. A **class sheet** has every subject of the class. A **subje
 - **CSV**: a plain kind of spreadsheet file. Google Sheets and most others can open and make one.
 - **Admission no.**: the student's number in your school. Taskiem finds each student by it, not by name.
 - **ABS**: absent.
-- **In** and **Waiting**: whether a subject has scores yet.
-- **Ready to check**: every subject has scores, and the head can check the class.
+- **In**: every assessment of the subject has come in, the exam too. A subject that is not all in shows what is in or missing, and is **Waiting**.
+- **Ready to check**: every subject is in, and the head can check the class.
 - **Uploads**: the list of sheets and readings that brought scores in.
 
 ## Where to find it
@@ -81,7 +81,7 @@ Families see nothing while scores come in. They see results only after the class
 
 This cannot be done in chat.
 
-**What happens next:** you have a file with the students' admission numbers and names in it. The scores are always blank, even when some are in already. Nobody is told.
+**What happens next:** you have a file with the students' admission numbers and names in it. The scores are always blank, even when some are in already. On a class sheet, the days present, comments, ratings and **Days open** already saved are filled in. If **Days open** was never set, the sheet carries the term's weekdays, holidays counted too, and uploading it sets that number: correct it in the file first. Nobody is told.
 
 **To undo it:** there is nothing to undo.
 
@@ -91,9 +91,9 @@ This cannot be done in chat.
 
 1. Open the file on your computer. Type the scores only. Do not change the headings, the admission numbers or the names.
 2. Type each score as a number, such as 8 or 7.5.
-3. For a student who missed the exam, leave the exam blank or type ABS.
+3. For a student who missed the exam, leave the exam blank or type ABS. If nobody has an exam score yet, leave the whole exam column blank: the exam is then not in yet. In a class where every student missed it, type ABS.
 4. For a student who has no mark in a CA, know that a blank CA counts as 0 in the total.
-5. On a class sheet, look at the columns **Days present**, **Teacher's comment** and any ratings. If the class teacher has filled these in on Taskiem, delete those columns before you upload. If you leave them there blank, uploading wipes what the class teacher wrote.
+5. On a class sheet, you can also fill in **Days present**, **Days open**, **Teacher's comment** and any ratings. A cell you leave blank keeps what is saved on Taskiem. A cell you fill in takes its place.
 6. Save the file.
 
 **On the phone**
@@ -118,7 +118,7 @@ The new sheet takes the place of the scores already in for the subjects on it.
 2. Press **Upload a sheet**. For one subject, you can press **Upload its sheet** beside the subject.
 3. Under **Which sheet**, choose the kind you filled in.
 4. Under **The filled-in sheet**, choose the file.
-5. If it says "Ready to save: nothing to fix", read the students, the subjects, what changes, and who is absent.
+5. If it says "Ready to save: nothing to fix", read the students, the subjects, what changes, who is absent, and which blank scores count as 0. For a class sheet, **Also** says how many comments, days and ratings are added or replaced.
 6. Press **Save these scores**.
 
 **On the phone**
@@ -135,7 +135,7 @@ This cannot be done by typing in chat.
 
 **What happens next:** Taskiem says "Scores saved" and works out the results. When the class's last subject comes in, the class says **Ready to check**. Those who approve results, such as the head teacher and the owners, get a notice in the bell. Families are told nothing.
 
-**To undo it:** there is no undo for a sheet. Upload a corrected sheet. You can do this until the class is approved.
+**To undo it:** there is no undo for a sheet. (Only scores read aloud can be undone.) Upload a corrected sheet. You can do this until the class is approved.
 
 ### Fix a sheet Taskiem did not accept
 
@@ -231,7 +231,7 @@ This cannot be done in chat.
 
 ## Messages it sends
 
-When every subject of a class has scores, each person who may approve results gets a notice in the bell: "JSS 1's results are ready to check". Nobody else is told. Families get nothing until the class is published.
+When every subject of a class is **In**, with every assessment and the exam, each person who may approve results gets a notice in the bell: "JSS 1's results are ready to check". Nobody else is told. Families get nothing until the class is published.
 
 ## If something goes wrong
 
@@ -252,7 +252,9 @@ If anything on the sheet is wrong, nothing from it is saved.
 | "JSS 1 does not take French" | The subject is not ticked for the class. | Add it to the class, or delete the column. |
 | "Taskiem cannot find the heading row: it needs a column called Admission no. Download the template and use that." | The headings were removed or changed. | Copy your scores into a new template. |
 | "This sheet was made for another class or term, not JSS 3 First term 2026/2027. Download the template for JSS 3 and use that." | You chose the wrong file or the wrong class. | Open the right class, or use its own template. |
-| "This is not the Mathematics sheet. Upload it as the class sheet, or download the Mathematics template." | A class sheet was uploaded as one subject. | Choose **The class sheet**, if you may. A teacher should use their own subject's template. |
+| "This is the class sheet, not the Mathematics sheet. Upload it as the class sheet, or download the Mathematics template." | A class sheet was uploaded as one subject. | Choose **The class sheet**. |
+| "This is the sheet for the whole class, which those who set results up bring in. Download the Mathematics template and type your scores in it." | You are a subject's teacher, and used the class sheet. | Use your own subject's template. |
+| "This sheet was made for another subject, not Mathematics. Download the Mathematics template and use that." | The template is for another subject. | Use the right template. |
 | "Upload the sheet as Excel (.xlsx) or CSV." | It is another kind of file, such as a PDF or a photo. | Save it as Excel or CSV. |
 | "The file is too big: up to 2 MB." | There is too much in the file. | Copy the scores into a new template. |
 | "The sheet has more than 600 rows." | There are too many rows. | Upload one class at a time, and delete extra rows. |
@@ -262,16 +264,16 @@ If anything on the sheet is wrong, nothing from it is saved.
 | "JSS 1's results are published: ask for a correction to change them" | Families already have the results. | Ask for a correction. |
 | "the sheet is not the one checked: check it again before saving" | The file changed after Taskiem checked it. | Choose the file again. |
 | "You aren't named to upload a sheet for JSS 1" (phone) | You are not the teacher of any subject in that class. | Ask the exam officer to name you. |
-| The comments and days present are gone after a class sheet went in. | The sheet had those columns, and they were blank. | The class teacher types them again. Next time, delete those columns first. |
+| A comment changed after a class sheet went in. | The sheet had another comment in that cell. | The class teacher types it again, until the class is approved. |
 
 ## What it does not do
 
 - It does not read a photo, a PDF or a Word file.
 - It does not take part of a class. Every student must be on the sheet.
-- A sheet must have every assessment of a subject. To bring in CA1 alone, read the scores aloud, or leave the other columns blank for now. Either way the subject then says **In**, the class may say **Ready to check**, and students show as having missed the exam until the exam is in.
+- A sheet must have every assessment of a subject. To bring in CA1 alone, read the scores aloud. If you upload a sheet with the whole exam column blank, Taskiem takes the exam as not in yet: the subject stays **Waiting**, and nobody is absent.
 - The template does not show the scores already in.
 - Totals, grades and positions on your own sheet are not used. Taskiem works them out.
-- It has no undo.
+- A sheet has no undo. Only scores read aloud can be undone.
 
 ## Questions people ask
 
@@ -279,7 +281,7 @@ If anything on the sheet is wrong, nothing from it is saved.
 Yes, if it has a column called Admission no. and headings such as "Mathematics CA1". Headings such as Maths, 1st CA and Examination are understood too. The template is safer.
 
 **A student was absent for a CA. What do I type?**
-You can leave it blank, but it counts as 0 in the total. Only a blank exam is treated as absent. The screen before you save may say "marked absent, not zero" for a blank CA too. That is true of the exam only.
+You can leave it blank, but it counts as 0 in the total. Only a blank exam is treated as absent, and only when some other student has an exam score or ABS. The screen before you save says how many blank scores count as 0.
 
 **Can two teachers upload at the same time?**
 Yes, for different subjects. A subject sheet changes only its own subject.
@@ -287,8 +289,8 @@ Yes, for different subjects. A subject sheet changes only its own subject.
 **Will uploading again double the scores?**
 No. The new sheet takes the place of the old scores for the subjects on it.
 
-**It says "24 scores changed", but this is our first sheet. Is that right?**
-Yes. This can show when another class already has scores in that subject. Check the names on the screen, and save.
+**Will a class sheet wipe the comments the class teacher typed?**
+No. A blank cell keeps what is saved. Only a cell with something in it takes its place.
 
 **Does it work out positions for me?**
 Yes. You type scores only.

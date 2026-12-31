@@ -296,8 +296,8 @@ func TestImport(t *testing.T) {
 		",GCA/003,JSS 2 A,Musa Bello,0803,\n"
 	err := w.try(func(tx pgx.Tx) error { _, err := w.s.Import(ctx, tx, tn, bad, "", "user:ada"); return err })
 	var ie *schools.ImportError
-	if !errors.As(err, &ie) || len(ie.Problems) != 1 || ie.Problems[0].Row != 4 {
-		t.Fatalf("bad file: %v %+v", err, ie)
+	if !errors.As(err, &ie) || len(ie.Problems) != 2 || ie.Problems[0].Row != 3 || ie.Problems[1].Row != 4 || !strings.Contains(ie.Problems[0].Why, "JSS 3") {
+		t.Fatalf("bad file: every kind of mistake at once: %v %+v", err, ie)
 	}
 	// The format is fine, the record is not: still each line and why.
 	bad = strings.Replace(bad, ",GCA/003,JSS 2 A,Musa Bello,0803,", "Musa Bello,GCA/003,JSS 2 A,Musa Bello,08051112222,", 1)
@@ -355,6 +355,183 @@ func TestImport(t *testing.T) {
 	}
 }
 
+// A file never moves a child already in a family to another, never wipes
+// what is saved with a blank or missing column, keeps a family to 6
+// guardians, reads 3/4/2018 as the 3rd of April, and says how to save a
+// file that is not a CSV.
+func TestImportKeepsWhatIsSaved(t *testing.T) {
+	w := newWorld(t)
+	tn := w.env.Tenant
+	w.class("JSS 1", "A", 7)
+	take := func(csv string) (schools.ImportPlan, error) {
+		var plan schools.ImportPlan
+		err := w.try(func(tx pgx.Tx) error {
+			var err error
+			if plan, err = w.s.Import(ctx, tx, tn, csv, "", "user:ada"); err != nil {
+				return err
+			}
+			plan, err = w.s.Import(ctx, tx, tn, csv, plan.Hash, "user:ada")
+			return err
+		})
+		return plan, err
+	}
+	why := func(csv string) string {
+		_, err := take(csv)
+		var ie *schools.ImportError
+		if !errors.As(err, &ie) {
+			t.Fatalf("taken: %v", err)
+		}
+		out := ie.Message
+		for _, p := range ie.Problems {
+			out += "\n" + p.Why
+		}
+		return out
+	}
+	const head = "Name,Admission number,Class,Guardian name,Phone,Email,Relationship,Date of birth\n"
+	if _, err := take(head + "Ebube Eze,GCA/001,JSS 1 A,Ngozi Eze,08031234567,ngozi@example.com,Mother,3/4/2018\n" +
+		"Musa Bello,GCA/003,JSS 1 A,Aisha Bello,08051112222,,,\n"); err != nil {
+		t.Fatal(err)
+	}
+	if d := mustStudent(t, w, "GCA/001"); d.DateOfBirth != "2018-04-03" {
+		t.Errorf("3/4/2018 read as %s", d.DateOfBirth)
+	}
+	// Musa's line with Ngozi's phone: he would leave his family for hers.
+	got := why(head + "Musa Bello,GCA/003,JSS 1 A,Ngozi Eze,08031234567,,,\n")
+	for _, want := range []string{"GCA/003 is in the family with the phone •••2222 (GCA/003)", "would move them to the family with the phone •••4567 (GCA/001)", "never moves a child"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a move said as %q, without %q", got, want)
+		}
+	}
+	if d := mustStudent(t, w, "GCA/003"); d.Family == nil || d.Family.Guardians[0].Name != "Aisha Bello" {
+		t.Fatalf("moved %+v", d.Family)
+	}
+	// Without the email, relationship and date of birth: they stay.
+	if _, err := take("Name,Admission number,Class,Guardian name,Phone\nEbube Eze,GCA/001,JSS 1 A,Ngozi Eze,08031234567\n"); err != nil {
+		t.Fatal(err)
+	}
+	d := mustStudent(t, w, "GCA/001")
+	if g := d.Family.Guardians[0]; g.Email != "ngozi@example.com" || g.Relationship != "Mother" || d.DateOfBirth != "2018-04-03" {
+		t.Errorf("a missing column wiped %+v %s", g, d.DateOfBirth)
+	}
+	// Six more guardians would make seven.
+	many := head
+	for i := range 6 {
+		many += fmt.Sprintf("Ebube Eze,GCA/001,JSS 1 A,Aunt %d,0803555000%d,,,\n", i, i)
+	}
+	if got := why(many + "Ebube Eze,GCA/001,JSS 1 A,Ngozi Eze,08031234567,,,\n"); !strings.Contains(got, "would have 7 guardians") {
+		t.Errorf("seven guardians: %q", got)
+	}
+	for file, want := range map[string]string{"PK\x03\x04\x14\x00": "not a CSV file", "Name;Admission number;Class;Guardian name;Phone\nA;B;C;D;E\n": "semicolons"} {
+		if got := why(file); !strings.Contains(got, want) || !strings.Contains(got, "Save As") {
+			t.Errorf("%q says %q", file, got)
+		}
+	}
+}
+
+// A guardian's details change one at a time, a new phone keeping their
+// place in the family; a phone changed or a guardian removed ends the
+// page links sent before, as the school's own button does; a family no
+// child is in can be removed.
+func TestGuardiansAndTheirLinks(t *testing.T) {
+	w := newWorld(t)
+	tn := w.env.Tenant
+	jss1 := w.class("JSS 1", "", 7)
+	var f schools.Family
+	var kid schools.StudentDetail
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		if f, err = w.s.AddFamily(ctx, tx, tn, []schools.GuardianIn{{Name: "Ngozi Eze", Phone: "08031234567", Email: "ngozi@example.com", Relationship: "Mother"}, {Name: "Obi Eze", Phone: "08098765432"}}, "user:ada"); err != nil {
+			return err
+		}
+		kid, err = w.s.AddStudent(ctx, tx, tn, schools.StudentIn{Name: "Ebube Eze", AdmissionNumber: "GCA/001", ClassID: jss1.ID, FamilyID: &f.ID}, "user:ada")
+		return err
+	})
+	working := func() int { return w.count(`SELECT count(*) FROM school_family_links WHERE expires_at > now()`) }
+	mint := func() {
+		w.in(func(tx pgx.Tx) error { _, err := w.s.FamilyLink(ctx, tx, tn, f.ID); return err })
+		if working() != 1 {
+			t.Fatalf("%d links work", working())
+		}
+	}
+	change := func(g uuid.UUID, c schools.GuardianChange) error {
+		return w.try(func(tx pgx.Tx) error {
+			now, err := w.s.ChangeGuardian(ctx, tx, tn, f.ID, g, c, "user:ada")
+			if err == nil {
+				f = now
+			}
+			return err
+		})
+	}
+	str := func(s string) *string { return &s }
+	mint()
+	if err := change(f.Guardians[0].ID, schools.GuardianChange{Relationship: str("Aunt")}); err != nil {
+		t.Fatal(err)
+	}
+	if g := f.Guardians[0]; g.Relationship != "Aunt" || g.Name != "Ngozi Eze" || g.Email != "ngozi@example.com" || working() != 1 {
+		t.Fatalf("a relationship changed %+v, %d links", g, working())
+	}
+	if err := change(f.Guardians[0].ID, schools.GuardianChange{Phone: str("08098765432")}); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("two guardians with one phone: %v", err)
+	}
+	if err := change(f.Guardians[0].ID, schools.GuardianChange{Phone: str("08030000001")}); err != nil {
+		t.Fatal(err)
+	}
+	if g := f.Guardians[0]; g.Name != "Ngozi Eze" || g.Phone != "+2348030000001" || len(f.Guardians) != 2 || working() != 0 {
+		t.Fatalf("a phone changed: %+v, %d links work", f.Guardians, working())
+	}
+	mint()
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		f, err = w.s.RemoveGuardian(ctx, tx, tn, f.ID, f.Guardians[1].ID)
+		return err
+	})
+	if len(f.Guardians) != 1 || working() != 0 {
+		t.Fatalf("removed: %+v, %d links work", f.Guardians, working())
+	}
+	mint()
+	var n int
+	w.in(func(tx pgx.Tx) error { var err error; n, err = w.s.StopFamilyLinks(ctx, tx, tn, f.ID); return err })
+	if n != 1 || working() != 0 {
+		t.Fatalf("stopped %d, %d work", n, working())
+	}
+	remove := func(id uuid.UUID) error {
+		return w.try(func(tx pgx.Tx) error { return w.s.RemoveFamily(ctx, tx, tn, id) })
+	}
+	if err := remove(f.ID); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("a family with a child removed: %v", err)
+	}
+	was := f.ID
+	w.in(func(tx pgx.Tx) error {
+		other, err := w.s.AddFamily(ctx, tx, tn, []schools.GuardianIn{{Name: "Aunt", Phone: "08030000009"}}, "user:ada")
+		if err != nil {
+			return err
+		}
+		_, _, err = w.s.ChangeStudent(ctx, tx, tn, kid.ID, schools.StudentChange{FamilyID: &other.ID}, "user:ada")
+		return err
+	})
+	// A student with no family gets one from a guardian's phone, once.
+	w.in(func(tx pgx.Tx) error {
+		lone, err := w.s.AddStudent(ctx, tx, tn, schools.StudentIn{Name: "Lone", AdmissionNumber: "GCA/009", ClassID: jss1.ID}, "user:ada")
+		if err != nil {
+			return err
+		}
+		more := schools.StudentChange{Guardians: []schools.GuardianIn{{Name: "Uncle", Phone: "08030000010"}}}
+		if lone, _, err = w.s.ChangeStudent(ctx, tx, tn, lone.ID, more, "user:ada"); err != nil {
+			return err
+		}
+		if lone.Family == nil || lone.Family.Guardians[0].Phone != "+2348030000010" {
+			t.Errorf("a family by hand: %+v", lone.Family)
+		}
+		if _, _, err := w.s.ChangeStudent(ctx, tx, tn, lone.ID, more, "user:ada"); !errors.Is(err, schools.ErrState) {
+			t.Errorf("a second family: %v", err)
+		}
+		return nil
+	})
+	if err := remove(was); err != nil || w.count(`SELECT count(*) FROM school_families`) != 2 || w.count(`SELECT count(*) FROM school_guardians`) != 2 {
+		t.Fatalf("an empty family: %v", err)
+	}
+}
+
 // A session is promoted once: up a class, exceptions as chosen, the last
 // class graduating.
 func TestPromotion(t *testing.T) {
@@ -381,7 +558,32 @@ func TestPromotion(t *testing.T) {
 	})
 	ex := map[uuid.UUID]string{ids["R1"]: schools.Repeat, ids["L1"]: schools.Leave}
 	var p schools.Promotion
+	// Not before the session's last term has started.
+	var first, last schools.Term
+	yes := true
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		if first, err = w.s.AddTerm(ctx, tx, tn, sess.ID, schools.TermIn{Name: "First term", StartsOn: "2026-09-14", EndsOn: "2026-12-11", FeesDueOn: "2026-09-07"}, "user:ada"); err != nil {
+			return err
+		}
+		if last, err = w.s.AddTerm(ctx, tx, tn, sess.ID, schools.TermIn{Name: "Second term", StartsOn: "2027-01-11", EndsOn: "2027-04-02", FeesDueOn: "2027-01-04", EndsSession: &yes}, "user:ada"); err != nil {
+			return err
+		}
+		_, err = w.s.StartTerm(ctx, tx, tn, first.ID, "user:ada")
+		return err
+	})
 	w.in(func(tx pgx.Tx) error { var err error; p, err = w.s.Promotion(ctx, tx, tn, sess.ID, ex); return err })
+	if !strings.Contains(p.NotYet, "last term of 2026/2027 has not started") {
+		t.Fatalf("in the first term: %q", p.NotYet)
+	}
+	if err := w.try(func(tx pgx.Tx) error { _, err := w.s.Promote(ctx, tx, tn, sess.ID, ex, "user:ada"); return err }); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("promoted in the first term: %v", err)
+	}
+	w.in(func(tx pgx.Tx) error { _, err := w.s.StartTerm(ctx, tx, tn, last.ID, "user:ada"); return err })
+	w.in(func(tx pgx.Tx) error { var err error; p, err = w.s.Promotion(ctx, tx, tn, sess.ID, ex); return err })
+	if p.NotYet != "" {
+		t.Fatalf("in the last term: %q", p.NotYet)
+	}
 	if p.Counts[schools.Promote] != 2 || p.Counts[schools.Graduate] != 1 || p.Counts[schools.Repeat] != 1 || p.Counts[schools.Leave] != 1 {
 		t.Fatalf("plan %+v", p.Counts)
 	}
@@ -400,6 +602,24 @@ func TestPromotion(t *testing.T) {
 	}
 	if err := w.try(func(tx pgx.Tx) error { _, err := w.s.Promote(ctx, tx, tn, sess.ID, nil, "user:ada"); return err }); !errors.Is(err, schools.ErrState) {
 		t.Fatalf("promoted twice: %v", err)
+	}
+	// Who moved can be read back, from and to which class.
+	w.in(func(tx pgx.Tx) error { var err error; p, err = w.s.Promotion(ctx, tx, tn, sess.ID, nil); return err })
+	if !p.Done || len(p.Students) != 5 || p.Students[0].AdmissionNumber != "A1" || p.Students[0].Name != "Student A1" || p.Students[0].Class != "JSS 1 A" || p.Students[0].Next != "JSS 2 A" {
+		t.Fatalf("who moved: %+v", p.Students)
+	}
+	if n := w.count(`SELECT count(*) FROM school_promotions WHERE summary::text LIKE '%Student A1%'`); n != 0 {
+		t.Error("a name in the promotion's record in the clear")
+	}
+	// The next session, the same day: not promoted without its own terms.
+	var next schools.Session
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		next, err = w.s.AddSession(ctx, tx, tn, "2027/2028", "user:ada")
+		return err
+	})
+	if err := w.try(func(tx pgx.Tx) error { _, err := w.s.Promote(ctx, tx, tn, next.ID, nil, "user:ada"); return err }); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("two promotions in a row: %v", err)
 	}
 	_ = j2a
 }

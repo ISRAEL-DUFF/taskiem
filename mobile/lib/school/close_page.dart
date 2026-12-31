@@ -70,7 +70,7 @@ class _CloseDayPageState extends State<_CloseDayPageOpen> {
         day = str(list.first['day']);
       }
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/closes/${Uri.encodeComponent(day)}'));
-      if (mounted) setState(() => (_close = mapOf(r?['close']), _none = false, _error = null));
+      if (mounted) setState(() => (_close = mapOf(r?['close']), _by = str(r?['ran_by_name']), _none = false, _error = null));
     } on ApiError catch (e) {
       if (mounted) setState(() => e.status == 404 ? _none = true : _error = e.message);
     } on Object catch (e) {
@@ -78,12 +78,15 @@ class _CloseDayPageState extends State<_CloseDayPageOpen> {
     }
   }
 
+  /// Who took it: Taskiem, or the person by name.
+  String _by = '';
+
   Future<void> _closeNow() async {
     setState(() => (_busy = true, _error = null));
     try {
       final r = mapOf(await _auth.transport.send('POST', '$schoolApi/close', body: const {}));
       if (!mounted) return;
-      setState(() => (_close = mapOf(r?['close']), _none = false, _busy = false));
+      setState(() => (_close = mapOf(r?['close']), _by = str(r?['ran_by_name']), _none = false, _busy = false));
       said(context, r?['taken_now'] == true ? 'Yesterday is closed' : 'Yesterday was already closed');
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
@@ -150,7 +153,7 @@ class _CloseDayPageState extends State<_CloseDayPageOpen> {
       labelInk: ok ? TkPine.good : TkPine.late,
       end: problems == 0 ? '' : '$problems ${problems == 1 ? 'problem' : 'problems'}',
       kobo: kobo(_sum('money_in')['kobo']),
-      sub: '${_payments(_sum('money_in'))} · taken ${lagosClock(str(c['ran_at']))} by ${str(c['ran_by']) == 'platform' ? 'Taskiem' : 'a person'}',
+      sub: '${_payments(_sum('money_in'))} · taken ${lagosClock(str(c['ran_at']))} by ${_by.isNotEmpty ? _by : (str(c['ran_by']) == 'platform' ? 'Taskiem' : 'a person')}',
       children: [
         TkMoneyShares([
           (color: tkLookOpenPine.limeInk, words: 'Into students’ accounts · ${kobo(into['count'])}', kobo: kobo(into['kobo']), amount: naira(kobo(into['kobo']))),

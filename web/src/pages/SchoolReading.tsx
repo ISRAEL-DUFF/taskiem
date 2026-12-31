@@ -110,7 +110,10 @@ export function ReadAloudCard({ c, sid, onUpload, onDownload }: { c: ClassResult
           </select>
         </Field>
       )}
-      <p className="hint">Down the register: a name, then a score. “Absent” for one who missed it.</p>
+      <p className="hint">
+        Down the register: a name, then a score. “Absent” for one who missed it
+        {which === xs[xs.length - 1]?.assessment ? "." : `: a missed ${which} counts as 0.`}
+      </p>
       {draft && (
         <p className="notice" role="status" data-testid="reading-draft">
           Your reading of {draft.assessment} is a draft. <Link to={readingPage(draft.id)}>Open it</Link>

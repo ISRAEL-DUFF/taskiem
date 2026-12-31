@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	schoolsconn "github.com/israel-duff/taskiem/connectors/schools"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -97,6 +98,31 @@ func TestSchoolCashApprovalsAndReceipts(t *testing.T) {
 		t.Fatalf("revealed %v", got)
 	}
 	viewer.must(404, "GET", "/v1/schools/receipts/RCT-2026T1-9999", nil)
+	// Sent to the family again, at the school's word: to the one guardian,
+	// by SMS; in the audit log. Payments says whether receipts go out by
+	// themselves: not until a workflow that sends them is on.
+	viewer.must(403, "POST", "/v1/schools/receipts/"+rid+"/send", nil)
+	if got := admin.must(200, "POST", "/v1/schools/receipts/"+number+"/send", nil); got["number"] != number || got["channels"].(map[string]any)["sms"] != float64(1) || got["nobody"] == true {
+		t.Fatalf("sent again: %v", got)
+	}
+	if n := schoolAudits(t, w, "Greenfield", "school.receipt.send"); n != 1 {
+		t.Fatalf("%d receipt send audits", n)
+	}
+	if err := w.env.Registry.Register(schoolsconn.New(nil)); err != nil {
+		t.Fatal(err)
+	}
+	goOut := func() any { return viewer.must(200, "GET", "/v1/schools/payments", nil)["receipts_go_out"] }
+	if goOut() != false {
+		t.Fatal("receipts go out with no workflow that sends them")
+	}
+	wf := owner.must(201, "POST", "/v1/templates/school-receipt/instantiate", map[string]any{"params": map[string]any{}, "name": "Receipts"})["id"].(string)
+	if goOut() != false {
+		t.Fatal("receipts go out before the workflow is on")
+	}
+	owner.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
+	if goOut() != true {
+		t.Fatal("the workflow is on, and Payments says no receipts go out")
+	}
 	status, hdr, body := viewer.rawGet(t, "/v1/schools/receipts/"+rid+"/pdf")
 	if status != 200 || hdr.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(body, "%PDF-1.4") || !strings.Contains(body, "/Title (Receipt "+number+")") {
 		t.Fatalf("pdf: %d %s %d bytes", status, hdr.Get("Content-Type"), len(body))
@@ -245,6 +271,42 @@ func TestSchoolCashApprovalsAndReceipts(t *testing.T) {
 	owner.must(200, "POST", "/v1/invoices/"+inv["number"].(string)+"/payments/"+pid+"/undo", nil)
 	if got := viewer.must(200, "GET", "/v1/schools/receipts/"+rid, nil)["receipt"].(map[string]any); got["voided"] != true || got["void_reason"] != "the payment was undone" || got["number"] != number {
 		t.Fatalf("voided %v", got)
+	}
+	if e := admin.must(409, "POST", "/v1/schools/receipts/"+rid+"/send", nil); !strings.Contains(e["error"].(string), "voided") {
+		t.Fatalf("a voided receipt sent: %v", e)
+	}
+	// Schools, Payments says so; and the money, if it never came in, is
+	// taken out as any money a person entered, by whoever may.
+	posting := func() map[string]any {
+		t.Helper()
+		for _, x := range viewer.must(200, "GET", "/v1/schools/payments?student="+ebube, nil)["postings"].([]any) {
+			if x.(map[string]any)["id"] == posted["id"] {
+				return x.(map[string]any)
+			}
+		}
+		t.Fatal("the posting is not listed")
+		return nil
+	}
+	if got := posting(); got["undone_kobo"] != float64(2_000_000) || got["taken_out"] == true || got["status"] != "posted" {
+		t.Fatalf("undone, listed as %v", got)
+	}
+	money := res["entry_id"].(string)
+	if d := owner.must(200, "GET", "/v1/money/entries/"+money, nil); d["removable"] != true {
+		t.Fatalf("undone, it cannot be taken out: %v", d)
+	}
+	viewer.must(403, "POST", "/v1/money/entries/"+money+"/remove", nil)
+	admin.must(200, "POST", "/v1/money/entries/"+money+"/remove", nil)
+	if got := posting(); got["taken_out"] != true || got["undone_kobo"] != float64(2_000_000) {
+		t.Fatalf("taken out, listed as %v", got)
+	}
+	// One that still counts stays: undo it on its invoice first.
+	stands := ares["entry_id"].(string)
+	if e := admin.must(409, "POST", "/v1/money/entries/"+stands+"/remove", nil); !strings.Contains(e["error"].(string), "undo that first") {
+		t.Fatalf("a posting that counts was taken out: %v", e)
+	}
+	// An admission number nobody has: said so, nothing posted.
+	if e := admin.must(404, "POST", "/v1/schools/payments", map[string]any{"student": "GCA/999", "amount_kobo": 100_000, "how": "cash"}); !strings.Contains(e["error"].(string), "GCA/999") {
+		t.Fatalf("an unknown student: %v", e)
 	}
 	for _, a := range []string{"school.payment.post", "school.approval.request", "school.approval.decide", "school.receipt.pdf"} {
 		if schoolAudits(t, w, "Greenfield", a) == 0 {

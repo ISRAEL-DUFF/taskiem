@@ -130,7 +130,7 @@ void main() {
     await t.tap(find.text('Post the payment'));
     await settle(t);
     expect(keys[3], isNot(keys[0]), reason: 'told, and posted all the same: another payment');
-    expect(find.text('Posted ₦4,999; the receipt goes to the family'), findsOneWidget);
+    expect(find.text('Posted ₦4,999 towards their fees'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
 
@@ -244,6 +244,80 @@ void main() {
     expect(find.textContaining('These are the latest 500.', skipOffstage: false), findsOneWidget);
   });
 
+  testWidgets('a receipt sent to the family again: asked first, with a key; why when nobody got it', (t) async {
+    var limited = true;
+    final sent = await open(t, (c) => ReceiptsPage(auth: c.auth), also: (r) async {
+      if (r.url.path == '/v1/schools/receipts/R1/send') return _json(limited ? {'number': 'R-1', 'channels': {}, 'expires_at': '2027-01-01T00:00:00Z', 'nobody': true, 'limited': true} : {'number': 'R-1', 'channels': {'sms': 1}, 'expires_at': '2027-01-01T00:00:00Z'});
+      if (r.url.path != '/v1/schools/receipts') return null;
+      return _json({'receipts': [
+        {'id': 'R1', 'number': 'R-1', 'amount_kobo': 100, 'name': 'Efe Martins', 'how': 'cash', 'paid_at': '2026-11-16T00:00:00Z', 'balance_after_kobo': 0},
+        {'id': 'R2', 'number': 'R-2', 'amount_kobo': 100, 'name': 'Efe Martins', 'how': 'cash', 'paid_at': '2026-11-16T10:00:00Z', 'balance_after_kobo': 0, 'voided': true},
+      ]});
+    });
+    expect(find.text('16 Nov'), findsOneWidget, reason: 'the day alone was given: no hour is made up');
+    expect(find.bySemanticsLabel(RegExp('^Receipt R-2.*voided: open its PDF')), findsOneWidget, reason: 'a voided one is not sent again');
+    Future<void> again() async {
+      await t.tap(find.bySemanticsLabel(RegExp('^Receipt R-1, ')));
+      await settle(t);
+      await t.tap(find.text('Send the receipt again'));
+      await settle(t);
+    }
+
+    await again();
+    expect(find.text('Send receipt R-1 again?'), findsOneWidget);
+    expect(sent, isEmpty, reason: 'asked first');
+    await t.tap(find.text('Send it'));
+    await settle(t);
+    expect(sent.single.path, '/v1/schools/receipts/R1/send');
+    expect(sent.single.headers['Idempotency-Key'] ?? sent.single.headers['idempotency-key'], isNotEmpty);
+    expect(find.textContaining('Send it again after the hour'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    limited = false;
+    await again();
+    await t.tap(find.text('Send it'));
+    await settle(t);
+    expect(find.text('The receipt is sent to the family'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('payments: one undone since says so; families not sent receipts, said with the way to turn it on', (t) async {
+    await open(t, (c) => PaymentsPage(auth: c.auth), also: (r) async => r.method != 'GET' || r.url.path != '/v1/schools/payments'
+        ? null
+        : _json({'receipts_go_out': false, 'postings': [
+            {'id': 'P1', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Amaka Obi', 'class': 'JSS 1A', 'amount_kobo': 500000, 'undone_kobo': 500000, 'details': {'how': 'cash'}, 'requested_at': '2026-11-16T10:00:00Z'},
+          ]}));
+    expect(find.text('Families are not being sent receipts'), findsOneWidget);
+    expect(find.textContaining('Undone', findRichText: true), findsOneWidget);
+    await t.tap(find.textContaining('Amaka Obi'));
+    await settle(t);
+    expect(find.text('Undone: it no longer counts towards the fees'), findsOneWidget);
+  });
+
+  testWidgets('a student: claims answered, with what the family was told; a new account number after the connection changed', (t) async {
+    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
+      if (r.url.path == '/v1/schools/claims') {
+        return _json({'claims': [
+          {'id': 'C1', 'status': 'dismissed', 'amount_kobo': 3000000, 'how': 'cash', 'paid_on': '2026-11-12', 'resolution_reason': 'No cash that day', 'family_note': 'No cash that day'},
+          {'id': 'C2', 'status': 'matched', 'amount_kobo': 200000, 'how': 'transfer', 'paid_on': '2026-11-10'},
+        ]});
+      }
+      if (r.method == 'GET' && r.url.path == '/v1/schools/students/S1/accounts') {
+        return _json({'issuing_connection': 'paystack/main', 'accounts': [{'connection': 'iswallet/main', 'status': 'issued', 'account_number': '9012345678', 'bank_name': 'Wema Bank', 'account_name': 'Greenfield Sch/Amaka Obi'}]});
+      }
+      return null;
+    });
+    expect(find.text('The family says it paid'), findsNothing, reason: 'nothing is open');
+    expect(find.text('₦30,000 in cash'), findsOneWidget);
+    expect(find.textContaining('the family was told: No cash that day'), findsOneWidget);
+    expect(find.text('Found'), findsOneWidget);
+    expect(find.text('9012 345 678'), findsOneWidget, reason: 'the old number still works');
+    expect(find.text('Their new account number'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Issue the account number'));
+    await settle(t);
+    expect(sent.single.path, '/v1/schools/students/S1/account');
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('students: the classes did not load; asked for again before one is added, and by the filter', (t) async {
     var down = true;
     await open(t, (c) => StudentsPage(auth: c.auth), also: (r) async => down && r.url.path == '/v1/schools/classes' ? _json({'error': 'The server is busy.'}, 503) : null);
@@ -288,10 +362,13 @@ void main() {
     await t.tap(find.bySemanticsLabel('Choose Tolu Adeyemi'));
     await t.tap(find.bySemanticsLabel('Choose Kemi Bello'));
     await t.pump();
-    expect(find.text('2 families chosen'), findsOneWidget);
+    expect(find.text('2 students chosen'), findsOneWidget);
     await t.tap(find.text('Send'));
     await settle(t);
-    await t.tap(find.text('Send to 2'));
+    // Asked first what it will do: the words, and who is left out and why.
+    expect(find.text('Left out'), findsOneWidget);
+    expect(find.text('a promise to pay by 27 Nov 2026'), findsOneWidget);
+    await t.tap(find.text('Send to 1 family'));
     await settle(t);
     final post = sent.singleWhere((s) => s.path == '/v1/schools/reminders');
     final body = post.body! as Map<String, dynamic>;

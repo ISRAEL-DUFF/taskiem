@@ -13,6 +13,7 @@ import {
   instalmentProblem,
   instalmentsLine,
   instalmentsRequest,
+  planCovers,
   linkDaysProblem,
   planStatus,
   rowsOf,
@@ -35,8 +36,8 @@ export function StudentClaimsPanel({ studentID, manage }: { studentID: string; m
     <section className="card" aria-labelledby="student-claims">
       <h2 id="student-claims">Payments the family says it made</h2>
       <p className="hint">
-        What a parent told the school on the family page about money paid some other way. A claim is never a payment: it is found and counted when the money is matched (or posted), or
-        dismissed with a reason.
+        What a parent told the school on the family page about money paid some other way. A claim is never a payment: it is found and counted when a payment of its amount is matched (or posted), or
+        dismissed with a reason, which the family is sent.
       </p>
       <ErrorBox error={list.error} />
       {!list.data && !list.error && <Skeleton rows={2} />}
@@ -48,16 +49,23 @@ export function StudentClaimsPanel({ studentID, manage }: { studentID: string; m
 
 /** Claims as a list, with Dismiss for open ones. */
 export function ClaimList({ claims, manage, onChange, students }: { claims: Claim[]; manage: boolean; onChange: () => void; students?: boolean }) {
+  const [told, setTold] = useState("");
   return (
-    <ul className="plain-list" data-testid="claims">
-      {claims.map((c) => (
-        <ClaimRow key={c.id} claim={c} manage={manage} onChange={onChange} student={students} />
-      ))}
-    </ul>
+    <>
+      <ul className="plain-list" data-testid="claims">
+        {claims.map((c) => (
+          <ClaimRow key={c.id} claim={c} manage={manage} onChange={onChange} onTold={setTold} student={students} />
+        ))}
+      </ul>
+      {/* A claim dismissed leaves To match, so how the family was told is said under the list. */}
+      <div role="status" data-testid="claim-told">
+        {told && <p className="notice">Claim dismissed. {told}</p>}
+      </div>
+    </>
   );
 }
 
-function ClaimRow({ claim: c, manage, onChange, student }: { claim: Claim; manage: boolean; onChange: () => void; student?: boolean }) {
+function ClaimRow({ claim: c, manage, onChange, onTold, student }: { claim: Claim; manage: boolean; onChange: () => void; onTold: (line: string) => void; student?: boolean }) {
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
   const [undone, setUndone] = useState("");
@@ -112,18 +120,19 @@ function ClaimRow({ claim: c, manage, onChange, student }: { claim: Claim; manag
             e.preventDefault();
             if (!reason.trim()) return;
             void act.run(async () => {
-              await post(`/v1/schools/claims/${c.id}/resolve`, { reason: reason.trim() });
+              const out = await post<{ sent?: FamilySent }>(`/v1/schools/claims/${c.id}/resolve`, { reason: reason.trim() });
+              onTold(out.sent ? sentLine(out.sent).replace(" Copy the link below to pass it on.", "") : "");
               setOpen(false);
               onChange();
             }, "Claim dismissed");
           }}
         >
-          <Field label="Why it is dismissed" hint="The family sees that the school did not find the payment; the reason stays with the claim.">
+          <Field label="Why it is dismissed" hint="The family reads this: it is sent to their guardians once, and shown on their fees page.">
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required />
           </Field>
           <div className="toolbar">
             <button type="submit" disabled={act.busy || !reason.trim()}>
-              Dismiss the claim
+              Dismiss and tell the family
             </button>
             <button type="button" className="secondary" onClick={() => setOpen(false)}>
               Keep it
@@ -202,6 +211,7 @@ function PlanCard({ plan: p, approve, onChange }: { plan: PlanRequest; approve: 
   const [said, setSaid] = useState("");
   const act = useAction();
   const problem = deciding === "approved" ? instalmentProblem(rows) : null;
+  const covers = planCovers(p.owed_kobo, deciding === "approved" && !problem ? instalmentsRequest(rows) : p.instalments);
   const bad = problem !== null || (deciding === "declined" && !note.trim());
   return (
     <div className="panel" data-testid="plan">
@@ -212,6 +222,11 @@ function PlanCard({ plan: p, approve, onChange }: { plan: PlanRequest; approve: 
         <span className={`badge sf-status ${st.tone}`}>{st.label}</span>
       </div>
       {p.message && <p>"{p.message}"</p>}
+      {p.status === "requested" && (
+        <p className={covers.short ? "notice" : "hint"} data-testid="plan-covers">
+          {covers.line}
+        </p>
+      )}
       {p.status === "approved" && <p>Approved as: {instalmentsLine(p.decided_instalments)}</p>}
       {p.decision_note && <p className="hint">Note to the family: {p.decision_note}</p>}
       <div role="status">{said && <div className="notice">{said}</div>}</div>
@@ -330,7 +345,7 @@ export function ClaimsToMatch({ claims, manage, onChange }: { claims: Claim[] | 
       <h2 id="claims-heading">Families say they paid</h2>
       <p className="hint">
         What parents told the school on their family page: money paid some other way, to find among the payments here or to post. A claim counts for nothing until the money is found; one
-        the school cannot find is dismissed with a reason.
+        the school cannot find is dismissed with a reason, which the family is sent.
       </p>
       <ClaimList claims={claims} manage={manage} onChange={onChange} students />
       <p className="hint">{naira(claims.reduce((n, c) => n + c.amount_kobo, 0))} claimed in all.</p>

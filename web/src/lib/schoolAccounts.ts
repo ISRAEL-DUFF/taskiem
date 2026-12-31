@@ -103,6 +103,13 @@ export function issuingProblem(v: SchoolIssuing, issuers: SchoolIssuer[]): strin
   return null;
 }
 
+/** The student's account to show under their numbers: the issuing
+ * connection's when there is one, so a school that changed connection can
+ * issue the new number beside the old one. */
+export function accountOn(accounts: StudentAccount[], issuing: string): StudentAccount | undefined {
+  return issuing ? accounts.find((a) => a.connection === issuing) : accounts[0];
+}
+
 /** What the setting sends: the wallet only where the rail takes one. */
 export function issuingRequest(v: SchoolIssuing, issuers: SchoolIssuer[]): SchoolIssuing {
   const i = issuers.find((x) => x.connection === v.connection);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { amendmentProblem, amendmentRequest, emptyAmendment, lineNote, removableLines, type CustomerInvoice } from "./invoices";
 import {
+  anywayLabel,
   discountProblem,
   discountRequest,
   discountWords,
@@ -63,7 +64,7 @@ describe("discounts", () => {
   });
   it("words a refusal that needs a second person", () => {
     expect(needsApproval(409, { code: "needs_approval" })).toMatch(/second person/);
-    expect(needsApproval(202, { code: "needs_approval", request: {} })).toMatch(/recorded/);
+    expect(needsApproval(202, { code: "needs_approval", request: {} })).toMatch(/not given yet/);
     expect(needsApproval(409, { code: "other" })).toBeNull();
     expect(needsApproval(201, { discount: {} })).toBeNull();
   });
@@ -81,6 +82,9 @@ const plan: TermPlan = {
   no_fees: [],
   nothing_to_pay: [],
   needs_approval: [],
+  discount_waits: [],
+  voided: [],
+  drafts: 0,
   hash: "h",
 };
 
@@ -94,11 +98,28 @@ describe("invoicing a term", () => {
     expect(planSummary({ ...plan, to_invoice: 0, already_invoiced: 2, pass_through_kobo: 0, no_contact: [] })[0]).toMatch(/Every student/);
   });
   it("says what was done", () => {
-    const r: TermInvoiced = { ...plan, created: 2, send: true, sent: 2, failed: 0 };
+    const r: TermInvoiced = { ...plan, created: 2, requested: 0, send: true, sent: 2, failed: 0 };
     expect(invoicedLine(r)).toBe("2 invoices made; 2 sent.");
     expect(invoicedLine({ ...r, send: false })).toMatch(/drafts/);
     expect(invoicedLine({ ...r, created: 0, send: false })).toMatch(/Nobody new/);
     expect(invoicedLine({ ...r, created: 0 })).toBe("Nobody new to invoice; 2 drafts sent.");
+    expect(invoicedLine({ ...r, created: 0, sent: 0, send: false, requested: 1 })).toBe("No invoice made now. 1 sent to a second person to approve: that invoice is made once approved.");
+    expect(invoicedLine({ ...r, sent: 1, unreached: ["INV-0007"] })).toMatch(/Nobody could be reached for INV-0007/);
+  });
+  it("names a discount that waits, a voided invoice and the drafts it leaves", () => {
+    const s = { id: "y", admission_number: "GCA/4", name: "N•••", class: "JSS 1", total_kobo: 10_000_000 };
+    const p = { ...plan, no_contact: [], pass_through_kobo: 0, discount_waits: [s], voided: [{ ...s, void_invoice: "INV-0003", void_paid_kobo: 500_000 }], drafts: 3 };
+    expect(planSummary(p)).toEqual([
+      "2 students to invoice, ₦250,000 in all.",
+      "1 left out: a discount waits for a second person.",
+      "1 left out: their invoice for the term was voided.",
+      "The term has 3 other drafts: they stay drafts.",
+    ]);
+    // Ticked: no longer left out.
+    expect(planSummary({ ...p, discount_waits: [{ ...s, anyway: true }], voided: [], drafts: 0 })).toEqual(["2 students to invoice, ₦250,000 in all."]);
+    expect(planSummary({ ...p, to_invoice: 0 })[0]).toBe("Nobody is invoiced now.");
+    expect(anywayLabel(s, "waits")).toBe("Invoice GCA/4, JSS 1 anyway, ₦100,000 without the discount that waits");
+    expect(anywayLabel({ ...s, void_invoice: "INV-0003", void_paid_kobo: 500_000 }, "voided")).toBe("Invoice GCA/4, JSS 1 again, ₦100,000 (INV-0003 was voided; ₦5,000 had been paid on it and stays there)");
   });
   it("totals the term's invoices, leaving void ones out", () => {
     expect(

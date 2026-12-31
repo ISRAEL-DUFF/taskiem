@@ -145,7 +145,7 @@ func TestSchoolsRecord(t *testing.T) {
 	sess := owner.must(201, "POST", "/v1/schools/sessions", map[string]any{"label": "2026/2027"})
 	owner.must(400, "POST", "/v1/schools/sessions", map[string]any{"label": "2026/2029"})
 	first := owner.must(201, "POST", "/v1/schools/sessions/"+sess["id"].(string)+"/terms",
-		map[string]any{"name": "First term", "starts_on": "2026-09-14", "ends_on": "2026-12-11", "fees_due_on": "2026-09-07"})
+		map[string]any{"name": "First term", "starts_on": "2026-09-14", "ends_on": "2026-12-11", "fees_due_on": "2026-09-07", "ends_session": true})
 
 	// The import.
 	bad := "Name,Admission number,Class,Guardian name,Phone\nEbube Eze,GCA/001,JSS 1 A,Ngozi Eze,08031234567\nChidi Eze,GCA/002,JSS 9,Ngozi Eze,08031234567\n"
@@ -243,7 +243,33 @@ func TestSchoolsRecord(t *testing.T) {
 	if c := owner.must(200, "GET", "/v1/schools/students/GCA%2F001", nil)["student"].(map[string]any)["class"]; c != "JSS 2 A" {
 		t.Errorf("promoted into %v", c)
 	}
-	for _, a := range []string{"school.class.add", "school.session.add", "school.term.add", "school.term.start", "school.students.import", "school.student.add", "school.promote"} {
+	// Who moved: masked, with names for who may see them.
+	moved := func(c *client, q string) string {
+		return c.must(200, "GET", "/v1/schools/sessions/"+sess["id"].(string)+"/promotion"+q, nil)["students"].([]any)[0].(map[string]any)["name"].(string)
+	}
+	if n, full := moved(viewer, ""), moved(owner, "?reveal=true"); n != "E•••" || full != "Ebube Eze" {
+		t.Errorf("who moved: %q, %q", n, full)
+	}
+	viewer.must(403, "GET", "/v1/schools/sessions/"+sess["id"].(string)+"/promotion?reveal=true", nil)
+
+	// A guardian's phone changed and removed, the links stopped: by who
+	// manages the school, each audited.
+	fid := fam["id"].(string)
+	gid := fam["guardians"].([]any)[0].(map[string]any)["id"].(string)
+	viewer.must(403, "PUT", "/v1/schools/families/"+fid+"/guardians/"+gid, map[string]any{"phone": "08030000001"})
+	f := owner.must(200, "PUT", "/v1/schools/families/"+fid+"/guardians/"+gid, map[string]any{"phone": "08030000001"})
+	if g := f["guardians"].([]any)[0].(map[string]any); g["phone"] != "•••0001" || g["name"] != "N•••" {
+		t.Fatalf("changed %v", g)
+	}
+	viewer.must(403, "POST", "/v1/schools/families/"+fid+"/links/stop", nil)
+	if out := owner.must(200, "POST", "/v1/schools/families/"+fid+"/links/stop", nil); out["stopped"] != float64(0) {
+		t.Fatalf("stopped %v", out)
+	}
+	owner.must(409, "DELETE", "/v1/schools/families/"+fid, nil)
+	empty := owner.must(201, "POST", "/v1/schools/families", map[string]any{"guardians": []any{map[string]any{"name": "Nobody", "phone": "08030000002"}}})
+	viewer.must(403, "DELETE", "/v1/schools/families/"+empty["id"].(string), nil)
+	owner.must(204, "DELETE", "/v1/schools/families/"+empty["id"].(string), nil)
+	for _, a := range []string{"school.class.add", "school.session.add", "school.term.add", "school.term.start", "school.students.import", "school.student.add", "school.promote", "school.guardian.change", "school.family.links_stop", "school.family.remove"} {
 		if schoolAudits(t, w, "Greenfield", a) == 0 {
 			t.Errorf("%s not audited", a)
 		}

@@ -22,7 +22,11 @@
 
 {{with $.Results}}<section class="panel" aria-labelledby="fam-res-h">
 <h2 id="fam-res-h">Results</h2>
-{{with .Latest}}{{if .Held}}<div class="fam-held"><p><strong>{{$.Child.Name}}'s {{.Term}} result is ready.</strong></p>
+{{with .Latest}}{{if .Corrected}}<div class="fam-held"><p><strong>{{$.Child.Name}}'s {{.Term}} result was put right after this link was sent.</strong></p>
+<p>This link can't open the new report card. Ask for a new link below to see the result as it is now.</p></div>
+{{else if .Released}}<div class="fam-held"><p><strong>{{$.Child.Name}}'s {{.Term}} result is out.</strong></p>
+<p>The school released it after this link was sent. Ask for a new link below to see it.</p></div>
+{{else if .Held}}<div class="fam-held"><p><strong>{{$.Child.Name}}'s {{.Term}} result is ready.</strong></p>
 <p>Please see the bursar to collect it. Once the fees are cleared, we'll send it to you here by itself.</p></div>
 {{if $.Balance}}<a class="btn btn-primary btn-block" href="#fam-acct-h">Pay the balance</a>{{end}}
 <p class="hint">Paid already, or on a plan? Tell the school below; the result comes as soon as it finds the payment.</p>
@@ -33,9 +37,14 @@
 {{end}}{{end}}
 {{with .Earlier}}<h3>Earlier terms</h3>
 <ul class="fam-earlier">{{range .}}<li><strong>{{.Term}} · {{.Class}}</strong>
-{{if .Held}}<span class="hint">Ready: please see the bursar to collect it.</span>{{else}}<span class="hint">{{with .Average}}{{.}} average{{end}}{{with .Line}} · {{.}}{{end}}{{with .Session}} · the session {{.}}{{end}}</span>
+{{if .Corrected}}<span class="hint">Put right after this link was sent. Ask for a new link to see it.</span>{{else if .Released}}<span class="hint">Out now. Ask for a new link to see it.</span>{{else if .Held}}<span class="hint">Ready: please see the bursar to collect it.</span>{{else}}<span class="hint">{{with .Average}}{{.}} average{{end}}{{with .Line}} · {{.}}{{end}}{{with .Session}} · the session {{.}}{{end}}</span>
 {{with .CardURL}}<a href="{{.}}">Open the report card</a>{{end}}{{end}}</li>
 {{end}}</ul>{{end}}
+{{if .Newer}}<form id="fam-new-link" method="post" action="{{$.Action}}/link" class="fields">
+<input type="hidden" name="idem" value="{{$.Idem}}"><input type="hidden" name="child" value="{{$.Child.ID}}">
+<p class="hint">We will send it to the phone number the school has for your family.</p>
+<button class="btn btn-block" type="submit">Send me a new link</button>
+</form>{{end}}
 </section>{{end}}
 
 <section class="panel" aria-labelledby="fam-acct-h">
@@ -72,7 +81,7 @@
 
 {{if $.Claims}}<section class="panel" aria-labelledby="fam-cl-h">
 <h2 id="fam-cl-h">Payments you told the school about</h2>
-<ul class="fam-list">{{range $.Claims}}<li>{{.Line}}: <strong>{{.State}}</strong></li>{{end}}</ul>
+<ul class="fam-list">{{range $.Claims}}<li>{{.Line}}: <strong>{{.State}}</strong>{{with .Note}}<br><span class="hint">From the school: {{.}}</span>{{end}}</li>{{end}}</ul>
 </section>{{end}}
 
 {{if $.Plans}}<section class="panel" aria-labelledby="fam-pl-h">
@@ -88,26 +97,26 @@
 {{if eq $.ErrorFor "paid"}}<p class="form-error" role="alert">{{$.Error}}</p>{{end}}
 <form method="post" action="{{$.Action}}/paid" class="fields">
 <input type="hidden" name="child" value="{{.ID}}"><input type="hidden" name="idem" value="{{$.Idem}}">
-<div class="field"><label for="paid-amount">Amount paid (₦)</label><input id="paid-amount" name="amount" inputmode="decimal" autocomplete="off" required></div>
-<div class="field"><label for="paid-date">Date paid</label><input id="paid-date" name="date" type="date" value="{{$.Today}}" max="{{$.Today}}" required></div>
-<div class="field"><label for="paid-how">How you paid</label><select id="paid-how" name="how" required><option value="">Choose…</option>{{range $.Hows}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
-<div class="field"><label for="paid-ref">Reference <span class="hint">(optional)</span></label><input id="paid-ref" name="reference" maxlength="80" autocomplete="off"><p class="hint">The transfer's reference or the teller number, if you have it.</p></div>
-<div class="field"><label for="paid-note">Note <span class="hint">(optional)</span></label><textarea id="paid-note" name="note" rows="2" maxlength="500"></textarea></div>
+<div class="field"><label for="paid-amount">Amount paid (₦)</label><input id="paid-amount" name="amount" inputmode="decimal" autocomplete="off"{{if eq $.ErrorFor "paid"}} value="{{index $.Typed "amount"}}" autofocus{{end}} required></div>
+<div class="field"><label for="paid-date">Date paid</label><input id="paid-date" name="date" type="date" value="{{with index $.Typed "date"}}{{.}}{{else}}{{$.Today}}{{end}}" max="{{$.Today}}" required></div>
+<div class="field"><label for="paid-how">How you paid</label><select id="paid-how" name="how" required><option value="">Choose…</option>{{range $.Hows}}<option value="{{.Value}}"{{if and (eq $.ErrorFor "paid") (eq .Value (index $.Typed "how"))}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="field"><label for="paid-ref">Reference <span class="hint">(optional)</span></label><input id="paid-ref" name="reference" maxlength="80" autocomplete="off"{{with index $.Typed "reference"}} value="{{.}}"{{end}}><p class="hint">The transfer's reference or the teller number, if you have it.</p></div>
+<div class="field"><label for="paid-note">Note <span class="hint">(optional)</span></label><textarea id="paid-note" name="note" rows="2" maxlength="500">{{index $.Typed "note"}}</textarea></div>
 <button class="btn btn-primary btn-block" type="submit">Tell the school I have paid</button>
 </form>
 </section>
 
 <section class="panel" aria-labelledby="fam-plan-h">
 <h2 id="fam-plan-h">Ask for a payment plan</h2>
-<p class="hint">Suggest instalments and dates for {{.Name}}'s fees. The school decides and tells you.</p>
+<p class="hint">Suggest instalments and dates for {{.Name}}'s fees. The school decides and tells you.{{if and $.Balance (ne $.Balance "₦0")}} {{$.Balance}} is owed now: if your instalments come to less, the rest is still owed.{{end}}</p>
 {{if eq $.ErrorFor "plan"}}<p class="form-error" role="alert">{{$.Error}}</p>{{end}}
 <form method="post" action="{{$.Action}}/plan" class="fields">
 <input type="hidden" name="child" value="{{.ID}}"><input type="hidden" name="idem" value="{{$.Idem}}">
 <fieldset class="fam-rows"><legend>Instalments (up to six)</legend>
-{{range $.PlanRows}}<div class="fam-row"><div class="field"><label for="plan-amount{{.}}">Amount {{.}} (₦)</label><input id="plan-amount{{.}}" name="amount{{.}}" inputmode="decimal" autocomplete="off"{{if eq . 1}} required{{end}}></div>
-<div class="field"><label for="plan-date{{.}}">By date {{.}}</label><input id="plan-date{{.}}" name="date{{.}}" type="date" min="{{$.Today}}"{{if eq . 1}} required{{end}}></div></div>
+{{range $.PlanRows}}<div class="fam-row"><div class="field"><label for="plan-amount{{.}}">Amount {{.}} (₦)</label><input id="plan-amount{{.}}" name="amount{{.}}" inputmode="decimal" autocomplete="off"{{with index $.Typed (printf "amount%d" .)}} value="{{.}}"{{end}}{{if eq . 1}}{{if eq $.ErrorFor "plan"}} autofocus{{end}} required{{end}}></div>
+<div class="field"><label for="plan-date{{.}}">By date {{.}}</label><input id="plan-date{{.}}" name="date{{.}}" type="date" min="{{$.Today}}"{{with index $.Typed (printf "date%d" .)}} value="{{.}}"{{end}}{{if eq . 1}} required{{end}}></div></div>
 {{end}}</fieldset>
-<div class="field"><label for="plan-message">A short message <span class="hint">(optional)</span></label><textarea id="plan-message" name="message" rows="3" maxlength="500"></textarea></div>
+<div class="field"><label for="plan-message">A short message <span class="hint">(optional)</span></label><textarea id="plan-message" name="message" rows="3" maxlength="500">{{index $.Typed "message"}}</textarea></div>
 <button class="btn btn-block" type="submit">Ask for this plan</button>
 </form>
 </section>

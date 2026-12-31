@@ -83,6 +83,26 @@ type ImportLine struct {
 	Class           string
 	DateOfBirth     string
 	Guardian        GuardianIn
+	// bad is a line with something wrong on its own (its Problem says
+	// what): only its class is checked against the record, so a file's
+	// mistakes of every kind are listed at once.
+	bad bool
+}
+
+// notCSV is why a file is not one Taskiem reads, with how to save it, or
+// "": an Excel workbook, or columns apart by semicolons or tabs.
+func notCSV(text string) string {
+	if strings.HasPrefix(text, "PK\x03\x04") || strings.ContainsRune(text, 0) {
+		return "this is not a CSV file. If it is an Excel file, open it in Excel, choose File, Save As, then CSV (Comma delimited), and choose the file that saves"
+	}
+	first, _, _ := strings.Cut(strings.TrimLeft(text, "\ufeff\r\n "), "\n")
+	for sep, name := range map[string]string{";": "semicolons (;)", "\t": "tabs"} {
+		if strings.Contains(first, sep) && !strings.Contains(first, ",") {
+			return "the columns are separated by " + name + ", and a CSV needs commas. In Excel choose File, Save As, then CSV (Comma delimited). If it still saves " + name +
+				", open the file in Google Sheets and choose File, Download, Comma-separated values"
+		}
+	}
+	return ""
 }
 
 func normHeader(s string) string {
@@ -93,10 +113,14 @@ func normHeader(s string) string {
 
 // ParseImport reads a file's lines and checks each on its own: what every
 // line needs, phones and emails written so they can be used. It does not
-// look at the school's record (Plan does).
-func ParseImport(text string) ([]ImportLine, error) {
+// look at the school's record (plan does), and answers what is wrong with
+// its lines beside them, for plan to list with what it finds.
+func ParseImport(text string) ([]ImportLine, []Problem, error) {
 	if len(text) > MaxImportBytes {
-		return nil, badFile(fmt.Sprintf("the file is larger than %d MB; import it in parts", MaxImportBytes>>20))
+		return nil, nil, badFile(fmt.Sprintf("the file is larger than %d MB; import it in parts", MaxImportBytes>>20))
+	}
+	if why := notCSV(text); why != "" {
+		return nil, nil, badFile(why)
 	}
 	cr := csv.NewReader(strings.NewReader(text))
 	cr.FieldsPerRecord = -1
@@ -104,7 +128,7 @@ func ParseImport(text string) ([]ImportLine, error) {
 	cr.LazyQuotes = true
 	header, err := cr.Read()
 	if err != nil {
-		return nil, badFile("the file is empty or not a CSV")
+		return nil, nil, badFile("the file is empty or not a CSV")
 	}
 	at := map[string]int{}
 	for i, h := range header {
@@ -129,7 +153,7 @@ func ParseImport(text string) ([]ImportLine, error) {
 		for i, m := range missing {
 			q[i] = strconv.Quote(m)
 		}
-		return nil, &ImportError{Missing: missing, Message: "the file has no column " + strings.Join(q, ", ") +
+		return nil, nil, &ImportError{Missing: missing, Message: "the file has no column " + strings.Join(q, ", ") +
 			"; its first line names the columns: name, admission number, class, guardian name, phone, and optionally email, relationship and date of birth"}
 	}
 	var lines []ImportLine
@@ -149,7 +173,7 @@ func ParseImport(text string) ([]ImportLine, error) {
 			continue
 		}
 		if len(lines) >= MaxImportLines {
-			return nil, badFile(fmt.Sprintf("the file has more than %d lines; import it in parts", MaxImportLines))
+			return nil, nil, badFile(fmt.Sprintf("the file has more than %d lines; import it in parts", MaxImportLines))
 		}
 		get := func(f string) string {
 			i := col[f]
@@ -174,7 +198,7 @@ func ParseImport(text string) ([]ImportLine, error) {
 			why = append(why, "the class is missing")
 		}
 		if l.DateOfBirth, err = checkBirth(get("date_of_birth")); err != nil {
-			why = append(why, fmt.Sprintf("the date of birth %q is not a past date (write 2015-03-21 or 21/03/2015)", get("date_of_birth")))
+			why = append(why, fmt.Sprintf("the date of birth %q is not a past date (write the day, the month, then the year, such as 21/3/2015, or 2015-03-21)", get("date_of_birth")))
 		}
 		l.Guardian = GuardianIn{Name: get("guardian_name"), Phone: get("phone"), Email: get("email"), Relationship: get("relationship")}
 		if err := l.Guardian.check(); err != nil {
@@ -189,21 +213,28 @@ func ParseImport(text string) ([]ImportLine, error) {
 		}
 		if len(why) > 0 {
 			problems = append(problems, Problem{Row: row, Why: strings.Join(why, "; ")})
-			continue
+			l.bad = true
 		}
 		lines = append(lines, l)
 	}
-	if len(problems) > 0 {
-		return nil, tooMany(problems)
+	if len(lines) == 0 && len(problems) == 0 {
+		return nil, nil, badFile("the file has no students under its first line")
 	}
-	if len(lines) == 0 {
-		return nil, badFile("the file has no students under its first line")
-	}
-	return lines, nil
+	return lines, problems, nil
 }
 
 func tooMany(problems []Problem) error {
 	slices.SortStableFunc(problems, func(a, b Problem) int { return a.Row - b.Row })
+	// One entry for each line, with all that is wrong with it.
+	var each []Problem
+	for _, p := range problems {
+		if n := len(each); n > 0 && each[n-1].Row == p.Row {
+			each[n-1].Why += "; " + p.Why
+			continue
+		}
+		each = append(each, p)
+	}
+	problems = each
 	n := len(problems)
 	if n > MaxProblems {
 		problems = problems[:MaxProblems]
@@ -271,11 +302,11 @@ func (s *Schools) Import(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, text,
 	if err := lock(ctx, tx, tenant); err != nil {
 		return ImportPlan{}, err
 	}
-	lines, err := ParseImport(text)
+	lines, problems, err := ParseImport(text)
 	if err != nil {
 		return ImportPlan{}, err
 	}
-	plan, err := s.plan(ctx, tx, tenant, lines)
+	plan, err := s.plan(ctx, tx, tenant, lines, problems)
 	if err != nil {
 		return ImportPlan{}, err
 	}
@@ -294,8 +325,10 @@ func (s *Schools) Import(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, text,
 }
 
 // plan resolves the file's classes, students and families against the
-// record. Every line that cannot be taken is listed.
-func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []ImportLine) (ImportPlan, error) {
+// record. Every line that cannot be taken is listed, with the problems
+// the file has on its own. A child already in a family is never moved to
+// another by a file: that line is refused, naming both families.
+func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []ImportLine, problems []Problem) (ImportPlan, error) {
 	cls, err := classes(ctx, tx, tenant)
 	if err != nil {
 		return ImportPlan{}, err
@@ -305,7 +338,6 @@ func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines [
 		k := labelKey(c.Label)
 		byLabel[k] = append(byLabel[k], c)
 	}
-	var problems []Problem
 	bad := func(row int, format string, a ...any) {
 		problems = append(problems, Problem{Row: row, Why: fmt.Sprintf(format, a...)})
 	}
@@ -320,6 +352,9 @@ func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines [
 	guardians := map[string]GuardianIn{}
 	guardianRow := map[string]int{}
 	for _, l := range lines {
+		if l.bad && l.Class == "" {
+			continue // said already
+		}
 		matches := byLabel[labelKey(l.Class)]
 		if len(matches) == 0 {
 			bad(l.Row, "the school has no class %q: add it under Classes first", l.Class)
@@ -327,6 +362,9 @@ func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines [
 		}
 		if len(matches) > 1 {
 			bad(l.Row, "the class %q could be %s or %s: write it as the Classes page does", l.Class, matches[0].Label, matches[1].Label)
+			continue
+		}
+		if l.bad {
 			continue
 		}
 		c := matches[0]
@@ -472,6 +510,46 @@ func (s *Schools) plan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines [
 		if len(fams) == 1 {
 			id := fams[0]
 			f.FamilyID, f.Existing = &id, true
+			moved := false
+			for _, key := range g.students {
+				from := studentFamily[key]
+				if from == nil || *from == id {
+					continue
+				}
+				was, err := s.familyWords(ctx, tx, tenant, *from)
+				if err != nil {
+					return ImportPlan{}, err
+				}
+				now, err := s.familyWords(ctx, tx, tenant, id)
+				if err != nil {
+					return ImportPlan{}, err
+				}
+				bad(students[key].Row, "%s is in %s, and this file would move them to %s. A file never moves a child to another family: correct the phone, or open the student's page and choose Change family", students[key].AdmissionNumber, was, now)
+				moved = true
+			}
+			if moved {
+				continue
+			}
+		}
+		// A family has up to 6 guardians, those it has already counted.
+		n := 0
+		for _, p := range g.phones {
+			if _, ok := phoneFamily[p]; !ok {
+				n++
+			}
+		}
+		if f.FamilyID != nil && n > 0 {
+			var has int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM school_guardians WHERE tenant_id = $1 AND family_id = $2`, tenant, *f.FamilyID).Scan(&has); err != nil {
+				return ImportPlan{}, err
+			}
+			n += has
+		}
+		if n > MaxGuardians {
+			for _, key := range g.students {
+				bad(students[key].Row, "the family of %s would have %d guardians: a family has up to %d", students[key].AdmissionNumber, n, MaxGuardians)
+			}
+			continue
 		}
 		for _, p := range g.phones {
 			f.Guardians = append(f.Guardians, guardians[p])
@@ -514,6 +592,11 @@ func (s *Schools) save(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, plan *I
 			ids[i], f.FamilyID = id, &id
 		}
 		for _, g := range f.Guardians {
+			// A blank or missing column keeps what is saved.
+			g, err := s.keepSaved(ctx, tx, tenant, g)
+			if err != nil {
+				return err
+			}
 			if _, err := s.putGuardian(ctx, tx, tenant, ids[i], g, by); err != nil {
 				return err
 			}

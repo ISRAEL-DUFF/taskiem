@@ -15,6 +15,7 @@ import { ScoreModal } from "./SchoolResultsCheck";
 import { StudentCardButton, StudentCardsCard } from "./SchoolResultsCards";
 import { StudentFamilyCard } from "./SchoolResultsFamilies";
 import {
+  sessionWaitingWords,
   bestSubject,
   namesLine,
   num,
@@ -163,7 +164,7 @@ export function SchoolResultsStudent() {
                             </td>
                           ))}
                           <td>{num(v.total)}</td>
-                          <td className={v.passed ? "results-grade" : "results-grade results-weak"}>{v.grade}</td>
+                          <td className={v.passed || v.exam_waiting ? "results-grade" : "results-grade results-weak"}>{v.exam_waiting ? "—" : v.grade}</td>
                           {x.positions && <td>{v.position ? ordinal(v.position) : "—"}</td>}
                         </tr>
                       ))}
@@ -189,7 +190,7 @@ export function SchoolResultsStudent() {
                       <div className="item-top">
                         <span className="title">{v.name}</span>
                         <span className="item-figure">
-                          {num(v.total)} <span className={v.passed ? undefined : "results-weak"}>{v.grade}</span>
+                          {num(v.total)} <span className={v.passed || v.exam_waiting ? undefined : "results-weak"}>{v.grade}</span>
                         </span>
                       </div>
                       <span className="sub">
@@ -267,6 +268,7 @@ export function SchoolResultsStudent() {
                   <span className="sub">{s.terms.map((t, i) => `${t} ${s.averages[i] == null ? "—" : (s.averages[i] ?? 0).toFixed(1)}`).join(" · ")}</span>
                 </li>
               </ul>
+              {s.waiting.length > 0 && <p className="notice warn">{sessionWaitingWords(s.waiting)}</p>}
               <p className="hint">
                 A subject's session average is of the terms the student sat it.
                 {x.missed_exam_counts === "absent" ? " A term with its exam missed is left out of it, as the school has set." : ""}
@@ -344,6 +346,6 @@ export function SchoolResultsStudent() {
 /** One assessment's score: blank is ABS on the exam, a dash before it. */
 function Score({ v, i, last }: { v: SubjectScore; i: number; last: number }) {
   const n = v.scores[i];
-  if (n == null) return i === last ? <span className="results-abs">ABS</span> : <span aria-label="blank">–</span>;
+  if (n == null) return i === last ? v.exam_waiting ? <span className="sub">Not in yet</span> : <span className="results-abs">ABS</span> : <span aria-label="blank">–</span>;
   return <>{num(n)}</>;
 }

@@ -177,7 +177,20 @@ func (s *Schools) Issuers(ctx context.Context, tenant uuid.UUID) ([]Issuer, erro
 	}
 	list, err := s.Rails.Capable(ctx, tenant, "virtual_account")
 	for _, r := range list {
-		out = append(out, issuerOf(r))
+		i := issuerOf(r)
+		// Taskiem's own wallet for the school is the one its numbers pay
+		// into (decision 0052): none to choose, and none to create.
+		if i.NeedsAccount && s.Invoices != nil {
+			w, err := s.Invoices.PlatformWalletOf(ctx, tenant, i.Connection)
+			if err != nil {
+				return nil, err
+			}
+			if w != "" {
+				i.NeedsAccount, i.CreatesWallet = false, false
+				i.Requirement = "The numbers pay into your wallet with Taskiem: there is no wallet to choose. Payers see the name Taskiem gives: the school's and the child's."
+			}
+		}
+		out = append(out, i)
 	}
 	return out, err
 }
@@ -1143,7 +1156,7 @@ func AccountNumberText(child string, a StudentAccount, link string) string {
 	case a.AccountName != "":
 		fmt.Fprintf(&b, " (in the name %s)", a.AccountName)
 	}
-	fmt.Fprintf(&b, ". Pay the fees by transfer to it: the money lands on %s's fees by itself, and a receipt follows.", child)
+	fmt.Fprintf(&b, ". Pay the fees by transfer to it: the money lands on %s's fees by itself.", child)
 	if link != "" {
 		b.WriteString(" Your fees page: " + link)
 	}
@@ -1159,7 +1172,7 @@ func AccountNumberShort(child string, a StudentAccount, link string) string {
 	if a.AccountName != "" {
 		s += ", name " + a.AccountName
 	}
-	s += ". Pay by transfer to it and a receipt follows."
+	s += ". Pay the fees by transfer to it."
 	if link != "" {
 		s += " Fees page: " + link
 	}

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, postOnce } from "../api";
 import { useAuth } from "../auth";
@@ -13,12 +13,14 @@ import {
   howWords,
   approverWords,
   isApprovalNeeded,
+  payForLine,
   kindWords,
   paymentProblem,
   paymentRequest,
   postedLine,
   postingStatus,
   requestTitle,
+  undoneLine,
   type PaymentForm,
   type Posting,
 } from "../lib/schoolPayments";
@@ -41,7 +43,7 @@ export function SchoolPaymentsPage() {
   const may = schoolAccess(can);
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
-  const list = useLoad(() => get<{ postings: Posting[] }>(`/v1/schools/payments${status ? `?status=${status}` : ""}`), [status], true);
+  const list = useLoad(() => get<{ postings: Posting[]; receipts_go_out?: boolean }>(`/v1/schools/payments${status ? `?status=${status}` : ""}`), [status], true);
   if (!me?.schools) return <PageHeader title="Payments" />;
   return (
     <>
@@ -50,6 +52,16 @@ export function SchoolPaymentsPage() {
         description="Money a family paid at the desk: in cash, by transfer to the school's own account, or by POS. It counts towards the child's open term invoices, oldest first, with a receipt for each; what is left is the family's credit."
       />
       <SchoolTabs />
+      {list.data?.receipts_go_out === false && (
+        <div className="notice" data-testid="no-receipts">
+          Families are not being sent receipts. A payment has its receipt here, but no message goes to the family.{" "}
+          {can("workflow.publish") ? (
+            <Link to="/templates?id=school-receipt">Turn receipts on: use this template and publish it</Link>
+          ) : (
+            "Ask the owner to turn on the template “Send the family a receipt for every school fees payment”."
+          )}
+        </div>
+      )}
       <div className={may.manage ? "form-list" : undefined}>
         {may.manage && <PostPayment student={params.get("student") ?? ""} onPosted={() => list.reload()} />}
         <section className="card" aria-labelledby="postings-heading">
@@ -74,14 +86,15 @@ export function SchoolPaymentsPage() {
           {list.data && list.data.postings.length > 0 && (
             <ul className="items" aria-label="Payments and requests">
               {list.data.postings.map((p) => {
-                const st = postingStatus(p.status);
+                const undone = p.kind === "cash_posting" && (p.taken_out || (p.undone_kobo ?? 0) >= p.amount_kobo);
+                const st = undone ? { label: "Undone", tone: "muted" } : postingStatus(p.status);
                 return (
                   <Row
                     key={p.id}
                     testid="posting"
                     attrs={{ "data-status": p.status }}
                     icon={p.kind === "cash_posting" ? "money" : "invoices"}
-                    tone={p.status === "pending" ? "warn" : p.status === "posted" ? "ok" : "muted"}
+                    tone={undone ? "muted" : p.status === "pending" ? "warn" : p.status === "posted" ? "ok" : "muted"}
                     title={kindWords(p.kind)}
                     side={<span className="item-figure">{naira(p.amount_kobo)}</span>}
                     sub={
@@ -106,6 +119,13 @@ export function SchoolPaymentsPage() {
                         </span>
                         <span className="sub">
                           {p.status === "posted" && p.kind === "cash_posting" && postedLine(p)}
+                          {p.kind === "cash_posting" && undoneLine(p) && (
+                            <>
+                              {" "}
+                              {undoneLine(p)}{" "}
+                              {!p.taken_out && p.result?.entry_id && can("invoice.read") && <Link to={`/money/transactions/${encodeURIComponent(p.result.entry_id)}`}>Open the money</Link>}
+                            </>
+                          )}
                           {p.status === "posted" && p.kind !== "cash_posting" && "Applied."}
                           {p.status === "pending" && (p.yours ? `Waiting: ${approverWords(p)}.` : `Waiting; asked by ${p.requested_email || p.requested_by}.`)}
                         </span>
@@ -129,6 +149,26 @@ export function SchoolPaymentsPage() {
   );
 }
 
+/** The student an admission number (or id) typed is of, looked up once the typing stops, by name for someone who may see names (in the audit log, as Show names is); "none" when nobody has it. */
+function usePaidFor(student: string, names: boolean): { name: string; class?: string } | "none" | undefined {
+  const [found, setFound] = useState<{ student: string; who: { name: string; class?: string } | "none" }>();
+  useEffect(() => {
+    if (!student) return;
+    let live = true;
+    const t = setTimeout(() => {
+      get<{ student: { name: string; class?: string } }>(`/v1/schools/students/${encodeURIComponent(student)}${names ? "?reveal=true" : ""}`).then(
+        (r) => live && setFound({ student, who: r.student }),
+        (e: unknown) => live && e instanceof ApiError && e.status === 404 && setFound({ student, who: "none" }),
+      );
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [student, names]);
+  return found?.student === student ? found.who : undefined;
+}
+
 /** The form: a student, an amount, how it was paid, the date and a note. */
 function PostPayment({ student, onPosted }: { student: string; onPosted: () => void }) {
   const [f, setF] = useState<PaymentForm>(() => emptyPayment(student));
@@ -141,6 +181,8 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
   const [said, setSaid] = useState<{ text: string; pending?: Posting }>();
   const act = useAction();
   const problem = paymentProblem(f);
+  const { can } = useAuth();
+  const who = usePaidFor(f.student.trim(), can("pii.reveal"));
   return (
     <section className="card" aria-labelledby="post-heading">
       <h2 id="post-heading" style={{ marginTop: 0 }}>
@@ -206,6 +248,9 @@ function PostPayment({ student, onPosted }: { student: string; onPosted: () => v
             <input value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Paid by her uncle" />
           </Field>
         </div>
+        <p className="hint" role="status" data-testid="paid-for">
+          {who === "none" ? `No student has the admission number ${f.student.trim()}. Check it under Students.` : who ? `For ${payForLine(who)}` : ""}
+        </p>
         {tried && problem && (
           <div className="error" role="alert">
             {problem}

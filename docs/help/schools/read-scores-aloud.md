@@ -52,7 +52,7 @@ You read one assessment at a time, such as CA1 for JSS 2 Mathematics. Nothing go
 
 **A class teacher** cannot, unless they are also named for the subject. **Bursar, Auditor, Viewer and Gate** cannot.
 
-Voice may not be on for your business yet. Then the web says "Reading scores aloud needs voice on for the school, in Settings › Voice." The phone still shows the button, but refuses when you tap it. An owner or admin turns it on there. Until then, upload a sheet.
+Voice may not be on for your business yet. Then the page says "Reading scores aloud needs voice on for the school, in Settings › Voice." An owner or admin turns it on there. Until then, upload a sheet.
 
 The people who may hear a reading are the one who read it, those who may set up results, and those who approve results. Families never hear it.
 
@@ -64,8 +64,8 @@ Have your marked list ready, and sit where it is quiet.
 
 **On the web**
 
-1. Open the class under **Results**. If you see all its subjects, press **Read the scores** beside the one you want.
-2. Under **Which assessment**, choose one, such as **CA1**.
+1. Open the class under **Results**. A teacher finds the next assessment on a card, such as **Read CA1 aloud**. If you see all the class's subjects instead, press **Read the scores** beside the one you want.
+2. Under **Which assessment**, check or choose the one you will read, such as **CA1**.
 3. Press **Read the scores**. If the browser asks, let it use the microphone.
 4. Say a name, then the score. For example: "Aisha Balogun, eight. Fatima Danjuma, seven and a half. Halima, absent."
 5. Watch the register fill in. You do not have to stop between students.
@@ -168,7 +168,7 @@ This cannot be done in chat.
 
 **What happens next:** you go back to the subject, and it says, for example, "CA1 in: 38 scores, read aloud". The scores take the place of any that were in for that assessment, for those students only. The other assessments do not change.
 
-Once one assessment is in, the subject says **In**. If it is the class's last subject, the class says **Ready to check** and those who approve get a notice in the bell, even when the exam is not in yet. Tell your head teacher if more is coming. Until the exam is in, students show as having missed it.
+The subject says **In** only when every assessment is in, the exam too. Until then, the page says the exam is not in yet, and no student is shown as having missed it. When the class's last subject is in, the class says **Ready to check** and those who approve get a notice in the bell.
 
 **To undo it:** use **Undo**.
 
@@ -191,7 +191,7 @@ You can do this while the class is not approved, and while nobody has changed th
 
 This cannot be done in chat.
 
-**What happens next:** the scores go back to what they were before you submitted. The reading stays under **Uploads**. The subject may still say **In**.
+**What happens next:** the scores go back to what they were before you submitted. The subject goes back to waiting if a score is now missing. **Uploads** keeps a line that says it was read aloud and undone.
 
 **To undo it:** read the scores again and submit them.
 
@@ -231,14 +231,14 @@ Two settings for the whole business count here too. An owner or admin turns voic
 
 ## Messages it sends
 
-When a reading brings in the class's last subject, each person who may approve results gets a notice in the bell: "JSS 2's results are ready to check". Nobody else is told. Families get nothing.
+When a reading brings in the last scores the class was waiting for, each person who may approve results gets a notice in the bell: "JSS 2's results are ready to check". Nobody else is told. Families get nothing.
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "Reading scores aloud needs voice on for the school, in Settings › Voice." | Voice is off for your business. | Ask an owner or admin, or upload a sheet. |
-| "voice is off for this business (Settings, Voice): upload a sheet instead" (phone) | Voice is off for your business. | Ask an owner or admin, or upload a sheet. |
+| "voice is off for this business (Settings, Voice): upload a sheet instead" | Voice was turned off while you were reading. | Ask an owner or admin, or upload a sheet. |
 | "This browser cannot record. Upload a sheet instead." | The browser has no recording. | Use another browser or the phone app. |
 | "Taskiem may not use the microphone. Allow it in the phone's settings." | The phone did not allow the microphone. | Allow it in the phone's settings. |
 | "The microphone is busy: another app or a call has it." | Something else is using it. | End the call, then tap **Go on**. |

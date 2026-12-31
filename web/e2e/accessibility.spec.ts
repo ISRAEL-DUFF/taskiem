@@ -2063,8 +2063,8 @@ for (const scheme of ["light", "dark"] as const)
                 { id: "k2", code: "7KQ4 29XM", reason: "correction", made_at: "2026-12-13T11:02:00Z", replaced_at: null, average: 76.8, position: 3, of: 32, current: true },
                 { id: "k1", code: "3HZD 8T2C", reason: "published", made_at: "2026-12-02T09:00:00Z", replaced_at: "2026-12-13T11:02:00Z", average: 75.1, position: 3, of: 32, current: false },
               ],
-              family: { student_id: "a", name: "Amina Yusuf", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
-              session: {
+              family: { student_id: "a", name: "Amina Yusuf", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, correction_untold: false, no_phone: false, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
+              session: { waiting: [],
                 terms: ["First term", "Second term", "Third term"], averages: [72.4, 70.6, 76.8], average: 69.6, position: 2, of: 32,
                 subjects: [
                   { subject_id: "m", name: "Mathematics", totals: [78, 74, 79], missed_exam: [false, false, false], average: 77 },
@@ -2213,24 +2213,24 @@ for (const scheme of ["light", "dark"] as const)
         was_total: 72, now_total: 81, was_grade: "B", now_grade: "A", was_position: 2, now_position: 1, now_tied: true };
       const base = {
         term, class_id: "c1", class: "SS 1 Science", students: 4, in: 3, subjects, may_upload_class: false, view: "class", results,
-        records: { students: 4, days: 4, comments: 4, ratings: 4, done: 4, traits: 2, head: 1 }, may_edit_records: false,
+        records: { students: 4, days: 4, comments: 4, ratings: 4, done: 4, traits: 2, head: 1, head_typed: 1 }, may_edit_records: false,
       };
       const published = {
         ...base, state: "published", uploads: [], may_approve: false, approve_blocked: "", may_publish: false, may_correct: true, may_head: false,
         cards: { made: 4, remade: 1, made_at: "2026-12-02T09:00:00Z", students: { x: "2026-12-02T09:00:00Z", a: "2026-12-13T11:02:00Z", k: "2026-12-02T09:00:00Z", b: "2026-12-02T09:00:00Z" } },
         // Step R7: what the families were told.
         families: { withhold: true, sent: 1, held: 2, released: 1, nobody: 1, rows: [
-          { student_id: "k", name: "Kelechi Umeh", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
-          { student_id: "b", name: "Bola Ade", state: "held", channels: {}, nobody: true, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, balance_kobo: 1_250_000, plan_state: "arrears", reason: "balance" },
-          { student_id: "a", name: "Amina Yusuf", state: "released", channels: { sms: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: "2026-12-04T09:00:00Z", released_reason: "paid", corrected_at: null, balance_kobo: null, plan_state: "", reason: "" },
+          { student_id: "k", name: "Kelechi Umeh", state: "held", channels: { whatsapp: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, correction_untold: false, no_phone: false, balance_kobo: 4_500_000, plan_state: "", reason: "balance" },
+          { student_id: "b", name: "Bola Ade", state: "held", channels: {}, nobody: true, told_at: "2026-12-02T09:00:00Z", released_at: null, released_reason: "", corrected_at: null, correction_untold: false, no_phone: false, balance_kobo: 1_250_000, plan_state: "arrears", reason: "balance" },
+          { student_id: "a", name: "Amina Yusuf", state: "released", channels: { sms: 1 }, nobody: false, told_at: "2026-12-02T09:00:00Z", released_at: "2026-12-04T09:00:00Z", released_reason: "paid", corrected_at: null, correction_untold: false, no_phone: false, balance_kobo: null, plan_state: "", reason: "" },
         ] },
         approval: { state: "published", approved_by: "Mrs Adeyemi", approved_at: "2026-12-01T10:12:00Z", published_by: "Mrs Adeyemi", published_at: "2026-12-02T09:00:00Z", sent_back_by: "", sent_back_at: null, sent_back_reason: "" },
         corrections: [
           { id: "k1", kind: "score", class_id: "c1", student: "Amina Yusuf", subject: "Mathematics", file_name: "", summary: { changes: [change], more: 0, students: 1, positions: 2, records: [], record_students: 0 },
-            reason: "Added up wrongly on the script", state: "waiting", asked_by: "Mr Okon", asked_at: "2026-12-13T09:20:00Z", decided_by: "", decided_at: null, decision_reason: "", may_decide: true },
+            reason: "Added up wrongly on the script", state: "waiting", asked_by: "Mr Okon", asked_at: "2026-12-13T09:20:00Z", decided_by: "", decided_at: null, decision_reason: "", may_decide: true, effect: null },
           { id: "k2", kind: "score", class_id: "c1", student: "Bola Ade", subject: "English Language", file_name: "",
             summary: { changes: [{ ...change, student_id: "b", student: "Bola Ade", subject: "English Language", scores: [{ assessment: "CA2", was: 7, now: 9 }], was_total: 68, now_total: 70, was_grade: "B", now_grade: "A", was_position: 4, now_position: 4 }], more: 0, students: 1, positions: 0, records: [], record_students: 0 },
-            reason: "Missed in the sheet", state: "approved", asked_by: "Mrs Bello", asked_at: "2026-12-10T09:20:00Z", decided_by: "Mrs Adeyemi", decided_at: "2026-12-10T11:00:00Z", decision_reason: "", may_decide: false },
+            reason: "Missed in the sheet", state: "approved", asked_by: "Mrs Bello", asked_at: "2026-12-10T09:20:00Z", decided_by: "Mrs Adeyemi", decided_at: "2026-12-10T11:00:00Z", decision_reason: "", may_decide: false, effect: null },
         ],
       };
       let page_ = published as Record<string, unknown>;
@@ -2257,7 +2257,7 @@ for (const scheme of ["light", "dark"] as const)
       page_ = {
         ...published,
         term: { ...term, name: "Third term" },
-        session: {
+        session: { waiting: [],
           terms: ["First term", "Second term", "Third term"], average: 60.8, ranked: 4,
           students: [
             { student_id: "x", name: "Chidinma Okafor", averages: [78.6, 76.4, 78.7], average: 77.9, position: 1 },
@@ -2296,11 +2296,11 @@ for (const scheme of ["light", "dark"] as const)
 
       // Step R6: approved, with a preview of the card before publishing.
       page_ = { ...base, state: "approved", uploads: [], may_approve: false, approve_blocked: "", may_publish: true, may_correct: false, may_head: false, corrections: [],
-        families_plan: { withhold: true, get: 2, held: 1, nobody: 1, nobody_names: ["Bola Ade"] },
+        families_plan: { withhold: true, get: 2, held: 1, nobody: 1, nobody_names: ["Bola Ade"], families: 3 },
         approval: { state: "approved", approved_by: "Mrs Adeyemi", approved_at: "2026-12-04T10:12:00Z", published_by: "", published_at: null, sent_back_by: "", sent_back_at: null, sent_back_reason: "" } };
       await page.reload();
       await expect(page.getByTestId("card-preview")).toBeVisible();
-      await expect(page.getByTestId("families-plan")).toContainText("1 family is told to see the bursar");
+      await expect(page.getByTestId("families-plan")).toContainText("The family of 1 student is told to see the bursar");
       await page.screenshot({ path: `test-results/results-approved-${scheme}-${width}.png`, fullPage: true });
       vs = await axe(page);
       expect(vs, describe("an approved class with a card preview", vs)).toEqual([]);

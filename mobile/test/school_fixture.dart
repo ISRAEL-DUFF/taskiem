@@ -27,7 +27,13 @@ Future<http.Response?> schoolServer(http.Request req) async {
   if (m == 'POST' && p.endsWith('/invoice')) {
     return _j({'plan': {'enrolled': 418, 'to_invoice': 6, 'total_kobo': 114000000, 'pass_through_kobo': 9000000, 'already_invoiced': 412, 'hash': 'h',
       'classes': [{'class': 'JSS 1A', 'students': 2, 'total_kobo': 38000000}, {'class': 'Primary 4', 'students': 3, 'total_kobo': 57000000}, {'class': 'SS 1B', 'students': 1, 'total_kobo': 19000000}],
-      'no_contact': [{'student_id': 'N1', 'admission_number': 'JSS1B/030', 'name': ''}], 'needs_approval': [{'student_id': 'N2', 'admission_number': 'P4/011', 'name': 'Funke Ajayi'}], 'no_fees': [], 'nothing_to_pay': []}});
+      'no_contact': [{'id': 'N1', 'admission_number': 'JSS1B/030', 'name': ''}], 'needs_approval': [{'id': 'N2', 'admission_number': 'P4/011', 'name': 'Funke Ajayi'}], 'no_fees': [], 'nothing_to_pay': [],
+      'discount_waits': [{'id': 'N3', 'admission_number': 'SS1B/004', 'name': 'Kunle Bakare', 'class': 'SS 1B', 'total_kobo': 19000000, 'anyway': req.body.contains('N3')}],
+      'voided': [{'id': 'N4', 'admission_number': 'P4/019', 'name': 'Halima Musa', 'class': 'Primary 4', 'total_kobo': 19000000, 'void_invoice': 'INV-0388'}], 'drafts': 2}});
+  }
+  if (m == 'POST' && p == '/v1/schools/reminders/preview') {
+    return _j({'families': 1, 'unreached': 0, 'students': 1, 'text': 'Greenfield Academy: ₦184,500 is still owed for Tolu. Please pay by Friday, or call the bursar. (their fees page link)',
+      'skipped': [{'student_id': 'S3', 'admission_number': 'P4/002', 'name': 'Kemi Bello', 'reason': 'a promise to pay by 27 Nov 2026'}], 'revealed': true});
   }
   if (m == 'POST' && p == '/v1/schools/students/import') {
     return _j({'hash': 'h', 'added': 12, 'updated': 406, 'saved': false, 'students': List.generate(418, (i) => {'row': i + 2}),

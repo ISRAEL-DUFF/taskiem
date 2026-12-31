@@ -153,7 +153,16 @@ func TestSchoolChasing(t *testing.T) {
 	if got := admin.must(400, "POST", "/v1/schools/reminders", map[string]any{"students": many, "rung": 1}, "Idempotency-Key", "k0"); !strings.Contains(got["error"].(string), "at most 50") {
 		t.Fatalf("51: %v", got)
 	}
+	// Before it: the families, the words, and who is left out; nothing sent.
+	pre := admin.must(200, "POST", "/v1/schools/reminders/preview", map[string]any{"students": all, "rung": 1})
+	if pre["families"] == float64(0) || pre["text"] == "" || strings.Contains(pre["text"].(string), "Eze") {
+		t.Fatalf("preview %v", pre)
+	}
+	viewer.must(403, "POST", "/v1/schools/reminders/preview", map[string]any{"students": all, "rung": 1})
 	sent := admin.must(200, "POST", "/v1/schools/reminders", map[string]any{"students": all, "rung": 1}, "Idempotency-Key", "k1")
+	if sent["families"] != pre["families"] {
+		t.Fatalf("sent %v, previewed %v", sent, pre)
+	}
 	if sent["sent"] != float64(2) || sent["skipped"] != float64(1) || sent["replayed"] != nil || sent["by_rung"].(map[string]any)["1"] != float64(2) {
 		t.Fatalf("sent %v", sent)
 	}

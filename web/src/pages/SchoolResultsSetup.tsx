@@ -4,27 +4,37 @@
 // anyone who sees the school read it.
 import { CardSetupSection } from "./SchoolResultsCards";
 import { useEffect, useState } from "react";
-import { del, get, post, put } from "../api";
+import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Items, Skeleton, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Items, Skeleton, errorText, useAction, useLoad } from "../ui";
 import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
-import type { SchoolClass } from "../lib/schools";
+import { useConfirm } from "./ConfirmSheet";
+import { showSchools, type SchoolClass } from "../lib/schools";
 import {
   MAX_TEMPLATES,
   MISSED_EXAM,
   TIES,
+  addAssessment,
   assessmentsTotal,
+  examWords,
+  fromLastWords,
+  thisTermWords,
+  termChoiceWords,
+  releaseWords,
   classSubjectsLine,
   rolesAddedLine,
   setupForm,
   setupProblem,
   setupRequest,
   type ClassSubjects,
+  type HeldNow,
+  type LastSession,
   type ResultsSetup,
   type SchoolSubject,
   type SchoolTeacher,
   type SetupForm,
+  type SetupInUse,
 } from "../lib/schoolresults";
 import { VoiceTextarea } from "../voiceType";
 
@@ -34,10 +44,19 @@ export function SchoolResultsSetup() {
   // Bumped when a class is saved: its row and the subjects' class counts read again.
   const [saved, setSaved] = useState(0);
   if (!me?.schools) return <AreaOff title="Results set-up" />;
+  const full = showSchools(me.schools, can);
+  if (!manage && !can("school.results.approve") && !can("school.read"))
+    return (
+      <>
+        <PageHeader title="Results set-up" />
+        {full && <SchoolTabs />}
+        <p className="notice">You do not have access to this. An owner can give it to you, under Team.</p>
+      </>
+    );
   return (
     <>
-      <PageHeader title="Results set-up" description="How the school scores and grades its students, its subjects, and who teaches each class. Score sheets for a term use the set-up as it was when the first sheet came in." />
-      <SchoolTabs />
+      <PageHeader title="Results set-up" description="How the school scores and grades its students, its subjects, and who teaches each class. A term keeps the set-up it had when its first scores came in." />
+      {full && <SchoolTabs />}
       <SetupCard manage={manage} />
       <div className="two-cols">
         <SubjectsCard manage={manage} saved={saved} />
@@ -51,13 +70,19 @@ export function SchoolResultsSetup() {
 // --- how the school scores ---
 
 function SetupCard({ manage }: { manage: boolean }) {
-  const setup = useLoad(() => get<{ setup: ResultsSetup; defaults: ResultsSetup }>("/v1/schools/results/setup"), []);
+  const setup = useLoad(() => get<{ setup: ResultsSetup; defaults: ResultsSetup; held: HeldNow; this_term: SetupInUse | null }>("/v1/schools/results/setup"), []);
   const [form, setForm] = useState<SetupForm>();
   const [tried, setTried] = useState(false);
   const [roles, setRoles] = useState("");
+  const [withheld, setWithheld] = useState(false);
+  const [releasing, setReleasing] = useState<HeldNow>();
+  const [inUse, setInUse] = useState<SetupInUse | null>(null);
   const act = useAction();
   useEffect(() => {
-    if (setup.data) setForm(setupForm(setup.data.setup));
+    if (!setup.data) return;
+    setForm(setupForm(setup.data.setup));
+    setWithheld(setup.data.setup.withhold);
+    setInUse(setup.data.this_term);
   }, [setup.data]);
   if (!form) {
     return (
@@ -73,6 +98,14 @@ function SetupCard({ manage }: { manage: boolean }) {
   const set = (f: Partial<SetupForm>) => setForm({ ...form, ...f });
   const setAssessment = (i: number, a: Partial<SetupForm["assessments"][number]>) => set({ assessments: form.assessments.map((x, j) => (j === i ? { ...x, ...a } : x)) });
   const setTemplate = (i: number, t: Partial<SetupForm["templates"][number]>) => set({ templates: form.templates.map((x, j) => (j === i ? { ...x, ...t } : x)) });
+  const save = async () => {
+    const r = await plainly(put<{ setup: ResultsSetup; roles_added: string[]; this_term: SetupInUse | null }>("/v1/schools/results/setup", setupRequest(form)));
+    setForm(setupForm(r.setup));
+    setWithheld(r.setup.withhold);
+    setInUse(r.this_term);
+    setRoles(rolesAddedLine(r.roles_added));
+    setTried(false);
+  };
   const setBand = (i: number, b: Partial<SetupForm["scale"][number]>) => set({ scale: form.scale.map((x, j) => (j === i ? { ...x, ...b } : x)) });
   return (
     <form
@@ -82,14 +115,20 @@ function SetupCard({ manage }: { manage: boolean }) {
         e.preventDefault();
         setTried(true);
         if (problem) return;
-        void act.run(async () => {
-          const r = await plainly(put<{ setup: ResultsSetup; roles_added: string[] }>("/v1/schools/results/setup", setupRequest(form)));
-          setForm(setupForm(r.setup));
-          setRoles(rolesAddedLine(r.roles_added));
-          setTried(false);
-        }, "Set-up saved");
+        // Turning the hold off sends every held result: asked first, with
+        // the number as it is now.
+        if (withheld && !form.withhold) {
+          void act.run(async () => {
+            const now = (await plainly(get<{ held: HeldNow }>("/v1/schools/results/setup"))).held;
+            if (now.results > 0) setReleasing(now);
+            else await save();
+          }, false);
+          return;
+        }
+        void act.run(save, "Set-up saved");
       }}
     >
+      {inUse && <ThisTermCard x={inUse} manage={manage} onUsed={setInUse} />}
       <fieldset disabled={!manage || act.busy} className="bare-set desk-columns">
         <section className="card" aria-labelledby="scoring-heading">
           <h2 id="scoring-heading">Scores</h2>
@@ -115,8 +154,11 @@ function SetupCard({ manage }: { manage: boolean }) {
             Adds up to {total}
             {total === 100 ? "" : ": it must be 100"}
           </p>
+          <p className="hint" data-testid="exam-words">
+            {examWords(form)}
+          </p>
           {form.assessments.length < 6 && (
-            <button type="button" onClick={() => set({ assessments: [...form.assessments, { name: "", max: "" }] })}>
+            <button type="button" onClick={() => set({ assessments: addAssessment(form.assessments) })}>
               Add an assessment
             </button>
           )}
@@ -184,7 +226,9 @@ function SetupCard({ manage }: { manage: boolean }) {
           <p className="hint" data-testid="withhold-hint">
             {form.withhold
               ? "A family whose child isn't cleared for the term is told \u201cthe result is ready, please see the bursar to collect it\u201d and sees no score, grade or average, in the message or on their page. Cleared means paid, on a plan in good standing, or cleared by override; the result then goes to them by itself."
-              : "Every family is sent the result when the class is published, whatever is owed."}
+              : withheld && (setup.data?.held.results ?? 0) > 0
+                ? "Every family is sent the result when the class is published, whatever is owed. Results held now go out when you save."
+                : "Every family is sent the result when the class is published, whatever is owed."}
           </p>
         </section>
 
@@ -229,14 +273,81 @@ function SetupCard({ manage }: { manage: boolean }) {
           {roles}
         </div>
       )}
-      <ErrorBox error={act.error} />
+      {!(tried && problem) && <ErrorBox error={act.error} />}
       {manage && (
         <button type="submit" className="primary" disabled={act.busy}>
           Save set-up
         </button>
       )}
       </div>
+      {releasing && (
+        <Modal title="Stop holding results back?" onClose={() => setReleasing(undefined)}>
+          <p className="notice warn" data-testid="release-tells">
+            {releaseWords(releasing)}
+          </p>
+          <ErrorBox error={act.error} />
+          <div className="row-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  await save();
+                  setReleasing(undefined);
+                }, "Set-up saved")
+              }
+            >
+              Save and send them
+            </button>
+            <button type="button" onClick={() => setReleasing(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
     </form>
+  );
+}
+
+/** What this term is scored with, once its first scores are in; and, while
+ * no class of it is approved, using the set-up as it is now for it too. */
+function ThisTermCard({ x, manage, onUsed }: { x: SetupInUse; manage: boolean; onUsed: (x: SetupInUse) => void }) {
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  const use = async () => {
+    if (!(await confirm({ title: `Use the new set-up for ${x.term} too?`, body: termChoiceWords(x), ok: "Use it this term" }))) return;
+    await act.run(async () => onUsed((await plainly(post<{ this_term: SetupInUse }>("/v1/schools/results/setup/this-term"))).this_term), `${x.term} uses the new set-up`);
+  };
+  return (
+    <section className="card" aria-labelledby="this-term-heading" data-testid="setup-this-term">
+      <h2 id="this-term-heading">What {x.term} uses</h2>
+      <p className="hint">{thisTermWords(x)}</p>
+      {x.differs.length > 0 && (
+        <dl className="sheet-plan">
+          {x.differs.map((d) => (
+            <div key={d.what} style={{ display: "contents" }}>
+              <dt>{d.what}</dt>
+              <dd>
+                {d.term}
+                <span className="sub">
+                  {" "}
+                  (from next term: {d.now})
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {x.differs.length > 0 && x.why && <p className="hint">{x.why}</p>}
+      <ErrorBox error={act.error} />
+      {manage && x.may_use && (
+        <button type="button" disabled={act.busy} onClick={() => void use()}>
+          Use the new set-up this term
+        </button>
+      )}
+      {node}
+    </section>
   );
 }
 
@@ -262,7 +373,7 @@ function SubjectsCard({ manage, saved }: { manage: boolean; saved: number }) {
               testid="subject"
               title={x.name}
               side={x.classes === 1 ? "1 class" : `${x.classes} classes`}
-              sub={x.short_name ? <span className="sub">On report cards: {x.short_name}</span> : undefined}
+              sub={x.short_name ? <span className="sub">Short name: {x.short_name}</span> : undefined}
             >
               {manage && (
                 <>
@@ -309,7 +420,12 @@ function SubjectForm({ subject, onSaved }: { subject?: SchoolSubject; onSaved: (
   const [short, setShort] = useState(subject?.short_name ?? "");
   const [tried, setTried] = useState(false);
   const act = useAction();
-  const problem = name.trim() === "" ? "Give the subject a name, such as Mathematics." : "";
+  const problem =
+    name.trim() === ""
+      ? "Give the subject a name, such as Mathematics."
+      : short.trim().length > 20
+        ? `The short name is ${short.trim().length} letters: it can be up to 20.`
+        : "";
   return (
     <form
       noValidate
@@ -335,8 +451,8 @@ function SubjectForm({ subject, onSaved }: { subject?: SchoolSubject; onSaved: (
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Mathematics" />
         </Field>
-        <Field label="Short name (optional)" hint="For report cards, such as Maths.">
-          <input value={short} onChange={(e) => setShort(e.target.value)} maxLength={20} />
+        <Field label="Short name (optional)" hint="Such as Maths. Up to 20 letters. A sheet may use it in its headings.">
+          <input value={short} onChange={(e) => setShort(e.target.value)} />
         </Field>
       </div>
       {tried && problem && (
@@ -356,14 +472,40 @@ function SubjectForm({ subject, onSaved }: { subject?: SchoolSubject; onSaved: (
 
 function ClassesCard({ manage, saved, onSaved }: { manage: boolean; saved: number; onSaved: () => void }) {
   const classes = useLoad(() => get<{ classes: SchoolClass[] }>("/v1/schools/classes"), []);
+  const subjects = useLoad(() => get<{ last_session: LastSession | null }>("/v1/schools/results/subjects"), [saved]);
   const [open, setOpen] = useState<SchoolClass>();
+  const act = useAction();
+  const { confirm, node } = useConfirm();
   const list = classes.data?.classes;
+  const last = subjects.data?.last_session;
+  const start = async (x: LastSession) => {
+    if (!(await confirm({ title: `Start from ${x.from}?`, body: fromLastWords(x), ok: "Start from last session" }))) return;
+    await act.run(async () => {
+      await plainly(post("/v1/schools/results/subjects/from-last-session"));
+      onSaved();
+    }, "Subjects and teachers set");
+  };
   return (
     <section className="card" aria-labelledby="class-subjects-heading">
       <h2 id="class-subjects-heading">Classes, subjects and teachers</h2>
       <ErrorBox error={classes.error} />
       {list === undefined && !classes.error && <Skeleton rows={3} label="Loading classes…" />}
       {list && list.length === 0 && <EmptyState icon="schools">No classes yet. Add them under Classes and terms.</EmptyState>}
+      {manage && last && (
+        <div className="record-strip" data-testid="from-last-session">
+          <div>
+            <p className="record-strip-title">Same as last session?</p>
+            <p className="hint">
+              {last.classes === 1 ? "1 class has" : `${last.classes} classes have`} no subjects yet for {last.session}.
+            </p>
+          </div>
+          <button type="button" className="primary" disabled={act.busy} onClick={() => void start(last)}>
+            Start from {last.from}
+          </button>
+        </div>
+      )}
+      <ErrorBox error={act.error} />
+      {node}
       {list && list.length > 0 && (
         <Items label="Classes">
           {list.map((c) => (
@@ -388,8 +530,10 @@ function ClassesCard({ manage, saved, onSaved }: { manage: boolean; saved: numbe
 
 function ClassRow({ c, saved, onOpen }: { c: SchoolClass; saved: number; onOpen: () => void }) {
   const x = useLoad(() => get<ClassSubjects>(`/v1/schools/results/classes/${c.id}/subjects`), [c.id, saved]);
+  // 409: there is no session yet. Anything else (a lost connection) says itself.
+  const wrong = x.error instanceof ApiError && x.error.status === 409 ? "Add a session first, under Classes and terms" : x.error ? errorText(x.error) : "…";
   return (
-    <Row icon="schools" testid="class-subjects" title={c.label} sub={<span className="sub">{x.data ? classSubjectsLine(x.data) : x.error ? "Add a session first, under Classes and terms" : "…"}</span>}>
+    <Row icon="schools" testid="class-subjects" title={c.label} sub={<span className="sub">{x.data ? classSubjectsLine(x.data) : wrong}</span>}>
       <button type="button" className="small" onClick={onOpen} disabled={!x.data}>
         Subjects and teachers<span className="sr-only"> of {c.label}</span>
       </button>

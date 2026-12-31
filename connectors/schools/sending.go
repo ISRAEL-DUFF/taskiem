@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -16,6 +17,22 @@ import (
 // its own WhatsApp template outside the 24-hour window (taskiem_receipt,
 // taskiem_account_number), otherwise by SMS, always with a fresh family
 // page link. Like tell_plan_decision, each answers the channels reached.
+
+// tryNextHour is a message not sent because its number had as many this hour
+// as one may get: the step is tried again once the hour is over.
+type tryNextHour struct{}
+
+func (tryNextHour) Error() string {
+	return "the family's phone had too many messages this hour; it is sent again after the hour"
+}
+
+func (tryNextHour) Unwrap() error { return effects.ErrRetryable }
+
+// RetryAfterDelay is what is left of the hour, and a little.
+func (tryNextHour) RetryAfterDelay() time.Duration {
+	now := time.Now()
+	return now.Truncate(time.Hour).Add(time.Hour + time.Minute).Sub(now)
+}
 
 // sendReceipt sends the family a receipt, once per receipt whoever asks.
 func (a *actions) sendReceipt(ctx context.Context, req connector.Request) (connector.Response, error) {
@@ -33,6 +50,9 @@ func (a *actions) sendReceipt(ctx context.Context, req connector.Request) (conne
 	r, err := a.ops.SendReceiptOnce(ctx, c.Tenant, strings.TrimSpace(receipt), "workflow:"+c.Run.String())
 	if err != nil {
 		return connector.Response{}, classify(err)
+	}
+	if r.Sent.Nobody && r.Sent.Limited {
+		return connector.Response{}, tryNextHour{}
 	}
 	return connector.Response{Output: map[string]any{"receipt_id": r.Receipt.ID.String(), "number": r.Receipt.Number, "student_id": r.Receipt.StudentID.String(),
 		"admission_number": r.Receipt.AdmissionNumber, "invoice_number": r.Receipt.InvoiceNumber, "amount_kobo": r.Receipt.AmountKobo,

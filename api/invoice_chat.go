@@ -151,7 +151,7 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
 	}
-	var business, addr, link, offer, orders string
+	var business, addr, link, offer, orders, child string
 	var offerButton *whatsapp.Button
 	var x invoicing.Invoice
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
@@ -164,6 +164,9 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 		}
 		if !x.Payable() {
 			return errInvoiceMoot
+		}
+		if child, err = s.Invoices.ChildOf(ctx, tx, it.Tenant, x.ID); err != nil {
+			return err
 		}
 		if link, err = s.Invoices.PageLink(ctx, tx, it.Tenant, x); err != nil {
 			return err
@@ -196,6 +199,9 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 	b := invoiceButton{Tenant: it.Tenant, Invoice: x.ID, Contact: *it.Contact}
 	buttons := invoiceButtons(l, key, b, invoicePay, invoiceOpen)
 	text := ch.Prefix(business) + tr(l, "invoice.chat.sent", "number", x.Number, "business", business, "amount", invoicing.Naira(x.DueKobo))
+	if child != "" {
+		text += "\n" + tr(l, "invoice.chat.child", "child", child)
+	}
 	if offerButton != nil {
 		buttons = append(buttons, *offerButton)
 		text += "\n\n" + offer

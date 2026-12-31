@@ -66,7 +66,9 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	manage := s.need(PermSchoolResultsManage)
 	r.With(see).Get("/schools/results/setup", s.getResultsSetup)
 	r.With(manage, s.tenantWide).Put("/schools/results/setup", s.putResultsSetup)
+	r.With(manage, s.tenantWide).Post("/schools/results/setup/this-term", s.useSetupThisTerm)
 	r.With(see).Get("/schools/results/subjects", s.listSchoolSubjects)
+	r.With(manage, s.tenantWide).Post("/schools/results/subjects/from-last-session", s.startFromLastSession)
 	r.With(manage, s.tenantWide).Post("/schools/results/subjects", s.addSchoolSubject)
 	r.With(manage, s.tenantWide).Put("/schools/results/subjects/{id}", s.changeSchoolSubject)
 	r.With(manage, s.tenantWide).Delete("/schools/results/subjects/{id}", s.removeSchoolSubject)
@@ -391,15 +393,60 @@ func (s *Server) listResultsStaff(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getResultsSetup(w http.ResponseWriter, r *http.Request) {
 	var x schools.ResultsSetup
+	var held schools.HeldNow
+	var term *schools.SetupInUse
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		tenant := principalFrom(r.Context()).TenantID
 		var err error
-		x, err = s.schoolsSvc().ResultsSetupOf(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		if x, err = s.schoolsSvc().ResultsSetupOf(r.Context(), tx, tenant); err != nil {
+			return schoolErr(err)
+		}
+		if held, err = s.schoolsSvc().HeldNowOf(r.Context(), tx, tenant); err != nil {
+			return schoolErr(err)
+		}
+		term, err = s.schoolsSvc().SetupThisTerm(r.Context(), tx, tenant)
 		return schoolErr(err)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"setup": x, "defaults": schools.DefaultResultsSetup()})
+	writeJSON(w, http.StatusOK, map[string]any{"setup": x, "defaults": schools.DefaultResultsSetup(), "held": held, "this_term": term})
+}
+
+// useSetupThisTerm takes the set-up as it is now for the current term too,
+// while none of its classes is approved.
+func (s *Server) useSetupThisTerm(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var term *schools.SetupInUse
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if term, err = s.schoolsSvc().UseSetupThisTerm(r.Context(), tx, p.TenantID); err != nil {
+			return schoolErr(err)
+		}
+		return auditTx(r, tx, "school.results.setup_term", term.TermID.String(), map[string]any{"term": term.Term})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"this_term": term})
+}
+
+// startFromLastSession gives the classes with no subjects this session the
+// ones, and the teachers, they had in the last.
+func (s *Server) startFromLastSession(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var x schools.LastSession
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if x, err = s.schoolsSvc().StartFromLast(r.Context(), tx, p.TenantID, p.Actor()); err != nil {
+			return schoolErr(err)
+		}
+		return auditTx(r, tx, "school.class.subjects_from_last", p.TenantID.String(), map[string]any{"session": x.Session, "from": x.From, "classes": x.Classes})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, x)
 }
 
 func (s *Server) putResultsSetup(w http.ResponseWriter, r *http.Request) {
@@ -411,6 +458,7 @@ func (s *Server) putResultsSetup(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var x schools.ResultsSetup
 	var roles []string
+	var term *schools.SetupInUse
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var first bool
 		var err error
@@ -422,6 +470,9 @@ func (s *Server) putResultsSetup(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if term, err = s.schoolsSvc().SetupThisTerm(r.Context(), tx, p.TenantID); err != nil {
+			return schoolErr(err)
+		}
 		return auditTx(r, tx, "school.results.setup", p.TenantID.String(), map[string]any{"assessments": x.Assessments, "pass_mark": x.PassMark,
 			"grades": len(x.Scale), "ratings": len(x.Ratings), "ties": x.Ties, "missed_exam": x.MissedExam, "withhold": x.Withhold, "roles_added": roles})
 	}); err != nil {
@@ -431,20 +482,25 @@ func (s *Server) putResultsSetup(w http.ResponseWriter, r *http.Request) {
 	if roles == nil {
 		roles = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"setup": x, "roles_added": roles})
+	writeJSON(w, http.StatusOK, map[string]any{"setup": x, "roles_added": roles, "this_term": term})
 }
 
 func (s *Server) listSchoolSubjects(w http.ResponseWriter, r *http.Request) {
 	var list []schools.Subject
+	var last *schools.LastSession
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		list, err = s.schoolsSvc().Subjects(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		tenant := principalFrom(r.Context()).TenantID
+		if list, err = s.schoolsSvc().Subjects(r.Context(), tx, tenant); err != nil {
+			return schoolErr(err)
+		}
+		last, err = s.schoolsSvc().LastSessionOf(r.Context(), tx, tenant)
 		return schoolErr(err)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"subjects": list})
+	writeJSON(w, http.StatusOK, map[string]any{"subjects": list, "last_session": last})
 }
 
 func (s *Server) addSchoolSubject(w http.ResponseWriter, r *http.Request) {

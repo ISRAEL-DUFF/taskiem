@@ -1015,7 +1015,7 @@ func (s *Server) autoOut(ctx context.Context, c *chat, n officeSaid, said bool) 
 	cmd, ask, none := "run ", "wa.office.run_which", "wa.office.run_none"
 	if n.Do == officeEnd {
 		out = namedOut{Kind: "waiting", Action: "auto.status"}
-		cmd, ask, none = "stop automation ", "wa.office.end_which", "wa.office.end_none"
+		cmd, ask, none = stopAutoSay, "wa.office.end_which", "wa.office.end_none"
 		if len(hit) > 0 && !c.p.Can(PermWorkflowPublish) {
 			return s.tellAt(ctx, c, "automations", autoStatus, c.t("wa.office.end_denied", "org", c.tenant.Name)), true, nil
 		}

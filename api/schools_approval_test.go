@@ -3,6 +3,7 @@ package api_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -48,7 +49,8 @@ func TestSchoolResultsApproval(t *testing.T) {
 	owner.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": students, "confirm": plan["hash"]})
 	maths := owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": "Mathematics"})["id"].(string)
 	english := owner.must(201, "POST", "/v1/schools/results/subjects", map[string]any{"name": "English Language"})["id"].(string)
-	owner.must(200, "PUT", "/v1/schools/results/classes/"+j1+"/subjects", map[string]any{"subjects": []any{
+	cteacher := addMember(t, w, owner, "ngozi", "viewer") // the class teacher
+	owner.must(200, "PUT", "/v1/schools/results/classes/"+j1+"/subjects", map[string]any{"class_teacher_user_id": userID(t, cteacher).String(), "subjects": []any{
 		map[string]any{"subject_id": maths, "teacher_user_id": userID(t, kemi).String()}, map[string]any{"subject_id": english}}})
 	owner.must(200, "POST", "/v1/schools/terms/"+term+"/start", nil)
 	base := "/v1/schools/results/terms/" + term + "/classes/" + j1
@@ -133,16 +135,57 @@ func TestSchoolResultsApproval(t *testing.T) {
 	if rb := head.must(200, "POST", base+"/reopen", map[string]any{"reason": "Maths CA was for JSS 2"}); rb["state"] != "ready" { // every subject is in still
 		t.Fatalf("sent back: %v", rb)
 	}
+	// The class teacher is told too: what is wrong may be theirs.
+	told := func(c *client, kind, like string) int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = $2 AND title LIKE $3`, userID(t, c), kind, like).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := told(cteacher, "school_results_sent_back", "%"); n != 1 || told(head, "school_results_sent_back", "%") != 0 {
+		t.Fatalf("the class teacher told of a class sent back: %d", n)
+	}
 	c = owner.must(200, "GET", base, nil)
 	if c["state"] != "ready" || c["approval"].(map[string]any)["sent_back_reason"] != "Maths CA was for JSS 2" {
 		t.Fatalf("sent back class page: %v %v", c["state"], c["approval"])
 	}
 	sheet(owner, maths, "Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,36,50\nHS/002,Bayo,22,30\n")
+	// Put right: those who approve are told to check it again, but not who
+	// put it right.
+	if n := told(head, "school_results_ready", "%changed since they were sent back"); n != 1 || told(owner, "school_results_ready", "%changed since they were sent back") != 0 {
+		t.Fatalf("told of a class put right: %d", n)
+	}
 	c = owner.must(200, "GET", base, nil)
 	if c["may_approve"] != true || !strings.Contains(fmt.Sprint(c["approve_blocked"]), "adeyemi") {
 		t.Fatalf("the second-person rule: %v", c["approve_blocked"])
 	}
 	errOf(owner, 409, "POST", base+"/approve", nil, "You brought in some of these scores")
+	head.must(200, "POST", base+"/approve", nil)
+
+	// A head's comment from the templates is worked out again when the class
+	// is approved again with another average; one the head typed is kept.
+	comments := func() string {
+		t.Helper()
+		x := head.must(200, "GET", base+"/records", nil)
+		s := x["students"].([]any)
+		return fmt.Sprint(s[0].(map[string]any)["head_comment"], "/", s[1].(map[string]any)["head_comment"], "/", x["filled"].(map[string]any)["head_typed"])
+	}
+	if got := comments(); got != "A star./Work harder./1" {
+		t.Fatalf("head's comments, approved: %q", got)
+	}
+	head.must(200, "POST", base+"/reopen", map[string]any{"reason": "Bayo's exam"})
+	sheet(musa, maths, "Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,36,50\nHS/002,Bayo,40,60\n")
+	if got := comments(); got != "A star.//1" {
+		t.Fatalf("head's comments, sent back: %q", got)
+	}
+	head.must(200, "POST", base+"/approve", nil)
+	if got := comments(); got != "A star./Excellent./1" {
+		t.Fatalf("head's comments, approved again: %q", got)
+	}
+	head.must(200, "POST", base+"/reopen", map[string]any{"reason": "It was right before"})
+	sheet(musa, maths, "Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,36,50\nHS/002,Bayo,22,30\n")
 	head.must(200, "POST", base+"/approve", nil)
 
 	// Report cards (R6): the set-up, a signature, a sample and the class's
@@ -301,7 +344,14 @@ func TestSchoolResultsApproval(t *testing.T) {
 		q["confirm"] = musa.must(200, "POST", corr, q)["hash"]
 		return musa.must(200, "POST", corr, q)["correction"].(map[string]any)
 	}
-	k1, k2 := askScore(39), askScore(40)
+	k1 := askScore(39)
+	// A second correction of the same score waits its turn; one of another
+	// student's may be asked meanwhile.
+	errOf(musa, 409, "POST", corr, map[string]any{"kind": "score", "student_id": bayo, "subject_id": maths, "scores": []any{22, 40}, "reason": "x"}, "Bayo Ade's Mathematics is waiting already")
+	q2 := map[string]any{"kind": "sheet", "class_id": j1, "subject_id": maths, "file_name": "maths.csv", "reason": "Ada's CA",
+		"file": []byte("Admission no.,Name,Mathematics CA (40),Mathematics Exam (60)\nHS/001,Ada,37,50\nHS/002,Bayo,22,38\n")}
+	q2["confirm"] = musa.must(200, "POST", corr, q2)["hash"]
+	k2 := musa.must(200, "POST", corr, q2)["correction"].(map[string]any)
 	errOf(owner, 400, "POST", "/v1/schools/results/corrections/"+k1["id"].(string), map[string]any{"decision": "decline", "reason": " "}, "say why")
 	key := keyFor(t, owner, "", "school.results.approve", "school.read")
 	errOf(key, 403, "POST", "/v1/schools/results/corrections/"+k1["id"].(string), map[string]any{"decision": "approve"}, "by people, not API keys")

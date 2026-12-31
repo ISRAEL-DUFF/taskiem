@@ -24,7 +24,7 @@ export function Approvals() {
       <ErrorBox error={error} />
       {!data && !error && <Skeleton rows={2} />}
       {data && data.approvals.length === 0 && (
-        <EmptyState icon="approvals">Nothing waiting for you. When a run reaches an approval step for one of your roles, it waits here for your decision.</EmptyState>
+        <EmptyState icon="approvals">{me?.schools && can("school.approve") ? "No run is waiting for you; the school's requests are below. When a run" : "Nothing waiting for you. When a run"} reaches an approval step for one of your roles, it waits here for your decision.</EmptyState>
       )}
       {data && data.approvals.length > 0 && (
         <Waiting

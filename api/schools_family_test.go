@@ -136,13 +136,26 @@ func TestSchoolFamilyClaimsPlansAndLinks(t *testing.T) {
 	if got := owner.must(200, "GET", "/v1/schools/claims?reveal=true&student="+ebube, nil)["claims"].([]any); got[0].(map[string]any)["name"] != "Ebube Eze" {
 		t.Fatalf("revealed %v", got)
 	}
+	// A cashier sees the money, not which family says it paid.
+	if um := addMember(t, w, owner, "kemi", "cashier").must(200, "GET", "/v1/money/unmatched", nil); len(um["claims"].([]any)) != 0 {
+		t.Errorf("a cashier sees the school's claims: %v", um["claims"])
+	}
 	if um := viewer.must(200, "GET", "/v1/money/unmatched", nil); len(um["claims"].([]any)) != 1 || um["claims"].([]any)[0].(map[string]any)["student"] != "GCA/001" || um["claims"].([]any)[0].(map[string]any)["name"] != "E•••" {
 		t.Fatalf("to match %v", um["claims"])
 	}
 	viewer.must(403, "POST", "/v1/schools/claims/"+claim.ID.String()+"/resolve", map[string]any{"reason": "no"})
 	admin.must(400, "POST", "/v1/schools/claims/"+claim.ID.String()+"/resolve", map[string]any{})
-	if got := admin.must(200, "POST", "/v1/schools/claims/"+claim.ID.String()+"/resolve", map[string]any{"reason": "No such transfer on the statement"})["claim"].(map[string]any); got["status"] != "dismissed" || got["resolution_reason"] != "No such transfer on the statement" {
+	// Dismissed: the family is told, once, in the words it was dismissed with.
+	told := admin.must(200, "POST", "/v1/schools/claims/"+claim.ID.String()+"/resolve", map[string]any{"reason": "No such transfer on the statement"})
+	if got := told["claim"].(map[string]any); got["status"] != "dismissed" || got["resolution_reason"] != "No such transfer on the statement" || got["family_note"] != "No such transfer on the statement" {
 		t.Fatalf("dismissed %v", got)
+	}
+	if told["sent"].(map[string]any)["channels"].(map[string]any)["sms"] != float64(1) {
+		t.Fatalf("the family was not told: %v", told["sent"])
+	}
+	var messages int
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM school_family_messages WHERE purpose = 'claim'`).Scan(&messages); err != nil || messages != 1 {
+		t.Fatalf("%d messages of the claim, %v", messages, err)
 	}
 	admin.must(409, "POST", "/v1/schools/claims/"+claim.ID.String()+"/resolve", map[string]any{"reason": "again"})
 	if got := viewer.must(200, "GET", "/v1/schools/claims", nil)["claims"].([]any); len(got) != 0 {

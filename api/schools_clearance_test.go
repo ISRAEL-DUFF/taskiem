@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strings"
@@ -115,10 +116,20 @@ func TestSchoolClearance(t *testing.T) {
 		t.Fatalf("%d override audits", n)
 	}
 	c = viewer.must(200, "GET", "/v1/schools/students/"+ids["GCA/003"]+"/clearance", nil)
-	if cl := c["clearance"].(map[string]any); cl["status"] != "cleared" || cl["reason"] != "override" || cl["override"].(map[string]any)["id"] != o["id"] || len(c["overrides"].([]any)) != 1 {
+	if cl := c["clearance"].(map[string]any); cl["status"] != "cleared" || cl["reason"] != "override" || cl["override"].(map[string]any)["id"] != o["id"] || len(c["overrides"].([]any)) != 1 ||
+		cl["override"].(map[string]any)["reason"] != "" || c["overrides"].([]any)[0].(map[string]any)["reason"] != "" { // why is not for a viewer
 		t.Fatalf("overridden %v", c)
 	}
-	if got := viewer.must(200, "GET", "/v1/schools/clearance-overrides?in_force=true&term="+tid, nil)["overrides"].([]any); len(got) != 1 {
+	for _, path := range []string{"/v1/schools/clearance", "/v1/schools/clearance-overrides", "/v1/schools/students/GCA%2F003/clearance"} {
+		read := func(c *client) string {
+			b, _ := json.Marshal(c.must(200, "GET", path, nil))
+			return string(b)
+		}
+		if strings.Contains(read(viewer), "Bereavement") || !strings.Contains(read(admin), "Bereavement in the family") {
+			t.Errorf("%s: why a student was cleared, for a viewer and an admin", path)
+		}
+	}
+	if got := viewer.must(200, "GET", "/v1/schools/clearance-overrides?in_force=true&term="+tid, nil)["overrides"].([]any); len(got) != 1 || got[0].(map[string]any)["created_by_name"] == "" || got[0].(map[string]any)["created_by_name"] == "A member" {
 		t.Fatalf("overrides listed %v", got)
 	}
 	if got := viewer.must(200, "GET", "/v1/schools/clearance-overrides?student="+ids["GCA/001"], nil)["overrides"].([]any); len(got) != 0 {
@@ -221,7 +232,14 @@ func TestGateRoutes(t *testing.T) {
 		t.Fatalf("gate routes changed; each needs the no-amount review: %v", gateRoutes)
 	}
 	// A bursar (school.read) uses the gate too; nobody else does.
+	// Their search shows names hidden from them elsewhere: in the audit log.
+	if n := schoolAudits(t, w, "Greenfield", "school.gate.search"); n != 0 {
+		t.Fatalf("%d gate search audits for the person at the gate", n)
+	}
 	viewer.must(200, "GET", "/v1/gate/search?q=eze", nil)
+	if n := schoolAudits(t, w, "Greenfield", "school.gate.search"); n != 1 {
+		t.Fatalf("%d gate search audits for a viewer", n)
+	}
 	viewer.must(200, "GET", "/v1/gate/students/"+ids["GCA/001"], nil)
 	builder.must(403, "GET", "/v1/gate/search?q=eze", nil)
 	builder.must(403, "GET", "/v1/gate/students/"+ids["GCA/001"], nil)

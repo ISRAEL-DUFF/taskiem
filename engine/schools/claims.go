@@ -5,14 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // I have paid claims and payment plan requests (docs/spec/schools.md 10
@@ -45,6 +50,9 @@ type Claim struct {
 	ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
 	ResolvedBy      string     `json:"resolved_by,omitempty"`
 	Reason          string     `json:"resolution_reason,omitempty"`
+	// FamilyNote is the reason as the family is told it; empty on a claim
+	// dismissed when the reason was the school's alone.
+	FamilyNote string `json:"family_note,omitempty"`
 	// Explained is, for an open claim, money someone said was not for an
 	// invoice that could be what the family paid (matching.ExplainedNear),
 	// for the bursar to undo and match; empty otherwise.
@@ -87,6 +95,12 @@ var ClaimHows = []string{"transfer", "cash", "pos", "other"}
 // ClaimHowWords are the ways, for people.
 var ClaimHowWords = map[string]string{"transfer": "Bank transfer", "cash": "Cash", "pos": "POS", "other": "Another way"}
 
+// ClaimDay reads the day a family says it paid: a date in the last year.
+func ClaimDay(day string, now time.Time) (time.Time, bool) {
+	d, ok := dateOnly(day)
+	return d, ok && !d.After(now.Add(24*time.Hour)) && !d.Before(now.AddDate(-1, 0, 0))
+}
+
 func (in *ClaimIn) check(now time.Time) error {
 	in.How = strings.ToLower(strings.TrimSpace(in.How))
 	in.Reference = strings.Join(strings.Fields(in.Reference), " ")
@@ -94,18 +108,18 @@ func (in *ClaimIn) check(now time.Time) error {
 	if in.AmountKobo <= 0 || in.AmountKobo > invoicing.MaxTotalKobo {
 		return invalid("the amount is in naira, more than nothing")
 	}
-	d, ok := dateOnly(in.PaidOn)
-	if !ok || d.After(now.Add(24*time.Hour)) || d.Before(now.AddDate(-1, 0, 0)) {
+	d, ok := ClaimDay(in.PaidOn, now)
+	if !ok {
 		return invalid("the date paid is a date in the last year, YYYY-MM-DD")
 	}
 	in.PaidOn = d.Format(time.DateOnly)
 	if _, ok := ClaimHowWords[in.How]; !ok {
 		return invalid("how is transfer, cash, pos or other")
 	}
-	if len(in.Reference) > 80 {
+	if utf8.RuneCountInString(in.Reference) > 80 {
 		return invalid("a reference has up to 80 characters")
 	}
-	if len(in.Note) > 500 {
+	if utf8.RuneCountInString(in.Note) > 500 {
 		return invalid("a note has up to 500 characters")
 	}
 	return nil
@@ -163,7 +177,7 @@ func (s *Schools) RecordClaim(ctx context.Context, tx pgx.Tx, tenant, family uui
 }
 
 const claimCols = `c.id, c.family_id, c.student_id, s.admission_number, s.details, cl.name || CASE WHEN cl.arm = '' THEN '' ELSE ' ' || cl.arm END,
-	c.amount_kobo, c.paid_on::text, c.how, c.details, c.status, c.created_at, c.resolved_at, COALESCE(c.resolved_by, ''), COALESCE(c.resolution_reason, '')
+	c.amount_kobo, c.paid_on::text, c.how, c.details, c.status, c.created_at, c.resolved_at, COALESCE(c.resolved_by, ''), COALESCE(c.resolution_reason, ''), COALESCE(c.family_note, '')
 	FROM school_payment_claims c JOIN school_students s ON s.id = c.student_id JOIN school_classes cl ON cl.id = s.class_id`
 
 func (s *Schools) scanClaims(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows pgx.Rows) ([]Claim, error) {
@@ -174,7 +188,7 @@ func (s *Schools) scanClaims(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		err := r.Scan(&x.c.ID, &x.c.FamilyID, &x.c.StudentID, &x.c.AdmissionNumber, &x.student, &x.c.Class, &x.c.AmountKobo, &x.c.PaidOn, &x.c.How, &x.details,
-			&x.c.Status, &x.c.CreatedAt, &x.c.ResolvedAt, &x.c.ResolvedBy, &x.c.Reason)
+			&x.c.Status, &x.c.CreatedAt, &x.c.ResolvedAt, &x.c.ResolvedBy, &x.c.Reason, &x.c.FamilyNote)
 		return x, err
 	})
 	if err != nil {
@@ -248,7 +262,8 @@ func (s *Schools) Claims(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Cla
 }
 
 // ResolveClaim dismisses an open claim with a reason (the bursar looked
-// and found no such payment, or the money was found another way).
+// and found no such payment, or the money was found another way), which
+// the family is told (ClaimDismissedAfter) and sees on its page.
 func (s *Schools) ResolveClaim(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, reason, by string) (Claim, error) {
 	if err := need(ctx, tx, tenant); err != nil {
 		return Claim{}, err
@@ -257,7 +272,7 @@ func (s *Schools) ResolveClaim(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 	if reason == "" || len(reason) > 300 {
 		return Claim{}, invalid("dismissing a claim needs a reason (up to 300 characters)")
 	}
-	tag, err := tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'dismissed', resolved_at = now(), resolved_by = $3, resolution_reason = $4
+	tag, err := tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'dismissed', resolved_at = now(), resolved_by = $3, resolution_reason = $4, family_note = $4
 		WHERE tenant_id = $1 AND id = $2 AND status = 'open'`, tenant, id, by, reason)
 	if err != nil {
 		return Claim{}, err
@@ -272,17 +287,70 @@ func (s *Schools) ResolveClaim(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 	return s.Claim(ctx, tx, tenant, id)
 }
 
-// claimsCounted is told of a payment part counted towards a student's
-// invoice: the student's open claims of that amount are matched by it,
-// else the oldest open claim is; a claim never counts as a payment.
-func (s *Schools) claimsCounted(ctx context.Context, tx pgx.Tx, tenant, student, part uuid.UUID, amountKobo int64, by string) error {
-	tag, err := tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'matched', resolved_at = now(), resolved_by = $3, resolved_part = $4, resolution_reason = 'a payment of this amount was counted'
-		WHERE tenant_id = $1 AND student_id = $2 AND status = 'open' AND amount_kobo = $5`, tenant, student, by, part, amountKobo)
-	if err != nil || tag.RowsAffected() > 0 {
-		return err
+// ClaimDismissedText is what a family is told when a claim of theirs is
+// dismissed: what they said, that it was not found, and the school's own
+// words.
+func ClaimDismissedText(c Claim) string {
+	who := ReceiptWho(Receipt{Name: c.Name, AdmissionNumber: c.AdmissionNumber})
+	s := fmt.Sprintf("You told us you paid %s for %s", invoicing.Naira(c.AmountKobo), who)
+	if d, err := time.Parse(time.DateOnly, c.PaidOn); err == nil {
+		s += " on " + d.Format("2 Jan 2006")
 	}
-	_, err = tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'matched', resolved_at = now(), resolved_by = $3, resolved_part = $4, resolution_reason = 'a payment for the student was counted'
-		WHERE id = (SELECT id FROM school_payment_claims WHERE tenant_id = $1 AND student_id = $2 AND status = 'open' ORDER BY created_at LIMIT 1)`, tenant, student, by, part)
+	return s + ". We looked and did not count it. The school says: " + strings.TrimRight(c.FamilyNote, ".") + "."
+}
+
+// ClaimDismissedAfter tells the family of a dismissed claim, once, with a
+// fresh link, in a transaction of its own after the dismissal committed.
+func (s *Schools) ClaimDismissedAfter(ctx context.Context, tenant uuid.UUID, c Claim) (FamilySent, error) {
+	var out FamilySent
+	err := s.In(ctx, tenant, func(tx pgx.Tx) error {
+		days, err := FamilyLinkDays(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		text := ClaimDismissedText(c)
+		out, err = s.SendFamily(ctx, tx, tenant, c.FamilyID, FamilyMessage{Purpose: "claim", Key: "claim:" + c.ID.String() + ":dismissed",
+			Text:     func(link string) string { return text + " Your fees page: " + link },
+			Short:    func(link string) string { return strings.ReplaceAll(text, "₦", "NGN") + " Fees page: " + link },
+			Template: &whatsapp.TplFamilyLink,
+			Vars:     func(link string) map[string]string { return FamilyLinkVars(text, days, link) }}, c.ResolvedBy)
+		return err
+	})
+	return out, err
+}
+
+// tellClaim tells those who run the school's fees that a family says it
+// paid: no name, the admission number.
+func (s *Schools) tellClaim(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Claim) error {
+	when := c.PaidOn
+	if d, err := time.Parse(time.DateOnly, c.PaidOn); err == nil {
+		when = d.Format("2 Jan 2006")
+	}
+	return tellBursars(ctx, tx, tenant, notices.Notice{Kind: "school_claim_made", Level: notices.Info, Title: "A family says it paid", Many: "{n} payments families say they made",
+		Body: fmt.Sprintf("%s, %s: %s on %s. Find it in To match, or say why you can't.", c.AdmissionNumber, c.Class, invoicing.Naira(c.AmountKobo), when),
+		Link: "/invoices/match", Group: "school_claim_made"})
+}
+
+// claimsCounted is told of a payment part counted towards a student's
+// invoice: the student's oldest open claim of that payment's amount (the
+// whole money's, else this part's) is matched by it, one claim for one
+// payment. A claim of any other amount stays open, to find; a claim never
+// counts as a payment.
+func (s *Schools) claimsCounted(ctx context.Context, tx pgx.Tx, tenant, student, part uuid.UUID, entry *uuid.UUID, amountKobo int64, by string) error {
+	_, err := tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'matched', resolved_at = now(), resolved_by = $3, resolved_part = $4, resolution_reason = 'a payment of this amount was counted'
+		WHERE id = (SELECT c.id FROM school_payment_claims c LEFT JOIN money_entries e ON e.id = $6
+			WHERE c.tenant_id = $1 AND c.student_id = $2 AND c.status = 'open' AND (c.amount_kobo = $5 OR c.amount_kobo = e.amount_kobo)
+			  AND NOT EXISTS (SELECT 1 FROM school_payment_claims o JOIN customer_invoice_payments cp ON cp.id = o.resolved_part
+				WHERE o.tenant_id = $1 AND o.student_id = $2 AND o.status = 'matched' AND cp.entry_id = $6)
+			ORDER BY (c.amount_kobo = e.amount_kobo) DESC NULLS LAST, c.created_at, c.id LIMIT 1)`, tenant, student, by, part, amountKobo, entry)
+	return err
+}
+
+// claimsReopened puts back to find the claims that parts since undone had
+// answered.
+func claimsReopened(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, parts []uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE school_payment_claims SET status = 'open', resolved_at = NULL, resolved_by = NULL, resolved_part = NULL, resolution_reason = NULL
+		WHERE tenant_id = $1 AND status = 'matched' AND resolved_part = ANY ($2)`, tenant, parts)
 	return err
 }
 
@@ -333,6 +401,9 @@ type PlanRequest struct {
 	DecidedInstalments []Instalment `json:"decided_instalments,omitempty"`
 	// ToldAt is when the family was told of the decision (B7).
 	ToldAt *time.Time `json:"told_at,omitempty"`
+	// OwedKobo is what the student owes now on the invoices sent: a plan
+	// for less leaves the rest owed.
+	OwedKobo int64 `json:"owed_kobo"`
 }
 
 // TotalKobo is what the instalments come to.
@@ -414,8 +485,37 @@ func (s *Schools) RequestPlan(ctx context.Context, tx pgx.Tx, tenant, family uui
 	return s.Plan(ctx, tx, tenant, id)
 }
 
+// tellPlanAsked tells those who run the school's fees, and those who decide
+// plans, that a family asked for one: no name, the admission number.
+func (s *Schools) tellPlanAsked(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p PlanRequest) error {
+	users, err := Holders(ctx, tx, tenant, access.SchoolManage)
+	if err != nil {
+		return err
+	}
+	deciders, err := Approvers(ctx, tx, tenant)
+	if err != nil {
+		return err
+	}
+	for _, u := range deciders {
+		if !slices.Contains(users, u) {
+			users = append(users, u)
+		}
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	body := fmt.Sprintf("%s, %s: %s in %d instalments.", p.AdmissionNumber, p.Class, invoicing.Naira(TotalKobo(p.Instalments)), len(p.Instalments))
+	if short := p.OwedKobo - TotalKobo(p.Instalments); short > 0 {
+		body += fmt.Sprintf(" They owe %s: the plan leaves %s.", invoicing.Naira(p.OwedKobo), invoicing.Naira(short))
+	}
+	return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: "school_plan_asked", Level: notices.Info, Title: "A family asks for a payment plan", Many: "{n} families ask for a payment plan",
+		Body: body, Link: "/schools/debtors", Group: "school_plan_asked"})
+}
+
 const planCols = `p.id, p.family_id, p.student_id, s.admission_number, s.details, cl.name || CASE WHEN cl.arm = '' THEN '' ELSE ' ' || cl.arm END,
-	p.instalments, p.message, p.status, p.created_at, p.decided_at, COALESCE(p.decided_by, ''), p.decided_user, COALESCE(p.decision_note, ''), p.decided_instalments, p.told_at
+	p.instalments, p.message, p.status, p.created_at, p.decided_at, COALESCE(p.decided_by, ''), p.decided_user, COALESCE(p.decision_note, ''), p.decided_instalments, p.told_at,
+	COALESCE((SELECT sum(i.total_kobo - i.paid_kobo) FROM school_term_invoices ti JOIN customer_invoices i ON i.id = ti.invoice_id
+	  WHERE ti.tenant_id = p.tenant_id AND ti.student_id = p.student_id AND i.sent_at IS NOT NULL AND i.status IN ('sent', 'part_paid', 'overdue')), 0)::bigint
 	FROM school_plan_requests p JOIN school_students s ON s.id = p.student_id JOIN school_classes cl ON cl.id = s.class_id`
 
 func (s *Schools) scanPlans(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows pgx.Rows) ([]PlanRequest, error) {
@@ -426,7 +526,7 @@ func (s *Schools) scanPlans(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ro
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		err := r.Scan(&x.p.ID, &x.p.FamilyID, &x.p.StudentID, &x.p.AdmissionNumber, &x.student, &x.p.Class, &x.p.Instalments, &x.message, &x.p.Status, &x.p.CreatedAt,
-			&x.p.DecidedAt, &x.p.DecidedBy, &x.p.DecidedUser, &x.p.DecisionNote, &x.p.DecidedInstalments, &x.p.ToldAt)
+			&x.p.DecidedAt, &x.p.DecidedBy, &x.p.DecidedUser, &x.p.DecisionNote, &x.p.DecidedInstalments, &x.p.ToldAt, &x.p.OwedKobo)
 		return x, err
 	})
 	if err != nil {
@@ -560,12 +660,20 @@ func (s *Schools) DecidePlan(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	return s.Plan(ctx, tx, tenant, id)
 }
 
+// instalments counts instalments in words: "1 instalment", "3 instalments".
+func instalments(n int) string {
+	if n == 1 {
+		return "1 instalment"
+	}
+	return fmt.Sprintf("%d instalments", n)
+}
+
 // PlanDecisionShort is the SMS: the decision and the page, where the
 // instalments and the note are.
 func PlanDecisionShort(p PlanRequest, link string) string {
 	s := "Payment plan for " + p.AdmissionNumber + ": "
 	if p.Status == "approved" {
-		s += fmt.Sprintf("approved, %d instalment(s).", len(p.DecidedInstalments))
+		s += "approved, " + instalments(len(p.DecidedInstalments)) + "."
 	} else {
 		s += "not approved."
 	}
@@ -589,7 +697,7 @@ func PlanDecisionVars(p PlanRequest, link string) map[string]string {
 				parts = append(parts, invoicing.Naira(in.AmountKobo)+" by "+d.Format("2 Jan 2006"))
 			}
 		}
-		detail = fmt.Sprintf("%d instalment(s): %s.", len(p.DecidedInstalments), strings.Join(parts, "; "))
+		detail = instalments(len(p.DecidedInstalments)) + ": " + strings.Join(parts, "; ") + "."
 	}
 	if p.DecisionNote != "" {
 		detail = strings.TrimSpace(detail + " " + strings.TrimRight(p.DecisionNote, ".") + ".")

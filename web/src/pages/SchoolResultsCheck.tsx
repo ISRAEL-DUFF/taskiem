@@ -10,7 +10,9 @@ import { FamiliesPlanLines } from "./SchoolResultsFamilies";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
+import { toast } from "../toast";
 import { useAuth } from "../auth";
+import { useLeaveWarning } from "../lib/leave";
 import { ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { plainly } from "./SchoolAccountParts";
 import { AreaOff } from "./Schools";
@@ -20,6 +22,8 @@ import {
   base64Of,
   changeWords,
   correctionTitle,
+  effectDone,
+  effectWords,
   firstToOpen,
   headRowLine,
   nextStudent,
@@ -29,8 +33,10 @@ import {
   ordinal,
   pct,
   problemsTitle,
+  publishTells,
   saveWords,
   scoreOf,
+  sessionWaitingWords,
   standOuts,
   summaryWords,
   termLabel,
@@ -54,13 +60,14 @@ const REASON_MAX = 500;
 
 const apiBase = (term: string, cls: string) => `/v1/schools/results/terms/${term}/classes/${cls}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const classes = (n: number, what = "") => `${n} ${what}${n === 1 ? "class" : "classes"}`;
 
 // --- a class ready to check ---
 
 /** What stands out, the head's comments, and Approve. */
 export function CheckCard({ c, onDone }: { c: ClassResult; onDone: () => void }) {
   const [approving, setApproving] = useState(false);
-  const outs = useMemo(() => standOuts(c.results, c.records), [c]);
+  const outs = useMemo(() => standOuts(c.results, c.records, { sentBack: c.approval?.state === "sent_back", waiting: c.session?.waiting }), [c]);
   const blocked = c.approve_blocked !== "";
   return (
     <section className="card" aria-labelledby="results-check">
@@ -106,14 +113,17 @@ export function CheckCard({ c, onDone }: { c: ClassResult; onDone: () => void })
 function ApproveModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => void; onDone: () => void }) {
   const act = useAction();
   const r = c.results;
-  const typed = c.records?.head ?? 0;
+  const typed = c.records?.head_typed ?? 0;
   const lines: [string, string][] = [
     ["Students", String(c.students)],
     ["Class average", r.average == null ? "—" : pct(r.average)],
     ["Subjects in", `${c.in} of ${c.subjects.length}`],
     ["Missed an exam", r.missed_exam === 0 ? "No one" : plural(r.missed_exam, "student")],
   ];
-  if (c.records) lines.push(["Head's comments", `${typed} typed · ${c.records.students - typed} from templates`]);
+  if (c.records) {
+    const left = c.records.students - typed;
+    lines.push(["Head's comments", left === 0 ? "All typed" : `${typed} typed · the other ${left} from your templates, or blank`]);
+  }
   return (
     <Modal title={`Approve ${c.class}'s ${c.term.name} results?`} onClose={onClose}>
       <dl className="check-sum">
@@ -155,7 +165,7 @@ function ApproveModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => v
 
 export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void }) {
   const [sending, setSending] = useState(false);
-  const act = useAction();
+  const [publishing, setPublishing] = useState(false);
   const a = c.approval;
   return (
     <section className="card" aria-labelledby="results-approved" data-testid="approved-card">
@@ -166,20 +176,14 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
         {c.families_plan ? ", and tells their families:" : "."}
       </p>
       {c.families_plan && <FamiliesPlanLines p={c.families_plan} />}
-      <ErrorBox error={act.error} />
+      {(c.session?.waiting.length ?? 0) > 0 && (
+        <p className="notice warn" data-testid="session-waiting">
+          {sessionWaitingWords(c.session?.waiting ?? [], c.class)}
+        </p>
+      )}
       {c.may_publish && (
         <div className="row-actions">
-          <button
-            type="button"
-            className="primary"
-            disabled={act.busy}
-            onClick={() =>
-              void act.run(async () => {
-                await plainly(post(`${apiBase(c.term.id, c.class_id)}/publish`));
-                onDone();
-              }, `${c.class} published`)
-            }
-          >
+          <button type="button" className="primary" onClick={() => setPublishing(true)}>
             {c.families_plan ? `Publish ${c.class} and tell families` : `Publish ${c.class}`}
           </button>
           <button type="button" onClick={() => setSending(true)}>
@@ -190,7 +194,45 @@ export function ApprovedCard({ c, onDone }: { c: ClassResult; onDone: () => void
       )}
       {c.may_publish && <p className="hint">A preview says PREVIEW across it and has no code: it can't be passed off as the real card.</p>}
       {sending && <SendBackModal c={c} onClose={() => setSending(false)} onDone={onDone} />}
+      {publishing && <PublishModal c={c} onClose={() => setPublishing(false)} onDone={onDone} />}
     </section>
+  );
+}
+
+/** Asked before a class is published: whom it messages, and that it stays. */
+function PublishModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => void; onDone: () => void }) {
+  const act = useAction();
+  return (
+    <Modal title={`Publish ${c.class}'s ${c.term.name} results?`} onClose={onClose}>
+      <p className="hint">A report card is made for each student. A score changed after needs a correction approved by a second person.</p>
+      {c.families_plan && <FamiliesPlanLines p={c.families_plan} />}
+      {c.families_plan && (
+        <p className="notice warn" data-testid="publish-tells">
+          {publishTells(c.families_plan.families)}
+        </p>
+      )}
+      <ErrorBox error={act.error} />
+      <div className="row-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={act.busy}
+          onClick={() =>
+            void act.run(async () => {
+              await plainly(post(`${apiBase(c.term.id, c.class_id)}/publish`));
+              onClose();
+              onDone();
+            }, `${c.class} published`)
+          }
+          data-testid="publish"
+        >
+          Publish
+        </button>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -215,7 +257,7 @@ function SendBackModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => 
         }}
       >
         <p className="hint">It goes back to collecting: sheets, scores and comments can change again, and it is checked and approved again after.</p>
-        <Field label="Why" hint="Everyone who uploaded sheets for it sees this.">
+        <Field label="Why" hint="Everyone who uploaded sheets for it, and the class teacher, sees this.">
           <VoiceTextarea rows={3} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {tried && !reason.trim() && <p className="error">Say why it goes back</p>}
@@ -237,14 +279,15 @@ function SendBackModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => 
 
 export function CorrectionsCard({ c, onDone }: { c: ClassResult; onDone: () => void }) {
   const [declining, setDeclining] = useState<Correction>();
+  const [approving, setApproving] = useState<Correction>();
   const act = useAction();
   if (c.corrections.length === 0) return null;
-  const decide = (k: Correction, decision: "approve" | "decline", reason = "") =>
+  const decline = (k: Correction, reason: string) =>
     act.run(async () => {
-      await plainly(post(`/v1/schools/results/corrections/${k.id}`, { decision, reason }));
+      await plainly(post(`/v1/schools/results/corrections/${k.id}`, { decision: "decline", reason }));
       setDeclining(undefined);
       onDone();
-    }, decision === "approve" ? "Correction approved" : "Correction declined");
+    }, "Correction declined");
   return (
     <section className="card" aria-labelledby="results-corrections">
       <h2 id="results-corrections">Corrections</h2>
@@ -280,7 +323,7 @@ export function CorrectionsCard({ c, onDone }: { c: ClassResult; onDone: () => v
             >
               {k.may_decide && (
                 <>
-                  <button type="button" className="small primary" disabled={act.busy} onClick={() => void decide(k, "approve")}>
+                  <button type="button" className="small primary" disabled={act.busy} onClick={() => setApproving(k)}>
                     Approve<span className="sr-only"> the correction to {correctionTitle(k)}</span>
                   </button>
                   <button type="button" className="small" disabled={act.busy} onClick={() => setDeclining(k)}>
@@ -292,8 +335,53 @@ export function CorrectionsCard({ c, onDone }: { c: ClassResult; onDone: () => v
           );
         })}
       </Items>
-      {declining && <DeclineModal k={declining} busy={act.busy} onClose={() => setDeclining(undefined)} onDecline={(r) => void decide(declining, "decline", r)} />}
+      {declining && <DeclineModal k={declining} busy={act.busy} onClose={() => setDeclining(undefined)} onDecline={(r) => void decline(declining, r)} />}
+      {approving && <ApproveCorrectionModal k={approving} onClose={() => setApproving(undefined)} onDone={onDone} />}
     </section>
+  );
+}
+
+/** Asked before a correction is approved: what it changes, the new report
+ * cards, and how many families are messaged, worked out by the server. */
+function ApproveCorrectionModal({ k, onClose, onDone }: { k: Correction; onClose: () => void; onDone: () => void }) {
+  const url = `/v1/schools/results/corrections/${k.id}`;
+  const plan = useLoad(() => plainly(post<Correction>(url, { decision: "check", reason: "" })), [url]);
+  const act = useAction();
+  const effect = plan.data?.effect;
+  return (
+    <Modal title="Approve the correction?" onClose={onClose}>
+      <p className="hint">
+        {correctionTitle(k)}: {summaryWords(k.summary)}.
+      </p>
+      {effect && (
+        <p className="notice warn" data-testid="correction-effect">
+          {effectWords(effect)}
+        </p>
+      )}
+      {!effect && !plan.error && <Skeleton rows={1} label="Working out what it changes…" />}
+      <ErrorBox error={plan.error ?? act.error} />
+      <div className="row-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={act.busy || !effect}
+          onClick={() =>
+            void act.run(async () => {
+              const done = await plainly(post<Correction>(url, { decision: "approve", reason: "" }));
+              toast(effectDone(done.effect));
+              onClose();
+              onDone();
+            }, false)
+          }
+          data-testid="approve-correction"
+        >
+          Approve
+        </button>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -532,9 +620,12 @@ export function PublishAllModal({ data, onClose, onDone }: { data: ResultsTerm; 
   const act = useAction();
   const names = data.classes.filter((c) => c.state === "approved").map((c) => c.class);
   return (
-    <Modal title={`Publish ${plural(data.approved, "approved class")}?`} onClose={onClose}>
+    <Modal title={`Publish ${classes(data.approved, "approved ")}?`} onClose={onClose}>
       <p className="hint">
         {termLabel(data.term)}: {names.join(", ")}. Publishing makes them final: a score changed after needs a correction approved by a second person. Publishing makes a report card for each student, each with its own code to check it is genuine.
+      </p>
+      <p className="notice warn" data-testid="publish-tells">
+        {publishTells(data.publish_families)} Each class's page says whose family gets the result and whose is told to see the bursar.
       </p>
       <ErrorBox error={act.error} />
       <div className="row-actions">
@@ -547,7 +638,7 @@ export function PublishAllModal({ data, onClose, onDone }: { data: ResultsTerm; 
               await plainly(post(`/v1/schools/results/terms/${data.term.id}/publish`));
               onClose();
               onDone();
-            }, `${plural(data.approved, "class")} published`)
+            }, `${classes(data.approved)} published`)
           }
         >
           Publish
@@ -671,6 +762,8 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
   // other rows and Save wait, so the box never goes with them.
   const typing = useVoiceTypeBusy();
   const changed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== (start[s.student_id] ?? "").trim());
+  useLeaveWarning(changed.length > 0);
+  const settled = x.state === "approved" || x.state === "published";
   const typed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== "").length;
   // A comment over its limit (typed by voice goes in whole) waits to be shortened.
   const long = x.students.some((s) => (draft[s.student_id] ?? "").length > MAX_COMMENT);
@@ -698,7 +791,8 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
         }
       />
       <p className="record-done" data-testid="head-done">
-        {typed} typed · {x.students.length - typed} {x.templates.length ? "from templates" : "blank"}
+        {/* Once approved, those the templates filled are written too. */}
+        {typed} {settled ? "written" : "typed"} · {x.students.length - typed} {!settled && x.templates.length ? "from templates" : "blank"}
       </p>
       {!x.may_head && (
         <p className="notice">

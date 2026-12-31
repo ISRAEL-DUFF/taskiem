@@ -25,10 +25,11 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	tenant := principalFrom(r.Context()).TenantID
+	p := principalFrom(r.Context())
+	tenant := p.TenantID
 	var list []matching.Payment
 	var orders []matching.OpenOrder
-	var claims []matching.Claim
+	claims := []matching.Claim{}
 	var back []matching.ToSendBack
 	var twice *matching.CountedTwice
 	if err := s.tx(r, func(tx pgx.Tx) error {
@@ -72,9 +73,15 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 		if orders, err = s.matcher().OpenOrders(r.Context(), tx, tenant, 100); err != nil {
 			return err
 		}
-		// A school's "I have paid" claims, beside the money (B6).
-		if claims, err = s.matcher().OpenClaims(r.Context(), tx, tenant, 100); err != nil || !reveal {
-			return err
+		// A school's "I have paid" claims, beside the money (B6): for those
+		// who may see the school, not everyone who sees money (a cashier).
+		if p.Can(PermSchoolRead) {
+			if claims, err = s.matcher().OpenClaims(r.Context(), tx, tenant, 100); err != nil {
+				return err
+			}
+		}
+		if !reveal {
+			return nil
 		}
 		return auditTx(r, tx, "pii.reveal", "money_unmatched", nil)
 	}); err != nil {

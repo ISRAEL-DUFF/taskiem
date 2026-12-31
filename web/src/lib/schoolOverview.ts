@@ -156,7 +156,20 @@ export function matchedLine(m: Matched): string {
 
 /** "1 cleared, 1 partly paid, 1 not paid of 3". */
 export function clearanceLine(c: ClearanceTotals): string {
-  return `${c.cleared} cleared, ${c.partly_paid} partly paid, ${c.not_paid} not paid of ${c.students}`;
+  const none = c.no_fees ?? 0;
+  if (none > 0 && none === c.students) return "No fees are set for this term yet, so nobody is asked to pay.";
+  return `${c.cleared - none} cleared, ${c.partly_paid} partly paid, ${c.not_paid} not paid of ${c.students}${none > 0 ? `; ${none} with no fees set yet` : ""}`;
+}
+
+/** The Cleared tile's figure; "No fees yet" before any class has fees. */
+export function clearedFigure(c: ClearanceTotals): string {
+  const none = c.no_fees ?? 0;
+  return none > 0 && none === c.students ? "No fees yet" : `${c.cleared - none} of ${c.students}`;
+}
+
+/** Who took a close: Taskiem, or the person by name. */
+export function closedBy(c: Pick<SchoolClose, "ran_by">, name?: string): string {
+  return name || (c.ran_by === "platform" ? "Taskiem" : "a person in the business");
 }
 
 /** Whether a close reconciles, in words and a tone. */

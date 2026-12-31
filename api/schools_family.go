@@ -137,9 +137,13 @@ func (s *Server) resolveSchoolClaim(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	sent, err := s.schoolsSvc().ClaimDismissedAfter(r.Context(), p.TenantID, c)
+	if err != nil {
+		s.Logger.Warn("schools: telling the family of a dismissed claim", "claim", id, "err", err)
+	}
 	maskClaim(&c)
 	c.Explained = []matching.ExplainedMoney{}
-	writeJSON(w, http.StatusOK, map[string]any{"claim": c})
+	writeJSON(w, http.StatusOK, map[string]any{"claim": c, "sent": sent})
 }
 
 // listSchoolPlans serves GET /v1/schools/plans: plan requests by

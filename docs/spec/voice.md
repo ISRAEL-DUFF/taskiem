@@ -1755,8 +1755,9 @@ names as never sent.
   because the link is made when it is sent. When more than one family is
   reminded, `families` says how many. The guardian and message shown are
   the first family's.
-- Saying "remind" again on the same day reads back the next rung. Tapping
-  Send twice sends once.
+- Saying "remind" again on the same day reads back the next rung, never
+  past the one for the days the family is late. Tapping Send twice sends
+  once.
 - Every part of a reading is sent, even one that sounds silent, because a
   teacher who reads softly could otherwise lose scores.
 - The reading page's "last heard" row is worked out on the phone and web

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -30,7 +31,9 @@ import (
 // answers a plan (what it holds, what changes), or every problem by row and
 // column and nothing saved. Rows are matched by admission number, never by
 // name; columns by their heading ("Mathematics CA1", "Maths CA 1"). A blank
-// score is absent, never zero.
+// exam is absent, by the school's setting, but a subject's exam column left
+// blank for everyone is an exam not in yet; any other blank score counts as
+// 0. A blank day, comment or rating leaves what is saved.
 
 // ErrNotYours is a sheet or class the person neither manages results for
 // nor teaches.
@@ -231,11 +234,26 @@ type subjectIn struct {
 	classSheet bool
 }
 
+// subjectsIn are a class's subjects whose scores are in: brought by a sheet
+// or a reading (one undone does not count), with every assessment of the
+// term there, as a score or absent, for each student who was in the class
+// then, or has a score in the subject. So one CA read aloud, or a student
+// skipped, leaves the subject waiting; one who joins later does not.
 func subjectsIn(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) (map[uuid.UUID]subjectIn, error) {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (x.s) x.s, u.created_at, u.subject_id IS NULL,
-			COALESCE(NULLIF(btrim(us.name), ''), us.email, '')
-		FROM school_score_uploads u CROSS JOIN LATERAL unnest(u.subjects) AS x(s) LEFT JOIN users us ON us.id = u.uploaded_by_user
-		WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 AND u.kind <> 'edit' ORDER BY x.s, u.created_at DESC`, tenant, term, class)
+	rows, err := tx.Query(ctx, `WITH latest AS (
+			SELECT DISTINCT ON (x.s) x.s, u.created_at AS at, u.subject_id IS NULL AS whole, COALESCE(NULLIF(btrim(us.name), ''), us.email, '') AS by
+			FROM school_score_uploads u CROSS JOIN LATERAL unnest(u.subjects) AS x(s) LEFT JOIN users us ON us.id = u.uploaded_by_user
+			WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 AND u.kind <> 'edit'
+			  AND NOT EXISTS (SELECT 1 FROM school_readings r WHERE r.upload_id = u.id AND r.state = 'undone')
+			ORDER BY x.s, u.created_at DESC),
+		e AS (SELECT student_id, updated_at FROM school_enrollments WHERE tenant_id = $1 AND term_id = $2 AND class_id = $3),
+		a AS (SELECT jsonb_array_elements(setup->'assessments')->>'name' AS name FROM school_term_results_setup WHERE tenant_id = $1 AND term_id = $2),
+		sc AS (SELECT c.subject_id, c.student_id, c.assessment FROM school_scores c JOIN e ON e.student_id = c.student_id WHERE c.tenant_id = $1 AND c.term_id = $2)
+		SELECT l.s, l.at, l.whole, l.by FROM latest l
+		WHERE EXISTS (SELECT 1 FROM sc WHERE sc.subject_id = l.s)
+		  AND NOT EXISTS (SELECT 1 FROM e CROSS JOIN a
+			WHERE (e.updated_at <= l.at OR EXISTS (SELECT 1 FROM sc WHERE sc.subject_id = l.s AND sc.student_id = e.student_id))
+			  AND NOT EXISTS (SELECT 1 FROM sc WHERE sc.subject_id = l.s AND sc.student_id = e.student_id AND sc.assessment = a.name))`, tenant, term, class)
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +268,19 @@ func subjectsIn(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) (
 		out[id] = x
 	}
 	return out, rows.Err()
+}
+
+// anyScores is whether any score of the class's students, in the subjects
+// it takes, is in: with no subject complete yet, it is collecting.
+func anyScores(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, subjects []ClassSubject) (bool, error) {
+	ids := make([]uuid.UUID, len(subjects))
+	for i, x := range subjects {
+		ids[i] = x.SubjectID
+	}
+	var yes bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_scores sc JOIN school_enrollments e ON e.term_id = sc.term_id AND e.student_id = sc.student_id
+		WHERE sc.tenant_id = $1 AND sc.term_id = $2 AND e.class_id = $3 AND sc.subject_id = ANY($4))`, tenant, term, class, ids).Scan(&yes)
+	return yes, err
 }
 
 func stateOf(in, of int) string {
@@ -289,6 +320,9 @@ type ResultsTerm struct {
 	// MayPublish is whether the viewer may publish them.
 	Approved   int  `json:"approved"`
 	MayPublish bool `json:"may_publish"`
+	// PublishFamilies is, for one who may publish, how many families are
+	// messaged when every approved class is published.
+	PublishFamilies int `json:"publish_families"`
 }
 
 // ResultsClasses lists a term's classes and what each has in: every class
@@ -357,8 +391,9 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	var approved []uuid.UUID
 	for _, c := range list {
-		cs, err := s.ClassSubjectsOf(ctx, tx, tenant, c.id, &t.SessionID)
+		cs, err := s.subjectsFor(ctx, tx, tenant, c.id, t)
 		if err != nil {
 			return out, err
 		}
@@ -378,13 +413,26 @@ func (s *Schools) ResultsClasses(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 			}
 		}
 		row.Approval, row.Corrections = checked[c.id], waiting[c.id]
-		row.State = stateWith(row.Approval, row.In, row.Subjects)
+		if row.State = stateWith(row.Approval, row.In, row.Subjects); row.State == ResultNotStarted {
+			some, err := anyScores(ctx, tx, tenant, t.ID, c.id, cs.Subjects)
+			if err != nil {
+				return out, err
+			}
+			if some {
+				row.State = ResultCollecting
+			}
+		}
 		if row.State == ResultApproved {
 			out.Approved++
+			approved = append(approved, c.id)
 		}
 		out.Classes = append(out.Classes, row)
 	}
-	out.MayPublish = v.Approve && out.Approved > 0
+	if out.MayPublish = v.Approve && out.Approved > 0; out.MayPublish {
+		if out.PublishFamilies, err = s.familiesOfClasses(ctx, tx, tenant, t.ID, approved); err != nil {
+			return out, err
+		}
+	}
 	return out, nil
 }
 
@@ -528,7 +576,15 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 	if out.Approval, err = approvalOf(ctx, tx, tenant, t.ID, class, false); err != nil {
 		return out, err
 	}
-	out.State = stateWith(out.Approval, out.In, len(cs.Subjects))
+	if out.State = stateWith(out.Approval, out.In, len(cs.Subjects)); out.State == ResultNotStarted {
+		for _, sub := range out.Subjects {
+			for _, a := range sub.Assessments {
+				if a.In > 0 {
+					out.State = ResultCollecting
+				}
+			}
+		}
+	}
 	settled := out.Approval.settled()
 	if settled {
 		out.MayUploadClass = false
@@ -570,6 +626,9 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		recs, err := loadRecords(ctx, tx, tenant, t.ID, ids)
 		if err != nil {
 			return out, err
+		}
+		if !settled {
+			untypedHeads(recs)
 		}
 		n := countRecords(ids, recs, c.setup.Ratings)
 		out.Records, out.MayEditRecords = &n, c.mayEditRecords(v) && !settled
@@ -732,6 +791,11 @@ type sheetFor struct {
 	setup    ResultsSetup
 	students []enrolledStudent
 	school   string
+	// manage: the viewer may bring in a class sheet.
+	manage bool
+	// recs are what is saved of the students' days, comments and ratings
+	// (a class sheet's).
+	recs map[uuid.UUID]storedRecord
 }
 
 func (s *Schools) sheetFor(ctx context.Context, tx pgx.Tx, tenant, termID, class uuid.UUID, subject *uuid.UUID, v Viewer) (sheetFor, error) {
@@ -743,7 +807,7 @@ func (s *Schools) sheetFor(ctx context.Context, tx pgx.Tx, tenant, termID, class
 	if f.term, err = resultTerm(ctx, tx, tenant, &termID); err != nil {
 		return f, err
 	}
-	if f.class, err = s.ClassSubjectsOf(ctx, tx, tenant, class, &f.term.SessionID); err != nil {
+	if f.class, err = s.subjectsFor(ctx, tx, tenant, class, f.term); err != nil {
 		return f, err
 	}
 	who, err := teachingOf(ctx, tx, tenant, class, f.term.SessionID, v.UserID)
@@ -779,6 +843,16 @@ func (s *Schools) sheetFor(ctx context.Context, tx pgx.Tx, tenant, termID, class
 	if len(f.students) == 0 {
 		return f, refused("no student is in %s for %s: start the term under Classes and terms first", f.class.Class, f.term.Label())
 	}
+	f.manage = v.Manage
+	if f.subject == nil {
+		ids := make([]uuid.UUID, len(f.students))
+		for i, st := range f.students {
+			ids[i] = st.ID
+		}
+		if f.recs, err = loadRecords(ctx, tx, tenant, f.term.ID, ids); err != nil {
+			return f, err
+		}
+	}
 	_ = tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&f.school)
 	return f, nil
 }
@@ -788,6 +862,25 @@ func (f sheetFor) subjects() []ClassSubject {
 		return []ClassSubject{*f.subject}
 	}
 	return f.class.Subjects
+}
+
+// blankCounts says what a blank score means on a sheet, in the term's own
+// assessments: only the last, the exam, is missed.
+func (f sheetFor) blankCounts() string {
+	n := len(f.setup.Assessments)
+	exam := f.setup.Assessments[n-1].Name
+	missed := "A blank " + exam + " is absent."
+	if f.setup.MissedExam == MissedExamCountZero {
+		missed = "A blank " + exam + " is absent, and counts as 0."
+	}
+	if n == 1 {
+		return missed
+	}
+	names := make([]string, n-1)
+	for i, a := range f.setup.Assessments[:n-1] {
+		names[i] = a.Name
+	}
+	return missed + " A blank " + orList(names) + " counts as 0."
 }
 
 func (f sheetFor) code() string {
@@ -818,7 +911,8 @@ func fileSlug(s string) string {
 
 // Template makes a class's or a subject's score sheet for a term: its
 // students filled in, a column for each subject's assessment, and on a
-// class sheet the days, comment and ratings columns. format is xlsx or csv.
+// class sheet the days, comment and ratings columns, with what is saved of
+// them already. format is xlsx or csv.
 func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class uuid.UUID, subject *uuid.UUID, format string, v Viewer) (Template, error) {
 	f, err := s.sheetFor(ctx, tx, tenant, termID, class, subject, v)
 	if err != nil {
@@ -832,12 +926,19 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 	}
 	var checks []check
 	for _, sub := range f.subjects() {
-		for _, a := range f.setup.Assessments {
+		for i, a := range f.setup.Assessments {
 			heads = append(heads, scoreHeading(sub.Name, a.Name, a.Max))
-			checks = append(checks, check{float64(a.Max), false, fmt.Sprintf("%s %s is a number from 0 to %d. Leave it blank if the student was absent.", sub.Name, a.Name, a.Max)})
+			blank := "Left blank, it counts as 0."
+			if i == len(f.setup.Assessments)-1 {
+				blank = "Leave it blank if the student was absent."
+			}
+			checks = append(checks, check{float64(a.Max), false, fmt.Sprintf("%s %s is a number from 0 to %d. %s", sub.Name, a.Name, a.Max, blank)})
 		}
 	}
 	days := f.term.daysOpen()
+	if d := classDaysOpen(f.recs); d != nil {
+		days = *d
+	}
 	if f.subject == nil {
 		heads = append(heads, colDaysIn, colDaysOpen, colComment)
 		checks = append(checks, check{float64(days), true, fmt.Sprintf("Days present is a whole number from 0 to %d.", days)}, check{366, true, "Days open is a whole number."}, check{})
@@ -851,8 +952,34 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		what += " " + f.subject.Name
 	}
 	title := strings.TrimSpace(f.school+" · "+what+" · "+f.term.Label()) + " · Results"
-	note := fmt.Sprintf("Type the scores only. A blank score is absent. Days open this term: %d. Taskiem works out totals, grades and positions.", days)
+	note := fmt.Sprintf("Type the scores only. %s Days open this term: %d. Taskiem works out totals, grades and positions.", f.blankCounts(), days)
 	base := fileSlug(what + " " + f.term.Label())
+	// What is saved of each student's days, comment and ratings, in their
+	// columns: nil for a column with nothing saved.
+	at := 2 + len(f.subjects())*len(f.setup.Assessments)
+	saved := func(st enrolledStudent) []any {
+		if f.subject != nil {
+			return nil
+		}
+		r := f.recs[st.ID]
+		out := make([]any, 3+len(f.setup.Ratings))
+		if r.daysPresent != nil {
+			out[0] = *r.daysPresent
+		}
+		out[1] = days
+		if r.daysOpen != nil {
+			out[1] = *r.daysOpen
+		}
+		if r.comment != "" {
+			out[2] = r.comment
+		}
+		for i, t := range f.setup.Ratings {
+			if n := r.ratings[t]; n > 0 {
+				out[3+i] = n
+			}
+		}
+		return out
+	}
 	if format == "csv" {
 		var b bytes.Buffer
 		w := csv.NewWriter(&b)
@@ -864,8 +991,10 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		for _, st := range f.students {
 			row := make([]string, len(heads))
 			row[0], row[1] = st.Admission, st.Name
-			if f.subject == nil {
-				row[2+len(f.subjects())*len(f.setup.Assessments)+1] = strconv.Itoa(days)
+			for i, x := range saved(st) {
+				if x != nil {
+					row[at+i] = fmt.Sprint(x)
+				}
 			}
 			_ = w.Write(row)
 		}
@@ -884,8 +1013,13 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		for range heads[2:] {
 			row = append(row, workbook.Cell{Style: workbook.Plain})
 		}
-		if f.subject == nil {
-			row[2+len(f.subjects())*len(f.setup.Assessments)+1] = workbook.Cell{Num: float64(days), IsNum: true, Style: workbook.Plain}
+		for i, x := range saved(st) {
+			switch x := x.(type) {
+			case int:
+				row[at+i] = workbook.Cell{Num: float64(x), IsNum: true, Style: workbook.Plain}
+			case string:
+				row[at+i] = workbook.Cell{Text: x, Style: workbook.Plain}
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -945,7 +1079,8 @@ type HeadingRead struct {
 	As      string `json:"as"`
 }
 
-// SubjectAbsent counts a subject's students with a blank (absent) score.
+// SubjectAbsent counts a subject's students with a blank exam (absent), or
+// with another assessment blank.
 type SubjectAbsent struct {
 	Subject  string `json:"subject"`
 	Students int    `json:"students"`
@@ -962,11 +1097,32 @@ type SheetPlan struct {
 	Students int             `json:"students"`
 	Subjects []string        `json:"subjects"`
 	Changes  []SubjectChange `json:"changes"`
-	Absent   []SubjectAbsent `json:"absent"`
-	Read     []HeadingRead   `json:"read"`
-	Ignored  []string        `json:"ignored"`
-	Extras   []string        `json:"extras"` // the days, comment and ratings columns it carries
-	Saved    bool            `json:"saved"`
+	// Absent are those with a blank exam; Blank those with another
+	// assessment blank, which counts as 0; MissedExam is how a missed exam
+	// counts (absent: left out of the average; zero).
+	Absent []SubjectAbsent `json:"absent"`
+	Blank  []SubjectAbsent `json:"blank"`
+	// ExamBlank are the subjects whose whole exam column is blank: the exam
+	// is not on this sheet, so none is taken as absent and what is saved of
+	// it stays.
+	ExamBlank  []string      `json:"exam_blank"`
+	MissedExam string        `json:"missed_exam_counts"`
+	Read       []HeadingRead `json:"read"`
+	Ignored    []string      `json:"ignored"`
+	Extras     []string      `json:"extras"` // the days, comment and ratings columns it carries
+	// Records is what saving it changes in them: a blank cell changes
+	// nothing.
+	Records []RecordsChanged `json:"records"`
+	Saved   bool             `json:"saved"`
+}
+
+// RecordsChanged is how many students' days present, days open, class
+// teacher's comments or ratings a class sheet changes: Added where nothing
+// was saved, Replaced where something was.
+type RecordsChanged struct {
+	What     string `json:"what"`
+	Added    int    `json:"added"`
+	Replaced int    `json:"replaced"`
 }
 
 // norm is a heading or value as compared: lower case, without a maximum
@@ -1231,7 +1387,7 @@ type sheetRow struct {
 // readSheet reads and checks a sheet in full.
 func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f sheetFor, fileName string, data []byte) (SheetPlan, []sheetRow, sheetCols, error) {
 	plan := SheetPlan{FileName: fileName, Class: f.class.Class, Term: f.term.Label(), Read: []HeadingRead{}, Ignored: []string{}, Extras: []string{},
-		Subjects: []string{}, Changes: []SubjectChange{}, Absent: []SubjectAbsent{}}
+		Subjects: []string{}, Changes: []SubjectChange{}, Absent: []SubjectAbsent{}, Blank: []SubjectAbsent{}, ExamBlank: []string{}, MissedExam: f.setup.MissedExam, Records: []RecordsChanged{}}
 	if f.subject != nil {
 		plan.Subject = &f.subject.Name
 	}
@@ -1278,7 +1434,14 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 				return plan, nil, sheetCols{}, refuse(fmt.Sprintf("This sheet was made for another class or term, not %s %s. Download the template for %s and use that.", f.class.Class, f.term.Label(), f.class.Class))
 			}
 			if f.subject != nil && parts[2] != f.subject.SubjectID.String() {
-				return plan, nil, sheetCols{}, refuse(fmt.Sprintf("This is not the %s sheet. Upload it as the class sheet, or download the %s template.", f.subject.Name, f.subject.Name))
+				switch name := f.subject.Name; {
+				case parts[2] != "class":
+					return plan, nil, sheetCols{}, refuse(fmt.Sprintf("This sheet was made for another subject, not %s. Download the %s template and use that.", name, name))
+				case f.manage:
+					return plan, nil, sheetCols{}, refuse(fmt.Sprintf("This is the class sheet, not the %s sheet. Upload it as the class sheet, or download the %s template.", name, name))
+				default:
+					return plan, nil, sheetCols{}, refuse(fmt.Sprintf("This is the sheet for the whole class, which those who set results up bring in. Download the %s template and type your scores in it.", name))
+				}
 			}
 		}
 	}
@@ -1348,8 +1511,10 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 		byAdmission[strings.ToUpper(st.Admission)] = st
 	}
 	days := f.term.daysOpen()
+	classDays := classDaysOpen(f.recs)
 	seen := map[uuid.UUID]int{}
 	var out []sheetRow
+	typed := map[scoreCol]bool{} // columns with something in them, ABS too
 	if cols.admission >= 0 {
 		for i := header + 1; i < len(recs); i++ {
 			rec := recs[i]
@@ -1390,6 +1555,7 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 					continue
 				}
 				r.scores[sc] = v
+				typed[sc] = typed[sc] || cell(c) != ""
 			}
 			if cols.daysOpen >= 0 {
 				v, why := readWhole(cell(cols.daysOpen), 0, 366)
@@ -1398,24 +1564,43 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 				}
 				r.daysOpen = v
 			}
+			// What is saved stays where the sheet has nothing: a blank cell,
+			// or the term's weekdays a template was made with, once the
+			// class's days open are typed.
+			old := f.recs[st.ID]
+			if r.daysOpen == nil || (classDays != nil && *r.daysOpen == days) {
+				r.daysOpen = old.daysOpen
+			}
+			hi := days
+			if r.daysOpen != nil {
+				hi = *r.daysOpen
+			} else if classDays != nil {
+				hi = *classDays
+			}
 			if cols.daysIn >= 0 {
-				hi := days
-				if r.daysOpen != nil {
-					hi = *r.daysOpen
-				}
 				v, why := readWhole(cell(cols.daysIn), 0, hi)
 				if why != "" {
 					problem(SheetProblem{Row: rowName, Column: colDaysIn, Why: why})
 				}
 				r.daysIn = v
 			}
+			if r.daysIn == nil {
+				r.daysIn = old.daysPresent
+				if r.daysIn != nil && *r.daysIn > hi && (old.daysOpen == nil || *old.daysOpen != hi) {
+					problem(SheetProblem{Row: rowName, Column: colDaysOpen, Why: fmt.Sprintf("%d is less than the %d days present saved for %s", hi, *r.daysIn, st.Name)})
+				}
+			}
 			if cols.comment >= 0 {
 				v := cell(cols.comment)
 				if len([]rune(v)) > 500 {
 					problem(SheetProblem{Row: rowName, Column: colComment, Why: "longer than 500 letters"})
 				}
+				if v == "" {
+					v = old.comment
+				}
 				r.comment = &v
 			}
+			maps.Copy(r.ratings, old.ratings)
 			for c, name := range cols.ratings {
 				v, why := readWhole(cell(c), 1, 5)
 				if why != "" {
@@ -1441,10 +1626,19 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 	}
 	// What saving it changes, and who is absent.
 	plan.Students = len(out)
+	exam := f.setup.Assessments[len(f.setup.Assessments)-1]
 	for _, sub := range subs {
 		plan.Subjects = append(plan.Subjects, sub.Name)
+		noExam := !typed[scoreCol{sub, exam}]
+		if noExam {
+			plan.ExamBlank = append(plan.ExamBlank, sub.Name)
+			for _, r := range out {
+				delete(r.scores, scoreCol{sub, exam})
+			}
+		}
 		old := map[string]*float64{}
-		rows, err := tx.Query(ctx, `SELECT student_id, assessment, value::float8 FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = $3`, tenant, f.term.ID, sub.SubjectID)
+		rows, err := tx.Query(ctx, `SELECT student_id, assessment, value::float8 FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = $3 AND student_id = ANY($4)`,
+			tenant, f.term.ID, sub.SubjectID, slices.Collect(maps.Keys(seen)))
 		if err != nil {
 			return plan, nil, cols, err
 		}
@@ -1462,32 +1656,75 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 			return plan, nil, cols, err
 		}
 		ch := SubjectChange{Subject: sub.Name, New: len(old) == 0}
-		absent := 0
+		absent, blank := 0, 0
 		for _, r := range out {
-			gone := false
-			for _, a := range f.setup.Assessments {
+			gap := false
+			for i, a := range f.setup.Assessments {
+				if noExam && a == exam {
+					continue
+				}
 				v := r.scores[scoreCol{sub, a}]
-				if v == nil {
-					gone = true
+				switch {
+				case v != nil:
+				case i == len(f.setup.Assessments)-1:
+					absent++
+				default:
+					gap = true
 				}
 				if was, ok := old[r.student.ID.String()+"/"+a.Name]; !ch.New && (!ok || !sameScore(was, v)) {
 					ch.Changed++
 				}
 			}
-			if gone {
-				absent++
+			if gap {
+				blank++
 			}
 		}
 		plan.Changes = append(plan.Changes, ch)
 		if absent > 0 {
 			plan.Absent = append(plan.Absent, SubjectAbsent{Subject: sub.Name, Students: absent})
 		}
+		if blank > 0 {
+			plan.Blank = append(plan.Blank, SubjectAbsent{Subject: sub.Name, Students: blank})
+		}
+	}
+	if f.subject == nil {
+		plan.Records = recordsChanged(out, cols, f.recs)
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s\x00", f.code(), fileName)
 	h.Write(data)
 	plan.Hash = hex.EncodeToString(h.Sum(nil))[:32]
 	return plan, out, cols, nil
+}
+
+// recordsChanged counts what a class sheet changes in the students' days,
+// comments and ratings (recordChanges says whose).
+func recordsChanged(rows []sheetRow, cols sheetCols, recs map[uuid.UUID]storedRecord) []RecordsChanged {
+	n := map[string]*RecordsChanged{}
+	for _, r := range rows {
+		old := recs[r.student.ID]
+		list, _ := recordChanges([]sheetRow{r}, cols, recs)
+		for _, x := range list {
+			for _, what := range x.What {
+				if n[what] == nil {
+					n[what] = &RecordsChanged{What: what}
+				}
+				had := map[string]bool{recordDaysIn: old.daysPresent != nil, recordDaysOpen: old.daysOpen != nil, recordComment: old.comment != "", recordRatings: len(old.ratings) > 0}
+				if had[what] {
+					n[what].Replaced++
+				} else {
+					n[what].Added++
+				}
+			}
+		}
+	}
+	out := []RecordsChanged{}
+	for _, what := range []string{recordDaysIn, recordDaysOpen, recordComment, recordRatings} {
+		if n[what] != nil {
+			out = append(out, *n[what])
+		}
+	}
+	return out
 }
 
 func sameScore(a, b *float64) bool {
@@ -1528,7 +1765,7 @@ func (s *Schools) Sheet(ctx context.Context, tx pgx.Tx, tenant, termID, class uu
 	if err := s.saveSheet(ctx, tx, tenant, f, &plan, rows, cols, fileName, UploadSheet, "", v.UserID, by); err != nil {
 		return plan, err
 	}
-	return plan, tellReady(ctx, tx, tenant, f, before)
+	return plan, tellReady(ctx, tx, tenant, f, before, v.UserID, by)
 }
 
 // saveSheet saves a sheet read and checked: its scores, and on a class
@@ -1542,9 +1779,13 @@ func (s *Schools) saveSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 		return err
 	}
 	var subs []uuid.UUID
+	noExam := []uuid.UUID{}
 	for _, sub := range f.subjects() {
 		if slices.Contains(plan.Subjects, sub.Name) {
 			subs = append(subs, sub.SubjectID)
+		}
+		if slices.Contains(plan.ExamBlank, sub.Name) {
+			noExam = append(noExam, sub.SubjectID)
 		}
 	}
 	var subjectID *uuid.UUID
@@ -1565,7 +1806,8 @@ func (s *Schools) saveSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 	for _, r := range rows {
 		students = append(students, r.student.ID)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = ANY($3) AND student_id = ANY($4)`, tenant, f.term.ID, subs, students); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = ANY($3) AND student_id = ANY($4)
+		AND NOT (subject_id = ANY($5) AND assessment = $6)`, tenant, f.term.ID, subs, students, noExam, f.setup.Assessments[len(f.setup.Assessments)-1].Name); err != nil {
 		return err
 	}
 	batch := &pgx.Batch{}

@@ -75,7 +75,7 @@ You choose for the current term only. Next term, choose again.
 2. Under the term's fees, tap **Optional items**.
 3. Switch on what the student takes, and tap **Save**.
 
-**What happens next:** the web says "Optional items saved." The list of fees and the **Total** change. If the student's invoice is a draft, it changes too. If it was sent, it stays the same: add the item on the invoice's own page. The family is not told.
+**What happens next:** the web says "Optional items saved." The list of fees and the **Total** change. If the student's invoice is a draft, it changes too. If it was sent, it stays the same: open the invoice, choose **Amend** and add the item. The family is not told.
 
 **To undo it:** change the ticks and save again.
 
@@ -103,25 +103,25 @@ Take care with the **Reason**. **The family reads it word for word**, on the inv
 **What happens next:**
 
 - **If nobody else must approve**, the discount is given at once. It comes off the student's draft invoice, and every term's invoice from now on.
-- **If a second person must approve**, nothing comes off yet. The web says it "waits for a second person to approve it". The phone says "Sent for a second person to approve". On the web you may also see "Discount given": the discount is still waiting. Do not tell the family yet, and do not invoice the child yet: the invoice would be for the full amount. The bell on the web tells you when it is approved or declined.
-- **If the student's invoice was already sent**, it does not change. Give the discount on that invoice too, as an amendment.
+- **If a second person must approve**, nothing comes off yet. The web and the phone say "not given yet". Do not tell the family yet. Until it is approved, **Invoice the term** leaves this child out, unless you tick the child. The bell on the web tells you when it is approved or declined.
+- **If the student's invoice was already sent**, it does not change. Open that invoice and choose **Amend** to give the discount there too. If the discount waited, the person who approves it is told this, and you are told too.
 - The family gets no message about the discount.
 
 **To undo it:** end the discount.
 
 ### End a discount
 
-One press ends it, and Taskiem does not ask first. An ended discount cannot be brought back. You would give a new one.
+Taskiem asks first. An ended discount cannot be brought back. You would give a new one.
 
 **On the web**
 
 1. In the menu, choose **Schools**, then **Students**, and press the student.
-2. Go to **Fees**, then **Standing discounts**. Press **End** beside the discount.
+2. Go to **Fees**, then **Standing discounts**. Press **End** beside the discount, then **End it**.
 
 **On the phone**
 
 1. Tap the **School** tab, then **Students**, then the student.
-2. Under the term's fees, tap **Discounts**, then **End** beside the discount.
+2. Under the term's fees, tap **Discounts**, then **End** beside the discount. Tap **End it**.
 
 **What happens next:** the web says "Discount ended: invoices already sent keep it." A draft invoice goes back up. The next term is billed without the discount. The family is not told.
 
@@ -203,15 +203,15 @@ The family gets no message when a discount is given, declined or ended.
 
 ### The optional item is not in the list
 
-It must be on the fees of the student's class for the current term, and marked **Optional**. If somebody renamed the item, tick it again.
+It must be on the fees of the student's class for the current term, and marked **Optional**. If somebody took the item out and added it again, tick it again.
 
 ### I gave a discount and the invoice did not go down
 
-The invoice was already sent, or the discount still waits for a second person. If it was sent, give the discount on the invoice's own page as an amendment.
+The invoice was already sent, or the discount still waits for a second person. If it was sent, open the invoice and choose **Amend** to give the discount there.
 
 ### A child with a full scholarship still has something to pay
 
-A discount never comes off money collected for others. A child with 100% off still pays the WAEC or NECO fee on the list.
+A discount never comes off money collected for others. A child with 100% off still pays the WAEC or NECO fee on the list. Check too that the discount is not still waiting for a second person, and that the invoice was not sent before you gave it.
 
 ## What it does not do
 
@@ -232,7 +232,7 @@ A discount never comes off money collected for others. A child with 100% off sti
 
 **Will other parents see it?** No. Each family sees only its own children.
 
-**Why does the invoice wait when the discount was approved already?** If the discount is as big as the school's limit, the term's invoice that carries it also waits for a second person.
+**Does an approved discount wait again next term?** No. Once a second person approved it, it comes off every term until you end it. A big discount given before the owner set a limit waits once, when you invoice the term.
 
 ## Related
 

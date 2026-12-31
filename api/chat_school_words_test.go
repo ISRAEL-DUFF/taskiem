@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	schoolsconn "github.com/israel-duff/taskiem/connectors/schools"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -88,7 +89,7 @@ func TestSchoolWordsTyped(t *testing.T) {
 
 	wantSaid(t, owner, "who owes in JSS2A?", "JSS 2 A owes ₦300,000: 2 students, 2 overdue.", "Ada Obi, JSS 2 A: ₦150,000", "days late", "All 2 are on Debtors.")
 	wantSaid(t, owner, "who still owes in JSS 2", "JSS 2 owes ₦450,000: 3 students")
-	wantSaid(t, owner, "who owes", "the whole school owes ₦600,000: 4 students")
+	wantSaid(t, owner, "who owes", "The whole school owes ₦600,000: 4 students")
 	wantSaid(t, owner, "who owes in SS 3", "no class called SS 3")
 
 	// Two of one name: picked by number.
@@ -109,7 +110,7 @@ func TestSchoolWordsTyped(t *testing.T) {
 	}
 	// No, and nothing is posted.
 	wantSaid(t, owner, "Ada Obi paid 5k cash for GCA/001", "Record ₦5,000 cash from Ada Obi for Ada Obi (JSS 2 A)")
-	wantSaid(t, owner, "no", "nothing sent or recorded")
+	wantSaid(t, owner, "no", "nothing was recorded")
 
 	// The chat lets each person 20 messages at a go: the bursar carries on.
 	bursar := addMember(t, g.w.world, owner, "swbursar", "admin")
@@ -117,7 +118,7 @@ func TestSchoolWordsTyped(t *testing.T) {
 	// without a second person: read back as waiting, as posting weighs it.
 	clerk := addMember(t, g.w.world, owner, "swclerk", "admin")
 	wantSaid(t, clerk, "Tolu Okafor paid 15k cash for school fees", "Record ₦15,000 cash from Tolu Okafor (JSS 2 B)", "It waits for Owner to approve")
-	wantSaid(t, clerk, "no", "nothing sent or recorded")
+	wantSaid(t, clerk, "no", "nothing was recorded")
 	wantSaid(t, bursar, "today's collections", "School fees today: ₦10,000 (1 paid).", "Cash: ₦10,000 (1)", "₦50,000 more waits")
 	// Not a shop: "how much came in today" is the school's.
 	wantSaid(t, bursar, "how much came in today?", "School fees today: ₦10,000")
@@ -151,6 +152,9 @@ func TestSchoolWordsTyped(t *testing.T) {
 	wantSaid(t, cashier, "Ada Obi paid 5k cash for school fees", "can't record school fees")
 	viewer := addMember(t, g.w.world, owner, "swview", "viewer")
 	wantSaid(t, viewer, "who owes in JSS 2A", "JSS 2 A owes ₦300,000")
+	// However it is typed, from the debtors, not the invoice book.
+	wantSaid(t, viewer, "who hasnt paid", "The whole school owes ₦590,000: 4 students")
+	wantSaid(t, viewer, "who hasn’t paid yet in JSS 2", "JSS 2 owes ₦440,000: 3 students")
 	wantSaid(t, viewer, "remind the Okafors", "can't record school fees or send reminders")
 	wantSaid(t, viewer, "approve JSS 2A results", "don't approve results")
 }
@@ -290,5 +294,51 @@ func TestSchoolWordsByVoice(t *testing.T) {
 		if s := w.(string); strings.Contains(s, "Obi") || strings.Contains(s, "Okafor") {
 			t.Fatalf("a name sent: %v", words)
 		}
+	}
+}
+
+// Words that were not understood, or answered wrongly, in a school.
+func TestSchoolWordsPutRight(t *testing.T) {
+	r := newSchoolWordsRig(t, "putright@school.test")
+	g, owner := r.g, r.owner
+	if err := g.w.env.Registry.Register(schoolsconn.New(nil)); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"who is not cleared", "who is not cleared?", "who isn't cleared"} {
+		wantSaid(t, owner, q, "0 of 4 students cleared", "Not cleared:")
+	}
+	// One sum for two children: nobody is taken.
+	for _, q := range []string{"Tolu and Ike paid 5000 cash for school fees", "Tolu & Ike Okafor paid 5k cash"} {
+		wantSaid(t, owner, q, "That payment names more than one child, so nothing was recorded.", "“Tolu paid 5,000 cash”")
+	}
+	// No: what to do next.
+	wantSaid(t, owner, "Tolu Okafor paid 10k by POS for school fees", "Record ₦10,000 by POS from Tolu Okafor")
+	wantSaid(t, owner, "no", "OK, nothing was recorded.", "say it again as it was, like “Tolu Okafor paid 5,000 cash”")
+	wantSaid(t, owner, "Tolu Okafor paid 10k by POS for school fees", "Record ₦10,000 by POS from Tolu Okafor")
+	wantSaid(t, owner, "yes", "POS ₦10,000 from Tolu Okafor (JSS 2 B) recorded.")
+	wantSaid(t, owner, "today's collections", "• POS: ₦10,000 (1)")
+	wantSaid(t, owner, "is Tolu Okafor cleared", "partly paid, ₦140,000 left")
+	// Undone where it is kept: on its invoice.
+	wantSaid(t, owner, "undo that", "undone on its invoice: open the invoice and press Undo")
+	second := addMember(t, g.w.world, owner, "prsecond", "owner")
+	// An automation stopped with yes, kept with no; anything else is a new
+	// message.
+	wf := owner.must(201, "POST", "/v1/templates/school-receipt/instantiate", map[string]any{"params": map[string]any{}, "name": "Fees receipt"})["id"].(string)
+	owner.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
+	on := func() int {
+		return g.count(t, `SELECT count(*) FROM triggers WHERE workflow_id = $1 AND environment = 'prod'`, uuid.MustParse(wf))
+	}
+	wantSaid(t, second, "stop Fees receipt", "Stop Fees receipt?")
+	wantSaid(t, second, "no", "OK, Fees receipt is still on.")
+	wantSaid(t, second, "stop Fees receipt", "Stop Fees receipt?")
+	wantSaid(t, second, "who owes in JSS 2A", "JSS 2 A owes")
+	wantSaid(t, second, "yes", "")
+	if on() != 1 {
+		t.Fatal("stopped with no Yes to the question")
+	}
+	wantSaid(t, second, "stop Fees receipt", "Stop Fees receipt?")
+	wantSaid(t, second, "yes", "Fees receipt")
+	if on() != 0 {
+		t.Fatal("yes did not stop it")
 	}
 }

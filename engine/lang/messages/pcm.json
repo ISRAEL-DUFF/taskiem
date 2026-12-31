@@ -771,6 +771,11 @@
       "text": "Invoice {number} from {business}: {amount} to pay. Tap Pay with transfer make you get account number to pay enter, or Open invoice make you see am.",
       "reviewed": false
     },
+    "invoice.chat.child": {
+      "text": "Na for {child}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the second line of a school's invoice sent to a family on the chat app: whose fees it is for; {child} is the student's name"
+    },
     "invoice.chat.balance": {
       "text": "You dey owe {business} {amount} for {count} bill(s). See dem and pay all or small: {link}",
       "reviewed": false
@@ -5342,6 +5347,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "wa.undo.how_school": {
+      "text": "I no fit undo by typing. You go undo school fees payment for di invoice: open di invoice, press Undo wey dey near di payment. If di money no come at all, after dat remove am for Money, with Take it out. For wetin you talk by voice, open your voice list, tap Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\" in a school: where a school payment is undone. Undo, Take it out and Money are button and page names"
+    },
     "wa.not_understood": {
       "text": "Sorry, I no understand wetin you talk.",
       "reviewed": false
@@ -5733,8 +5743,28 @@
       "reviewed": false
     },
     "wa.school.discount": {
-      "text": "{kind} discount of {amount} for {student} ({class}): {reason}. Na {by} ask.",
+      "text": "Discount of {amount} ({kind}) for {student} ({class}): {reason}. Na {by} ask.",
       "reviewed": false
+    },
+    "wa.school.sent_stays": {
+      "text": "Invoice {number} don go already and e no go change if you approve this one: the discount go start from the next invoice. To comot am from this one too, open the invoice and choose Amend.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: under a school discount waiting for a second person, when the student's invoice for the term went already; {number} is the invoice's; Amend is the button's name"
+    },
+    "wa.school.buttons_until": {
+      "text": "These buttons go work reach {time}. The request still dey wait: send *approvals* make you get new buttons, or decide am for Taskiem under Approvals.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the last line of a school request sent to an approver: its buttons stop after a day, the request does not; {time} is Lagos time; approvals is the word to send"
+    },
+    "wa.school.approved": {
+      "text": "E don do, and the person wey ask don hear.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver approves a school request (cash, a discount, a held invoice) from the chat"
+    },
+    "wa.school.declined": {
+      "text": "Nothing change, and the person wey ask don hear.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver declines a school request from the chat"
     },
     "wa.school.discount_amendment": {
       "text": "Discount of {amount} on top invoice {number}: {reason}. Na {by} ask.",
@@ -12136,7 +12166,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
     },
     "school.words.by.card": {
-      "text": "Card",
+      "text": "POS",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
@@ -12212,6 +12242,11 @@
       "text": "OK, I no send or write anything.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.cash_none": {
+      "text": "OK, I no write anything. If di amount or how dem pay no correct, talk am again as e be, like “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a school payment read back; name is the student"
     },
     "school.words.remind_sent": {
       "text": "Reminder don go. Families: {families}. Students: {students}.",
@@ -14442,6 +14477,11 @@
       "text": "Make I stop {name}? E no go run again until you publish am again.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_kept": {
+      "text": "OK, {name} still dey on.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No to stopping an automation: it stays on"
     },
     "wa.office.end_denied": {
       "text": "You no fit stop automations for {org}. Ask person wey dey publish dem.",

@@ -52,7 +52,7 @@ final _change = {
 
 Map<String, dynamic> _base(String id, String name) => {
   'term': resultsTerm, 'class_id': id, 'class': name, 'students': 4, 'in': 3, 'subjects': _subjects, 'may_upload_class': true, 'view': 'class', 'results': _results,
-  'records': {'students': 4, 'days': 4, 'comments': 4, 'ratings': 4, 'done': 4, 'traits': 2, 'head': 1}, 'may_edit_records': true,
+  'records': {'students': 4, 'days': 4, 'comments': 4, 'ratings': 4, 'done': 4, 'traits': 2, 'head': 1, 'head_typed': 1}, 'may_edit_records': true,
   'uploads': [
     {'id': 'u1', 'subject': 'Mathematics', 'subjects': ['Mathematics'], 'file_name': 'SS1 Maths.xlsx', 'by': 'Mr Okon', 'at': '2026-12-01T09:00:00Z', 'students': 4,
       'changes': [{'subject': 'Mathematics', 'changed': 4, 'new': true}], 'kind': 'sheet', 'note': '', 'student': ''},
@@ -104,7 +104,7 @@ final settledTeacherClass = {
 final approvedClass = {
   ..._base('c3', 'JSS 1B'), 'state': 'approved', 'may_approve': false, 'approve_blocked': '', 'may_publish': true,
   'approval': {'state': 'approved', 'approved_by': 'Mrs Adeyemi', 'approved_at': '2026-12-03T10:00:00Z', 'published_by': '', 'published_at': null, 'sent_back_by': '', 'sent_back_at': null, 'sent_back_reason': ''},
-  'families_plan': {'withhold': true, 'get': 3, 'held': 1, 'nobody': 0, 'nobody_names': <String>[]},
+  'families_plan': {'withhold': true, 'get': 3, 'held': 1, 'nobody': 0, 'nobody_names': <String>[], 'families': 4},
 };
 
 /// JSS 2A still collecting: sent back once, three subjects not in.
@@ -142,7 +142,7 @@ Map<String, dynamic> _row(String id, String name, String state, int inn, List<St
 
 final resultsClasses = {
   'term': resultsTerm, 'terms': [resultsTerm, {'id': 't0', 'name': 'Third term', 'session_id': 's0', 'session': '2025/2026', 'current': false}],
-  'approved': 1, 'may_publish': true,
+  'approved': 1, 'may_publish': true, 'publish_families': 28,
   'classes': [
     _row('c1', 'SS 1 Science', 'ready', 9, []),
     _row('c2', 'JSS 1A', 'published', 9, [], corrections: 1, approval: publishedClass['approval'] as Map<String, dynamic>),
@@ -180,6 +180,10 @@ bool setupSaved = true;
 /// A teacher named for no class this term: the classes are refused (403).
 bool refuseClasses = false;
 
+/// What this term is scored with, and last session's subjects to start
+/// from, when a test sets them (GET setup's this_term, subjects' last_session).
+Map<String, dynamic>? setupInUse, lastSession;
+
 final resultsSetup = {
   'setup': {
     'assessments': _assessments, 'scale': [{'from': 70, 'to': 100, 'grade': 'A', 'word': 'Excellent'}, {'from': 40, 'to': 69, 'grade': 'C', 'word': 'Credit'}, {'from': 0, 'to': 39, 'grade': 'F', 'word': 'Fail'}],
@@ -192,7 +196,8 @@ final resultsSetup = {
 final sheetPlan = {
   'hash': 'h1', 'file_name': 'SS1 Maths.xlsx', 'class': 'SS 1 Science', 'term': 'First term 2026/2027', 'subject': 'Mathematics', 'students': 4, 'subjects': ['Mathematics'],
   'changes': [{'subject': 'Mathematics', 'changed': 4, 'new': true}], 'absent': [{'subject': 'Mathematics', 'students': 1}],
-  'read': [{'heading': 'C.A 1', 'as': 'CA1'}, {'heading': 'Exam', 'as': 'Exam'}], 'ignored': ['Remarks'], 'extras': <String>[], 'saved': false,
+  'missed_exam_counts': 'absent', 'blank': [{'subject': 'Mathematics', 'students': 2}], 'records': [{'what': 'days present', 'added': 3, 'replaced': 1}],
+  'read': [{'heading': 'C.A 1', 'as': 'CA1'}, {'heading': 'Exam', 'as': 'Exam'}], 'ignored': ['Remarks'], 'extras': ['days present'], 'saved': false,
 };
 
 /// A sheet that cannot be taken: every thing to fix, nothing saved.
@@ -205,6 +210,9 @@ final unreadableSheet = {
   ],
 };
 
+/// What more the plan says, over [sheetPlan].
+Map<String, dynamic> sheetPlanToo = {};
+
 /// The results half of the server; null for anything else.
 Future<http.Response?> resultsServer(http.Request req) async {
   final p = req.url.path;
@@ -214,12 +222,20 @@ Future<http.Response?> resultsServer(http.Request req) async {
   if (m == 'POST' && p.endsWith('/sheets')) {
     final body = jsonDecode(req.body) as Map<String, dynamic>;
     if (sheetProblems) return _j(unreadableSheet, 422);
-    return _j(body['confirm'] == null ? sheetPlan : {...sheetPlan, 'saved': true});
+    return _j({...sheetPlan, ...sheetPlanToo, if (body['confirm'] != null) 'saved': true});
   }
   if (m == 'POST' && p == '$r/subjects') return _j({'id': 'f', 'name': 'French', 'short_name': '', 'classes': 0}, 201);
+  // What approving a correction does, and did.
+  if (m == 'POST' && p.startsWith('$r/corrections/')) return _j({...(publishedClass['corrections']! as List).first as Map<String, dynamic>, 'effect': {'cards': 2, 'families': 1, 'unreached': 0}});
   // A correction checked: what it would change, and the hash to ask with.
   if (m == 'POST' && p.endsWith('/corrections')) {
     return _j({'class': 'JSS 1A', 'summary': (publishedClass['corrections']! as List).first['summary'], 'hash': 'k9', 'correction': null});
+  }
+  if (m == 'POST' && p == '$r/setup/this-term') return _j({'this_term': {...?setupInUse, 'differs': <Object>[], 'may_use': false}});
+  if (m == 'POST' && p == '$r/subjects/from-last-session') {
+    final done = lastSession;
+    lastSession = null;
+    return _j(done ?? const <String, dynamic>{});
   }
   if (m != 'GET') return _j({});
   if (p == '/v1/schools/classes') return _j({'classes': [{'id': 'c1', 'name': 'SS 1 Science', 'label': 'SS 1 Science', 'order': 0, 'students': 4}]});
@@ -242,8 +258,8 @@ Future<http.Response?> resultsServer(http.Request req) async {
       ]});
   }
   if (p.startsWith('$r/terms/t1/classes/c1/students/') || p.startsWith('$r/terms/t1/classes/c2/students/')) return _j(studentTerm);
-  if (p == '$r/setup') return _j({'setup': {...resultsSetup['setup']!, 'saved': setupSaved}});
-  if (p == '$r/subjects') return _j({'subjects': [{'id': 'm', 'name': 'Mathematics', 'short_name': 'MTH', 'classes': 5}, {'id': 'e', 'name': 'English Language', 'short_name': 'ENG', 'classes': 5}]});
+  if (p == '$r/setup') return _j({'setup': {...resultsSetup['setup']!, 'saved': setupSaved}, 'held': {'results': 3, 'families': 2, 'unreached': 1}, 'this_term': setupInUse});
+  if (p == '$r/subjects') return _j({'subjects': [{'id': 'm', 'name': 'Mathematics', 'short_name': 'MTH', 'classes': 5}, {'id': 'e', 'name': 'English Language', 'short_name': 'ENG', 'classes': 5}], 'last_session': lastSession});
   if (p == '$r/cards/setup') return _j({'address': '12 Allen Avenue, Ikeja', 'head_name': 'Mrs Adeyemi', 'head_title': 'Principal', 'signature': true, 'look': {'name': 'Greenfield School', 'color': '#0b4d3a', 'logo': false}, 'next_term': '6 Jan 2027', 'updated_at': null});
   if (p == '$r/classes/c1/subjects') {
     return _j({'class_id': 'c1', 'class': 'SS 1 Science', 'session_id': 's', 'session': '2026/2027', 'class_teacher': {'user_id': 'u2', 'name': 'Mrs Bello'},

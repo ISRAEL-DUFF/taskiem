@@ -137,7 +137,8 @@ func TestSchoolResultsSheets(t *testing.T) {
 	p := sheet(owner, 200, j1, "jss1a.csv", good, nil)
 	if p["saved"] != false || p["students"] != float64(3) || fmt.Sprint(p["subjects"]) != "[Mathematics English Language]" ||
 		fmt.Sprint(p["ignored"]) != "[Total]" || fmt.Sprint(p["extras"]) != "[days present teacher's comments]" ||
-		fmt.Sprint(p["absent"]) != "[map[students:2 subject:Mathematics]]" || !strings.Contains(fmt.Sprint(p["read"]), "map[as:Mathematics CA1 heading:Maths CA 1]") ||
+		fmt.Sprint(p["absent"]) != "[map[students:1 subject:Mathematics]]" || fmt.Sprint(p["blank"]) != "[map[students:1 subject:Mathematics]]" ||
+		fmt.Sprint(p["records"]) != "[map[added:3 replaced:0 what:days present] map[added:2 replaced:0 what:class teacher's comment]]" || !strings.Contains(fmt.Sprint(p["read"]), "map[as:Mathematics CA1 heading:Maths CA 1]") ||
 		fmt.Sprint(p["changes"]) != "[map[changed:0 new:true subject:Mathematics] map[changed:0 new:true subject:English Language]]" {
 		t.Fatalf("plan: %v", p)
 	}
@@ -172,10 +173,66 @@ func TestSchoolResultsSheets(t *testing.T) {
 		t.Fatalf("uploads: %v", ups)
 	}
 
-	// The empty template read back: every score blank, so absent.
+	// A blank cell of a class sheet changes nothing saved (3.1): days, days
+	// open, comments. The template carries them, so sending it back as it
+	// came changes nothing either; a cell typed over says it replaces one.
+	recsPath := base + j1 + "/records"
+	owner.must(200, "PUT", recsPath, map[string]any{"days_open": 62})
+	kept := fmt.Sprint(owner.must(200, "GET", recsPath, nil)["students"])
+	if !strings.Contains(kept, "days_present:58") || !strings.Contains(kept, "comment:A good term") {
+		t.Fatalf("the records of the class sheet: %s", kept)
+	}
+	blanks := "Admission no.,Name,Maths CA1,Maths CA2,Maths CA3,Maths Exam,Eng CA1,Eng CA2,Eng CA3,Eng Exam,Days present,Days open,Teacher's comment\n" +
+		"GCA/001,Ebube,8,9,9,62,7,8,9,60,,,\nGCA/003,Musa,7,8,9,40,7,8,9,55.5,,,\nGCA/004,Ada,ABS,8,9,50,7,8,9,60,,,\n"
+	bp := sheet(owner, 200, j1, "blanks.csv", blanks, nil)
+	if fmt.Sprint(bp["records"]) != "[]" {
+		t.Fatalf("a sheet of blank records: %v", bp["records"])
+	}
+	sheet(owner, 200, j1, "blanks.csv", blanks, map[string]any{"confirm": bp["hash"]})
+	_, _, again := owner.getRaw(t, base+j1+"/template?format=csv")
+	if !strings.Contains(string(again), ",58,62,A good term") {
+		t.Fatalf("the template carries what is saved: %s", again)
+	}
+	scored := strings.NewReplacer("Ebube Eze,,,,,,,,,", "Ebube Eze,8,9,9,62,7,8,9,60,", "Musa Bello,,,,,,,,,", "Musa Bello,7,8,9,40,7,8,9,55.5,", "Ada Obi,,,,,,,,,", "Ada Obi,ABS,8,9,50,7,8,9,60,").Replace(string(again))
+	tp := sheet(owner, 200, j1, "template.csv", scored, nil)
+	if fmt.Sprint(tp["records"]) != "[]" {
+		t.Fatalf("the template sent back: %v", tp["records"])
+	}
+	sheet(owner, 200, j1, "template.csv", scored, map[string]any{"confirm": tp["hash"]})
+	x := owner.must(200, "GET", recsPath, nil)
+	if fmt.Sprint(x["students"]) != kept || x["days_open"] != float64(62) {
+		t.Fatalf("records after two class sheets: %v\nwant %s", x, kept)
+	}
+	over := strings.Replace(scored, "A good term", "Works hard", 1)
+	if op := sheet(owner, 200, j1, "template.csv", over, nil); fmt.Sprint(op["records"]) != "[map[added:0 replaced:1 what:class teacher's comment]]" {
+		t.Fatalf("a comment typed over: %v", op["records"])
+	}
+
+	// A subject's exam column blank for everyone is an exam not in yet: it
+	// changes no exam score, and nobody is absent. One ABS typed, and it is.
+	noExam := "Admission no.,Name,CA1,CA2,CA3,Exam\nGCA/001,Ebube,9,9,9,\nGCA/003,Musa,7,8,9,\nGCA/004,Ada,6,8,9,\n"
+	np := sheet(tunde, 200, j1, "cas.csv", noExam, map[string]any{"subject_id": maths})
+	if fmt.Sprint(np["exam_blank"]) != "[Mathematics]" || fmt.Sprint(np["absent"]) != "[]" || fmt.Sprint(np["changes"]) != "[map[changed:2 new:false subject:Mathematics]]" {
+		t.Fatalf("a blank exam column: %v", np)
+	}
+	sheet(tunde, 200, j1, "cas.csv", noExam, map[string]any{"subject_id": maths, "confirm": np["hash"]})
+	if c := owner.must(200, "GET", base+j1, nil); c["state"] != "ready" {
+		t.Fatalf("the exam saved before went: %v", c["state"])
+	}
+	if p := sheet(tunde, 200, j1, "cas.csv", strings.Replace(noExam, "Ebube,9,9,9,", "Ebube,9,9,9,ABS", 1), map[string]any{"subject_id": maths}); fmt.Sprint(p["exam_blank"]) != "[]" || fmt.Sprint(p["absent"]) != "[map[students:3 subject:Mathematics]]" {
+		t.Fatalf("one ABS typed: %v", p)
+	}
+
+	// The empty template read back: no exam on it, and the CAs blank. Saved,
+	// the subject is still waiting for its exam.
 	_, _, j2x := owner.getRaw(t, base+j2+"/template")
-	if p := sheet(owner, 200, j2, "jss2.xlsx", string(j2x), nil); fmt.Sprint(p["absent"]) != "[map[students:1 subject:Mathematics]]" || p["students"] != float64(1) {
+	if p := sheet(owner, 200, j2, "jss2.xlsx", string(j2x), nil); fmt.Sprint(p["exam_blank"]) != "[Mathematics]" || fmt.Sprint(p["blank"]) != "[map[students:1 subject:Mathematics]]" || p["students"] != float64(1) {
 		t.Fatalf("the empty template: %v", p)
+	} else {
+		sheet(owner, 200, j2, "jss2.xlsx", string(j2x), map[string]any{"confirm": p["hash"]})
+		if c := owner.must(200, "GET", base+j2, nil); c["state"] != "collecting" {
+			t.Fatalf("no exam yet: %v", c["state"])
+		}
 	}
 	if e := sheet(owner, 422, j1, "notes.txt", "hello", nil); !strings.Contains(e["error"].(string), "Excel (.xlsx) or CSV") {
 		t.Fatalf("a text file: %v", e)

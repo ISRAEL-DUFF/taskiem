@@ -151,7 +151,7 @@ test("a class's score sheet is downloaded, checked and saved", async ({ page }) 
   await page.getByLabel("The filled-in sheet").setInputFiles({ name: "jss1r.csv", mimeType: "text/csv", buffer: Buffer.from(fill([["8", "9", "10", "60"], ["7", "", "8", "50"]])) });
   await expect(page.getByTestId("sheet-plan")).toContainText("Ready to save: nothing to fix");
   await expect(page.getByTestId("plan-changes")).toHaveText("New: nothing was in before");
-  await expect(page.getByTestId("plan-absent")).toContainText("1 student has a blank Mathematics score");
+  await expect(page.getByTestId("plan-blank")).toContainText("1 student has a blank Mathematics score before the exam: it counts as 0");
   await page.screenshot({ path: "test-results/results-plan.png", fullPage: true });
   await page.getByRole("button", { name: "Save these scores" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -398,7 +398,7 @@ test("a class's results are checked, approved, published and corrected by a seco
   await head.goto(classURL);
   await head.getByRole("button", { name: "Approve JSS 1 R" }).click();
   const ap = head.getByRole("dialog");
-  await expect(ap).toContainText("1 typed · 1 from templates");
+  await expect(ap).toContainText("1 typed · the other 1 from your templates, or blank");
   await head.screenshot({ path: "test-results/check-approve-light-1280.png" });
   await ap.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(head.getByTestId("approved-card")).toBeVisible();
@@ -456,7 +456,10 @@ test("a class's results are checked, approved, published and corrected by a seco
   await head.screenshot({ path: "test-results/corrections-light-1280.png", fullPage: true });
   const v5 = await axe(head);
   expect(v5, describe("corrections (light)", v5)).toEqual([]);
+  // What it does is said before it is done.
   await head.getByTestId("correction").getByRole("button", { name: /^Approve/ }).click();
+  await expect(head.getByTestId("correction-effect")).toContainText("1 new report card is made");
+  await head.getByTestId("approve-correction").click();
   await expect(head.getByTestId("correction")).toHaveAttribute("data-state", "approved");
   await head.getByTestId("results-student").filter({ hasText: "Bayo Ade" }).click();
   await expect(head.getByTestId("student-subject").first()).toContainText("44");

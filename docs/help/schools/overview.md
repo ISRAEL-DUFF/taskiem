@@ -38,7 +38,7 @@ It only shows. You change nothing here. It is there once **Schools** is turned o
 - **Outstanding**: on the web, the same amount as Still owed, with how much of it is past its due day under it.
 - **Matched by itself**: the share of the payments that Taskiem put on the right child without anybody's help.
 - **Collected for others**: money the school collects and passes on, such as NECO or WAEC fees.
-- **Cleared**: students who have paid enough, or who were allowed.
+- **Cleared**: students who have paid enough, or who were allowed. **No fees yet** is there when no class has fees set for the term.
 - **Aging** (**Owing, by how late** on the phone): what is owed, sorted by how many days late it is.
 - **Last close**: the last daily close, and whether it was right.
 
@@ -197,7 +197,7 @@ This is a list to read, not a setting to change.
 | **Collected this term** | Payments counted on the term's invoices. A parent who paid too much is counted only up to the invoice's total. |
 | **This week** | Payments counted since Monday |
 | **Outstanding** (web) | The same as **Still owed**. Under it is how much is past its due day, or "None past due". The phone says "overdue" under **Still owed**. |
-| **Cleared** | How many students are cleared, out of those in the term |
+| **Cleared** | How many students are cleared, out of those in the term. Students of a class with no fees set are not counted as cleared: they are said apart, as "with no fees set yet". |
 | **Collected for others** | What came in for items the school passes on, by whom it is for |
 | **Owed by debtors** (phone) | What all debtors owe, on unpaid invoices of every term. It shows only when it is not the same as **Still owed**. |
 | **How parents paid** | **Account number**, **Card or POS**, **Cash**, **Transfer to the school's account**, and **Other** |
@@ -212,7 +212,8 @@ None. The overview tells nobody anything. A message with the daily close can be 
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "no term is current: name one with ?term=" (on the web with "conflict" before it) | No term has started yet. | Open **Classes and terms**, add a session and a term, and start the term. |
+| "No term is running yet." | No term has started yet. | On the web, press **Add a session and its terms** if you have none yet, or **Start a term** if they are there. Both open **Classes and terms**. On the phone, tap **Set up the terms**. |
+| **No fees yet** in place of **Cleared** | No fees are set for the term. | Set the fees of each class. |
 | "0 of 0 students invoiced", and everything is ₦0 | No invoice has been sent for this term. | Set the fees, then invoice the term. |
 | The percentage is high, but many parents have not paid. | Students without an invoice are not counted. Look at "of" in "35 of 40 students invoiced". | Send the invoices that are missing. |
 | I recorded cash and the total did not go up. | It may be waiting for a second person. | Look in **Approvals** on the web, or **Needs you** on the phone. |

@@ -57,6 +57,19 @@ void main() {
     expect(scaleProblem(scaleWhole([{'grade': 'A', 'from': '70'}, {'grade': 'B', 'from': ''}]), '40'), isNotEmpty);
   });
 
+  testWidgets('the hold turned off: the families it messages said first, sent only once agreed', (t) async {
+    final sent = await open(t, (c) => ResultsSetupPage(auth: c.auth));
+    final hold = find.bySemanticsLabel('Hold results until fees are cleared');
+    await tap(t, hold);
+    expect(find.text('2 families are sent 3 held results at once, whatever they owe. 1 family can’t be reached. This can’t be undone.'), findsOneWidget);
+    await tap(t, find.text('Keep holding'));
+    expect(sent, isEmpty);
+    await tap(t, hold);
+    await tap(t, find.text('Send them'));
+    expect((sent.single.body! as Map)['withhold'], isFalse);
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('assessments: one added, what they add up to said, saved whole', (t) async {
     final sent = await open(t, (c) => ResultsSetupPage(auth: c.auth));
     await tap(t, find.bySemanticsLabel('Change the assessments'));
@@ -66,15 +79,52 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await looks(t, 'results-setup-assessments');
     expect(find.text('The assessments add up to 90'), findsOneWidget);
+    expect(find.text('The last one, Exam, is the exam: blank, the student is absent. Any other blank score counts as 0.'), findsOneWidget);
     await tap(t, find.text('Save the assessments'));
     expect(sent, isEmpty, reason: 'Save waits for 100');
     await tap(t, find.text('Add an assessment'));
-    await t.enterText(find.byType(EditableText).at(8), 'Project');
-    await t.enterText(find.byType(EditableText).at(9), '10');
+    // Before the exam: the last one stays the exam, and it is said.
+    await t.enterText(find.byType(EditableText).at(6), 'Project');
+    await t.enterText(find.byType(EditableText).at(7), '10');
     await t.pump();
     await tap(t, find.text('Save the assessments'));
     final body = sent.single.body! as Map;
-    expect(body['assessments'], [{'name': 'CA1', 'max': 10}, {'name': 'CA2', 'max': 10}, {'name': 'CA3', 'max': 10}, {'name': 'Exam', 'max': 60}, {'name': 'Project', 'max': 10}]);
+    expect(body['assessments'], [{'name': 'CA1', 'max': 10}, {'name': 'CA2', 'max': 10}, {'name': 'CA3', 'max': 10}, {'name': 'Project', 'max': 10}, {'name': 'Exam', 'max': 60}]);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('scores are in: what this term uses, and the new set-up for it too, asked first', (t) async {
+    setupInUse = {
+      'term_id': 't1', 'term': 'First term', 'may_use': true, 'why': '',
+      'differs': [
+        {'what': 'Pass mark', 'term': '40', 'now': '50', 'keeps': false},
+        {'what': 'Assessments', 'term': 'CA 30, Exam 70', 'now': 'CA 40, Exam 60', 'keeps': true},
+      ],
+    };
+    addTearDown(() => setupInUse = null);
+    final sent = await open(t, (c) => ResultsSetupPage(auth: c.auth));
+    expect(find.text('What First term uses'), findsOneWidget);
+    expect(find.text('40. From next term: 50'), findsOneWidget);
+    await looks(t, 'results-setup-this-term');
+    await tap(t, find.bySemanticsLabel('Use the new set-up for this term too'));
+    expect(find.text('Pass mark: 40, becomes 50. Assessments stay as they are, as scores are in for them. Every class’s totals, grades and positions for the term are worked out again. No family is told.'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tap(t, find.text('Use it this term'));
+    expect(sent.single.path, '/v1/schools/results/setup/this-term');
+    expect(find.text('What First term uses'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a new session: every class with nothing set starts from the last one, asked first', (t) async {
+    lastSession = {'session': '2026/2027', 'from': '2025/2026', 'classes': 3};
+    addTearDown(() => lastSession = null);
+    final sent = await open(t, (c) => ResultsSetupPage(auth: c.auth));
+    await tap(t, find.text('Start from 2025/2026'));
+    expect(find.text('3 classes with no subjects yet for 2026/2027 take the subjects, teachers and class teacher they had in 2025/2026. Each teacher is told in the app. You can change any class after.'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tap(t, find.text('Start from last session'));
+    expect(sent.single.path, '/v1/schools/results/subjects/from-last-session');
+    expect(find.text('Start from 2025/2026'), findsNothing);
     await t.pump(const Duration(seconds: 6));
   });
 

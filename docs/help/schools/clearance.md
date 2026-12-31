@@ -34,7 +34,7 @@ This is there once **Schools** is turned on.
 - **Cleared**: the child may go in.
 - **Partly paid**: some money came for the term, but not all. This is not cleared.
 - **Not paid**: nothing came for the term, or the child has no invoice yet.
-- **Override**: an owner cleared the child by hand, with a reason and a last day.
+- **Override**: an owner cleared the child by hand, with a reason and a last day. The page says who gave it.
 - **In force**: the override counts today.
 - **Ended**: its last day has passed.
 - **Withdrawn**: somebody took it back.
@@ -118,12 +118,10 @@ Taskiem does not send the file. It answers with the names.
 
 The fees stay owed. If the school was holding the child's result for fees, the result goes to the family at once and cannot be taken back.
 
-Choose the last day with care. After it has passed, you may not be able to clear the same child again in that term.
-
 **On the web**
 
 1. On **Clearance**, find the child and press **Clear by override**. It is also on the student's page.
-2. Type the **Reason**. Everybody who can open Clearance can read it, so do not write private things.
+2. Type the **Reason**. Only those who work with the school's fees, or may clear a child, can read it. Others see that the child was cleared by hand.
 3. Under **Ends on**, choose the last day it counts. If you leave it empty, it counts until the end of the term.
 4. Press **Clear the student**.
 
@@ -138,7 +136,7 @@ Choose the last day with care. After it has passed, you may not be able to clear
 
 You cannot do it in chat. Taskiem answers "You clear a student on the Clearance page, with a reason and the date it ends."
 
-**What happens next:** the child is cleared at once, also at the gate. The page shows the reason and the last day. The family gets no message, unless a held result goes out. Taskiem writes it in the Audit log.
+**What happens next:** the child is cleared at once, also at the gate. The page shows the last day and who gave it. When that day has passed, you can clear the child again. The family gets no message, unless a held result goes out. Taskiem writes it in the Audit log.
 
 **To undo it:** take it back, as below.
 
@@ -147,7 +145,8 @@ You cannot do it in chat. Taskiem answers "You clear a student on the Clearance 
 **On the web**
 
 1. On **Clearance**, find the child, or look under **Overrides**.
-2. Press **Withdraw**. It happens at once, with no question.
+2. Press **Withdraw**.
+3. Read the question and press **Withdraw it**, or **Keep it** to stop.
 
 **On the phone**
 
@@ -189,7 +188,7 @@ None. Nobody is told when a child is cleared or an override is taken back. One t
 | "fees set for the class, but no invoice yet" | The child was not invoiced for the term. | Invoice them. See Invoice the term. |
 | "a balance is left" | Something is still to pay, even a little. | Open the student to see how much. |
 | A parent paid, but the child is not cleared | The payment is not counted yet, or it does not cover all. | Look at the child's fees and receipts. |
-| "SUN/004 has an override for First term 2026/2027 already: withdraw it first." | There is one already for that term. It may have ended. | If it is in force, press **Withdraw** and clear the child again. If it has ended, there is no button to take it away: the fees must be settled, or the family put on a payment plan. |
+| "SUN/004 has an override for First term 2026/2027 already: withdraw it first." | There is one in force already. | Press **Withdraw** and clear the child again. |
 | "The override cannot end in the past." or "The override ends within a year." | The day is not allowed. | Choose another day. |
 | "No term is current: clearance is read for the current term." | No term has been started. | Start the term under **Classes and terms**. |
 | No **Clear by override** button | You are not an owner, or the child is cleared already. | Ask an owner. |
@@ -200,7 +199,6 @@ None. Nobody is told when a child is cleared or an override is taken back. One t
 - It does not clear a whole class at once.
 - It does not stop a child from anything by itself. People at the school decide.
 - It does not send the list to teachers.
-- It does not show on the page who gave an override. Look in the Audit log.
 
 ## Questions people ask
 

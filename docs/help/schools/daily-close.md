@@ -44,7 +44,7 @@ This is the daily close. It is taken once for each day and then never changes. I
 ## Where to find it
 
 - **Web:** in the menu, open **Schools**, then **Overview**, and go down to **The daily close**. **Last close**, near the top, says how the last one went.
-- **Phone:** the **School** tab, then under **This term**, tap the line for the day's close. It says **Reconciled** when all is well.
+- **Phone:** the **School** tab, then under **This term**, tap the line for the day's close. It says **Reconciled** when all is well, and **The day’s close** when something does not add up.
 - **Chat:** the daily close is not in chat. The proprietor can get it as a message each morning, once that is set up.
 
 ## Who can use it
@@ -98,7 +98,7 @@ Messages by WhatsApp or Telegram may not be on for your business yet. The mornin
 
 ### Close yesterday without waiting
 
-You need this only if the night's close has not been taken. **A day can be closed once. The close is never done again**, so record yesterday's cash first.
+You need this only if the night's close has not been taken. **A day can be closed once. The close is never done again**, so record yesterday's cash first. A button that says **again** only shows you the same close.
 
 **On the web**
 
@@ -110,7 +110,7 @@ You need this only if the night's close has not been taken. **A day can be close
 1. Tap the **School** tab, then the line for the day's close.
 2. At the foot, tap **Close yesterday now**. If a close is there already, the button says **Close yesterday again**, or names the day, such as **Close Tuesday again**.
 
-**What happens next:** the web says, for example, "30 Dec 2026 is closed: reconciles." The phone says "Yesterday is closed". If yesterday was closed already, you see that same close, and the phone says "Yesterday was already closed". Nobody is told.
+**What happens next:** the close says who took it. The web says, for example, "30 Dec 2026 is closed: reconciles." The phone says "Yesterday is closed". If yesterday was closed already, you see that same close, and the phone says "Yesterday was already closed". Nobody is told.
 
 **To undo it:** it cannot be undone or done again. Money you record later for that day is counted in the next close, as recorded late.
 
@@ -132,7 +132,7 @@ The phone shows the last close only. Use the web for an earlier day.
 
 ### Send the proprietor the close every morning
 
-Taskiem tells nobody about the close until you set this up. **Once it is on, it sends a message every morning.** It goes to every owner of the business.
+Taskiem tells nobody about the close until you set this up. **Once it is on, it sends a message every morning.** It goes to every owner of the business. A proprietor who is not an owner in Taskiem does not get it: give them the Owner role first, in **Members & keys**.
 
 **On the web**
 
@@ -149,7 +149,7 @@ Set this up on the web.
 
 **What happens next:** the page says "Published". Each morning, every owner gets yesterday's close on the WhatsApp or Telegram they linked, or by email.
 
-**To undo it:** on the web, open the workflow and its **Settings** tab. Under **When it runs**, choose **When you start it**, then press **Publish**. It does not go by itself any more.
+**To undo it:** on the web, under **Build**, open **Workflows** and the one you made from the template, then its **Settings** tab. Under **When it runs**, choose **When you start it**, then press **Publish**. It does not go by itself any more.
 
 ## Every setting
 

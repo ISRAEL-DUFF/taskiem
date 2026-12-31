@@ -64,14 +64,21 @@ func TestSchoolFeesAndTermInvoices(t *testing.T) {
 	chidi := owner.must(200, "GET", "/v1/schools/students/GCA%2F002", nil)["student"].(map[string]any)
 	owner.must(201, "POST", "/v1/schools/students/"+chidi["id"].(string)+"/discounts", map[string]any{"kind": "sibling", "percent": 10, "reason": "Second child"})
 
-	// The preview, then the confirm; again, nobody twice.
+	// The preview, then the confirm; again, nobody twice. Ebube's discount
+	// waits: left out until the caller says to invoice him anyway.
 	p := owner.must(200, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{})["plan"].(map[string]any)
+	if w := p["discount_waits"].([]any); p["to_invoice"] != float64(1) || len(w) != 1 || w[0].(map[string]any)["name"] != "E•••" {
+		t.Fatalf("plan with a discount waiting %v", p)
+	}
+	anyway := []any{ebube["id"]}
+	owner.must(409, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{"confirm": p["hash"], "anyway": anyway})
+	p = owner.must(200, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{"anyway": anyway})["plan"].(map[string]any)
 	if p["to_invoice"] != float64(2) || p["total_kobo"] != float64(13_800_000+11_800_000-1_000_000) || p["already_invoiced"] != float64(0) {
 		t.Fatalf("plan %v", p)
 	}
 	viewer.must(403, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{})
 	owner.must(409, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{"confirm": "stale"})
-	done := owner.must(200, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{"confirm": p["hash"], "send": true})
+	done := owner.must(200, "POST", "/v1/schools/terms/"+tid+"/invoice", map[string]any{"confirm": p["hash"], "send": true, "anyway": anyway})
 	if done["created"] != float64(2) || done["sent"] != float64(2) {
 		t.Fatalf("invoiced %v", done)
 	}
@@ -85,6 +92,11 @@ func TestSchoolFeesAndTermInvoices(t *testing.T) {
 		t.Fatalf("term invoices %v", list)
 	}
 	number := list[0].(map[string]any)["number"].(string)
+	// The person deciding the discount is told the invoice that went does
+	// not change.
+	if reqs := owner.must(200, "GET", "/v1/schools/payments?kind=discount", nil)["postings"].([]any); len(reqs) != 1 || reqs[0].(map[string]any)["sent_invoice"] != number {
+		t.Fatalf("the waiting discount %v", reqs)
+	}
 	inv := owner.must(200, "GET", "/v1/invoices/"+number, nil)["invoice"].(map[string]any)
 	if inv["customer"].(map[string]any)["key"] != "student:"+ebube["id"].(string) {
 		t.Fatalf("customer %v", inv["customer"])

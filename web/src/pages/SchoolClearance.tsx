@@ -43,8 +43,8 @@ import { SchoolTabs } from "./Schools";
 // name search, a tap, CLEARED or SEE THE BURSAR, a short list of recent
 // checks, and never an amount.
 
-function StatusBadge({ status }: { status: string }) {
-  const s = clearanceStatus(status);
+function StatusBadge({ status, reason }: { status: string; reason?: string }) {
+  const s = clearanceStatus(status, reason);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
@@ -75,7 +75,7 @@ export function OverrideForm({ student, term, onDone, onCancel }: { student: str
         }, false);
       }}
     >
-      <Field label="Reason" hint="Why the student is cleared although the fees are not settled (bereavement in the family). Kept with the override and shown on the clearance page.">
+      <Field label="Reason" hint="Why the student is cleared although the fees are not settled (bereavement in the family). Kept with the override; only those who work with the school's fees, or may give one, read it.">
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required autoFocus />
       </Field>
       <Field label="Ends on (optional)" hint="The last day the override counts. Empty: the end of the term.">
@@ -95,24 +95,39 @@ export function OverrideForm({ student, term, onDone, onCancel }: { student: str
   );
 }
 
-function WithdrawButton({ id, onDone }: { id: string; onDone: () => void }) {
+function WithdrawButton({ id, who, onDone }: { id: string; who: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
   const act = useAction();
   return (
     <>
-      <button
-        type="button"
-        className="secondary"
-        disabled={act.busy}
-        onClick={() =>
-          void act.run(async () => {
-            await post(`/v1/schools/clearance-overrides/${encodeURIComponent(id)}/withdraw`, {});
-            onDone();
-          }, false)
-        }
-      >
+      <button type="button" className="secondary" onClick={() => setAsking(true)}>
         Withdraw
       </button>
-      <ErrorBox error={act.error} />
+      {asking && (
+        <Modal title="Withdraw the clearance?" onClose={() => setAsking(false)}>
+          <p>{who} goes back to where the fees say, at once. The gate may then say see the bursar.</p>
+          <ErrorBox error={act.error} />
+          <div className="row-actions">
+            <button
+              type="button"
+              className="danger"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  await post(`/v1/schools/clearance-overrides/${encodeURIComponent(id)}/withdraw`, {});
+                  setAsking(false);
+                  onDone();
+                }, false)
+              }
+            >
+              Withdraw it
+            </button>
+            <button type="button" onClick={() => setAsking(false)}>
+              Keep it
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -246,11 +261,11 @@ export function SchoolClearancePage() {
                       naira(r.balance_kobo),
                       // Why, under the status, so that no width hides it.
                       <>
-                        <StatusBadge status={r.status} />
+                        <StatusBadge status={r.status} reason={r.reason} />
                         <span className="block">{reasonWords(r)}</span>
                         {r.override && (
                           <span className="block" data-testid="override-line">
-                            Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
+                            {r.override.reason ? `Override: ${r.override.reason}` : "Override"} · until {dateLabel(r.override.ends_on)}
                           </span>
                         )}
                       </>,
@@ -259,6 +274,7 @@ export function SchoolClearancePage() {
                             r.override ? (
                               <WithdrawButton
                                 id={r.override.id}
+                                who={r.admission_number}
                                 onDone={() => {
                                   setSaid(`Override withdrawn for ${r.admission_number}.`);
                                   list.reload();
@@ -279,7 +295,7 @@ export function SchoolClearancePage() {
               ) : (
                 <Items label="Students">
                   {rows.map((r) => {
-                    const st = clearanceStatus(r.status);
+                    const st = clearanceStatus(r.status, r.reason);
                     return (
                       <Row
                         key={r.student_id}
@@ -293,7 +309,7 @@ export function SchoolClearancePage() {
                             {r.name ? ` ${r.name}` : ""}
                           </>
                         }
-                        side={<StatusBadge status={r.status} />}
+                        side={<StatusBadge status={r.status} reason={r.reason} />}
                         sub={
                           <span className="sub">
                             {r.class} · balance {naira(r.balance_kobo)}
@@ -305,11 +321,12 @@ export function SchoolClearancePage() {
                         {r.override && (
                           <>
                             <span className="sub" data-testid="override-line">
-                              Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
+                              {r.override.reason ? `Override: ${r.override.reason}` : "Override"} · until {dateLabel(r.override.ends_on)}
                             </span>
                             {approve && (
                               <WithdrawButton
                                 id={r.override.id}
+                                who={r.admission_number}
                                 onDone={() => {
                                   setSaid(`Override withdrawn for ${r.admission_number}.`);
                                   list.reload();
@@ -374,13 +391,13 @@ function OverridesCard({ term, approve, version }: { term?: string; approve: boo
                 tone={o.in_force && !o.withdrawn_at ? "ok" : "muted"}
                 title={
                   <>
-                    <Link to={`/schools/students/${encodeURIComponent(o.student_id)}`}>{o.admission_number}</Link>: {o.reason}
+                    <Link to={`/schools/students/${encodeURIComponent(o.student_id)}`}>{o.admission_number}</Link>: {o.reason || "cleared by hand"}
                   </>
                 }
                 side={<span className={`badge sf-status ${o.withdrawn_at ? "muted" : o.in_force ? "ok" : "muted"}`}>{state}</span>}
                 sub={
                   <span className="sub">
-                    {dateLabel(o.starts_on)} to {dateLabel(o.ends_on)} · given {givenBy(o.created_by)}
+                    {dateLabel(o.starts_on)} to {dateLabel(o.ends_on)} · given {givenBy(o.created_by, o.created_by_name)}
                     {fmtTime(o.created_at)}
                   </span>
                 }
@@ -388,6 +405,7 @@ function OverridesCard({ term, approve, version }: { term?: string; approve: boo
                 {approve && o.in_force && (
                   <WithdrawButton
                     id={o.id}
+                    who={o.admission_number}
                     onDone={() => {
                       setSaid(`Override withdrawn for ${o.admission_number}.`);
                       list.reload();
@@ -422,7 +440,7 @@ export function StudentClearancePanel({ studentID, approve }: { studentID: strin
           <dl className="kv">
             <dt>This term</dt>
             <dd data-testid="clearance-status">
-              <StatusBadge status={c.status} /> {reasonWords(c)}
+              <StatusBadge status={c.status} reason={c.reason} /> {reasonWords(c)}
             </dd>
             <dt>Balance</dt>
             <dd>
@@ -457,10 +475,11 @@ export function StudentClearancePanel({ studentID, approve }: { studentID: strin
               <li key={o.id}>
                 <div className="toolbar">
                   <span className="grow">{overrideLine(o)}</span>
-                  <span className="hint">{givenBy(o.created_by)}</span>
+                  <span className="hint">{givenBy(o.created_by, o.created_by_name)}</span>
                   {approve && o.in_force && (
                     <WithdrawButton
                       id={o.id}
+                      who={o.admission_number}
                       onDone={() => {
                         setSaid("Override withdrawn.");
                         one.reload();

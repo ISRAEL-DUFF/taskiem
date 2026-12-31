@@ -38,6 +38,10 @@ func (s *Invoices) queueChat(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x
 // queueChatKind is queueChat for a kind of message about the invoice or
 // its customer.
 func (s *Invoices) queueChatKind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, kind, key string) (string, error) {
+	x, err := s.told(ctx, tx, tenant, x)
+	if err != nil {
+		return "", err
+	}
 	if !s.Reach.Ready() || len(s.Chat) == 0 || x.Customer.Phone == "" {
 		return "", nil
 	}

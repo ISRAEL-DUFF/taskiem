@@ -22,7 +22,7 @@ const ICONS: Record<AreaKey, string> = {
 };
 
 /** A workflow of the business's that uses a part being turned off. */
-interface UsedBy {
+export interface UsedBy {
   workflow: string;
   step: string;
   environment: string;
@@ -178,7 +178,8 @@ export function Areas() {
   );
 }
 
-function TurnOff({ row, affected, onClose, onTurnOff }: { row: AreaRow; affected?: UsedBy[]; onClose: () => void; onTurnOff: (confirm: boolean) => Promise<unknown> }) {
+/** Asks before a part goes off: what stops, and the workflows that use it. */
+export function TurnOff({ row, affected, onClose, onTurnOff }: { row: Pick<AreaRow, "area" | "name">; affected?: UsedBy[]; onClose: () => void; onTurnOff: (confirm: boolean) => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   return (

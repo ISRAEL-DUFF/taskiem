@@ -746,6 +746,11 @@
       "text": "Invoice {number} láti ọ̀dọ̀ {business}: {amount} ni ẹ ó san. Tẹ San nípa transfer fún nọ́mbà àkáǹtì tí ẹ ó sanwó sí, tàbí Ṣí invoice láti rí i.",
       "reviewed": false
     },
+    "invoice.chat.child": {
+      "text": "Ti {child} ni.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the second line of a school's invoice sent to a family on the chat app: whose fees it is for; {child} is the student's name"
+    },
     "invoice.chat.balance": {
       "text": "O jẹ {business} {amount} lórí ìwé owó {count}. Wo wọn kí o san gbogbo rẹ̀ tàbí apá kan: {link}",
       "reviewed": false
@@ -5183,6 +5188,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "wa.undo.how_school": {
+      "text": "Mi ò lè fagi lé nǹkan nípa títẹ̀. Orí ìwé owó rẹ̀ ni a ti ń fagi lé owó iléèwé: ṣí invoice náà, tẹ Undo lẹ́gbẹ̀ẹ́ owó náà. Bí owó náà kò bá wọlé rárá, yọ ọ́ kúrò lẹ́yìn náà ní Money, pẹ̀lú Take it out. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o tẹ Undo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Typed \"undo that\" in a school: where a school payment is undone. Undo, Take it out and Money are button and page names"
+    },
     "wa.not_understood": {
       "text": "Ẹ má bínú, kò yé mi.",
       "reviewed": false
@@ -5567,8 +5577,28 @@
       "reviewed": false
     },
     "wa.school.discount": {
-      "text": "Ẹ̀dínwó {kind} ti {amount} fún {student} ({class}): {reason}. {by} ló béèrè.",
+      "text": "Ẹ̀dínwó {amount} ({kind}) fún {student} ({class}): {reason}. {by} ló béèrè.",
       "reviewed": false
+    },
+    "wa.school.sent_stays": {
+      "text": "A ti fi invoice {number} ránṣẹ́, kò sì ní yí padà bí ẹ bá fọwọ́ sí èyí: ẹ̀dínwó náà yóò bẹ̀rẹ̀ láti orí invoice tó ń bọ̀. Láti yọ ọ́ kúrò lórí èyí náà, ẹ ṣí invoice náà kí ẹ yan Amend.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: under a school discount waiting for a second person, when the student's invoice for the term went already; {number} is the invoice's; Amend is the button's name"
+    },
+    "wa.school.buttons_until": {
+      "text": "Àwọn bọ́tìnnì yìí yóò ṣiṣẹ́ títí di {time}. Ìbéèrè náà ṣì ń dúró: ẹ fi *approvals* ránṣẹ́ fún bọ́tìnnì tuntun, tàbí ẹ pinnu rẹ̀ nínú Taskiem lábẹ́ Approvals.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the last line of a school request sent to an approver: its buttons stop after a day, the request does not; {time} is Lagos time; approvals is the word to send"
+    },
+    "wa.school.approved": {
+      "text": "Ó ti parí, a sì ti sọ fún ẹni tó béèrè.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver approves a school request (cash, a discount, a held invoice) from the chat"
+    },
+    "wa.school.declined": {
+      "text": "Kò sí ohun tó yí padà, a sì ti sọ fún ẹni tó béèrè.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after an approver declines a school request from the chat"
     },
     "wa.school.discount_amendment": {
       "text": "Ẹ̀dínwó {amount} lórí invoice {number}: {reason}. {by} ló béèrè.",
@@ -11840,7 +11870,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
     },
     "school.words.by.card": {
-      "text": "Card",
+      "text": "POS",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
@@ -11922,6 +11952,11 @@
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.cash_none": {
+      "text": "Ó dáa, a kò kọ nǹkankan sílẹ̀. Bí iye náà tàbí ọ̀nà tí wọ́n gbà san kò bá tọ́, tún un sọ bó ṣe rí, bíi “{name} paid 5,000 cash”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a school payment read back; name is the student"
     },
     "school.words.remind_sent": {
       "text": "Reminders sent. Families: {families}. Students: {students}.",
@@ -14147,6 +14182,11 @@
       "text": "Ṣé kí n dá {name} dúró? Kò ní ṣiṣẹ́ mọ́ títí ìwọ yóò fi tún tẹ̀ ẹ́ jáde.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_kept": {
+      "text": "Ó dáa, {name} ṣì ń ṣiṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No to stopping an automation: it stays on"
     },
     "wa.office.end_denied": {
       "text": "O kò lè dá iṣẹ́ aládàáṣe dúró ní {org}. Béèrè lọ́wọ́ ẹni tó ń tẹ̀ wọ́n jáde.",

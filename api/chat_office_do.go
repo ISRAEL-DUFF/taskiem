@@ -191,6 +191,27 @@ func (s *Server) waStopSelf(ctx context.Context, c *chat, what string) error {
 
 // --- an automation stopped ---
 
+// stopAutoSay is the command that stops an automation, as its button says
+// it.
+const stopAutoSay = "stop automation "
+
+// waStopAutoReply answers "Stop it?": yes stops it, no leaves it on, and
+// anything else lets the question go and is read as a new message.
+func (s *Server) waStopAutoReply(ctx context.Context, c *chat, cmd string) (bool, error) {
+	name := c.data.StopAuto
+	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+		return true, err
+	}
+	c.state, c.data = stateIdle, chatData{}
+	switch cmd {
+	case "yes", "y", "confirm":
+		return true, s.waStopAutomation(ctx, c, name)
+	case "no", "n":
+		return true, c.say(ctx, s, c.t("wa.office.end_kept", "name", whatsapp.SafeText(name)))
+	}
+	return false, nil
+}
+
 func (s *Server) waStopAutomation(ctx context.Context, c *chat, name string) error {
 	if !c.p.Can(PermWorkflowPublish) || c.p.Environment != "" && c.p.Environment != "prod" {
 		return c.say(ctx, s, c.t("wa.office.end_denied", "org", c.tenant.Name))

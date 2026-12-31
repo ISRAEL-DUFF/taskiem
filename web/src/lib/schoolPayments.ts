@@ -1,4 +1,4 @@
-import { naira } from "./invoices";
+import { dateLabel, naira } from "./invoices";
 
 // Cash at the desk, approvals and receipts (docs/spec/schools.md 8 and 9,
 // B5; docs/schools.md#cash-and-transfers, #receipts): the words and
@@ -49,6 +49,12 @@ export interface Posting {
   decided_at?: string;
   decision_reason?: string;
   result?: PostingResult;
+  /** A discount: the student's invoice already sent, which approving does not change. */
+  sent_invoice?: string;
+  /** Of what was posted, what has been undone on its invoices since. */
+  undone_kobo?: number;
+  /** The money was taken out of the business's money: added by mistake. */
+  taken_out?: boolean;
   yours?: boolean;
   /** Who approves it, when the school names one (voice.md §29). */
   approver?: string;
@@ -163,7 +169,7 @@ export function isApprovalNeeded(v: unknown): v is ApprovalNeeded {
 /** What a match answered when it waits for a second person (202): the sentence to show, else null. */
 export function heldMatchLine(v: unknown): string | null {
   if (!isApprovalNeeded(v)) return null;
-  return `Not matched yet: this money was entered by hand and ${naira(v.request.amount_kobo)} is at or above the school's cash threshold, so the match waits for a second person to approve it under Schools, Approvals.`;
+  return `Not matched yet: this money was entered by hand and ${naira(v.request.amount_kobo)} is at or above the school's cash threshold, so the match waits for a second person to approve it on Approvals.`;
 }
 
 /** What posting did, in a sentence. */
@@ -179,6 +185,22 @@ export function postedLine(p: Posting): string {
   if (bits.length === 0) return `${naira(p.amount_kobo)} recorded; nothing was open to count it towards, so it is the family's credit.`;
   return `${naira(p.amount_kobo)} posted: ${bits.join("; ")}.`;
 }
+
+/** What became of a posting since: undone on its invoice, or taken out; "" when it stands. */
+export function undoneLine(p: Pick<Posting, "undone_kobo" | "taken_out">): string {
+  if (p.taken_out) return "Undone, and taken out of the school's money.";
+  if (!p.undone_kobo) return "";
+  return `Undone since: ${naira(p.undone_kobo)} no longer counts towards the fees. If the money never came in, take it out too, on its page under Money.`;
+}
+
+/** When a payment was made: the day alone when only the day was given (kept as its midnight). */
+export function paidWhen(at: string, time: (s: string) => string): string {
+  const t = Date.parse(at);
+  return t % 86_400_000 === 0 ? dateLabel(new Date(t).toISOString().slice(0, 10)) : time(at);
+}
+
+/** Who a payment is for, before it is posted: "A••• · Primary 1". */
+export const payForLine = (s: { name: string; class?: string }) => (s.class ? `${s.name} · ${s.class}` : s.name);
 
 /** A request's first line: what it asks for and for whom. */
 export function requestTitle(p: Posting): string {
@@ -201,7 +223,9 @@ export function requestDetails(p: Posting): string[] {
     case "discount": {
       const kind = String(d.kind ?? "").replace(/_/g, " ");
       const as = d.percent !== undefined ? `${String(d.percent)}% of the school's own fees` : "an amount";
-      out.push(`A ${kind} discount, ${as}: ${String(d.reason ?? "")}`);
+      out.push(`${kind === "other" ? "A discount" : `A ${kind} discount`}, ${as}: ${String(d.reason ?? "")}`);
+      if (p.sent_invoice)
+        out.push(`Invoice ${p.sent_invoice} was sent already and does not change: the discount counts from their next invoice. To take it off this one too, open the invoice and choose Amend.`);
       break;
     }
     case "discount_amendment": {

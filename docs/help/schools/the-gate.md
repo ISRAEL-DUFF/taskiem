@@ -50,6 +50,8 @@ On the web the two answers are in big letters: **CLEARED** and **SEE THE BURSAR*
 
 The person at the gate sees children's full names and classes. They see no amounts, no parents, no phone numbers and no other page.
 
+When other staff search here, it is written in the Audit log, because this screen shows full names.
+
 **Others**, such as a cashier, see "You do not have access to this. An owner can give it to you, under Team."
 
 ## How to
@@ -140,7 +142,7 @@ None. Nobody is told when a child is checked.
 | The child is not in the list, but others are | At most 10 children show. | Type more letters. |
 | "too many searches at once; wait a moment" | Too many searches very fast. | Wait some seconds. |
 | "You're offline" on the phone | No internet. | The answer waits for the network. Ask the bursar until then. |
-| **See the bursar** for everybody | No term has been started. | Tell the owner or the bursar. |
+| **See the bursar** for everybody | No term has been started. | Tell the owner or the bursar. They start the term under **Schools**, then **Classes and terms**. |
 | **See the bursar**, but the parent says they paid | The payment is not counted yet, or it does not cover all. | Send them to the bursar. |
 
 ## What it does not do

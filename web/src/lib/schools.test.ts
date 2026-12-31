@@ -10,10 +10,17 @@ import {
   guardianProblem,
   importRefusal,
   isMasked,
+  movedWords,
   nextOrder,
   nextSessionLabel,
   nextTermName,
+  guardianChangeProblem,
+  guardianChanges,
+  guardianStart,
   phoneOK,
+  removeGuardianWords,
+  startAsk,
+  stoppedLine,
   planLine,
   promotionCounts,
   promotionLine,
@@ -31,6 +38,7 @@ import {
   termProblem,
   termStateWords,
   emptyStudentForm,
+  type SchoolFamily,
   type SchoolPromotion,
   type SchoolSession,
 } from "./schools";
@@ -122,6 +130,56 @@ describe("forms", () => {
   });
 });
 
+describe("a family's guardians", () => {
+  const g = { id: "g", name: "Ngozi Eze", phone: "+2348031234567", relationship: "Mother" };
+  it("sends only what changed", () => {
+    expect(guardianChanges(g, { ...guardianStart(g), phone: "08030000001" })).toEqual({ phone: "08030000001" });
+    expect(guardianChanges(g, { ...guardianStart(g), relationship: "" })).toEqual({ relationship: "" });
+    expect(guardianChanges(g, guardianStart(g))).toEqual({});
+    expect(guardianChangeProblem({})).toContain("Write what changes");
+    expect(guardianChangeProblem({ phone: "0803" })).toContain("08031234567");
+  });
+  it("never sends a hidden detail back", () => {
+    const hidden = { id: "g", name: "N•••", phone: "•••4567", relationship: "Mother" };
+    expect(guardianStart(hidden)).toEqual({ name: "", phone: "", email: "", relationship: "Mother" });
+    expect(guardianChanges(hidden, guardianStart(hidden))).toEqual({});
+    expect(guardianChanges(hidden, { ...guardianStart(hidden), phone: "08030000001" })).toEqual({ phone: "08030000001" });
+  });
+  it("says what the family gets after", () => {
+    const st = { id: "s", admission_number: "GCA/001", name: "E•••", class: "JSS 1 A", status: "active" as const };
+    const f: SchoolFamily = { id: "f", guardians: [g], students: [st, { ...st, id: "t", admission_number: "GCA/002" }], created_at: "" };
+    expect(removeGuardianWords(f)).toContain("about GCA/001 and GCA/002");
+    expect(removeGuardianWords(f)).toContain("nobody gets its messages");
+    expect(removeGuardianWords({ ...f, guardians: [g, { ...g, id: "h" }] })).toContain("The other guardians go on");
+    expect(stoppedLine(0)).toContain("No link");
+    expect(stoppedLine(2)).toContain("2 links stopped");
+  });
+  it("adds a student to a family already here", () => {
+    const f = { ...emptyStudentForm("c1"), name: "Ada", admission_number: "GCA/003", family_id: "f1" };
+    expect(studentProblem(f)).toBeNull();
+    expect(studentRequest(f)).toEqual({ name: "Ada", admission_number: "GCA/003", class_id: "c1", family_id: "f1" });
+  });
+});
+
+describe("starting a term", () => {
+  const term = (id: string, name: string, state: string, starts_on: string) => ({ id, name, session: "2026/2027", state, starts_on });
+  const list = [{ id: "s", label: "2026/2027", terms: [term("1", "First term", "current", "2026-09-14"), term("2", "Second term", "planned", "2027-01-11"), term("3", "Third term", "planned", "2027-04-26")] }] as unknown as SchoolSession[];
+  const [, second, third] = list[0]?.terms ?? [];
+  it("names the term it skips and when the new one begins", () => {
+    const a = startAsk(list, third as never, "2026-12-29");
+    expect(a.skips).toContain("This skips Second term 2026/2027");
+    expect(a.line).toContain("Third term begins on");
+    expect(a.line).toContain("First term 2026/2027 becomes past");
+    expect(a.button).toBe("Start Third term and skip Second term 2026/2027");
+  });
+  it("skips nothing when it is the next", () => {
+    const a = startAsk(list, second as never, "2027-01-11");
+    expect(a.skips).toBe("");
+    expect(a.line).not.toContain("begins on");
+    expect(a.button).toBe("Start Second term now");
+  });
+});
+
 describe("addresses", () => {
   it("builds the students list's and a student's", () => {
     expect(studentsPath({ class: "c1", status: "active", q: " musa ", reveal: true })).toBe("/v1/schools/students?class=c1&status=active&q=musa&reveal=true&limit=1000");
@@ -144,6 +202,11 @@ describe("promotion", () => {
     expect(promotionRequest(p, { a: "repeat", b: "promote" })).toEqual({ exceptions: { a: "repeat" } });
     expect(promotionLine({ promote: 2, repeat: 1, leave: 0, graduate: 1 })).toBe("2 students move up, 1 repeats, 1 graduates.");
     expect(promotionLine({})).toBe("No active students to promote.");
+  });
+  it("says what happened to each student", () => {
+    expect(movedWords({ action: "promote", class: "JSS 1", next: "JSS 2" })).toBe("Moved up to JSS 2");
+    expect(movedWords({ action: "repeat", class: "JSS 1", next: "" })).toBe("Repeats JSS 1");
+    expect(movedWords({ action: "graduate", class: "SS 3", next: "" })).toBe("Graduated");
   });
   it("finds the current term", () => {
     const sessions = [{ id: "s", label: "2026/2027", promoted_at: null, created_at: "", terms: [{ id: "t", state: "current", name: "First term" }] }] as unknown as SchoolSession[];

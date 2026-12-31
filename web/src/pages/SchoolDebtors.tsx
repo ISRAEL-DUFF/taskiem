@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira, newRequestKey } from "../lib/invoices";
 import { dateLabel, schoolAccess, type SchoolClass, type SchoolSettings } from "../lib/schools";
-import { instalmentsLine } from "../lib/schoolFamily";
+import { instalmentsLine, type PlanRequest } from "../lib/schoolFamily";
 import { saveFile } from "../lib/saveFile";
 import {
   BUCKETS,
@@ -26,6 +26,7 @@ import {
   promiseLine,
   promiseProblem,
   promiseStatus,
+  remindAsk,
   remindedLine,
   renderPreview,
   rungLabel,
@@ -38,9 +39,11 @@ import {
   type Debtor,
   type DebtorsResponse,
   type PromiseToPay,
+  type RemindPreview,
   type Reminded,
   type StudentChasing,
 } from "../lib/schoolChasing";
+import { useConfirm } from "./ConfirmSheet";
 import { SchoolTabs } from "./Schools";
 import { VoiceTextarea } from "../voiceType";
 
@@ -69,6 +72,7 @@ export function SchoolDebtorsPage() {
   const [capHit, setCapHit] = useState(false);
   const act = useAction();
   const check = useAction();
+  const { confirm, node: sure } = useConfirm();
   const setFilter = (next: Partial<typeof filter>) => {
     const q: Record<string, string> = {};
     for (const [k, v] of Object.entries({ ...filter, ...next })) if (v) q[k] = v;
@@ -79,6 +83,14 @@ export function SchoolDebtorsPage() {
   const debtors = list.data?.debtors ?? [];
   const send = () =>
     act.run(async () => {
+      const plan = await post<RemindPreview>(`/v1/schools/reminders/preview${reveal ? "?reveal=true" : ""}`, { students: selected, rung });
+      const n = plan.families;
+      const yes = await confirm(
+        n === 0
+          ? { title: "There is nobody to remind", body: remindAsk(plan), ok: "OK", cancel: "Close" }
+          : { title: `Send reminder ${rung} to ${n} ${n === 1 ? "family" : "families"}?`, body: remindAsk(plan), ok: "Send", cancel: "Not now" },
+      );
+      if (!yes || n === 0) return;
       const out = await postOnce<Reminded>("/v1/schools/reminders", newRequestKey(), { students: selected, rung });
       setResult(out);
       setSelected([]);
@@ -93,7 +105,7 @@ export function SchoolDebtorsPage() {
     <>
       <PageHeader
         title="Debtors"
-        description="Every student with a balance on a sent term invoice, aged by days past the due date. Select up to fifty, choose a rung, and each family gets one message per guardian with a fresh link to its fees page. Families who promised to pay, or keep to a payment plan, are skipped."
+        description="Every student with a balance on a sent term invoice, aged by days past the due date. Select up to fifty, choose a rung, and each family gets one message per guardian with a fresh link to its fees page; you see the words before they go. Families who promised to pay, or keep to a payment plan, are skipped."
         actions={
           <>
             <button type="button" className="secondary" onClick={() => void download()} disabled={act.busy || !list.data}>
@@ -118,6 +130,8 @@ export function SchoolDebtorsPage() {
         }
       />
       <SchoolTabs />
+      {sure}
+      <PlansAsked />
       <div role="status">{checked && <div className="notice">{checkedLine(checked)}</div>}</div>
       <ErrorBox error={check.error} />
       <section className="card" aria-labelledby="aging-heading">
@@ -203,7 +217,7 @@ export function SchoolDebtorsPage() {
               {RUNGS.find((r) => r.value === rung)?.tone}
             </span>
             <button type="button" onClick={() => void send()} disabled={act.busy || selected.length === 0}>
-              Send reminder {rung} to {selected.length} {selected.length === 1 ? "family" : "families"}
+              Send reminder {rung} about {selected.length} {selected.length === 1 ? "student" : "students"}…
             </button>
           </div>
         )}
@@ -262,6 +276,26 @@ export function SchoolDebtorsPage() {
         )}
       </section>
     </>
+  );
+}
+
+/** Families asking for a payment plan, until each is decided on the student's page. */
+function PlansAsked() {
+  const list = useLoad(() => get<{ plans: PlanRequest[] }>("/v1/schools/plans"), []);
+  const plans = list.data?.plans ?? [];
+  if (plans.length === 0) return <ErrorBox error={list.error} />;
+  return (
+    <section className="card" aria-labelledby="plans-asked" data-testid="plans-asked">
+      <h2 id="plans-asked">Families asking for a payment plan</h2>
+      <p className="hint">Someone who may approve for the school decides each one on the student's page. The family is told either way.</p>
+      <ul className="plain-list">
+        {plans.map((p) => (
+          <li key={p.id}>
+            <Link to={`/schools/students/${p.student_id}`}>{p.admission_number}</Link> {p.name} ({p.class}): {instalmentsLine(p.instalments)}. {naira(p.owed_kobo)} is owed now. Asked {fmtTime(p.created_at)}.
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

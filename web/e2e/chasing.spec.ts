@@ -70,11 +70,16 @@ test("debtors are aged, reminded by the ladder, promises kept or missed, and a p
   await page.getByLabel("Select FAM/002").check();
   await expect(page.getByTestId("selection-counter")).toContainText("2 of 50 selected");
   await page.getByLabel("Rung").selectOption("1");
-  await page.getByRole("button", { name: "Send reminder 1 to 2 families" }).click();
+  await page.getByRole("button", { name: "Send reminder 1 about 2 students" }).click();
+  // It asks first, with the words and who is left out.
+  const ask = page.getByRole("dialog", { name: "Send reminder 1 to 1 family?" });
+  await expect(ask).toContainText("FAM/002");
+  await axeBoth(page, "/schools/debtors (asking)");
+  await ask.getByRole("button", { name: "Send", exact: true }).click();
   const results = page.getByTestId("reminder-results");
   await expect(results).toBeVisible();
-  await expect(results).toContainText("1 sent, 1 skipped.");
-  await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/001" })).toContainText("sent (rung 1)");
+  await expect(results).toContainText("Sent to 0 families, 1 student skipped. Nobody could be reached for 1 family");
+  await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/001" })).toContainText("not sent: no guardian could be reached");
   await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/002" })).toContainText("skipped: a promise to pay by");
   await expect(rows.filter({ hasText: "FAM/001" })).toContainText("Rung 1");
   await axeBoth(page, "/schools/debtors (sent)");

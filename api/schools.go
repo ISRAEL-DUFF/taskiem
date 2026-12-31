@@ -112,10 +112,12 @@ func (s *Server) schoolRoutes(r chi.Router) {
 	s.schoolResultsRoutes(r)   // results: set-up, subjects and teachers (schools_results.go)
 	s.gateScreenRoutes(r)      // the gate's two routes, under /v1/gate (schools_clearance.go)
 	r.With(manage, s.tenantWide).Delete("/schools/families/{id}/guardians/{guardian}", s.removeSchoolGuardian)
+	r.With(manage, s.tenantWide).Delete("/schools/families/{id}", s.removeSchoolFamily)
+	r.With(manage, s.tenantWide).Post("/schools/families/{id}/links/stop", s.stopSchoolFamilyLinks)
 }
 
 func (s *Server) schoolsSvc() *schools.Schools {
-	out := &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, Logger: s.Logger,
+	out := &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, CardKey: s.SchoolCardKey, Logger: s.Logger,
 		VoiceMinutes: s.voiceMonthLimit}
 	if s.Media != nil {
 		// Report cards show the school's logo (cardpdf.go).
@@ -727,6 +729,10 @@ func (s *Server) listSchoolEnrollments(w http.ResponseWriter, r *http.Request) {
 // --- promotion ---
 
 func (s *Server) getSchoolPromotion(w http.ResponseWriter, r *http.Request) {
+	rev, ok := revealing(w, r)
+	if !ok {
+		return
+	}
 	id, err := pathID(r, "id")
 	if err != nil {
 		s.fail(w, r, err)
@@ -735,14 +741,21 @@ func (s *Server) getSchoolPromotion(w http.ResponseWriter, r *http.Request) {
 	var out schools.Promotion
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		out, err = s.schoolsSvc().Promotion(r.Context(), tx, principalFrom(r.Context()).TenantID, id, nil)
-		return schoolErr(err)
+		if out, err = s.schoolsSvc().Promotion(r.Context(), tx, principalFrom(r.Context()).TenantID, id, nil); err != nil {
+			return schoolErr(err)
+		}
+		if rev {
+			return auditTx(r, tx, "pii.reveal", "school_promotion:"+id.String(), map[string]any{"students": len(out.Students)})
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	for i := range out.Students {
-		out.Students[i].Name = schoolName(out.Students[i].Name)
+	if !rev {
+		for i := range out.Students {
+			out.Students[i].Name = schoolName(out.Students[i].Name)
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -1074,7 +1087,7 @@ func (s *Server) changeSchoolGuardian(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var g schools.GuardianIn
+	var g schools.GuardianChange
 	if err := decodeBody(r, &g); err != nil {
 		s.fail(w, r, err)
 		return
@@ -1120,4 +1133,46 @@ func (s *Server) removeSchoolGuardian(w http.ResponseWriter, r *http.Request) {
 	}
 	maskFamily(&f)
 	writeJSON(w, http.StatusOK, f)
+}
+
+// removeSchoolFamily removes a family no child is in.
+func (s *Server) removeSchoolFamily(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := s.schoolsSvc().RemoveFamily(r.Context(), tx, p.TenantID, id); err != nil {
+			return schoolErr(err)
+		}
+		return auditTx(r, tx, "school.family.remove", id.String(), nil)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// stopSchoolFamilyLinks ends the links to a family's page sent so far.
+func (s *Server) stopSchoolFamilyLinks(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var n int
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if n, err = s.schoolsSvc().StopFamilyLinks(r.Context(), tx, p.TenantID, id); err != nil {
+			return schoolErr(err)
+		}
+		return auditTx(r, tx, "school.family.links_stop", id.String(), map[string]any{"stopped": n})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": n})
 }

@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/matching"
 )
 
 // Clearance and the gate (decision 0046, points 4 and 10; docs/spec/
@@ -81,6 +83,9 @@ type ClearanceOverride struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	WithdrawnAt     *time.Time `json:"withdrawn_at,omitempty"`
 	WithdrawnBy     string     `json:"withdrawn_by,omitempty"`
+	// CreatedByName and WithdrawnByName are the same people by name.
+	CreatedByName   string `json:"created_by_name"`
+	WithdrawnByName string `json:"withdrawn_by_name,omitempty"`
 	// InForce: not withdrawn, and today is within its dates.
 	InForce bool `json:"in_force"`
 }
@@ -119,6 +124,9 @@ type ClearanceTotals struct {
 	Cleared    int `json:"cleared"`
 	PartlyPaid int `json:"partly_paid"`
 	NotPaid    int `json:"not_paid"`
+	// NoFees are those of Cleared with nothing to pay: their class has no
+	// required fees for the term (yet).
+	NoFees int `json:"no_fees"`
 }
 
 // ClearanceList is a term's students, by class and admission number,
@@ -195,7 +203,7 @@ func decide(c *Clearance, sums termSums, required int64, plan *PlanStanding, ove
 		c.Status, c.Reason = Cleared, ReasonPaid
 	case override != nil && override.InForce:
 		c.Status, c.Reason = Cleared, ReasonOverride
-	case plan != nil && (plan.State == PlanGood || plan.State == PlanSettled):
+	case plan != nil && plan.State == PlanGood:
 		c.Status, c.Reason = Cleared, ReasonPlan
 	case !sums.invoiced:
 		c.Status, c.Reason = NotPaid, ReasonNoInvoice
@@ -320,6 +328,9 @@ func (s *Schools) TermClearance(ctx context.Context, tx pgx.Tx, tenant, term uui
 		switch r.Status {
 		case Cleared:
 			out.Totals.Cleared++
+			if r.Reason == ReasonNoFees {
+				out.Totals.NoFees++
+			}
 		case PartlyPaid:
 			out.Totals.PartlyPaid++
 		default:
@@ -392,6 +403,19 @@ func (s *Schools) AddOverride(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return ClearanceOverride{}, err
 	}
+	// One that counts at a time: one that has ended does not stop another.
+	// The student is locked, so two people at once make one.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM school_students WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, st.ID); err != nil {
+		return ClearanceOverride{}, err
+	}
+	var counts bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_clearance_overrides WHERE tenant_id = $1 AND student_id = $2 AND term_id = $3 AND withdrawn_at IS NULL AND ends_on >= $4::date)`,
+		tenant, st.ID, t.ID, today.Format(time.DateOnly)).Scan(&counts); err != nil {
+		return ClearanceOverride{}, err
+	}
+	if counts {
+		return ClearanceOverride{}, refused("%s has an override for %s %s already: withdraw it first", st.AdmissionNumber, t.Name, t.Session)
+	}
 	id := newID()
 	if _, err := tx.Exec(ctx, `INSERT INTO school_clearance_overrides (id, tenant_id, student_id, term_id, reason, starts_on, ends_on, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		id, tenant, st.ID, t.ID, sealed, today.Format(time.DateOnly), ends.Format(time.DateOnly), by); err != nil {
@@ -424,6 +448,7 @@ func (s *Schools) scanOverrides(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if err != nil {
 		return nil, err
 	}
+	names := map[string]string{}
 	out := make([]ClearanceOverride, 0, len(list))
 	for _, x := range list {
 		o := x.o
@@ -432,6 +457,16 @@ func (s *Schools) scanOverrides(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			return nil, err
 		}
 		o.Reason = reason
+		if o.CreatedByName = names[o.CreatedBy]; o.CreatedByName == "" {
+			o.CreatedByName = matching.ActorName(ctx, tx, tenant, o.CreatedBy)
+			names[o.CreatedBy] = o.CreatedByName
+		}
+		if o.WithdrawnBy != "" {
+			if o.WithdrawnByName = names[o.WithdrawnBy]; o.WithdrawnByName == "" {
+				o.WithdrawnByName = matching.ActorName(ctx, tx, tenant, o.WithdrawnBy)
+				names[o.WithdrawnBy] = o.WithdrawnByName
+			}
+		}
 		out = append(out, o)
 	}
 	return out, nil

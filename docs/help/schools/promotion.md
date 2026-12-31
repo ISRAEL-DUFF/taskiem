@@ -24,6 +24,7 @@ You first choose the children who do not move up like the others: those who repe
 
 - The last term is over, and the results are ready.
 - You are about to start the first term of a new session.
+- You want to see who moved at the end of a session.
 
 Do it once, between the two. Do not do it in the middle of the year.
 
@@ -49,7 +50,7 @@ Only an Owner, Admin, Operator or Bursar promotes the students.
 
 An Auditor, Viewer, Exam officer or Head teacher can open the page and look. They have no button.
 
-On this page everybody sees admission numbers and the first letter of each name, an owner too. Have a list of your students with their admission numbers beside you.
+Names are hidden: you see the admission number and the first letter of the name. On the web an owner can press **Show names**, and that is written in the Audit log. On the phone an owner sees the names.
 
 ## How to
 
@@ -60,7 +61,7 @@ On this page everybody sees admission numbers and the first letter of each name,
 1. Check that the last term of the session is over, and that its fees and results are done.
 2. Open **Schools**, then **Classes and terms**. Read the **Order** of each class. Arms of one class have the same number, and each higher class has a higher number.
 3. Press **Promotion at the end of 2026/2027**. Under **Classes**, read where each class goes, such as "JSS 1 A → JSS 2 A (32 students)".
-4. If a class goes to the wrong place, stop. Its order is wrong, and no page can change it. Write to Taskiem support before you go on.
+4. If a class goes to the wrong place, stop. Its order is wrong. Go back to **Classes and terms**, press **Change** beside the class, and correct the **Order**.
 5. Make a list of the admission numbers of those who repeat, leave, or graduate early.
 
 **On the phone**
@@ -75,13 +76,13 @@ On this page everybody sees admission numbers and the first letter of each name,
 
 ### Promote the students
 
-**This happens once for a session and cannot be undone.** Taskiem lets you press it on any day of the year, so be sure that the session is over. A session is promoted before the first term of the next session starts.
+**This happens once for a session and cannot be undone.** It can be done once the last term of the session has started, and before the first term of the next session starts. Wait until the last term is over.
 
 **On the web**
 
 1. Open **Schools**, then **Classes and terms**, and press **Promotion at the end of 2026/2027**.
 2. Under **Students**, find each child who does not move up. In **At the end of the session**, choose **Repeat the class**, **Leaving the school** or **Graduate**.
-3. Read the line above the list, such as "36 students move up, 2 repeat, 2 graduate." Check it with your own count.
+3. Read the line above the list, such as "36 students move up, 2 repeat, 2 graduate." Check it with your own count. The question says it again before you agree.
 4. Press **Promote…**.
 5. Press the button with the year, such as **Promote 2026/2027 now**. To stop, press **Cancel**.
 
@@ -90,7 +91,7 @@ On this page everybody sees admission numbers and the first letter of each name,
 1. Open the **School** tab, then **Classes, terms and fees**, then **Promotion at the end**.
 2. Under **Exceptions**, tap each child who does not move up. Choose **Repeat**, **Leave** or **Graduate**.
 3. At the foot, tap the button with the year, such as **Promote 2026/2027…**.
-4. Read the question, and tap **Promote**. To stop, tap **Not now**.
+4. Read the question. It says how many move up, repeat, leave and graduate. Tap **Promote**. To stop, tap **Not now**.
 
 **What happens next:** the web says, for example, "2026/2027 promoted: 36 students move up, 2 repeat, 2 graduate." The phone says "2026/2027 is promoted". Every child is in the new class now. Those who left are **Withdrawn**, and those who finished are **Graduated**. If the last term is still running, it keeps each child in the class they had in it. No parent is told, and no invoice is sent or changed.
 
@@ -98,13 +99,31 @@ On this page everybody sees admission numbers and the first letter of each name,
 
 Choices you made and did not save are lost when you leave the page. Do it all in one sitting.
 
+### See who moved
+
+**On the web**
+
+1. Open **Schools**, then **Classes and terms**.
+2. Under the session, beside **Promoted**, press **See who moved**.
+3. Read **Who moved**: each child, the class before, and what happened. An owner can press **Show names**.
+
+**On the phone**
+
+1. Open the **School** tab, then **Classes, terms and fees**.
+2. Under the session, tap **Promoted**.
+3. Read **Who moved**. Tap a child to open their page.
+
+**What happens next:** nothing changes. For a promotion made before this list was kept, you read that the list was not kept.
+
+**To undo it:** there is nothing to undo.
+
 ### Correct one child after promotion
 
 **On the web**
 
 1. Open **Schools**, and open the child. Choose **Everyone** in **Status** if the child left or graduated.
-2. In **Move to**, choose the right class.
-3. In **Status**, choose **Active** if the child is still in the school.
+2. In **Move to**, choose the right class, and agree.
+3. In **Status**, choose **Active** if the child is still in the school, and agree.
 
 **On the phone**
 
@@ -165,27 +184,26 @@ None. Parents are not told that a child moved up, repeated or graduated. Results
 | --- | --- | --- |
 | "2026/2027 was promoted on 24 July 2027: a session is promoted once" | It is done already. | Correct single children on their own pages. |
 | "a term of a later session has started: promote 2026/2027 before the next session's first term starts" | The new year is running. | It is too late to promote. Move the children on their own pages, or bring in a file with their new classes. |
+| "The last term of 2026/2027 has not started, so it is too early to promote." (the exact words name your session) | The year is not at its end. | Come back when the last term is running or over. If the year ends with another term, mark that term on **Classes and terms**. |
 | "there are no active students to promote" | Nobody in the school is Active. | Look at your students under **Everyone**. |
-| A class is shown going to another arm of the same class. | Those arms have different order numbers. | Do not promote. Write to Taskiem support. |
-| A class is shown as going to graduate, and it is not the last class. | The class after it is not there, or has a lower order. | Add the next class first, with a higher order. |
+| A class is shown going to another arm of the same class. | Those arms have different order numbers. | Do not promote. Give the arms the same **Order** on **Classes and terms**. |
+| A class is shown as going to graduate, and it is not the last class. | The class after it is not there, or has a lower order. | Add the next class first, or correct its order. |
 | The children moved up twice. | Two sessions were promoted. | Bring in a file with each child's admission number and right class. |
 | There is no **Promote…** button. | Your role may only look, or it is done already. | Read the top of the page. Ask the bursar or an owner. |
-| I cannot see names. | This page hides them from everybody. | Use the admission numbers. |
+| I cannot see names. | They are hidden from everybody but an owner. | Use the admission numbers, or ask an owner. |
 
 ## What it does not do
 
 - It does not look at results. You choose who repeats.
-- It does not wait for the session to end. It works on any day you press it.
-- It does not show names, not even to an owner.
+- It does not work before the last term of the session has started.
 - It does not keep your choices if you leave the page.
-- It does not give you a list afterwards of who went where. Each child's page shows their class.
 - It does not start the new session or its first term.
 
 ## Questions people ask
 
 **When do I press it?** After the last term is over, and before you start the first term of the new year.
 
-**What if I promote by mistake in the middle of the year?** It cannot be undone. Bring in a file with every child's admission number and the class they should be in, and set those who graduated back to **Active**.
+**Can I promote by mistake in the middle of the year?** Not before the last term has started. After that it cannot be undone. Open **See who moved**, and correct the children from that list: **Move to** for the class, and **Active** in **Status** for a child who left or graduated by mistake. For many children, a file with the right classes is quicker, but it does not change the status.
 
 **Do children who repeat need anything else?** No. They stay in their class, and are enrolled in it when the new term starts.
 

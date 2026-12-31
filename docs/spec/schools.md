@@ -246,7 +246,7 @@ Each message carries a new family page link and goes to the guardians on WhatsAp
 
 ### 11.2 Promises to pay
 
-The bursar records a promise ("salary comes on the 25th": a date and a note). Reminders skip the family until the date; the day after, if the balance has not moved, the family is back on Debtors with "promise missed".
+The bursar records a promise ("salary comes on the 25th": a date and a note). Reminders skip the family until the date; the day after, the promise is kept when what was owed when it was made has been paid since; part paid when less came in, and missed when nothing did, and the family is reminded again, a missed one back on Debtors with "promise missed".
 
 ### 11.3 Payment plans
 
@@ -392,7 +392,7 @@ The family page with every child, fees, payments, receipts, account numbers; lin
 
 - **What the page shows is sealed under the link itself**: the family's names, account names and receipt links are encrypted with a key derived from the token, so the public role and the database alone show nothing personal; only the link's holder reads them. Receipts issued after a link was minted show without their check link until the next message.
 - **The page's forms go through an inbox** the api role drains every 2 seconds, rate-limited per family in the database (claims 5 an hour, plans 3 an hour and one undecided per student, new links 3 an hour); the public host never writes the record.
-- **A claim is matched to a counted payment of the same amount, else the oldest open claim**; there is no hand matching of claims to entries.
+- **A claim is matched to a counted payment of the same amount only**, and is open again when that payment is undone; there is no hand matching of claims to entries.
 - **School invoices sent by SMS and email now carry the family page link** instead of the invoice's own; the WhatsApp and Telegram invoice message keeps its Pay buttons and the invoice link.
 - **Unknown and expired links read the same** ("ask the school for a new link"); only a real expired link offers to send one.
 
@@ -413,7 +413,7 @@ Debtors with aging; the three rungs with the school's wording; at most 50 per se
 
 The clearance rule, overrides, clearance lists; the gate screen and the server refusing everything else for a gate session; `school-gate-list`.
 
-**Built** (B8): migration 00221 (`school_clearance_overrides`, a sealed reason with a start and an end defaulting to the term's end, withdrawable, one in force per student and term); `schools.Clearance`, computed every time it is read and stored nowhere: **cleared** when the term's invoices are paid, an approved plan is in good standing or settled, or an override is in force; **partly paid** when some money was counted and a balance is left, never cleared; **not paid** otherwise (a student with no invoice is cleared only when the class has nothing required); overrides by `school.approve` through `POST /v1/schools/students/{id}/clearance-override` and a withdraw route, audited; `GET /v1/schools/clearance` (and CSV) and a student's clearance; `schools@1` `clearance` and `clearance_list` (per-class lists with no amounts); the gate at `GET /v1/gate/search` and `GET /v1/gate/students/{id}` answering cleared or see the bursar with a name and class only, the OpenAPI schemas refusing any other property, a test walking every gate answer for a money-shaped key and another walking the whole route table for 403s on a gate session; the gate screen for a gate-only session at any address and at `/schools/gate` for bursars; Schools > Clearance; the template `school-gate-list` ([schools](../schools.md), [templates](../templates.md)). Differences from §12: none of substance; the override's end defaults to the term's end rather than being required.
+**Built** (B8): migration 00221 (`school_clearance_overrides`, a sealed reason with a start and an end defaulting to the term's end, withdrawable, one in force per student and term); `schools.Clearance`, computed every time it is read and stored nowhere: **cleared** when the term's invoices are paid, an approved plan is in good standing (one paid up with a balance left no longer clears, 31 December 2026), or an override is in force; **partly paid** when some money was counted and a balance is left, never cleared; **not paid** otherwise (a student with no invoice is cleared only when the class has nothing required); overrides by `school.approve` through `POST /v1/schools/students/{id}/clearance-override` and a withdraw route, audited; `GET /v1/schools/clearance` (and CSV) and a student's clearance; `schools@1` `clearance` and `clearance_list` (per-class lists with no amounts); the gate at `GET /v1/gate/search` and `GET /v1/gate/students/{id}` answering cleared or see the bursar with a name and class only, the OpenAPI schemas refusing any other property, a test walking every gate answer for a money-shaped key and another walking the whole route table for 403s on a gate session; the gate screen for a gate-only session at any address and at `/schools/gate` for bursars; Schools > Clearance; the template `school-gate-list` ([schools](../schools.md), [templates](../templates.md)). Differences from §12: none of substance; the override's end defaults to the term's end rather than being required.
 
 ### B9: the proprietor, templates and AI (M)
 

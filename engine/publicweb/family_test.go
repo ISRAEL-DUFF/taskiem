@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -35,7 +36,10 @@ type fakeFamilies struct {
 	payloads [][]byte
 	answer   string
 	cards    map[uuid.UUID][]byte // family copies by card
+	now      []FamilyResultNow
 }
+
+func (f *fakeFamilies) Results(context.Context, []byte) ([]FamilyResultNow, error) { return f.now, nil }
 
 func (f *fakeFamilies) Card(_ context.Context, h []byte, card uuid.UUID) (uuid.UUID, []byte, bool, error) {
 	if !bytes.Equal(h, schools.FamilyTokenHash(familyToken)) || f.link.ExpiresAt.Before(time.Now()) {
@@ -111,6 +115,7 @@ func familyWorld(t *testing.T, expired bool) (*fakeFamilies, *Server) {
 				Lines: []invoicing.Line{{Description: "Tuition", Quantity: 1, UnitKobo: 5_000_000}}}},
 		receipts: []FamilyReceipt{{ID: rc1, StudentID: ebube, InvoiceID: inv1, Number: "RCT-2026T1-0001", AmountKobo: 2_500_050, PaidAt: time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)}},
 		requests: []FamilyRequest{{Kind: "claim", ID: uuid.New(), StudentID: ebube, AmountKobo: 500000, How: "cash", Status: "open", CreatedAt: time.Now()},
+			{Kind: "claim", ID: uuid.New(), StudentID: ebube, AmountKobo: 700000, How: "pos", Status: "dismissed", DecisionNote: "No such payment that day", CreatedAt: time.Now()},
 			{Kind: "plan", ID: uuid.New(), StudentID: chidi, Status: "approved", Instalments: []schools.Instalment{{AmountKobo: 5_000_000, DueOn: "2099-10-01"}},
 				DecidedInstalments: []schools.Instalment{{AmountKobo: 4_000_000, DueOn: "2099-10-01"}, {AmountKobo: 6_000_000, DueOn: "2099-11-01"}}, DecisionNote: "Pay the first part before resumption", CreatedAt: time.Now()}}}
 	s := &Server{Lookup: (&fakeHosts{}).lookup, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
@@ -147,7 +152,7 @@ func TestFamilyPage(t *testing.T) {
 		}
 		for _, want := range []string{"theme-" + theme + ".", "Greenfield Court Academy", "Ebube &lt;Eze&gt;", "Chidi Eze", `href="/s/` + familyToken + `?child=` + chidi + `"`,
 			"GCA/001", "JSS 1 A", "9199711905", "Wema Bank", "GREENFIELD / EBUBE EZE", "₦1,500", "brothers&#39; and sisters&#39;", "₦92,999.50", "First term 2026/2027", "Tuition", "Collected on behalf of WAEC.",
-			"₦25,000.50", "RCT-2026T1-0001", `/r/` + strings.Repeat("r", 32), ">Valid<", "₦5,000 by cash", "The school is looking for it", "I have paid some other way", "Ask for a payment plan",
+			"₦25,000.50", "RCT-2026T1-0001", `/r/` + strings.Repeat("r", 32), ">Valid<", "₦5,000 in cash", "The school is looking for it", "₦7,000 by POS", "From the school: No such payment that day", "I have paid some other way", "Ask for a payment plan", "is owed now: if your instalments come to less, the rest is still owed.",
 			`action="/s/` + familyToken + `/paid"`, `action="/s/` + familyToken + `/plan"`, `name="child" value="` + ebube + `"`, "copy.", "data-copy"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: no %q", theme, want)
@@ -220,19 +225,32 @@ func TestFamilyForms(t *testing.T) {
 	if !bytes.Equal(familyIdem(familyToken, "claim", "abc"), f.payloads[0][:32]) {
 		t.Error("the idem is not the payload's prefix")
 	}
-	// Bad input goes back to the form, not to the inbox.
+	// Bad input goes back to the form, not to the inbox, with the words for
+	// it and what was typed still there.
 	for _, c := range []struct {
 		form url.Values
 		code string
 	}{
+		{url.Values{"child": {ebube}, "idem": {"x"}, "amount": {"5000"}, "date": {time.Now().AddDate(-1, 0, -3).Format(time.DateOnly)}, "how": {"cash"}, "reference": {"T/9"}, "note": {"At the gate"}}, "date"},
+		{url.Values{"child": {ebube}, "idem": {"x"}, "amount": {"99999999999999"}, "date": {"2026-10-20"}, "how": {"cash"}}, "amount"},
 		{url.Values{"child": {ebube}, "idem": {"x"}, "amount": {"nothing"}, "date": {"2026-10-20"}, "how": {"cash"}}, "amount"},
 		{url.Values{"child": {ebube}, "idem": {"x"}, "amount": {"5000"}, "date": {"yesterday"}, "how": {"cash"}}, "date"},
 		{url.Values{"child": {ebube}, "idem": {"x"}, "amount": {"5000"}, "date": {"2026-10-20"}, "how": {"crypto"}}, "how"},
 		{url.Values{"child": {"nobody"}, "idem": {"x"}, "amount": {"5000"}, "date": {"2026-10-20"}, "how": {"cash"}}, "child"},
 	} {
 		res := postForm(h, formHost, "/s/"+familyToken+"/paid", c.form)
-		if res.Code != http.StatusSeeOther || !strings.Contains(res.Header().Get("Location"), "err="+c.code) {
-			t.Errorf("%s: %d %s", c.code, res.Code, res.Header().Get("Location"))
+		if c.code == "child" {
+			if res.Code != http.StatusSeeOther || !strings.Contains(res.Header().Get("Location"), "err=child") {
+				t.Errorf("%s: %d %s", c.code, res.Code, res.Header().Get("Location"))
+			}
+			continue
+		}
+		body := html.UnescapeString(res.Body.String())
+		if res.Code != http.StatusUnprocessableEntity || !strings.Contains(body, familyErrors[c.code]) || !strings.Contains(body, `value="`+c.form.Get("amount")+`"`) {
+			t.Errorf("%s: %d, not with its words and what was typed", c.code, res.Code)
+		}
+		if n := c.form.Get("note"); n != "" && (!strings.Contains(body, ">"+n+"</textarea>") || !strings.Contains(body, `value="T/9"`) || !strings.Contains(body, `<option value="cash" selected>`)) {
+			t.Errorf("%s: the note, the reference or how it was paid is gone", c.code)
 		}
 	}
 	if len(f.asked) != 1 {
@@ -248,18 +266,19 @@ func TestFamilyForms(t *testing.T) {
 	if err != nil || ask.Kind != "plan" || len(ask.Instalments) != 2 || ask.Instalments[1].AmountKobo != 5_300_000 || ask.Instalments[1].DueOn != d2 || ask.Message != "Salary comes monthly" {
 		t.Errorf("plan payload: %+v %v", ask, err)
 	}
-	if res := postForm(h, formHost, "/s/"+familyToken+"/plan", url.Values{"child": {ebube}, "idem": {"p2"}, "amount1": {"40,000"}, "date1": {d2}, "amount2": {"1"}, "date2": {d1}}); !strings.Contains(res.Header().Get("Location"), "err=instalments") {
-		t.Errorf("out of order: %s", res.Header().Get("Location"))
+	if res := postForm(h, formHost, "/s/"+familyToken+"/plan", url.Values{"child": {ebube}, "idem": {"p2"}, "amount1": {"40,000"}, "date1": {d2}, "amount2": {"1"}, "date2": {d1}}); res.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(res.Body.String(), familyErrors["instalments"]) || !strings.Contains(res.Body.String(), `value="40,000"`) || !strings.Contains(res.Body.String(), `value="`+d1+`"`) {
+		t.Errorf("out of order: %d", res.Code)
 	}
 	// What the record refuses comes back as its own words.
 	f.answer = "pending"
-	if res := postForm(h, formHost, "/s/"+familyToken+"/plan", url.Values{"child": {ebube}, "idem": {"p3"}, "amount1": {"40,000"}, "date1": {d1}}); !strings.Contains(res.Header().Get("Location"), "err=pending") {
-		t.Errorf("pending: %s", res.Header().Get("Location"))
+	if res := postForm(h, formHost, "/s/"+familyToken+"/plan", url.Values{"child": {ebube}, "idem": {"p3"}, "amount1": {"40,000"}, "date1": {d1}}); !strings.Contains(res.Body.String(), familyErrors["pending"]) {
+		t.Errorf("pending: %d", res.Code)
 	}
 	f.answer = "limited"
 	res = postForm(h, formHost, "/s/"+familyToken+"/paid", url.Values{"child": {ebube}, "idem": {"l"}, "amount": {"5000"}, "date": {"2026-10-20"}, "how": {"cash"}})
-	if !strings.Contains(res.Header().Get("Location"), "err=limited") {
-		t.Errorf("limited: %s", res.Header().Get("Location"))
+	if !strings.Contains(res.Body.String(), familyErrors["limited"]) {
+		t.Errorf("limited: %d", res.Code)
 	}
 	if body := get(h, "GET", formHost, "/s/"+familyToken+"?err=limited&for=paid").Body.String(); !strings.Contains(body, "Too many were sent from this page") {
 		t.Error("no limit message")
@@ -366,6 +385,40 @@ func TestFamilyResults(t *testing.T) {
 	// A card the view holds no key for (held, or another family's) is not found.
 	if res := get(s.Handler(), "GET", formHost, "/s/"+familyToken+"/card/"+held.String()); res.Code != http.StatusNotFound {
 		t.Errorf("a card with no key: %d", res.Code)
+	}
+	// Changed since the link was sent: the old figures and the old card are
+	// not shown, a held result released is not said to be held, and a new
+	// link is asked for from the page.
+	fresh := uuid.New()
+	first, third, chidis := view.Results[ebube.String()][0].TermID, view.Results[ebube.String()][1].TermID, view.Results[chidi.String()][0].TermID
+	f.now = []FamilyResultNow{{Student: ebube, Term: first, State: "sent", Card: &fresh}, {Student: ebube, Term: third, State: "sent", Card: &old}, {Student: chidi, Term: chidis, State: "released", Card: &fresh}}
+	for _, theme := range brand.Themes {
+		withBrand(s, brand.Brand{Theme: theme})
+		s.brands = nil
+		body := get(s.Handler(), "GET", formHost, "/s/"+familyToken).Body.String()
+		for _, want := range []string{"Ebube Eze's First term 2026/2027 result was put right after this link was sent.", `action="/s/` + familyToken + `/link"`, "Send me a new link", "74.0% average", `/card/` + old.String()} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s corrected since: no %q", theme, want)
+			}
+		}
+		if strings.Contains(body, "76.2%") || strings.Contains(body, card.String()) || strings.Contains(body, fresh.String()) {
+			t.Errorf("%s: a corrected result still shows the old one", theme)
+		}
+		body = get(s.Handler(), "GET", formHost, "/s/"+familyToken+"?child="+chidi.String()).Body.String()
+		if !strings.Contains(body, "Chidi Eze's First term 2026/2027 result is out.") || !strings.Contains(body, "Send me a new link") || strings.Contains(body, "see the bursar") {
+			t.Errorf("%s: a released result still says to see the bursar", theme)
+		}
+	}
+	body := postForm(s.Handler(), formHost, "/s/"+familyToken+"/ask", url.Values{"q": {"Is Ebube's result out?"}}).Body.String()
+	if !strings.Contains(body, "It was put right after this link was sent") || !strings.Contains(body, "Get a new link") || strings.Contains(body, "76.2") {
+		t.Errorf("asked about a corrected result: %s", body)
+	}
+	if res := postForm(s.Handler(), formHost, "/s/"+familyToken+"/link", url.Values{"idem": {"n1"}, "child": {ebube.String()}}); res.Code != http.StatusSeeOther || !strings.Contains(res.Header().Get("Location"), "done=link") {
+		t.Errorf("asking for a new link: %d %v", res.Code, res.Header())
+	}
+	f.now = []FamilyResultNow{{Student: ebube, Term: first, State: "sent", Card: &card}, {Student: ebube, Term: third, State: "sent", Card: &old}, {Student: chidi, Term: chidis, State: "held"}}
+	if body := get(s.Handler(), "GET", formHost, "/s/"+familyToken).Body.String(); !strings.Contains(body, "76.2% average") || strings.Contains(body, "Send me a new link") {
+		t.Error("nothing changed: the result does not show as it is")
 	}
 	// Replaced since (the record has no current card): back to the page.
 	delete(f.cards, card)

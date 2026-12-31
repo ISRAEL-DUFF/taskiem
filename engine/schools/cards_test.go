@@ -190,3 +190,34 @@ func TestSameCard(t *testing.T) {
 		}
 	}
 }
+
+// A family is told of a correction only when its own child's result
+// changed: a classmate's move in one subject makes a new card, no message.
+func TestSameOwnResult(t *testing.T) {
+	avg := 60.0
+	card := CardData{Positions: true, Position: 2, Of: 5, Average: &avg, Subjects: []CardSubject{{Name: "Mathematics", Total: 60, Grade: "B", Position: 1}}}
+	kept, err := json.Marshal(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(f func(*CardData)) CardData {
+		d := card
+		d.Subjects = append([]CardSubject(nil), card.Subjects...)
+		f(&d)
+		return d
+	}
+	moved := with(func(d *CardData) { d.Subjects[0].Position = 2; d.Tied = true })
+	if sameCard(kept, moved) || !sameOwnResult(kept, moved) {
+		t.Fatal("a place in one subject makes a new card and messages no one")
+	}
+	for what, d := range map[string]CardData{
+		"a score":            with(func(d *CardData) { d.Subjects[0].Total = 61 }),
+		"a grade":            with(func(d *CardData) { d.Subjects[0].Grade = "A" }),
+		"the average":        with(func(d *CardData) { a := 61.0; d.Average = &a }),
+		"the place in class": with(func(d *CardData) { d.Position = 3 }),
+	} {
+		if sameOwnResult(kept, d) {
+			t.Fatal(what + " changed: the family is told")
+		}
+	}
+}

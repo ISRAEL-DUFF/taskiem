@@ -6466,7 +6466,7 @@ class ChatAlertReorder {
 /// (pending, posted at once or after approval, or declined), or a discount, a
 /// discount amendment or a held term invoice waiting for a second person.
 class SchoolPosting {
-  const SchoolPosting({this.admissionNumber, required this.amountKobo, this.approver, this.class_, this.decidedAt, this.decidedBy, this.decidedEmail, this.decisionReason, required this.details, required this.id, this.invoiceId, this.invoiceNumber, required this.kind, this.name, required this.requestedAt, required this.requestedBy, this.requestedEmail, this.requestedUser, this.result, required this.status, this.studentId, this.termId, this.yours});
+  const SchoolPosting({this.admissionNumber, required this.amountKobo, this.approver, this.class_, this.decidedAt, this.decidedBy, this.decidedEmail, this.decisionReason, required this.details, required this.id, this.invoiceId, this.invoiceNumber, required this.kind, this.name, required this.requestedAt, required this.requestedBy, this.requestedEmail, this.requestedUser, this.result, this.sentInvoice, required this.status, this.studentId, this.takenOut, this.termId, this.undoneKobo, this.yours});
 
   final String? admissionNumber;
   final int amountKobo;
@@ -6494,9 +6494,18 @@ class SchoolPosting {
   final String? requestedEmail;
   final String? requestedUser;
   final SchoolPostingResult? result;
+  /// On a discount, the number of the student's invoice for the current term
+  /// when it was sent already; approving the discount does not change it
+  final String? sentInvoice;
   final String status;
   final String? studentId;
+  /// On a cash posting undone since: the money was taken out of the money too
+  /// (POST /v1/money/entries/{id}/remove).
+  final bool? takenOut;
   final String? termId;
+  /// On a cash posting: what it put towards invoices that was undone there
+  /// since and counts there no more; absent when nothing was.
+  final int? undoneKobo;
   /// The caller asked for it, so they cannot decide it
   final bool? yours;
 
@@ -6520,9 +6529,12 @@ class SchoolPosting {
         requestedEmail: j['requested_email'] == null ? null : j['requested_email'] as String,
         requestedUser: j['requested_user'] == null ? null : j['requested_user'] as String,
         result: j['result'] == null ? null : SchoolPostingResult.fromJson(j['result'] as Map<String, dynamic>),
+        sentInvoice: j['sent_invoice'] == null ? null : j['sent_invoice'] as String,
         status: j['status'] as String,
         studentId: j['student_id'] == null ? null : j['student_id'] as String,
+        takenOut: j['taken_out'] == null ? null : j['taken_out'] as bool,
         termId: j['term_id'] == null ? null : j['term_id'] as String,
+        undoneKobo: j['undone_kobo'] == null ? null : (j['undone_kobo'] as num).toInt(),
         yours: j['yours'] == null ? null : j['yours'] as bool,
       );
 
@@ -6546,9 +6558,12 @@ class SchoolPosting {
         'requested_email': ?requestedEmail,
         'requested_user': ?requestedUser,
         'result': ?result?.toJson(),
+        'sent_invoice': ?sentInvoice,
         'status': status,
         'student_id': ?studentId,
+        'taken_out': ?takenOut,
         'term_id': ?termId,
+        'undone_kobo': ?undoneKobo,
         'yours': ?yours,
       };
 }

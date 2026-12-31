@@ -213,6 +213,9 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_school_family(bytea)": true, "taskiem_public_school_family_students(bytea)": true, "taskiem_public_school_family_invoices(bytea)": true,
 		"taskiem_public_school_family_receipts(bytea)": true, "taskiem_public_school_family_requests(bytea)": true,
 		"taskiem_public_school_family_ask(bytea,text,uuid,bytea,bytea)": true,
+		// The family's published results as they stand now (02600), by its live link's token: ids and states only,
+		// and no card while held, so an older link can say that a result was corrected or released since.
+		"taskiem_public_school_family_results(bytea)": true,
 		// The family page's questions (docs/spec/voice.md §36): checked and counted, 20 a day, voice in the school's minutes.
 		"taskiem_public_school_family_voice(bytea,text,integer,boolean)": true,
 		// Business links: a business's link code, printed on its invoice's page (decision 0061).

@@ -6,7 +6,7 @@ import type { Instalment } from "./schoolFamily";
 // answer, and the words and checks the pages use, kept here to be tested.
 
 export type Bucket = "not_due" | "0_7" | "7_14" | "14_30" | "over_30";
-export type PromiseStatus = "open" | "kept" | "missed" | "withdrawn";
+export type PromiseStatus = "open" | "kept" | "part_paid" | "missed" | "withdrawn";
 export type PlanState = "good" | "arrears" | "settled";
 
 export const BUCKETS: { value: Bucket; label: string }[] = [
@@ -20,7 +20,7 @@ export const BUCKETS: { value: Bucket; label: string }[] = [
 export const HAS_FILTERS: { value: string; label: string }[] = [
   { value: "", label: "Everyone" },
   { value: "promise", label: "With a promise to pay" },
-  { value: "missed", label: "Promise missed" },
+  { value: "missed", label: "Promise missed or part paid" },
   { value: "plan", label: "Plan in good standing" },
   { value: "arrears", label: "Plan in arrears" },
   { value: "none", label: "No promise or plan" },
@@ -152,9 +152,37 @@ export interface Reminded {
   key: string;
   sent: number;
   skipped: number;
+  /** Families a message went to, and families nobody could be reached for. */
+  families: number;
+  unreached: number;
   by_rung: Record<string, number>;
   results: RemindOutcome[];
   replayed?: boolean;
+}
+
+/** What a send would do, before it (POST /v1/schools/reminders/preview). */
+export interface RemindPreview {
+  families: number;
+  unreached: number;
+  students: number;
+  text: string;
+  skipped: { student_id: string; admission_number: string; name: string; reason: string }[];
+}
+
+const familiesWords = (n: number) => `${n} ${n === 1 ? "family" : "families"}`;
+
+/** What a send asks before it goes: who gets it, who is left out and why, and the words. */
+export function remindAsk(p: RemindPreview): string {
+  const out: string[] = [];
+  if (p.families === 0) out.push("Nobody would get a message.");
+  else out.push(`${familiesWords(p.families)} ${p.families === 1 ? "gets" : "get"} it, one message to each guardian who can be reached, about ${p.students} ${p.students === 1 ? "child" : "children"}.`);
+  if (p.unreached > 0) out.push(`${familiesWords(p.unreached)} cannot be reached: check the guardians' phones.`);
+  const why = new Map<string, string[]>();
+  for (const s of p.skipped) why.set(s.reason, [...(why.get(s.reason) ?? []), s.admission_number]);
+  for (const [reason, who] of why) out.push(`Left out, ${reason}: ${who.join(", ")}.`);
+  if (p.text) out.push(`It reads: “${p.text}”`);
+  if (p.families > 0) out.push("A message cannot be taken back.");
+  return out.join(" ");
 }
 
 export interface Reminder {
@@ -185,6 +213,7 @@ export interface StudentChasing {
 
 export interface Checked {
   promises_kept: number;
+  promises_part_paid: number;
   promises_missed: number;
   arrears: number;
 }
@@ -258,14 +287,16 @@ export function channelsLine(channels: Record<string, number> | undefined, nobod
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** "2 sent, 1 skipped." */
-export function remindedLine(r: Pick<Reminded, "sent" | "skipped" | "replayed">): string {
-  const s = `${r.sent} sent, ${r.skipped} skipped.`;
+/** "Sent to 2 families, 1 student skipped." */
+export function remindedLine(r: Pick<Reminded, "families" | "unreached" | "skipped" | "replayed">): string {
+  const nobody = r.unreached > 0 ? ` Nobody could be reached for ${familiesWords(r.unreached)}: check the guardians' phones, then send again.` : "";
+  const s = `Sent to ${familiesWords(r.families)}, ${r.skipped} student${r.skipped === 1 ? "" : "s"} skipped.${nobody}`;
   return r.replayed ? `${s} (This send was made before: nothing went out again.)` : s;
 }
 
 /** One student's outcome: "GCA/001: sent (rung 1), by SMS to 1 guardian" or "GCA/003: skipped: a promise to pay by 25 Oct 2026". */
 export function outcomeLine(o: RemindOutcome): string {
+  if (o.status === "sent" && o.nobody) return `${o.admission_number}: not sent: no guardian could be reached (no phone, or messages are off)`;
   if (o.status === "sent") return `${o.admission_number}: sent (rung ${o.rung}), ${channelsLine(o.channels, o.nobody).toLowerCase()}`;
   return `${o.admission_number}: skipped: ${o.reason ?? ""}`;
 }
@@ -274,6 +305,8 @@ export function promiseStatus(s: PromiseStatus): { label: string; tone: string }
   switch (s) {
     case "kept":
       return { label: "Kept", tone: "ok" };
+    case "part_paid":
+      return { label: "Part paid", tone: "warn" };
     case "missed":
       return { label: "Missed", tone: "danger" };
     case "withdrawn":
@@ -294,7 +327,7 @@ export function planStateWords(p: PlanStanding | null | undefined): { label: str
     case "arrears":
       return { label: "Plan in arrears", tone: "danger" };
     case "settled":
-      return { label: "Plan settled", tone: "ok" };
+      return { label: "Plan paid up", tone: "ok" };
     default:
       return { label: "Plan in good standing", tone: "ok" };
   }
@@ -315,8 +348,10 @@ export function planLine(p: PlanStanding): string {
 export function debtorFlags(d: Pick<Debtor, "promise" | "promise_missed" | "plan">): { label: string; tone: string }[] {
   const out: { label: string; tone: string }[] = [];
   if (d.promise_missed) out.push({ label: "Promise missed", tone: "danger" });
+  else if (d.promise?.status === "part_paid") out.push({ label: "Promise part paid", tone: "warn" });
   else if (d.promise?.status === "open") out.push({ label: `Promised by ${dateLabel(d.promise.promised_on)}`, tone: "warn" });
-  const plan = planStateWords(d.plan);
+  // A debtor owes: a plan paid up did not cover it all.
+  const plan = d.plan?.state === "settled" ? { label: "Plan paid up, more is owed", tone: "warn" } : planStateWords(d.plan);
   if (plan) out.push(plan);
   return out;
 }
@@ -374,6 +409,6 @@ export function totalLine(t: BucketTotal | undefined): string {
 
 /** What the check did: "1 promise missed, 1 kept; 2 instalments in arrears." */
 export function checkedLine(c: Checked): string {
-  const parts = [`${c.promises_missed} promise${c.promises_missed === 1 ? "" : "s"} missed`, `${c.promises_kept} kept`, `${c.arrears} instalment${c.arrears === 1 ? "" : "s"} newly in arrears`];
+  const parts = [`${c.promises_missed} promise${c.promises_missed === 1 ? "" : "s"} missed`, ...(c.promises_part_paid ? [`${c.promises_part_paid} part paid`] : []), `${c.promises_kept} kept`, `${c.arrears} instalment${c.arrears === 1 ? "" : "s"} newly in arrears`];
   return `Checked: ${parts.join(", ")}.`;
 }

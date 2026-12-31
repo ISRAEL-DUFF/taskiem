@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -29,9 +30,14 @@ import (
 //
 // Exactly once is kept three ways: the invoice is created under the key
 // term:<term>:student:<student> (a retry finds it, taking no second
-// number), the link's primary key is the term and student, and the plan
+// number), the live link is one for the term and student, and the plan
 // is made under the school's lock, leaving out every student invoiced
 // already. Running it again after adding students invoices only them.
+//
+// Two kinds of student are left out until a person says otherwise for
+// each (anyway): one whose discount waits for a second person, who would
+// be billed in full, and one whose invoice for the term was voided. The
+// voided invoice stays, its link marked replaced, and one is live.
 
 // PlanStudent is a student a plan names.
 type PlanStudent struct {
@@ -40,6 +46,12 @@ type PlanStudent struct {
 	Name            string    `json:"name"`
 	Class           string    `json:"class"`
 	TotalKobo       int64     `json:"total_kobo,omitempty"`
+	// VoidInvoice is the number of their voided invoice for the term, and
+	// VoidPaidKobo what had been paid on it.
+	VoidInvoice  string `json:"void_invoice,omitempty"`
+	VoidPaidKobo int64  `json:"void_paid_kobo,omitempty"`
+	// Anyway: a person asked for them to be invoiced all the same.
+	Anyway bool `json:"anyway,omitempty"`
 }
 
 // PlanClass is one class in a plan.
@@ -70,6 +82,14 @@ type TermPlan struct {
 	NoFees        []PlanStudent `json:"no_fees"`
 	NothingToPay  []PlanStudent `json:"nothing_to_pay"`
 	NeedsApproval []PlanStudent `json:"needs_approval"`
+	// DiscountWaits students have a discount asked for and not yet
+	// approved, Voided ones an invoice for the term that was voided: left
+	// out, but for those with Anyway.
+	DiscountWaits []PlanStudent `json:"discount_waits"`
+	Voided        []PlanStudent `json:"voided"`
+	// Drafts is how many of the term's invoices are drafts now: invoicing
+	// the term leaves them as they are.
+	Drafts int `json:"drafts"`
 	// Hash is the plan's: confirming with it invoices exactly this plan.
 	Hash string `json:"hash"`
 
@@ -81,6 +101,7 @@ type planned struct {
 	class    uuid.UUID
 	customer invoicing.Customer
 	lines    []invoicing.Line
+	again    bool // in place of a voided one
 }
 
 // TermInvoiced is what invoicing a term did.
@@ -93,14 +114,23 @@ type TermInvoiced struct {
 	Requested int `json:"requested"`
 	// Send: the term's drafts are to be sent now (SendTerm).
 	Send bool `json:"send"`
-	// Sent is how many were sent, and Failed how many could not be, when
-	// sent at once.
-	Sent   int `json:"sent"`
-	Failed int `json:"failed"`
+	// Sent is how many went to a guardian, and Failed how many could not
+	// be sent, when sent at once; Unreached are the numbers of those
+	// marked sent whose message went to nobody.
+	Sent      int      `json:"sent"`
+	Failed    int      `json:"failed"`
+	Unreached []string `json:"unreached,omitempty"`
+
+	made []uuid.UUID
 }
 
-// PlanTerm works out what invoicing the term will do.
-func (s *Schools) PlanTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.UUID) (TermPlan, error) {
+// Made are the invoices this call made.
+func (t TermInvoiced) Made() []uuid.UUID { return t.made }
+
+// PlanTerm works out what invoicing the term will do; anyway are the
+// students to invoice though their discount waits or their invoice was
+// voided.
+func (s *Schools) PlanTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.UUID, anyway ...uuid.UUID) (TermPlan, error) {
 	t, err := s.Term(ctx, tx, tenant, termID)
 	if err != nil {
 		return TermPlan{}, err
@@ -108,22 +138,26 @@ func (s *Schools) PlanTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.U
 	if t.State != TermCurrent {
 		return TermPlan{}, refused("%s %s is not the current term: start it first, and a past term is not invoiced", t.Name, t.Session)
 	}
-	p := TermPlan{Term: t, Classes: []PlanClass{}, NoContact: []PlanStudent{}, NoFees: []PlanStudent{}, NothingToPay: []PlanStudent{}, NeedsApproval: []PlanStudent{}}
+	p := TermPlan{Term: t, Classes: []PlanClass{}, NoContact: []PlanStudent{}, NoFees: []PlanStudent{}, NothingToPay: []PlanStudent{}, NeedsApproval: []PlanStudent{},
+		DiscountWaits: []PlanStudent{}, Voided: []PlanStudent{}}
 	// The students enrolled, with the class they are in for the term and
 	// whether they have their invoice.
-	rows, err := tx.Query(ctx, `SELECT e.student_id, e.class_id, ti.invoice_id IS NOT NULL FROM school_enrollments e
-		LEFT JOIN school_term_invoices ti ON ti.term_id = e.term_id AND ti.student_id = e.student_id
+	rows, err := tx.Query(ctx, `SELECT e.student_id, e.class_id, ti.invoice_id IS NOT NULL AND i.status <> 'void', COALESCE(i.status, '') = 'draft', COALESCE(i.number, ''), COALESCE(i.paid_kobo, 0)
+		FROM school_enrollments e LEFT JOIN school_term_invoices ti ON ti.term_id = e.term_id AND ti.student_id = e.student_id AND ti.replaced_at IS NULL
+		LEFT JOIN customer_invoices i ON i.id = ti.invoice_id
 		WHERE e.tenant_id = $1 AND e.term_id = $2`, tenant, termID)
 	if err != nil {
 		return TermPlan{}, err
 	}
 	type enr struct {
 		student, class uuid.UUID
-		done           bool
+		done, draft    bool
+		number         string
+		paid           int64
 	}
 	enrs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (enr, error) {
 		var e enr
-		return e, r.Scan(&e.student, &e.class, &e.done)
+		return e, r.Scan(&e.student, &e.class, &e.done, &e.draft, &e.number, &e.paid)
 	})
 	if err != nil {
 		return TermPlan{}, err
@@ -131,16 +165,23 @@ func (s *Schools) PlanTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.U
 	p.Enrolled = len(enrs)
 	var ids []uuid.UUID
 	classOf := map[uuid.UUID]uuid.UUID{}
+	voided := map[uuid.UUID]PlanStudent{}
 	for _, e := range enrs {
+		if e.draft {
+			p.Drafts++
+		}
 		if e.done {
 			p.AlreadyInvoiced++
 			continue
+		}
+		if e.number != "" {
+			voided[e.student] = PlanStudent{VoidInvoice: e.number, VoidPaidKobo: e.paid}
 		}
 		ids = append(ids, e.student)
 		classOf[e.student] = e.class
 	}
 	if len(ids) > 0 {
-		if err := s.planTerm(ctx, tx, tenant, &p, ids, classOf); err != nil {
+		if err := s.planTerm(ctx, tx, tenant, &p, ids, classOf, voided, anyway); err != nil {
 			return TermPlan{}, err
 		}
 	}
@@ -148,7 +189,7 @@ func (s *Schools) PlanTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.U
 	return p, nil
 }
 
-func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *TermPlan, ids []uuid.UUID, classOf map[uuid.UUID]uuid.UUID) error {
+func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *TermPlan, ids []uuid.UUID, classOf map[uuid.UUID]uuid.UUID, voided map[uuid.UUID]PlanStudent, anyway []uuid.UUID) error {
 	students, err := s.listStudents(ctx, tx, tenant, `s.id = ANY ($2::uuid[])`, ids)
 	if err != nil {
 		return err
@@ -213,6 +254,10 @@ func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *
 	if err != nil {
 		return err
 	}
+	seen, err := secondPersonSaw(ctx, tx, tenant)
+	if err != nil {
+		return err
+	}
 	perClass := map[uuid.UUID]*PlanClass{}
 	for _, st := range students {
 		class := classOf[st.ID]
@@ -222,20 +267,37 @@ func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *
 			g = contacts[*st.FamilyID]
 		}
 		lines := buildLines(byClass[class], chosen[st.ID], discountsOf[st.ID])
-		var total int64
+		// The threshold is for giving a discount: one a second person
+		// approved is not held again each term.
 		over := false
-		for _, l := range lines {
-			total += l.AmountKobo()
-			if l.Kind == invoicing.LineDiscount && threshold > 0 && -l.AmountKobo() >= threshold {
-				over = true
+		if threshold > 0 {
+			own, _ := invoicing.PassThrough(lines)
+			for _, d := range discountsOf[st.ID] {
+				over = over || d.Of(own) >= threshold && !seen.approved(d)
 			}
 		}
+		var total int64
+		for _, l := range lines {
+			total += l.AmountKobo()
+		}
 		ps.TotalKobo = total
+		void, again := voided[st.ID]
+		ps.VoidInvoice, ps.VoidPaidKobo, ps.Anyway = void.VoidInvoice, void.VoidPaidKobo, slices.Contains(anyway, st.ID)
 		switch {
 		case g == nil:
 			p.NoContact = append(p.NoContact, ps)
+			continue
 		case len(byClass[class]) == 0:
 			p.NoFees = append(p.NoFees, ps)
+			continue
+		case seen.waits[st.ID]:
+			p.DiscountWaits = append(p.DiscountWaits, ps)
+		case again:
+			p.Voided = append(p.Voided, ps)
+		}
+		switch {
+		case (seen.waits[st.ID] || again) && !ps.Anyway:
+			// Left out until a person says otherwise.
 		case over:
 			p.NeedsApproval = append(p.NeedsApproval, ps)
 		case total < 100:
@@ -254,7 +316,7 @@ func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *
 			}
 			pc.Students++
 			pc.TotalKobo += total
-			p.todo = append(p.todo, planned{student: st, class: class, lines: lines,
+			p.todo = append(p.todo, planned{student: st, class: class, lines: lines, again: again,
 				customer: invoicing.Customer{Name: g.Name, Phone: g.Phone, Email: g.Email, Key: StudentKey(st.ID)}})
 		}
 	}
@@ -266,6 +328,51 @@ func (s *Schools) planTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *
 	return nil
 }
 
+// secondSaw is what a second person has been asked about the school's
+// standing discounts.
+type secondSaw struct {
+	// waits are the students with a discount asked for, not yet decided.
+	waits map[uuid.UUID]bool
+	// given are the discounts a second person approved; invoiced, when one
+	// last approved a student's held term invoice, its discounts with it.
+	given    map[string]bool
+	invoiced map[uuid.UUID]time.Time
+}
+
+func (x secondSaw) approved(d Discount) bool {
+	at, ok := x.invoiced[d.StudentID]
+	return x.given[d.ID.String()] || ok && d.CreatedAt.Before(at)
+}
+
+func secondPersonSaw(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (secondSaw, error) {
+	out := secondSaw{waits: map[uuid.UUID]bool{}, given: map[string]bool{}, invoiced: map[uuid.UUID]time.Time{}}
+	rows, err := tx.Query(ctx, `SELECT kind, status, student_id, COALESCE(result->>'discount_id', ''), requested_at FROM school_pending_postings
+		WHERE tenant_id = $1 AND student_id IS NOT NULL AND (kind = $2 AND status IN ('pending', 'posted') OR kind = $3 AND status = 'posted')`, tenant, KindDiscount, KindTermInvoice)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, status, discount string
+		var student uuid.UUID
+		var at time.Time
+		if err := rows.Scan(&kind, &status, &student, &discount, &at); err != nil {
+			return out, err
+		}
+		switch {
+		case kind == KindTermInvoice:
+			if at.After(out.invoiced[student]) {
+				out.invoiced[student] = at
+			}
+		case status == StatePending:
+			out.waits[student] = true
+		default:
+			out.given[discount] = true
+		}
+	}
+	return out, rows.Err()
+}
+
 // StudentKey is a student's customer key on their invoices (B1's customer
 // identity): their permanent account later pays these.
 func StudentKey(id uuid.UUID) string { return "student:" + id.String() }
@@ -275,10 +382,11 @@ func TermInvoiceKey(term, student uuid.UUID) string {
 	return "term:" + term.String() + ":student:" + student.String()
 }
 
-// familyContacts is each family's first guardian (the earliest added),
-// whom its invoices go to.
+// familyContacts is each family's first guardian (the earliest added) who
+// can be written to, whom its invoices go to: one erased is passed over
+// for the next.
 func (s *Schools) familyContacts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[uuid.UUID]*Guardian, error) {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (family_id) id, family_id, details FROM school_guardians WHERE tenant_id = $1 ORDER BY family_id, created_at, id`, tenant)
+	rows, err := tx.Query(ctx, `SELECT id, family_id, details FROM school_guardians WHERE tenant_id = $1 ORDER BY family_id, created_at, id`, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -295,6 +403,9 @@ func (s *Schools) familyContacts(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	}
 	out := map[uuid.UUID]*Guardian{}
 	for _, g := range gs {
+		if out[g.family] != nil {
+			continue
+		}
 		var d guardianSealed
 		erased, err := s.open(ctx, tx, tenant, g.env, &d)
 		if err != nil {
@@ -319,6 +430,27 @@ func (p TermPlan) hash() string {
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
+// termInvoiceKey is the key their invoice for the term is made under now:
+// one made again in place of a voided one has its own. again marks the
+// voided one replaced.
+func termInvoiceKey(ctx context.Context, tx pgx.Tx, tenant, term, student uuid.UUID, again bool) (string, error) {
+	if again {
+		if _, err := tx.Exec(ctx, `UPDATE school_term_invoices ti SET replaced_at = now() FROM customer_invoices i
+			WHERE ti.tenant_id = $1 AND ti.term_id = $2 AND ti.student_id = $3 AND ti.replaced_at IS NULL AND i.id = ti.invoice_id AND i.status = 'void'`, tenant, term, student); err != nil {
+			return "", err
+		}
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM school_term_invoices WHERE tenant_id = $1 AND term_id = $2 AND student_id = $3 AND replaced_at IS NOT NULL`, tenant, term, student).Scan(&n); err != nil {
+		return "", err
+	}
+	key := TermInvoiceKey(term, student)
+	if n > 0 {
+		key += fmt.Sprintf(":again:%d", n)
+	}
+	return key, nil
+}
+
 // TermNote is the note on a student's term invoice: no name (a note is not
 // sealed), the admission number, class and term.
 func TermNote(admission, class string, t Term) string {
@@ -328,15 +460,16 @@ func TermNote(admission, class string, t Term) string {
 // InvoiceTerm invoices the term as planned: hash, when given, must be the
 // plan's still (else ErrState: the plan changed; check again). Each
 // student without their invoice gets it, as a draft, once; send says the
-// caller sends the term's drafts next (SendTerm), after this commits.
-func (s *Schools) InvoiceTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.UUID, hash string, send bool, by string) (TermInvoiced, error) {
+// caller sends those made next (SendMade), after this commits. anyway is
+// the plan's (PlanTerm).
+func (s *Schools) InvoiceTerm(ctx context.Context, tx pgx.Tx, tenant, termID uuid.UUID, hash string, send bool, by string, anyway ...uuid.UUID) (TermInvoiced, error) {
 	if s.Invoices == nil {
 		return TermInvoiced{}, refused("invoices are not available on this server")
 	}
 	if err := lock(ctx, tx, tenant); err != nil {
 		return TermInvoiced{}, err
 	}
-	p, err := s.PlanTerm(ctx, tx, tenant, termID)
+	p, err := s.PlanTerm(ctx, tx, tenant, termID, anyway...)
 	if err != nil {
 		return TermInvoiced{}, err
 	}
@@ -345,7 +478,11 @@ func (s *Schools) InvoiceTerm(ctx context.Context, tx pgx.Tx, tenant, termID uui
 	}
 	out := TermInvoiced{TermPlan: p, Send: send}
 	for _, x := range p.todo {
-		inv, err := s.Invoices.CreateOnce(ctx, tx, tenant, TermInvoiceKey(termID, x.student.ID), invoicing.Draft{
+		key, err := termInvoiceKey(ctx, tx, tenant, termID, x.student.ID, x.again)
+		if err != nil {
+			return TermInvoiced{}, err
+		}
+		inv, err := s.Invoices.CreateOnce(ctx, tx, tenant, key, invoicing.Draft{
 			Customer: x.customer, Lines: x.lines, DueOn: p.Term.FeesDueOn, Note: TermNote(x.student.AdmissionNumber, labelOf(p, x.class), p.Term),
 		}, by)
 		if err != nil {
@@ -358,6 +495,7 @@ func (s *Schools) InvoiceTerm(ctx context.Context, tx pgx.Tx, tenant, termID uui
 		}
 		if tag.RowsAffected() > 0 {
 			out.Created++
+			out.made = append(out.made, inv.ID)
 		}
 	}
 	out.AlreadyInvoiced += out.Created
@@ -388,13 +526,51 @@ func (s *Schools) TermDrafts(ctx context.Context, tx pgx.Tx, tenant, termID uuid
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
+// TermSent is what sending a term's invoices did: how many went to a
+// guardian, how many could not be sent (their errors, by invoice), and the
+// numbers of those marked sent whose message went to nobody.
+type TermSent struct {
+	Sent      int
+	Failed    map[string]string
+	Unreached []string
+}
+
+// SendMade sends the invoices one call of InvoiceTerm made, and no other
+// draft of the term.
+func (s *Schools) SendMade(ctx context.Context, tenant, termID uuid.UUID, made []uuid.UUID, by string) (TermSent, error) {
+	out := TermSent{Failed: map[string]string{}}
+	if s.Invoices == nil {
+		return out, refused("invoices are not available on this server")
+	}
+	for _, id := range made {
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		x, err := s.Invoices.Send(ctx, tenant, id.String(), by, "term:"+termID.String()+":send:"+id.String())
+		switch {
+		case err != nil:
+			out.Failed[id.String()] = err.Error()
+		case len(x.Queued) == 0:
+			out.Unreached = append(out.Unreached, x.Invoice.Number)
+		default:
+			out.Sent++
+		}
+	}
+	return out, nil
+}
+
 // SendTerm sends each of the term's drafts with the existing Send (which
 // counts the family's credit first), each under its own key so a retry
-// sends no message twice. It reports how many were sent and how many
-// could not be (their errors, by invoice).
+// sends no message twice.
 func (s *Schools) SendTerm(ctx context.Context, tenant, termID uuid.UUID, by string) (int, map[string]string, error) {
+	out, err := s.SendDrafts(ctx, tenant, termID, by)
+	return out.Sent, out.Failed, err
+}
+
+// SendDrafts is SendTerm, saying whom it did not reach too.
+func (s *Schools) SendDrafts(ctx context.Context, tenant, termID uuid.UUID, by string) (TermSent, error) {
 	if s.Invoices == nil {
-		return 0, nil, refused("invoices are not available on this server")
+		return TermSent{}, refused("invoices are not available on this server")
 	}
 	var drafts []uuid.UUID
 	if err := s.In(ctx, tenant, func(tx pgx.Tx) error {
@@ -402,20 +578,9 @@ func (s *Schools) SendTerm(ctx context.Context, tenant, termID uuid.UUID, by str
 		drafts, err = s.TermDrafts(ctx, tx, tenant, termID)
 		return err
 	}); err != nil {
-		return 0, nil, err
+		return TermSent{}, err
 	}
-	sent, failed := 0, map[string]string{}
-	for _, id := range drafts {
-		if ctx.Err() != nil {
-			return sent, failed, ctx.Err()
-		}
-		if _, err := s.Invoices.Send(ctx, tenant, id.String(), by, "term:"+termID.String()+":send:"+id.String()); err != nil {
-			failed[id.String()] = err.Error()
-			continue
-		}
-		sent++
-	}
-	return sent, failed, nil
+	return s.SendMade(ctx, tenant, termID, drafts, by)
 }
 
 // InvoiceTermOnce is invoice_term in a workflow: the plan and the
@@ -444,8 +609,8 @@ func (s *Schools) InvoiceTermOnce(ctx context.Context, tenant, termID uuid.UUID,
 	if err != nil || found || !send {
 		return out, err
 	}
-	sent, failed, err := s.SendTerm(ctx, tenant, termID, by)
-	out.Sent, out.Failed = sent, len(failed)
+	sent, err := s.SendDrafts(ctx, tenant, termID, by)
+	out.Sent, out.Failed, out.Unreached = sent.Sent, len(sent.Failed), sent.Unreached
 	if err != nil {
 		return out, err
 	}

@@ -69,6 +69,7 @@ describe("words", () => {
   });
   it("says nothing is deleted", () => {
     expect(offWords("stock")).toMatch(/Nothing is deleted/);
+    expect(offWords("schools")).toMatch(/daily close stops, no more fee reminders/);
   });
   it("lists the areas that need one", () => {
     const rows: AreaRow[] = [

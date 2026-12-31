@@ -93,7 +93,9 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
     final all = maps(r?['students']);
     final rows = all.where((s) => _show == 'all' || (_show == 'not' ? str(s['status']) != 'cleared' : str(s['status']) == 'cleared')).toList();
     final n = kobo(totals['students']);
-    final cleared = kobo(totals['cleared']);
+    // Those with no fees set yet are not counted as cleared.
+    final none = kobo(totals['no_fees']);
+    final cleared = kobo(totals['cleared']) - none;
     final csv = Uri(queryParameters: {if (_class.isNotEmpty) 'class': _class, 'format': 'csv'}).query;
     const pick = '#class';
     return TkPageScreen(
@@ -118,7 +120,7 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
             end: str(r['term']).isEmpty ? 'as of today' : str(r['term']),
             figure: '$cleared',
             after: 'of $n ${n == 1 ? 'student' : 'students'}',
-            line: '${kobo(totals['partly_paid'])} partly paid · ${kobo(totals['not_paid'])} not paid',
+            line: '${kobo(totals['partly_paid'])} partly paid · ${kobo(totals['not_paid'])} not paid${none > 0 ? ' · $none with no fees yet' : ''}',
             level: n == 0 ? 0 : cleared / n,
             levelSaid: 'Cleared of all',
           ),
@@ -162,13 +164,13 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
       amountKobo: left > 0 ? left : null,
       // An override's reason and Withdraw are on the student's page.
       two: TkTwoLines(
-        state: st == 'cleared' ? (o != null ? 'By override' : 'Cleared') : (clearanceWords[st] ?? st),
-        tone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
+        state: st == 'cleared' && o != null ? 'By override' : clearanceWord(st, reason),
+        tone: st == 'cleared' ? (reason == 'no_fees' ? CardTone.plain : CardTone.lime) : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
         line: [str(s['class']), if (gone.isNotEmpty && gone != 'active') '${gone[0].toUpperCase()}${gone.substring(1)}', str(s['admission_number'])].where((x) => x.isNotEmpty).join(' · '),
         end: o != null
             ? 'until ${dayWords(str(o['ends_on']), weekday: false)}'
             // Why they are cleared, when it is not that they paid.
-            : (st == 'cleared' ? switch (reason) { 'plan' => 'On a plan', 'no_fees' => 'Nothing to pay', _ => '' } : ''),
+            : (st == 'cleared' ? (reason == 'plan' ? 'On a plan' : '') : ''),
       ),
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );

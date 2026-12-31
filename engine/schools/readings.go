@@ -707,7 +707,7 @@ func (s *Schools) SubmitReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 		return Reading{}, err
 	}
 	rec.state, rec.uploadID = ReadingSubmitted, &upload
-	if err := tellReady(ctx, tx, tenant, f, before); err != nil {
+	if err := tellReady(ctx, tx, tenant, f, before, v.UserID, by); err != nil {
 		return Reading{}, err
 	}
 	return s.readingOut(ctx, tx, tenant, rec)

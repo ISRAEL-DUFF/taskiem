@@ -25,6 +25,9 @@ export interface ClearanceOverride {
   created_at: string;
   withdrawn_at?: string;
   withdrawn_by?: string;
+  /** The same people by name (absent from an older server). */
+  created_by_name?: string;
+  withdrawn_by_name?: string;
   in_force: boolean;
 }
 
@@ -56,6 +59,8 @@ export interface ClearanceTotals {
   cleared: number;
   partly_paid: number;
   not_paid: number;
+  /** Of cleared, those whose class has no fees for the term yet (absent from an older server). */
+  no_fees?: number;
 }
 
 export interface ClearanceList {
@@ -95,7 +100,9 @@ export const CLEARANCE_STATUS: Record<ClearanceStatus, { label: string; tone: st
   not_paid: { label: "Not paid", tone: "danger" },
 };
 
-export function clearanceStatus(s: string): { label: string; tone: string } {
+/** A student's clearance in a word. One cleared only because no fees are set for their class yet says that, not Cleared. */
+export function clearanceStatus(s: string, reason?: string): { label: string; tone: string } {
+  if (s === "cleared" && reason === "no_fees") return { label: "No fees yet", tone: "muted" };
   return CLEARANCE_STATUS[s as ClearanceStatus] ?? { label: s, tone: "muted" };
 }
 
@@ -103,7 +110,7 @@ const REASONS: Record<ClearanceReason, string> = {
   paid: "paid in full",
   plan: "payment plan in good standing",
   override: "cleared by override",
-  no_fees: "nothing to pay for the class",
+  no_fees: "no fees are set for the class this term, so nothing is owed",
   balance: "a balance is left",
   no_invoice: "fees set for the class, but no invoice yet",
 };
@@ -121,7 +128,8 @@ export function totalsLine(t: ClearanceTotals | undefined): string {
   if (!t) return "";
   if (t.students === 0) return "No students enrolled in this term.";
   const s = (n: number) => `${n} student${n === 1 ? "" : "s"}`;
-  return `${s(t.students)}: ${t.cleared} cleared, ${t.partly_paid} partly paid, ${t.not_paid} not paid.`;
+  const none = t.no_fees ?? 0;
+  return `${s(t.students)}: ${t.cleared - none} cleared, ${t.partly_paid} partly paid, ${t.not_paid} not paid${none > 0 ? `, ${none} with no fees set yet` : ""}.`;
 }
 
 /** The path of the clearance list for a term and class, as JSON or CSV. */
@@ -151,12 +159,13 @@ export function overrideProblem(f: { reason: string; ends_on: string }, today = 
   return "";
 }
 
-/** An override in one line. */
+/** An override in one line; without its reason for someone who may not read it. */
 export function overrideLine(o: ClearanceOverride): string {
+  const why = o.reason || "cleared by hand";
   const span = `${dateLabel(o.starts_on)} to ${dateLabel(o.ends_on)}`;
-  if (o.withdrawn_at) return `${o.term}: ${o.reason} (${span}; withdrawn)`;
-  if (!o.in_force) return `${o.term}: ${o.reason} (${span}; ended)`;
-  return `${o.term}: ${o.reason} (${span})`;
+  if (o.withdrawn_at) return `${o.term}: ${why} (${span}; withdrawn${o.withdrawn_by_name ? ` by ${o.withdrawn_by_name}` : ""})`;
+  if (!o.in_force) return `${o.term}: ${why} (${span}; ended)`;
+  return `${o.term}: ${why} (${span})`;
 }
 
 // --- the gate ---
@@ -237,9 +246,9 @@ export function hasAmountField(v: unknown): boolean {
   return false;
 }
 
-/** Who gave an override, to stand before its time: "by ada@school.ng ". One
+/** Who gave an override, to stand before its time: "by Ada Obi ". One
  * kept only as an id says nothing: an id is no name to read. */
-export function givenBy(by: string): string {
-  const who = by.replace(/^user:/, "");
+export function givenBy(by: string, name?: string): string {
+  const who = name || by.replace(/^user:/, "");
   return !who || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(who) ? "" : `by ${who} `;
 }

@@ -24,7 +24,7 @@ The school's subjects and who teaches them are on the same page. They are explai
 
 ## When to use it
 
-- Before the first score sheet of the term comes in. After that, most changes wait for the next term.
+- Before the first score sheet of the term comes in. After that, most changes wait for the next term, unless you choose them for this term too.
 - Your school's tests are not 10, 10, 10 and an exam of 70.
 - Your grades or pass mark are different.
 - You do not want to show positions.
@@ -96,21 +96,22 @@ The marks must add up to 100. The last assessment in the list is the one Taskiem
 
 1. Open **Set-up** and find **Scores**.
 2. Type the name and the most marks of each assessment, such as CA1 and 20.
-3. To add one, press **Add an assessment**. It comes at the end of the list. Type the names again in the right order, so that the exam is still last.
+3. To add one, press **Add an assessment**. The new line goes before the last one, so the exam stays last.
 4. To take one away, press **Remove** beside it.
-5. Check that it says "Adds up to 100". Press **Save set-up**.
+5. Read the line under the list. It says which one is the exam, such as "The last one, Exam, is the exam", and what a blank score means.
+6. Check that it says "Adds up to 100". Press **Save set-up**.
 
 **On the phone**
 
 1. In **Results set-up**, tap **Change** beside **Assessments**.
-2. Type the **Name** and **Most marks** of each one. Tap **Add an assessment** to add one, or the × to take one away. Keep the exam last.
+2. Type the **Name** and **Most marks** of each one. Tap **Add an assessment** to add one before the last, or the × to take one away. The line under them says which one is the exam.
 3. Tap **Save the assessments**. It can be tapped only when they add up to 100.
 
 **In chat**
 
 This cannot be done in chat.
 
-**What happens next:** new score sheets have the new columns. If a sheet is already in for this term, in any class, this term keeps the old assessments and the change is for the terms to come.
+**What happens next:** new score sheets have the new columns. If scores are already in for this term, in any class, this term keeps the old assessments and the change is for the terms to come.
 
 **To undo it:** type the old names and marks, and save again.
 
@@ -135,7 +136,7 @@ This cannot be done in chat.
 
 This cannot be done in chat.
 
-**What happens next:** the new grades and pass mark count from the next term if a sheet is already in for this one.
+**What happens next:** the new grades and pass mark count from the next term if scores are already in for this one. To use them now, see "Use a change for this term too".
 
 **To undo it:** type the old numbers and save again.
 
@@ -158,24 +159,51 @@ This cannot be done in chat.
 
 This cannot be done in chat.
 
-**What happens next:** Taskiem works out totals and positions by the new choice. If a sheet is already in for this term, the change is for the terms to come.
+**What happens next:** Taskiem works out totals and positions by the new choice. If scores are already in for this term, the change is for the terms to come, unless you choose it for this term too.
 
 **To undo it:** choose the old answer again.
 
+### Use a change for this term too
+
+Once scores are in, the term keeps the set-up it had. If you change the set-up after that, a part called **What First term uses** (with your term's name) shows what the term still uses, and what counts from the next term. While no class is approved or published this term, you can use the new set-up now.
+
+**On the web**
+
+1. Open **Set-up**, make the change, and press **Save set-up**.
+2. At the top, find **What First term uses** and read each line.
+3. Press **Use the new set-up this term**.
+4. Read what changes, and press **Use it this term**.
+
+**On the phone**
+
+1. In **Results set-up**, make the change and save it.
+2. At the top, beside **What First term uses**, tap **Use the new one**.
+3. Read what changes, and tap **Use it this term**.
+
+**In chat**
+
+This cannot be done in chat.
+
+**What happens next:** Taskiem works out every class's totals, grades and positions for the term again. The assessments stay as they are, because scores are in for them. No family is told.
+
+**To undo it:** change the set-up back, save, and use it for this term again.
+
 ### Stop holding back results for fees, or start again
 
-Be careful. When you turn this off, every result now held for fees is released at once, in every term, and Taskiem tells those families. Taskiem does not ask you first. Turning it on again does not take back a result already released.
+Be careful. When you turn this off, every result now held for fees is released at once, in every term, and Taskiem tells those families. Taskiem says how many first, and asks. Turning it on again does not take back a result already released.
 
 **On the web**
 
 1. Open **Set-up** and find **Positions and missed exams**.
 2. Tick or untick **Hold back results until fees are cleared**.
 3. Press **Save set-up**.
+4. If results are held now, read how many families are sent them. Press **Save and send them**, or **Cancel**.
 
 **On the phone**
 
 1. In **Results set-up**, find **Rules**.
-2. Turn **Hold results until fees are cleared** on or off. It is saved the moment you tap it.
+2. Turn **Hold results until fees are cleared** on or off.
+3. If results are held now, read how many families are sent them. Tap **Send them**, or **Keep holding**. If none are held, it is saved at once.
 
 **In chat**
 
@@ -226,13 +254,13 @@ This cannot be done in chat.
 
 This cannot be done in chat.
 
-**What happens next:** class teachers see a rating from 1 to 5 for each thing: 1 Poor, 2 Fair, 3 Good, 4 Very good, 5 Excellent. If a sheet is already in for this term, the change is for the terms to come.
+**What happens next:** class teachers see a rating from 1 to 5 for each thing: 1 Poor, 2 Fair, 3 Good, 4 Very good, 5 Excellent. If scores are already in for this term, the change is for the terms to come, unless you choose it for this term too.
 
 **To undo it:** take it off the list and save again.
 
 ## Every setting
 
-Once the first score sheet or scores read aloud are in for a term, in any class, the whole term keeps the set-up it had on that day. So most changes below count from the next term. Two settings are different and work at once: holding back results for fees, and the head's ready comments.
+Once the first score sheet or scores read aloud are in for a term, in any class, the whole term keeps the set-up it had on that day. So most changes below count from the next term. While no class is approved, you can choose to use them for this term too, but not a change to the assessments. Two settings are different and work at once: holding back results for fees, and the head's ready comments.
 
 ### Assessments ("Scores" on the web)
 - **What it does:** says which tests and exams make up a subject's total, and the most marks for each. The last one is the exam.
@@ -288,9 +316,9 @@ This is about the exam only. A blank CA always counts as 0 in the total. When a 
 - **What it does:** when results are published, a family whose child is not cleared for the term is told to see the bursar, and sees no scores.
 - **Choices:** on or off.
 - **Starts as:** on.
-- **When you change it:** it works at once. Turning it off releases every held result in every term and tells those families.
+- **When you change it:** it works at once. Turning it off releases every held result in every term and tells those families. Taskiem says how many and asks first.
 - **Who can change it:** Owner, Admin, Operator, Exam officer, Head teacher.
-- **Where:** web and phone. On the phone it is saved the moment you tap it.
+- **Where:** web and phone.
 
 ### Head's comment templates ("Head's comments by average" on the phone)
 - **What it does:** fills in a blank head's comment when a class is approved, by the student's average.
@@ -323,7 +351,7 @@ Nothing is saved until the problem is put right. Two problems can show one after
 | "Give CA1 its most marks, a whole number such as 10." | The marks are blank, or not a whole number. | Type a whole number from 1. |
 | "Give assessment 2 a name, such as CA1 or Exam." | A name is blank. | Type the name, or remove the line. |
 | "A school may have up to 6 assessments." or "Add at least one assessment, such as Exam." | There are too many, or none. | Keep 1 to 6. |
-| "Each assessment needs a name of up to 20 characters, such as CA1 or Exam." | The name is too long. | Use a shorter name. |
+| "Continuous Assessment One is too long: an assessment's name can be up to 20 letters." | The name is too long. | Use a shorter name. |
 | "Grade B overlaps the grade above it." | Two grades cover the same total. | Make B end one mark below where A starts. |
 | "Totals 69 to 69 have no grade." | There is a gap between two grades. | Make each grade start one mark above the next. |
 | "Two bands are graded A." or "Give every band a grade, such as A." | A letter is used twice, or is blank. | Give each its own letter. |
@@ -334,16 +362,17 @@ Nothing is saved until the problem is put right. Two problems can show one after
 | "Template 3 overlaps another: an average can take one comment only." | Two ready comments cover the same average. | Change the numbers so they do not meet. |
 | "Give template 2 its comment." or "Template 2 is over 300 characters." | The comment is blank or too long. | Type it, or make it shorter. |
 | "A rating is listed twice.", "A school may rate up to 12 things." or "Each rating has a name of up to 30 characters, such as Punctuality." | The list of ratings has a problem. | Shorten it, or take one off. |
-| You changed the pass mark, but this term's results did not change. | A sheet was already in for the term, so the term keeps its old set-up. | It cannot be changed for this term. It counts from the next one. |
+| You changed the pass mark, but this term's results did not change. | A sheet was already in for the term, so the term keeps its old set-up. | If no class is approved yet, choose the new set-up for this term too. If one is, the change counts from the next term. |
+| "Results are approved or published already this term (JSS 1), so the change counts from the next term." | A class's results are settled with the old set-up. | Leave it for the next term. |
 | You cannot find **Set-up**, or you have no **Save set-up**. | Your role may not change it. | Ask an owner to change it, or to give you the Exam officer role. |
 
 ## What it does not do
 
-- It cannot change a term's assessments, grades, pass mark, positions, ties, missed exams or ratings once scores have come in for that term.
-- This page shows the set-up for terms to come, not the one an old term used. To see an old term's grades and pass mark, open a student's results for that term.
+- It cannot change a term's assessments once scores have come in for that term. Nor can it change the rest for a term with a class approved or published.
+- This page does not show the set-up an old term used. To see an old term's grades and pass mark, open a student's results for that term.
 - It cannot give one class or one subject its own marks, grades or pass mark. The set-up is for the whole school.
 - It does not take half marks for an assessment's most marks. A student's own score can have up to two decimal places.
-- You cannot move an assessment up or down the list. Type the names again in the order you want.
+- You cannot move an assessment up or down the list. A new one goes before the last, so the exam stays last. For another order, type the names again.
 
 ## Questions people ask
 
@@ -363,7 +392,7 @@ Yes. For example, type CA1 20, CA2 20 and Exam 60. They make 100.
 No. One set-up is for the whole school.
 
 **I changed the grades and nothing happened. Why?**
-Scores were already in for this term. The change counts from the next term.
+Scores were already in for this term, so the change counts from the next term. If no class is approved yet, you can choose to use the new set-up this term too.
 
 **Will parents see the result if they owe?**
 Not while results are held back for fees. They are told that the result is ready and to see the bursar.

@@ -68,6 +68,11 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
   List<Map<String, dynamic>>? _classes;
   Map<String, Map<String, dynamic>> _classSubjects = const {};
   Map<String, dynamic>? _cards;
+
+  /// What this term is scored with once its first scores are in; the last
+  /// session's subjects this session's classes may start from.
+  Map<String, dynamic>? _inUse, _last;
+  bool _starting = false;
   String? _error;
 
   Auth get _auth => _page.auth;
@@ -109,7 +114,7 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
           // A class not read is shown without its line.
         }
       }
-      if (mounted) setState(() => (_setup = mapOf(s?['setup']), _subjects = maps(subs?['subjects']), _classes = classes, _classSubjects = each, _cards = cards, _error = null));
+      if (mounted) setState(() => (_setup = mapOf(s?['setup']), _subjects = maps(subs?['subjects']), _classes = classes, _classSubjects = each, _cards = cards, _inUse = mapOf(s?['this_term']), _last = mapOf(subs?['last_session']), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -138,7 +143,7 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
     try {
       final r = mapOf(await _auth.transport.send('PUT', '$resultsApi/setup', body: body));
       if (!mounted) return false;
-      setState(() => (_setup = mapOf(r?['setup']) ?? s, _saving = false));
+      setState(() => (_setup = mapOf(r?['setup']) ?? s, _inUse = mapOf(r?['this_term']), _saving = false));
       final roles = strs(r?['roles_added']);
       // The first save adds the results roles: said where it stays, as the web.
       if (roles.isNotEmpty) setState(() => _roles = rolesAddedLine(roles));
@@ -151,6 +156,64 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
       }
       return false;
     }
+  }
+
+  /// The hold switched. Turning it off sends every held result, so it asks
+  /// first, with the number as it is now.
+  Future<void> _hold(bool on) async {
+    if (!on) {
+      final Map<String, dynamic>? held;
+      try {
+        held = mapOf(mapOf(await _auth.transport.send('GET', '$resultsApi/setup'))?['held']);
+      } on Object catch (e) {
+        if (mounted) said(context, errorWords(e), error: true);
+        return;
+      }
+      if (!mounted) return;
+      if (held == null || kobo(held['results']) > 0) {
+        final yes = await askSure(
+          context,
+          title: 'Stop holding results back?',
+          body: held == null ? 'Every held result is sent to its family at once. This can’t be undone.' : releaseWords(held),
+          ok: 'Send them',
+          icon: 'b-send',
+          cancel: 'Keep holding',
+        );
+        if (!yes || !mounted) return;
+      }
+    }
+    await _put({'withhold': on});
+  }
+
+  /// The set-up as it is now for this term too, asked first: while no class
+  /// of the term is approved.
+  Future<void> _useThisTerm(Map<String, dynamic> x) async {
+    final yes = await askSure(context, title: 'Use the new set-up for ${str(x['term'])} too?', body: termChoiceWords(x), ok: 'Use it this term', icon: 'b-term');
+    if (!yes || !mounted) return;
+    try {
+      final r = mapOf(await _auth.transport.send('POST', '$resultsApi/setup/this-term'));
+      if (!mounted) return;
+      setState(() => _inUse = mapOf(r?['this_term']));
+      said(context, '${str(x['term'])} uses the new set-up');
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+  }
+
+  /// This session's classes with nothing set take the last one's subjects
+  /// and teachers, asked first.
+  Future<void> _fromLast(Map<String, dynamic> x) async {
+    final yes = await askSure(context, title: 'Start from ${str(x['from'])}?', body: fromLastWords(x), ok: 'Start from last session', icon: 'b-school');
+    if (!yes || !mounted) return;
+    setState(() => _starting = true);
+    try {
+      await _auth.transport.send('POST', '$resultsApi/subjects/from-last-session');
+      if (mounted) said(context, 'Subjects and teachers set');
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+    await _load();
+    if (mounted) setState(() => _starting = false);
   }
 
   Future<void> _rows(
@@ -167,6 +230,8 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
     String fine = '',
     String extraHint = '',
     List<Map<String, String>> Function(List<Map<String, String>> rows)? whole,
+    bool lastStays = false,
+    String Function(List<Map<String, String>> rows)? say,
   }) async {
     final s = _setup;
     if (s == null) return;
@@ -188,6 +253,8 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
         fine: fine,
         extraHint: extraHint,
         whole: whole,
+        lastStays: lastStays,
+        say: say,
         onSave: (rows, extra) => _put({
           key: [
             for (final r in rows) {for (final e in r.entries) e.key: const {'max', 'from', 'to'}.contains(e.key) ? num.tryParse(e.value.trim()) : e.value.trim()},
@@ -311,13 +378,33 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
               subLines: 3,
               color: TkLook.of(context).orange,
             ),
+          if (_inUse case final x?) ...[
+            if (maps(x['differs']).isEmpty)
+              TkQuiet(thisTermWords(x))
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TkSection(
+                    title: 'What ${str(x['term'])} uses',
+                    inset: 12,
+                    trailing: x['may_use'] == true ? _change('Use the new one', 'Use the new set-up for this term too', () => _useThisTerm(x)) : null,
+                    children: [for (final d in maps(x['differs'])) TkListRow(title: str(d['what']), leading: const SizedBox.shrink(), sub: '${str(d['term'])}. From next term: ${str(d['now'])}', subLines: 8)],
+                  ),
+                  const SizedBox(height: 14),
+                  TkQuiet([thisTermWords(x), str(x['why'])].where((w) => w.isNotEmpty).join(' ')),
+                ],
+              ),
+          ],
           TkSection(
             title: 'Assessments',
             trailing: _change('Change', 'Change the assessments', () => _rows(
               'Assessments',
               'assessments',
               const [_Col('name', 'Name'), _Col('max', 'Most marks', number: true)],
-              note: 'In order, the exam last. They must add up to 100.',
+              note: 'In order, the exam last: a new one goes before it. They must add up to 100.',
+              lastStays: true,
+              say: (rows) => examWords(rows, str(s['missed_exam'])),
               check: (rows, _) => assessmentsProblem(rows),
               most: 6,
               add: 'Add an assessment',
@@ -403,7 +490,7 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
                 leading: const SizedBox.shrink(),
                 sub: 'Not cleared: told to see the bursar',
                 subLines: 3,
-                trailing: TkSwitch(label: 'Hold results until fees are cleared', on: s['withhold'] == true, onChanged: _manage ? (v) => _put({'withhold': v}) : null),
+                trailing: TkSwitch(label: 'Hold results until fees are cleared', on: s['withhold'] == true, onChanged: _manage ? _hold : null),
               ),
             ],
           ),
@@ -441,6 +528,17 @@ class _ResultsSetupPageState extends State<_ResultsSetupPageOpen> {
                 ),
             ],
           ),
+          if (_last case final x? when _manage)
+            TkCallout(
+              leading: TkSquare('b-school', color: TkLook.of(context).teal),
+              title: 'Same as last session?',
+              sub: '${count(kobo(x['classes']), 'class has', 'classes have')} no subjects yet for ${str(x['session'])}.',
+              subLines: 3,
+              color: TkLook.of(context).teal,
+              under: true,
+              button: _starting ? 'Setting…' : 'Start from ${str(x['from'])}',
+              onPressed: _starting ? null : () => _fromLast(x),
+            ),
           TkSection(
             title: 'Classes’ subjects and teachers',
             empty: 'No classes yet: add them in Classes, terms and fees.',
@@ -538,7 +636,7 @@ class _Col {
 /// A list of rows to change (assessments, grades, comments, traits): each
 /// row's fields with an × at its end, Add, and Save.
 class _RowsPage extends StatefulWidget {
-  const _RowsPage({required this.title, required this.cols, required this.rows, required this.onSave, required this.add, required this.save, this.fine = '', this.extraLabel, this.extra, this.extraHint = '', this.note, this.check, this.most, this.whole});
+  const _RowsPage({required this.title, required this.cols, required this.rows, required this.onSave, required this.add, required this.save, this.fine = '', this.extraLabel, this.extra, this.extraHint = '', this.note, this.check, this.most, this.whole, this.lastStays = false, this.say});
   final String title;
   final List<_Col> cols;
   final List<Map<String, String>> rows;
@@ -550,6 +648,12 @@ class _RowsPage extends StatefulWidget {
   /// "Add a grade", "Save the grades", and what is said once nothing is
   /// wrong ("0 to 100 is covered").
   final String add, save, fine;
+
+  /// A new row goes before the last (the assessments: the last is the exam).
+  final bool lastStays;
+
+  /// What the rows mean as they stand, said under them.
+  final String Function(List<Map<String, String>> rows)? say;
 
   /// The rows as the server takes them, from those typed (a grade's To).
   final List<Map<String, String>> Function(List<Map<String, String>> rows)? whole;
@@ -665,10 +769,11 @@ class _RowsPageState extends State<_RowsPage> {
               ),
               for (final c in widget.cols.where((c) => c.wide)) KeyedSubtree(key: ObjectKey((row, c.key).$1[c.key]), child: _box(i, c)),
             ],
-            if (!full) TkWordsLine(top: 0, bottom: 0, TkInWords(label: widget.add, icon: 'b-plus', worded: true, size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => setState(() => _rows.add(_row())))),
+            if (!full) TkWordsLine(top: 0, bottom: 0, TkInWords(label: widget.add, icon: 'b-plus', worded: true, size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => setState(() => _rows.insert(widget.lastStays && _rows.isNotEmpty ? _rows.length - 1 : _rows.length, _row())))),
             if (widget.extraLabel != null) TkKitField(label: widget.extraLabel!, hint: widget.extraHint.isEmpty ? null : widget.extraHint, child: TkTextBox(controller: _extra, digits: 3)),
           ],
         ),
+        if (widget.say?.call(_typed) case final words?) TkQuiet(words),
         if (problem.isNotEmpty)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
@@ -758,7 +863,7 @@ class _SubjectSheetState extends State<_SubjectSheet> with TkSending {
 
   Future<void> _remove() async {
     final x = widget.subject!;
-    final yes = await askSure(context, title: 'Remove ${str(x['name'])}?', body: 'Only a subject no class has, with no scores, can be removed.', ok: 'Remove subject', danger: true, icon: 'b-trash', cancel: 'Keep it');
+    final yes = await askSure(context, title: 'Remove ${str(x['name'])}?', body: 'Only a subject no class takes this session can be removed. Results of past sessions keep it.', ok: 'Remove subject', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     await sending(() async {
       await widget.auth.transport.send('DELETE', '$resultsApi/subjects/${Uri.encodeComponent(str(x['id']))}');

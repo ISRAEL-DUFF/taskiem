@@ -15,7 +15,7 @@ import {
 describe("claims", () => {
   it("say what the parent said", () => {
     expect(claimLine({ amount_kobo: 4_000_000, how: "transfer", paid_on: "2026-10-20", reference: "GTB/1" })).toBe("₦40,000 by bank transfer on 20 Oct 2026, ref GTB/1");
-    expect(claimLine({ amount_kobo: 250_050, how: "cash", paid_on: "2026-10-20" })).toBe("₦2,500.50 by cash on 20 Oct 2026");
+    expect(claimLine({ amount_kobo: 250_050, how: "cash", paid_on: "2026-10-20" })).toBe("₦2,500.50 in cash on 20 Oct 2026");
   });
   it("have a state", () => {
     expect(claimStatus("open").label).toBe("To find");
@@ -68,6 +68,8 @@ describe("links", () => {
   it("say where a link went", () => {
     expect(sentLine({ channels: { whatsapp: 1, sms: 1 }, expires_at: "2026-10-27T10:00:00Z" })).toBe("Sent on WhatsApp to 1 guardian and by SMS to 1 guardian. The link works until 27 Oct 2026.");
     expect(sentLine({ channels: {}, expires_at: "2026-10-27T10:00:00Z", nobody: true })).toContain("Nobody could be reached");
+    expect(sentLine({ channels: {}, expires_at: "0001-01-01T00:00:00Z", nobody: true })).toBe("Nothing was sent: the student has no family yet. Add a guardian on their page, then send it.");
+    expect(sentLine({ channels: {}, expires_at: "2026-10-27T10:00:00Z", nobody: true, limited: true })).toContain("Send it again after the hour.");
   });
   it("check the link life", () => {
     expect(linkDaysProblem("3")).toBeNull();

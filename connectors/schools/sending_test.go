@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -25,6 +26,8 @@ func (o *ops) SendReceiptOnce(_ context.Context, _ uuid.UUID, idOrNumber, _ stri
 	case "RCT-2026T1-0007", "0192f0a8-0000-7000-8000-0000000000a1":
 		return schools.ReceiptSent{Receipt: schools.Receipt{ID: uuid.MustParse("0192f0a8-0000-7000-8000-0000000000a1"), Number: "RCT-2026T1-0007", StudentID: ebube, AdmissionNumber: "GCA/001",
 			Name: "Ebube Eze", InvoiceNumber: "INV-0007", AmountKobo: 4_000_000, BalanceAfterKobo: 7_800_000}, Sent: schools.FamilySent{Channels: map[string]int{"whatsapp": 1, "sms": 1}}}, nil
+	case "RCT-2026T1-0010":
+		return schools.ReceiptSent{Sent: schools.FamilySent{Channels: map[string]int{}, Nobody: true, Limited: true}}, nil
 	case "RCT-2026T1-0008":
 		return schools.ReceiptSent{}, errors.Join(schools.ErrState, errors.New("receipt RCT-2026T1-0008 is voided: the payment was undone"))
 	}
@@ -74,6 +77,12 @@ func TestSendReceipt(t *testing.T) {
 	}
 	if receiptsSent[len(receiptsSent)-1] != "RCT-2026T1-0007" {
 		t.Errorf("asked for %v", receiptsSent)
+	}
+	// The phone had its messages for the hour: tried again after it.
+	var after interface{ RetryAfterDelay() time.Duration }
+	_, err = c.Actions["send_receipt"].Execute(ctx, connector.Request{Input: map[string]any{"receipt": "RCT-2026T1-0010"}, IdempotencyKey: "tsk_step3"})
+	if !errors.Is(err, effects.ErrRetryable) || !errors.As(err, &after) || after.RetryAfterDelay() < time.Minute || after.RetryAfterDelay() > 61*time.Minute {
+		t.Errorf("over the hour's limit: %v", err)
 	}
 	for _, bad := range []string{"RCT-2026T1-0008", "RCT-2026T1-9999"} {
 		if _, err := c.Actions["send_receipt"].Execute(ctx, connector.Request{Input: map[string]any{"receipt": bad}, IdempotencyKey: "tsk_step2"}); !errors.Is(err, effects.ErrFatal) {

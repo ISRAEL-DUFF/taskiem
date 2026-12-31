@@ -29,6 +29,7 @@ func (s *Server) schoolChasingRoutes(r chi.Router) {
 	read, manage := s.need(PermSchoolRead), s.need(PermSchoolManage)
 	r.With(read).Get("/schools/debtors", s.listSchoolDebtors)
 	r.With(manage, s.tenantWide).Post("/schools/reminders", s.sendSchoolReminders)
+	r.With(manage, s.tenantWide).Post("/schools/reminders/preview", s.previewSchoolReminders)
 	r.With(read).Get("/schools/students/{id}/chasing", s.getSchoolStudentChasing)
 	r.With(manage, s.tenantWide).Post("/schools/students/{id}/promise", s.recordSchoolPromise)
 	r.With(read).Get("/schools/promises", s.listSchoolPromises)
@@ -154,6 +155,91 @@ func (s *Server) sendSchoolReminders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// previewSchoolReminders serves POST /v1/schools/reminders/preview: what
+// sending the rung to these students would do now, sending nothing: how
+// many families and children, the first family's message as it will read,
+// and who would be left out and why.
+func (s *Server) previewSchoolReminders(w http.ResponseWriter, r *http.Request) {
+	rev, ok := revealing(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Students []uuid.UUID `json:"students"`
+		Rung     int         `json:"rung"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(req.Students) == 0 || len(req.Students) > schools.MaxRemind {
+		s.fail(w, r, fmt.Errorf("%w: choose from 1 to %d students", errBadRequest, schools.MaxRemind))
+		return
+	}
+	if req.Rung < 1 || req.Rung > 3 {
+		s.fail(w, r, fmt.Errorf("%w: rung is 1, 2 or 3", errBadRequest))
+		return
+	}
+	type skip struct {
+		StudentID       uuid.UUID `json:"student_id"`
+		AdmissionNumber string    `json:"admission_number"`
+		Name            string    `json:"name"`
+		Reason          string    `json:"reason"`
+	}
+	p := principalFrom(r.Context())
+	var plan schools.ReminderPlan
+	skipped := []skip{}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		owing, err := s.schoolsSvc().OwingDebtors(r.Context(), tx, p.TenantID, req.Students)
+		if err != nil {
+			return schoolErr(err)
+		}
+		owes := map[uuid.UUID]bool{}
+		for i := range owing {
+			owes[owing[i].StudentID] = true
+			if !rev {
+				maskDebtor(&owing[i])
+			}
+		}
+		if plan, err = s.schoolsSvc().PlanReminders(r.Context(), tx, p.TenantID, owing, req.Rung); err != nil {
+			return schoolErr(err)
+		}
+		for _, x := range plan.Skipped {
+			skipped = append(skipped, skip{x.Debtor.StudentID, x.Debtor.AdmissionNumber, x.Debtor.Name, x.Reason})
+		}
+		for _, id := range req.Students {
+			if owes[id] {
+				continue
+			}
+			owes[id] = true
+			st, err := s.schoolsSvc().Student(r.Context(), tx, p.TenantID, id.String())
+			if err != nil {
+				return schoolErr(err)
+			}
+			if !rev {
+				st.Name = schoolName(st.Name)
+			}
+			skipped = append(skipped, skip{id, st.AdmissionNumber, st.Name, "nothing due"})
+		}
+		if rev {
+			return auditTx(r, tx, "pii.reveal", "school_reminders_preview", map[string]any{"students": len(req.Students)})
+		}
+		return nil
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	text, unreached := "", 0
+	for _, f := range plan.Families {
+		if len(f.Reached) == 0 {
+			unreached++
+		} else if text == "" {
+			text = f.Text
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"families": len(plan.Families) - unreached, "unreached": unreached, "students": len(plan.Students()), "text": text, "skipped": skipped, "revealed": rev})
+}
+
 // getSchoolStudentChasing serves GET /v1/schools/students/{id}/chasing:
 // the student's balance and aging, promises, reminders and plan standing.
 func (s *Server) getSchoolStudentChasing(w http.ResponseWriter, r *http.Request) {
@@ -207,9 +293,9 @@ func (s *Server) recordSchoolPromise(w http.ResponseWriter, r *http.Request) {
 func (s *Server) listSchoolPromises(w http.ResponseWriter, r *http.Request) {
 	f := schools.PromiseFilter{Status: r.URL.Query().Get("status")}
 	switch f.Status {
-	case "", schools.PromiseOpen, schools.PromiseKept, schools.PromiseMissed, schools.PromiseWithdrawn:
+	case "", schools.PromiseOpen, schools.PromiseKept, schools.PromisePartPaid, schools.PromiseMissed, schools.PromiseWithdrawn:
 	default:
-		s.fail(w, r, fmt.Errorf("%w: status is open, kept, missed or withdrawn", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: status is open, kept, part_paid, missed or withdrawn", errBadRequest))
 		return
 	}
 	var err error
@@ -267,7 +353,7 @@ func (s *Server) checkSchoolChasing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "school.chasing.check", p.TenantID.String(), map[string]any{"promises_kept": out.PromisesKept, "promises_missed": out.PromisesMissed, "arrears": out.Arrears})
+		return auditTx(r, tx, "school.chasing.check", p.TenantID.String(), map[string]any{"promises_kept": out.PromisesKept, "promises_missed": out.PromisesMissed, "promises_part_paid": out.PromisesPartPaid, "arrears": out.Arrears})
 	}); err != nil {
 		s.fail(w, r, err)
 		return

@@ -66,6 +66,8 @@ type StudentChange struct {
 	DateOfBirth     *string    `json:"date_of_birth,omitempty"`
 	Status          *string    `json:"status,omitempty"`
 	FamilyID        *uuid.UUID `json:"family_id,omitempty"`
+	// Guardians, for a student in no family yet, make a new one.
+	Guardians []GuardianIn `json:"guardians,omitempty"`
 }
 
 var admissionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9/_.-]{0,39}$`)
@@ -93,7 +95,7 @@ func checkBirth(d string) (string, error) {
 	}
 	t, ok := dateOnly(d)
 	if !ok {
-		if t2, err := time.Parse("02/01/2006", d); err == nil {
+		if t2, err := time.Parse("2/1/2006", d); err == nil {
 			t, ok = t2, true
 		}
 	}
@@ -415,6 +417,19 @@ func (s *Schools) ChangeStudent(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 		}
 		changed["status"] = map[string]any{"from": status, "to": *c.Status}
 		status = *c.Status
+	}
+	if len(c.Guardians) > 0 {
+		if c.FamilyID != nil {
+			return StudentDetail{}, nil, invalid("give a family or new guardians, not both")
+		}
+		if family != nil {
+			return StudentDetail{}, nil, refused("the student has a family already: add the guardian to it")
+		}
+		f, err := s.AddFamily(ctx, tx, tenant, c.Guardians, by)
+		if err != nil {
+			return StudentDetail{}, nil, err
+		}
+		c.FamilyID = &f.ID
 	}
 	if c.FamilyID != nil && (family == nil || *family != *c.FamilyID) {
 		if err := s.liveFamily(ctx, tx, tenant, *c.FamilyID); err != nil {

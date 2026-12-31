@@ -82,7 +82,7 @@ func TestClearanceRule(t *testing.T) {
 	}
 
 	// A plan approved for c, instalments ahead: cleared by the plan; an
-	// instalment past and unpaid: in arrears, not cleared; settled: cleared.
+	// instalment past and unpaid: in arrears, not cleared.
 	var req schools.PlanRequest
 	w.in(func(tx pgx.Tx) error {
 		var err error
@@ -134,7 +134,7 @@ func TestClearanceRule(t *testing.T) {
 	// The list: by class, with totals; of one class; a term the school
 	// does not have.
 	l := w.list(nil)
-	if len(l.Rows) != 6 || l.Totals != (schools.ClearanceTotals{Students: 6, Cleared: 4, PartlyPaid: 0, NotPaid: 2}) || l.Term != "First term 2026/2027" {
+	if len(l.Rows) != 6 || l.Totals != (schools.ClearanceTotals{Students: 6, Cleared: 4, PartlyPaid: 0, NotPaid: 2, NoFees: 1}) || l.Term != "First term 2026/2027" {
 		t.Fatalf("list %+v %+v", l.Totals, l.Rows)
 	}
 	if r := l.Rows[0]; r.AdmissionNumber != "GCA/001" || r.Name != "Ebube Eze" || r.Status != schools.Cleared || r.Class != "JSS 1" {
@@ -216,6 +216,9 @@ func TestClearanceOverrides(t *testing.T) {
 		list, err = w.s.Overrides(ctx, tx, tn, schools.OverrideFilter{Term: &term})
 		return err
 	})
+	if len(list) > 0 && list[0].CreatedByName != "A member" {
+		t.Errorf("who gave it: %q", list[0].CreatedByName)
+	}
 	if len(list) != 2 || list[0].ID != o2.ID || list[0].InForce || !list[1].InForce {
 		t.Fatalf("listed %+v", list)
 	}
@@ -226,6 +229,13 @@ func TestClearanceOverrides(t *testing.T) {
 	})
 	if len(list) != 1 || list[0].ID != o.ID {
 		t.Fatalf("in force %+v", list)
+	}
+	// One that has ended does not stop another; one that counts does.
+	if o3, err := add("GCA/003", schools.OverrideIn{Reason: "Another week", EndsOn: "2026-09-27"}); err != nil || !o3.InForce {
+		t.Fatalf("after one that ended: %+v %v", o3, err)
+	}
+	if _, err := add("GCA/003", schools.OverrideIn{Reason: "And another", EndsOn: "2026-10-04"}); !errors.Is(err, schools.ErrState) {
+		t.Fatalf("two that count: %v", err)
 	}
 	// Withdrawn, once; the student is not cleared again.
 	w.in(func(tx pgx.Tx) error {

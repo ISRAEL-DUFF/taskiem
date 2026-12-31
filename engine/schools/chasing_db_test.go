@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -252,6 +253,25 @@ func TestReminderWording(t *testing.T) {
 	})
 }
 
+// The words follow the due date, however many were sent; and every
+// default is true before the due date too.
+func TestNextRungFollowsTheDueDate(t *testing.T) {
+	for _, x := range []struct{ last, days, want int }{{0, 0, 1}, {1, 0, 1}, {3, 0, 1}, {1, 5, 1}, {1, 10, 2}, {0, 40, 1}, {2, 40, 3}, {3, 40, 3}} {
+		d := schools.Debtor{DaysPastDue: x.days}
+		if x.last > 0 {
+			d.LastReminder = &schools.ReminderBrief{Rung: x.last}
+		}
+		if got := schools.NextRung(d); got != x.want {
+			t.Errorf("after reminder %d, %d days late: %d, want %d", x.last, x.days, got, x.want)
+		}
+	}
+	for rung, text := range schools.DefaultWording {
+		if strings.Contains(text, "were due") {
+			t.Errorf("reminder %d says the fees were due: %s", rung, text)
+		}
+	}
+}
+
 // Reminders: at most fifty; one message per family with every child
 // named; a promise not yet due skipped and said so; a student with
 // nothing due skipped; once per key; one rung per family per day; the
@@ -326,9 +346,28 @@ func TestReminders(t *testing.T) {
 	if r := w.remind("k2", 1, w.a.ID); r.Sent != 0 || outcome(r, w.a.ID).Reason != "the family was sent reminder 1 today already" {
 		t.Fatalf("twice a day %+v", r)
 	}
+	// What a bursar reads before sending: the families, the words, and who
+	// is left out and why.
+	w.in(func(tx pgx.Tx) error {
+		owing, err := w.s.OwingDebtors(ctx, tx, tn, []uuid.UUID{w.a.ID, w.b.ID})
+		if err != nil {
+			return err
+		}
+		p, err := w.s.PlanReminders(ctx, tx, tn, owing, 2)
+		if err != nil || len(p.Families) != 1 || p.Families[0].Rung != 2 || len(p.Families[0].Students) != 2 || !strings.Contains(p.Families[0].Text, "Ebube Eze and Chidi Eze") {
+			t.Fatalf("preview %+v %v", p, err)
+		}
+		if p, err = w.s.PlanReminders(ctx, tx, tn, owing, 1); err != nil || len(p.Families) != 0 || len(p.Skipped) != 2 {
+			t.Fatalf("preview of one sent today %+v %v", p, err)
+		}
+		return nil
+	})
 	// Another rung goes; Debtors shows the last.
 	if r := w.remind("k3", 2, w.a.ID); r.Sent != 1 || r.ByRung["2"] != 1 {
 		t.Fatalf("rung 2 %+v", r)
+	}
+	if r.Families != 1 || r.Unreached != 0 {
+		t.Fatalf("two children are one family: %+v", r)
 	}
 	d := w.debtors(schools.DebtorFilter{})
 	if a := w.debtor(d, w.a.ID); a.LastReminder == nil || a.LastReminder.Rung != 2 || a.LastReminder.Nobody {
@@ -416,9 +455,14 @@ func TestPromises(t *testing.T) {
 	if c := w.check(); c.PromisesKept+c.PromisesMissed != 0 {
 		t.Fatalf("on the day %+v", c)
 	}
-	w.pay("GCA/001", 500_000)
+	w.pay("GCA/001", 4_000_000)
+	// The brother's family pays some of what was promised: part paid.
+	if _, err := w.promise("GCA/002", "2026-09-20", "half now"); err != nil {
+		t.Fatal(err)
+	}
+	w.pay("GCA/002", 500_000)
 	w.clock = time.Date(2026, 9, 21, 1, 0, 0, 0, time.UTC) // 02:00 in Lagos, the day after
-	if c := w.check(); c.PromisesKept != 1 || c.PromisesMissed != 1 {
+	if c := w.check(); c.PromisesKept != 1 || c.PromisesMissed != 1 || c.PromisesPartPaid != 1 {
 		t.Fatalf("the day after %+v", c)
 	}
 	if c := w.check(); c.PromisesKept+c.PromisesMissed != 0 {
@@ -428,10 +472,10 @@ func TestPromises(t *testing.T) {
 	if c := w.debtor(d, w.c.ID); !c.PromiseMissed || c.Promise == nil || c.Promise.Status != schools.PromiseMissed {
 		t.Fatalf("c missed %+v", c)
 	}
-	if a := w.debtor(d, w.a.ID); a.PromiseMissed || a.Promise != nil {
-		t.Fatalf("a kept %+v", a.Promise)
+	if b := w.debtor(d, w.b.ID); b.PromiseMissed || b.Promise == nil || b.Promise.Status != schools.PromisePartPaid || b.BalanceKobo != 3_500_000 {
+		t.Fatalf("b part paid %+v", b.Promise)
 	}
-	if d := w.debtors(schools.DebtorFilter{Has: "missed"}); len(d.Debtors) != 1 || d.Debtors[0].StudentID != w.c.ID {
+	if d := w.debtors(schools.DebtorFilter{Has: "missed"}); len(d.Debtors) != 2 {
 		t.Fatalf("has missed %+v", d.Debtors)
 	}
 	// Missed, the family is reminded again; a new promise can be made.
@@ -548,6 +592,28 @@ func TestPlanStanding(t *testing.T) {
 	if st := standing(); st.State != schools.PlanSettled {
 		t.Fatalf("settled %+v", st)
 	}
+	// More is owed than the plan covered: paid off, it protects nobody, and
+	// the family is reminded and not cleared.
+	w.in(func(tx pgx.Tx) error {
+		f, err := w.s.StudentTermFees(ctx, tx, tn, w.b.ID, w.term.ID)
+		if err != nil {
+			return err
+		}
+		_, err = w.s.Invoices.Amend(ctx, tx, tn, f.Invoice.Number, invoicing.AmendmentIn{Kind: invoicing.AmendAdd, Description: "Lost textbook", AmountKobo: 700_000, Reason: "Replaced"}, "user:ada")
+		return err
+	})
+	if st := standing(); st.State != schools.PlanSettled {
+		t.Fatalf("the plan is still paid off %+v", st)
+	}
+	w.in(func(tx pgx.Tx) error {
+		if c, err := w.s.Clearance(ctx, tx, tn, w.b.ID, w.term.ID); err != nil || c.Status != schools.PartlyPaid || c.BalanceKobo != 700_000 {
+			t.Fatalf("clearance past the plan %+v %v", c, err)
+		}
+		return nil
+	})
+	if r := w.remind("k9", 3, w.b.ID); r.Sent != 1 {
+		t.Fatalf("reminded past the plan %+v", r)
+	}
 	// A plan decided before the term started is not this term's.
 	w.in(func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE school_plan_requests SET decided_at = '2026-08-01' WHERE id = $1`, plan.ID); err != nil {
@@ -634,5 +700,23 @@ func TestPlanDecisionsTold(t *testing.T) {
 	})
 	if _, err := w.s.TellPlanDecision(ctx, tn, req.ID); !errors.Is(err, schools.ErrState) {
 		t.Fatalf("undecided: %v", err)
+	}
+}
+
+// A reminder that reached nobody does not use up the day, and a child
+// chosen after a brother the same day is not lost.
+func TestRemindersNotLost(t *testing.T) {
+	w := newChaseWorld(t)
+	if r := w.remind("k1", 1, w.a.ID); r.Sent != 1 || r.Families != 1 {
+		t.Fatalf("first %+v", r)
+	}
+	if r := w.remind("k2", 1, w.a.ID, w.b.ID); r.Sent != 1 || r.Skipped != 1 || outcome(r, w.b.ID).Status != schools.RemindSent || !strings.HasSuffix(outcome(r, w.a.ID).Reason, "today already") {
+		t.Fatalf("the brother after %+v", r)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE school_reminders SET nobody = true WHERE student_id = $1`, w.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := w.remind("k3", 1, w.a.ID); r.Sent != 1 {
+		t.Fatalf("after one that reached nobody %+v", r)
 	}
 }

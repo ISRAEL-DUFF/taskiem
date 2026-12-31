@@ -18,11 +18,12 @@ import (
 // The exam is the set-up's last assessment. A blank exam is a missed exam:
 // by the school's setting the subject is left out of the average and
 // ranked nowhere (absent), or counted with the exam as zero. A blank
-// continuous assessment counts as zero.
+// continuous assessment counts as zero. An exam not brought in yet is not
+// missed: the subject waits, with no grade and out of the average.
 
 // termScores are a term's scores: student, subject, then one per
-// assessment of the set-up (nil: blank). A subject a student has no scores
-// for is missing.
+// assessment of the set-up (nil: blank), without the exam while it is not
+// in yet. A subject a student has no scores for is missing.
 type termScores map[uuid.UUID]map[uuid.UUID][]*int64
 
 // SubjectScore is one student's result in one subject.
@@ -38,8 +39,10 @@ type SubjectScore struct {
 	// leaves a missed exam out of the average.
 	MissedExam bool `json:"missed_exam"`
 	Counted    bool `json:"counted"`
-	Position   int  `json:"position,omitempty"` // in the subject, among those counted
-	total      int64
+	// ExamWaiting: the exam's scores have not come in yet.
+	ExamWaiting bool `json:"exam_waiting"`
+	Position    int  `json:"position,omitempty"` // in the subject, among those counted
+	total       int64
 }
 
 // GradeCount is how many of a grade a student has.
@@ -144,11 +147,13 @@ func work(setup ResultsSetup, subjects []ClassSubject, students []enrolledStuden
 				}
 			}
 			x.Total = hundredths(x.total)
-			x.MissedExam = exam >= 0 && (exam >= len(raw) || raw[exam] == nil)
-			x.Counted = !x.MissedExam || setup.MissedExam == MissedExamCountZero
-			whole := int((x.total + 50) / 100)
-			b := setup.Grade(whole)
-			x.Grade, x.Word, x.Passed = b.Grade, b.Word, whole >= setup.PassMark
+			x.ExamWaiting = exam >= 0 && exam >= len(raw)
+			x.MissedExam = exam >= 0 && !x.ExamWaiting && raw[exam] == nil
+			x.Counted = !x.ExamWaiting && (!x.MissedExam || setup.MissedExam == MissedExamCountZero)
+			if whole := int((x.total + 50) / 100); !x.ExamWaiting {
+				b := setup.Grade(whole)
+				x.Grade, x.Word, x.Passed = b.Grade, b.Word, whole >= setup.PassMark
+			}
 			r.Taken++
 			if x.MissedExam {
 				r.MissedExam = append(r.MissedExam, sub.Name)

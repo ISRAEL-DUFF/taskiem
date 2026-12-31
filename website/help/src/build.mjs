@@ -32,6 +32,7 @@ const AREAS = [
   ['desk', 'Desk', 'Call each buyer first, send the goods with your riders, and see what you made'],
   ['team', 'Team', 'Your staff, their hours, their tasks and what each may do'],
   ['payroll', 'Payroll', 'Prepare it, check it, approve it with a code, and give each person their payslip'],
+  ['schools', 'Schools', 'Students, fees, the gate and report cards, and what each family sees'],
   ['settings', 'Settings', 'Your account, your plan and how your business is set up'],
 ];
 
@@ -105,7 +106,7 @@ const blocks = t => { const o = []; let tab = null; for (const l of t.split('\n'
 
 const pics = JSON.parse(read('pictures.json')), used = new Set();
 const have = f => existsSync(join(here, '../p', f + '.webp'));
-const ROLE = { owner: 'owners', admin: 'admins', shift_manager: 'shift managers', cashier: 'cashiers', operator: 'operators', builder: 'builders', auditor: 'auditors', viewer: 'viewers', approver: 'approvers', customer: 'customers', supplier: 'suppliers', rider: 'riders' };
+const ROLE = { owner: 'owners', admin: 'admins', shift_manager: 'shift managers', cashier: 'cashiers', operator: 'operators', builder: 'builders', auditor: 'auditors', viewer: 'viewers', approver: 'approvers', customer: 'customers', supplier: 'suppliers', rider: 'riders', bursar: 'bursars', exam_officer: 'exam officers', 'exam officer': 'exam officers', head_teacher: 'head teachers', 'head teacher': 'head teachers', gate: 'people at the gate' };
 const names = a => { const n = a.map(x => ROLE[x] ?? x.replaceAll('_', ' ')); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : n[0] ?? '' };
 
 const guide = read('guide.html'), top = read('top.html'), foot = read('foot.html'), word = readFileSync(join(root, 'docs/brand/relay/wordmark-reversed.svg'), 'utf8');
@@ -133,7 +134,7 @@ pages.forEach((p, n) => {
   writeFileSync(join(out, p.file), fill(guide, {
     ...shared, top, title: p.title, area: AREAS.find(a => a[0] === p.area)[1], areaId: p.area, on: surf.join(' '), desc: esc(plain(lead)),
     lead: inline(lead.replace(/\n/g, ' ')), more: what.length ? md(what.join('\n\n')) : '',
-    who: p.who.every(w => w === 'customer') ? 'For <b>customers</b>' : `For <b>${names(roles)}</b>${p.who.includes('customer') ? '. Customers have their own steps here too.' : ''}`,
+    who: p.who.every(w => w === 'customer') ? 'For <b>customers</b>' : `For <b>${names(roles)}</b>${p.who.includes('customer') ? '. Customers have their own steps here too.' : p.who.includes('family') && p.can.length ? '. Families have their own steps here too.' : ''}`,
     counts: count(tasks.length, 'thing to do', 'things to do', 'how') + count(sets.length, 'setting', 'settings', 'settings') + count(c.n, 'fix', 'fixes', 'wrong') + count(q, 'question', 'questions', 'questions'),
     seg: surf.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Show the steps for">${surf.map(s => `<label><input type="radio" name="on" value="${s}"><span>${{ web: 'Web', phone: 'Phone', chat: 'Chat' }[s]}</span></label>`).join('')}</div>` : `<p class="only">${{ web: 'On the web only', phone: 'In the phone app only', chat: 'In chat only' }[surf[0]] ?? ''}</p>`,
     how: (howTop ? `<div class="say">${md(howTop)}</div>` : '') + how,
@@ -146,7 +147,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'you', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'settings'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'you', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'schools', 'settings'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));

@@ -4,7 +4,7 @@
 // be it ("Maybe this: ₦30,000 on 3 Dec, marked Donation by Ada Bursar",
 // docs/spec/money-in-not-for-an-invoice.md §6.9) with Undo, so the money is
 // back in To match to match to the fees; and Dismiss with a reason for a
-// claim the school cannot find.
+// claim the school cannot find, which the family is sent.
 
 import 'package:flutter/widgets.dart';
 
@@ -28,6 +28,12 @@ String claimHowWords(String how) => switch (how) {
   'pos' => 'POS',
   _ => 'another way',
 };
+
+/// "₦30,000 by transfer", "₦2,500 in cash".
+String claimAmountWords(Map<String, dynamic> c) {
+  final how = str(c['how']);
+  return '${naira(kobo(c['amount_kobo']))} ${how == 'cash' ? 'in ' : (how == 'transfer' || how == 'pos' ? 'by ' : '')}${claimHowWords(how)}';
+}
 
 /// The claim's line: who (in To match), when it was paid, its reference
 /// and note.
@@ -90,8 +96,8 @@ class _ClaimCardState extends State<ClaimCard> {
   }
 
   Future<void> _dismiss() async {
-    final done = await showTkOpenSheet<bool>(context, (_) => DismissClaimSheet(auth: widget.auth, claim: _c));
-    if (done == true) widget.onDone('The claim of ${naira(kobo(_c['amount_kobo']))} is dismissed.');
+    final done = await showTkOpenSheet<String>(context, (_) => DismissClaimSheet(auth: widget.auth, claim: _c));
+    if (done != null) widget.onDone(done);
   }
 
   String _undoSaid(Map<String, dynamic> x) => 'Undo: ${str(x['what_it_was']).replaceAll("'", '’')}, ${naira(kobo(x['amount_kobo']))}. The money goes back to To match';
@@ -114,7 +120,7 @@ class _ClaimCardState extends State<ClaimCard> {
           children: [
             TkListRow(
               key: ValueKey('claim ${_c['id']}'),
-              title: '$amount by ${claimHowWords(str(_c['how']))}',
+              title: claimAmountWords(_c),
               sub: claimLine(_c, student: widget.student),
               subLines: 3,
               icon: 'b-query',
@@ -153,7 +159,8 @@ class _ClaimCardState extends State<ClaimCard> {
 }
 
 /// Dismiss a claim the school cannot find, with why (POST
-/// /v1/schools/claims/{id}/resolve, school.manage). Pops true once done.
+/// /v1/schools/claims/{id}/resolve, school.manage). The family is sent the
+/// reason once. Pops what was done, in words.
 class DismissClaimSheet extends StatefulWidget {
   const DismissClaimSheet({super.key, required this.auth, required this.claim});
   final Auth auth;
@@ -179,15 +186,19 @@ class _DismissClaimSheetState extends State<DismissClaimSheet> with TkSending {
   }
 
   Future<void> _go() => sending(() async {
-    await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()});
-    return true;
+    final r = mapOf(await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()}));
+    final sent = mapOf(r?['sent']);
+    final what = 'The claim of ${naira(kobo(widget.claim['amount_kobo']))} is dismissed';
+    if (sent == null) return '$what.';
+    final not = notReached(sent);
+    return not == null ? '$what, and the family is told.' : '$what. $not';
   });
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
     fit: true,
     title: 'Dismiss what they said?',
-    crumb: '${naira(kobo(widget.claim['amount_kobo']))} by ${claimHowWords(str(widget.claim['how']))} · ${dayWords(str(widget.claim['paid_on']))}',
+    crumb: '${claimAmountWords(widget.claim)} · ${dayWords(str(widget.claim['paid_on']))}',
     wrong: error,
     danger: true,
     action: busy ? 'Dismissing…' : 'Dismiss it',
@@ -196,7 +207,7 @@ class _DismissClaimSheetState extends State<DismissClaimSheet> with TkSending {
     second: 'Keep it',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Why', hint: 'Kept with what they said.', child: TkTextBox(controller: _reason, max: 300, lines: 2))]),
+      TkFormGroup(children: [TkKitField(label: 'Why', hint: 'The family reads this: it is sent to their guardians, and shown on their page.', child: TkTextBox(controller: _reason, max: 300, lines: 2))]),
     ],
   );
 }

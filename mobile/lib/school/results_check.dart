@@ -13,7 +13,7 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
-import '../chat/groups.dart' show pickOneOf;
+import '../chat/groups.dart' show askSure, pickOneOf;
 import '../chat/words.dart' show CardTone, naira;
 import '../kit/boxes.dart' show TkBoxes;
 import '../kit/forms.dart' show errorWords;
@@ -596,6 +596,8 @@ class _HeadCommentsPageState extends State<_HeadCommentsPageOpen> {
     );
   }
 
+  Future<bool> _leave(int n) => askSure(context, title: 'Leave without saving?', body: '${count(n, 'comment')} you typed ${n == 1 ? 'is' : 'are'} not saved yet, and will be lost.', ok: 'Leave without saving', cancel: 'Keep typing', danger: true);
+
   @override
   Widget build(BuildContext context) {
     final x = _x;
@@ -607,34 +609,42 @@ class _HeadCommentsPageState extends State<_HeadCommentsPageOpen> {
     final n = _changed.length;
     // A comment over its 500 (typed by voice, in whole): Save waits.
     final over = _drafts.values.any((c) => c.text.runes.length > 500);
-    return TkPageScreen(
-      title: 'Head’s comments',
-      backLabel: 'Back to the class',
-      description: 'The head’s comment on each report card, one student at a time: say it or type it, then Next. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
-      foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 || over ? null : _save) : null,
-      children: [
-        if (_error != null) resultsError(_error!, _load),
-        if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
-        if (x != null)
-          TkPageFigure(
-            label: str(x['class']),
-            figure: '${all.where((s) => _drafts[str(s['student_id'])]!.text.trim().isNotEmpty).length}',
-            after: 'of ${all.length} written',
-            line: may && all.any((s) => _drafts[str(s['student_id'])]!.text.trim().isEmpty) ? 'The rest come from your templates when you approve' : '',
-          ),
-        if (x != null && all.length > 8) TkSearchBox(controller: _find, hint: 'Find a student, by name or admission number', margin: EdgeInsets.zero, onChanged: (_) => setState(() {})),
-        if (x != null && students.isEmpty) TkSection(empty: 'No student here by that name or number.', children: const []),
-        if (x != null && students.isNotEmpty)
-          TkSection(
-            children: [
-              for (var i = 0; i < students.length; i++)
-                if (may && str(students[i]['student_id']) == _open)
-                  _box(students[i], i + 1 < students.length ? students[i + 1] : null)
-                else
-                  _row(students[i], may),
-            ],
-          ),
-      ],
+    return PopScope(
+      // What was typed is asked about before it is left (as the web does).
+      canPop: n == 0,
+      onPopInvokedWithResult: (did, _) async {
+        if (did || _busy || !await _leave(n) || !context.mounted) return;
+        Navigator.of(context).pop();
+      },
+      child: TkPageScreen(
+        title: 'Head’s comments',
+        backLabel: 'Back to the class',
+        description: 'The head’s comment on each report card, one student at a time: say it or type it, then Next. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
+        foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 || over ? null : _save) : null,
+        children: [
+          if (_error != null) resultsError(_error!, _load),
+          if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
+          if (x != null)
+            TkPageFigure(
+              label: str(x['class']),
+              figure: '${all.where((s) => _drafts[str(s['student_id'])]!.text.trim().isNotEmpty).length}',
+              after: 'of ${all.length} written',
+              line: may && all.any((s) => _drafts[str(s['student_id'])]!.text.trim().isEmpty) ? 'The rest come from your templates when you approve' : '',
+            ),
+          if (x != null && all.length > 8) TkSearchBox(controller: _find, hint: 'Find a student, by name or admission number', margin: EdgeInsets.zero, onChanged: (_) => setState(() {})),
+          if (x != null && students.isEmpty) TkSection(empty: 'No student here by that name or number.', children: const []),
+          if (x != null && students.isNotEmpty)
+            TkSection(
+              children: [
+                for (var i = 0; i < students.length; i++)
+                  if (may && str(students[i]['student_id']) == _open)
+                    _box(students[i], i + 1 < students.length ? students[i + 1] : null)
+                  else
+                    _row(students[i], may),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -656,7 +666,10 @@ class _ScoreSheetState extends State<ScoreSheet> with TkSending {
   late String _sid = str(_subjects.firstOrNull?['subject_id']);
   late ScoreEdits _edits = _editsFor(_sid);
 
-  ScoreEdits _editsFor(String sid) => ScoreEdits(_assessments, (_subjects.where((s) => str(s['subject_id']) == sid).firstOrNull?['scores'] as List?) ?? const [])..addListener(_typed);
+  ScoreEdits _editsFor(String sid) {
+    final s = _subjects.where((s) => str(s['subject_id']) == sid).firstOrNull;
+    return ScoreEdits(_assessments, (s?['scores'] as List?) ?? const [], examWaiting: s?['exam_waiting'] == true)..addListener(_typed);
+  }
 
   void _typed() => setState(() {});
 
@@ -712,12 +725,18 @@ class _ScoreSheetState extends State<ScoreSheet> with TkSending {
 /// The scores of one subject being put right: which assessments, and what
 /// each should be. One to begin with; Another score adds the next.
 class ScoreEdits extends ChangeNotifier {
-  ScoreEdits(this.assessments, this.was) {
+  ScoreEdits(this.assessments, this.was, {this.examWaiting = false}) {
     // The last (the exam) first: the one most often put right.
     if (assessments.isNotEmpty) _add(assessments.length - 1);
   }
   final List<Map<String, dynamic>> assessments;
   final List<Object?> was;
+
+  /// The exam's scores are still to come in for the class.
+  final bool examWaiting;
+
+  /// What a blank score of assessment [i] means.
+  String blankWords(int i) => i != assessments.length - 1 ? 'Blank' : (examWaiting ? 'Not in yet' : 'Absent');
   final _rows = <({int which, TextEditingController to})>[];
 
   int get length => _rows.length;
@@ -830,7 +849,7 @@ class ScoreFields extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(0, 6, 0, 11),
                   decoration: tkFieldLine(context),
                   alignment: Alignment.centerLeft,
-                  child: Text(edits.wasOf(x.which) == null ? (x.which == edits.assessments.length - 1 ? 'Absent' : 'Blank') : num2(edits.wasOf(x.which)), style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: t.muted)),
+                  child: Text(edits.wasOf(x.which) == null ? edits.blankWords(x.which) : num2(edits.wasOf(x.which)), style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: t.muted)),
                 ),
               ),
             ),
@@ -841,7 +860,7 @@ class ScoreFields extends StatelessWidget {
                 controller: x.to,
                 decimal: true,
                 figure: 24,
-                hint: x.which == edits.assessments.length - 1 ? 'Absent' : 'Blank',
+                hint: edits.blankWords(x.which),
                 end: Text('of ${num2(edits._max(x.which))}', style: tkText(size: 16, color: t.muted)),
               ),
             ),
@@ -899,7 +918,7 @@ class _ApproveSheetState extends State<ApproveSheet> with TkSending {
         TkSection(
           inset: 56,
           children: [
-            if (rec != null) TkListRow(title: 'Head’s comments', icon: 'b-note', sub: '$typed typed · ${kobo(rec['students']) - typed} from templates'),
+            if (rec != null) TkListRow(title: 'Head’s comments', icon: 'b-note', sub: typed == kobo(rec['students']) ? 'All typed' : '$typed typed · the other ${kobo(rec['students']) - typed} from your templates, or blank', subLines: 3),
             for (final l in familiesPlan(mapOf(c['families_plan']), kobo(c['students']))) TkListRow(title: l.title, sub: l.sub, subLines: 3, icon: l.icon, amount: '${l.n}'),
             // The server works out who is told and who is held once the class is approved.
             if (c['families_plan'] == null) const TkListRow(title: 'Families told', sub: 'Who is told, held for fees or can’t be reached shows once it is approved', icon: 'b-send', subLines: 4),
@@ -946,7 +965,7 @@ class _SendBackSheetState extends State<SendBackSheet> with TkSending {
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
-      const TkSheetWords('Sheets, scores and comments open again, so the teachers can change them. They see why.'),
+      const TkSheetWords('Sheets, scores and comments open again, so the teachers can change them. They and the class teacher see why.'),
       TkFormGroup(
         children: [TkKitField(label: 'Why', count: '${_reason.text.length} of 500', child: TkTextBox(controller: _reason, lines: 2, max: 500))],
       ),
@@ -970,6 +989,26 @@ class _DecideSheetState extends State<DecideSheet> with TkSending {
   late final _reason = TextEditingController()..addListener(() => setState(() {}));
   bool _declining = false;
 
+  /// What approving it does, worked out by the server as the sheet opens:
+  /// the new report cards and the families messaged.
+  Map<String, dynamic>? _effect;
+  String get _path => '$resultsApi/corrections/${Uri.encodeComponent(str(widget.k['id']))}';
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    try {
+      final r = mapOf(await widget.auth.transport.send('POST', _path, body: const {'decision': 'check', 'reason': ''}));
+      if (mounted) setState(() => _effect = mapOf(r?['effect']));
+    } on Object catch (e) {
+      if (mounted) setState(() => error = errorWords(e));
+    }
+  }
+
   @override
   void dispose() {
     _reason.dispose();
@@ -977,8 +1016,8 @@ class _DecideSheetState extends State<DecideSheet> with TkSending {
   }
 
   Future<void> _decide(String decision) => sending(() async {
-    await widget.auth.transport.send('POST', '$resultsApi/corrections/${Uri.encodeComponent(str(widget.k['id']))}', body: {'decision': decision, 'reason': _reason.text.trim()});
-    return decision == 'approve' ? 'Correction approved' : 'Correction declined';
+    final r = mapOf(await widget.auth.transport.send('POST', _path, body: {'decision': decision, 'reason': _reason.text.trim()}));
+    return decision == 'approve' ? effectDone(mapOf(r?['effect'])) : 'Correction declined';
   });
 
   @override
@@ -1000,7 +1039,7 @@ class _DecideSheetState extends State<DecideSheet> with TkSending {
       crumb: 'Asked by ${str(k['asked_by'])}, ${dayShort(str(k['asked_at']))}',
       wrong: error,
       action: busy ? 'Saving…' : (_declining ? 'Decline the correction' : 'Approve the correction'),
-      onAction: busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _decide(_declining ? 'decline' : 'approve'),
+      onAction: busy || (_declining ? _reason.text.trim().isEmpty : _effect == null) ? null : () => _decide(_declining ? 'decline' : 'approve'),
       secondUnder: true,
       second: _declining ? 'Back' : 'Decline',
       secondDanger: !_declining,
@@ -1013,6 +1052,7 @@ class _DecideSheetState extends State<DecideSheet> with TkSending {
         if (str(k['reason']).isNotEmpty) TkQuoted(str(k['reason']), ''),
         if (one == null) TkSection(title: 'What it changes', inset: 56, children: _changeRows(s)),
         TkQuiet([if (one != null) '${changeWords(one).split(': ').last.split(' · ').first}.', '${summaryWords(s)}.'].join(' ')),
+        if (!_declining && (_effect != null || error == null)) TkQuiet(_effect == null ? 'Working out who is messaged…' : effectWords(_effect!)),
         if (_declining)
           TkFormGroup(
             children: [TkKitField(label: 'Why not', count: '${_reason.text.length} of 500', child: TkTextBox(controller: _reason, lines: 2, max: 500, autofocus: true))],
@@ -1371,12 +1411,12 @@ class _FamiliesPageState extends State<_FamiliesPageOpen> {
     final told = f == null ? null : familiesTold(f);
     final tabs = [
       if (held.isNotEmpty) ('held', 'Held ${held.length}'),
-      if (nobody.isNotEmpty) ('nobody', 'Can’t be reached ${nobody.length}'),
+      if (nobody.isNotEmpty) ('nobody', 'Not reached ${nobody.length}'),
       if (released.isNotEmpty) ('released', 'Sent once cleared ${released.length}'),
     ];
     // Cleared or reached since: the tab it was on may be gone.
     final on = tabs.any((x) => x.$1 == _show) ? _show! : tabs.firstOrNull?.$1;
-    final said = [if (held.isNotEmpty) '${held.length} held for fees', if (nobody.isNotEmpty) '${nobody.length} can’t be reached', if (released.isNotEmpty) '${released.length} sent once cleared'];
+    final said = [if (held.isNotEmpty) '${held.length} held for fees', if (nobody.isNotEmpty) '${nobody.length} not reached', if (released.isNotEmpty) '${released.length} sent once cleared'];
     return TkPageScreen(
       title: 'Families',
       backLabel: 'Back to the class',
@@ -1395,7 +1435,7 @@ class _FamiliesPageState extends State<_FamiliesPageOpen> {
           if (tabs.length > 1) TkWide(child: TkChips<String>(label: 'Show', chips: tabs, on: on!, onPick: (v) => setState(() => _show = v))),
           if (on != null)
             TkSection(
-              title: tabs.length > 1 ? null : const {'held': 'Held for fees', 'nobody': 'Can’t be reached', 'released': 'Sent once cleared'}[on],
+              title: tabs.length > 1 ? null : const {'held': 'Held for fees', 'nobody': 'Not reached', 'released': 'Sent once cleared'}[on],
               children: [for (final n in on == 'held' ? held : (on == 'nobody' ? nobody : released)) _row(n, on, c)],
             ),
           if (on == 'held' && held.any((n) => n['nobody'] != true))
@@ -1428,7 +1468,7 @@ class _FamiliesPageState extends State<_FamiliesPageOpen> {
         letters: name,
         sub: noticeLine(n, naira),
         subLines: 4,
-        foot: on == 'nobody' && may ? TkInWords(label: 'Add a phone', semantics: 'Add a guardian’s phone for $name', size: 15, room: const EdgeInsets.symmetric(vertical: 9), onTap: open) : null,
+        foot: on == 'nobody' && n['no_phone'] == true && may ? TkInWords(label: 'Add a phone', semantics: 'Add a guardian’s phone for $name', size: 15, room: const EdgeInsets.symmetric(vertical: 9), onTap: open) : null,
         onTap: may ? open : null,
       );
     }

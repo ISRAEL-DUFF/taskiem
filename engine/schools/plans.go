@@ -32,6 +32,8 @@ import (
 const (
 	PlanGood    = "good"
 	PlanArrears = "arrears"
+	// PlanSettled is a plan paid off. It protects nobody: what the student
+	// still owes past it, or for a later term, is owed like any fees.
 	PlanSettled = "settled"
 )
 
@@ -139,9 +141,8 @@ func (s *Schools) standing(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p p
 	if st.Instalments == nil {
 		st.Instalments = []Instalment{}
 	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(p.amount_kobo), 0) FROM customer_invoice_payments p JOIN school_term_invoices ti ON ti.invoice_id = p.invoice_id
-		WHERE ti.tenant_id = $1 AND ti.student_id = $2 AND p.created_at >= $3 AND p.undoes IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)`, tenant, p.student, p.decidedAt).Scan(&st.PaidSinceKobo); err != nil {
+	var err error
+	if st.PaidSinceKobo, err = paidSince(ctx, tx, tenant, p.student, p.decidedAt); err != nil {
 		return st, err
 	}
 	balance, err := studentBalance(ctx, tx, tenant, p.student)

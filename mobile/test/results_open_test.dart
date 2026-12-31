@@ -170,7 +170,20 @@ void main() {
     await calm(t);
     await looks(t, 'results-decline');
     await tap(t, find.text('Decline the correction'));
-    expect(sent.single.body, {'decision': 'decline', 'reason': 'The script says 45.'});
+    // The check it opens with changes nothing.
+    expect(sent.first.body, {'decision': 'check', 'reason': ''});
+    expect(sent.last.body, {'decision': 'decline', 'reason': 'The script says 45.'});
+    expect(sent, hasLength(2));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a correction approved: the cards and families said before, and after', (t) async {
+    final sent = await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c2', title: 'JSS 1A'));
+    await tap(t, find.text('Decide'));
+    expect(find.text('2 new report cards are made, and 1 family is messaged at once, as its child’s own result changes. This can’t be undone.'), findsOneWidget);
+    await tap(t, find.text('Approve the correction'));
+    expect([for (final s in sent) (s.body! as Map)['decision']], ['check', 'approve']);
+    expect(find.text('Correction approved: 2 new report cards, 1 family messaged'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
 

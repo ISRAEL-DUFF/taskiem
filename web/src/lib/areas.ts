@@ -74,7 +74,8 @@ export function areaOffFor(pathname: string, areas: Me["areas"]): AreaKey | unde
 
 /** What turning an area off hides, in a sentence. */
 export function offWords(area: AreaKey): string {
-  return `${AREA_NAMES[area]} will disappear from your menu and the pages that use it. Nothing is deleted: turn it on again any time and it is all back.`;
+  const stops = area === "schools" ? " The daily close stops, no more fee reminders go to families, and the gate page stops working." : "";
+  return `${AREA_NAMES[area]} will disappear from your menu and the pages that use it.${stops} Nothing is deleted: turn it on again any time and it is all back.`;
 }
 
 /** Areas that need this one while they are on. */

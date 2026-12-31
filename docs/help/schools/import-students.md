@@ -24,7 +24,6 @@ Taskiem checks every line first and shows you what will happen. Nothing is saved
 
 - You are starting with Taskiem and have your students in Excel or Google Sheets.
 - A new session starts and many new children join.
-- A child has a brother or sister in the school already.
 - You want to add a second parent to a child.
 - You want to correct names, classes or dates of birth for many children.
 
@@ -62,7 +61,7 @@ Do this on a computer, in Excel or Google Sheets. It is the same file for the we
 3. Put one child on each line under it.
 4. Write each class as it is on **Classes and terms**, such as JSS 1 A.
 5. For a child with two guardians, use two lines. Repeat the child's name, admission number and class, and change the guardian.
-6. Write a date of birth with two figures for the day and the month, such as 03/04/2015.
+6. Write a date of birth as day, month, year, such as 3/4/2015 for the 3rd of April.
 7. For brothers and sisters, write the same guardian's phone on each child's line. That puts them in one family.
 8. Save the file as **CSV**. An Excel file (.xlsx) is not taken.
 
@@ -79,13 +78,13 @@ For example:
 
 Make the file on a computer, then send it to your phone, or save it where your phone can open it.
 
-**What happens next:** the file is ready to bring in. Excel sometimes drops the first 0 of a phone number, and the 0 in a date such as 03/04/2015. Look at both before you save.
+**What happens next:** the file is ready to bring in. Excel sometimes drops the first 0 of a phone number. Look at the phones before you save.
 
 **To undo it:** nothing is in Taskiem yet, so change the file as you like.
 
 ### Bring the file in
 
-**Check the phones first.** A wrong phone puts a child in another family, and that family then gets the child's fee messages. No page lets you correct a phone or take a guardian off later.
+**Check the phones first.** A new child with a wrong phone can come into another family, and that family then gets the child's fee messages. A child who is here already is never moved to another family by a file.
 
 **On the web**
 
@@ -122,7 +121,7 @@ One bad line stops the whole file. Nothing is saved.
 2. Put each line right in your spreadsheet, and save it as CSV again.
 3. Tap **Change** and choose the file again.
 
-**What happens next:** the file is checked from the start. You may see new lines the second time. Classes, and families already here, are checked only when every line can be read.
+**What happens next:** the file is checked from the start. All the mistakes are listed at once, so one round is usually enough.
 
 **To undo it:** nothing was saved, so there is nothing to undo.
 
@@ -140,9 +139,11 @@ One bad line stops the whole file. Nothing is saved.
 1. Make the same file, then bring it in from **Students**, with the arrow at the top.
 2. In the check, look for **Already here**.
 
-**What happens next:** the child or the guardian joins the family. From then on every guardian in the family gets its fee messages.
+**What happens next:** the child or the guardian joins the family. From then on every guardian in the family gets its fee messages. A family has up to 6 guardians.
 
-**To undo it:** no page can take a guardian off a family. Check the phone before you save.
+You can do the same with no file. See **Families** and **Students**.
+
+**To undo it:** remove the guardian on **Families**, or change the child's family on the child's page.
 
 ### Correct many students at once
 
@@ -150,7 +151,7 @@ One bad line stops the whole file. Nothing is saved.
 
 1. Make a file with the children to correct, each with the same admission number as now.
 2. Put in the right name, class or date of birth.
-3. Write the guardian's name, phone, email and relationship as they are now. An email or relationship you leave out is emptied.
+3. Write the guardian's name and phone as they are now. Only an owner can see them in full, so ask an owner if you do not have them.
 4. Bring the file in. The children should be **Updated**, not **Added**.
 
 **On the phone**
@@ -158,7 +159,7 @@ One bad line stops the whole file. Nothing is saved.
 1. Make the same file, then bring it in from **Students**, with the arrow at the top.
 2. Look at **To update** before you save.
 
-**What happens next:** the name, class and guardian become what the file says. A date of birth you leave out stays as it was. A child whose class changes is in the new class for the running term too. An invoice already sent does not change.
+**What happens next:** the name and class become what the file says. A guardian with the same phone number gets the name in the file. A new phone number is added as one more guardian, and the old one stays. An email, a relationship or a date of birth you leave out stays as it was. A child whose class changes is in the new class for the running term too. An invoice already sent does not change.
 
 **To undo it:** bring in a file with the old details.
 
@@ -184,7 +185,7 @@ There is nothing to set up. These are the columns the file may have.
 | `phone` | guardian phone, parent phone, phone number | Yes. 08031234567 or +2348031234567 |
 | `email` | guardian email, parent email | No |
 | `relationship` | relation | No |
-| `date of birth` | dob, birthday | No. 21/03/2015 (day first) or 2015-03-21. Write the 3rd of April as 03/04, not 3/4 |
+| `date of birth` | dob, birthday | No. 21/3/2015 (day, month, year) or 2015-03-21 |
 
 ## Messages it sends
 
@@ -194,16 +195,20 @@ None. No parent and no member of staff is told when students are brought in.
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "The file has no column "phone"; its first line names the columns: ..." | The first line lacks a name that Taskiem knows. Or the file is an Excel file, or has semicolons in place of commas. | Write the column names as this page gives them, and save it as CSV with commas. |
+| "This is not a CSV file. If it is an Excel file, open it in Excel, choose File, Save As, then CSV (Comma delimited)..." | You chose an Excel file, or another kind. | Do what it says, and choose the file that saves. |
+| "The columns are separated by semicolons, and a CSV needs commas..." | Excel saved the file with another sign between the columns. | Save it again as it says. Google Sheets always uses commas. |
+| "The file has no column "phone"; its first line names the columns: ..." | The first line lacks a name that Taskiem knows. | Write the column names as this page gives them. |
+| "GCA/003 is in the family with the phone •••2222, and this file would move them to the family with the phone •••4567. A file never moves a child to another family..." (the admission numbers of each family are there too) | The phone in the file is of another family, or it is wrong. | Correct the phone. If the child really changes family, open the child's page and press **Change family**. |
+| "the family of GCA/001 would have 7 guardians: a family has up to 6" | The file adds too many. | Take some out, or remove a guardian first on **Families**. |
 | "The file is empty or not a CSV" | Taskiem cannot read it. | Save it again as CSV. |
 | "The file has no students under its first line" | It has only the names of the columns. | Add the children and save again. |
 | "The file is larger than 5 MB; import it in parts" or "the file has more than 5000 lines; import it in parts" | It is too big. | Cut it into two files or more. |
 | "2 lines cannot be imported; nothing was saved." (the phone says "Nothing was saved: 2 lines to fix.") | Those lines have mistakes. | Put them right, and check the file again. |
-| "the school has no class "Primary 9": add it under Classes first" | The class is not in Taskiem, or its arm is missing. | Add the class, or write it with its arm, such as Primary 1 A. |
+| "the school has no class "Primary 9": add it under Classes first" | The class is not in Taskiem, or it has one arm or more and the arm is not written. | Add the class, or write it with its arm, such as Primary 1 A. |
 | "the class "X" could be A or B: write it as the Classes page does" | Two of your classes fit what is written. | Write the class in full. |
 | "the student's name is missing or longer than 120 characters" | The name is empty or too long. | Fill it in. |
 | "the admission number is missing", or it "has characters other than letters, digits, '/', '_', '.' and '-'" | It is empty, or has a space or another sign. | Write it with a stroke or a dash. |
-| "the date of birth "X" is not a past date (write 2015-03-21 or 21/03/2015)" | The date is wrong, or written another way, such as 3/4/2015. | Write two figures for the day, two for the month and four for the year: 03/04/2015. |
+| "the date of birth "X" is not a past date (write the day, the month, then the year, such as 21/3/2015, or 2015-03-21)" | The date is wrong, or written another way, such as the month first. | Write the day, the month and the year in four figures. |
 | "the guardian's name is missing" | Each line needs a guardian. | Fill it in. |
 | ""0803" is not a phone number (write 08031234567 or +2348031234567)" | The number is too short, or Excel dropped its first 0. | Correct it. |
 | "the admission number X is on line N with another name" (or "in another class", or "with another date of birth") | Two lines say different things about one child. | Make them the same, or give the second child their own number. |
@@ -220,6 +225,7 @@ None. No parent and no member of staff is told when students are brought in.
 - It does not make classes. Add them first.
 - It does not save the good lines and leave the bad ones. It is the whole file or nothing.
 - It does not remove a child who is not in the file.
+- It does not move a child from one family to another.
 - It does not remove a guardian who is not in the file.
 - It does not bring in what children already owe, or old payments.
 - It does not give you an empty file to fill in. Use the example on this page.
@@ -230,11 +236,13 @@ None. No parent and no member of staff is told when students are brought in.
 
 **Must I put every student in one file?** No. You can bring in one class at a time.
 
+**Can I bring in results or fees with this file?** No. It takes the students, their classes and their guardians only.
+
 **Can I bring in a child with no guardian?** No, a file needs one. In **Add a student** you can leave the guardian empty.
 
 **Will parents get a message when I upload?** No.
 
-**A parent has a new phone number. Can I change it with a file?** A file adds the new number. It does not take the old one off, and no page does. The old number goes on getting the messages.
+**A parent has a new phone number. Can I change it with a file?** No. A file adds the new number and leaves the old one. Change it on **Families**, or on the child's page.
 
 **How do I save as CSV in Excel?** Open the file, choose **Save As**, and choose CSV as the type. In Google Sheets, choose **Download**, then CSV.
 

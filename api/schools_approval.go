@@ -224,7 +224,8 @@ func (s *Server) askCorrection(w http.ResponseWriter, r *http.Request) {
 }
 
 // decideCorrection approves or declines a correction: {decision:
-// approve|decline, reason?}.
+// approve|decline, reason?}; or, with decision check, says what approving
+// it would do and changes nothing.
 func (s *Server) decideCorrection(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -242,6 +243,9 @@ func (s *Server) decideCorrection(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if x, err = s.schoolsSvc().DecideCorrection(r.Context(), tx, p.TenantID, id, req, resultsViewer(r), p.Actor()); err != nil {
 			return resultsErr(err)
+		}
+		if req.Decision == "check" {
+			return nil
 		}
 		return auditTx(r, tx, "school.results.correction."+x.State, id.String(), map[string]any{"class": x.ClassID, "kind": x.Kind,
 			"subject": x.Subject, "reason": x.Reason, "decision_reason": x.DecisionReason, "students": x.Summary.Students})

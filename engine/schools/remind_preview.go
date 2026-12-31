@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -64,12 +63,14 @@ func (p ReminderPlan) Students() []uuid.UUID {
 }
 
 // NextRung is the rung after the last one a debtor's family got: the
-// first when none was sent, the last (3) at most.
+// first when none was sent, and never past the one for the days they are
+// late (RungForDays), however many were sent: a family is not written to
+// more firmly than its due date says.
 func NextRung(d Debtor) int {
 	if d.LastReminder == nil || d.LastReminder.Nobody {
 		return 1
 	}
-	return min(d.LastReminder.Rung+1, 3)
+	return min(d.LastReminder.Rung+1, RungForDays(daysLate(d)))
 }
 
 // OwingDebtors are the school's debtors among the students given, in the
@@ -96,9 +97,10 @@ func (s *Schools) OwingDebtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 }
 
 // PlanReminders is what reminding these debtors would do now: by family,
-// each family at the next rung of the child furthest up the ladder (so a
-// family gets one message), worded as the school's ladder words it.
-func (s *Schools) PlanReminders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, debtors []Debtor) (ReminderPlan, error) {
+// each family at the rung given, else at the next rung of the child
+// furthest up the ladder (so a family gets one message), worded as the
+// school's ladder words it.
+func (s *Schools) PlanReminders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, debtors []Debtor, rung ...int) (ReminderPlan, error) {
 	out := ReminderPlan{Families: []FamilyReminder{}, Skipped: []ReminderSkip{}}
 	today := s.today()
 	byFamily := map[uuid.UUID]*FamilyReminder{}
@@ -112,8 +114,6 @@ func (s *Schools) PlanReminders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			why = "a promise to pay by " + dateWords(d.Promise.PromisedOn)
 		case d.Plan != nil && d.Plan.State == PlanGood:
 			why = "a payment plan in good standing"
-		case d.Plan != nil && d.Plan.State == PlanSettled:
-			why = "a payment plan settled"
 		case d.BalanceKobo <= 0:
 			why = "nothing due"
 		}
@@ -130,6 +130,9 @@ func (s *Schools) PlanReminders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		f.Students = append(f.Students, d)
 		f.BalanceKobo += d.BalanceKobo
 		f.Rung = max(f.Rung, NextRung(d))
+		if len(rung) > 0 {
+			f.Rung = rung[0]
+		}
 	}
 	if len(order) == 0 {
 		return out, nil
@@ -144,16 +147,21 @@ func (s *Schools) PlanReminders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	}
 	for _, id := range order {
 		f := byFamily[id]
-		// One message per rung per day per family, as SendReminders keeps.
-		var already bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_reminders WHERE tenant_id = $1 AND family_id = $2 AND rung = $3 AND sent_on = $4)`,
-			tenant, id, f.Rung, today.Format(time.DateOnly)).Scan(&already); err != nil {
+		// One message per rung per day about a child, as SendReminders keeps.
+		already, err := remindedToday(ctx, tx, tenant, id, f.Rung, today)
+		if err != nil {
 			return out, err
 		}
-		if already {
-			for _, d := range f.Students {
+		left := f.Students[:0:0]
+		for _, d := range f.Students {
+			if already[d.StudentID] {
+				f.BalanceKobo -= d.BalanceKobo
 				out.Skipped = append(out.Skipped, ReminderSkip{Debtor: d, Reason: fmt.Sprintf("the family was sent reminder %d today already", f.Rung)})
+				continue
 			}
+			left = append(left, d)
+		}
+		if f.Students = left; len(left) == 0 {
 			continue
 		}
 		picks := make([]*chosen, len(f.Students))

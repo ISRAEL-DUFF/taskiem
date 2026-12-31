@@ -126,11 +126,19 @@ String placeWords(Map<String, dynamic> x) {
   return '${ordinal(p)}${x['tied'] == true ? ' =' : ''}';
 }
 
-/// A subject's scores, short: "CA1 8 · CA2 9 · Exam 51", ABS for a blank exam.
+/// How many of a student's subjects wait for the exam's scores: "1 subject
+/// waiting for the exam", or ''.
+String examWaitingWords(Map<String, dynamic> st) {
+  final n = maps(st['subjects']).where((x) => x['exam_waiting'] == true).length;
+  return n == 0 ? '' : '${count(n, 'subject')} waiting for the exam';
+}
+
+/// A subject's scores, short: "CA1 8 · CA2 9 · Exam 51", ABS for a blank
+/// exam, "Exam not in yet" while its scores are to come.
 String scoresLine(Map<String, dynamic> x, List<Map<String, dynamic>> assessments) {
   final scores = (x['scores'] as List? ?? const []);
   final last = assessments.length - 1;
-  return [for (var i = 0; i < assessments.length; i++) '${str(assessments[i]['name'])} ${i < scores.length && scores[i] != null ? num2(scores[i]) : (i == last ? 'ABS' : '–')}'].join(' · ');
+  return [for (var i = 0; i < assessments.length; i++) '${str(assessments[i]['name'])} ${i < scores.length && scores[i] != null ? num2(scores[i]) : (i != last ? '–' : (x['exam_waiting'] == true ? 'not in yet' : 'ABS'))}'].join(' · ');
 }
 
 /// What a sheet changed: "Mathematics: 12 scores changed", "English: new".
@@ -144,17 +152,27 @@ String changeLine(Map<String, dynamic> c) {
 String uploadTitle(Map<String, dynamic> u) {
   final kind = str(u['kind']);
   final subject = str(u['subject']);
+  final note = str(u['note']);
+  if (kind == 'edit' && str(u['student']).isEmpty && note.isNotEmpty) return '$subject · ${note[0].toLowerCase()}${note.substring(1)}';
   if (kind == 'edit') return '${str(u['student']).isEmpty ? 'A student' : str(u['student'])} · $subject changed';
   if (kind == 'correction') return str(u['student']).isEmpty ? 'Correction · ${subject.isEmpty ? 'class sheet' : subject}' : 'Correction · ${str(u['student'])} · $subject';
   return subject.isNotEmpty ? subject : 'Class sheet · ${namesLine(strs(u['subjects']))}';
 }
 
-/// What an upload changed: "first upload", "12 scores changed".
+/// What an upload changed: "first upload", "12 scores changed · 1 new subject".
 String uploadChanges(List<Map<String, dynamic>> changes) {
   if (changes.isNotEmpty && changes.every((c) => c['new'] == true)) return 'first upload';
   final n = changes.fold<int>(0, (t, c) => t + kobo(c['changed']));
-  return n == 0 ? 'no changes' : '${count(n, 'score')} changed';
+  final fresh = changes.where((c) => c['new'] == true).length;
+  final parts = [if (n > 0) '${count(n, 'score')} changed', if (fresh > 0) count(fresh, 'new subject')];
+  return parts.isEmpty ? 'no changes' : parts.join(' · ');
 }
+
+/// What a blank exam does to a student (a sheet's plan).
+String absentWords(String subject, String counts) => counts == 'zero' ? '$subject: absent, and it counts as 0' : '$subject: absent, and left out of their average';
+
+/// What a class sheet does to one kind of record: "3 added, 1 replaced".
+String recordMoves(Map<String, dynamic> r) => [if (kobo(r['added']) > 0) '${kobo(r['added'])} added', if (kobo(r['replaced']) > 0) '${kobo(r['replaced'])} replaced'].join(', ');
 
 /// What a correction changes for one student and subject: "Mathematics:
 /// Exam 58 → 64 · grade B → A" (the total is the row's figure, [totalMove]).
@@ -191,7 +209,7 @@ String totalMove(Map<String, dynamic> c) {
 String summaryWords(Map<String, dynamic> s) {
   final parts = <String>[];
   final n = kobo(s['students']);
-  if (n > 0) parts.add('New cards for ${count(n, 'student')}');
+  if (n > 0) parts.add('Scores change for ${count(n, 'student')}');
   final p = kobo(s['positions']);
   if (p > 0) parts.add('positions move for $p');
   final r = kobo(s['record_students']);
@@ -228,13 +246,17 @@ String channelWords(Map<String, dynamic>? ch) {
 /// Why a held result went, in words.
 const releasedWords = {'paid': 'paid in full', 'plan': 'on a plan in good standing', 'override': 'cleared by override', 'no_fees': 'nothing to pay', 'not_held': 'results no longer held back'};
 
+/// Why nobody was reached, in words (the web's unreachedWhy).
+String unreachedWhy(Map<String, dynamic> n) => n['no_phone'] == true ? 'no guardian’s phone on file' : 'the message could not be sent; it is tried again by itself';
+
 /// A notice's line under the student's name (the web's noticeLine).
 String noticeLine(Map<String, dynamic> n, String Function(int) naira) {
   final how = channelWords(mapOf(n['channels']));
   final w = how.isEmpty ? '' : ', $how';
   final nobody = n['nobody'] == true;
   final state = str(n['state']);
-  if (nobody && state != 'held') return 'No guardian could be reached: no phone on file';
+  if (n['correction_untold'] == true) return 'Sent the result, but not told it was corrected: ${unreachedWhy(n)}';
+  if (nobody && state != 'held') return 'Not reached: ${unreachedWhy(n)}';
   if (state == 'held') {
     final b = n['balance_kobo'];
     final owed = b is num && b > 0 ? '${naira(b.toInt())} left' : (str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared');
@@ -251,11 +273,42 @@ String noticeLine(Map<String, dynamic> n, String Function(int) naira) {
 /// The plan's lines for publishing: cards, families told, held, unreached.
 List<({String icon, String title, String sub, int n})> familiesPlan(Map<String, dynamic>? p, int cards) => [
   (icon: 'b-receipt', title: 'Report cards', sub: 'One each, in the school’s name', n: cards),
-  if (p != null) (icon: 'b-send', title: 'Families told', sub: 'On WhatsApp, Telegram or by text', n: kobo(p['get'])),
+  if (p != null) (icon: 'b-send', title: 'Sent the result', sub: 'Their families, on WhatsApp, Telegram or by text', n: kobo(p['get'])),
   if (p != null && p['withhold'] == true) (icon: 'b-lock', title: 'Held for fees', sub: 'Told to see the bursar; sent once cleared', n: kobo(p['held'])),
   if (p != null && kobo(p['nobody']) > 0)
     (icon: 'b-alert', title: 'Can’t be reached', sub: strs(p['nobody_names']).isEmpty ? 'No guardian’s phone on file' : namesLine(strs(p['nobody_names'])), n: kobo(p['nobody'])),
 ];
+
+String _families(int n) => count(n, 'family', 'families');
+
+/// What publishing messages, before the press (the web's publishTells).
+String publishTells(int n) => n == 0 ? 'No family can be messaged.' : '${_families(n)} ${n == 1 ? 'is' : 'are'} messaged at once. This can’t be undone.';
+
+/// What approving a correction does, before the press (the web's effectWords).
+String effectWords(Map<String, dynamic> e) {
+  final n = kobo(e['cards']), f = kobo(e['families']), lost = kobo(e['unreached']);
+  final cards = n == 0 ? 'No report card changes' : '${count(n, 'new report card')} ${n == 1 ? 'is' : 'are'} made';
+  final told = f == 0 ? 'no family is messaged' : '${_families(f)} ${f == 1 ? 'is' : 'are'} messaged at once, as ${f == 1 ? 'its child’s' : 'their children’s'} own result changes';
+  return '$cards, and $told.${lost > 0 ? ' ${_families(lost)} can’t be reached.' : ''} This can’t be undone.';
+}
+
+/// What it did, once approved (the web's effectDone).
+String effectDone(Map<String, dynamic>? e) =>
+    e == null ? 'Correction approved' : 'Correction approved: ${count(kobo(e['cards']), 'new report card')}, ${_families(kobo(e['families']))} messaged';
+
+/// What turning the hold off sends, before the press (the web's releaseWords).
+String releaseWords(Map<String, dynamic> h) {
+  final r = kobo(h['results']), f = kobo(h['families']), lost = kobo(h['unreached']);
+  final out = f == 0 ? 'No family can be messaged' : '${_families(f)} ${f == 1 ? 'is' : 'are'} sent ${r == 1 ? 'a held result' : '$r held results'} at once, whatever ${f == 1 ? 'it owes' : 'they owe'}';
+  return '$out.${lost > 0 ? ' ${_families(lost)} can’t be reached.' : ''} This can’t be undone.';
+}
+
+/// What a session leaves out until it is approved (the web's sessionWaitingWords).
+String sessionWaitingWords(List<String> terms, [String cls = '']) {
+  if (terms.isEmpty) return '';
+  final one = terms.length == 1;
+  return '${namesLine(terms)} ${one ? 'is' : 'are'} not approved yet${cls.isEmpty ? '' : ' for all of $cls'}. ${one ? 'Its' : 'Their'} scores are left out of the session’s averages and places, and off report cards, until ${one ? 'it is' : 'they are'}.';
+}
 
 /// The roles a first set-up save added (the web's rolesAddedLine).
 String rolesAddedLine(List<String> roles) {
@@ -293,7 +346,8 @@ String studentFamilyLine(Map<String, dynamic> n, String Function(int) naira) {
     final owed = b is num && b > 0 ? '${naira(b.toInt())} left to pay' : (str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared');
     return '$owed · ${n['nobody'] == true ? 'no guardian reached' : 'told ${dayShort(str(n['told_at']))}'}';
   }
-  if (n['nobody'] == true) return 'No guardian reached: no phone on file';
+  if (n['correction_untold'] == true) return 'Not told it was corrected: ${unreachedWhy(n)}';
+  if (n['nobody'] == true) return 'Not reached: ${unreachedWhy(n)}';
   final how = channelWords(mapOf(n['channels']));
   if (str(n['state']) == 'released') return 'Sent ${dayShort(str(n['released_at']))} once cleared${how.isEmpty ? '' : ', $how'}';
   return 'Sent ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how'}';
@@ -303,17 +357,20 @@ String studentFamilyLine(Map<String, dynamic> n, String Function(int) naira) {
 /// title, what happened, and what comes next for a held result.
 ({String title, String sub, String more}) studentFamilyWords(Map<String, dynamic> n, String first, String Function(int) naira) {
   final how = channelWords(mapOf(n['channels']));
-  final corrected = str(n['corrected_at']).isEmpty ? '' : ' They were told on ${dayShort(str(n['corrected_at']))} that it was corrected.';
+  final corrected = str(n['corrected_at']).isEmpty || n['nobody'] == true ? '' : ' They were told on ${dayShort(str(n['corrected_at']))} that it was corrected.';
   if (str(n['state']) == 'held') {
     final b = n['balance_kobo'];
     final owed = b is num && b > 0 ? '${naira(b.toInt())} is left to pay for the term.' : (str(n['reason']) == 'no_invoice' ? 'The term isn’t invoiced yet.' : 'The term isn’t cleared.');
     return (
       title: 'Held: fees not cleared',
-      sub: '$owed ${n['nobody'] == true ? 'No guardian could be reached to tell them.' : 'The family was told on ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how,'} to see the bursar.'}',
+      sub: '$owed ${n['nobody'] == true ? 'Nobody was reached: ${unreachedWhy(n)}.' : 'The family was told on ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how,'} to see the bursar.'}',
       more: 'The result goes to them by itself once $first is cleared. To let it go now, clear $first by override with a reason.',
     );
   }
-  if (n['nobody'] == true) return (title: 'Not reached', sub: 'No guardian could be reached: there’s no phone on file for the family.', more: '');
+  if (n['correction_untold'] == true) {
+    return (title: 'Not told of the correction', sub: 'The family has the result, but not that it was corrected on ${dayShort(str(n['corrected_at']))}: ${unreachedWhy(n)}.', more: '');
+  }
+  if (n['nobody'] == true) return (title: 'Not reached', sub: 'The family was not reached: ${unreachedWhy(n)}.', more: '');
   if (str(n['state']) == 'released') {
     final r = str(n['released_reason']);
     return (
@@ -407,6 +464,40 @@ const maxTemplates = 10;
 
 int? _whole(String? v) => RegExp(r'^\s*\d{1,3}\s*$').hasMatch(v ?? '') ? int.parse(v!.trim()) : null;
 
+/// Which assessment is the exam, and what a blank score means (the web's
+/// examWords).
+String examWords(List<Map<String, String>> rows, String missed) {
+  final exam = (rows.lastOrNull?['name'] ?? '').trim();
+  final blank = missed == 'zero' ? 'blank, it counts as 0' : 'blank, the student is absent';
+  return 'The last one${exam.isEmpty ? '' : ', $exam,'} is the exam: $blank.${rows.length > 1 ? ' Any other blank score counts as 0.' : ''}';
+}
+
+/// What this term is scored with, once its first scores are in (the web's
+/// thisTermWords).
+String thisTermWords(Map<String, dynamic> x) {
+  final term = str(x['term']);
+  return maps(x['differs']).isEmpty
+      ? 'Scores are in for $term, so it keeps this set-up. A change to the assessments, grades, pass mark, positions, missed exams or what is rated counts from the next term, unless you then choose it for this term too.'
+      : 'Scores were in for $term before the set-up changed, so this term still uses what is above. The new set-up counts from the next term.';
+}
+
+/// The question before the new set-up is used for this term too (the web's
+/// termChoiceWords).
+String termChoiceWords(Map<String, dynamic> x) => [
+  for (final d in maps(x['differs']))
+    if (d['keeps'] != true) '${str(d['what'])}: ${str(d['term'])}, becomes ${str(d['now'])}.',
+  for (final d in maps(x['differs']))
+    if (d['keeps'] == true) '${str(d['what'])} stay as they are, as scores are in for them.',
+  'Every class’s totals, grades and positions for the term are worked out again. No family is told.',
+].join(' ');
+
+/// The question before a new session's classes start from the last one's
+/// (the web's fromLastWords).
+String fromLastWords(Map<String, dynamic> x) {
+  final n = kobo(x['classes']);
+  return '${count(n, 'class', 'classes')} with no subjects yet for ${str(x['session'])} ${n == 1 ? 'takes' : 'take'} the subjects, teachers and class teacher ${n == 1 ? 'it' : 'they'} had in ${str(x['from'])}. Each teacher is told in the app. You can change any class after.';
+}
+
 /// The assessments: 1 to 6, named once each, whole marks adding up to 100.
 String assessmentsProblem(List<Map<String, String>> rows) {
   if (rows.isEmpty) return 'Add at least one assessment, such as Exam.';
@@ -416,6 +507,7 @@ String assessmentsProblem(List<Map<String, String>> rows) {
   for (final (i, a) in rows.indexed) {
     final name = (a['name'] ?? '').trim();
     if (name.isEmpty) return 'Give assessment ${i + 1} a name, such as CA1 or Exam.';
+    if (name.length > 20) return '$name is too long: an assessment’s name can be up to 20 letters.';
     if (!seen.add(name.toLowerCase())) return 'Two assessments are called $name.';
     final max = _whole(a['max']);
     if (max == null || max < 1) return 'Give $name its most marks, a whole number such as 10.';

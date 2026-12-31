@@ -66,13 +66,13 @@ Everyone who can open a class here reads the students' full names. There is no *
 
 1. In the menu, choose **Schools**, then **Results**.
 2. For another term, choose it in the box beside **Classes**.
-3. Choose **All**, **To check**, **Collecting** or **Done**. **Done** holds approved classes too, even when they are not published.
+3. Choose **All**, **To check**, **Collecting** or **Done**. **To check** also holds classes to publish and corrections to decide. **Done** is the published ones. Only those who set results up or approve them have **To check**.
 
 **On the phone**
 
 1. Tap **School**, then **Results**.
 2. For another term, tap the three dots at the top, then **Another term**.
-3. With more than three classes you can choose **All**, **To check**, **Collecting** or **Done**. Here **To check** also holds classes to publish and corrections to decide.
+3. With more than three classes you can choose **All**, **To check**, **Collecting** or **Done**. They hold the same classes as on the web.
 
 **In chat**
 
@@ -130,7 +130,7 @@ You cannot ask about one student in chat.
 
 ### See the whole session
 
-This shows only in the last term of the session, when the class has results for two terms or more. It counts the scores of earlier terms even if they were not approved, so finish the earlier terms first.
+This shows only in the last term of the session, when the class has results for two terms or more. An earlier term counts only when that class's results are approved. If one is not, the class says which term is waiting, and its scores are left out until then.
 
 **On the web**
 
@@ -185,8 +185,8 @@ There is nothing to set here. The marks for each test, the grades, the pass mark
 - The totals add up to 110. 110 divided by 3 subjects is **36.7**. That is the average.
 - With a pass mark of 40, the student passed 1 of 3 subjects.
 - A blank test counts as 0. A half mark in a total is rounded up for the grade.
-- **A missed exam:** at first, that subject is left out of the average. The school can choose to count it as 0.
-- **Two students with the same average** share a place. At first the next place is skipped: 1st, 2nd, 2nd, 4th.
+- **A missed exam:** at first, that subject is left out of the average. The school can choose to count it as 0, in **Set-up**, under **A missed exam**.
+- **Two students with the same average** share a place. At first the next place is skipped: 1st, 2nd, 2nd, 4th. The school can change this in **Set-up**, under **When two students tie**.
 - **The session average:** for each subject, Taskiem finds the average over the terms the student took it. Then it finds the average of those. A student with 75.0, 65.3 and 85.0 in the three terms, and every exam taken, has 75.1 for the session.
 
 ## Messages it sends
@@ -197,17 +197,18 @@ Looking at results sends nothing. The notices about checking are in Approve and 
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "No classes yet. Add them under Classes and terms." | The school has no classes. A bursar, auditor or viewer also sees this when no class is published yet. | Add the classes, or wait until results are published. |
-| "only those who set up results, or the class's own teachers, may do this" | The class is not published, and you do not teach it. | Wait until it is published. |
+| "No classes yet. Add them under Classes and terms." | The school has no classes. | Add the classes. |
+| "No class's results are published for this term yet." | You are a bursar, auditor or viewer, and no class is published. | Wait until results are published. |
+| "only those who set up results, or the class's own teachers, may do this" | The class is not published, and you do not teach it. | If you are a bursar, an auditor or a viewer, wait until it is published. If you should be teaching the class, ask the exam officer to name you for it. |
 | "You are not named for any class or subject this session yet." | You are a teacher, and nobody has given you a class or a subject. | Ask the exam officer to name you (`schools/subjects-and-teachers`). |
-| "You are not named for a subject in … this session." | You do not teach a subject there. The web also says this to a subject teacher once the class is approved. | Open the class on the phone, or ask the class teacher. |
+| "You are not named for a subject in … this session." | You do not teach a subject there. | Ask the exam officer to name you (`schools/subjects-and-teachers`). |
 | "add a session and its terms first, under Classes and terms" | The school has no term. | Add one (`schools/classes-and-terms`). |
 | "No results for JSS 1 yet." in chat | Some subjects are not in for this term, or you may not see them yet. | Open the class to see what is waiting. |
 | "You can't see the results of JSS 1." in chat | You are not one of those who may see it. | Ask the head teacher. |
 | No positions show | The school has turned positions off. | Turn them on in Results set-up. |
 | A student has no place in one subject | They missed that exam, and it is left out. | Open the student to see it. |
 
-**I can't see Results at all:** Schools may be turned off, or your role may not see it. Ask an owner.
+**I can't see Results at all:** Schools may be turned off, or your role may not see it. Ask an owner to look at **Settings**, then **Schools**, and at your role in **Members & keys**.
 
 ## What it does not do
 

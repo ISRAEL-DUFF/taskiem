@@ -42,7 +42,8 @@ type ClassScores struct {
 
 // loadScores reads a term's scores for students, as hundredths, by the
 // set-up's assessments (a score for an assessment no longer in it is left
-// out).
+// out). A subject whose exam no sheet or reading has brought in yet has no
+// place for it: it is waited for, not missed.
 func loadScores(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, setup ResultsSetup, students []uuid.UUID) (termScores, error) {
 	at := map[string]int{}
 	for i, a := range setup.Assessments {
@@ -55,6 +56,9 @@ func loadScores(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, setup Re
 	}
 	defer rows.Close()
 	out := termScores{}
+	exam := len(setup.Assessments) - 1
+	type taken struct{ student, subject uuid.UUID }
+	examIn := map[taken]bool{}
 	for rows.Next() {
 		var st, sub uuid.UUID
 		var name string
@@ -70,6 +74,14 @@ func loadScores(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, setup Re
 		}
 		if i, ok := at[name]; ok {
 			out[st][sub][i] = v
+			examIn[taken{st, sub}] = examIn[taken{st, sub}] || i == exam
+		}
+	}
+	for st, subs := range out {
+		for sub := range subs {
+			if exam >= 0 && !examIn[taken{st, sub}] {
+				subs[sub] = subs[sub][:exam]
+			}
 		}
 	}
 	return out, rows.Err()
@@ -98,7 +110,7 @@ func (s *Schools) workClass(ctx context.Context, tx pgx.Tx, tenant, termID, clas
 		return c, err
 	}
 	c.term = t
-	if c.cs, err = s.ClassSubjectsOf(ctx, tx, tenant, class, &t.SessionID); err != nil {
+	if c.cs, err = s.subjectsFor(ctx, tx, tenant, class, t); err != nil {
 		return c, err
 	}
 	if c.who, err = teachingOf(ctx, tx, tenant, class, t.SessionID, v.UserID); err != nil {
@@ -238,6 +250,9 @@ type SessionResult struct {
 	Position int              `json:"position,omitempty"`
 	Tied     bool             `json:"tied,omitempty"`
 	Of       int              `json:"of"`
+	// Waiting are the earlier terms the student has scores in that are not
+	// approved yet: they are left out until they are.
+	Waiting []string `json:"waiting"`
 }
 
 // StudentTerm is one student's page.
@@ -336,6 +351,9 @@ func (s *Schools) StudentTermOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 	}
 	out.State = stateWith(a, n, len(c.cs.Subjects))
+	if !a.settled() {
+		r.head = r.headTyped()
+	}
 	out.ScoreSubjects = []uuid.UUID{}
 	if !a.settled() {
 		for _, sub := range c.cs.Subjects {
@@ -396,6 +414,9 @@ type ClassSession struct {
 	Ranked   int                     `json:"ranked"`
 	Students []SessionStudent        `json:"students"` // ranked when positions are shown, else by name
 	Subjects []SessionSubjectSummary `json:"subjects"`
+	// Waiting are the earlier terms with scores in that are not approved
+	// yet for some of the class: those scores count nowhere until they are.
+	Waiting []string `json:"waiting"`
 }
 
 // classSess is a class's session worked out: each student's, and the
@@ -429,7 +450,9 @@ func isLastTerm(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t ResultTerm) 
 // sessionOfClass works out a class's session at its last term (third
 // term), with each student's position among the class; nil at any other
 // term. Each earlier term is worked out for the class's students as they
-// are now: their scores follow them.
+// are now: their scores follow them. A student's earlier term counts only
+// once the class they were in that term is approved, so no card shows a
+// score nobody has checked; what is left out is said (Waiting).
 func (s *Schools) sessionOfClass(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm) (*classSess, error) {
 	terms, last, err := isLastTerm(ctx, tx, tenant, c.term)
 	if err != nil || !last {
@@ -449,24 +472,49 @@ func (s *Schools) sessionOfClass(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 			return nil, err
 		}
 	}
+	ids := make([]uuid.UUID, len(c.students))
+	for i, st := range c.students {
+		ids[i] = st.ID
+	}
+	settled, err := settledTerms(ctx, tx, tenant, terms, ids)
+	if err != nil {
+		return nil, err
+	}
+	waits := map[uuid.UUID][]string{}
+	waiting := []string{}
 	// Each term's result by student.
 	byTerm := make([]map[uuid.UUID]*StudentResult, len(terms))
 	for i, w := range works {
 		byTerm[i] = map[uuid.UUID]*StudentResult{}
+		left := false
 		for k := range w.students {
-			byTerm[i][w.students[k].StudentID] = &w.students[k]
+			st := &w.students[k]
+			if terms[i].ID != c.term.ID && !settled[studentTerm{terms[i].ID, st.StudentID}] {
+				if st.Taken > 0 {
+					waits[st.StudentID] = append(waits[st.StudentID], terms[i].Name)
+					left = true
+				}
+				continue
+			}
+			byTerm[i][st.StudentID] = st
+		}
+		if left {
+			waiting = append(waiting, terms[i].Name)
 		}
 	}
 	names := make([]string, len(terms))
 	for i, t := range terms {
 		names[i] = t.Name
 	}
-	out := &classSess{terms: terms, each: map[uuid.UUID]*SessionResult{}, class: ClassSession{Terms: names, Students: []SessionStudent{}, Subjects: []SessionSubjectSummary{}}}
+	out := &classSess{terms: terms, each: map[uuid.UUID]*SessionResult{}, class: ClassSession{Terms: names, Students: []SessionStudent{}, Subjects: []SessionSubjectSummary{}, Waiting: waiting}}
 	avgs := map[uuid.UUID]*big.Rat{}
 	subSum := map[uuid.UUID]*big.Rat{}
 	subN := map[uuid.UUID]int{}
 	for _, st := range c.students {
-		x := &SessionResult{Terms: names, Subjects: []SessionSubject{}, Averages: make([]*float64, len(terms))}
+		x := &SessionResult{Terms: names, Subjects: []SessionSubject{}, Averages: make([]*float64, len(terms)), Waiting: waits[st.ID]}
+		if x.Waiting == nil {
+			x.Waiting = []string{}
+		}
 		sum, n := big.NewRat(0, 1), 0
 		for _, sub := range c.cs.Subjects {
 			y := SessionSubject{SubjectID: sub.SubjectID, Name: sub.Name, Totals: make([]*float64, len(terms)), MissedExam: make([]bool, len(terms)), counted: make([]bool, len(terms))}
@@ -514,7 +562,7 @@ func (s *Schools) sessionOfClass(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		}
 		out.each[st.ID] = x
 	}
-	var ids []uuid.UUID
+	ids = ids[:0]
 	for _, st := range c.students {
 		if avgs[st.ID] != nil {
 			ids = append(ids, st.ID)
@@ -577,6 +625,34 @@ func (s *Schools) sessionOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		return nil, err
 	}
 	return cs.each[student], nil
+}
+
+// studentTerm is a student in a term.
+type studentTerm struct{ term, student uuid.UUID }
+
+// settledTerms are the students' terms whose class (the one they were in
+// that term) is approved or published.
+func settledTerms(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, terms []ResultTerm, students []uuid.UUID) (map[studentTerm]bool, error) {
+	ids := make([]uuid.UUID, len(terms))
+	for i, t := range terms {
+		ids[i] = t.ID
+	}
+	rows, err := tx.Query(ctx, `SELECT e.term_id, e.student_id FROM school_enrollments e
+		JOIN school_class_results r ON r.tenant_id = e.tenant_id AND r.term_id = e.term_id AND r.class_id = e.class_id AND r.state IN ('approved', 'published')
+		WHERE e.tenant_id = $1 AND e.term_id = ANY($2) AND e.student_id = ANY($3)`, tenant, ids, students)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[studentTerm]bool{}
+	for rows.Next() {
+		var x studentTerm
+		if err := rows.Scan(&x.term, &x.student); err != nil {
+			return nil, err
+		}
+		out[x] = true
+	}
+	return out, rows.Err()
 }
 
 func anyTotal(xs []*float64) bool {
@@ -719,40 +795,39 @@ func yearCells(y *SessionResult, c classTerm, positions bool) []string {
 	return out
 }
 
-// refreshSessionCards makes again, after a correction to term, the cards
-// of the session's last term whose session figures it changed: each of
-// its published classes', where term is an earlier term of the session.
-// Families sent the result are told of a card made again.
-func (s *Schools) refreshSessionCards(ctx context.Context, tx pgx.Tx, tenant, term, user uuid.UUID, by string) error {
+// termClassOf is a class's results in one term.
+type termClassOf struct{ term, class uuid.UUID }
+
+// laterCards are the published classes of the session's last term whose
+// cards carry the session figures of students who were in class in term,
+// an earlier term of the session: theirs and no other's are made again
+// when that class's results change (a correction, or publishing it late).
+func laterCards(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID) ([]termClassOf, error) {
 	rows, err := tx.Query(ctx, `SELECT l.id, r.class_id FROM school_terms e
 		JOIN school_terms l ON l.session_id = e.session_id AND l.id <> e.id AND (l.starts_on, l.id) > (e.starts_on, e.id)
 		JOIN school_class_results r ON r.tenant_id = l.tenant_id AND r.term_id = l.id AND r.state = 'published'
-		WHERE e.tenant_id = $1 AND e.id = $2`, tenant, term)
+		WHERE e.tenant_id = $1 AND e.id = $2 AND EXISTS (SELECT 1 FROM school_enrollments was JOIN school_enrollments now ON now.student_id = was.student_id
+			WHERE was.tenant_id = $1 AND was.term_id = e.id AND was.class_id = $3 AND now.tenant_id = $1 AND now.term_id = l.id AND now.class_id = r.class_id)
+		ORDER BY l.starts_on, r.class_id`, tenant, term, class)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type later struct{ term, class uuid.UUID }
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (later, error) {
-		var x later
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (termClassOf, error) {
+		var x termClassOf
 		return x, r.Scan(&x.term, &x.class)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	out := []termClassOf{}
 	for _, x := range list {
 		t, err := resultTerm(ctx, tx, tenant, &x.term)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if !t.last {
-			continue
-		}
-		if _, err := s.makeClassCards(ctx, tx, tenant, x.term, x.class, user, CardCorrection, by); err != nil {
-			return err
-		}
-		if err := s.tellCorrected(ctx, tx, tenant, x.term, x.class, by); err != nil {
-			return err
+		if t.last {
+			out = append(out, x)
 		}
 	}
-	return nil
+	return out, nil
 }

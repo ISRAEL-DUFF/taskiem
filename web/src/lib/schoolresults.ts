@@ -39,6 +39,32 @@ export interface SchoolSubject {
   classes: number;
 }
 
+/** One thing the current term is scored with that the set-up now says otherwise. */
+export interface SetupDiffers {
+  what: string;
+  term: string;
+  now: string;
+  /** Stays so for the term whatever is chosen (assessments with scores in). */
+  keeps: boolean;
+}
+
+/** The current term's own set-up, kept since its first scores came in. */
+export interface SetupInUse {
+  term_id: string;
+  term: string;
+  differs: SetupDiffers[];
+  /** The set-up as it is now may be used for this term too; why not, when it may not. */
+  may_use: boolean;
+  why: string;
+}
+
+/** The last session's subjects and teachers, which classes with none may start from. */
+export interface LastSession {
+  session: string;
+  from: string;
+  classes: number;
+}
+
 export interface SchoolTeacher {
   user_id: string;
   name: string;
@@ -103,6 +129,38 @@ export function assessmentsTotal(f: SetupForm): number {
   return f.assessments.reduce((n, a) => n + (whole(a.max) ?? 0), 0);
 }
 
+/** The assessments with a new one, before the last: the last is the exam. */
+export function addAssessment(xs: SetupForm["assessments"]): SetupForm["assessments"] {
+  return [...xs.slice(0, -1), { name: "", max: "" }, ...xs.slice(-1)];
+}
+
+/** Which assessment is the exam, and what a blank score means. */
+export function examWords(f: Pick<SetupForm, "assessments" | "missed_exam">): string {
+  const exam = f.assessments[f.assessments.length - 1]?.name.trim();
+  const last = exam ? `The last one, ${exam}, is the exam` : "The last one is the exam";
+  const blank = f.missed_exam === "zero" ? "a student with it blank missed it, and it counts as 0" : "a student with it blank is absent, and the subject is left out of their average";
+  return `${last}: ${blank}.${f.assessments.length > 1 ? " Any other score left blank counts as 0." : ""}`;
+}
+
+/** What this term is scored with, once its first scores are in. */
+export function thisTermWords(x: SetupInUse): string {
+  if (x.differs.length === 0)
+    return `Scores are in for ${x.term}, so it keeps this set-up. If you change assessments, grades, the pass mark, positions, missed exams or ratings, the change counts from the next term, unless you then choose it for this term too.`;
+  return `Scores were in for ${x.term} before the set-up changed, so this term still uses what is below. The set-up on this page counts from the next term.`;
+}
+
+/** The question before the new set-up is used for this term too. */
+export function termChoiceWords(x: SetupInUse): string {
+  const changes = x.differs.filter((d) => !d.keeps).map((d) => `${d.what}: ${d.term}, becomes ${d.now}.`);
+  const kept = x.differs.filter((d) => d.keeps).map((d) => `${d.what} stay as they are, as scores are in for them.`);
+  return [...changes, ...kept, "Every class's totals, grades and positions for the term are worked out again. No family is told."].join(" ");
+}
+
+/** The question before a new session's classes start from the last one's. */
+export function fromLastWords(x: LastSession): string {
+  return `${x.classes === 1 ? "1 class with" : `${x.classes} classes with`} no subjects yet for ${x.session} ${x.classes === 1 ? "takes" : "take"} the subjects, teachers and class teacher ${x.classes === 1 ? "it" : "they"} had in ${x.from}. Each teacher is told in the app. You can change any class after.`;
+}
+
 /** The first thing wrong with the set-up, in plain words, or "" when it may be saved. */
 export function setupProblem(f: SetupForm): string {
   if (f.assessments.length === 0) return "Add at least one assessment, such as Exam.";
@@ -111,6 +169,7 @@ export function setupProblem(f: SetupForm): string {
   for (const [i, a] of f.assessments.entries()) {
     const name = a.name.trim();
     if (!name) return `Give assessment ${i + 1} a name, such as CA1 or Exam.`;
+    if (name.length > 20) return `${name} is too long: an assessment's name can be up to 20 letters.`;
     if (seen.has(name.toLowerCase())) return `Two assessments are called ${name}.`;
     seen.add(name.toLowerCase());
     const max = whole(a.max);
@@ -217,6 +276,22 @@ export interface ResultsTerm {
   /** Classes approved and not yet published. */
   approved: number;
   may_publish: boolean;
+  /** Families messaged when every approved class is published. */
+  publish_families: number;
+}
+
+/** Whether a class is under a tab of the results list, as on the phone: an
+ * approved class still waits to be published, and a published one with a
+ * correction waiting is to check too. */
+export function inResultsTab(c: ResultsClassRow, tab: "to_check" | "collecting" | "done"): boolean {
+  switch (tab) {
+    case "to_check":
+      return c.state === "ready" || c.state === "approved" || (c.state === "published" && c.corrections > 0);
+    case "collecting":
+      return c.state === "collecting" || c.state === "not_started";
+    default:
+      return c.state === "published";
+  }
 }
 
 export interface SubjectChange {
@@ -286,8 +361,10 @@ export interface SubjectScore {
   word: string;
   passed: boolean;
   missed_exam: boolean;
-  /** False when a missed exam leaves the subject out of the average. */
+  /** False when a missed exam leaves the subject out of the average, or it is waiting. */
   counted: boolean;
+  /** The exam's scores are still to come in for the class: no grade yet. */
+  exam_waiting: boolean;
   position?: number;
 }
 
@@ -364,6 +441,8 @@ export interface StudentTerm {
     averages: (number | null)[];
     subjects: { subject_id: string; name: string; totals: (number | null)[]; missed_exam: boolean[]; average: number | null }[];
     average: number | null;
+    /** Earlier terms not approved yet, left out until they are. */
+    waiting: string[];
     position?: number;
     tied?: boolean;
     of: number;
@@ -427,6 +506,15 @@ export interface ClassSession {
   ranked: number;
   students: SessionStudent[];
   subjects: { subject_id: string; average: number | null }[];
+  /** Earlier terms with scores in that are not approved yet: left out until they are. */
+  waiting: string[];
+}
+
+/** What a session leaves out until it is approved, or "": "First term is not approved yet, …". */
+export function sessionWaitingWords(terms: string[], cls = ""): string {
+  if (terms.length === 0) return "";
+  const one = terms.length === 1;
+  return `${namesLine(terms)} ${one ? "is" : "are"} not approved yet${cls ? ` for all of ${cls}` : ""}. ${one ? "Its" : "Their"} scores are left out of the session's averages and places, and off report cards, until ${one ? "it is" : "they are"}.`;
 }
 
 /** A term's short name: "First term" → "First". */
@@ -474,7 +562,15 @@ export interface SheetPlan {
   students: number;
   subjects: string[];
   changes: SubjectChange[];
+  /** Students with a blank exam, by subject. */
   absent: { subject: string; students: number }[];
+  /** Students with another score blank, which counts as 0. */
+  blank: { subject: string; students: number }[];
+  /** Subjects whose whole exam column is blank: the exam is not on the sheet. */
+  exam_blank: string[];
+  missed_exam_counts: MissedExam;
+  /** What a class sheet changes in the days, comments and ratings saved. */
+  records: { what: string; added: number; replaced: number }[];
   read: { heading: string; as: string }[];
   ignored: string[];
   extras: string[];
@@ -522,6 +618,13 @@ export function classLine(c: ResultsClassRow, today = new Date()): string {
   return parts.join(" · ");
 }
 
+/** What a subject still waiting has: "CA1 in", "CA1, CA2 5 of 7 in", or "" with nothing. */
+export function partlyIn(s: Pick<SubjectSheet, "in" | "assessments">): string {
+  if (s.in) return "";
+  const has = (s.assessments ?? []).filter((a) => a.in > 0).map((a) => (a.in >= a.of ? a.name : `${a.name} ${a.in} of ${a.of}`));
+  return has.length === 0 ? "" : `${has.join(", ")} in`;
+}
+
 /** What a changes list says: "Mathematics: 2 scores changed", "English: new". */
 export function changeLine(c: SubjectChange): string {
   if (c.new) return `${c.subject}: new`;
@@ -532,16 +635,18 @@ export function changeLine(c: SubjectChange): string {
 /** An upload's title: "Mathematics", "Class sheet · Mathematics and English", "Bayo Ade · Mathematics changed". */
 export function uploadTitle(u: SheetUpload): string {
   if (u.kind === "voice") return u.file_name;
+  if (u.kind === "edit" && !u.student && u.note) return `${u.subject ?? ""} · ${u.note.charAt(0).toLowerCase()}${u.note.slice(1)}`;
   if (u.kind === "edit") return `${u.student || "A student"} · ${u.subject ?? ""} changed`;
   if (u.kind === "correction") return u.student ? `Correction · ${u.student} · ${u.subject ?? ""}` : `Correction · ${u.subject ?? "class sheet"}`;
   return u.subject ?? `Class sheet · ${namesLine(u.subjects)}`;
 }
 
-/** What an upload changed: "first upload", "12 scores changed", "no changes". */
+/** What an upload changed: "first upload", "12 scores changed · 1 new subject", "no changes". */
 export function uploadChanges(changes: SubjectChange[]): string {
   if (changes.length > 0 && changes.every((c) => c.new)) return "first upload";
   const n = changes.reduce((t, c) => t + c.changed, 0);
-  return n === 0 ? "no changes" : `${count(n, "score")} changed`;
+  const fresh = changes.filter((c) => c.new).length;
+  return [n > 0 ? `${count(n, "score")} changed` : "", fresh > 0 ? count(fresh, "new subject") : ""].filter(Boolean).join(" · ") || "no changes";
 }
 
 /** A plan's changes line: "Mathematics: 12 scores changed · the others new". */
@@ -553,9 +658,29 @@ export function planChanges(changes: SubjectChange[]): string {
   return lines.join(" · ");
 }
 
-/** A plan's absent line: "2 students have a blank Mathematics score: marked absent". */
-export function absentLine(a: { subject: string; students: number }): string {
-  return `${count(a.students, "student")} ${a.students === 1 ? "has" : "have"} a blank ${a.subject} score: marked absent, not zero`;
+/** A plan's absent line: "2 students have a blank Mathematics exam: absent, and Mathematics is left out of their average". */
+export function absentLine(a: { subject: string; students: number }, counts: MissedExam): string {
+  const who = `${count(a.students, "student")} ${a.students === 1 ? "has" : "have"} a blank ${a.subject} exam`;
+  return counts === "zero" ? `${who}: absent, and it counts as 0` : `${who}: absent, and ${a.subject} is left out of their average`;
+}
+
+/** A plan's line of the other blanks: "1 student has a blank Mathematics score before the exam: it counts as 0". */
+export function blankLine(a: { subject: string; students: number }): string {
+  return `${count(a.students, "student")} ${a.students === 1 ? "has" : "have"} a blank ${a.subject} score before the exam: it counts as 0`;
+}
+
+/** A plan's line of subjects whose whole exam column is blank. */
+export function examBlankLine(subjects: string[]): string {
+  return `${subjects.join(", ")}: no exam scores on this sheet, so the exam is not changed. For a student who missed it, type ABS`;
+}
+
+/** What a class sheet does to the days, comments and ratings saved: "Days present: 3 added, 1 replaced". */
+export function recordsLines(p: Pick<SheetPlan, "records" | "extras">): string[] {
+  if (p.records.length === 0) return p.extras.length === 0 ? [] : ["Days, comments and ratings: no changes"];
+  return p.records.map((r) => {
+    const n = [r.added > 0 ? `${r.added} added` : "", r.replaced > 0 ? `${r.replaced} replaced` : ""].filter(Boolean).join(", ");
+    return `${r.what.charAt(0).toUpperCase()}${r.what.slice(1)}: ${n}`;
+  });
 }
 
 /** The heading of the problems a sheet came back with. */
@@ -600,7 +725,10 @@ export const gradesWords = (st: StudentResult) => st.grades.map((g) => `${g.grad
 /** A student's row line: "6 subjects · A 4 · B 2 · all passed", "5 subjects · missed the Basic Science exam · 4 passed". */
 export function studentLine(st: StudentResult): string {
   if (st.taken === 0) return "No scores yet";
+  const wait = st.subjects.filter((x) => x.exam_waiting).length;
+  if (wait === st.taken) return `${count(wait, "subject")} waiting for the exam`;
   const parts = [count(st.counted, "subject")];
+  if (wait > 0) parts.push(`${wait} waiting for the exam`);
   if (st.missed_exam.length > 0) parts.push(`missed the ${namesLine(st.missed_exam)} exam`);
   else if (st.grades.length > 0) parts.push(gradesWords(st));
   parts.push(st.counted > 0 && st.passed === st.counted ? "all passed" : `${st.passed} passed`);
@@ -613,10 +741,10 @@ export function positionWords(st: StudentResult, of: number, tied = true): strin
   return `${ordinal(st.position)} of ${of}${tied && st.tied ? " (tied)" : ""}`;
 }
 
-/** The scores of one subject, short: "CA1 8 · CA2 9 · CA3 10 · Exam 51", ABS for a blank exam. */
+/** The scores of one subject, short: "CA1 8 · CA2 9 · CA3 10 · Exam 51", ABS for a blank exam, "Exam not in yet" while it waits. */
 export function scoresLine(x: SubjectScore, assessments: ResultsAssessment[]): string {
   const last = assessments.length - 1;
-  return assessments.map((a, i) => `${a.name} ${x.scores[i] == null ? (i === last ? "ABS" : "–") : num(x.scores[i] as number)}`).join(" · ");
+  return assessments.map((a, i) => `${a.name} ${x.scores[i] == null ? (i !== last ? "–" : x.exam_waiting ? "not in yet" : "ABS") : num(x.scores[i] as number)}`).join(" · ");
 }
 
 /** The subject a student did best in: "English Language, 86". */
@@ -628,8 +756,13 @@ export function bestSubject(st: StudentResult): string {
 
 /** A student's hero line: "6 subjects · all passed · 414 of 600". */
 export function studentSub(st: StudentResult): string {
-  if (st.counted === 0) return st.taken === 0 ? "No scores yet" : `Missed the ${namesLine(st.missed_exam)} exam`;
+  const wait = st.subjects.filter((x) => x.exam_waiting).length;
+  if (st.counted === 0) {
+    if (st.missed_exam.length > 0) return `Missed the ${namesLine(st.missed_exam)} exam`;
+    return st.taken === 0 ? "No scores yet" : `${count(wait, "subject")} waiting for the exam`;
+  }
   const parts = [count(st.counted, "subject"), st.passed === st.counted ? "all passed" : `${st.passed} of ${st.counted} passed`, `${num(st.total)} of ${st.counted * 100}`];
+  if (wait > 0) parts.push(`${wait} waiting for the exam`);
   return parts.join(" · ");
 }
 
@@ -647,6 +780,8 @@ export interface RecordCounts {
   traits: number;
   /** With a head's comment (R5). */
   head: number;
+  /** Of those, typed by the head; the rest came from the school's templates. */
+  head_typed: number;
 }
 
 export interface StudentRecord {
@@ -703,6 +838,13 @@ export function filledLine(n: RecordCounts): string {
   const parts = [`Days present: ${n.days} of ${n.students}`, `comments: ${n.comments} of ${n.students}`];
   if (n.traits > 0) parts.push(`ratings: ${n.ratings} of ${n.students}`);
   return parts.join(" · ");
+}
+
+/** Why the comments, attendance and ratings can't be typed here. */
+export function recordsLockedWords(x: Pick<ClassRecords, "class" | "state">): string {
+  if (x.state === "approved") return `${x.class} is approved, so these are locked. To change them, one who approves results sends the class back.`;
+  if (x.state === "published") return `${x.class} is published, so these are locked. To change one, ask for a correction on the class's page, with a corrected class sheet.`;
+  return "Only the class teacher and those who set results up type these.";
 }
 
 /** A record as typed on the page: days present as typed, the comment, the ratings. */
@@ -852,6 +994,41 @@ export interface Correction {
   decided_at: string | null;
   decision_reason: string;
   may_decide: boolean;
+  /** What approving it does (asked with decision "check"), or just did. */
+  effect: CorrectionEffect | null;
+}
+
+export interface CorrectionEffect {
+  cards: number;
+  families: number;
+  unreached: number;
+}
+
+/** What approving a correction does, before the press. */
+export function effectWords(e: CorrectionEffect): string {
+  const cards = e.cards === 0 ? "No report card changes" : `${count(e.cards, "new report card")} ${e.cards === 1 ? "is" : "are"} made`;
+  const told = e.families === 0 ? "no family is messaged" : `${families(e.families)} ${e.families === 1 ? "is" : "are"} messaged at once, as ${e.families === 1 ? "its child's" : "their children's"} own result changes`;
+  const lost = e.unreached > 0 ? ` ${families(e.unreached)} can't be reached.` : "";
+  return `${cards}, and ${told}.${lost} This can't be undone.`;
+}
+
+/** What it did, once approved. */
+export function effectDone(e: CorrectionEffect | null): string {
+  return e ? `Correction approved: ${count(e.cards, "new report card")}, ${families(e.families)} messaged` : "Correction approved";
+}
+
+/** What was held for fees when the set-up was read. */
+export interface HeldNow {
+  results: number;
+  families: number;
+  unreached: number;
+}
+
+/** What turning "hold back until fees are cleared" off sends, before the press. */
+export function releaseWords(h: HeldNow): string {
+  const out = h.families === 0 ? "No family can be messaged" : `${families(h.families)} ${h.families === 1 ? "is" : "are"} sent ${h.results === 1 ? "a held result" : `${h.results} held results`} at once, whatever ${h.families === 1 ? "it owes" : "they owe"}`;
+  const lost = h.unreached > 0 ? ` ${families(h.unreached)} can't be reached.` : "";
+  return `${out}.${lost} This can't be undone.`;
 }
 
 export interface CorrectionPlan {
@@ -887,8 +1064,10 @@ export interface StandOut {
   sub?: string;
 }
 
-export function standOuts(r: ClassScores, records: RecordCounts | null): StandOut[] {
+export function standOuts(r: ClassScores, records: RecordCounts | null, also: { sentBack?: boolean; waiting?: string[] } = {}): StandOut[] {
   const out: StandOut[] = [];
+  const waiting = also.waiting ?? [];
+  if (waiting.length > 0) out.push({ tone: "warn", title: `${namesLine(waiting)} not approved`, sub: sessionWaitingWords(waiting) });
   for (const x of r.subjects) {
     if (x.students > 0 && (x.students - x.passed) * 2 > x.students) {
       out.push({
@@ -921,6 +1100,12 @@ export function standOuts(r: ClassScores, records: RecordCounts | null): StandOu
       title: `Head's comments: ${records.head} of ${n}`,
       sub: left === 0 ? undefined : `The other ${left} take your templates by average when you approve, unless you change them`,
     });
+    if (also.sentBack && records.head_typed > 0)
+      out.push({
+        tone: "warn",
+        title: `${count(records.head_typed, "head's comment")} typed before it was sent back`,
+        sub: `${records.head_typed === 1 ? "It stays as it is" : "They stay as they are"}: read ${records.head_typed === 1 ? "it" : "them"} again, as the scores may have changed`,
+      });
   }
   return out;
 }
@@ -1093,6 +1278,10 @@ export interface FamilyNotice {
   released_at: string | null;
   released_reason: string;
   corrected_at: string | null;
+  /** The correction reached nobody, though the result before it did. */
+  correction_untold: boolean;
+  /** When nobody was reached: no guardian has a phone. False: the message itself could not be sent. */
+  no_phone: boolean;
   /** While held: what is left to pay (null for those who don't see fees). */
   balance_kobo: number | null;
   plan_state: string;
@@ -1114,9 +1303,22 @@ export interface FamiliesPlan {
   held: number;
   nobody: number;
   nobody_names: string[];
+  /** Families messaged in all: the counts above are of students, and brothers and sisters share a family. */
+  families: number;
 }
 
 const families = (n: number) => (n === 1 ? "1 family" : `${n} families`);
+
+/** "The family of 1 student", "The families of 28 students": what is counted is students. */
+const familiesOf = (n: number, the = "The") => (n === 1 ? `${the} family of 1 student` : `${the} families of ${n} students`);
+
+/** What publishing messages, before the press; "" when it messages no one. */
+export function publishTells(n: number): string {
+  return n === 0 ? "No family can be messaged." : `${families(n)} ${n === 1 ? "is" : "are"} messaged at once. This can't be undone.`;
+}
+
+/** Why nobody was reached, in words. */
+const unreachedWhy = (n: FamilyNotice) => (n.no_phone ? "no guardian's phone on file" : "the message could not be sent; it is tried again by itself");
 
 /** How a message went: "on WhatsApp", "by text", "on WhatsApp and by text". */
 export function channelWords(channels: Record<string, number>): string {
@@ -1143,19 +1345,19 @@ export function familiesPlanLines(p: FamiliesPlan): { tone: "ok" | "warn" | "dan
   if (p.get > 0)
     out.push({
       tone: "ok",
-      title: `${families(p.get)} ${p.get === 1 ? "gets" : "get"} the result`,
+      title: `${familiesOf(p.get)} ${p.get === 1 ? "gets" : "get"} the result`,
       sub: "On WhatsApp or Telegram where they chose the school's updates, otherwise by text, with a link to their family page",
     });
   if (p.held > 0)
     out.push({
       tone: "warn",
-      title: `${families(p.held)} ${p.held === 1 ? "is" : "are"} told to see the bursar`,
+      title: `${familiesOf(p.held)} ${p.held === 1 ? "is" : "are"} told to see the bursar`,
       sub: "Fees not cleared: no score, grade or average goes to them until they are, and then the result goes by itself",
     });
   if (p.nobody > 0)
     out.push({
       tone: "danger",
-      title: `${families(p.nobody)} can't be reached`,
+      title: `${familiesOf(p.nobody)} can't be reached`,
       sub: `No guardian's phone on file: ${p.nobody_names.join(", ")}`,
     });
   return out;
@@ -1167,20 +1369,27 @@ export function familiesToldLine(cls: string, f: ClassFamilies, publishedAt: str
   const sent = f.sent + f.released;
   const total = f.sent + f.held + f.released;
   if (total === 0) return `No family has been told of ${cls}'s results yet.`;
-  let s = `Told when ${cls} was published${when}: ${families(f.sent)} ${f.sent === 1 ? "was" : "were"} sent the result`;
-  const told = f.held + f.released;
-  if (told > 0) s += `, and ${told} ${told === 1 ? "was" : "were"} told to see the bursar, as the school holds results back until fees are cleared`;
+  // Those nobody could reach are not said to be sent or told anything.
+  const lost = (state: NoticeState) => f.rows.filter((n) => n.nobody && !n.correction_untold && n.state === state).length;
+  const untold = lost("sent") + lost("held") + lost("released");
+  const got = f.sent - lost("sent");
+  let s = got === 0 && f.sent > 0 ? `No family was sent the result when ${cls} was published${when}` : `Told when ${cls} was published${when}: ${familiesOf(got, "the")} ${got === 1 ? "was" : "were"} sent the result`;
+  const told = f.held - lost("held") + f.released - lost("released");
+  if (told > 0) s += `, and ${familiesOf(told, "the")} ${told === 1 ? "was" : "were"} told to see the bursar, as the school holds results back until fees are cleared`;
   s += ".";
-  if (f.released > 0) s += ` ${f.released} of those ${f.released === 1 ? "has" : "have"} been sent the result since.`;
+  const since = f.released - lost("released");
+  if (since > 0) s += ` ${since} of those ${since === 1 ? "has" : "have"} been sent the result since.`;
+  if (untold > 0) s += ` ${familiesOf(untold)} could not be reached.`;
   if (f.held > 0) s += " Each held result goes by itself once the student is cleared: paid, on a plan in good standing, or by an override.";
-  if (sent === total && f.held === 0 && told === 0) s = `Told when ${cls} was published${when}: every family was sent the result.`;
+  if (sent === total && f.held === 0 && told === 0 && untold === 0) s = `Told when ${cls} was published${when}: every family was sent the result.`;
   return s;
 }
 
 /** A notice's line under the student's name. */
 export function noticeLine(n: FamilyNotice, naira: (k: number) => string, dayOf: (iso: string) => string): string {
   const how = channelWords(n.channels);
-  if (n.nobody && n.state !== "held") return "No guardian could be reached: no phone on file";
+  if (n.correction_untold) return `Sent the result, but not told it was corrected: ${unreachedWhy(n)}`;
+  if (n.nobody && n.state !== "held") return `Not reached: ${unreachedWhy(n)}`;
   switch (n.state) {
     case "held": {
       const owed = n.balance_kobo != null && n.balance_kobo > 0 ? `${naira(n.balance_kobo)} left` : n.reason === "no_invoice" ? "Not invoiced yet" : "Not cleared";
@@ -1197,16 +1406,17 @@ export function noticeLine(n: FamilyNotice, naira: (k: number) => string, dayOf:
 /** The student page's Family card: its title and what to say under it. */
 export function studentFamilyWords(n: FamilyNotice, first: string, naira: (k: number) => string, dayOf: (iso: string) => string): { title: string; sub: string; more: string } {
   const how = channelWords(n.channels);
-  const corrected = n.corrected_at ? ` They were told on ${dayOf(n.corrected_at)} that it was corrected.` : "";
+  const corrected = n.corrected_at && !n.nobody ? ` They were told on ${dayOf(n.corrected_at)} that it was corrected.` : "";
   if (n.state === "held") {
     const owed = n.balance_kobo != null && n.balance_kobo > 0 ? `${naira(n.balance_kobo)} is left to pay for the term.` : n.reason === "no_invoice" ? "The term isn't invoiced yet." : "The term isn't cleared.";
     return {
       title: "Held: fees not cleared",
-      sub: `${owed} ${n.nobody ? "No guardian could be reached to tell them." : `The family was told on ${dayOf(n.told_at)}${how ? `, ${how},` : ""} to see the bursar.`}`,
+      sub: `${owed} ${n.nobody ? `Nobody was reached: ${unreachedWhy(n)}.` : `The family was told on ${dayOf(n.told_at)}${how ? `, ${how},` : ""} to see the bursar.`}`,
       more: `The result goes to them by itself once ${first} is cleared. To let it go now, clear ${first} by override with a reason.`,
     };
   }
-  if (n.nobody) return { title: "Not reached", sub: "No guardian could be reached: there's no phone on file for the family.", more: "" };
+  if (n.correction_untold) return { title: "Not told of the correction", sub: `The family has the result, but not that it was corrected on ${n.corrected_at ? dayOf(n.corrected_at) : ""}: ${unreachedWhy(n)}.`, more: "" };
+  if (n.nobody) return { title: "Not reached", sub: `The family was not reached: ${unreachedWhy(n)}.`, more: "" };
   if (n.state === "released")
     return {
       title: "Sent once cleared",

@@ -1072,6 +1072,7 @@ school_family_messages.tenant_id
 school_payment_claims.amount_kobo
 school_payment_claims.created_at
 school_payment_claims.family_id
+school_payment_claims.family_note
 school_payment_claims.how
 school_payment_claims.id
 school_payment_claims.paid_on
@@ -1120,6 +1121,11 @@ school_report_cards.made_at
 school_report_cards.replaced_at
 school_report_cards.student_id
 school_report_cards.tenant_id
+school_report_cards.term_id
+school_result_notices.state
+school_result_notices.student_id
+school_result_notices.tenant_id
+school_result_notices.term_id
 school_sessions.id
 school_sessions.label
 school_settings.enabled

@@ -17,6 +17,7 @@ import (
 	_ "image/png"
 	"math/big"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -505,17 +506,28 @@ type keptCard struct {
 	card []byte
 }
 
-// makeCards makes the cards of a published class that differ from its
-// current ones (all of them, on publishing): a new code each, the one
-// before marked replaced. It answers how many were made.
-func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, reason, by string) (int, error) {
+// cardDiff is a card to be made: for a student with none yet (first), or
+// one whose current card shows something else. Own is whether the
+// student's own result is what differs, not only their place in a subject
+// a classmate moved in: their family is told of it then.
+type cardDiff struct {
+	card    CardData
+	old     uuid.UUID // the current card, uuid.Nil for none
+	first   bool
+	own     bool
+	subject string
+}
+
+// cardDiffs are the cards of a published class that differ from its
+// current ones (all of them, on publishing).
+func (s *Schools) cardDiffs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm) ([]cardDiff, error) {
 	cards, err := s.cardsOf(ctx, tx, tenant, c)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT student_id, id, card FROM school_report_cards WHERE tenant_id = $1 AND term_id = $2 AND replaced_at IS NULL`, tenant, c.term.ID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	now := map[uuid.UUID]keptCard{}
 	for rows.Next() {
@@ -523,44 +535,36 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		var k keptCard
 		if err := rows.Scan(&st, &k.id, &k.card); err != nil {
 			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		now[st] = k
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return nil, err
 	}
-	names := namesOf(c.students)
 	// Each code is sealed under its student's own subject, so erasing the
 	// student erases it.
 	subjects := map[uuid.UUID]string{}
 	srows, err := tx.Query(ctx, `SELECT id, COALESCE(details->>'subject', '') FROM school_students WHERE tenant_id = $1 AND id = ANY($2)`, tenant, c.ids())
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	for srows.Next() {
 		var id uuid.UUID
 		var sub string
 		if err := srows.Scan(&id, &sub); err != nil {
 			srows.Close()
-			return 0, err
+			return nil, err
 		}
 		subjects[id] = sub
 	}
 	srows.Close()
 	if err := srows.Err(); err != nil {
-		return 0, err
+		return nil, err
 	}
-	school, err := lookOf(ctx, tx, tenant)
-	if err != nil {
-		return 0, err
-	}
-	var look *cardLook
-	var kept []byte
-	made := 0
+	out := []cardDiff{}
 	for _, d := range cards {
-		raw, _ := json.Marshal(d)
 		old, had := now[d.StudentID]
 		if had && sameCard(old.card, d) {
 			continue
@@ -569,43 +573,65 @@ func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		if subject == "" {
 			continue // erased: no card
 		}
+		out = append(out, cardDiff{card: d, old: old.id, first: !had, own: !had || !sameOwnResult(old.card, d), subject: subject})
+	}
+	return out, nil
+}
+
+// makeCards makes the cards of a published class that differ from its
+// current ones (cardDiffs): a new code each, the one before marked
+// replaced. It answers those made.
+func (s *Schools) makeCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, reason, by string) ([]cardDiff, error) {
+	made, err := s.cardDiffs(ctx, tx, tenant, c)
+	if err != nil {
+		return nil, err
+	}
+	names := namesOf(c.students)
+	school, err := lookOf(ctx, tx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var look *cardLook
+	var kept []byte
+	for _, x := range made {
+		d, subject := x.card, x.subject
+		raw, _ := json.Marshal(d)
 		id, code := newID(), newCode()
 		sealed, err := s.Vault.SealUnderTx(ctx, tx, tenant, subject, "student", code)
 		if err != nil {
-			return made, err
+			return nil, err
 		}
 		check, err := SealCardCheck(code, id, CardCheck{School: school.Name, Student: names[d.StudentID], Class: d.Class, Term: d.Term + " " + d.Session,
 			Average: d.Average, SessionAverage: yearAverage(d), Published: s.now()})
 		if err != nil {
-			return made, err
+			return nil, err
 		}
 		// The family's copy (R7, resultsfamily.go), drawn now in the
 		// school's look, for the family page.
 		if look == nil {
 			l, err := s.cardLookOf(ctx, tx, tenant)
 			if err != nil {
-				return made, err
+				return nil, err
 			}
 			look = &l
 			// The card keeps this look, to be printed in it again later.
 			if kept, err = keepLook(ctx, tx, tenant, l); err != nil {
-				return made, err
+				return nil, err
 			}
 		}
 		familyPDF, familyKey, err := s.familyCopy(ctx, tx, tenant, *look, id, d, names[d.StudentID], code, subject)
 		if err != nil {
-			return made, err
+			return nil, err
 		}
-		if had {
-			if _, err := tx.Exec(ctx, `UPDATE school_report_cards SET replaced_at = now(), replaced_by = $3 WHERE tenant_id = $1 AND id = $2`, tenant, old.id, id); err != nil {
-				return made, err
+		if !x.first {
+			if _, err := tx.Exec(ctx, `UPDATE school_report_cards SET replaced_at = now(), replaced_by = $3 WHERE tenant_id = $1 AND id = $2`, tenant, x.old, id); err != nil {
+				return nil, err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key, look)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(s.CardKey, code), raw, check, reason, by, familyPDF, familyKey, kept); err != nil {
-			return made, err
+		if _, err := tx.Exec(ctx, `INSERT INTO school_report_cards (id, tenant_id, term_id, class_id, student_id, code, code_hash, card, check_view, reason, made_by, family_pdf, family_key, look, code_keyed)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`, id, tenant, c.term.ID, c.cs.ClassID, d.StudentID, sealed, CardCodeHash(s.CardKey, code), raw, check, reason, by, familyPDF, familyKey, kept, len(s.CardKey) > 0); err != nil {
+			return nil, err
 		}
-		made++
 	}
 	return made, nil
 }
@@ -642,6 +668,40 @@ func sameCard(kept []byte, d CardData) bool {
 	return true
 }
 
+// sameOwnResult is sameCard, but what only a classmate's scores can move
+// is left out: the student's place in each subject, how many were ranked,
+// and whether a place is tied. Their own scores, grades, averages and
+// place in the class are compared, as are their days, comments and
+// ratings.
+func sameOwnResult(kept []byte, d CardData) bool {
+	var o CardData
+	if json.Unmarshal(kept, &o) != nil {
+		return false
+	}
+	raw, err := json.Marshal(alone(o))
+	return err == nil && sameCard(raw, alone(d))
+}
+
+func alone(d CardData) CardData {
+	d.Of, d.Tied = 0, false
+	if !d.Positions {
+		d.Position = 0
+	}
+	d.Subjects = slices.Clone(d.Subjects)
+	for i := range d.Subjects {
+		d.Subjects[i].Position = 0
+	}
+	if d.Year != nil {
+		y := *d.Year
+		y.Of, y.Tied = 0, false
+		if !d.Positions {
+			y.Position = 0
+		}
+		d.Year = &y
+	}
+	return d
+}
+
 // own is each subject's own result on a card, without the class's
 // figures, in the order of their names.
 func own(list []CardSubject) [][]byte {
@@ -657,12 +717,56 @@ func own(list []CardSubject) [][]byte {
 
 // makeClassCards makes a published class's cards, worked out as one who
 // sees the whole class.
-func (s *Schools) makeClassCards(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, user uuid.UUID, reason, by string) (int, error) {
+func (s *Schools) makeClassCards(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, user uuid.UUID, reason, by string) ([]cardDiff, error) {
 	c, err := s.workClass(ctx, tx, tenant, term, class, Viewer{UserID: user, Manage: true, Approve: true})
+	if err != nil {
+		return nil, err
+	}
+	return s.makeCards(ctx, tx, tenant, c, reason, by)
+}
+
+// rekeyMax is how many cards one pass of rekeyCards takes.
+const rekeyMax = 500
+
+// rekeyCards makes again, from the code sealed on each, the hashes of the
+// cards made without the key (CardKey), which the public check does not
+// find: up to rekeyMax a pass. A card whose student was erased has no
+// code to make it from; it is left as it is and not taken again. It
+// answers how many it took.
+func (s *Schools) rekeyCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int, error) {
+	if len(s.CardKey) == 0 {
+		return 0, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id, code FROM school_report_cards WHERE tenant_id = $1 AND NOT code_keyed ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`, tenant, rekeyMax)
 	if err != nil {
 		return 0, err
 	}
-	return s.makeCards(ctx, tx, tenant, c, reason, by)
+	type card struct {
+		id  uuid.UUID
+		env map[string]any
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (card, error) {
+		var x card
+		return x, r.Scan(&x.id, &x.env)
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, x := range list {
+		var code string
+		erased, err := s.open(ctx, tx, tenant, x.env, &code)
+		if err != nil {
+			return 0, err
+		}
+		var hash []byte
+		if !erased && code != "" {
+			hash = CardCodeHash(s.CardKey, code)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE school_report_cards SET code_hash = COALESCE($3, code_hash), code_keyed = true WHERE tenant_id = $1 AND id = $2`, tenant, x.id, hash); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
 }
 
 // --- reading cards ---

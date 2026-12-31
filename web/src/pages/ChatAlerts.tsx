@@ -488,11 +488,11 @@ function AlertCard({
           go: () => nav(`/chat?with=${customerKey(a.id ?? "")}`),
         };
       case "school_approval":
-        // A school's cash or discount for a second person: decided on the
-        // school's Payments page, as the web decides it.
+        // A school's cash or discount for a second person: decided on
+        // Approvals.
         return {
           words: "Open the request",
-          go: () => nav("/schools/payments?status=pending"),
+          go: () => nav("/approvals"),
         };
       case "unmatched":
         // With likely invoices inline, the picker is for another.

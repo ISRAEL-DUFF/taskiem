@@ -318,6 +318,43 @@ func TestSchoolReadings(t *testing.T) {
 		t.Fatalf("undo after a sheet: %d %v", code, out)
 	}
 
+	// One assessment read aloud is not a subject's results (7.1): English
+	// waits, says what it has, no one missed its exam, and no one who
+	// approves is told. Undone, it is as it was.
+	engOf := func() (map[string]any, map[string]any) {
+		t.Helper()
+		c := musa.must(200, "GET", base, nil)
+		for _, x := range c["subjects"].([]any) {
+			if x := x.(map[string]any); x["subject_id"] == eng {
+				return c, x
+			}
+		}
+		t.Fatal("no English")
+		return nil, nil
+	}
+	ready := func() (n int) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind = 'school_results_ready'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	e1 := musa.must(200, "POST", base+"/readings", map[string]any{"subject_id": eng, "assessment": "CA1"})["id"].(string)
+	musa.readingPart(t, e1, 1, recording(8, "Amina Yusuf eight, Bola Ade seven, Kelechi Umeh six, Ebube Eze five, Dayo Ojo four"))
+	musa.must(200, "POST", "/v1/schools/results/readings/"+e1+"/submit", nil)
+	if c, x := engOf(); c["state"] != "collecting" || x["in"] != false || ready() != 0 {
+		t.Fatalf("English after CA1 alone: %v %v, told %d", c["state"], x, ready())
+	}
+	owner.must(409, "POST", base+"/approve", nil)
+	st := fmt.Sprint(owner.must(200, "GET", base+"/students/"+amina, nil))
+	if !strings.Contains(st, "exam_waiting:true") || strings.Contains(st, "missed_exam:true") {
+		t.Fatalf("a student whose exam is not read yet: %s", st)
+	}
+	musa.must(200, "POST", "/v1/schools/results/readings/"+e1+"/undo", nil)
+	if _, x := engOf(); x["in"] != false || x["assessments"].([]any)[0].(map[string]any)["in"] != float64(0) {
+		t.Fatalf("English after undo: %v", x)
+	}
+
 	// A draft discarded.
 	d := tunde.must(200, "POST", base+"/readings", map[string]any{"subject_id": maths, "assessment": "CA3"})["id"].(string)
 	tunde.readingPart(t, d, 1, recording(6, "Amina eight"))

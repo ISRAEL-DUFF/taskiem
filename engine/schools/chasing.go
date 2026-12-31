@@ -78,6 +78,15 @@ func RungForDays(days int) int {
 	return 3
 }
 
+// daysLate is how many days past due a debtor is: past the instalment
+// missed, for a plan in arrears.
+func daysLate(d Debtor) int {
+	if d.Plan != nil && d.Plan.State == PlanArrears && len(d.Plan.Missed) > 0 {
+		return d.Plan.Missed[0].DaysPast
+	}
+	return d.DaysPastDue
+}
+
 var lagosOnce = sync.OnceValue(func() *time.Location {
 	loc, err := time.LoadLocation("Africa/Lagos")
 	if err != nil {
@@ -126,11 +135,12 @@ var ReminderPlaceholders = []string{"balance", "child", "account_number", "due_d
 
 // DefaultWording is each rung's wording until the school changes it
 // (docs/spec/schools.md 11.1). The business's name goes before every
-// message as it is sent, so none names the school.
+// message as it is sent, so none names the school; each is true before the
+// due date too, as a person may choose any rung on any day.
 var DefaultWording = map[int]string{
 	1: "A friendly reminder: {balance} is outstanding on {child}'s school fees, due {due_date}. You can pay by transfer to the account number {account_number}. Your fees page: {link}",
-	2: "{child}'s school fees of {balance} were due on {due_date} and are still outstanding. Please pay to the account number {account_number} this week, or ask for a payment plan on your fees page: {link}",
-	3: "Final notice: {balance} is still outstanding on {child}'s school fees, which were due on {due_date}. Please pay to the account number {account_number} now or see the bursar; the school's next step follows. Your fees page: {link}",
+	2: "{child}'s school fees of {balance}, due on {due_date}, are still outstanding. Please pay to the account number {account_number} this week, or ask for a payment plan on your fees page: {link}",
+	3: "Final notice: {balance} is still outstanding on {child}'s school fees, due on {due_date}. Please pay to the account number {account_number} now or see the bursar; the school's next step follows. Your fees page: {link}",
 }
 
 var placeholderRe = regexp.MustCompile(`\{([a-z_]*)\}`)
@@ -430,7 +440,7 @@ func (s *Schools) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f De
 				continue
 			}
 		case "missed":
-			if !d.PromiseMissed {
+			if !d.PromiseMissed && (d.Promise == nil || d.Promise.Status != PromisePartPaid) {
 				continue
 			}
 		case "plan":
@@ -442,7 +452,7 @@ func (s *Schools) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f De
 				continue
 			}
 		case "none":
-			if d.Promise != nil || d.Plan != nil {
+			if d.Promise != nil || d.Plan != nil && d.Plan.State != PlanSettled {
 				continue
 			}
 		}
@@ -537,13 +547,13 @@ func (s *Schools) allDebtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 			out[i].LastReminder = &b
 		}
 	}
-	// The open promise, or the last one missed.
+	// The open promise, or the last one missed or part paid.
 	promises, err := s.Promises(ctx, tx, tenant, PromiseFilter{Latest: true})
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range promises {
-		if i, ok := index[p.StudentID]; ok && (p.Status == PromiseOpen || p.Status == PromiseMissed) {
+		if i, ok := index[p.StudentID]; ok && (p.Status == PromiseOpen || p.Status == PromiseMissed || p.Status == PromisePartPaid) {
 			p := p
 			out[i].Promise = &p
 			out[i].PromiseMissed = p.Status == PromiseMissed
@@ -611,11 +621,15 @@ type RemindOutcome struct {
 
 // Reminded is what a send did.
 type Reminded struct {
-	Key     string          `json:"key"`
-	Sent    int             `json:"sent"`
-	Skipped int             `json:"skipped"`
-	ByRung  map[string]int  `json:"by_rung"`
-	Results []RemindOutcome `json:"results"`
+	Key     string         `json:"key"`
+	Sent    int            `json:"sent"`
+	Skipped int            `json:"skipped"`
+	ByRung  map[string]int `json:"by_rung"`
+	// Families is how many families a message went to, and Unreached how
+	// many had nobody it could go to; Sent counts their children.
+	Families  int             `json:"families"`
+	Unreached int             `json:"unreached"`
+	Results   []RemindOutcome `json:"results"`
 	// Replayed: the key was seen before; this is what the first send did.
 	Replayed bool `json:"replayed,omitempty"`
 }
@@ -624,7 +638,7 @@ type Reminded struct {
 // key (docs/schools.md#the-ladder). A student with nothing due, no
 // family, a promise not yet due, or a plan in good standing is skipped
 // with why; a family that got the rung today already is not sent it
-// again. A plan in arrears is reminded by the days past the instalment
+// again, but for another child chosen since, or when it reached nobody. A plan in arrears is reminded by the days past the instalment
 // missed. The messages go out as the transaction commits.
 func (s *Schools) SendReminders(ctx context.Context, tenant uuid.UUID, in RemindIn, by string) (Reminded, error) {
 	in.Key = strings.TrimSpace(in.Key)
@@ -698,8 +712,6 @@ func (s *Schools) remind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Re
 				return "a payment plan in good standing (next instalment " + dateWords(d.Plan.NextDueOn) + ")"
 			}
 			return "a payment plan in good standing"
-		case d.Plan != nil && d.Plan.State == PlanSettled:
-			return "a payment plan settled"
 		}
 		return ""
 	}
@@ -709,11 +721,7 @@ func (s *Schools) remind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Re
 		if in.Rung > 0 {
 			return in.Rung
 		}
-		days := d.DaysPastDue
-		if d.Plan != nil && d.Plan.State == PlanArrears && len(d.Plan.Missed) > 0 {
-			days = d.Plan.Missed[0].DaysPast
-		}
-		return RungForDays(days)
+		return RungForDays(daysLate(d))
 	}
 	var picks []chosen
 	if len(in.Students) > 0 {
@@ -800,16 +808,22 @@ func (s *Schools) remind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Re
 	}
 	outcomes := map[uuid.UUID]RemindOutcome{}
 	for _, fs := range sends {
-		// One message per rung per day per family, whatever the request.
-		var already bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_reminders WHERE tenant_id = $1 AND family_id = $2 AND rung = $3 AND sent_on = $4)`,
-			tenant, fs.family, fs.rung, today.Format(time.DateOnly)).Scan(&already); err != nil {
+		// One message per rung per day about a child, whatever the request,
+		// and for a scheduled run one per family; one that reached nobody
+		// does not count.
+		already, err := remindedToday(ctx, tx, tenant, fs.family, fs.rung, today)
+		if err != nil {
 			return out, err
 		}
-		if already {
-			for _, c := range fs.picks {
+		left := fs.picks[:0:0]
+		for _, c := range fs.picks {
+			if already[c.d.StudentID] || len(already) > 0 && len(in.Students) == 0 {
 				c.reason = fmt.Sprintf("the family was sent reminder %d today already", fs.rung)
+				continue
 			}
+			left = append(left, c)
+		}
+		if fs.picks = left; len(left) == 0 {
 			continue
 		}
 		v, err := s.reminderVars(ctx, tx, tenant, fs.picks, issuing.Channel)
@@ -825,6 +839,11 @@ func (s *Schools) remind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Re
 			Vars:     func(link string) map[string]string { return ReminderTemplateVars(rung, v, link) }}, by)
 		if err != nil {
 			return out, err
+		}
+		if sent.Nobody {
+			out.Unreached++
+		} else {
+			out.Families++
 		}
 		channels, _ := json.Marshal(sent.Channels)
 		for _, c := range fs.picks {
@@ -853,6 +872,22 @@ func (s *Schools) remind(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Re
 		out.Results = append(out.Results, o)
 	}
 	return out, nil
+}
+
+// remindedToday are the children of a family reminded at a rung today, by a
+// message that went to somebody.
+func remindedToday(ctx context.Context, tx pgx.Tx, tenant, family uuid.UUID, rung int, today time.Time) (map[uuid.UUID]bool, error) {
+	rows, err := tx.Query(ctx, `SELECT student_id FROM school_reminders WHERE tenant_id = $1 AND family_id = $2 AND rung = $3 AND sent_on = $4 AND NOT nobody`,
+		tenant, family, rung, today.Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	out := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
 }
 
 // reminderVars fills a family's message: the children named, their
@@ -1012,6 +1047,8 @@ func (s *Schools) StudentChasing(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 type Checked struct {
 	PromisesKept   int `json:"promises_kept"`
 	PromisesMissed int `json:"promises_missed"`
+	// PromisesPartPaid had some of what was promised paid.
+	PromisesPartPaid int `json:"promises_part_paid"`
 	// Arrears is how many instalments were newly found missed.
 	Arrears int `json:"arrears"`
 	// ResultsReleased is how many results held for fees went to their
@@ -1020,6 +1057,9 @@ type Checked struct {
 	// ResultsRetold is how many families nobody could reach with a result
 	// were told again, a guardian's phone since added.
 	ResultsRetold int `json:"results_retold"`
+	// CardsKeyed is how many report cards made without the key their code
+	// is checked with had it put right.
+	CardsKeyed int `json:"cards_keyed"`
 }
 
 // CheckChasing runs the chasing check for one school now (docs/schools.md
@@ -1033,7 +1073,7 @@ func (s *Schools) CheckChasing(ctx context.Context, tenant uuid.UUID) (Checked, 
 			return err
 		}
 		var err error
-		if out.PromisesKept, out.PromisesMissed, err = s.checkPromises(ctx, tx, tenant); err != nil {
+		if out.PromisesKept, out.PromisesPartPaid, out.PromisesMissed, err = s.checkPromises(ctx, tx, tenant); err != nil {
 			return err
 		}
 		if out.Arrears, err = s.checkPlans(ctx, tx, tenant); err != nil {
@@ -1045,6 +1085,18 @@ func (s *Schools) CheckChasing(ctx context.Context, tenant uuid.UUID) (Checked, 
 		out.ResultsRetold, err = s.retellNobody(ctx, tx, tenant, "system:results")
 		return err
 	})
+	for err == nil {
+		n := 0
+		err = s.In(ctx, tenant, func(tx pgx.Tx) error {
+			var err error
+			n, err = s.rekeyCards(ctx, tx, tenant)
+			return err
+		})
+		out.CardsKeyed += n
+		if n < rekeyMax {
+			break
+		}
+	}
 	return out, err
 }
 
@@ -1072,9 +1124,11 @@ func (s *Schools) CheckAllChasing(ctx context.Context) (Checked, error) {
 		}
 		total.PromisesKept += c.PromisesKept
 		total.PromisesMissed += c.PromisesMissed
+		total.PromisesPartPaid += c.PromisesPartPaid
 		total.Arrears += c.Arrears
 		total.ResultsReleased += c.ResultsReleased
 		total.ResultsRetold += c.ResultsRetold
+		total.CardsKeyed += c.CardsKeyed
 	}
 	return total, nil
 }

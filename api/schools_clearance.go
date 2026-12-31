@@ -57,6 +57,20 @@ func (s *Server) gateOrRead(next http.Handler) http.Handler {
 	})
 }
 
+// hideReasons blanks why each student was cleared by hand, which is about
+// their family: it is for those who may give an override or work with the
+// school's fees, not for everyone who may look.
+func hideReasons(p *Principal, list ...*schools.ClearanceOverride) {
+	if p.Can(PermSchoolApprove) || p.Can(PermSchoolManage) {
+		return
+	}
+	for _, o := range list {
+		if o != nil {
+			o.Reason = ""
+		}
+	}
+}
+
 func maskClearanceRow(x *schools.ClearanceRow) { x.Name = schoolName(x.Name) }
 
 // listSchoolClearance serves GET /v1/schools/clearance: every student
@@ -96,6 +110,9 @@ func (s *Server) listSchoolClearance(w http.ResponseWriter, r *http.Request) {
 		for i := range l.Rows {
 			maskClearanceRow(&l.Rows[i])
 		}
+	}
+	for i := range l.Rows {
+		hideReasons(p, l.Rows[i].Override)
 	}
 	if csvOut {
 		var buf bytes.Buffer
@@ -149,6 +166,10 @@ func (s *Server) getSchoolStudentClearance(w http.ResponseWriter, r *http.Reques
 	}); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	hideReasons(p, c.Override)
+	for i := range overrides {
+		hideReasons(p, &overrides[i])
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"clearance": c, "overrides": overrides})
 }
@@ -206,6 +227,9 @@ func (s *Server) listSchoolOverrides(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	for i := range list {
+		hideReasons(p, &list[i])
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"overrides": list})
 }
 
@@ -242,7 +266,8 @@ const (
 )
 
 // gateSearch serves GET /v1/gate/search?q=: active students whose name
-// holds the letters (three or more), at most ten: id, name and class.
+// holds the letters (three or more), at most ten: id, name and class. In
+// the audit log for anyone but the person at the gate.
 func (s *Server) gateSearch(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	who := p.UserID
@@ -257,8 +282,16 @@ func (s *Server) gateSearch(w http.ResponseWriter, r *http.Request) {
 	var hits []schools.GateHit
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		hits, err = s.schoolsSvc().GateSearch(r.Context(), tx, p.TenantID, r.URL.Query().Get("q"))
-		return schoolErr(err)
+		if hits, err = s.schoolsSvc().GateSearch(r.Context(), tx, p.TenantID, r.URL.Query().Get("q")); err != nil {
+			return schoolErr(err)
+		}
+		// Someone who sees names hidden everywhere else reads them here:
+		// kept as Show names is, with how many, not the letters typed. The
+		// person at the gate has no other way to work.
+		if len(hits) > 0 && p.Can(PermSchoolRead) {
+			return auditTx(r, tx, "school.gate.search", "school_students", map[string]any{"students": len(hits)})
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return

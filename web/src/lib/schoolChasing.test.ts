@@ -11,6 +11,7 @@ import {
   outcomeLine,
   planLine,
   promiseProblem,
+  remindAsk,
   remindedLine,
   renderPreview,
   selectUpToCap,
@@ -46,13 +47,23 @@ describe("words", () => {
     expect(totalLine(undefined)).toBe("None");
   });
   it("says how a send went", () => {
-    expect(remindedLine({ sent: 2, skipped: 1 })).toBe("2 sent, 1 skipped.");
-    expect(remindedLine({ sent: 2, skipped: 1, replayed: true })).toContain("nothing went out again");
+    expect(remindedLine({ families: 2, unreached: 0, skipped: 1 })).toBe("Sent to 2 families, 1 student skipped.");
+    expect(remindedLine({ families: 0, unreached: 1, skipped: 0 })).toBe("Sent to 0 families, 0 students skipped. Nobody could be reached for 1 family: check the guardians' phones, then send again.");
+    expect(outcomeLine({ student_id: "s", admission_number: "GCA/002", rung: 1, status: "sent", channels: {}, nobody: true })).toContain("not sent: no guardian could be reached");
+    expect(remindedLine({ families: 2, unreached: 0, skipped: 1, replayed: true })).toContain("nothing went out again");
     expect(outcomeLine({ student_id: "s", admission_number: "GCA/001", rung: 1, status: "sent", channels: { sms: 1 } })).toBe("GCA/001: sent (rung 1), by sms to 1 guardian");
     expect(outcomeLine({ student_id: "s", admission_number: "GCA/003", status: "skipped", reason: "a promise to pay by 25 Oct 2026" })).toBe("GCA/003: skipped: a promise to pay by 25 Oct 2026");
     expect(channelsLine({ whatsapp: 2 }, false)).toBe("On WhatsApp to 2 guardians");
     expect(channelsLine({}, true)).toContain("No guardian could be reached");
-    expect(checkedLine({ promises_kept: 1, promises_missed: 1, arrears: 2 })).toBe("Checked: 1 promise missed, 1 kept, 2 instalments newly in arrears.");
+    expect(checkedLine({ promises_kept: 1, promises_part_paid: 0, promises_missed: 1, arrears: 2 })).toBe("Checked: 1 promise missed, 1 kept, 2 instalments newly in arrears.");
+    expect(checkedLine({ promises_kept: 0, promises_part_paid: 1, promises_missed: 0, arrears: 0 })).toBe("Checked: 0 promises missed, 1 part paid, 0 kept, 0 instalments newly in arrears.");
+  });
+  it("asks before a send, with who is left out and the words", () => {
+    const skip = (n: string, reason: string) => ({ student_id: n, admission_number: n, name: "", reason });
+    expect(remindAsk({ families: 2, unreached: 1, students: 3, text: "Ada owes ₦5,000.", skipped: [skip("A/1", "nothing due"), skip("A/2", "nothing due"), skip("A/3", "a plan in good standing")] })).toBe(
+      "2 families get it, one message to each guardian who can be reached, about 3 children. 1 family cannot be reached: check the guardians' phones. Left out, nothing due: A/1, A/2. Left out, a plan in good standing: A/3. It reads: “Ada owes ₦5,000.” A message cannot be taken back.",
+    );
+    expect(remindAsk({ families: 0, unreached: 0, students: 0, text: "", skipped: [skip("A/1", "nothing due")] })).toBe("Nobody would get a message. Left out, nothing due: A/1.");
   });
   it("flags promises and plans", () => {
     const plan: PlanStanding = {
@@ -68,6 +79,7 @@ describe("words", () => {
     };
     expect(debtorFlags({ promise_missed: true, plan }).map((f) => f.label)).toEqual(["Promise missed", "Plan in arrears"]);
     expect(debtorFlags({ promise: { status: "open", promised_on: "2026-10-25" } as never }).map((f) => f.label)).toEqual([`Promised by ${dateLabel("2026-10-25")}`]);
+    expect(debtorFlags({ promise: { status: "part_paid", promised_on: "2026-10-25" } as never, plan: { ...plan, state: "settled" } }).map((f) => f.label)).toEqual(["Promise part paid", "Plan paid up, more is owed"]);
     expect(planLine(plan)).toBe(`Instalment 1 of ₦50,000 due ${dateLabel("2026-11-01")}, ₦50,000 short (3 days)`);
     expect(planLine({ ...plan, state: "good", missed: [], next_due_on: "2026-11-15", next_amount_kobo: 2_000_000 })).toBe(`Next instalment ₦20,000 by ${dateLabel("2026-11-15")}`);
     expect(planLine({ ...plan, state: "settled", missed: [], paid_since_kobo: 10_000_000 })).toBe("₦100,000 paid since the plan was approved");

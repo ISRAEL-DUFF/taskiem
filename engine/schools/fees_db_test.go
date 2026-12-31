@@ -101,6 +101,52 @@ var j1Fees = []schools.FeeItemIn{
 	{Name: "WAEC fee", AmountKobo: 1_800_000, Kind: schools.Required, PassThroughFor: "WAEC"},
 }
 
+// An invoice made for a guardian whose phone was changed, or who was
+// removed, is told to the family's guardians now, never to the old phone.
+func TestATermInvoiceIsToldToTheFamilyNow(t *testing.T) {
+	w := newTermWorld(t)
+	tn := w.env.Tenant
+	schools.WireReceipts(w.s.Invoices, w.s)
+	w.student("Ebube Eze", "GCA/001", w.j1, &w.fam.ID)
+	w.start(w.first)
+	w.setFees(w.first, w.j1, j1Fees)
+	w.invoice(w.plan().Hash)
+	told := func() string {
+		var c invoicing.Customer
+		w.in(func(tx pgx.Tx) error {
+			list, err := w.s.TermInvoices(ctx, tx, tn, w.first.ID, nil, "")
+			if err != nil {
+				return err
+			}
+			inv, err := w.s.Invoices.Get(ctx, tx, tn, list[0].InvoiceID.String())
+			if err != nil {
+				return err
+			}
+			var ok bool
+			if c, ok, err = w.s.Invoices.FamilyContact(ctx, tx, tn, inv); !ok && err == nil {
+				t.Error("not a school's invoice")
+			}
+			return err
+		})
+		return c.Phone
+	}
+	if p := told(); p != "+2348031234567" {
+		t.Fatalf("told %s", p)
+	}
+	g, phone := w.fam.Guardians[0].ID, "08030000001"
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.s.ChangeGuardian(ctx, tx, tn, w.fam.ID, g, schools.GuardianChange{Phone: &phone}, "user:ada")
+		return err
+	})
+	if p := told(); p != "+2348030000001" {
+		t.Fatalf("after the phone changed, told %s", p)
+	}
+	w.in(func(tx pgx.Tx) error { _, err := w.s.RemoveGuardian(ctx, tx, tn, w.fam.ID, g); return err })
+	if p := told(); p != "" {
+		t.Fatalf("after the guardian was removed, told %s", p)
+	}
+}
+
 // A term is invoiced once per enrolled student, from the class's fees,
 // their optional items and discounts; running it again invoices only
 // the students added since; drafts follow the fees, sent invoices do not.
@@ -294,4 +340,122 @@ func TestCopyAndPastFees(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// An invoice voided can be made again for that student, when a person asks
+// for them and not before; the voided one stays. Sending what was just made
+// leaves the term's other drafts.
+func TestInvoiceAVoidedOneAgain(t *testing.T) {
+	w := newTermWorld(t)
+	tn := w.env.Tenant
+	a := w.student("Ebube Eze", "GCA/001", w.j1, &w.fam.ID)
+	b := w.student("Chidi Eze", "GCA/002", w.j1, &w.fam.ID)
+	w.start(w.first)
+	w.setFees(w.first, w.j1, j1Fees)
+	if done := w.invoice(w.plan().Hash); done.Created != 2 || len(done.Made()) != 2 {
+		t.Fatalf("invoiced %+v", done)
+	}
+	var was schools.StudentFees
+	fees := func(id uuid.UUID) schools.StudentFees {
+		var f schools.StudentFees
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			f, err = w.s.StudentTermFees(ctx, tx, tn, id, w.first.ID)
+			return err
+		})
+		return f
+	}
+	was = fees(a.ID)
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.s.Invoices.Void(ctx, tx, tn, was.Invoice.Number, "Wrong class", "user:ada")
+		return err
+	})
+	p := w.plan()
+	if p.ToInvoice != 0 || p.AlreadyInvoiced != 1 || p.Drafts != 1 || len(p.Voided) != 1 || p.Voided[0].ID != a.ID || p.Voided[0].VoidInvoice != was.Invoice.Number {
+		t.Fatalf("plan with one voided %+v", p)
+	}
+	// Not by itself, nor by an automation.
+	if done := w.invoice(""); done.Created != 0 {
+		t.Fatalf("made again without being asked: %+v", done)
+	}
+	var made schools.TermInvoiced
+	again := func(id uuid.UUID) {
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			made, err = w.s.InvoiceTerm(ctx, tx, tn, w.first.ID, "", true, "user:ada", id)
+			return err
+		})
+	}
+	again(a.ID)
+	if made.Created != 1 {
+		t.Fatalf("made again %+v", made)
+	}
+	now := fees(a.ID)
+	if now.Invoice == nil || now.Invoice.Number == was.Invoice.Number || now.Invoice.Status != "draft" {
+		t.Fatalf("Ebube's invoice now %+v", now.Invoice)
+	}
+	sent, err := w.s.SendMade(ctx, tn, w.first.ID, made.Made(), "user:ada")
+	if err != nil || sent.Sent != 1 || len(sent.Failed) != 0 || len(sent.Unreached) != 0 {
+		t.Fatalf("sent %v %+v", err, sent)
+	}
+	if f := fees(b.ID); f.Invoice.Status != "draft" {
+		t.Fatalf("Chidi's draft was sent too: %+v", f.Invoice)
+	}
+	if n := w.count(`SELECT count(*) FROM school_term_invoices WHERE student_id = $1`, a.ID); n != 2 {
+		t.Fatalf("%d invoices kept for Ebube", n)
+	}
+	// Once: asked for again, there is nothing voided to make again.
+	if again(a.ID); made.Created != 0 {
+		t.Fatalf("made a third %+v", made)
+	}
+}
+
+// An optional item given another name keeps the students who take it, two
+// that swap names too.
+// A family whose first guardian was erased is invoiced through the next
+// one, not left out as having nobody to send to.
+func TestInvoiceGoesToTheNextGuardian(t *testing.T) {
+	w := newTermWorld(t)
+	w.student("Ebube Eze", "GCA/001", w.j1, &w.fam.ID)
+	w.start(w.first)
+	w.setFees(w.first, w.j1, j1Fees)
+	w.in(func(tx pgx.Tx) error {
+		_, _, err := w.s.AddGuardian(ctx, tx, w.env.Tenant, w.fam.ID, schools.GuardianIn{Name: "Obi Eze", Phone: "08039990001"}, "user:ada")
+		return err
+	})
+	var first string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT subject_id FROM school_guardians WHERE family_id = $1 ORDER BY created_at, id LIMIT 1`, w.fam.ID).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.env.Vault.Erase(ctx, w.env.Tenant, first, "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	if p := w.plan(); p.ToInvoice != 1 || len(p.NoContact) != 0 {
+		t.Fatalf("with the first guardian erased: %+v", p)
+	}
+}
+
+func TestRenamingAnItemKeepsItsStudents(t *testing.T) {
+	w := newTermWorld(t)
+	tn := w.env.Tenant
+	a := w.student("Ebube Eze", "GCA/001", w.j1, &w.fam.ID)
+	w.start(w.first)
+	set := w.setFees(w.first, w.j1, []schools.FeeItemIn{{Name: "Bus", AmountKobo: 2_000_000, Kind: schools.Optional}, {Name: "Lunch", AmountKobo: 1_000_000, Kind: schools.Optional}})
+	bus, lunch := set.Fees.Items[0].ID, set.Fees.Items[1].ID
+	w.in(func(tx pgx.Tx) error {
+		_, _, err := w.s.SetOptions(ctx, tx, tn, a.ID, w.first.ID, []uuid.UUID{bus}, "user:ada")
+		return err
+	})
+	for _, names := range [][2]string{{"School bus", "Lunch"}, {"Lunch", "School bus"}} {
+		w.setFees(w.first, w.j1, []schools.FeeItemIn{{ID: &bus, Name: names[0], AmountKobo: 2_000_000, Kind: schools.Optional}, {ID: &lunch, Name: names[1], AmountKobo: 1_000_000, Kind: schools.Optional}})
+		var f schools.StudentFees
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			f, err = w.s.StudentTermFees(ctx, tx, tn, a.ID, w.first.ID)
+			return err
+		})
+		if len(f.Chosen) != 1 || f.Chosen[0] != bus || len(f.Lines) != 1 || f.Lines[0].Description != names[0] {
+			t.Fatalf("after %v: chosen %v, lines %+v", names, f.Chosen, f.Lines)
+		}
+	}
 }

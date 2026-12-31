@@ -5,7 +5,7 @@ area: schools
 also_called: [parent page, parents portal, school fees page, fees link, family link, link the school sent, fees and results page, see my child's fees, pay my child's fees, my child's balance, ask for payment plan, link has expired, send me a new link, open report card, parent login]
 for: [owner, staff, family]
 who_can_see: [anyone with the link the school sent]
-who_can_change: [nobody edits it; an owner sets how long links work]
+who_can_change: []
 needs: [schools, money and invoices]
 on: [web, phone]
 sources: [engine/publicweb/family.go, engine/publicweb/familyvoice.go, engine/publicweb/templates/clean/family.html, engine/schools/family.go, engine/schools/familyask.go, engine/schools/resultsfamily.go, engine/schools/inbox.go, engine/schools/claims.go, api/schools_family.go, web/src/pages/SchoolFamily.tsx, web/src/pages/Schools.tsx, mobile/lib/school/students_page.dart, engine/db/migrations/00216_school_family_page.sql]
@@ -42,7 +42,7 @@ This is there once **Schools** is turned on at the school.
 ## Where to find it
 
 - **Parents, on any phone or computer:** press the link in a message from the school. It comes on WhatsApp, Telegram or SMS. Every message about fees or results has a new link.
-- **School staff, web:** in the menu, choose **Schools**, then **Families**, and press **Send a link**. Then press **Open the family page**.
+- **School staff, web:** in the menu, choose **Schools**, then **Families**, and press **Send a link**. Then press **Open the family page**. Take care: **Send a link** also sends the guardians a message. There is no way to look without sending one.
 - **School staff, phone:** you send the link from the student's page. You do not see the page itself there.
 - **Chat:** a parent cannot open it by typing. The link is in the school's message.
 
@@ -126,7 +126,7 @@ Do this only if you paid cash, by POS, or into another account.
 
 It is the same page.
 
-**What happens next:** the school looks for the money. The balance does not change until it is found. The page then says "Found and counted" or "Not found by the school". See Families say they paid.
+**What happens next:** the school looks for the money. The balance does not change until it is found. The page then says "Found and counted", or "Not found by the school" with the school's reason. In that case you also get a message. See Families say they paid.
 
 **To undo it:** you cannot take it back. Tell the school if you made a mistake.
 
@@ -199,7 +199,7 @@ This sends a message to every guardian of the family who has a phone number.
 
 ## Every setting
 
-There are no settings on this page. How many days a link works is **Days a link works** in the school's settings. It starts as 3 days, and an owner can choose 1 to 30. See Families (`schools/families`).
+There are no settings on this page. How many days a link works is **Days a link works**: on the web, **Schools**, then **Settings**; on the phone, **School settings**. It starts as 3 days, and an owner can choose 1 to 30. See Families (`schools/families`).
 
 ## Messages it sends
 
@@ -209,7 +209,9 @@ There are no settings on this page. How many days a link works is **Days a link 
 
 They go on WhatsApp or Telegram if the parent gets the school's updates there, and by SMS if not. One phone number gets at most 5 messages from Taskiem in an hour.
 
-The school gets no message when a parent sends something from the page. Staff see it on the student's page.
+When a parent tells the school they paid, or asks for a plan, those who work with the fees get a notice in Taskiem.
+
+If the school does not find a payment you told it about, or a receipt you were sent no longer counts, you get a message.
 
 ## If something goes wrong
 
@@ -220,13 +222,14 @@ The school gets no message when a parent sends something from the page. Staff se
 | No new link came | The school has no number for you, or you asked too often. It is at most 3 in an hour and 10 in a day. | Call the school. |
 | "No student is in this family yet." | The school has not put a child in the family. | Ask the school to check. |
 | "No fees have been sent for … yet." | There is no invoice for the child. | Wait for the school's message. |
-| "Give one to six instalments, each an amount and a date from today on, in date order." | A part has no amount or day, the day is past, or the days are not in order. | Type them again. The page does not keep what you typed. |
+| "Give one to six instalments, each an amount and a date from today on, in date order." | A part has no amount or day, the day is past, or the days are not in order. | Put that part right. What you typed is still there. |
 | "The school has not decided your last request yet." | You asked for a plan already. | Wait, or speak to the school. |
 | "Too many were sent from this page in the last hour. Please try again later, or contact the school." | At most 5 payments told and 3 plans in an hour. | Try later. |
 | "That is the 20 questions this link takes today. Ask the school, or try again tomorrow." | At most 20 questions in a day. | Read the answer on the page, or call the school. |
 | "I can answer about Ada and Chidi. For anything else, ask the school." | You asked about a child who is not yours on this page. | Ask the school. |
 | The school sent a result, but the page does not show it | You opened an older link. | Open the link in the newest message. |
 | Staff see "Nobody could be reached (no phone on file, or too many messages this hour). Copy the link below to pass it on." | No message went out. | Press **Open the family page** and pass on its address yourself. |
+| Staff see "Nothing was sent: their phone had as many messages this hour as one may get. …" | One number gets at most 5 in an hour. | Send it again after the hour. |
 
 ## What it does not do
 

@@ -54,6 +54,15 @@ export interface PlanRequest {
   decided_by?: string;
   decision_note?: string;
   decided_instalments?: Instalment[];
+  /** What the student owes now on the invoices sent. */
+  owed_kobo: number;
+}
+
+/** Whether a plan covers what is owed: "It covers ₦60,000 of the ₦100,000 owed now: the other ₦40,000 stays owed, with its reminders." */
+export function planCovers(owedKobo: number, list: Instalment[]): { line: string; short: boolean } {
+  const total = list.reduce((n, i) => n + i.amount_kobo, 0);
+  if (total < owedKobo) return { line: `This plan is for ${naira(total)}, and ${naira(owedKobo)} is owed now: the other ${naira(owedKobo - total)} is outside it. Once the plan is paid up, reminders start again for what is left.`, short: true };
+  return { line: owedKobo === total ? `It covers all that is owed now, ${naira(owedKobo)}.` : `It is for ${naira(total)}; ${naira(owedKobo)} is owed now.`, short: false };
 }
 
 /** How a family was reached with a fresh link (POST /v1/schools/families/{id}/link, and a plan decision's `sent`). */
@@ -62,13 +71,16 @@ export interface FamilySent {
   expires_at: string;
   channels: Record<string, number>;
   nobody?: boolean;
+  /** A number had as many messages this hour, or today, as one may get. */
+  limited?: boolean;
 }
 
 export const CLAIM_HOW_WORDS: Record<ClaimHow, string> = { transfer: "bank transfer", cash: "cash", pos: "POS", other: "another way" };
 
 /** "₦40,000 by bank transfer on 20 Oct 2026, ref GTB/1". */
 export function claimLine(c: Pick<Claim, "amount_kobo" | "how" | "paid_on" | "reference">): string {
-  let s = `${naira(c.amount_kobo)} by ${CLAIM_HOW_WORDS[c.how] ?? c.how} on ${dateLabel(c.paid_on)}`;
+  const how: Record<string, string> = { cash: "in cash", other: "another way" };
+  let s = `${naira(c.amount_kobo)} ${how[c.how] ?? `by ${CLAIM_HOW_WORDS[c.how] ?? c.how}`} on ${dateLabel(c.paid_on)}`;
   if (c.reference) s += `, ref ${c.reference}`;
   return s;
 }
@@ -153,7 +165,10 @@ export function sentLine(s: FamilySent): string {
   for (const [ch, n] of Object.entries(s.channels ?? {})) {
     if (n > 0) parts.push(`${words[ch] ?? ch} to ${n} guardian${n === 1 ? "" : "s"}`);
   }
+  // No link was made: the student is in no family.
+  if (parts.length === 0 && s.expires_at.startsWith("0001")) return "Nothing was sent: the student has no family yet. Add a guardian on their page, then send it.";
   const until = s.expires_at ? ` The link works until ${dateLabel(s.expires_at.slice(0, 10))}.` : "";
+  if (parts.length === 0 && s.limited) return `Nothing was sent: their phone had as many messages this hour as one may get. Send it again after the hour.${until}`;
   if (parts.length === 0) return `Nobody could be reached (no phone on file, or too many messages this hour). Copy the link below to pass it on.${until}`;
   return `Sent ${parts.join(" and ")}.${until}`;
 }

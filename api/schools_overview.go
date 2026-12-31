@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -61,6 +63,15 @@ func (s *Server) getSchoolOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"overview": ov, "revealed": rev})
 }
 
+// closedBy is who took a close, by name: Taskiem after midnight, or a
+// person of the school.
+func closedBy(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) string {
+	if by == "platform" {
+		return matching.NameTaskiem
+	}
+	return matching.ActorName(ctx, tx, tenant, by)
+}
+
 // closeSchoolDay serves POST /v1/schools/close: the close of a day
 // ({day}, yesterday by default), taken now when it was not yet; the
 // stored close otherwise. Audited when this call took it.
@@ -85,11 +96,13 @@ func (s *Server) closeSchoolDay(w http.ResponseWriter, r *http.Request) {
 	}
 	var c schools.Close
 	var fresh bool
+	var by string
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if c, fresh, err = s.schoolsSvc().CloseDay(r.Context(), tx, p.TenantID, day, p.Actor()); err != nil {
 			return schoolErr(err)
 		}
+		by = closedBy(r.Context(), tx, p.TenantID, c.RanBy)
 		if fresh {
 			return auditTx(r, tx, "school.close.run", c.Day, map[string]any{"reconciles": c.Reconciles, "problems": c.Problems})
 		}
@@ -98,7 +111,7 @@ func (s *Server) closeSchoolDay(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"close": c, "taken_now": fresh})
+	writeJSON(w, http.StatusOK, map[string]any{"close": c, "taken_now": fresh, "ran_by_name": by})
 }
 
 // listSchoolCloses serves GET /v1/schools/closes?from&to: the closes
@@ -128,6 +141,7 @@ func (s *Server) getSchoolClose(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var c schools.Close
+	var by string
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		x, ok, err := s.schoolsSvc().CloseOf(r.Context(), tx, p.TenantID, day)
 		if err != nil {
@@ -136,13 +150,13 @@ func (s *Server) getSchoolClose(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return pgx.ErrNoRows
 		}
-		c = x
+		c, by = x, closedBy(r.Context(), tx, p.TenantID, x.RanBy)
 		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"close": c})
+	writeJSON(w, http.StatusOK, map[string]any{"close": c, "ran_by_name": by})
 }
 
 // runSchoolCloses closes yesterday for every school once a day has

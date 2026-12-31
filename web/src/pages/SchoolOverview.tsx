@@ -1,15 +1,17 @@
 import { useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { get, post } from "../api";
+import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
-import { ErrorBox, Item, Items, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
-import { studentPath, type SchoolSession, type SchoolTerm } from "../lib/schools";
+import { currentTerm, studentPath, type SchoolSession, type SchoolTerm } from "../lib/schools";
 import { BUCKETS } from "../lib/schoolChasing";
 import {
   HOW_PAID_WORDS,
   ITEM_WORDS,
   clearanceLine,
+  clearedFigure,
+  closedBy,
   closeDayLabel,
   closeMatchedLine,
   closeMoneyLine,
@@ -43,7 +45,7 @@ function Tile({ label, value, hint, testid }: { label: string; value: string; hi
 }
 
 /** One close, in full: the day's figures and its lists, each item linking to where it is fixed. */
-export function CloseReport({ c }: { c: SchoolClose }) {
+export function CloseReport({ c, by }: { c: SchoolClose; by?: string }) {
   const st = closeStatus(c);
   return (
     <div className="stack" data-testid="close-report">
@@ -53,7 +55,7 @@ export function CloseReport({ c }: { c: SchoolClose }) {
         </span>{" "}
         <span className="hint">
           {closeDayLabel(c.day)}
-          {c.term ? `, ${c.term}` : ""}; taken {fmtTime(c.ran_at)} by {c.ran_by === "platform" ? "Taskiem" : c.ran_by}.
+          {c.term ? `, ${c.term}` : ""}; taken {fmtTime(c.ran_at)} by {closedBy(c, by)}.
         </span>
       </p>
       <ul>
@@ -93,7 +95,7 @@ export function CloseReport({ c }: { c: SchoolClose }) {
 function Closes({ manage, onTaken }: { manage: boolean; onTaken: () => void }) {
   const list = useLoad(() => get<{ closes: CloseBrief[] }>(closesPath()), []);
   const [open, setOpen] = useState<string>("");
-  const detail = useLoad(() => (open ? get<{ close: SchoolClose }>(`/v1/schools/closes/${open}`) : Promise.resolve(undefined)), [open]);
+  const detail = useLoad(() => (open ? get<{ close: SchoolClose; ran_by_name?: string }>(`/v1/schools/closes/${open}`) : Promise.resolve(undefined)), [open]);
   const act = useAction();
   const [taken, setTaken] = useState<SchoolClose | null>(null);
   const run = () =>
@@ -148,7 +150,7 @@ function Closes({ manage, onTaken }: { manage: boolean; onTaken: () => void }) {
         </ul>
       )}
       {open && !detail.data && !detail.error && <Skeleton rows={2} label="Reading the close…" />}
-      {open && detail.data && <CloseReport c={detail.data.close} />}
+      {open && detail.data && <CloseReport c={detail.data.close} by={detail.data.ran_by_name} />}
     </section>
   );
 }
@@ -169,6 +171,8 @@ export function SchoolOverviewPage() {
   if (!me?.schools) return <PageHeader title="Overview" />;
   const terms: SchoolTerm[] = (sessions.data?.sessions ?? []).flatMap((s) => s.terms);
   const o = ov.data?.overview;
+  // A new school before its first term: the way forward, not an error.
+  const noTerm = !term && ov.error instanceof ApiError && ov.error.status === 409 && !!sessions.data && !currentTerm(sessions.data.sessions);
   return (
     <>
       <PageHeader
@@ -205,7 +209,13 @@ export function SchoolOverviewPage() {
           </button>
         )}
       </div>
-      <ErrorBox error={ov.error} />
+      {noTerm ? (
+        <EmptyState icon="schools" action={<Link to="/schools/classes">{terms.length > 0 ? "Start a term" : "Add a session and its terms"}</Link>}>
+          No term is running yet. {terms.length > 0 ? "Start the first term, or choose a term above." : "Under Classes and terms, add a session and its terms, then start the first."}
+        </EmptyState>
+      ) : (
+        <ErrorBox error={ov.error} />
+      )}
       {!o && !ov.error && <Skeleton rows={4} label="Reading the term's money…" />}
       {o && (
         <>
@@ -242,7 +252,7 @@ export function SchoolOverviewPage() {
                 hint={o.pass_through.length > 0 ? o.pass_through.map((b) => `${b.body} ${naira(b.kobo)}`).join(", ") + ": not the school's own" : "No pass-through items"}
                 testid="overview-pass-through"
               />
-              <Tile label="Cleared" value={`${o.clearance.cleared} of ${o.clearance.students}`} hint={clearanceLine(o.clearance)} testid="overview-clearance" />
+              <Tile label="Cleared" value={clearedFigure(o.clearance)} hint={clearanceLine(o.clearance)} testid="overview-clearance" />
               <Tile label="Last close" value={o.last_close ? closeDayLabel(o.last_close.day) : "None yet"} hint={lastCloseLine(o.last_close)} testid="overview-last-close" />
             </section>
           </div>

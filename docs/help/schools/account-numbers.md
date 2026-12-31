@@ -28,7 +28,7 @@ This is there once **Schools** is turned on.
 - A new student has no account number yet.
 - A parent asks for their child's account number.
 - A student's page says **Not issued** or **Check with the rail**.
-- One child's account was overpaid, and you want the rest to go to their brother or sister.
+- A child may be overpaid one day, and you want the rest to go to their brother or sister.
 
 ## Words you will see
 
@@ -56,6 +56,8 @@ This is there once **Schools** is turned on.
 
 **To see the numbers:** those four, and an auditor, a viewer, an exam officer and a head teacher. They see no buttons to issue or send.
 
+**On the phone**, those who only look see how the last issuing went under **Account numbers**, in the **School** tab, and each number on the student's page.
+
 **The name on the account** has the child's name in it, so it is hidden as **G•••**. Only an owner, or someone with a role of your own that may show personal details, can show it.
 
 **Other staff**, such as a cashier, see "You do not have access to this. An owner can give it to you, under Team." The person at the gate sees only the gate.
@@ -75,7 +77,7 @@ To use the school's own iswallet, Paystack, Flutterwave or Moniepoint account, c
 1. In the menu, choose **Schools**, then **Settings**.
 2. Go to **Students' account numbers**. Under **What each can do**, read what each service needs and charges.
 3. Choose one under **Issuing connection**.
-4. For your own iswallet account, a box called **Wallet the numbers pay into** opens. Type the wallet's id, or make a wallet with the steps in "Create the school's wallet with iswallet".
+4. For **Taskiem (your wallet with Taskiem)** there is no wallet to type. For your own iswallet account, a box called **Wallet the numbers pay into** opens. Type the wallet's id, or make a wallet with the steps in "Create the school's wallet with iswallet".
 5. Press **Save**.
 
 **On the phone**
@@ -84,7 +86,7 @@ The phone only shows which service is chosen, under **Issued by**. Choose it on 
 
 **What happens next:** you see "Account number settings saved". No number is made yet, and nobody is told.
 
-**To undo it:** choose another service and save. Numbers already made stay on their students and still take money.
+**To undo it:** choose another service and save. Numbers already made stay on their students and still take money. On each student's page you can then also issue a new number from the new service.
 
 ### Create the school's wallet with iswallet
 
@@ -95,7 +97,7 @@ What the wallet holds cannot easily be changed later. If you are unsure, ask isw
 **On the web**
 
 1. In **Schools**, **Settings**, choose your iswallet account under **Issuing connection**.
-2. Press **Create the school's wallet**. It does not show if another wallet is already chosen and saved.
+2. Press **Create the school's wallet**. It does not show if a wallet of this account is already saved.
 3. Choose what it holds:
    - **It holds parents' fees**: the money is kept in the school's own account at iswallet's bank. This is chosen for you.
    - **It holds only the school's own money**: the money is kept with iswallet's and counted as the school's.
@@ -198,7 +200,7 @@ This sends a message to every guardian of the child who has a phone number in Ta
 1. Open the student's page.
 2. Under the number, tap **Send to the family**.
 
-**What happens next:** the web says how it went, such as "Sent by SMS to 1 guardian." The phone says "Sent to the family". Press it again to send it again. There is no button to send all the students' numbers at once.
+**What happens next:** the web says how it went, such as "Sent by SMS to 1 guardian." The phone says "Sent to the family". If nobody got it, both say why. Press it again to send it again. There is no button to send all the students' numbers at once.
 
 **To undo it:** a message that has gone cannot be called back.
 
@@ -218,7 +220,7 @@ You do not need a Taskiem account.
 2. Use your bank's app or USSD code to transfer to the number.
 3. Check the name before you send.
 
-**What happens next:** the money is counted on that child's fees. The school sends you a receipt. If you have more than one child, use each child's own number.
+**What happens next:** the money is counted on that child's fees. Your receipt shows on the school's page for your family. The school may also send it to you. If you have more than one child, use each child's own number.
 
 **To undo it:** a transfer cannot be undone in Taskiem. Ask the school's bursar if you paid into the wrong child's number.
 
@@ -258,13 +260,13 @@ The web calls it "When a student's account takes more than their own fees, count
 - **What it does:** when a child's account is paid more than that child owes, the rest pays what a brother or sister in the same family owes.
 - **Choices:** on or off.
 - **Starts as:** off. The rest stays the child's own credit and pays their next invoice.
-- **When you change it:** it is used for payments counted from then on.
+- **When you change it:** it is used for payments counted from then on. A credit a child has already stays theirs, for their next invoice.
 - **Who can change it:** an owner.
 - **Where:** on the web, in **Schools**, **Settings**, then **Save**. On the phone, in **School settings** under **Families**.
 
 ## Messages it sends
 
-**The account number, to the family.** Only when someone presses send. It goes to each guardian with a phone number: on WhatsApp or Telegram if they get the school's updates there, and by SMS if not. It gives the child's name, the number, the bank, the name on the account, and a link to the family's page. By SMS it reads like this: "Sunrise Nursery and Primary: Ada Obi's own account number for school fees: 8820959002, Wema Bank, name SUNRISE NURSERY AND / ADA OBI. Pay by transfer to it and a receipt follows. Fees page: …"
+**The account number, to the family.** Only when someone presses send. It goes to each guardian with a phone number: on WhatsApp or Telegram if they get the school's updates there, and by SMS if not. It gives the child's name, the number, the bank, the name on the account, and a link to the family's page. By SMS it reads like this: "Sunrise Nursery and Primary: Ada Obi's own account number for school fees: 8820959002, Wema Bank, name SUNRISE NURSERY AND / ADA OBI. Pay the fees by transfer to it. Fees page: …"
 
 Issuing a number sends nothing.
 
@@ -274,12 +276,12 @@ Issuing a number sends nothing.
 | --- | --- | --- |
 | "No connection here can issue account numbers yet." | The school has no wallet and no payments account that can make numbers. | Open a Taskiem wallet, or connect a payments account. |
 | "Choose the connection that issues students' account numbers first, in Schools > Settings (only an owner can)." | No issuing connection is chosen. | Ask an owner to choose one, on the web. |
-| "iswallet needs the wallet the numbers pay into." and **Save** is grey | iswallet is chosen and no wallet is given. | For your own iswallet, type the wallet's id or create one. If you chose **Taskiem (your wallet with Taskiem)** and see this, you cannot save it yourself. Ask Taskiem: open **Help** in the menu. |
+| "iswallet needs the wallet the numbers pay into." and **Save** is grey | Your own iswallet is chosen and no wallet is given. | Type the wallet's id or create one. |
 | "… is no longer active in prod: reconnect it, or choose another in Schools > Settings." | The payments account was disconnected. | Connect it again, or choose another. |
 | "… is not an active connection in prod that can issue account numbers: connect it first, or choose another" | The service you chose was disconnected while you were on the page. | Choose another. |
-| "… needs an email for each account: add one to a guardian of the student's family" | The service needs a guardian's email. | Import the child again with a file that has the guardian's email (`schools/import-students`). No screen changes an email by itself. |
-| "… needs an email for each account, and the student has no family yet: add their guardians on Families" | The child is in no family. | Import the child again with a guardian's name, phone and email in the file (`schools/import-students`). |
-| "Paystack opens one account per email, and this student's guardian email is a brother's or sister's already: give a guardian another email" | Two children of one family share an email. | Use another service, or give each child's guardian a different email in the file you import. |
+| "… needs an email for each account: add one to a guardian of the student's family" | The service needs a guardian's email. | Under **Schools**, **Families**, press **Change** beside the guardian and write the email (`schools/families`). |
+| "… needs an email for each account, and the student has no family yet: add their guardians on Families" | The child is in no family. | Add a guardian with an email on the student's page (`schools/families`). |
+| "Paystack opens one account per email, and this student's guardian email is a brother's or sister's already: give a guardian another email" | Two children of one family share an email. | Use another service, or give the guardian another email before each child's number is made. |
 | "Flutterwave needs a parent's BVN or NIN for each account: issue it on the student's page" | Flutterwave numbers are made one by one. | Issue it on the student's page, on the web. |
 | "A BVN or NIN has 11 digits." | A digit is missing or extra. | Type all 11. |
 | "Only active students are issued account numbers" | The student is withdrawn or graduated. | Set the student to **Active** first, if they are back. |
@@ -293,7 +295,9 @@ Issuing a number sends nothing.
 | "The school's name was shortened to fit the rail's limit; the child's name is whole." | The name on an account has at most 31 characters. | Tell parents the name they will see. |
 | "The child's name alone was too long for the rail and was cut: check what parents see." | The child's name is longer than 31 characters. | Tell the family the name they will see. |
 | "Paystack names the account itself" | Paystack chooses the name, not Taskiem. | Tell parents the name they will see. |
-| "Nobody could be reached (no phone on file, or too many messages this hour)". The phone says only "That did not go. Try again." | No guardian has a phone number, the child has no family, or the family got many messages already. | Check that the child has a family with a phone number. If they have, try again in an hour. |
+| "Nobody could be reached (no phone on file, or too many messages this hour)". The phone says "Nobody could be reached: no guardian has a phone on file." | No guardian has a phone number. | Add a phone on the student's page, under **Family**. |
+| "Nothing was sent: the student has no family yet. …" | The child is in no family. | Add a guardian on the student's page, then send it. |
+| "Nothing was sent: their phone had as many messages this hour as one may get. …" | One number gets at most 5 messages in an hour. | Send it again after the hour. |
 | "Student … has no account number yet" | You tried to send a number that is not made. | Issue it first. |
 
 For a parent:
@@ -321,6 +325,8 @@ For a parent:
 
 **We changed from Paystack to our Taskiem wallet. Do old numbers still work?** The student keeps the old number too, and money paid into it still counts, as long as that Paystack account stays connected.
 
+**Which bank will the numbers be at?** The payment service decides, and you cannot choose a bank. The bank's name shows beside each number once it is made.
+
 **Why do I see S••• in place of the name?** The name on the account shows the child's name, and you may not see it. Ask an owner.
 
 **The parent wants to use POS or cash.** Record it by hand. See Record a payment at the desk (`schools/payments`).
@@ -329,7 +335,7 @@ For a parent:
 
 - Open a Taskiem wallet to be paid into (`money/receive-money`): the school's wallet.
 - Families (`schools/families`): the guardians and their phones.
-- Import students (`schools/import-students`): how to give a guardian an email.
+- Import students (`schools/import-students`): guardians' emails for many children at once.
 - Record a payment at the desk (`schools/payments`): cash, transfer or POS.
 - Receipts (`schools/receipts`): what the family gets after paying.
 - The family's page (`schools/family-page`): where a parent finds the number.

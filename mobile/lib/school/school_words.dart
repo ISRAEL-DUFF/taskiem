@@ -40,10 +40,82 @@ const clearanceReasons = {
   'paid': 'Paid in full',
   'plan': 'Payment plan in good standing',
   'override': 'Cleared by override',
-  'no_fees': 'Nothing to pay',
+  'no_fees': 'No fees are set for the class this term',
   'balance': 'A balance is left',
   'no_invoice': 'Not invoiced yet',
 };
+
+/// How a student stands in a word. One cleared only because no fees are set
+/// for their class yet says that, not Cleared.
+String clearanceWord(String status, String reason) => status == 'cleared' && reason == 'no_fees' ? 'No fees yet' : (clearanceWords[status] ?? status);
+
+/// A family's children in a sentence, by admission number.
+String childrenWords(Map<String, dynamic> family) {
+  final c = [for (final s in maps(family['students'])) if (str(s['status']).isEmpty || str(s['status']) == 'active') str(s['admission_number'])];
+  if (c.isEmpty) return 'its children';
+  return c.length == 1 ? c.first : '${c.sublist(0, c.length - 1).join(', ')} and ${c.last}';
+}
+
+/// What removing a guardian stops, said before it is done.
+String removeGuardianWords(Map<String, dynamic> family) =>
+    'They get nothing more from the school about ${childrenWords(family)}: no invoices, reminders, receipts or results. Links to the family’s page sent before stop working for everyone in the family.'
+    '${maps(family['guardians']).length <= 1 ? ' This family then has no guardian, so nobody gets its messages until you add one.' : ' The other guardians go on getting everything: send them a new link.'}';
+
+/// What a new phone changes, said before it is saved.
+String newPhoneWords(Map<String, dynamic> family) =>
+    'Messages about ${childrenWords(family)} go to the new number from now on, and nothing more to the old one. Links to the family’s page sent before stop working: send a new one after.';
+
+/// The planned terms that starting [term] leaves behind for good, the earliest first.
+List<String> skippedTerms(List<Map<String, dynamic>> sessions, Map<String, dynamic> term) {
+  final out = [
+    for (final s in sessions)
+      for (final t in maps(s['terms']))
+        if (str(t['state']) == 'planned' && str(t['id']) != str(term['id']) && str(t['starts_on']).compareTo(str(term['starts_on'])) < 0) (day: str(t['starts_on']), name: '${str(t['name'])} ${str(s['label'])}'),
+  ]..sort((a, b) => a.day.compareTo(b.day));
+  return [for (final t in out) t.name];
+}
+
+/// What starting a term does, said before it is done: what it skips, when
+/// it begins, what ends.
+String startTermWords(List<Map<String, dynamic>> sessions, Map<String, dynamic> term, {DateTime? now}) {
+  final skipped = skippedTerms(sessions, term);
+  final names = skipped.length > 1 ? '${skipped.sublist(0, skipped.length - 1).join(', ')} and ${skipped.last}' : (skipped.firstOrNull ?? '');
+  final running = [
+    for (final s in sessions)
+      for (final t in maps(s['terms']))
+        if (str(t['state']) == 'current') '${str(t['name'])} ${str(s['label'])}',
+  ].firstOrNull;
+  final many = skipped.length > 1;
+  return [
+    if (names.isNotEmpty) 'This skips $names, which ${many ? 'have' : 'has'} not been started. ${many ? 'They' : 'It'} can never be started after this, so no fees can be invoiced for ${many ? 'them' : 'it'}.',
+    if (str(term['starts_on']).compareTo(dayKey(now ?? DateTime.now())) > 0) '${str(term['name'])} begins on ${dayWords(str(term['starts_on']))}, not today.',
+    'Every active student is enrolled in their class for it.',
+    if (running != null) '$running becomes past and read-only.',
+    'This cannot be undone.',
+  ].join(' ');
+}
+
+/// The order a new class is given: after the last one there is.
+int nextClassOrder(List<Map<String, dynamic>> classes) {
+  final last = classes.fold(0, (n, c) => kobo(c['order']) > n ? kobo(c['order']) : n);
+  return last >= 1000 ? 1000 : last + 1;
+}
+
+/// The school year after the last one: 2027/2028 after 2026/2027, else the
+/// one running now (from August to July).
+String nextSessionLabel(List<Map<String, dynamic>> sessions, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final years = [for (final s in sessions) int.tryParse(str(s['label']).split('/').first)].whereType<int>();
+  final y = years.isEmpty ? (n.month >= 8 ? n.year : n.year - 1) : years.reduce((a, b) => a > b ? a : b) + 1;
+  return '$y/${y + 1}';
+}
+
+/// What a promotion does, counted: "2 move up, 1 repeats, 2 graduate".
+String promotionWords(Map<String, int> n) {
+  String some(String k, String one, String many) => (n[k] ?? 0) == 0 ? '' : '${n[k]} ${n[k] == 1 ? one : many}';
+  final parts = [some('promote', 'moves up', 'move up'), some('repeat', 'repeats', 'repeat'), some('leave', 'leaves', 'leave'), some('graduate', 'graduates', 'graduate')].where((x) => x.isNotEmpty);
+  return parts.isEmpty ? 'Nobody moves' : parts.join(', ');
+}
 
 /// The reminder ladder (web lib/schoolChasing.ts RUNGS).
 const rungs = [
@@ -101,4 +173,13 @@ String studentLine(Map<String, dynamic> s) => [str(s['admission_number']), str(s
 String nameOr(Map<String, dynamic> s) {
   final n = str(s['name']);
   return n.isEmpty || n.contains('•') ? str(s['admission_number']) : n;
+}
+
+/// Why a message reached no guardian, from the server's answer ("nobody",
+/// "limited"); null when somebody was reached.
+String? notReached(Map<String, dynamic>? sent) {
+  if (sent?['nobody'] != true) return null;
+  if (sent?['limited'] == true) return 'Nothing was sent: their phone had as many messages this hour as one may get. Send it again after the hour.';
+  if (str(sent?['expires_at']).startsWith('0001')) return 'Nothing was sent: the student has no family yet. Add a guardian first.';
+  return 'Nobody could be reached: no guardian has a phone on file.';
 }

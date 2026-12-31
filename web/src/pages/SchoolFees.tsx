@@ -4,9 +4,11 @@ import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { invoiceStatus, lineNote, naira } from "../lib/invoices";
-import { plainMessage, schoolAccess, type SchoolClass, type SchoolSession, type SchoolTerm } from "../lib/schools";
+import { dateLabel, plainMessage, schoolAccess, type SchoolClass, type SchoolSession, type SchoolTerm } from "../lib/schools";
 import {
   DISCOUNT_KINDS,
+  LEFT_OUT,
+  anywayLabel,
   discountProblem,
   discountRequest,
   discountWords,
@@ -20,6 +22,7 @@ import {
   needsApproval,
   planSummary,
   savedFeesLine,
+  sendWarning,
   termTotals,
   type ClassFees,
   type Discount,
@@ -31,6 +34,7 @@ import {
   type TermInvoiced,
   type TermPlan,
 } from "../lib/schoolFees";
+import { useConfirm } from "./ConfirmSheet";
 
 // Fees and term invoices (decision 0046, B3; docs/schools.md#fees): a
 // class's fees for a term, invoicing the term (the plan, then exactly once
@@ -267,7 +271,7 @@ function FeesEditor({
           </button>
         </div>
       )}
-      {readOnly && <p className="hint">These fees are read-only here: a past term's fees are its history, and changing fees needs school.manage.</p>}
+      {readOnly && <p className="hint">These fees are read-only here: a past term's fees are its history, and only an owner, an admin, an operator or the bursar changes fees.</p>}
     </section>
   );
 }
@@ -393,12 +397,28 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
   const [plan, setPlan] = useState<TermPlan>();
   const [send, setSend] = useState(false);
   const [done, setDone] = useState("");
+  const [anyway, setAnyway] = useState<string[]>([]);
   const act = useAction();
+  const check = (ticked: string[]) =>
+    void act.run(async () => {
+      const r = await plainly(post<{ plan: TermPlan }>(`/v1/schools/terms/${term.id}/invoice`, { anyway: ticked }));
+      setPlan(r.plan);
+      setAnyway(ticked);
+      setDone("");
+    }, false);
+  const go = (body: Record<string, unknown>) =>
+    void act.run(async () => {
+      const r = await plainly(post<TermInvoiced>(`/v1/schools/terms/${term.id}/invoice`, { confirm: plan?.hash, anyway, ...body }));
+      setDone(invoicedLine(r));
+      setPlan(undefined);
+      onDone();
+    }, false);
+  const tick = (id: string, on: boolean) => check(on ? [...anyway, id] : anyway.filter((x) => x !== id));
   return (
     <section className="card" aria-labelledby="invoice-term">
       <h2 id="invoice-term">Invoice the term</h2>
       <p className="hint">
-        Each student enrolled in {term.name} gets one invoice for it, once: running it again later invoices only students added since. Each is the family's, due on {term.fees_due_on}, and numbered
+        Each student enrolled in {term.name} gets one invoice for it, once: running it again later invoices only students added since. Each is the family's, due on {dateLabel(term.fees_due_on)}, and numbered
         in the business's invoice series.
       </p>
       <div role="status">{done && <div className="notice" data-testid="invoiced">{done}</div>}</div>
@@ -407,13 +427,7 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
           type="button"
           className="primary"
           disabled={act.busy}
-          onClick={() =>
-            void act.run(async () => {
-              const r = await plainly(post<{ plan: TermPlan }>(`/v1/schools/terms/${term.id}/invoice`, {}));
-              setPlan(r.plan);
-              setDone("");
-            }, false)
-          }
+          onClick={() => check([])}
         >
           Check what invoicing the term will do
         </button>
@@ -432,17 +446,40 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
               ))}
             </ul>
           )}
-          {plan.no_contact.length > 0 && (
-            <details>
-              <summary>Students with no guardian to send to</summary>
+          {LEFT_OUT.filter((l) => plan[l.key].length > 0).map((l) => (
+            <details key={l.key} data-testid={`left-${l.key}`}>
+              <summary>
+                {l.title}: {plan[l.key].length}
+              </summary>
               <ul>
-                {plan.no_contact.map((s) => (
+                {plan[l.key].map((s) => (
                   <li key={s.id}>
                     <Link to={`/schools/students/${s.id}`}>{s.admission_number}</Link> {s.class}
                   </li>
                 ))}
               </ul>
             </details>
+          ))}
+          {plan.discount_waits.length > 0 && (
+            <fieldset className="field sf-choices" data-testid="left-discount_waits">
+              <legend>A discount waits for a second person</legend>
+              <p className="hint">Wait for the approval, then invoice them. An invoice sent now does not change when the discount is approved.</p>
+              {plan.discount_waits.map((s) => (
+                <label key={s.id} className="row">
+                  <input type="checkbox" disabled={act.busy} checked={!!s.anyway} onChange={(e) => tick(s.id, e.target.checked)} /> {anywayLabel(s, "waits")}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {plan.voided.length > 0 && (
+            <fieldset className="field sf-choices" data-testid="left-voided">
+              <legend>Their invoice for the term was voided</legend>
+              {plan.voided.map((s) => (
+                <label key={s.id} className="row">
+                  <input type="checkbox" disabled={act.busy} checked={!!s.anyway} onChange={(e) => tick(s.id, e.target.checked)} /> {anywayLabel(s, "voided")}
+                </label>
+              ))}
+            </fieldset>
           )}
           {plan.to_invoice > 0 && (
             <fieldset className="field sf-choices">
@@ -453,6 +490,7 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
               <label className="row">
                 <input type="radio" name="send" checked={send} onChange={() => setSend(true)} /> Send them now, by SMS and email (each family's credit counts first)
               </label>
+              {send && <p className="hint">{sendWarning(plan.to_invoice)}</p>}
             </fieldset>
           )}
           <div className="toolbar">
@@ -461,39 +499,26 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
                 type="button"
                 className="primary"
                 disabled={act.busy}
-                onClick={() =>
-                  void act.run(async () => {
-                    const r = await plainly(post<TermInvoiced>(`/v1/schools/terms/${term.id}/invoice`, { confirm: plan.hash, send }));
-                    setDone(invoicedLine(r));
-                    setPlan(undefined);
-                    onDone();
-                  }, false)
-                }
+                onClick={() => go({ send })}
               >
                 {send ? `Invoice and send ${plan.to_invoice}` : `Invoice ${plan.to_invoice} as drafts`}
               </button>
             )}
-            {plan.to_invoice === 0 && drafts > 0 && (
-              <button
-                type="button"
-                className="primary"
-                disabled={act.busy}
-                onClick={() =>
-                  void act.run(async () => {
-                    const r = await plainly(post<TermInvoiced>(`/v1/schools/terms/${term.id}/invoice`, { confirm: plan.hash, send: true }));
-                    setDone(invoicedLine(r));
-                    setPlan(undefined);
-                    onDone();
-                  }, false)
-                }
-              >
-                Send the {drafts === 1 ? "draft" : `${drafts} drafts`}
+            {plan.to_invoice === 0 && plan.needs_approval.length > 0 && (
+              <button type="button" className="primary" disabled={act.busy} onClick={() => go({ send: false })}>
+                Ask a second person about {plan.needs_approval.length}
+              </button>
+            )}
+            {plan.to_invoice === 0 && plan.drafts > 0 && (
+              <button type="button" className={plan.needs_approval.length > 0 ? undefined : "primary"} disabled={act.busy} onClick={() => go({ drafts: true })}>
+                Send the {plan.drafts === 1 ? "draft" : `${plan.drafts} drafts`}
               </button>
             )}
             <button type="button" onClick={() => setPlan(undefined)}>
               {plan.to_invoice > 0 ? "Cancel" : "Close"}
             </button>
           </div>
+          {plan.to_invoice === 0 && plan.drafts > 0 && <p className="hint">{sendWarning(plan.drafts)}</p>}
         </div>
       )}
       {!plan && drafts > 0 && <p className="hint">{drafts === 1 ? "1 invoice of the term is a draft" : `${drafts} invoices of the term are drafts`}: check, then send them from here.</p>}
@@ -519,6 +544,7 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
   const discounts = useLoad(() => get<{ discounts: Discount[]; discount_threshold_kobo: number }>(`/v1/schools/students/${studentID}/discounts`), [studentID]);
   const [chosen, setChosen] = useState<string[]>([]);
   const [said, setSaid] = useState("");
+  const { confirm, node } = useConfirm();
   const act = useAction();
   useEffect(() => setChosen(fees.data?.chosen ?? []), [fees.data]);
   const f = fees.data;
@@ -603,6 +629,7 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
         </>
       )}
       <h3>Standing discounts</h3>
+      {node}
       <ErrorBox error={discounts.error} />
       {(discounts.data?.discounts ?? []).filter((d) => !d.ended_at).length === 0 && <p className="hint">None.</p>}
       <ul>
@@ -617,11 +644,20 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
                   disabled={act.busy}
                   aria-label={`End the ${discountWords(d)} discount`}
                   onClick={() =>
-                    void act.run(async () => {
-                      await plainly(del(`/v1/schools/students/${studentID}/discounts/${d.id}`));
-                      setSaid("Discount ended: invoices already sent keep it.");
-                      reload();
-                    }, false)
+                    void (async () => {
+                      const yes = await confirm({
+                        title: `End the ${discountWords(d)} discount?`,
+                        body: "Invoices already sent keep it. This term's draft and later invoices are made without it. To give it back, add it again.",
+                        ok: "End it",
+                        danger: true,
+                      });
+                      if (!yes) return;
+                      await act.run(async () => {
+                        await plainly(del(`/v1/schools/students/${studentID}/discounts/${d.id}`));
+                        setSaid("Discount ended: invoices already sent keep it.");
+                        reload();
+                      }, false);
+                    })()
                   }
                 >
                   End
@@ -634,8 +670,8 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
         <AddDiscount
           studentID={studentID}
           threshold={discounts.data?.discount_threshold_kobo ?? 0}
-          onAdded={() => {
-            setSaid("Discount given: it is taken off each term invoice made while it stands.");
+          onAdded={(waiting) => {
+            setSaid(waiting || "Discount given: it is taken off each term invoice made while it stands, and off this term's draft. An invoice already sent does not change.");
             reload();
           }}
         />
@@ -645,10 +681,9 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
   );
 }
 
-function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; threshold: number; onAdded: () => void }) {
+function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; threshold: number; onAdded: (waiting: string) => void }) {
   const [f, setF] = useState<DiscountForm>(emptyDiscount);
   const [tried, setTried] = useState(false);
-  const [waiting, setWaiting] = useState("");
   const act = useAction();
   const problem = discountProblem(f);
   return (
@@ -662,10 +697,9 @@ function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; thr
           const out = await plainly(post<Record<string, unknown>>(`/v1/schools/students/${studentID}/discounts`, discountRequest(f)));
           // At or above the threshold the discount is recorded for a
           // second person (202), not given yet.
-          setWaiting(needsApproval(202, out) ?? "");
           setF(emptyDiscount());
           setTried(false);
-          onAdded();
+          onAdded(needsApproval(202, out) ?? "");
         }, false);
       }}
     >
@@ -688,7 +722,7 @@ function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; thr
         <Field label={f.by === "percent" ? "Percent" : "Amount (₦)"}>
           <input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
         </Field>
-        <Field label="Reason">
+        <Field label="Reason" hint="The family reads it on the invoice.">
           <input value={f.reason} maxLength={200} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Second child in the school" />
         </Field>
       </div>
@@ -699,11 +733,6 @@ function AddDiscount({ studentID, threshold, onAdded }: { studentID: string; thr
         </div>
       )}
       <ErrorBox error={act.error} />
-      {waiting && (
-        <div className="notice" role="status" data-testid="discount-waiting">
-          {waiting}
-        </div>
-      )}
       <button type="submit" disabled={act.busy}>
         Give the discount
       </button>

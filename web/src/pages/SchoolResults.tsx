@@ -26,6 +26,8 @@ import { ApprovedCard, CheckCard, CorrectionModal, CorrectionsCard, PublishAllMo
 import {
   STATE_WORDS,
   absentLine,
+  blankLine,
+  examBlankLine,
   correctionsLine,
   base64Of,
   classLine,
@@ -34,13 +36,17 @@ import {
   num,
   ordinal,
   pct,
+  partlyIn,
   planChanges,
+  recordsLines,
   scoresLine,
   sessionLine,
   sessionPlace,
   sessionTop,
+  sessionWaitingWords,
   studentLine,
   problemsTitle,
+  inResultsTab,
   templateName,
   termLabel,
   type ClassResult,
@@ -60,30 +66,30 @@ function StateTag({ state }: { state: ClassResult["state"] }) {
 
 // --- the results list ---
 
-/** Which of the list's tabs a class is under (voice.md §29, drawing 9). */
-function classTab(state: ClassResult["state"]): "to_check" | "collecting" | "done" {
-  return state === "ready" ? "to_check" : state === "approved" || state === "published" ? "done" : "collecting";
-}
-
 export function SchoolResultsList() {
   const { me, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const term = params.get("term") ?? "";
-  const tab = (["to_check", "collecting", "done"] as const).find((t) => t === params.get("tab")) ?? "all";
+  // Setting results up, or checking them: the rest see their own classes, or
+  // the published ones.
+  const manage = can("school.results.manage");
+  const checks = manage || can("school.results.approve");
+  const tab = (["to_check", "collecting", "done"] as const).find((t) => t === params.get("tab") && (checks || t !== "to_check")) ?? "all";
   const list = useLoad(() => get<ResultsTerm>(`/v1/schools/results/classes${term ? `?term=${encodeURIComponent(term)}` : ""}`), [term]);
   const [publishing, setPublishing] = useState(false);
   if (!me?.schools) return <AreaOff title="Results" />;
   const full = showSchools(me.schools, can);
   const data = list.data;
+  const seesOnly = full && !checks;
   return (
     <>
       <PageHeader
         title="Results"
-        description={full ? "Each class's scores for the term. Teachers fill in a template, you upload it here, and Taskiem works out the totals, grades and positions." : "Your classes and subjects for the term. Download a template, fill in the scores, and upload it here."}
+        description={manage ? "Each class's scores for the term. Teachers fill in a template, you upload it here, and Taskiem works out the totals, grades and positions." : checks ? "Each class's results for the term. Check a class once its scores are in, approve it, then publish it." : full ? "Each class's results for the term, once they are published." : "Your classes and subjects for the term. Download a template, fill in the scores, and upload it here."}
         actions={
-          full || list.data?.may_publish ? (
+          checks || list.data?.may_publish ? (
             <>
-              {full && (
+              {checks && (
                 <Link className="button" to="/schools/results/setup">
                   Set-up
                 </Link>
@@ -126,8 +132,8 @@ export function SchoolResultsList() {
                   ["collecting", "Collecting"],
                   ["done", "Done"],
                 ] as const
-              ).map(([t, words]) => {
-                const n = data.classes.filter((c) => classTab(c.state) === t).length;
+              ).filter(([t]) => checks || t !== "to_check").map(([t, words]) => {
+                const n = t === "all" ? 0 : data.classes.filter((c) => inResultsTab(c, t)).length;
                 return (
                   <button
                     key={t}
@@ -147,12 +153,12 @@ export function SchoolResultsList() {
             </div>
           )}
           {data.classes.length === 0 ? (
-            <EmptyState icon="schools">{full ? "No classes yet. Add them under Classes and terms." : "You are not named for any class or subject this session yet."}</EmptyState>
-          ) : !data.classes.some((c) => tab === "all" || classTab(c.state) === tab) ? (
+            <EmptyState icon="schools">{seesOnly ? "No class's results are published for this term yet." : full ? "No classes yet. Add them under Classes and terms." : "You are not named for any class or subject this session yet."}</EmptyState>
+          ) : !data.classes.some((c) => tab === "all" || inResultsTab(c, tab)) ? (
             <p className="hint">No classes here this term.</p>
           ) : (
             <Items label="Classes" two>
-              {data.classes.filter((c) => tab === "all" || classTab(c.state) === tab).map((c) => {
+              {data.classes.filter((c) => tab === "all" || inResultsTab(c, tab)).map((c) => {
                 const s = STATE_WORDS[c.state];
                 return (
                   <Item
@@ -303,7 +309,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c
   );
   const scores = (
     <>
-      {worked && <StudentsCard c={c} />}
+      {worked ? <StudentsCard c={c} /> : c.students > 0 && <RecordsStrip c={c} />}
       {worked && (
         <section className="card" aria-labelledby="results-summary">
           <h2 id="results-summary">Subjects</h2>
@@ -618,6 +624,28 @@ function SessionFoot({ s }: { s: ClassSession }) {
   );
 }
 
+/** The way to the comments, attendance and ratings, and how much is in: there
+ * before any score is, for the class teacher and those who set results up. */
+function RecordsStrip({ c }: { c: ClassResult }) {
+  if (!c.records || !c.may_edit_records) return null;
+  return (
+    <div className="record-strip" data-testid="records-strip">
+      <div>
+        <p className="record-strip-title">{c.records.traits > 0 ? "Comments, attendance and ratings" : "Comments and attendance"}</p>
+        <p className="hint" data-testid="records-line">
+          {filledLine(c.records)}
+        </p>
+        <div className="record-progress" role="progressbar" aria-label="Filled in" aria-valuemin={0} aria-valuemax={c.records.students} aria-valuenow={c.records.done}>
+          <span style={{ width: `${c.records.students ? (100 * c.records.done) / c.records.students : 0}%` }} />
+        </div>
+      </div>
+      <Link className="button primary" to={`/schools/results/${c.term.id}/${c.class_id}/records`}>
+        Fill in for the class
+      </Link>
+    </div>
+  );
+}
+
 function StudentsCard({ c }: { c: ClassResult }) {
   const r = c.results;
   const [q, setQ] = useState("");
@@ -636,22 +664,7 @@ function StudentsCard({ c }: { c: ClassResult }) {
         <input type="search" className="results-find" aria-label="Find a student" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      {c.records && c.may_edit_records && (
-        <div className="record-strip" data-testid="records-strip">
-          <div>
-            <p className="record-strip-title">{c.records.traits > 0 ? "Comments, attendance and ratings" : "Comments and attendance"}</p>
-            <p className="hint" data-testid="records-line">
-              {filledLine(c.records)}
-            </p>
-            <div className="record-progress" role="progressbar" aria-label="Filled in" aria-valuemin={0} aria-valuemax={c.records.students} aria-valuenow={c.records.done}>
-              <span style={{ width: `${c.records.students ? (100 * c.records.done) / c.records.students : 0}%` }} />
-            </div>
-          </div>
-          <Link className="button primary" to={`/schools/results/${c.term.id}/${c.class_id}/records`}>
-            Fill in for the class
-          </Link>
-        </div>
-      )}
+      <RecordsStrip c={c} />
       {c.session && (
         <div className="segmented results-tabs" role="group" aria-label="Show the students by">
           <button type="button" aria-pressed={tab === "term"} onClick={() => setTab("term")} data-testid="tab-term">
@@ -741,6 +754,11 @@ function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: C
           )}
         </Items>
       )}
+      {s.waiting.length > 0 && (
+        <p className="notice warn" data-testid="session-waiting">
+          {sessionWaitingWords(s.waiting, c.class)}
+        </p>
+      )}
       <p className="hint" data-testid="session-hint">
         {c.results.positions
           ? "Ranked by session average: each subject's average over the terms the student sat it, then the average of those. Ties share a place, as the school has set."
@@ -753,7 +771,10 @@ function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: C
 /** A subject teacher's page: their own subjects' scores only. */
 function SubjectView({ c, only, onDownload, onUpload, onChanged }: { c: ClassResult; only: string; onDownload: Open; onUpload: Open; onChanged: () => void }) {
   const r = c.results;
-  const shown = c.subjects.filter((s) => s.may_upload || s.subject_id === only);
+  // A teacher keeps their subjects once the class is approved and no sheet
+  // can come in: the server sends the scores of theirs alone.
+  const theirs = c.view === "subjects" ? r.subjects.map((s) => s.subject_id) : [];
+  const shown = c.subjects.filter((s) => s.may_upload || s.subject_id === only || theirs.includes(s.subject_id));
   const mine = c.view === "class" ? shown.filter((s) => s.subject_id === only) : shown;
   const [sid, setSid] = useState(only && mine.some((s) => s.subject_id === only) ? only : (mine[0]?.subject_id ?? ""));
   const sub = c.subjects.find((s) => s.subject_id === sid);
@@ -849,7 +870,7 @@ function SubjectView({ c, only, onDownload, onUpload, onChanged }: { c: ClassRes
                   {s.name}
                 </>
               }
-              side={<span className="item-figure">{x ? `${num(x.total)} ${x.missed_exam && !x.counted ? "ABS" : x.grade}` : "—"}</span>}
+              side={<span className="item-figure">{x ? `${num(x.total)} ${x.missed_exam && !x.counted ? "ABS" : x.grade}`.trim() : "—"}</span>}
               sub={<span className="sub">{x ? scoresLine(x, r.assessments) : "No score yet"}</span>}
               testid="results-student"
             />
@@ -871,9 +892,7 @@ function resultsFileName(cls: string, term: ResultTerm): string {
 function SubjectRow({ s, read, onDownload, onUpload }: { s: SubjectSheet; read: string; onDownload: () => void; onUpload: () => void }) {
   const line = s.in
     ? [s.in_class_sheet ? `${s.by ?? ""}, in a class sheet` : s.by, s.at ? fmtTime(s.at) : ""].filter(Boolean).join(" · ")
-    : s.teacher
-      ? `Waiting for ${s.teacher.name}`
-      : "No teacher yet";
+    : [partlyIn(s), s.teacher ? `Waiting for ${s.teacher.name}` : "No teacher yet"].filter(Boolean).join(" · ");
   return (
     <Row
       icon={s.in ? "check" : "more"}
@@ -908,7 +927,7 @@ function SubjectRow({ s, read, onDownload, onUpload }: { s: SubjectSheet; read: 
 function SheetChoice({ c, value, onChange }: { c: ClassResult; value: string; onChange: (v: string) => void }) {
   const mine = c.subjects.filter((s) => s.may_upload);
   return (
-    <Field label="Which sheet" hint={value === "" ? "Every subject, with days present, the class teacher's comment and the ratings." : "This subject's scores only."}>
+    <Field label="Which sheet" hint={value === "" ? "Every subject, with days present, the class teacher's comment and the ratings already saved." : "This subject's scores only."}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {c.may_upload_class && <option value="">The class sheet: all subjects</option>}
         {mine.map((s) => (
@@ -943,7 +962,7 @@ function TemplateModal({ c, start, onClose }: { c: ClassResult; start: string; o
         }}
       >
         <p className="hint">
-          {c.class} · {termLabel(c.term)}. It has the class's students in it already: type the scores only.
+          {c.class} · {termLabel(c.term)}. It has the class's students in it already: type the scores. A blank exam is absent; any other score left blank counts as 0.
         </p>
         <SheetChoice c={c} value={sheet} onChange={setSheet} />
         <fieldset className="bare-set">
@@ -1099,16 +1118,41 @@ function UploadModal({ c, base, start, onClose, onSaved }: { c: ClassResult; bas
                 <dd data-testid="plan-absent">
                   {plan.absent.map((a) => (
                     <span key={a.subject} className="sheet-plan-line">
-                      {absentLine(a)}
+                      {absentLine(a, plan.missed_exam_counts)}
                     </span>
                   ))}
                 </dd>
               </>
             )}
-            {plan.extras.length > 0 && (
+            {plan.exam_blank.length > 0 && (
+              <>
+                <dt>Exam</dt>
+                <dd data-testid="plan-exam-blank">{examBlankLine(plan.exam_blank)}</dd>
+              </>
+            )}
+            {plan.blank.length > 0 && (
+              <>
+                <dt>Blank</dt>
+                <dd data-testid="plan-blank">
+                  {plan.blank.map((a) => (
+                    <span key={a.subject} className="sheet-plan-line">
+                      {blankLine(a)}
+                    </span>
+                  ))}
+                </dd>
+              </>
+            )}
+            {recordsLines(plan).length > 0 && (
               <>
                 <dt>Also</dt>
-                <dd>{plan.extras.join(", ")}</dd>
+                <dd data-testid="plan-records">
+                  {recordsLines(plan).map((l) => (
+                    <span key={l} className="sheet-plan-line">
+                      {l}
+                    </span>
+                  ))}
+                  <span className="sheet-plan-line sub">A blank cell leaves what is saved.</span>
+                </dd>
               </>
             )}
           </dl>

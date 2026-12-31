@@ -50,10 +50,13 @@ type FeeItem struct {
 
 // FeeItemIn is a fee item to set.
 type FeeItemIn struct {
-	Name           string `json:"name"`
-	AmountKobo     int64  `json:"amount_kobo"`
-	Kind           string `json:"kind"`
-	PassThroughFor string `json:"pass_through_for,omitempty"`
+	// ID, when given, is the item of this class and term it is now: a new
+	// name keeps the students who take it.
+	ID             *uuid.UUID `json:"id,omitempty"`
+	Name           string     `json:"name"`
+	AmountKobo     int64      `json:"amount_kobo"`
+	Kind           string     `json:"kind"`
+	PassThroughFor string     `json:"pass_through_for,omitempty"`
 }
 
 // ClassFees is one class's structure for a term.
@@ -180,8 +183,9 @@ type FeesSet struct {
 }
 
 // SetFees sets a class's whole structure for a term: items are matched
-// by name (whatever its case), so an item kept keeps the students who
-// chose it; an item left out is removed. A past term's fees are
+// by their id when it is given, else by name (whatever its case), so an
+// item kept, renamed too, keeps the students who chose it; an item left
+// out is removed. A past term's fees are
 // read-only.
 func (s *Schools) SetFees(ctx context.Context, tx pgx.Tx, tenant, term, class uuid.UUID, in []FeeItemIn, by string) (FeesSet, error) {
 	t, err := s.Term(ctx, tx, tenant, term)
@@ -202,14 +206,25 @@ func (s *Schools) SetFees(ctx context.Context, tx pgx.Tx, tenant, term, class uu
 	if err != nil {
 		return FeesSet{}, err
 	}
-	byName := map[string]FeeItem{}
-	for _, f := range cur {
-		byName[strings.ToLower(f.Name)] = f
+	olds, keep := matchItems(cur, in)
+	// Names are once in a class and term: an item being renamed lets go of
+	// its name first, so two can swap theirs.
+	for i, old := range olds {
+		if old != nil && !strings.EqualFold(old.Name, in[i].Name) {
+			if _, err := tx.Exec(ctx, `UPDATE school_fee_items SET name = $3 WHERE tenant_id = $1 AND id = $2`, tenant, old.ID, old.ID.String()); err != nil {
+				return FeesSet{}, checked(err)
+			}
+		}
 	}
-	keep := map[uuid.UUID]bool{}
+	for _, f := range cur {
+		if !keep[f.ID] {
+			if _, err := tx.Exec(ctx, `DELETE FROM school_fee_items WHERE tenant_id = $1 AND id = $2`, tenant, f.ID); err != nil {
+				return FeesSet{}, checked(err)
+			}
+		}
+	}
 	for i, it := range in {
-		if old, ok := byName[strings.ToLower(it.Name)]; ok {
-			keep[old.ID] = true
+		if old := olds[i]; old != nil {
 			if _, err := tx.Exec(ctx, `UPDATE school_fee_items SET name = $3, amount_kobo = $4, kind = $5, pass_through_for = $6, position = $7, updated_at = now()
 				WHERE tenant_id = $1 AND id = $2`, tenant, old.ID, it.Name, it.AmountKobo, it.Kind, nullable(it.PassThroughFor), i); err != nil {
 				return FeesSet{}, checked(err)
@@ -227,19 +242,34 @@ func (s *Schools) SetFees(ctx context.Context, tx pgx.Tx, tenant, term, class uu
 			return FeesSet{}, checked(err)
 		}
 	}
-	for _, f := range cur {
-		if !keep[f.ID] {
-			if _, err := tx.Exec(ctx, `DELETE FROM school_fee_items WHERE tenant_id = $1 AND id = $2`, tenant, f.ID); err != nil {
-				return FeesSet{}, checked(err)
-			}
-		}
-	}
 	n, err := s.rebuildDrafts(ctx, tx, tenant, `ti.term_id = $2 AND ti.class_id = $3`, term, class)
 	if err != nil {
 		return FeesSet{}, err
 	}
 	fees, err := s.Fees(ctx, tx, tenant, term, class)
 	return FeesSet{Fees: fees, DraftsUpdated: n}, err
+}
+
+// matchItems is which of the class's items each item set is (nil: a new
+// one), by id, else by name, each once; and those kept.
+func matchItems(cur []FeeItem, in []FeeItemIn) ([]*FeeItem, map[uuid.UUID]bool) {
+	olds, keep := make([]*FeeItem, len(in)), map[uuid.UUID]bool{}
+	take := func(i int, same func(FeeItem) bool) {
+		for j := range cur {
+			if olds[i] == nil && !keep[cur[j].ID] && same(cur[j]) {
+				olds[i], keep[cur[j].ID] = &cur[j], true
+			}
+		}
+	}
+	for i, it := range in {
+		if it.ID != nil {
+			take(i, func(f FeeItem) bool { return f.ID == *it.ID })
+		}
+	}
+	for i, it := range in {
+		take(i, func(f FeeItem) bool { return strings.EqualFold(f.Name, it.Name) })
+	}
+	return olds, keep
 }
 
 func nullable(v string) *string {
@@ -361,7 +391,7 @@ func (s *Schools) StudentTermFees(ctx context.Context, tx pgx.Tx, tenant, studen
 	for _, l := range out.Lines {
 		out.TotalKobo += l.AmountKobo()
 	}
-	list, err := s.termInvoices(ctx, tx, tenant, `ti.term_id = $2 AND ti.student_id = $3`, term, student)
+	list, err := s.termInvoices(ctx, tx, tenant, `ti.term_id = $2 AND ti.student_id = $3 AND ti.replaced_at IS NULL`, term, student)
 	if err != nil {
 		return StudentFees{}, err
 	}

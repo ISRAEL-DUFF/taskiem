@@ -85,7 +85,7 @@ test("a family opens its page from a link, says it paid, asks for a plan, and ge
   await axeBoth(page, "/invoices/match (claims)");
   await claim.getByRole("button", { name: "Dismiss" }).click();
   await claim.getByLabel("Why it is dismissed").fill("No such transfer on the statement");
-  await claim.getByRole("button", { name: "Dismiss the claim" }).click();
+  await claim.getByRole("button", { name: "Dismiss and tell the family" }).click();
   await expect(page.getByText("Claim dismissed")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Families say they paid" })).toHaveCount(0);
   await parent.reload();

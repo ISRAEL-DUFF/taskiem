@@ -188,6 +188,10 @@ func (s *Invoices) KeepAsCredit(ctx context.Context, tx pgx.Tx, tenant, invoice,
 // customer asked the business for updates there. ref names what the item
 // carries (a receipt: "rct:<id>"); the channel, or "" when none.
 func (s *Invoices) QueueChatRef(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, kind, ref, key string) (string, error) {
+	x, err := s.told(ctx, tx, tenant, x)
+	if err != nil {
+		return "", err
+	}
 	if !s.Reach.Ready() || len(s.Chat) == 0 || x.Customer.Phone == "" {
 		return "", nil
 	}

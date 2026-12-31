@@ -540,6 +540,19 @@ func TestReceiveMoneyIssuesOnTheWallet(t *testing.T) {
 	if !found {
 		t.Error("Taskiem's wallet is not offered for customers' numbers")
 	}
+	// Schools settings offers it with no wallet to choose or create.
+	found = false
+	for _, i := range owner.must(200, "GET", "/v1/settings/schools", nil)["issuers"].([]any) {
+		if m := i.(map[string]any); m["connection"] == "iswallet/taskiem" {
+			found = true
+			if m["needs_account"] != false || m["creates_wallet"] == true || strings.Contains(m["requirement"].(string), "Choose the wallet") {
+				t.Errorf("Schools asks for a wallet on Taskiem's own: %v", m)
+			}
+		}
+	}
+	if !found {
+		t.Error("Taskiem's wallet is not offered for students' numbers")
+	}
 	// Choosing it in Schools settings, with another wallet sent, keeps the
 	// business's own.
 	set := owner.must(200, "PUT", "/v1/settings/schools", map[string]any{"enabled": true, "issuing": map[string]any{"connection": "iswallet/taskiem", "account": "wal_other"}})

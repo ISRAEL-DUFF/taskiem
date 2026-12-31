@@ -1,12 +1,17 @@
 import { AreaPageTabs } from "./AreaPageTabs";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, get, patch, post, put } from "../api";
+import { ApiError, del, get, patch, post, put } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items, Row } from "../ui";
+import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items, Modal, Row } from "../ui";
 import { Face, RowTable, Split, TabGroups, useSplit } from "../frame";
+import { toast } from "../toast";
 import { useMediaQuery } from "../kit";
+import { today } from "../lib/money";
 import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
+import { useConfirm } from "./ConfirmSheet";
+import { TurnOff, type UsedBy } from "./Areas";
+import { FamilyFound, GuardianFields, Guardians, SiblingFamily, StopFamilyLinks, StudentFamily } from "./SchoolGuardians";
 import { StudentFeesPanel } from "./SchoolFees";
 import { IssuingSettings, StudentAccountPanel } from "./SchoolAccountParts";
 import { StudentReceiptsPanel } from "./SchoolReceipts";
@@ -23,10 +28,12 @@ import {
   emptyStudentForm,
   familyName,
   guardianLine,
+  startAsk,
   importRefusal,
   nextOrder,
   nextSessionLabel,
   nextTermName,
+  movedWords,
   planLine,
   plainMessage,
   promotionCounts,
@@ -291,35 +298,26 @@ function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
   );
 }
 
-function GuardianFields({ value, onChange, optional }: { value: StudentForm["guardian"]; onChange: (g: StudentForm["guardian"]) => void; optional?: boolean }) {
-  const opt = optional ? " (optional)" : "";
-  return (
-    <>
-      <Field label={`Guardian's name${opt}`}>
-        <input value={value.name} autoComplete="off" onChange={(e) => onChange({ ...value, name: e.target.value })} />
-      </Field>
-      <Field label={`Guardian's phone${opt}`} hint="Families are known by their guardians' phones: a phone is in one family.">
-        <input value={value.phone} type="tel" autoComplete="off" onChange={(e) => onChange({ ...value, phone: e.target.value })} placeholder="08031234567" />
-      </Field>
-      <Field label="Guardian's email (optional)">
-        <input value={value.email} type="email" autoComplete="off" onChange={(e) => onChange({ ...value, email: e.target.value })} />
-      </Field>
-      <Field label="Relationship (optional)">
-        <input value={value.relationship} autoComplete="off" onChange={(e) => onChange({ ...value, relationship: e.target.value })} placeholder="Mother, Father, Uncle" />
-      </Field>
-    </>
-  );
-}
-
 /** Schools > Add a student (POST /v1/schools/students), with a new family when a guardian is given. */
 export function SchoolStudentNew() {
   const { me, can } = useAuth();
   const nav = useNavigate();
   const classes = useClasses();
-  const [form, setForm] = useState<StudentForm>(() => emptyStudentForm());
+  const [params] = useSearchParams();
+  const asked = params.get("family") ?? "";
+  const [form, setForm] = useState<StudentForm>(() => ({ ...emptyStudentForm(), family_id: asked || undefined }));
+  const [joining, setJoining] = useState(!!asked);
+  const [family, setFamily] = useState<SchoolFamily | null>(null);
+  const given = useLoad(() => (asked ? get<{ family: SchoolFamily }>(`/v1/schools/families/${encodeURIComponent(asked)}`) : Promise.resolve(undefined)), [asked]);
   const [tried, setTried] = useState(false);
   const act = useAction();
   if (!me?.schools) return <AreaOff title="Add a student" />;
+  const chooseNew = () => {
+    setJoining(false);
+    setFamily(null);
+    setForm({ ...form, family_id: undefined });
+  };
+  const joins = family ?? (form.family_id === asked ? given.data?.family : undefined);
   if (!schoolAccess(can).manage)
     return (
       <>
@@ -327,7 +325,7 @@ export function SchoolStudentNew() {
         <p className="hint">You can see students, but not add them. Someone who manages the school can.</p>
       </>
     );
-  const problem = studentProblem(form);
+  const problem = studentProblem(form) ?? (joining && !form.family_id ? "Find the family by a brother's or sister's admission number, or choose a new family." : null);
   const list = classes.data?.classes ?? [];
   return (
     <>
@@ -373,8 +371,23 @@ export function SchoolStudentNew() {
           </Field>
           <fieldset className="sf-choices">
             <legend>Their family</legend>
-            <p className="hint">A guardian makes a new family. A brother or sister of a student already here: add them from the Families page instead.</p>
-            <GuardianFields optional value={form.guardian} onChange={(guardian) => setForm({ ...form, guardian })} />
+            <label className="row">
+              <input type="radio" name="family" checked={!joining} onChange={() => chooseNew()} /> A new family
+            </label>
+            <label className="row">
+              <input type="radio" name="family" checked={joining} onChange={() => setJoining(true)} /> The family of a brother or sister already here
+            </label>
+            {!joining && <GuardianFields optional value={form.guardian} onChange={(guardian) => setForm({ ...form, guardian })} />}
+            {joining && (!asked || !joins) && (
+              <SiblingFamily
+                onFound={(f) => {
+                  setFamily(f);
+                  setForm({ ...form, family_id: f?.id });
+                }}
+              />
+            )}
+            {joining && joins && <FamilyFound family={joins} />}
+            <ErrorBox error={given.error} />
           </fieldset>
           {tried && problem && (
             <div className="error" role="alert">
@@ -451,7 +464,7 @@ export function SchoolImport() {
       >
         <Field
           label="Students file (CSV)"
-          hint="Its first line names the columns: name, admission number, class, guardian name, phone, and optionally email, relationship and date of birth. A student with two guardians is on two lines. Classes are written as on the Classes page (JSS 1 A)."
+          hint="Its first line names the columns: name, admission number, class, guardian name, phone, and optionally email, relationship and date of birth. A student with two guardians is on two lines. Classes are written as on the Classes page (JSS 1 A). A date of birth is day, month, year (3/4/2018 is 3 April). A blank changes nothing already saved."
         >
           <input
             key={fileKey}
@@ -540,6 +553,13 @@ export function SchoolImport() {
   );
 }
 
+/** What a student's new status changes, said before it is saved. */
+function statusWords(to: string): string {
+  return to === "active"
+    ? "They are in their class again. While a term runs, they are enrolled in it."
+    : "They are not enrolled in the terms after this. What they owe stays owed, and nothing is deleted.";
+}
+
 /** A student's page (GET /v1/schools/students/{id}): details, family, class history; class and status changes. */
 function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads the list beside it again. */ onChanged?: () => void }) {
   const { id = "" } = useParams();
@@ -549,6 +569,7 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
   const one = useLoad(() => get<{ student: SchoolStudentDetail; revealed: boolean }>(studentPath(id, reveal)), [id, reveal]);
   const classes = useClasses();
   const act = useAction();
+  const { confirm, node: sure } = useConfirm();
   const [said, setSaid] = useState("");
   if (!me?.schools) return <AreaOff title="Student" />;
   const s = one.data?.student;
@@ -604,7 +625,12 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
                         disabled={act.busy}
                         onChange={(e) => {
                           const c = classes.data?.classes.find((x) => x.id === e.target.value);
-                          if (c) void change({ class_id: c.id }, `Moved to ${c.label}.`);
+                          if (!c) return;
+                          void confirm({
+                            title: `Move ${s.admission_number} from ${s.class} to ${c.label}?`,
+                            body: "While a term runs, they are in the new class for it at once. An invoice already made for the term stays as it is.",
+                            ok: `Move to ${c.label}`,
+                          }).then((yes) => yes && change({ class_id: c.id }, `Moved to ${c.label}.`));
                         }}
                       >
                         {(classes.data?.classes ?? []).map((c) => (
@@ -616,7 +642,11 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
                     </label>
                     <label>
                       Status{" "}
-                      <select value={s.status} disabled={act.busy} onChange={(e) => void change({ status: e.target.value }, `Now ${studentStatus(e.target.value).label.toLowerCase()}.`)}>
+                      <select value={s.status} disabled={act.busy} onChange={(e) => {
+                          const to = e.target.value;
+                          const label = studentStatus(to).label.toLowerCase();
+                          void confirm({ title: `Mark ${s.admission_number} as ${label}?`, body: statusWords(to), ok: `Mark as ${label}` }).then((yes) => yes && change({ status: to }, `Now ${label}.`));
+                        }}>
                         <option value="active">Active</option>
                         <option value="withdrawn">Withdrawn</option>
                         <option value="graduated">Graduated</option>
@@ -625,10 +655,20 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
                   </div>
                 )}
                 <ErrorBox error={act.error} />
+                {sure}
               </section>
               <section className="card" aria-labelledby="student-family">
                 <h2 id="student-family">Family</h2>
-                {s.family ? <FamilyCard family={s.family} /> : <p className="hint">No family yet: add one on the Families page.</p>}
+                {s.family ? <FamilyCard family={s.family} manage={may.manage} onChanged={one.reload} /> : <p className="hint">No family yet, so nobody gets the school's messages about this child.</p>}
+                {may.manage && (
+                  <StudentFamily
+                    student={s}
+                    onChanged={() => {
+                      one.reload();
+                      onChanged?.();
+                    }}
+                  />
+                )}
               </section>
               <StudentAccountPanel studentID={s.id} />
             </div>
@@ -675,7 +715,7 @@ function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads 
   );
 }
 
-function FamilyCard({ family, top }: { family: SchoolFamily; top?: boolean }): ReactNode {
+function FamilyCard({ family, top, manage, onChanged }: { family: SchoolFamily; top?: boolean; manage: boolean; onChanged: () => void }): ReactNode {
   const Heading = top ? "h2" : "h3";
   return (
     <div data-testid="family">
@@ -683,12 +723,7 @@ function FamilyCard({ family, top }: { family: SchoolFamily; top?: boolean }): R
       <p className="hint" style={{ marginTop: 0 }}>
         Guardians
       </p>
-      <ul className="plain-list">
-        {family.guardians.map((g) => (
-          <li key={g.id}>{guardianLine(g)}</li>
-        ))}
-        {family.guardians.length === 0 && <li className="hint">No guardian yet.</li>}
-      </ul>
+      <Guardians family={family} manage={manage} onChanged={onChanged} />
       <p className="hint">Students</p>
       <ul className="plain-list">
         {family.students.map((st) => (
@@ -730,8 +765,18 @@ export function SchoolFamilies() {
       <div className="card-tiles">
         {families?.map((f) => (
           <section className="card" key={f.id}>
-            <FamilyCard family={f} top />
-            {may.manage && <SendFamilyLink familyID={f.id} />}
+            <FamilyCard family={f} top manage={may.manage} onChanged={list.reload} />
+            {may.manage && (
+              <>
+                <p>
+                  <Link className="button small" to={`/schools/students/new?family=${encodeURIComponent(f.id)}`}>
+                    Add a brother or sister
+                  </Link>
+                </p>
+                <SendFamilyLink familyID={f.id} />
+                <StopFamilyLinks family={f} />
+              </>
+            )}
           </section>
         ))}
       </div>
@@ -762,17 +807,21 @@ export function SchoolClasses() {
           {list && list.length === 0 && <p className="hint">No classes yet. Add them in order: JSS 1 first, then JSS 2 and up.</p>}
           {list && list.length > 0 && (
             <Items label="Classes">
-              {list.map((c) => (
-                <Item
-                  key={c.id}
-                  testid="class"
-                  to={`/schools?class=${c.id}`}
-                  icon="schools"
-                  title={c.label}
-                  side={c.students === 1 ? "1 student" : `${c.students} students`}
-                  sub={`Order ${c.order}`}
-                />
-              ))}
+              {list.map((c) =>
+                may.manage ? (
+                  <ClassRow key={c.id} c={c} onChanged={classes.reload} />
+                ) : (
+                  <Item
+                    key={c.id}
+                    testid="class"
+                    to={`/schools?class=${c.id}`}
+                    icon="schools"
+                    title={c.label}
+                    side={c.students === 1 ? "1 student" : `${c.students} students`}
+                    sub={`Order ${c.order}`}
+                  />
+                ),
+              )}
             </Items>
           )}
           {may.manage && list && <AddClass next={nextOrder(list)} onAdded={classes.reload} />}
@@ -790,12 +839,82 @@ export function SchoolClasses() {
           )}
           <ErrorBox error={sessions.error} />
           {sessions.data?.sessions.map((s) => (
-            <SessionBlock key={s.id} session={s} manage={may.manage} onChange={sessions.reload} onStarted={classes.reload} />
+            <SessionBlock key={s.id} session={s} sessions={sessions.data?.sessions ?? []} manage={may.manage} onChange={sessions.reload} onStarted={classes.reload} />
           ))}
           {may.manage && sessions.data && <AddSession suggested={nextSessionLabel(sessions.data.sessions)} onAdded={sessions.reload} />}
         </section>
       </div>
     </>
+  );
+}
+
+/** A class as whoever manages the school sees it: change it, or remove one no student was ever in. */
+function ClassRow({ c, onChanged }: { c: SchoolClass; onChanged: () => void }) {
+  const [form, setForm] = useState<ClassForm | null>(null);
+  const [tried, setTried] = useState(false);
+  const { confirm, node } = useConfirm();
+  const act = useAction();
+  const problem = form && classProblem(form);
+  const path = `/v1/schools/classes/${encodeURIComponent(c.id)}`;
+  const remove = async () => {
+    if (!(await confirm({ title: `Remove ${c.label}?`, body: "It goes from the list of classes, with its place in the order.", ok: "Remove", danger: true }))) return;
+    if (await act.run(() => plainly(del(path)), "Class removed")) onChanged();
+  };
+  return (
+    <Row testid="class" icon="schools" title={<Link to={`/schools?class=${c.id}`}>{c.label}</Link>} side={<span className="item-figure">{c.students === 1 ? "1 student" : `${c.students} students`}</span>} sub={<span className="sub">Order {c.order}</span>}>
+      <button type="button" className="small" aria-label={`Change ${c.label}`} onClick={() => (setTried(false), setForm({ name: c.name, arm: c.arm, order: String(c.order) }))}>
+        Change
+      </button>
+      {c.students === 0 && (
+        <button type="button" className="small" aria-label={`Remove ${c.label}`} disabled={act.busy} onClick={() => void remove()}>
+          Remove
+        </button>
+      )}
+      {!form && <ErrorBox error={act.error} />}
+      {node}
+      {form && (
+        <Modal title={`Change ${c.label}`} onClose={() => setForm(null)}>
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              setTried(true);
+              if (problem) return;
+              void act.run(() => plainly(put(path, classRequest(form))), "Class changed").then((ok) => {
+                if (!ok) return;
+                setForm(null);
+                onChanged();
+              });
+            }}
+          >
+            <Field label="Name">
+              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
+            <Field label="Arm (optional)">
+              <input value={form.arm} onChange={(e) => setForm({ ...form, arm: e.target.value })} />
+            </Field>
+            <Field label="Order" hint="Promotion moves students up in this order. Arms of one class share its order.">
+              <input value={form.order} inputMode="numeric" onChange={(e) => setForm({ ...form, order: e.target.value })} />
+            </Field>
+            <p className="hint">Its students stay in it. The new name shows everywhere from now on.</p>
+            {tried && problem && (
+              <div className="error" role="alert">
+                {problem}
+              </div>
+            )}
+            <ErrorBox error={act.error} />
+            <div className="row-actions">
+              <button type="button" onClick={() => setForm(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary" disabled={act.busy}>
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </Row>
   );
 }
 
@@ -882,10 +1001,70 @@ function AddSession({ suggested, onAdded }: { suggested: string; onAdded: () => 
   );
 }
 
-function SessionBlock({ session, manage, onChange, onStarted }: { session: SchoolSession; manage: boolean; onChange: () => void; onStarted: () => void }) {
+/** Changes a term's name, dates and the day its fees are due (PUT /v1/schools/terms/{id}). */
+function TermSheet({ term, onClose, onSaved }: { term: SchoolTerm; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState<TermForm>({ name: term.name, starts_on: term.starts_on, ends_on: term.ends_on, fees_due_on: term.fees_due_on });
+  const [tried, setTried] = useState(false);
+  const act = useAction();
+  const problem = termProblem(form);
+  return (
+    <Modal title={`Change ${term.name} ${term.session}`} onClose={onClose}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (problem) return;
+          void act.run(() => plainly(put(`/v1/schools/terms/${term.id}`, form)), "Term changed").then((ok) => ok && onSaved());
+        }}
+      >
+        <TermFields form={form} onChange={setForm} />
+        <p className="hint">Invoices already made keep the day they are due. New ones take this day. Nobody is sent a message.</p>
+        {tried && problem && (
+          <div className="error" role="alert">
+            {problem}
+          </div>
+        )}
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={act.busy}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function TermFields({ form, onChange }: { form: TermForm; onChange: (f: TermForm) => void }) {
+  return (
+    <div className="row" style={{ flexWrap: "wrap" }}>
+      <Field label="Term">
+        <input value={form.name} onChange={(e) => onChange({ ...form, name: e.target.value })} placeholder="First term" />
+      </Field>
+      <Field label="Starts">
+        <input type="date" value={form.starts_on} onChange={(e) => onChange({ ...form, starts_on: e.target.value })} />
+      </Field>
+      <Field label="Ends">
+        <input type="date" value={form.ends_on} onChange={(e) => onChange({ ...form, ends_on: e.target.value })} />
+      </Field>
+      <Field label="Fees due">
+        <input type="date" value={form.fees_due_on} onChange={(e) => onChange({ ...form, fees_due_on: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
+function SessionBlock({ session, sessions, manage, onChange, onStarted }: { session: SchoolSession; sessions: SchoolSession[]; manage: boolean; onChange: () => void; onStarted: () => void }) {
   const act = useAction();
   const [said, setSaid] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [changing, setChanging] = useState<SchoolTerm | null>(null);
+  const starting = session.terms.find((t) => t.id === confirm);
+  const ask = starting && startAsk(sessions, starting, today());
   return (
     <div className="card" data-testid="session">
       <h3 style={{ marginTop: 0 }}>Session {session.label}</h3>
@@ -916,6 +1095,11 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
                   Invoices
                 </Link>
               )}
+              {manage && t.state !== "past" && (
+                <button type="button" disabled={act.busy} aria-label={`Change ${t.name} ${session.label}`} onClick={() => setChanging(t)}>
+                  Change dates
+                </button>
+              )}
               {manage && (
                 <button
                   type="button"
@@ -940,7 +1124,7 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
                         <span className="row" style={{ flexWrap: "wrap" }}>
                           <button
                             type="button"
-                            className="primary"
+                            className={ask?.skips ? "danger" : "primary"}
                             disabled={act.busy}
                             onClick={() =>
                               void act.run(async () => {
@@ -952,7 +1136,7 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
                               }, false)
                             }
                           >
-                            Start {t.name} now
+                            {ask?.button}
                           </button>
                           <button type="button" onClick={() => setConfirm(null)}>
                             Cancel
@@ -967,12 +1151,29 @@ function SessionBlock({ session, manage, onChange, onStarted }: { session: Schoo
           ))}
         </ul>
       )}
-      {confirm && <p className="hint">Starting a term makes it the current one and enrols every active student in their class. The term before becomes past and read-only.</p>}
+      {ask?.skips && (
+        <p className="warning" role="note" data-testid="term-skips">
+          {ask.skips}
+        </p>
+      )}
+      {ask && <p className="hint">{ask.line}</p>}
+      {changing && (
+        <TermSheet
+          term={changing}
+          onClose={() => setChanging(null)}
+          onSaved={() => {
+            setChanging(null);
+            onChange();
+          }}
+        />
+      )}
       <ErrorBox error={act.error} />
       {manage && <AddTerm session={session} onAdded={onChange} />}
       <p>
         {session.promoted_at ? (
-          <span className="hint">Promoted {fmtTime(session.promoted_at)}.</span>
+          <span className="hint">
+            Promoted {fmtTime(session.promoted_at)}. <Link to={`/schools/sessions/${session.id}/promotion`}>See who moved</Link>
+          </span>
         ) : (
           <Link className="button" to={`/schools/sessions/${session.id}/promotion`}>
             Promotion at the end of {session.label}
@@ -1006,20 +1207,7 @@ function AddTerm({ session, onAdded }: { session: SchoolSession; onAdded: () => 
       }}
     >
       <h4>Add a term</h4>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <Field label="Term">
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="First term" />
-        </Field>
-        <Field label="Starts">
-          <input type="date" value={form.starts_on} onChange={(e) => setForm({ ...form, starts_on: e.target.value })} />
-        </Field>
-        <Field label="Ends">
-          <input type="date" value={form.ends_on} onChange={(e) => setForm({ ...form, ends_on: e.target.value })} />
-        </Field>
-        <Field label="Fees due">
-          <input type="date" value={form.fees_due_on} onChange={(e) => setForm({ ...form, fees_due_on: e.target.value })} />
-        </Field>
-      </div>
+      <TermFields form={form} onChange={setForm} />
       {tried && problem && (
         <div className="error" role="alert">
           {problem}
@@ -1038,7 +1226,8 @@ export function SchoolPromotionPage() {
   const { id = "" } = useParams();
   const { me, can } = useAuth();
   const may = schoolAccess(can);
-  const plan = useLoad(() => get<SchoolPromotion>(`/v1/schools/sessions/${encodeURIComponent(id)}/promotion`), [id]);
+  const [reveal, setReveal] = useState(false);
+  const plan = useLoad(() => get<SchoolPromotion>(`/v1/schools/sessions/${encodeURIComponent(id)}/promotion${reveal ? "?reveal=true" : ""}`), [id, reveal]);
   const [exceptions, setExceptions] = useState<Record<string, PromotionAction>>({});
   const [confirm, setConfirm] = useState(false);
   const [said, setSaid] = useState("");
@@ -1058,6 +1247,49 @@ export function SchoolPromotionPage() {
         {said && <div className="notice">{said}</div>}
       </div>
       {p?.done && !said && <div className="notice">{p.session} was promoted {fmtTime(p.promoted_at)}: {promotionLine(p.counts)}</div>}
+      {p?.not_yet && (
+        <div className="warning" role="note" data-testid="promotion-not-yet">
+          {plainMessage(p.not_yet)} <Link to="/schools/classes">Classes and terms</Link>
+        </div>
+      )}
+      {p && may.reveal && !reveal && p.students.length > 0 && (
+        <p>
+          <button type="button" onClick={() => setReveal(true)}>
+            Show names
+          </button>
+        </p>
+      )}
+      {p?.done && (
+        <section className="card" aria-labelledby="promotion-moved">
+          <h2 id="promotion-moved">Who moved</h2>
+          {p.students.length === 0 ? (
+            <p className="hint">The list was not kept for this promotion. Each student's page shows the class they are in now.</p>
+          ) : (
+            <table className="cards">
+              <thead>
+                <tr>
+                  <th scope="col">Admission number</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Class before</th>
+                  <th scope="col">What happened</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.students.map((s) => (
+                  <tr key={s.id} data-testid="promotion-moved-row">
+                    <td className="primary" data-label="Admission number">
+                      <Link to={`/schools/students/${encodeURIComponent(s.id)}`}>{s.admission_number}</Link>
+                    </td>
+                    <td data-label="Name">{s.name}</td>
+                    <td data-label="Class before">{s.class}</td>
+                    <td data-label="What happened">{movedWords(s)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
       {p && !p.done && (
         <>
           <div className="form-list">
@@ -1113,6 +1345,11 @@ export function SchoolPromotionPage() {
                 </tbody>
               </table>
               <ErrorBox error={act.error} />
+              {may.manage && !p.not_yet && (
+                <p className="hint" data-testid="promotion-once">
+                  Promoting {p.session} happens once and cannot be undone: {promotionLine(promotionCounts(p, exceptions))} Check the list before you press.
+                </p>
+              )}
               {may.manage && (
                 <div className="toolbar">
                   {confirm ? (
@@ -1135,10 +1372,9 @@ export function SchoolPromotionPage() {
                       <button type="button" onClick={() => setConfirm(false)}>
                         Cancel
                       </button>
-                      <span className="hint">This happens once and cannot be undone here.</span>
                     </>
                   ) : (
-                    <button type="button" className="primary" disabled={p.students.length === 0} onClick={() => setConfirm(true)}>
+                    <button type="button" className="primary" disabled={p.students.length === 0 || !!p.not_yet} onClick={() => setConfirm(true)}>
                       Promote…
                     </button>
                   )}
@@ -1160,6 +1396,7 @@ export function SchoolsSwitch() {
   const settings = useLoad(() => get<SchoolSettings>("/v1/settings/schools"), []);
   const [bursar, setBursar] = useState(true);
   const act = useAction();
+  const [asking, setAsking] = useState<{ affected?: UsedBy[] } | null>(null);
   const owner = !!me?.roles.includes("owner");
   const on = settings.data?.enabled ?? !!me?.schools;
   return (
@@ -1179,12 +1416,15 @@ export function SchoolsSwitch() {
               checked={on}
               disabled={act.busy || !settings.data}
               onChange={(e) => {
-                const enabled = e.target.checked;
+                if (!e.target.checked) {
+                  setAsking({});
+                  return;
+                }
                 void act.run(async () => {
-                  await put("/v1/settings/schools", { enabled, bursar_role: enabled && bursar && !settings.data?.bursar_role });
+                  await put("/v1/settings/schools", { enabled: true, bursar_role: bursar && !settings.data?.bursar_role });
                   settings.reload();
                   await refresh();
-                }, enabled ? "Schools turned on" : "Schools turned off");
+                }, "Schools turned on");
               }}
             />{" "}
             Turn on Schools
@@ -1200,6 +1440,30 @@ export function SchoolsSwitch() {
         <p data-testid="schools-state">{on ? "Schools is on." : "Schools is off."} Only an owner turns it on or off.</p>
       )}
       <ErrorBox error={act.error} />
+      {asking && (
+        <TurnOff
+          row={{ area: "schools", name: "Schools" }}
+          affected={asking.affected}
+          onClose={() => setAsking(null)}
+          onTurnOff={async (confirm) => {
+            try {
+              await put("/v1/settings/areas", { areas: { schools: false }, confirm });
+            } catch (e) {
+              // Workflows use it: show them, and ask again.
+              if (e instanceof ApiError && e.status === 409 && Array.isArray(e.body.affected)) {
+                setAsking({ affected: e.body.affected as UsedBy[] });
+                return undefined;
+              }
+              return e;
+            }
+            setAsking(null);
+            toast("Schools turned off");
+            settings.reload();
+            await refresh();
+            return undefined;
+          }}
+        />
+      )}
     </section>
   );
 }

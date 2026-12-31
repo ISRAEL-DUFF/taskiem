@@ -77,7 +77,7 @@ If the class is not published yet, you do not need this. Change the score direct
 
 **What happens next:** you see "Correction asked for: a second person decides it". The others who can approve results get a notice in the bell on the web. The result and the report card stay as they were. The family is not told yet.
 
-**To undo it:** you cannot take it back yourself. Ask the person who decides to decline it.
+**To undo it:** you cannot take it back yourself. Ask somebody else who may approve results to decline it.
 
 ### Correct many scores with a new sheet
 
@@ -103,25 +103,25 @@ If the class is not published yet, you do not need this. Change the score direct
 
 ### Approve or decline a correction
 
-When you approve, new report cards are made and families are messaged at once. This cannot be undone. The web does not ask you again.
+When you approve, new report cards are made and families are messaged at once. This cannot be undone. Taskiem says first how many cards are made and how many families are messaged.
 
 **On the web**
 
 1. Open the class and go down to **Corrections**.
 2. Read what changes, the reason and who asked.
-3. Press **Approve**. Or press **Decline**, type **Why**, and press **Decline** again.
+3. Press **Approve**. Read how many report cards are made and how many families are messaged, then press **Approve** again. Or press **Decline**, type **Why**, and press **Decline** again.
 
 **On the phone**
 
 1. Open the class. Under **Needs a look**, tap **Decide** beside the correction.
-2. Read **Now** and **After**, and the reason.
+2. Read **Now** and **After**, the reason, and how many families are messaged.
 3. Tap **Approve the correction**. Or tap **Decline**, type **Why not**, and tap **Decline the correction**.
 
-**What happens next:** if you approve, the scores, totals, grades and positions change. Each student whose own card changed gets a new card, and the old one is marked **Replaced**. This can include classmates whose place in that subject moved, even if their scores are the same. Families who already had the result are told it was corrected. A family whose result is held for fees is not told.
+**What happens next:** if you approve, the scores, totals, grades and positions change. Each student whose own card changed gets a new card, and the old one is marked **Replaced**. This can include classmates whose place in that subject moved, even if their scores are the same. A family is told only if it already had the result, and its own child's scores, grades, average or place in class changed. A family whose result is held for fees is not told.
 
 If you decline, nothing changes, and the family is not told.
 
-Either way, the person who asked gets a notice in the bell.
+Either way, the person who asked gets a notice in the bell. If you approved, it says how many cards were made and how many families were messaged.
 
 **To undo it:** an approved correction cannot be undone. Ask for another correction to put a score back. After you decline one, the person can ask again.
 
@@ -135,18 +135,19 @@ There is nothing to set here.
 | --- | --- | --- |
 | "A correction to JSS 1's results is waiting", with who asks, what and why | Everyone who can approve results, except the person who asked | The bell on the web |
 | "Your correction was approved" or "Your correction was declined", with who decided and the reason if there is one | The person who asked | The bell on the web |
-| "Tolu Bello's First term 2026/2027 result was corrected. The new report card is on your family page.", with a link | The family of each student with a new card, if they already had the result | WhatsApp or Telegram if they get the school's updates there, and by SMS if not |
+| "Tolu Bello's First term 2026/2027 result was corrected. The new report card is on your family page.", with a link | The family of each student whose own scores, grades, average or place in class changed, if they already had the result | WhatsApp or Telegram if they get the school's updates there, and by SMS if not |
 
 ## If something goes wrong
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "no one else approves results here, so no one could decide this correction: give a second person the Head teacher role under Members first" | You are the only one who can approve results. | Give somebody the Head teacher role, then ask again. |
+| "no one else approves results here, so no one could decide this correction: give a second person the Head teacher role under Members first" | You are the only one who can approve results. | An owner gives somebody the Head teacher role in **Members & keys**, then you ask again. |
 | "you asked for this correction: someone else who approves results decides it" | You cannot decide your own. | Ask another owner or the head teacher. |
 | "…'s results aren't published: change them directly, no correction is needed" | The class is still open or only approved. | Change the score on the student's page. If the class is approved, send it back first. |
 | "these are …'s Mathematics scores already" | The scores you typed are the same as now. | Check the student and the subject. |
 | "the sheet changes no score or record: there is nothing to correct" | The file is the same as what is published. | Choose the right file. |
 | "Exam is out of 70" | The score is too high. | Type a score that fits. |
+| "a correction to …'s Mathematics is waiting already: it is approved or declined first" | Somebody has asked to correct the same score. | Wait until that one is decided. Then ask again if it is still wrong. |
 | "Say why the correction is needed" | **Why** is empty. | Type a reason, up to 500 characters. |
 | "the scores this correction changes were changed since it was asked: decline it and ask again against the results as they are now" | Another correction changed the same scores first. | Decline this one, then ask again if it is still needed. |
 | "say why it is declined" | You gave no reason. | Type one. |
@@ -167,13 +168,15 @@ There is nothing to set here.
 
 ## Questions people ask
 
-**Will the parent see the old card?** The link in the newest message opens the new card. An older link still shows the old average, and a card they printed or saved stays with them. Tell them to use the newest message.
+**Will the parent see the old card?** The link in the newest message opens the new card. An older link says the result was put right and shows no old figures. The parent can press **Send me a new link** there. A card they printed or saved stays with them.
 
 **Where is the old card?** On the student's page, under **Report card**, marked **Replaced**.
 
-**Why were three families told, when I changed one child?** Two classmates moved up or down in that subject, so their cards were made again too.
+**Why were three families told, when I changed one child?** The change moved two classmates to another place in the class. A classmate who only moved in one subject gets a new card, but no message.
 
-**Does a correction to first term change third term?** Yes, if third term is the last term and is published. The session average on those cards is worked out again, and those families are told.
+**What if a family could not be reached about the correction?** The class shows it under **Families**, and Taskiem tries again by itself.
+
+**Does a correction to first term change third term?** Yes, if third term is the last term and is published. The session average on that class's cards is worked out again. A family is told when its child's session average or place changed.
 
 **Can a parent ask for a correction in Taskiem?** No. The parent talks to the school, and the school asks for it.
 

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/main.dart';
@@ -42,6 +43,16 @@ void main() {
     expect(scoreOf('45,5', 70).v, 45.5);
     expect(assessmentsProblem([{'name': 'CA', 'max': '30'}, {'name': 'Exam', 'max': '60'}]), contains('add up to 90'));
     expect(assessmentsProblem([{'name': 'CA', 'max': '30'}, {'name': 'Exam', 'max': '70'}]), '');
+    expect(assessmentsProblem([{'name': 'Continuous assessment one', 'max': '30'}, {'name': 'Exam', 'max': '70'}]), contains('up to 20 letters'));
+    expect(examWords([{'name': 'CA'}, {'name': 'Exam'}], 'absent'), 'The last one, Exam, is the exam: blank, the student is absent. Any other blank score counts as 0.');
+    expect(examWords([{'name': 'Exam'}], 'zero'), 'The last one, Exam, is the exam: blank, it counts as 0.');
+    // A blank exam nobody has read yet is not a missed one.
+    const two = [{'name': 'CA', 'max': 30}, {'name': 'Exam', 'max': 70}];
+    expect(scoresLine({'scores': [8, null], 'exam_waiting': true}, two), 'CA 8 · Exam not in yet');
+    expect(scoresLine({'scores': [8, null]}, two), 'CA 8 · Exam ABS');
+    expect(uploadTitle({'kind': 'edit', 'subject': 'Mathematics', 'note': 'Read aloud undone'}), 'Mathematics · read aloud undone');
+    expect(uploadChanges([{'changed': 12, 'new': true}, {'changed': 0}]), '12 scores changed · 1 new subject');
+    expect(absentWords('Mathematics', 'zero'), 'Mathematics: absent, and it counts as 0');
     expect(scaleProblem([{'grade': 'A', 'from': '70', 'to': '100'}, {'grade': 'F', 'from': '0', 'to': '60'}], '40'), 'Totals 61 to 69 have no grade.');
     expect(templatesProblem([{'from': '0', 'to': '60', 'text': 'a'}, {'from': '50', 'to': '100', 'text': 'b'}]), contains('overlaps'));
     expect(sessionLine({'averages': [null, 64.1, 67.9]}, ['First term', 'Second term', 'Third term']), 'Second 64.1 · Third 67.9 · joined in Second term');
@@ -58,7 +69,7 @@ void main() {
     expect(held.more, contains('clear Kelechi by override'));
   });
 
-  Future<List<Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {List<String> perms = const ['school.read', 'school.manage', 'school.results.manage', 'school.results.approve'], bool teaches = false}) async {
+  Future<List<Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {List<String> perms = const ['school.read', 'school.manage', 'school.results.manage', 'school.results.approve'], bool teaches = false, bool voice = true}) async {
     t.view.physicalSize = const Size(390, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -66,6 +77,7 @@ void main() {
     final sent = <Sent>[];
     final auth = f.auth(also: (req) async {
       if (req.method != 'GET') sent.add((method: req.method, path: req.url.path, body: req.body.isEmpty ? null : jsonDecode(req.body)));
+      if (req.url.path == '/v1/voice/settings') return http.Response(jsonEncode({'on': voice, 'available': true}), 200, headers: {'content-type': 'application/json'});
       return resultsServer(req);
     });
     auth.me = Me.fromJson({...auth.me!.toJson(), 'schools': true, 'teaches': teaches, 'permissions': perms});
@@ -89,6 +101,7 @@ void main() {
     expect(find.text('Primary 4'), findsOneWidget);
     await t.tap(find.text('Publish 1 approved class'));
     await settle(t);
+    expect(find.textContaining('28 families are messaged at once.'), findsOneWidget);
     await t.tap(find.text('Publish').last);
     await settle(t);
     expect(sent.where((s) => s.method == 'POST' && s.path == '/v1/schools/results/terms/t1/publish'), hasLength(1));
@@ -194,6 +207,24 @@ void main() {
     expect(sent, isEmpty);
   });
 
+  testWidgets('a sheet with its exam column blank: the exam is not in yet, and nobody is absent', (t) async {
+    final was = pickResultsSheet;
+    addTearDown(() => pickResultsSheet = was);
+    addTearDown(() => sheetPlanToo = {});
+    sheetPlanToo = {'absent': <Object>[], 'blank': <Object>[], 'exam_blank': ['Mathematics']};
+    pickResultsSheet = () async => (name: 'SS1 Maths.xlsx', bytes: Uint8List.fromList(utf8.encode('x')));
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c1', title: 'SS 1 Science'));
+    await t.tap(find.text('Upload a sheet').first);
+    await settle(t);
+    await t.tap(find.text('Mathematics').hitTestable().last);
+    await settle(t);
+    await t.tap(find.text('Files'));
+    await settle(t);
+    expect(find.text('No exam scores yet'), findsOneWidget);
+    expect(find.textContaining('Mathematics: the exam column is blank'), findsOneWidget);
+    expect(find.text('Missed the exam'), findsNothing);
+  });
+
   testWidgets('a sheet: checked, the plan shown, then saved with its check', (t) async {
     final was = pickResultsSheet;
     addTearDown(() => pickResultsSheet = was);
@@ -206,6 +237,11 @@ void main() {
     await t.tap(find.text('Files'));
     await settle(t);
     await looks(t, 'results-sheet-plan');
+    // A blank before the exam counts as 0, and what the sheet brings in
+    // besides the scores is said.
+    expect(find.text('Mathematics, before the exam: it counts as 0'), findsOneWidget);
+    expect(find.text('Days present'), findsOneWidget);
+    expect(find.text('3 added, 1 replaced · a blank cell leaves what is saved'), findsOneWidget);
     final posts = sent.where((s) => s.path.endsWith('/sheets')).toList();
     expect(posts, hasLength(1));
     expect((posts.single.body! as Map)['file_name'], 'SS1 Maths.xlsx');
@@ -241,6 +277,13 @@ void main() {
     expect(find.text('Read the scores aloud'), findsOneWidget);
     expect(find.text('Upload a sheet'), findsOneWidget);
     expect(find.text('What stands out'), findsNothing);
+  });
+
+  testWidgets('voice off for the school: a sheet, and reading aloud said to be off', (t) async {
+    await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c9', title: 'SS 1 Science'), perms: const [], teaches: true, voice: false);
+    expect(find.text('Read the scores aloud'), findsNothing);
+    expect(find.text('Upload a sheet'), findsOneWidget);
+    expect(find.text('Reading scores aloud needs voice on for the school, in Settings › Voice.'), findsOneWidget);
   });
 
   testWidgets('a subject teacher once approved: their scores still show, nothing to upload', (t) async {
@@ -294,6 +337,20 @@ void main() {
     final body = sent.singleWhere((s) => s.path.endsWith('/head-comments')).body! as Map;
     expect(body['students'], [{'student_id': 'x', 'comment': 'A fine term.'}]);
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('the head’s comments: leaving with some typed asks first', (t) async {
+    final sent = await open(t, (c) => HeadCommentsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
+    await t.enterText(find.byType(EditableText).first, 'A fine term.');
+    await t.pump();
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    expect(find.text('1 comment you typed is not saved yet, and will be lost.'), findsOneWidget);
+    await t.tap(find.text('Keep typing'));
+    await settle(t);
+    expect(find.text('Save 1 change'), findsOneWidget, reason: 'still here, still typed');
+    expect(sent, isEmpty);
   });
 
   testWidgets('the head’s comments down the class: rows, one box open, Next, Use the template, Save', (t) async {
@@ -360,6 +417,19 @@ void main() {
     // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
     expect(find.text('Your sheet · Mathematics · 30 students'), findsOneWidget);
+    expect(find.text('Results set-up'), findsNothing);
+    expect(find.textContaining('To check'), findsNothing, reason: 'only those who check are given what to check');
+  });
+
+  testWidgets('a bursar before any class is published: said so, with no set-up offered', (t) async {
+    final was = resultsClasses['classes'];
+    resultsClasses['classes'] = <Object>[];
+    addTearDown(() => resultsClasses['classes'] = was!);
+    await open(t, (c) => ResultsPage(auth: c.auth), perms: const ['school.read', 'school.manage']);
+    expect(find.text('No class’s results are published for this term yet.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('More'));
+    await settle(t);
+    expect(find.text('Another term'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
   });
 

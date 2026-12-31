@@ -7,6 +7,8 @@ import {
   howWords,
   isApprovalNeeded,
   kindWords,
+  paidWhen,
+  payForLine,
   paymentProblem,
   paymentRequest,
   postedLine,
@@ -17,6 +19,7 @@ import {
   receiptStatus,
   requestDetails,
   requestTitle,
+  undoneLine,
   type Posting,
   type Receipt,
 } from "./schoolPayments";
@@ -76,11 +79,29 @@ describe("words", () => {
     expect(postedLine({ ...posting, result: { parts: [] } })).toMatch(/family's credit/);
     expect(postedLine({ ...posting, result: { parts: [{ invoice_id: "a", number: "INV-1", amount_kobo: 100 }, { invoice_id: "b", number: "INV-2", amount_kobo: 200 }] } })).toMatch(/2 invoices paid: INV-1 ₦1, INV-2 ₦2/);
   });
+  it("says what became of a posting since", () => {
+    expect(undoneLine(posting)).toBe("");
+    expect(undoneLine({ undone_kobo: 500_000 })).toBe("Undone since: ₦5,000 no longer counts towards the fees. If the money never came in, take it out too, on its page under Money.");
+    expect(undoneLine({ undone_kobo: 500_000, taken_out: true })).toBe("Undone, and taken out of the school's money.");
+  });
+  it("gives no hour for a payment whose day alone is known", () => {
+    expect(paidWhen("2026-10-23T00:00:00Z", () => "an hour")).toBe("23 Oct 2026");
+    expect(paidWhen("2026-10-23T01:00:00+01:00", () => "an hour")).toBe("23 Oct 2026");
+    expect(paidWhen("2026-10-23T09:12:00Z", () => "an hour")).toBe("an hour");
+  });
+  it("says who a payment is for before it is posted", () => {
+    expect(payForLine({ name: "A•••", class: "Primary 1" })).toBe("A••• · Primary 1");
+    expect(payForLine({ name: "A•••" })).toBe("A•••");
+  });
   it("describes a request for the second person", () => {
     expect(requestTitle(posting)).toBe("Cash posting of ₦4,000,000 for GCA/001 (JSS 1 A)");
     expect(requestDetails(posting)).toEqual(["Paid cash on 2026-10-23.", "Note: Term fees", "Asked by bursar@school.test."]);
     const disc: Posting = { ...posting, kind: "discount", details: { kind: "staff_child", percent: 50, reason: "Teacher's son" } };
     expect(requestDetails(disc)[0]).toBe("A staff child discount, 50% of the school's own fees: Teacher's son");
+    expect(requestDetails({ ...disc, details: { kind: "other", reason: "Won a prize" }, sent_invoice: "INV-0009" }).slice(0, 2)).toEqual([
+      "A discount, an amount: Won a prize",
+      "Invoice INV-0009 was sent already and does not change: the discount counts from their next invoice. To take it off this one too, open the invoice and choose Amend.",
+    ]);
     const am: Posting = { ...posting, kind: "discount_amendment", admission_number: undefined, invoice_number: "INV-0009", details: { reason: "Hardship" } };
     expect(requestTitle(am)).toBe("Discount on an invoice of ₦4,000,000 on INV-0009");
     const held: Posting = { ...posting, kind: "term_invoice", details: { send: true } };

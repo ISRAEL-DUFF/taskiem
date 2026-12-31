@@ -38,7 +38,7 @@ The **class teacher** fills in days present, comments and ratings. The **head** 
 
 ## Where to find it
 
-- **Web, for the class teacher's part:** in the menu, choose **Schools**, then the **Results** tab, then the class. A teacher chooses **Results** in the menu. Under **Students**, beside **Comments, attendance and ratings**, press **Fill in for the class**. This shows only after some scores are in for the class.
+- **Web, for the class teacher's part:** in the menu, choose **Schools**, then the **Results** tab, then the class. A teacher chooses **Results** in the menu. Under **Students**, beside **Comments, attendance and ratings**, press **Fill in for the class**. It is there before any scores are in, too.
 - **Web, for the head's part:** open the class when it says **Ready to check**. Under **Check and approve**, press **Head's comments**.
 - **Phone:** tap the **School** tab, then **Results**, then the class. A teacher has a **Results** tab. Go down to **Comments and attendance**. Tap **Fill in** beside **Class teacher**, or **Write** beside **Head's comments**.
 - **Chat:** you cannot write comments or attendance in chat.
@@ -92,7 +92,7 @@ This cannot be done in chat.
 2. On a computer, each student is on one line. Type **Days present** and the comment, and choose the ratings.
 3. Or press the microphone in the comment box and say the comment.
 4. To find one student, type the name in **Find a student**.
-5. Press the save button at the top, such as **Save 12 changes**. Save before you open another page. What you did not save is lost, and nothing asks you first.
+5. Press the save button at the top, such as **Save 12 changes**. If you open another page before you save, Taskiem asks "Leave without saving? Your unsaved changes will be lost."
 
 On a small screen you see one student at a time. Fill in the student, then press the button that says **Save, next** and the next student's name.
 
@@ -142,14 +142,14 @@ Only an owner or a head teacher can do this.
 1. Open the class when it says **Ready to check**, and press **Head's comments**.
 2. The first student is open, with their average and the class teacher's comment. Type your comment, or press the microphone and say it.
 3. Press **Next** and the name to go on. To leave a student to the ready comment, press **Use the template**.
-4. Press the save button, such as **Save 5 changes**. Save before you open another page.
+4. Press the save button, such as **Save 5 changes**. If you leave before you save, Taskiem asks first.
 
 **On the phone**
 
-1. Open the class. Beside **Head's comments**, tap **Write**.
+1. Open the class. Beside **Head's comments**, tap **Write**. On the phone you can do this before the class is ready to check, too.
 2. Type or say **Your comment**. The ready comment shows in grey.
 3. Tap **Next** and the name, or **Use the template**.
-4. Tap the save button, such as **Save 5 changes**.
+4. Tap the save button, such as **Save 5 changes**. If you go back before you save, Taskiem asks first.
 
 **In chat**
 
@@ -164,7 +164,7 @@ This cannot be done in chat.
 ### Days open this term ("Days the school opened" on the phone)
 - **What it does:** says how many days the school opened, for every student's card in the class.
 - **Choices:** a whole number from 1 to 366. It cannot be less than the days present of any student.
-- **Starts as:** not set. If a class sheet with this column is uploaded, it takes the sheet's number. Taskiem's own template has the term's weekdays there, with holidays counted too.
+- **Starts as:** not set. If a class sheet with this column is uploaded, it takes the sheet's number. Taskiem's own template has the number saved, or the term's weekdays if none is saved, with holidays counted too.
 - **When you change it:** it changes at once for the whole class.
 - **Who can change it:** Owner, Admin, Operator, Exam officer, Head teacher, and the class teacher.
 - **Where:** web and phone.
@@ -187,12 +187,12 @@ None. Nobody is told when comments or attendance are filled in. A class teacher 
 | "Dayo Chukwu: the comment can be up to 500 characters" | The comment is too long. | Make it shorter. |
 | "Dayo Chukwu: Neatness is rated 1 to 5" | The rating is not from 1 to 5. | Choose 1 to 5. |
 | "Only those who approve results type the head's comments." | Your role cannot write them. | Ask an owner or the head teacher. |
-| "JSS 1 is approved: its comments are locked." | The head approved the class. | Ask the head teacher to send it back. |
-| "JSS 1's results are published: ask for a correction to change them" | Families have the report cards. | Ask the head teacher what to do. A correction changes scores. |
+| "JSS 1 is approved, so these are locked. To change them, one who approves results sends the class back." | The head approved the class. | Ask the head teacher to send it back. |
+| "JSS 1 is published, so these are locked. To change one, ask for a correction on the class's page, with a corrected class sheet." | Families have the report cards. | Ask whoever sets results up to ask for a correction. |
 | "only those who set up results, or the class's own teachers, may do this" | You are not this class's teacher. | Ask the exam officer to name you as class teacher. |
-| There is no **Fill in for the class** on the web. | No scores are in for the class yet, the class is approved, or you are not its class teacher. | Use the phone app, which shows it before scores are in. Or wait for the first scores. |
+| There is no **Fill in for the class** on the web. | You are not the class's teacher, the class is approved, or no student is in the class this term. | Ask the exam officer to name you as class teacher, or to start the term for the class. |
 | There are no ratings to fill in. | The school did not choose any for this term. | Add them in **Results set-up**. They count from the next term if scores are already in. |
-| The comments disappeared after scores were uploaded. | A class sheet with blank comment columns was uploaded. Blanks take the place of what was there. | Type them again. Ask for those columns to be deleted before the next upload. |
+| A comment changed after scores were uploaded. | A class sheet with another comment for that student was uploaded. A blank cell changes nothing. | Type it again. |
 
 ## What it does not do
 
@@ -200,7 +200,7 @@ None. Nobody is told when comments or attendance are filled in. A class teacher 
 - It does not write a comment for the class teacher. Only the head's comments have templates.
 - It does not stop a class from being approved when comments or days present are missing.
 - It does not remind a class teacher who has not finished.
-- It does not keep what you typed on the web if you leave the page before you save.
+- It does not keep what you typed on the web if you choose to leave before you save.
 
 ## Questions people ask
 
@@ -211,7 +211,7 @@ No. A blank one takes the ready comment for the student's average when the class
 Yes, on each student's page. They cannot write them.
 
 **Can I bring in comments from Excel?**
-Yes. The class sheet has columns for days present, the teacher's comment and the ratings. Whoever sets results up can upload it.
+Yes. The class sheet has columns for days present, the teacher's comment and the ratings. Whoever sets results up can upload it. A blank cell keeps what is saved.
 
 **Can I say the comment instead of typing?**
 Yes, if voice is on for your business. Press the microphone in the box.

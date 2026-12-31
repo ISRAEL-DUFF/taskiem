@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/leak_card.dart' show leakDetailWords;
 import 'package:taskiem/chat/pay_diary.dart' show bankNameCase;
 import 'package:taskiem/chat/words.dart' show naira;
-import 'package:taskiem/school/results_words.dart' show studentFamilyLine;
+import 'package:taskiem/school/results_words.dart' show effectDone, effectWords, publishTells, releaseWords, sessionWaitingWords, studentFamilyLine;
 import 'package:taskiem/voice/voice_command.dart' show answerFigureLine, answerPart, voiceLineParts;
 
 void main() {
@@ -25,7 +25,19 @@ void main() {
 
   test('a held result says what is owed, reached or not', () {
     expect(studentFamilyLine({'state': 'held', 'balance_kobo': 4500000, 'nobody': true}, naira), '₦45,000 left to pay · no guardian reached');
-    expect(studentFamilyLine({'nobody': true}, naira), 'No guardian reached: no phone on file');
+    expect(studentFamilyLine({'nobody': true, 'no_phone': true}, naira), 'Not reached: no guardian’s phone on file');
+    // A phone is on file: it is not said to be missing.
+    expect(studentFamilyLine({'nobody': true, 'no_phone': false}, naira), 'Not reached: the message could not be sent; it is tried again by itself');
+    expect(studentFamilyLine({'nobody': true, 'correction_untold': true, 'no_phone': true}, naira), 'Not told it was corrected: no guardian’s phone on file');
+  });
+
+  test('what a press that messages families says first, as the web', () {
+    expect(publishTells(12), '12 families are messaged at once. This can’t be undone.');
+    expect(effectWords({'cards': 1, 'families': 1, 'unreached': 0}), '1 new report card is made, and 1 family is messaged at once, as its child’s own result changes. This can’t be undone.');
+    expect(effectWords({'cards': 2, 'families': 0, 'unreached': 1}), '2 new report cards are made, and no family is messaged. 1 family can’t be reached. This can’t be undone.');
+    expect(effectDone({'cards': 2, 'families': 1}), 'Correction approved: 2 new report cards, 1 family messaged');
+    expect(releaseWords({'results': 6, 'families': 5, 'unreached': 1}), '5 families are sent 6 held results at once, whatever they owe. 1 family can’t be reached. This can’t be undone.');
+    expect(sessionWaitingWords(['First term'], 'JSS 1A'), 'First term is not approved yet for all of JSS 1A. Its scores are left out of the session’s averages and places, and off report cards, until it is.');
   });
 
   test('a voice answer: its figure once, its parts with their figures', () {

@@ -84,11 +84,16 @@ Made with the founder on 3 December 2026.
 ## 4. Setting up results
 
 Under **Schools > Results > Set-up** (`school.results.manage`); changed any time
-before a term's first upload, after it only for terms to come.
+before a term's first upload, after it only for terms to come. While no class
+of the current term is approved or published, whoever sets results up may
+choose, asked first, to use the new set-up for that term too (not its
+assessments, which its scores are in); every result is worked out again and
+no family is told. Set-up always says what the term uses.
 
 - **Assessments and their maximums**, in order: by default CA1 10, CA2 10,
   CA3 10, Exam 70. They must add up to 100. A school may use fewer (CA 40,
-  Exam 60) or more (four CAs). The same for every subject (subject-by-subject
+  Exam 60) or more (four CAs). The last is the exam, said on the page, and a
+  new one is added before it. The same for every subject (subject-by-subject
   weights are not in this version: §16).
 - **The grading scale**: bands from 0 to 100 with no gaps or overlaps, each
   with a letter and a word. By default the common WAEC-style scale: A 70–100
@@ -98,7 +103,12 @@ before a term's first upload, after it only for terms to come.
   Language, Mathematics, Basic Science…), each with its subject teacher
   (optional: a staff member, who may then upload that subject's sheet for
   that class). The first class sheet uploaded may add subjects it names that
-  the class does not have yet, shown for confirmation.
+  the class does not have yet, shown for confirmation. A new session's
+  classes may start, all at once, from last session's subjects, teachers and
+  class teachers. A class approved in the session's current term keeps its
+  subjects until it is sent back; a published one has none taken off (its
+  results keep the subjects they were settled with). Each person newly named
+  is told once in the bell, for one save.
 - **Ratings** (optional): the school's own list of traits (Punctuality,
   Neatness, Politeness, Sports…) rated 1 to 5, with the meaning of each
   number.
@@ -125,7 +135,8 @@ For a class and term, **Download a template** gives an `.xlsx` with:
 - **a class sheet**: for each subject, one column per assessment
   (`Mathematics CA1`, `Mathematics CA2`… `Mathematics Exam`), then the
   optional columns: `Days present`, `Days open` (filled in from the term's
-  dates, editable), `Teacher's comment`, and one column per rating;
+  dates, editable), `Teacher's comment`, and one column per rating, with
+  what is already saved of these filled in;
 - **a subject sheet** (chosen from a class's subject): admission number,
   name, and one column per assessment of that subject;
 - data validation in each score cell (a number from 0 to its maximum), so
@@ -153,15 +164,20 @@ answers a plan to confirm:
     sheet), or an assessment the school does not use;
   - the sheet's hidden class and term not the class and term chosen;
   - a total or grade column (ignored, and said so: Taskiem works them out).
-- **A blank cell is not taken**: a student with no exam score in a subject
+- **A blank cell**: a student with no exam score in a subject
   is marked **absent** (`ABS`) in it. By the school's setting the subject
   is then left out of their average (the default) or counted with the exam
-  as zero; it is never read as zero by accident. A cell with `ABS` is the
-  same. A sheet with any cell it cannot read saves nothing (the
+  as zero. Any other assessment left blank counts as 0, and the plan says
+  how many. A blank day, comment or rating on a class sheet leaves what is
+  saved. A cell with `ABS` is the same as a blank one, but for one thing: a subject's
+  exam column with nothing in it for anybody is an exam not on the sheet. Nobody
+  is absent, an exam score saved before stays, and the subject waits for its exam;
+  the plan says so. A sheet with any cell it cannot read saves nothing (the
   statement upload's rule), and lists every problem.
 - **The plan**: how many students and subjects, the problems if any, and a
   preview of what Taskiem works out (§6): each student's average and
-  position, the subjects' class averages. **Confirm** saves it.
+  position, the subjects' class averages; and, for a class sheet, how many
+  days, comments and ratings it adds or replaces. **Confirm** saves it.
 - **Again, before publishing**: a new sheet replaces what it covers (a class
   sheet the whole class; a subject sheet that subject), and says what
   changed ("Mathematics: 12 scores changed"). Each upload is kept with who
@@ -170,7 +186,10 @@ answers a plan to confirm:
   never a change on its own.
 
 **Putting subject sheets together**: a class result is complete when every
-subject of the class has scores for every student (or is marked not taken).
+subject of the class has every assessment, the exam too, for every student
+(a score, or absent). One assessment read aloud (docs/spec/voice.md §29)
+leaves the subject waiting, and nobody is shown as having missed an exam
+whose scores have not come in; undoing it puts the subject back.
 The class's page shows each subject as **in** (with who uploaded it and
 when) or **waiting**, so the exam officer knows whom to chase.
 
@@ -192,7 +211,9 @@ From the raw scores and the school's set-up, always, never from a sheet:
 - **Third term** (cumulative): for each subject, the first, second and third
   terms' totals and their **session average** (of the terms the student
   sat); the student's **session average** and **session position**. A
-  student who joined mid-session has the terms they sat.
+  student who joined mid-session has the terms they sat. An earlier term
+  counts for a student only once the class they were in then is approved
+  or published; the class says which terms are waiting.
 - Numbers are worked out with exact decimals and rounded only for showing;
   the same scores always give the same results, on the web, the phone and
   the PDF.
@@ -204,7 +225,9 @@ From the raw scores and the school's set-up, always, never from a sheet:
   Taskiem for one student at a time (the class's page, a student's row).
 - **The head's comment**: typed in Taskiem when checking (§8.2); a school may
   set comment templates by average ("An excellent result. Keep it up.") that
-  are filled in and can be changed.
+  are filled in and can be changed. One filled from a template is worked out
+  again when the class is sent back and approved again; one the head typed
+  is kept, and shown for checking.
 - **The class teacher** is a staff member per class (set-up), who may type
   these for their class.
 
@@ -237,7 +260,10 @@ After publishing, a score is changed only by a **correction**: a new sheet or
 a single score edited, with a reason, which a second person with
 `school.results.approve` approves. On approval the results are worked out
 again, the affected report cards made again (the old kept, marked replaced),
-and the families whose child's card changed are told it was corrected.
+and the families whose child's own result changed (a score, a grade, the
+average or the place in class; not only a classmate's move in one subject)
+are told it was corrected. Before approving, the screen says how many cards
+are made and how many families messaged.
 Every change is audited.
 
 ## 9. Report cards
@@ -278,6 +304,9 @@ As built in R6:
   the check shows is sealed under a key made from the code itself: the
   database alone can't tell whose card a code is. The check is limited to
   thirty tries at once from one address, then one each six seconds.
+  A card made without the key (`code_keyed` false) has its look-up value
+  made again from its sealed code, at the start and by the hourly schools
+  check (`cards_keyed`); the check itself never takes a code without it.
 - The school's name, colour and logo come from its look; the address, the
   head teacher's name and title and a signature (PNG or JPEG, up to 300
   KB) from the set-up's Report cards section. A school with no logo gets
@@ -289,7 +318,7 @@ As built in R6:
 As built in R8 (the third term):
 
 - The session is worked out for the whole class from each earlier term's scores as the class's students are now (their scores follow them), so a student's session position is among their class at the last term. It is shown at a session's last term, of two or more: the term the school marks as its session's last (Schools, the term's row: "ends the session"; a past term can be marked too), else the session's third term. Terms are taken in order of their start, then their id.
-- A correction approved for an earlier term makes again the last term's published cards whose session figures it changed (with their check), and their families are told as for a correction.
+- A correction approved for an earlier term makes again the last term's published cards whose session figures it changed (with their check), and their families are told as for a correction. Only the class the correction belongs to is worked out again. Publishing an earlier term late makes its students' last-term cards again, with no second message.
 - A third term's card has the remark column dropped for the session's columns (each term's total, `*` for a term left out of the subject's session average, and the session average), an Average line under them, and a band with the session average, position and each term's average. The foot says when the next session begins. A sample card at a third term shows a made-up session.
 - Whether a correction remakes a card compares the session's figures too, as it does the term's position.
 - The family page's result and the results file carry the session average (and position, when positions are shown). The card's check carries the session average only: like the term's, the position is on the card itself.
@@ -318,10 +347,12 @@ As built in R7:
 
 - Each family's notice is kept per student and term (`school_result_notices`): sent, held or released, the channels reached or nobody, and when a correction was told. Publishing tells only students with no notice yet, so publishing again or a second class never repeats a message.
 - The family page's card is a copy of the student's card PDF made with it, sealed with a key of its own; that key is kept in the family page link's sealed view (and sealed under the student in the vault), so the public host opens a card only for a link that carries it, of a child of that link's family, that is the current card and not held. A replaced card sends the family back to the page.
-- A held student is sent the result when cleared: on a payment's receipt, a plan approved, an override, the withholding turned off, or the hourly chasing check (which counts `results_released`). Each student's release runs in its own savepoint, so a failed message never undoes the payment, nor holds up the others. Results that go because withholding was turned off say only that the result is on the family page (no thanks for fees).
+- A held student is sent the result when cleared: on a payment's receipt, a plan approved, an override, the withholding turned off, or the hourly chasing check (which counts `results_released`). Each student's release runs in its own savepoint, so a failed message never undoes the payment, nor holds up the others. Results that go because withholding was turned off, or by an override or a plan, never say the fees are cleared: an override's says the school has released the result and any fees still owed are on the page. Turning withholding off is asked first, with the number of families (`held` on the set-up).
 - Once a family was told, the notice decides what its page shows: a held result stays held until released, and a sent or released one is never taken back. Today's clearance decides only for a result no family was told of; a student the term's clearance does not list is not held.
 - A student whose first card comes from a correction (no result when the class was published) is told as on publishing. A family nobody could reach (no guardian with a phone, or messages over the allowance) is told again by the hourly check once someone can be: up to three tries, a day apart, within a month (`results_retold`). The publish plan's "can't be reached" counts families with no guardian who has a phone, as sending does.
 - The Results part's styles are in their own stylesheet, loaded only on a family page that has results, to keep each theme within its size budget.
+- An older link's sealed view can't be changed, so when the result it shows was corrected since, or a held one released since, the page says so, shows no figures of it, and offers a new link.
+- A correction that reached nobody is kept as not told (`correction_untold`) and tried again as a result is.
 - The phone's screens: R9 (§15, "As built in R9").
 
 ## 11. Permissions
@@ -364,7 +395,7 @@ for templates and the AI builder, as `students` and `term_fees` do.
 
 Under `/v1/schools/results/` (tag Schools, permissions as §11):
 
-- `GET` / `PUT setup`; `GET` / `POST subjects`; `GET` / `PUT classes/{class}/subjects` (with teachers).
+- `GET` / `PUT setup`; `GET` / `POST subjects`; `GET` / `PUT classes/{class}/subjects` (with teachers); `POST setup/this-term` (the set-up as it is now for the current term too); `POST subjects/from-last-session`.
 - `GET terms/{term}/classes/{class}` (the class result: state, subjects in or waiting, students with their worked-out results; `?format=csv`).
 - `GET terms/{term}/classes/{class}/template?subject=&format=xlsx|csv`.
 - `POST terms/{term}/classes/{class}/sheets` (multipart file; `{subject}` for a subject sheet): the plan; with `confirm: <the plan's hash>` to save; 422 `sheet_unreadable` with `problems` (row, column, why).

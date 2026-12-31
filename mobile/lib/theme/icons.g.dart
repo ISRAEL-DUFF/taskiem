@@ -98,6 +98,7 @@ const tkIconPaths = <String, String>{
   'grid': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   'bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'store': 'M4 20V10l8-6 8 6v10zM9 20v-6h6v6',
+  'shield': 'M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z',
   'tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
   'heart': 'M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z',
   'bag': 'M6 8h12l-1 12H7zM9 8V7a3 3 0 0 1 6 0v1',

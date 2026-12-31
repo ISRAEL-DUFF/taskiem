@@ -410,6 +410,9 @@ type chatData struct {
 	// SmartPick is a command waiting for which part of a Smarto
 	// (saved_smart_chat.go).
 	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
+	// StopAuto is an automation asked about being stopped, by its name,
+	// waiting for Yes (chat_office_do.go).
+	StopAuto string `json:"stop_auto,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -1237,6 +1240,13 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waMoneyInReply(ctx, c); done || err != nil {
 		return err
 	}
+	// An automation asked about being stopped: yes or no, else a new
+	// message (chat_office_do.go).
+	if c.data.StopAuto != "" && c.state != stateIdle {
+		if done, err := s.waStopAutoReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
 	// The school's words: who owes, a student's balance, today's
 	// collections, reminders, cash for school fees and the head's results
 	// words, and what one of them waits for (chat_school_words.go).
@@ -1825,6 +1835,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if u, ok := readVoiceUndo(text); ok && !matched && !c.said && c.state == stateIdle && u.of == "" && u.kind != "invoice" {
 		// Undone by a tap where it is kept, or said by voice (VT4).
+		if s.schoolOnly(ctx, c) {
+			return c.say(ctx, s, c.t("wa.undo.how_school"))
+		}
 		return c.say(ctx, s, c.t("wa.undo.how"))
 	}
 	if goal, ok := waBuildGoal(text, cmd); ok && c.state == stateIdle {

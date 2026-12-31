@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -263,6 +264,61 @@ func (s *Schools) FamilyLinkForInvoice(ctx context.Context, tx pgx.Tx, tenant, i
 	return s.FamilyLinkForStudent(ctx, tx, tenant, student, purpose)
 }
 
+// childOfInvoice is the name of the student a term invoice is for
+// (invoicing.Invoices.FamilyChild); "" for one that is not a school's, and
+// for a student whose details were erased.
+func (s *Schools) childOfInvoice(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID) (string, error) {
+	var details map[string]any
+	err := tx.QueryRow(ctx, `SELECT s.details FROM school_term_invoices ti JOIN school_students s ON s.id = ti.student_id
+		WHERE ti.tenant_id = $1 AND ti.invoice_id = $2`, tenant, invoice).Scan(&details)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var sd studentSealed
+	if erased, err := s.open(ctx, tx, tenant, details, &sd); err != nil || erased {
+		return "", err
+	}
+	return strings.TrimSpace(sd.Name), nil
+}
+
+// familyContact is who a term invoice is told to now
+// (invoicing.Invoices.FamilyContact): its own customer while their phone
+// is one of the family's guardians, else the family's first guardian,
+// nobody without one.
+func (s *Schools) familyContact(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice) (invoicing.Customer, bool, error) {
+	var family *uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT s.family_id FROM school_term_invoices ti JOIN school_students s ON s.id = ti.student_id
+		WHERE ti.tenant_id = $1 AND ti.invoice_id = $2`, tenant, x.ID).Scan(&family)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return invoicing.Customer{}, false, nil
+	}
+	if err != nil || family == nil {
+		return invoicing.Customer{}, false, err
+	}
+	list, err := s.families(ctx, tx, tenant, family)
+	if err != nil {
+		return invoicing.Customer{}, false, err
+	}
+	var first invoicing.Customer
+	for _, f := range list {
+		for _, g := range f.Guardians {
+			if g.Phone == "" {
+				continue
+			}
+			if g.Phone == x.Customer.Phone {
+				return invoicing.Customer{Name: g.Name, Phone: g.Phone, Email: g.Email}, true, nil
+			}
+			if first.Phone == "" {
+				first = invoicing.Customer{Name: g.Name, Phone: g.Phone, Email: g.Email}
+			}
+		}
+	}
+	return first, true, nil
+}
+
 // familyView gathers what the public role cannot read: names, account
 // names, invoice page links and receipt links of the family's students.
 func (s *Schools) familyView(ctx context.Context, tx pgx.Tx, tenant, family uuid.UUID) (FamilyView, error) {
@@ -388,7 +444,15 @@ type FamilySent struct {
 	Channels  map[string]int `json:"channels"`
 	ExpiresAt time.Time      `json:"expires_at"`
 	Nobody    bool           `json:"nobody,omitempty"`
+	// Limited: a guardian was not messaged because their number had as many
+	// messages this hour (or today) as one may get. Nothing is kept of the
+	// message, so sending it again later, with the same key, sends it.
+	Limited bool `json:"limited,omitempty"`
 }
+
+// errRecipientLimited is sendGuardian's answer for a number that had as many
+// messages as one may get.
+var errRecipientLimited = errors.New("schools: this number had too many messages this hour")
 
 // SendFamily sends a family a message with a fresh link, in tx: on
 // WhatsApp or Telegram to each guardian who tapped in for the business's
@@ -443,6 +507,10 @@ func (s *Schools) SendFamily(ctx context.Context, tx pgx.Tx, tenant, family uuid
 		}
 		subject, _ := g.env["subject"].(string)
 		channel, err := s.sendGuardian(ctx, tx, tenant, family, link.ID, g.id, subject, d.Phone, business, ft, m, by)
+		if errors.Is(err, errRecipientLimited) {
+			out.Limited = true
+			continue
+		}
 		if err != nil {
 			return out, err
 		}
@@ -454,12 +522,26 @@ func (s *Schools) SendFamily(ctx context.Context, tx pgx.Tx, tenant, family uuid
 	return out, nil
 }
 
+// familyMessageID is the id of a family message of a key to a guardian: the
+// same message has the same id.
+func familyMessageID(tenant uuid.UUID, key string, guardian uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(tenant.String()+":family:"+key+":"+guardian.String()))
+}
+
 // sendGuardian sends one guardian the message: the channel it went on.
 func (s *Schools) sendGuardian(ctx context.Context, tx pgx.Tx, tenant, family, link, guardian uuid.UUID, subject, phone, business string, ft FamilyText, m FamilyMessage, by string) (string, error) {
 	key := "family:" + m.Key + ":" + guardian.String()
 	text, short := ft.Text, ft.Short
 	if short == "" {
 		short = text
+	}
+	// The message's id is its key: one sent already is left as it is.
+	id := familyMessageID(tenant, m.Key, guardian)
+	var was string
+	if err := tx.QueryRow(ctx, `SELECT channel FROM school_family_messages WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&was); err == nil {
+		return was, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
 	}
 	record := func(channel string) error {
 		payload := map[string]any{"text": text, "short": short}
@@ -470,10 +552,10 @@ func (s *Schools) sendGuardian(ctx context.Context, tx pgx.Tx, tenant, family, l
 		if err != nil {
 			return err
 		}
-		// The message's id is its key: one sent already is left as it
-		// is (the insert must not fail, which would end the transaction).
+		// Sent by another at this moment: the insert must not fail, which
+		// would end the transaction.
 		tag, err := tx.Exec(ctx, `INSERT INTO school_family_messages (id, tenant_id, family_id, link_id, guardian_id, channel, purpose, text, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			ON CONFLICT (id) DO NOTHING`, uuid.NewSHA1(uuid.NameSpaceOID, []byte(tenant.String()+":"+key)), tenant, family, link, guardian, channel, m.Purpose, sealed, by)
+			ON CONFLICT (id) DO NOTHING`, id, tenant, family, link, guardian, channel, m.Purpose, sealed, by)
 		if err != nil {
 			return err
 		}
@@ -492,7 +574,7 @@ func (s *Schools) sendGuardian(ctx context.Context, tx pgx.Tx, tenant, family, l
 				if ok, err := s.Invoices.Messages.TakeRecipient(ctx, tx, "chat", phone); err != nil {
 					return "", err
 				} else if !ok {
-					return "", nil
+					return "", errRecipientLimited
 				}
 			}
 			switch err := record(t.Channel); {
@@ -501,7 +583,6 @@ func (s *Schools) sendGuardian(ctx context.Context, tx pgx.Tx, tenant, family, l
 			case err != nil:
 				return "", err
 			}
-			id := uuid.NewSHA1(uuid.NameSpaceOID, []byte(tenant.String()+":"+key))
 			contact, step := t.Contact, OutboxFamily
 			if _, err := whatsapp.Enqueue(ctx, tx, whatsapp.OutboxItem{Tenant: tenant, Channel: t.Channel, Kind: OutboxFamily, Contact: &contact, Run: &id, Step: &step}, key); err != nil {
 				return "", err
@@ -512,20 +593,21 @@ func (s *Schools) sendGuardian(ctx context.Context, tx pgx.Tx, tenant, family, l
 	if s.Invoices == nil || s.Invoices.Messages == nil {
 		return "", nil
 	}
-	switch err := record("sms"); {
-	case errors.Is(err, errAlreadySent):
-		return "sms", nil
-	case err != nil:
-		return "", err
-	}
+	// Recorded once it is queued: one that could not go is not kept as sent.
 	_, err := s.Invoices.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeNotice, To: phone, SenderName: business, Text: short, Key: key})
 	switch {
 	case errors.Is(err, sender.ErrAllowance), errors.Is(err, sender.ErrRecipientLimit), errors.Is(err, sender.ErrInvalid):
 		// Over the allowance or the person's limit: the link is minted all
 		// the same; the school sees nobody was reached.
+		if errors.Is(err, sender.ErrRecipientLimit) {
+			return "", errRecipientLimited
+		}
 		s.log().Warn("schools: a family's SMS was not queued", "family", family, "purpose", m.Purpose, "why", err)
 		return "", nil
 	case err != nil:
+		return "", err
+	}
+	if err := record("sms"); err != nil && !errors.Is(err, errAlreadySent) {
 		return "", err
 	}
 	return "sms", nil

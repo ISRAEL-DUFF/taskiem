@@ -36,6 +36,8 @@ describe("the words", () => {
     expect(clearanceStatus("cleared")).toEqual({ label: "Cleared", tone: "ok" });
     expect(clearanceStatus("partly_paid").label).toBe("Partly paid");
     expect(clearanceStatus("not_paid").tone).toBe("danger");
+    expect(clearanceStatus("cleared", "no_fees").label).toBe("No fees yet");
+    expect(clearanceStatus("cleared", "paid").label).toBe("Cleared");
     expect(clearanceStatus("odd")).toEqual({ label: "odd", tone: "muted" });
   });
   it("says why, with the override's end and the plan's next instalment", () => {
@@ -49,6 +51,7 @@ describe("the words", () => {
     expect(totalsLine(undefined)).toBe("");
     expect(totalsLine({ students: 0, cleared: 0, partly_paid: 0, not_paid: 0 })).toBe("No students enrolled in this term.");
     expect(totalsLine({ students: 3, cleared: 1, partly_paid: 1, not_paid: 1 })).toBe("3 students: 1 cleared, 1 partly paid, 1 not paid.");
+    expect(totalsLine({ students: 3, cleared: 3, partly_paid: 0, not_paid: 0, no_fees: 2 })).toBe("3 students: 1 cleared, 0 partly paid, 0 not paid, 2 with no fees set yet.");
     expect(totalsLine({ students: 1, cleared: 1, partly_paid: 0, not_paid: 0 })).toBe("1 student: 1 cleared, 0 partly paid, 0 not paid.");
   });
   it("builds the list's path", () => {
@@ -59,6 +62,10 @@ describe("the words", () => {
     expect(overrideLine(override)).toBe("First term 2026/2027: Bereavement in the family (20 Oct 2026 to 11 Dec 2026)");
     expect(overrideLine({ ...override, in_force: false })).toContain("; ended)");
     expect(overrideLine({ ...override, in_force: false, withdrawn_at: "2026-10-21T09:00:00Z" })).toContain("; withdrawn)");
+    expect(overrideLine({ ...override, in_force: false, withdrawn_at: "2026-10-21T09:00:00Z", withdrawn_by_name: "Ada Obi" })).toContain("; withdrawn by Ada Obi)");
+    // Someone who may not read why is not shown an empty place.
+    expect(overrideLine({ ...override, reason: "" })).toBe("First term 2026/2027: cleared by hand (20 Oct 2026 to 11 Dec 2026)");
+    expect(givenBy("0192f0a8-0000-7000-8000-0000000000a1", "Ada Obi")).toBe("by Ada Obi ");
   });
 });
 

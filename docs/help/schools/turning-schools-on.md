@@ -103,15 +103,15 @@ This cannot be done on the phone the first time. Turn Schools on in the web.
 
 **What happens next:** you read "Schools turned on". **Schools** comes into the menu for you and for everybody whose role may see the school. On the phone, the **School** tab takes the place of **Orders**. Nobody gets a message. If the role was made, you read "The Bursar role is ready: give it to people under Members & keys."
 
-The Bursar role is made only on the Enterprise & Regulated plan. On another plan Schools comes on without it, and nothing says so. Give your bursar the **Operator** role instead.
+The Bursar role is made only on the Enterprise & Regulated plan. On another plan Schools comes on without it, and nothing says so. Give your bursar the **Operator** role instead. The Exam officer, Head teacher and Teacher roles are made on every plan.
 
-**To undo it:** untick **Turn on Schools**. Nothing is deleted.
+**To undo it:** untick **Turn on Schools**, and press **Turn off**. Nothing is deleted.
 
 ### Give someone in your school their role
 
 **On the web**
 
-1. For the Exam officer, Head teacher and Teacher roles, first open **Schools**, then **Results**, and save the results set-up once. Taskiem makes the three roles then.
+1. For the Exam officer, Head teacher and Teacher roles, first open **Schools**, then **Results**, then **Set-up**, and press **Save set-up** once. Taskiem makes the three roles then.
 2. In the menu, open **Members & keys**, then press **Invite someone**.
 3. Type the person's **Email** and **Name**. For a person already in your business, type the same email they have there and leave the name empty.
 4. Under **Roles**, tick the role: **bursar**, **operator**, **exam_officer**, **head_teacher**, **teacher** or **gate**.
@@ -128,18 +128,22 @@ Do this on the web, in **Members & keys**.
 
 ### Turn Schools off
 
-Before you do this, know that the school's pages go from everybody's menu at once, with no question first. Families' fees are still owed, and your staff cannot see them until you turn Schools on again. A workflow of yours that uses the school stops at that step.
+The school's pages go from everybody's menu at once. The daily close stops, no more fee reminders go to families, and the gate page stops working. Families' fees are still owed, and your staff cannot see them until you turn Schools on again.
 
 **On the web**
 
 1. In the menu, open **Schools**, then the **Settings** tab.
 2. Untick **Turn on Schools**.
+3. Read "Turn off Schools?" and what stops. Press **Turn off**. To stop, press **Keep it on**.
+4. If workflows of yours use the school, they are named. Press **Turn off anyway** if you still want to.
 
 **On the phone**
 
 1. Open the **School** tab.
 2. Under **Go to**, tap **School settings**.
 3. Turn off **Schools**.
+4. Read what stops, and tap **Turn off**. To stop, tap **Keep it on**.
+5. If workflows of yours use the school, they are named. Tap **Turn off anyway** if you still want to.
 
 **What happens next:** the web says "Schools turned off". The phone says "Schools is off", and the School tab goes. Students, families, classes, terms, fees and results are all kept. **Money and invoices** stays on. Nobody gets a message.
 
@@ -154,7 +158,7 @@ On the phone this is called **Schools**, with "Students, fees, clearance, the ga
 - **What it does:** shows or hides the whole school part, for everybody in the business.
 - **Choices:** on or off.
 - **Starts as:** off. It starts on if you chose **I run a school** when you signed up.
-- **When you change it:** it works at once. Off hides everything and deletes nothing.
+- **When you change it:** on works at once. Off asks first and says what stops. It hides everything and deletes nothing.
 - **Who can change it:** an owner only.
 - **Where:** web and phone. The first time, on the web only.
 
@@ -177,13 +181,13 @@ None. Nobody is told when Schools is turned on or off. A person you invite to a 
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "The Schools area is off for this business. An owner turns it on in Settings > Schools." | Schools is off. | An owner presses **Turn Schools on**. Anyone else asks an owner. |
+| "The Schools area is off for this business. An owner turns it on in Settings > Schools." | Schools is off. | An owner opens **Settings**, then **Schools**, on the web and ticks **Turn on Schools**. Anyone else asks an owner. |
 | "the Schools area is off; an owner turns it on in Settings > Schools" | The same, said by the phone or by another page. | Ask an owner to turn it on, on the web. |
 | "only an owner turns the Schools area on or off" | You are not an owner. | Ask an owner. |
 | "Schools is on. Only an owner turns it on or off." | You may look at this page but not change it. | Ask an owner if it must change. |
 | **Set up Schools** opened a page of technical settings. | From **What your business uses**, that button opens **Secrets & settings**. | Find the box called **Schools** on that page and tick **Turn on Schools** there. |
 | There is no Bursar role after you turned Schools on. | Your plan does not have roles of your own. | Give your bursar the **Operator** role. |
-| There is no Exam officer, Head teacher or Teacher role. | Taskiem makes them when the results set-up is first saved. | Open **Schools**, then **Results**, and save the set-up. |
+| There is no Exam officer, Head teacher or Teacher role. | Taskiem makes them when the results set-up is first saved. | Open **Schools**, then **Results**, then **Set-up**, and press **Save set-up**. |
 | My teacher or my gate man can see the fees. | They have another role too, most often **viewer**. | In **Members & keys**, press the × beside that role. |
 | I cannot see **Schools** in the menu. | It is off, or your role does not show the school. | Ask an owner to turn it on, or to change your role in **Members & keys**. |
 | I cannot see the **School** tab on the phone. | It is off, or your role does not show the school. A teacher has **Results** there instead. | Ask an owner. |
@@ -193,8 +197,7 @@ None. Nobody is told when Schools is turned on or off. A person you invite to a 
 - It does not turn on the first time from the phone or from chat.
 - It does not give anybody a role. You do that in **Members & keys**.
 - It does not delete anything when you turn it off.
-- It does not ask "Are you sure?" when you turn it off.
-- It does not warn you about your own workflows. One that uses the school stops at that step while Schools is off.
+- It does not send reminders or take the daily close while it is off. A workflow of yours that uses the school stops at that step.
 - It does not give parents an account. A parent opens the family's page from a link.
 
 ## Questions people ask

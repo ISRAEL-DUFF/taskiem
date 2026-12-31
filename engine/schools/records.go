@@ -35,6 +35,9 @@ type RecordCounts struct {
 	Done     int `json:"done"`     // all of these
 	Traits   int `json:"traits"`   // the ratings the school uses
 	Head     int `json:"head"`     // with a head's comment (R5)
+	// HeadTyped is how many of them the head typed; the rest came from the
+	// school's templates.
+	HeadTyped int `json:"head_typed"`
 }
 
 // StudentRecord is one student's record on the whole-class page.
@@ -95,10 +98,31 @@ type storedRecord struct {
 	comment               string
 	ratings               map[string]int
 	head                  string // the head's comment (R5)
+	// headFilled: the head's comment came from the school's templates on
+	// approving, and is worked out again on approving again.
+	headFilled bool
+}
+
+// headTyped is the head's comment as it stands before approving: one
+// filled in from the templates the last time is not there yet.
+func (r storedRecord) headTyped() string {
+	if r.headFilled {
+		return ""
+	}
+	return r.head
+}
+
+// untypedHeads leaves out, of a class not approved, the head's comments
+// the templates filled in before it was sent back.
+func untypedHeads(recs map[uuid.UUID]storedRecord) {
+	for id, r := range recs {
+		r.head = r.headTyped()
+		recs[id] = r
+	}
 }
 
 func loadRecords(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, students []uuid.UUID) (map[uuid.UUID]storedRecord, error) {
-	rows, err := tx.Query(ctx, `SELECT student_id, days_present, days_open, teacher_comment, ratings, head_comment FROM school_student_terms
+	rows, err := tx.Query(ctx, `SELECT student_id, days_present, days_open, teacher_comment, ratings, head_comment, head_from_template FROM school_student_terms
 		WHERE tenant_id = $1 AND term_id = $2 AND student_id = ANY($3)`, tenant, term, students)
 	if err != nil {
 		return nil, err
@@ -109,7 +133,7 @@ func loadRecords(ctx context.Context, tx pgx.Tx, tenant, term uuid.UUID, student
 		var id uuid.UUID
 		var x storedRecord
 		var raw []byte
-		if err := rows.Scan(&id, &x.daysPresent, &x.daysOpen, &x.comment, &raw, &x.head); err != nil {
+		if err := rows.Scan(&id, &x.daysPresent, &x.daysOpen, &x.comment, &raw, &x.head, &x.headFilled); err != nil {
 			return nil, err
 		}
 		x.ratings = map[string]int{}
@@ -180,6 +204,9 @@ func countRecords(students []uuid.UUID, recs map[uuid.UUID]storedRecord, traits 
 		}
 		if strings.TrimSpace(r.head) != "" {
 			c.Head++
+			if !r.headFilled {
+				c.HeadTyped++
+			}
 		}
 	}
 	return c
@@ -214,6 +241,9 @@ func (s *Schools) ClassRecordsOf(ctx context.Context, tx pgx.Tx, tenant, termID,
 	a, err := approvalOf(ctx, tx, tenant, c.term.ID, class, false)
 	if err != nil {
 		return ClassRecords{}, err
+	}
+	if !a.settled() {
+		untypedHeads(recs)
 	}
 	in, err := subjectsIn(ctx, tx, tenant, c.term.ID, class)
 	if err != nil {
@@ -337,7 +367,11 @@ func (s *Schools) SaveClassRecords(ctx context.Context, tx pgx.Tx, tenant, termI
 	if err := locked(ctx, tx, tenant, c.term.ID, class, c.cs.Class); err != nil {
 		return SavedRecords{}, err
 	}
-	return s.saveRecords(ctx, tx, tenant, c, edit, by)
+	out, err := s.saveRecords(ctx, tx, tenant, c, edit, by)
+	if err != nil {
+		return out, err
+	}
+	return out, tellPutRight(ctx, tx, tenant, c.term, c.cs, v.UserID, by)
 }
 
 func (s *Schools) saveRecords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, edit ClassRecordsEdit, by string) (SavedRecords, error) {
@@ -500,5 +534,5 @@ func (s *Schools) SaveStudentRecord(ctx context.Context, tx pgx.Tx, tenant, term
 		return out, err
 	}
 	out.Filled = countRecords(c.ids(), all, c.setup.Ratings)
-	return out, nil
+	return out, tellPutRight(ctx, tx, tenant, c.term, c.cs, v.UserID, by)
 }

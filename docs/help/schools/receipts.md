@@ -5,7 +5,7 @@ area: schools
 also_called: [school fees receipt, fees receipt, receipt for parents, RCT number, print receipt, receipt PDF, check a receipt, verify receipt, QR code on receipt, voided receipt, find a receipt, send receipt to parents, parent wants receipt]
 for: [owner, staff, family]
 who_can_see: [owner, admin, operator, auditor, viewer, bursar, exam officer, head teacher]
-who_can_change: [nobody edits a receipt; an owner publishes the workflow that sends them]
+who_can_change: []
 needs: [schools, money and invoices]
 on: [web, phone]
 sources: [web/src/pages/SchoolReceipts.tsx, web/src/lib/schoolPayments.ts, web/src/pages/Schools.tsx, web/src/pages/Templates.tsx, mobile/lib/school/school_money.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_tab.dart, api/schools_cash.go, engine/schools/receipts.go, engine/schools/receiptpdf.go, engine/schools/cash.go, engine/publicweb/receipt.go, engine/publicweb/family.go, engine/whatsapp/templates.go, templates/library/school-receipt.json, engine/access/access.go]
@@ -51,6 +51,8 @@ This is there once **Schools** is turned on.
 
 **To see, find and open receipts:** an owner, an admin, an operator, the bursar, an auditor, a viewer, an exam officer and a head teacher. The list may show a child's name as **C•••**.
 
+**To send a receipt to a family again:** an owner, an admin, an operator and the bursar.
+
 **To send receipts to families by themselves:** an owner turns this on.
 
 **To check one:** anyone who has the paper or the link. They do not sign in.
@@ -94,12 +96,32 @@ The paper shows the school, the child's name and class, the amount, the day paid
 
 **On the phone**
 
-1. Find the receipt and tap it.
+1. Find the receipt and tap it. If you see a choice, tap **Open its PDF**.
 2. Your phone's share menu opens with the PDF. Choose WhatsApp, a printer, or where to save it.
 
 **What happens next:** the family is told nothing until you send it. Taskiem keeps a record that you opened it, because it has the child's name.
 
 **To undo it:** there is nothing to undo in Taskiem. A file you sent cannot be called back.
+
+### Send a receipt to the family again
+
+One family gets it: each guardian of that child who has a phone.
+
+**On the web**
+
+1. Find the receipt.
+2. Press **Send the receipt again**.
+3. Read whom it goes to and press **Send it**.
+
+**On the phone**
+
+1. Find the receipt and tap it.
+2. Tap **Send the receipt again**.
+3. Read whom it goes to and tap **Send it**.
+
+**What happens next:** the web says how it went, such as "Sent by SMS to 1 guardian." If nobody got it, both the web and the phone say why. A **Voided** receipt cannot be sent.
+
+**To undo it:** a message that has gone cannot be called back.
 
 ### Check if a receipt is real
 
@@ -113,6 +135,7 @@ The paper shows the school, the child's name and class, the amount, the day paid
 
 1. Point your phone's camera at the QR code and open the link. This works for anybody, also without Taskiem.
 2. Read the page. It says **Valid** or **Voided**, the school, the amount and the day.
+3. If there is no QR code, open **Receipts** in the **School** tab and type the whole number.
 
 **What happens next:** the page shows nothing about the child. Typing a receipt's number in the address opens nothing: only the code or the link works.
 
@@ -120,12 +143,12 @@ The paper shows the school, the child's name and class, the amount, the day paid
 
 ### Send every family its receipt by itself
 
-This is off until an owner turns it on. After that, each payment sends the family a message.
+This is off until an owner turns it on. While it is off, **Payments** says "Families are not being sent receipts". After it is on, each payment sends the family a message.
 
 **On the web**
 
-1. In the menu, under **Build**, choose **Templates**.
-2. In the search, find **Send the family a receipt for every school fees payment** and open it.
+1. In **Schools**, **Payments**, press **Turn receipts on: use this template and publish it**. Or in the menu, under **Build**, choose **Templates**.
+2. Open **Send the family a receipt for every school fees payment**.
 3. Press **Create draft**.
 4. Press **Publish**.
 
@@ -133,9 +156,9 @@ This is off until an owner turns it on. After that, each payment sends the famil
 
 Do this on the web.
 
-**What happens next:** from then on, each new payment sends its receipt once. Payments from before are not sent. One phone number gets at most 5 messages from Taskiem in an hour, so a receipt sent after that does not reach the parent. Share the PDF by hand then.
+**What happens next:** from then on, each new payment sends its receipt once. Payments from before are not sent. One phone number gets at most 5 messages from Taskiem in an hour. A receipt that comes after that waits and is tried again in the next hours. If it still has not gone, press **Send the receipt again**.
 
-**To undo it:** in chat, write "stop School fees receipt" to Taskiem and press **Stop it**. The workflow's own page has no way to turn it off.
+**To undo it:** in chat, write "stop School fees receipt" to Taskiem, then press **Stop it** or answer yes. The workflow's own page has no way to turn it off.
 
 ### For a parent: see your receipts
 
@@ -158,13 +181,13 @@ If you need the paper with your child's name, ask the bursar for it.
 
 ## Every setting
 
-There are no settings for receipts. The number, the words and the QR code are made by Taskiem. The school's name on it is the business's name.
+There are no settings for receipts, and you cannot add a stamp or a signature. The number, the words and the QR code are made by Taskiem. The school's name on it is the business's name.
 
 ## Messages it sends
 
 **The receipt, to the family.** Only when the workflow above is on. It goes to each guardian with a phone: on WhatsApp or Telegram if they get the school's updates there, and by SMS if not. By SMS it reads like this: "Sunrise Nursery and Primary: Receipt RCT-2026T1-0001: NGN40,000 towards INV-0001. NGN25,000 is still left on it. Check it: … Fees page: …" On WhatsApp the message may have a button, **Check receipt**.
 
-When a receipt is voided, the family is not sent anything. Tell them yourself.
+**A receipt that no longer counts, to the family.** Only to a family that was sent the receipt, once, when the payment is undone or the money goes back. It gives the receipt's number, why, and what is now left to pay.
 
 ## If something goes wrong
 
@@ -177,7 +200,7 @@ When a receipt is voided, the family is not sent anything. Tell them yourself.
 | **Voided**, "the money went back to the payer" | The bank sent the transfer back. | Ask the parent to pay again. |
 | The check page says "Link not found" | The link is not whole. | Scan the code again, or copy the whole link. |
 | The check page says **Voided** and the parent has the paper | The payment was taken off after the paper was printed. | Show the parent the child's balance, and look at the invoice's **Payments**. |
-| The parent did not get the receipt | The workflow is off, there is no phone number, or they had too many messages in the hour. | Share the PDF yourself. |
+| The parent did not get the receipt | The workflow is off, there is no phone number, or they had too many messages in the hour. | Press **Send the receipt again**. It says why if nobody can be reached. |
 
 ## What it does not do
 
@@ -196,7 +219,7 @@ When a receipt is voided, the family is not sent anything. Tell them yourself.
 
 **What does "Received by the school" mean?** The money was recorded by a person at the school. "Paid into the student's account" means a transfer into the child's own number.
 
-**Can a parent ask for the receipt again?** Yes. Find it, open the PDF and send it. The number is the same.
+**Can a parent ask for the receipt again?** Yes. Find it and press **Send the receipt again**, or share its PDF. The number is the same.
 
 **Is the number enough to prove it?** No. Use the QR code, or look for the number under **Receipts**.
 

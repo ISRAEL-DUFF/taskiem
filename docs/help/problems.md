@@ -18,11 +18,8 @@ When one is fixed, take it off this list and correct the help page it touches.
 
 | Problem | Where | Checked |
 | --- | --- | --- |
-| A brother or sister of a student cannot be added by hand: the page it points to cannot do it, and the same guardian's phone is refused. Only a file works | `web/src/pages/Schools.tsx:309`; `engine/schools/families.go:142` | Yes |
-| "Add a phone" for a family that could not be reached opens a page with nowhere to add one | `web/src/pages/SchoolResultsFamilies.tsx:78`; `mobile/lib/school/results_check.dart:1431` | Yes |
 | Issuing one student's account number through Flutterwave fails on the phone, which never asks for the parent's BVN or NIN | `engine/schools/accounts.go:944`; `mobile/lib/school/students_page.dart:893` | Yes |
 | The voice bell's link always opens Questions | `web/src/pages/Voice.tsx` | No |
-| In the Bold and Editorial page designs, a school family's page has plain, unstyled boxes and links for the children, and in Bold the invoice's Part-paid label sits at the top corner of the page (seen on the page itself) | `engine/publicweb/static/theme-bold.css:77`; `engine/publicweb/static/theme-editorial.css`; `engine/publicweb/family.go:449` | Yes |
 
 ## Found while writing the Orders pages
 
@@ -919,7 +916,7 @@ On 30 and 31 December 2026 the web and chat steps on the 12 Voice pages were tri
 | "AD-T7HDWF delivered, ₦10,500 cash recorded · Tola told", but no "is delivered" message went to Tola's number. She had had five messages that day for two orders. Two other customers got theirs. The rider and the business are told that she was told. | `engine/dispatch/dispatch.go:1644` (a refused message is only written in the log) | Yes; the reason is read only |
 | A rider on WhatsApp may send about 10 voice notes, then one every 30 seconds. After that each is answered "You have sent several voice notes just now. Please type your message.", and the step said is lost. A rider with three deliveries can reach it. | `api/voice_riders.go:1150` | Yes |
 | The business's order shows the whole of what was read again after an answer: "delivered tola's, ad-t7hdwf AD-T7HDWF collected 9000 short", which the rider never said. | `api/voice_riders.go` (`voiceRiderAnswered`) | Yes |
-| A parent who asked in the school's WhatsApp chat is told of their recorded promise by SMS, not in the chat, and with "2 instalment(s)" and the admission number in place of the child's name. | `engine/schools` (`PlanDecidedAfter`) | Yes |
+| A parent who asked in the school's WhatsApp chat is told of their recorded promise by SMS, not in the chat, and with the admission number in place of the child's name. | `engine/schools` (`PlanDecidedAfter`) | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
@@ -1081,12 +1078,79 @@ On 31 December 2026 the web and chat steps on the 24 You pages were tried in dem
 | In the copy, money is written in kobo with no naira sign ("Amount kobo 700000" for ₦7,000), with programmers' words such as "Settled", "Movement" and "iswallet/taskiem" | `api/data_copy.go` (copyHTML) | Yes |
 | A friend's **Your share** card shows a scam warning to somebody who has not added that friend as a contact, though they chat together | `web/src/pages/PeopleChat.tsx` | Yes |
 
+## Found while writing the Schools pages
+
+On 31 December 2026 the web and chat steps on the 33 Schools pages were tried in five demo schools, with stand-ins for the banks. Phone steps were read in the code and in the app's test pictures. **Tried** says which. Sixty and more were put right the same day and are not listed: among them real report cards that the public check called forged, a students' file that could move a child to another family, a parent's payment marked as counted by somebody else's money, blank cells that wiped comments, a class called ready with only one test in, and held results let go to every family without asking first.
+
+### For the user to decide
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Who may read a child's name.** On the web and the phone the names are hidden as C••• from everybody but an owner, and nobody else can be given the right in a ready-made role. But the same bursar, viewer or auditor reads them in full in the Taskiem chat (with the guardian's name and what is owed, and nothing is written in the Audit log), on the gate's screen (written in the Audit log), in a receipt's PDF (written), and on a published class's results and report cards. The places do not agree. **The user must decide** | `api/chat_school_said.go` (schoolCount), `api/chat_school_words.go` (schoolBalance, schoolOwes); `api/schools_clearance.go` (gateOrRead); `api/schools_cash.go` (getSchoolReceiptPDF); `api/schools_results.go` | Yes |
+| A Bursar, Operator or Admin can never read a child's or guardian's name on the web or the phone, nor search by name: only an owner may, and no ready-made role can be given it. The person who runs the fees office works from admission numbers alone, even for a student they typed in a minute before. Whether a Bursar may read and search by children's names: **The user must decide** | `engine/access/access.go:205`; `api/schools.go:47` (bursarRole) | Yes (bursar) |
+| A term skipped by mistake can still never be started, and a term started by mistake cannot be taken back, even when nothing was invoiced in it. Both screens now name the skipped term and ask first. The database holds a past term read-only on purpose (a trigger and its tests say so), so this was left. **The user must decide** | `engine/schools/terms.go` (StartTerm); `engine/db/migrations/00211` and `00913` (taskiem_school_term_guard) | Yes (new school) |
+| There is still no way for the school to end an approved payment plan: only a new plan replaces it. A plan paid up no longer protects the child, so it matters only while a plan runs. It needs a decision (who may end it, what the family is told). | `engine/schools/claims.go`, `web/src/pages/SchoolFamily.tsx`, `mobile/lib/school/school_chasing.dart` | Read only |
+| The family's page has no PDF of a fees receipt, only its number and the check page. The message no longer promises it. A link to a PDF with the child's name on a public page is not small and needs a decision | `engine/publicweb/family.go` | Yes |
+| A workflow that sends messages to every parent (receipts, reminders) can be turned off only by typing "stop" and its name in chat. Its own page on the web has no way to turn it off | `web/src/pages` (workflow page), `api/chat_office_do.go` | Yes |
+
+### Somebody gets stuck, or must go round
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A Bursar who types a child's name in **Search** on Students reads "No students match.", as if the child were not in the school. Nothing says that only an owner may search by name. | `web/src/pages/Schools.tsx:222` | Yes (bursar) |
+| A student's name and date of birth can be corrected only by bringing in a file with the same admission number: no page has a button for it, though the server can. A term that has not started cannot be removed on any page. | `web/src/pages/Schools.tsx`; `mobile/lib/school/students_page.dart`; `api/schools.go` | Read only |
+| A family with no children can be removed on the web only: the phone has no list of families, so such a family cannot be reached there. | `mobile/lib/school/students_page.dart` | Read only |
+| A parent paid a different amount from what they told the school (₦10,000, not ₦12,000): the claim stays open after the payment is counted, and the only way to close it is **Dismiss** with words that say what was counted. There is no "this payment answers it" | `engine/schools/claims.go` (claimsCounted) | Read only |
+| The family page shows no way to take back or correct a claim typed wrongly (₦120,000 for ₦12,000): it can only be sent again, and the wrong one stays until the school dismisses it. A dismissed claim cannot be opened again | `engine/publicweb/family.go`, `engine/schools/claims.go` | Yes |
+| `tools` and `/tools` in chat answer "Sorry, I did not understand that." when the chat's tools are not on for the business, though the help and the school's list of pages say to type it. A school then has no way to get its links from the chat | `api/chat_tool_requests.go:136` | Yes |
+| An invoice goes to another guardian only when the first one was erased. If the first guardian's phone is merely wrong or their messages are off, it does not: the page names the invoice nobody was sent, and the phone must be corrected. | `engine/schools/invoiceterm.go` (familyContacts) | Read only |
+| Money already paid on a term invoice that was voided is not moved to the new one. The page says so before the tick. | `engine/schools/invoiceterm.go` | Read only |
+| Schools › Payments on the web has no student search: the whole admission number must be typed. The page now shows whose it is, but a bursar sees the class and C•••, not the name | `web/src/pages/SchoolPayments.tsx` (PostPayment) | Yes |
+| Schools › Receipts finds a receipt only by its whole number: 0002, the child, the day or the amount finds nothing | `web/src/pages/SchoolReceipts.tsx`, `engine/schools/receipts.go` | Yes |
+| The gate finds nobody by the student's number, and shows no picture, so two children with the same name can only be told apart by class | `engine/schools/clearance.go` (GateSearch) | Yes |
+| An assessment cannot be moved up or down the list. A new one goes before the exam, so only a school that wants another order must type the names again. | `web/src/pages/SchoolResultsSetup.tsx`; `mobile/lib/school/results_setup.dart` | Read only |
+| Fees of a class: choosing another class, or pressing Copy, throws away what was typed and not saved, with no question. The phone asks first. | `web/src/pages/SchoolFees.tsx:124` (Class select), `:283` (Copy) | Yes |
+| A class can be saved with no fee items at all (₦0 for every student) without a question. | `web/src/pages/SchoolFees.tsx` (FeesEditor), `engine/schools/fees.go` | Yes |
+| In a small window with one **Why** box, the first press on **Cancel** does nothing: the microphone hint goes away as you press, the buttons jump up and the press misses. A second press works. Any box with voice typing may do it. | `web/src/voiceType.tsx:542` (the hint under the box); seen at **Decline the correction?** in `web/src/pages/SchoolResultsCheck.tsx` | Yes |
+| On the web, leaving comments not saved asks first when a link is pressed or the tab is closed, but not on the browser's **Back** button. It is the same on every page that asks. | `web/src/lib/leave.ts` | Read only |
+
+### What a page or message says, or who is told
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| "Close Tuesday again" and "Close yesterday now" on a day already closed do nothing: a day is closed once and the stored close is shown. The button on the phone promises a new one. | `mobile/lib/school/close_page.dart:130` (label), `engine/schools/close.go:461` | Yes (web); phone read only |
+| After a plan is answered and nobody could be reached, the card says "Copy the link below to pass it on", but there is no link on a plan's card. | `web/src/lib/schoolFamily.ts` (sentLine), `web/src/pages/SchoolFamily.tsx:238` | Read only |
+| Payment plan grace says a plan in arrears "puts the student back on Debtors". The student never left Debtors: they are listed all along, marked "Plan in good standing". | `web/src/pages/SchoolDebtors.tsx:557` | Yes |
+| The WhatsApp message with an account number still says "a receipt follows", also when the school does not send receipts. Its words are fixed with Meta, so changing them needs a new approval. The SMS and Telegram words are put right | `engine/whatsapp/templates.go` (taskiem_account_number) | Read only |
+| On the phone, the notice that families are not being sent receipts can only send the person to the web: templates are not on the phone | `mobile/lib/school/school_money.dart` | Read only |
+| Checking who gets a number through Flutterwave says "Every student who can have an account number on Flutterwave has one or is waiting", when no student has one | `web/src/lib/schoolAccounts.ts` (planSummary) | Yes |
+| A family with two children gets one message for each child's receipt, each with a different link to the same family page | `engine/schools/family.go` | Yes |
+| The clearance list for teachers carries every child's balance, and no list without amounts can be downloaded, though a list without amounts is written for workflows | `api/schools_clearance.go` (CSV), `engine/schools/clearance.go` (Summarise) | Yes |
+| On the web the bursar's own gate screen has the school's whole menu around it; handing that phone to somebody at the gate gives them everything | `web/src/pages/SchoolClearance.tsx` (SchoolGatePage) | Yes |
+| Those told "ready to check" are not told otherwise when a reading is undone after it. The class itself goes back to **Collecting** and cannot be approved. | `api/schools_readings.go` (undo) | Read only |
+| A person taken off a class or subject is not told; only the one newly named is. | `engine/schools/results_again.go` (tellNamed) | Read only |
+| If an earlier term is sent back for changes after the last term was published, the last term's cards keep that term's old figures until it is approved again. Nothing on the last term's class says so. | `engine/schools/results_view.go` (laterCards runs on publishing and on a correction) | Read only |
+| A correction that changes a child's average a great deal keeps the head's comment on the new card, though it may no longer fit ("Excellent" beside a low average). Only sending back before publishing works it out again. | `engine/schools/approval.go` (a correction never touches the head's comment) | Read only |
+| Promotions made before 31 December 2026 kept no list of who moved, and daily closes stored before then keep the inside numbers they were written with. The pages say the list was not kept. | `engine/schools/promotion.go`; `engine/schools/close.go` | Read only |
+
+### Smaller things
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| On the Fees part of a student's page the boxes Kind, As and Percent are too narrow at 1280 pixels: "A percent of the school's own fees" shows as "A percer". On a term's Fees, "Required" is cut the same way. | `web/src/pages/SchoolFees.tsx:672` | Yes |
+| On the phone a fee item can be added with ₦0; only the server refuses it, when the whole list is saved. | `mobile/lib/school/school_setup.dart` | Read only |
+| The automation `invoice_term` with `send` still sends all the term's drafts, not only those it made. `docs/schools.md` says so on purpose, so it was left. | `engine/schools/invoiceterm.go` (InvoiceTermOnce) | Read only |
+| A scheduled reminder run still sends a family one message for a rung a day, so a second child found by a later run the same day waits for the next. Only a send by hand covers the second child the same day. | `engine/schools/chasing.go` | Read only |
+| A long school name is cut into a half sentence in the name parents see at their bank: "SUNRISE NURSERY AND / ADA OBI" | `engine/schools/naming.go` | Yes |
+| The receipt's text message writes "NGN40,000" where every screen says ₦40,000. The naira sign makes a text message cost more, so it was left; the invoice's text message to the same parent uses ₦ | `engine/schools/receipts.go` (ReceiptShort) | Yes |
+| Clearance and the chat say "Partly paid", but results and invoices say "Part-paid" | `web/src/lib/schoolClearance.ts`, `web/src/lib/invoices.ts` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.
 
-- Correct a student's name, admission number or date of birth, or move them to another family.
-- Add, change or remove a guardian. Rename or remove a class.
+- Correct a student's name or date of birth, one at a time (a file can).
+- Remove a school term that has not started.
 - Remove a member's passkeys when they have lost them.
 - Rename a price list. Change a supplier's phone number (the server cannot either).
 - Change how you trade with a linked business when it was found with "Find a business" (always both ways).
@@ -1110,14 +1174,14 @@ Only by typing in chat: price a quote, turn a workflow off, change a table's tit
 | Most of the order desk: held, all, discount codes, agents, profit | See and report ratings |
 | Editing the shop's page: look, forms, its own address | "I paid another way" on an invoice; pay an order by transfer in the chat |
 | Changing a password, the authenticator app, removing a passkey, billing | The list of phones a person is signed in on |
-| Say why an order is declined | Change a term's name and dates |
+| Say why an order is declined |  |
 | Days of stock left; count the shelf with a file | Count with the barcode; correct "Made today" |
 | Send a term's draft invoices | Products and services in Discover |
 | Take someone's item out of a shared basket | Pay an account number written in a person's chat |
 
 Accepting orders asks "are you sure?" on the phone and in chat. The web accepts at once, though it cannot be undone.
 
-Invoicing a school term starts on "drafts" on the web and "Send now" on the phone, which is easy to send by mistake.
+Invoicing a school term starts on "drafts" on the web and "Send now" on the phone (the phone shows who is charged, and the button says "Invoice and send 38", but it does not ask again).
 
 ## One thing, two names
 

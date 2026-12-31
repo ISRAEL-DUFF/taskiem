@@ -34,7 +34,8 @@ This is there once **Schools** is turned on (`schools/turning-schools-on`).
 - **Cleared**: the fees for that term are settled, or the school let the child through.
 - **Clear by override**: let one student through although the fees are not settled.
 - **Sent once cleared**: the result was held at first and has now gone.
-- **Not reached**, or **Can't be reached** on the phone: no guardian got the message.
+- **Not reached**: no guardian got the message.
+- **Not told of the correction**: the family has the result, but could not be told that it was corrected.
 - **Family page**: the page that opens from the school's link. It shows fees and results.
 
 ## Where to find it
@@ -78,7 +79,9 @@ WhatsApp, Telegram, text messages and family pages may not be on yet for every s
 
 **What happens next:** the card opens. You can save it to your phone. Results of earlier terms are under **Earlier terms**.
 
-**If it says "Please see the bursar to collect it":** the school is holding the result until that term's fees are settled. The page shows what is left to pay. When the school confirms your payment, the result comes to you by itself in a new message. If you have paid already, go to **I have paid some other way** on the page. Fill it in and press **Tell the school I have paid**.
+**If it says "Please see the bursar to collect it":** the school is holding the result until that term's fees are settled. The page shows what is left to pay. When the school confirms your payment, the result comes to you by itself in a new message. The old link then says the result is out: press **Send me a new link** there if you did not get the message. If you have paid already, go to **I have paid some other way** on the page. Fill it in and press **Tell the school I have paid**.
+
+**If it says the result was put right after the link was sent:** the school corrected it. Open the school's newest message, or press **Send me a new link** on that page.
 
 **To undo it:** there is nothing to undo.
 
@@ -92,9 +95,9 @@ WhatsApp, Telegram, text messages and family pages may not be on yet for every s
 **On the phone**
 
 1. Open the published class. Go to **Families** and tap **See them**.
-2. Choose **Held**, **Can't be reached** or **Sent once cleared**, when there is more than one.
+2. Choose **Held**, **Not reached** or **Sent once cleared**, when there is more than one.
 
-**What happens next:** for each held student you see what is left to pay, and when and how the family was told. If the sentence at the top and the list do not agree, trust the list and the number **Families told**.
+**What happens next:** for each held student you see what is left to pay, and when and how the family was told.
 
 **To undo it:** there is nothing to undo.
 
@@ -115,7 +118,7 @@ The result goes to the family at once and cannot be taken back. The fees stay ow
 2. Type the **Reason**. Choose a day under **Until (optional)** if you like.
 3. Tap **Clear them**.
 
-**What happens next:** the student counts as cleared for that term everywhere, also at the gate. The family gets a message that starts "…'s fees are cleared, thank you." They get these words even if they still owe, so tell them yourself what is left to pay.
+**What happens next:** the student counts as cleared for that term everywhere, also at the gate. The family gets a message that the school has released the result, and that any fees still owed are on their page. It does not say the fees are cleared.
 
 **To undo it:** you can withdraw the override under **Clearance** (`schools/clearance`). The result that has gone stays with the family.
 
@@ -138,13 +141,15 @@ The result goes to the family at once and cannot be taken back. The fees stay ow
 
 **On the web**
 
-1. Under **Families**, find the students marked **Not reached**.
-2. **Add a phone** opens the student's page, but there is no place there to type one today. Bring in a file with one line for the child and the guardian's phone (`schools/import-students`).
+1. Under **Families**, find the students marked **Not reached**. Read why.
+2. If there is no phone on file, press **Add a phone**. The student's page opens. Add a guardian there, or change the one who has no phone (`schools/families`).
 
 **On the phone**
 
-1. Under **Families**, tap **See them**, then **Can't be reached**.
-2. **Add a phone** opens the student's page, with no place to type one. Bring in a file with one line for the child and the guardian's phone (`schools/import-students`).
+1. Under **Families**, tap **See them**, then **Not reached**. Read why.
+2. If there is no phone on file, tap **Add a phone**. The student's page opens. Add a guardian there, or change the one who has no phone (`schools/families`).
+
+If it says the message could not be sent, a phone is on file already. You do not need to do anything: it is tried again.
 
 **What happens next:** Taskiem tries again by itself, up to three times, a day apart, for a month after the results came out. If the result is not held for fees and you cannot wait, download the report card and give it to the parent (`schools/report-cards`).
 
@@ -157,7 +162,7 @@ The result goes to the family at once and cannot be taken back. The fees stay ow
 - **What it does:** when it is on, a family that still owes for the term is told to see the bursar. They see no score, grade or average.
 - **Choices:** on or off. The phone calls it **Hold results until fees are cleared**.
 - **Starts as:** on.
-- **When you change it:** if you turn it off, every result that is held now goes to its family at once. That cannot be undone. If you turn it on, results already sent stay sent.
+- **When you change it:** if you turn it off, every result that is held now goes to its family at once. That cannot be undone. Taskiem first says how many families will be sent it, and asks you. If you turn it on, results already sent stay sent.
 - **Who can change it:** Owner, Admin, Operator, Exam officer and Head teacher.
 - **Where:** in **Results set-up**, on the web and the phone.
 
@@ -181,7 +186,8 @@ Every guardian with a phone number gets it. It goes on WhatsApp or Telegram if t
 | The class is published | "Tolu Bello's First term 2026/2027 result is ready. See it and download the report card on your family page." |
 | The class is published in the last term | "Tolu Bello's Third term 2026/2027 result is ready, with the session's. See it and download the report card on your family page." |
 | The class is published and the result is held | "Tolu Bello's First term 2026/2027 result is ready. Please see the bursar to collect it. Your family page shows the fees." |
-| A held student is cleared | "Tolu Bello's fees are cleared, thank you. The First term 2026/2027 result is on your family page now." |
+| A held student's fees are paid | "Tolu Bello's fees are cleared, thank you. The First term 2026/2027 result is on your family page now." |
+| The school lets the result go by override, or a payment plan is approved | "The school has released Tolu Bello's First term 2026/2027 result. It is on your family page now, with any fees still owed." |
 | The school stops holding results | "Tolu Bello's First term 2026/2027 result is on your family page now." |
 | A published result is corrected | "Tolu Bello's First term 2026/2027 result was corrected. The new report card is on your family page." |
 
@@ -191,19 +197,21 @@ A student with no scores gets no card, and the family gets no message.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "No guardian could be reached: no phone on file" | The family has no phone number. It also shows when the family got too many messages in one hour, or the school has used up its text messages. | Check the family's phone number first. If it is there, Taskiem tries again the next day. |
+| "Not reached: no guardian's phone on file" | No guardian of the child has a phone number with the school. | Add one: see "Reach a family that was not reached" above. |
+| "Not reached: the message could not be sent; it is tried again by itself" | A phone is on file. The family may have got too many messages in one hour, or the school has used up its text messages. | Wait. Taskiem tries again the next day. |
+| "Not told of the correction" | The family has the result, but the message about its correction did not reach them. | Taskiem tries again. You can also tell the parent yourself. |
 | A held result did not go after the parent paid | The payment is not recorded, or it does not cover the whole term. | Look at the student's fees (`schools/payments`). When it is settled, the result goes by itself. |
-| The parent opens an old link and sees an old average, or still sees "see the bursar" | An old link keeps what it showed on the day it was sent. | Tell them to open the newest message. |
+| The parent's link says the result was put right, or is out, after the link was sent | The result changed after that message went. An old link cannot show the new one. | They press **Send me a new link** on that page, or open the newest message. |
 | "This link has expired" | The link works for only a few days. | The parent presses **Send me a new link** on that page, or the school sends one from the student's page (`schools/family-page`). |
 | There is no **Clear by override** | You are not an owner, or no family is held. | Ask an owner. |
-| The parent types the code on the card and is told no card has it | At present this check does not find real cards either. | Ask the school office. Do not take it to mean the card is false. |
+| The parent types the code on the card and is told no card has it | A letter may be typed wrongly. | Check each letter and try again. If it still says so, ask the school office. |
 
 **A parent did not get any message:** check that the class is **Published**, then look for the child under **Families**. If the child is not listed there, the message was sent. Check the phone number with the parent.
 
 ## What it does not do
 
 - It does not put scores in the message itself. They are on the page.
-- It does not send one result again with a button. The parent can ask for a new link on an old one.
+- It has no button to send one result again. But a new link to the family's page shows the result too: the parent can ask for one on an old link, or the school can press **Send a link** in **Family** on the student's page.
 - It does not take back a result that has gone, even if a payment is cancelled later.
 - It does not hold a result because of fees from another term.
 - Parents cannot answer about the result, or ask for a correction, on the page.
@@ -216,7 +224,7 @@ A student with no scores gets no card, and the family gets no message.
 
 **The father and the mother both have phones. Who gets it?** Both, if both numbers are with the school.
 
-**We don't want to hold results. What do we do?** Turn it off in Results set-up before you publish. If results are held now, turning it off sends them all.
+**We don't want to hold results. What do we do?** Turn it off in Results set-up before you publish. If results are held now, turning it off sends them all, after it asks you.
 
 **A parent agreed to pay in three parts. Is the result held?** Not while the plan is approved and they pay on time.
 
