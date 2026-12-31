@@ -100,11 +100,15 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
 
     // From nothing, on the real server.
     await page.goto("/app");
+    await page.getByRole("button", { name: /^Booking/ }).click();
+    await expect(page.getByTestId("app-make")).toContainText("Answers at once");
+    await look(page, `begin-booking-${at}`);
+    await page.getByRole("button", { name: /^Empty/ }).click();
     await page.getByLabel("Your app’s name").fill("Gorro");
     await page.getByLabel("The word people type after the slash").fill(word);
     await page.getByLabel("What it does, in one line").fill("Savings, loans and Ajo");
     await look(page, `begin-${at}`);
-    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Make the app" }).click();
     await page.getByRole("button", { name: "Add a command" }).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("What people see").fill("Save money");
@@ -216,8 +220,8 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("You changed your app since you published it.")).toBeVisible();
     // Publishing says what does not work yet.
-    await page.route("**/v1/app/publish", (q) =>
-      q.fulfill(json({ error: "Your app is not ready yet.", code: "app_not_ready", problems: [], tried: [{ what: "Balance", ok: true, took_ms: 300 }, { what: "A wrong signature is refused", ok: false, problem: "Your system answered a request that was not signed by us." }] }, 422)),
+    await page.route("**/v1/app/check", (q) =>
+      q.fulfill(json({ ok: false, problems: [], tried: [{ what: "Balance", ok: true, took_ms: 300 }, { what: "A wrong signature is refused", ok: false, problem: "Your system answered a request that was not signed by us." }] })),
     );
     await page.getByTestId("app-publish").click();
     await expect(page.getByRole("dialog")).toContainText("A wrong signature is refused");
@@ -232,6 +236,84 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByTestId("app-request").getByRole("button").click();
     await expect(page.getByText("Your system took longer than 8 seconds.")).toBeVisible();
     await look(page, `activity-${at}`);
+    await page.close();
+  });
+}
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1440, height: 900 }]] as const) {
+  const at = viewport.width;
+  test(`a company writes its app from a sentence, gives a version to some, and goes back, on ${size}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await (await browser.newContext({ viewport })).newPage();
+    const r = await page.request.post("/v1/signup", {
+      headers: H,
+      data: { tenant: `Ada ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" },
+    });
+    expect(r.status(), await r.text()).toBe(201);
+    const starts = (await (await page.request.get("/v1/app/starts")).json()) as { starts: Record<string, unknown>[] };
+    const { about, system, commands, tables, asks } = starts.starts[0] as Record<string, unknown>;
+    await page.route("**/v1/app/starts", (q) => q.fulfill(json({ ...starts, describe: true })));
+    await page.route("**/v1/app/builds", (q) => q.fulfill(json({ id: "b1", status: "running" }, 202)));
+    await page.route("**/v1/app/builds/b1", (q) => q.fulfill(json({ id: "b1", status: "proposed", goal: "g", created_at: "2026-12-29T09:00:00Z", summary: "People book a time and cancel it.", problems: [], makes: { about, system, commands, tables, asks } })));
+    let now: Record<string, unknown> = { status: "none", rev: 0, document: null, problems: [], tools: [], hosts: [] };
+    await page.route("**/v1/app", (q) => q.fulfill(json(now)));
+    let sent: Record<string, unknown> = {};
+    await page.route("**/v1/app/start", (q) => {
+      sent = q.request().postDataJSON() as Record<string, unknown>;
+      now = live();
+      return q.fulfill(json({ tables: [], tools: [], app: now }, 201));
+    });
+    await page.goto("/app");
+    await page.getByLabel("Say what it should do").fill("People book a time at my salon");
+    await page.getByRole("button", { name: "Write it for me" }).click();
+    const make = page.getByTestId("app-make");
+    await expect(make).toContainText("Asks yes");
+    await look(page, `described-${at}`);
+    await make.getByLabel("What people can book").fill("Braids\n\n Wash and set ");
+    await make.getByLabel("Your app’s name").fill("Ada Salon");
+    await make.getByRole("button", { name: "Make the app" }).click();
+    await expect(page.getByTestId("app-command")).toHaveCount(4);
+    expect(sent).toMatchObject({ build: "b1", handle: "adasalon", name: "Ada Salon", who: "tables" });
+    expect(Object.values(sent.choices as object)[0]).toEqual(["Braids", "Wash and set"]);
+
+    // A version to some people first.
+    const line = (version: number, state: string, changed: string[], more = {}) => ({ version, state, changed, by: "Tunde Bello", published_at: "2026-12-02T09:00:00Z", ...more });
+    let versions: Record<string, unknown> = {
+      versions: [line(3, "live", ["A new command: cluster"], { live_at: "2026-12-12T09:00:00Z" }), line(2, "past", ["The home card changed"], { live_at: "2026-12-02T09:00:00Z", over_at: "2026-12-12T09:00:00Z", back: true }), line(1, "past", ["Its address changed"], { live_at: "2026-11-01T09:00:00Z", over_at: "2026-12-02T09:00:00Z", back_why: "Older address" })],
+    };
+    await page.route("**/v1/app/versions", (q) => q.fulfill(json(versions)));
+    await page.route("**/v1/app/check", (q) => q.fulfill(json({ ok: true, problems: [], tried: [] })));
+    now = live({ changed: true });
+    await page.goto("/app?tab=versions");
+    await expect(page.getByTestId("app-version")).toHaveCount(3);
+    const posts: unknown[] = [];
+    await page.route("**/v1/app/publish", (q) => {
+      posts.push(q.request().postDataJSON());
+      now = live({ some: { version: 4, state: "some", published_at: "2026-12-30T09:00:00Z" }, some_to: "some" });
+      versions = { ...versions, some: { version: 4, live: 3, to: "some", since: "2026-12-30T09:00:00Z", people: 124, of: 1240, asked: 412, missed: 6, live_asked: 3906, live_missed: 11 } };
+      return q.fulfill(json(now));
+    });
+    await page.getByTestId("app-publish").click();
+    await page.getByRole("dialog").getByRole("radio", { name: /Some people first/ }).check();
+    await look(page, `publish-to-${at}`);
+    await page.getByRole("button", { name: "Publish to 1 in 10" }).click();
+    await expect(page.getByTestId("app-some")).toContainText("124 of 1,240 people have it");
+    await look(page, `versions-${at}`);
+    for (const path of ["rollout", "back", "closing"])
+      await page.route(`**/v1/app/${path}`, (q) => {
+        posts.push(q.request().postDataJSON());
+        return q.fulfill(json(now));
+      });
+    await page.getByRole("button", { name: "Give it to half" }).click();
+    await expect(page.getByText("Half of them have it")).toBeVisible();
+    await page.getByRole("button", { name: /Go back to this/ }).click();
+    await page.getByRole("button", { name: "Go back to it" }).click();
+    await expect(page.getByText("Version 2 answers again")).toBeVisible();
+    now = live({ closes_on: "2027-01-31" });
+    await page.getByLabel("Its last day").fill("2027-01-31");
+    await page.getByRole("button", { name: "Tell people and set the day" }).click();
+    await expect(page.getByText("Your app closes at the end of 31 Jan 2027.")).toBeVisible();
+    expect(posts).toEqual([{ to: "some" }, { to: "half" }, { version: 2 }, { on: "2027-01-31" }]);
     await page.close();
   });
 }

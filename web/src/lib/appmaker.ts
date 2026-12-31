@@ -83,6 +83,13 @@ export interface BizApp {
   live?: AppVersion;
   waiting?: AppVersion;
   refused?: AppVersion;
+  /** The version some people have before the rest, and who: half, some or team. */
+  some?: AppVersion;
+  some_to?: string;
+  /** The last day it answers. */
+  closes_on?: string;
+  /** The business's chats with people offer it. */
+  in_chats?: boolean;
   connection?: AppConnection;
   checked_as?: string | null;
   checked_at?: string | null;
@@ -165,7 +172,7 @@ export function appPaymentWords(p: AppPayment): string {
 export const appRefundWords = (r: AppPayment["refunds"][number], amount: string) =>
   ({ sent: `${amount} sent back`, due: `${amount} on its way back`, short: `${amount} waits: your wallet has too little`, by_hand: `${amount} to send back yourself` })[r.state] ?? amount;
 
-export const APP_TABS = ["commands", "home", "connection", "trust", "people", "payments", "activity"] as const;
+export const APP_TABS = ["commands", "home", "connection", "trust", "people", "payments", "versions", "activity"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 export const APP_TAB_WORDS: Record<AppTab, string> = {
   commands: "Commands",
@@ -174,6 +181,7 @@ export const APP_TAB_WORDS: Record<AppTab, string> = {
   trust: "Who and trust",
   people: "People",
   payments: "Payments",
+  versions: "Versions",
   activity: "Activity",
 };
 export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t === v) ?? "commands";
@@ -392,3 +400,107 @@ export function waitsWords(why: string[] = []): string {
 
 const SEES_WORDS: Record<string, string> = { name: "Their name", phone: "Their phone number", email: "Their email", wallet_account: "Their wallet’s account number" };
 export const seesWord = (s: string) => SEES_WORDS[s] ?? s;
+
+// --- making it from a start (§9.6) ---
+
+/** What a start, or a draft of Describe it, makes, in words. */
+export interface AppMakes {
+  about: string;
+  /** Only a system of the business's own can answer it. */
+  system: boolean;
+  commands: { name: string; title: string; about: string; reads: boolean; home?: boolean }[];
+  tables: { name: string; title: string; yours: boolean; columns: string[] }[];
+  /** Choices the business writes first (its services, its times). */
+  asks: { table: string; column: string; title: string; now: string[] }[];
+}
+export interface AppStart extends AppMakes {
+  id: string;
+  title: string;
+  line: string;
+  icon: string;
+}
+export interface AppBuild {
+  id: string;
+  /** running, proposed, failed or saved. */
+  status: string;
+  error?: string;
+  summary?: string;
+  makes?: AppMakes;
+  problems: AppProblem[];
+}
+
+const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1] ?? ""}`);
+
+/** What is made for the business when Taskiem answers from a table. */
+export const startMakesWords = (m: AppMakes) =>
+  `${m.tables.length === 1 ? "A table" : `${m.tables.length} tables`} (${andWords(m.tables.map((t) => t.title))}) and a workflow for each command are made for you.`;
+
+/** What the business does with it after, or "" when people fill it. */
+export const startYoursWords = (m: AppMakes) => {
+  const yours = m.tables.filter((t) => t.yours).map((t) => t.title);
+  return yours.length ? `You fill in ${andWords(yours)}. Each person sees only their own.` : "";
+};
+
+/** The choices as they are typed, one on each line, and as they are sent. */
+export const choiceKey = (a: Pick<AppMakes["asks"][number], "table" | "column">) => `${a.table}.${a.column}`;
+export const choiceLines = (text: string) =>
+  text
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+// --- its versions (§9.7) ---
+
+/** A version in the list of them (GET /v1/app/versions). */
+export interface AppVersionLine {
+  version: number;
+  state: string;
+  changed: string[];
+  by?: string;
+  published_at: string;
+  live_at?: string;
+  over_at?: string;
+  back?: boolean;
+  back_why?: string;
+}
+/** How a version given to some people first is doing, beside the live one. */
+export interface AppSome {
+  version: number;
+  live: number;
+  to: string;
+  since: string;
+  people: number;
+  of: number;
+  asked: number;
+  missed: number;
+  live_asked: number;
+  live_missed: number;
+}
+
+/** Whom a version goes to. */
+export const APP_SHARES = [
+  { to: "everyone", title: "Everyone", line: "At once", short: "everyone" },
+  { to: "some", title: "Some people first", line: "1 in 10. The rest when you say so", short: "1 in 10" },
+  { to: "team", title: "Only our own people", line: "Your team, to look at it", short: "our own people" },
+] as const;
+export const shareShort = (to: string) => (to === "half" ? "Half" : to === "team" ? "Our own people" : "1 in 10");
+
+export const versionChange = (v: Pick<AppVersionLine, "changed" | "version">) => v.changed.join(". ") || (v.version === 1 ? "The first version" : "Small changes");
+
+/** When people had it: "2 December to 12 December", or how it stands. */
+export function versionWhen(v: AppVersionLine, day: (s: string) => string): string {
+  switch (v.state) {
+    case "live":
+      return `Live since ${day(v.live_at ?? v.published_at)}`;
+    case "some":
+      return "With some people now";
+    case "waiting":
+      return "Taskiem is looking at it";
+    case "refused":
+      return "Not published";
+    case "withdrawn":
+      return "Replaced before it was live";
+  }
+  if (!v.live_at) return "Only some people had it";
+  return v.over_at && day(v.over_at) !== day(v.live_at) ? `${day(v.live_at)} to ${day(v.over_at)}` : day(v.live_at);
+}

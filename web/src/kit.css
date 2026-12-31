@@ -1472,7 +1472,7 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .am-commands button > *, .am-asked .grow { min-width: 0; overflow-wrap: anywhere; }
 .am-commands strong, .am-asked strong { font-weight: 650; }
 .am-does { color: var(--muted); }
-.am-chip { justify-self: start; padding: 3px 9px; border-radius: 9px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
+.am-chip { flex: none; justify-self: start; white-space: nowrap; padding: 3px 9px; border-radius: 9px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
 .am-chip.warn, .am-chip.bad { background: var(--tint-warn); color: var(--tint-warn-text); }
 .am-add { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 8px 0 16px; font-size: 15px; font-weight: 600; }
 .am-add svg { width: 17px; height: 17px; }
@@ -1510,6 +1510,38 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .am-wall .ba-card { width: auto; max-width: none; margin: 0; padding: 14px 16px 10px; border-radius: 16px; }
 .am-raw > p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
 .am-raw pre { max-height: 340px; margin: 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); font-size: 13px; line-height: 1.5; }
+.am-say { display: grid; gap: 14px; justify-items: start; margin-bottom: 28px; }
+.am-say > label, .am-say > .field, .am-say > div { width: 100%; }
+.am-say p { margin: 0; }
+.am-starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.am-starts button { display: flex; align-items: flex-start; justify-content: flex-start; gap: 12px; min-height: 74px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: none; box-shadow: none; text-align: start; font-weight: 400; white-space: normal; color: var(--text); }
+.am-starts button[aria-pressed="true"] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.am-starts button > span { min-width: 0; }
+.am-starts strong { display: block; font-weight: 650; }
+.am-starts svg { flex: none; width: 21px; height: 21px; margin-top: 1px; color: var(--ok); }
+.am-make { scroll-margin-top: 80px; }
+.am-make .am-form > .primary { width: 100%; }
+.am-who { display: grid; gap: 4px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
+.am-who legend { font-weight: 650; }
+.am-who label { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; margin: 0; padding: 8px 0; cursor: pointer; }
+.am-who label > span { min-width: 0; }
+.am-who input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ok); }
+.am-who strong { display: block; font-weight: 650; color: var(--text); }
+.am-some { margin: 0 0 28px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 18px; }
+.am-some-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.am-some-top h2 { margin: 0; }
+.am-figures { width: 100%; margin: 0 0 16px; border: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.am-figures :is(th, td) { height: auto; padding: 5px 0; border: 0; background: none; font-size: 15px; text-align: start; }
+.am-figures tbody th { font-weight: 400; color: var(--muted); }
+.am-figures .warn { font-weight: 650; color: var(--tint-warn-text); }
+.am-versions { margin: 0; padding: 0; list-style: none; }
+.am-versions li { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.am-no { flex: none; min-width: 28px; font-variant-numeric: tabular-nums; }
+.am-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.am-versions .link { flex: none; min-height: 44px; font-weight: 600; }
+@media (max-width: 720px) {
+  .am-starts { grid-template-columns: minmax(0, 1fr); }
+}
 @media (min-width: 1100px) {
   .am-two { display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; gap: 36px; }
   .am-try { position: sticky; top: 16px; margin-top: 0; }

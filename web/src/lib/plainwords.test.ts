@@ -61,6 +61,8 @@ const OWNER_FILES = [
   "lib/ridervoice.ts",
   // A business's own app in people's Taskiem chat (business-apps.md).
   "pages/AppMaker.tsx",
+  "pages/AppStart.tsx",
+  "pages/AppVersions.tsx",
   "lib/appmaker.ts",
   "pages/BizAppCard.tsx",
   "pages/YourApps.tsx",

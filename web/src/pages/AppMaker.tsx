@@ -14,7 +14,6 @@ import {
   FIELD_KINDS,
   formFields,
   formInput,
-  handleFrom,
   homeChoices,
   newField,
   problemsAt,
@@ -37,12 +36,14 @@ import {
   readPinKey,
 } from "../lib/appmaker";
 import type { AppButton } from "../lib/bizapps";
-import { naira } from "../lib/invoices";
+import { dateLabel, naira } from "../lib/invoices";
 import { useLeaveWarning } from "../lib/leave";
 import { useStepUp } from "../stepup";
 import { toast } from "../toast";
 import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
+import { AppBegin } from "./AppStart";
+import { PublishTo, VersionsTab } from "./AppVersions";
 import { useConfirm } from "./ConfirmSheet";
 import { Copy } from "./Forms";
 
@@ -61,51 +62,8 @@ export function AppMakerPage() {
   const [now, setNow] = useState<BizApp>();
   const a = now ?? app.data;
   if (!a) return app.error ? <ErrorBox error={app.error} /> : <Skeleton rows={5} />;
-  if (a.status === "none" || !a.document) return <Begin onMade={setNow} />;
+  if (a.status === "none" || !a.document) return <AppBegin onMade={setNow} />;
   return <Maker a={a} doc={a.document} onNow={setNow} />;
-}
-
-/** Before there is one: what it is, and the three things it starts from. */
-function Begin({ onMade }: { onMade: (a: BizApp) => void }) {
-  const [name, setName] = useState("");
-  const [word, setWord] = useState<string>();
-  const [about, setAbout] = useState("");
-  const act = useAction();
-  const handle = word ?? handleFrom(name);
-  const make = (e: FormEvent) => {
-    e.preventDefault();
-    void act.run(async () => {
-      const d: AppDoc = { app: "app/v1", handle, name: name.trim(), about: about.trim(), commands: [] };
-      onMade(await put<BizApp>("/v1/app", { document: d, rev: 0 }));
-    }, false);
-  };
-  return (
-    <>
-      <PageHeader title="Your app" description="Your own word in people’s Taskiem chat." />
-      <section className="card am-begin" aria-labelledby="am-begin-h">
-        <h2 id="am-begin-h">Let your customers use your service from their Taskiem chat</h2>
-        <p>
-          They type a slash and your word, like <strong>/{handle || "yourname"}</strong>, and your own system answers. The service stays yours: Taskiem carries the question and
-          draws the answer.
-        </p>
-        <form onSubmit={make}>
-          <Field label="Your app’s name">
-            <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label="The word people type after the slash" hint="Small letters and digits, no spaces.">
-            <input required maxLength={20} autoCapitalize="none" spellCheck={false} value={handle} onChange={(e) => setWord(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
-          </Field>
-          <Field label="What it does, in one line">
-            <input required maxLength={120} value={about} onChange={(e) => setAbout(e.target.value)} />
-          </Field>
-          <ErrorBox error={act.error} />
-          <button className="primary" disabled={act.busy}>
-            Start
-          </button>
-        </form>
-      </section>
-    </>
-  );
 }
 
 interface Checked {
@@ -120,6 +78,8 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const act = useAction();
   const step = useStepUp();
   const [checked, setChecked] = useState<Checked>();
+  // It passed, and waits for whom it goes to.
+  const [to, setTo] = useState<string>();
   // A form of this tab holds what is not saved yet.
   const [dirty, setDirty] = useState(false);
   // Someone else changed the app since: what is here cannot be saved on it.
@@ -142,19 +102,26 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
     }, "Saved");
   // Read again, but never over what is being written here.
   const refresh = () => get<BizApp>("/v1/app").then((n) => (dirty && n.rev !== a.rev ? undefined : onNow(n)));
-  const publish = () =>
+  const publish = (to?: string) =>
     act.run(async () => {
       if (dirty) throw new Error("Save what you changed first, or it is left out.");
-      if (!may) {
-        setChecked(await post<Checked>("/v1/app/check"));
+      // Once people use it, it is tried first, and then: whom is it for?
+      // A new word is everyone's at once.
+      const asks = may && !to && a.live && (a.live.handle ?? d.handle) === d.handle;
+      if (!may || asks) {
+        const c = await post<Checked>("/v1/app/check");
+        if (asks && c.ok) setTo("everyone");
+        else setChecked(c);
         return;
       }
       try {
-        const next = await step.request("change your app’s word or its address", (p) => post<BizApp>("/v1/app/publish", p));
+        const next = await step.request("change your app’s word or its address", (p) => post<BizApp>("/v1/app/publish", { ...p, ...(to ? { to } : {}) }));
         onNow(next);
-        toast(next.waiting ? "Sent to Taskiem to look at" : "Published");
+        setTo(undefined);
+        toast(next.waiting ? "Sent to Taskiem to look at" : to === "team" ? "Your own people have it" : to === "some" ? "Some people have it" : "Published");
       } catch (e) {
         if (!(e instanceof ApiError) || e.body.code !== "app_not_ready") throw e;
+        setTo(undefined);
         setChecked({ ok: false, problems: (e.body.problems as AppProblem[] | undefined) ?? [], tried: (e.body.tried as AppTried[] | undefined) ?? [] });
         await refresh();
       }
@@ -166,7 +133,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const touched = () => setDirty(true);
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
-  const wide = tab !== "people" && tab !== "payments" && tab !== "activity" && !closed;
+  const wide = tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
   return (
     <>
       {step.modal}
@@ -188,7 +155,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
           {a.live && live !== d.handle && <>. It becomes /{d.handle} once you publish and Taskiem has looked.</>}
         </p>
       </div>
-      <Stands a={a} />
+      <Stands a={a} versions={tab === "versions"} />
       <nav className="tabs am-tabs" aria-label="Your app">
         {APP_TABS.map((t) => {
           const n = a.problems.filter((p) => problemTab(p.path) === t).length;
@@ -214,7 +181,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
           );
         })}
       </nav>
-      <ErrorBox error={act.error} />
+      {to === undefined && <ErrorBox error={act.error} />}
       {behind && (
         <p>
           Someone else changed your app while you wrote.{" "}
@@ -242,10 +209,12 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} onTouched={touched} />}
           {tab === "people" && <PeopleTab />}
           {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
+          {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
       </div>
+      {to !== undefined && <PublishTo to={to} onTo={setTo} busy={act.busy} error={act.error} onClose={() => setTo(undefined)} onPublish={() => void publish(to)} />}
       {checked && (
         <CheckedSheet
           c={checked}
@@ -262,7 +231,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
 }
 
 /** Where the app stands, when there is something to say. */
-function Stands({ a }: { a: BizApp }) {
+function Stands({ a, versions }: { a: BizApp; versions: boolean }) {
   const note = (icon: string, words: ReactNode, tone = "") => (
     <div className={`am-note ${tone}`} role="status">
       <Icon name={icon} />
@@ -275,6 +244,8 @@ function Stands({ a }: { a: BizApp }) {
     <>
       {a.waiting && note("clock", <>Taskiem is looking at your app. {waitsWords(a.waiting.why)} We tell you when it is live{a.live ? "; until then people use the version before it." : "."}</>)}
       {a.refused && !a.waiting && note("warn", <>We could not publish the last version{a.refused.note ? `: ${a.refused.note}` : "."} Put it right and publish again.</>, "bad")}
+      {a.closes_on && note("calendar", <>Your app closes at the end of {dateLabel(a.closes_on)}. People who have it are told. <Link to="?tab=versions">Change it</Link></>)}
+      {a.some && !versions && note("members", <>Version {a.some.version} is with {a.some_to === "team" ? "your own people" : a.some_to === "half" ? "half of your people" : "1 in 10 people"} first. <Link to="?tab=versions">See how it is doing</Link></>)}
       {a.status === "paused" && note("info", "Your app is paused. People are told so when they use it.")}
       {!a.plan_ok && note("info", <>You can make and try your app now. Publishing it needs a paid plan. <Link to="/settings/billing">See plans</Link></>)}
       {(a.connection?.fails ?? 0) >= 5 && note("warn", <>Your system has not answered since {fmtTime(a.connection?.failing_since)}. People are told it is down, and we try it again every minute.</>, "bad")}
