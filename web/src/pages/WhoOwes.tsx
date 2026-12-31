@@ -1,19 +1,24 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { Icon } from "../icons";
+import { useMediaQuery } from "../kit";
+import { DESK_FROM } from "../lib/frame";
 import { naira } from "../lib/invoices";
 import { OWING_CHANGED, isLate, owedFilter, owedSub, type Debtor, type DebtorsList, type OwedChip } from "../lib/owing";
 import { EmptyState, ErrorBox, PageHeader, Skeleton } from "../ui";
 import { CustomerOwingSheet, DebtorRow, SomeonePaidSheet, remindAllDebtors } from "./ChatOwing";
 import { useConfirm } from "./ConfirmSheet";
+import { MoneyTabs } from "./Money";
 
 // Debtors, all of it (the founder's drawing of 19 December 2026; the
 // chat's card shows four and opens this): the total on pine, a search by
 // name or number, chips for Late, Due soon and Biggest first, 20 rows then
-// Show more. A row opens the customer, as on the card.
+// Show more. A row opens the customer, as on the card; on a wide window
+// beside the list, at an address of its own (?customer=).
 
 /** Rows shown at first, and added by Show more. */
 const PAGE = 20;
@@ -29,6 +34,10 @@ export function WhoOwesPage() {
   const [open, setOpen] = useState<Debtor>();
   const [paying, setPaying] = useState(false);
   const { confirm, node } = useConfirm();
+  const desk = useMediaQuery(DESK_FROM);
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const openId = split ? (params.get("customer") ?? "") : "";
   useEffect(() => {
     const load = () => get<DebtorsList>("/v1/debtors").then((l) => (setList(l), setError(undefined)), setError);
     load();
@@ -47,14 +56,22 @@ export function WhoOwesPage() {
     ["soon", `Due soon ${soon}`],
     ["big", "Biggest first"],
   ];
-  return (
+  const head = (
     <>
-      <p className="crumbs">
-        <Link to="/money" aria-label="Back to Money">
-          Money
-        </Link>
-      </p>
       <PageHeader title="Debtors" />
+      {desk && <MoneyTabs />}
+    </>
+  );
+  const page = (
+    <>
+      {!desk && (
+        <p className="crumbs">
+          <Link to="/money" aria-label="Back to Money">
+            Money
+          </Link>
+        </p>
+      )}
+      {!split && head}
       {!list && !error && <Skeleton rows={4} label="Loading your debtors…" />}
       <ErrorBox error={error} />
       {list && (
@@ -97,7 +114,7 @@ export function WhoOwesPage() {
               ) : (
                 <ul className="tk-owing-rows" aria-label="Debtors" data-testid="owed-rows">
                   {shown.map((d) => (
-                    <DebtorRow key={d.customer_id} d={d} amount onPick={() => setOpen(d)} />
+                    <DebtorRow key={d.customer_id} d={d} amount onPick={() => setOpen(d)} to={split ? `/money/owed?customer=${encodeURIComponent(d.customer_id)}` : undefined} current={d.customer_id === openId} />
                   ))}
                 </ul>
               )}
@@ -111,8 +128,21 @@ export function WhoOwesPage() {
         </>
       )}
       {node}
-      {open && createPortal(<CustomerOwingSheet d={open} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onClose={() => setOpen(undefined)} />, document.body)}
+      {open && !split && createPortal(<CustomerOwingSheet d={open} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onClose={() => setOpen(undefined)} />, document.body)}
       {paying && createPortal(<SomeonePaidSheet onClose={() => setPaying(false)} />, document.body)}
     </>
+  );
+  if (!split) return page;
+  // Paid in full, or merged into another: no longer in the list, and closed.
+  const beside = debtors.find((d) => d.customer_id === openId);
+  return (
+    <Split
+      head={head}
+      list={page}
+      open={beside && <CustomerOwingSheet key={beside.customer_id} d={beside} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onClose={() => undefined} beside />}
+      label="The open customer"
+      closed="/money/owed"
+      at={openId}
+    />
   );
 }

@@ -172,3 +172,72 @@ export function tasksTile(n: { today: number; late: number }): string {
   if (n.late > 0) parts.push(`${n.late} late`);
   return parts.join(" · ") || "None due";
 }
+
+// --- the board of a wide window (docs/spec/web-desktop-redesign.md, phase 5) ---
+
+export type TaskColumn = "late" | "today" | "later" | "cant" | "done";
+
+/** The board's columns, in order. Late and Can't are shown only when there
+ * is something in them. */
+export const TASK_COLUMNS: { value: TaskColumn; label: string; empty?: string }[] = [
+  { value: "late", label: "Late" },
+  { value: "today", label: "Today", empty: "Nothing due today." },
+  { value: "later", label: "Later", empty: "Nothing for later." },
+  { value: "cant", label: "Can't" },
+  { value: "done", label: "Done", empty: "Nothing done this week." },
+];
+
+/** Where a task stands: what is late, what is due by the end of today in
+ * Lagos, what has more time or none, what was sent back, and what is over. */
+export function taskColumn(t: StaffTask, now = new Date()): TaskColumn {
+  if (t.state === "cant") return "cant";
+  if (t.state !== "open") return "done";
+  if (t.late) return "late";
+  return t.due_at && dayKey(new Date(t.due_at)) <= dayKey(now) ? "today" : "later";
+}
+
+export interface TaskBoardColumn {
+  value: TaskColumn;
+  label: string;
+  empty: string;
+  tasks: StaffTask[];
+}
+
+/** The tasks in their columns: the first due first, the last done first. */
+export function taskBoard(tasks: StaffTask[], now = new Date()): TaskBoardColumn[] {
+  return TASK_COLUMNS.map((c) => {
+    const mine = tasks.filter((t) => taskColumn(t, now) === c.value);
+    if (c.value === "done") mine.sort((a, b) => (b.done_at ?? "").localeCompare(a.done_at ?? ""));
+    return { value: c.value, label: c.label, empty: c.empty ?? "", tasks: mine };
+  }).filter((c) => c.tasks.length > 0 || c.empty !== "");
+}
+
+/** What a card says of its time or its end: "by 15:00", "any time",
+ * "done at 14:10", "called off". */
+export function taskWhen(t: StaffTask, now = new Date()): string {
+  if (t.state === "open") return t.due_at ? dueWords(t.due_at, now) : "any time";
+  if (t.state === "cant") return t.cant_why ? `"${t.cant_why}"` : "sent back";
+  if (t.state === "cancelled") return "called off";
+  if (!t.done_at) return "done";
+  const d = new Date(t.done_at);
+  if (dayKey(d) === dayKey(now)) return `done at ${hm(d)}`;
+  return `done ${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: LAGOS })}, ${hm(d)}`;
+}
+
+/** What a task is about, and where to open it. */
+export function taskAbout(link: TaskLink): { words: string; to: string } {
+  const name = link.name ?? "";
+  const at = encodeURIComponent;
+  switch (link.kind) {
+    case "order":
+      return { words: name ? `Order ${name}` : "An order", to: name ? `/storefront/orders/${at(name)}` : "/orders" };
+    case "invoice":
+      return { words: name ? `Invoice ${name}` : "An invoice", to: name ? `/invoices/${at(name)}` : "/invoices" };
+    case "bill":
+      return { words: name ? `Bill ${name}` : "A bill", to: `/bills/${at(link.id)}` };
+    case "purchase":
+      return { words: name ? `Order ${name} to a supplier` : "An order to a supplier", to: `/purchases/${at(link.id)}` };
+    case "stock":
+      return { words: name || "A stock item", to: "/storefront/stock" };
+  }
+}

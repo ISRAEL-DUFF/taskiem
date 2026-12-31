@@ -53,7 +53,7 @@ export function MoneyInSettings() {
         description="How Taskiem recognises money that is not for an invoice: your own money, your own accounts, and payers you said to always treat the same way."
       />
       <MoneyTabs />
-      <div className="money-settings">
+      <div className="money-settings desk-columns">
         {!access.change && (
           <p className="notice" data-testid="owners-change">
             Only an owner can change what Taskiem recognises on its own.

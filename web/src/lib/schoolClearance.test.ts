@@ -15,8 +15,7 @@ import {
   saveRecent,
   totalsLine,
   type ClearanceOverride,
-  type GateAnswer,
-} from "./schoolClearance";
+  type GateAnswer, givenBy } from "./schoolClearance";
 
 const override: ClearanceOverride = {
   id: "o1",
@@ -118,5 +117,13 @@ describe("the gate", () => {
   it("shows a check's time", () => {
     expect(checkTime("nope")).toBe("");
     expect(checkTime(new Date(2026, 9, 24, 7, 5).toISOString())).toBe("07:05");
+  });
+});
+
+describe("who gave an override", () => {
+  it("names them, and never shows an id", () => {
+    expect(givenBy("user:ada@school.ng")).toBe("by ada@school.ng ");
+    expect(givenBy("user:01a2c24e-deba-7a48-9071-d74710664b9f")).toBe("");
+    expect(givenBy("")).toBe("");
   });
 });

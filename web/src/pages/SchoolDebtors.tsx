@@ -225,7 +225,7 @@ export function SchoolDebtorsPage() {
         {!list.data && !list.error && <Skeleton rows={3} />}
         {list.data && debtors.length === 0 && <EmptyState icon="schools">Nobody owes anything here. Students with a balance on a sent term invoice appear as soon as there is one.</EmptyState>}
         {list.data && debtors.length > 0 && (
-          <table className="cards" data-testid="debtors">
+          <table className="cards debtors" data-testid="debtors">
             <thead>
               <tr>
                 {may.manage && (

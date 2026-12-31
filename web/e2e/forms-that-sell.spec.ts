@@ -298,9 +298,12 @@ test("an owner sells something with a form, turning the Storefront area on when 
   expect(off.ok(), await off.text()).toBeTruthy();
 
   await page.goto("/forms");
-  const card = page
-    .getByRole("article", { name: "Ear cleaner" })
-    .filter({ hasText: "prod" });
+  await page
+    .getByTestId("form-row")
+    .filter({ hasText: "Ear cleaner" })
+    .getByRole("link", { name: "Ear cleaner", exact: true })
+    .click();
+  const card = page.getByRole("region", { name: "Sell with it" });
   await card
     .getByRole("button", { name: "Sell something with this form" })
     .click();

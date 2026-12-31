@@ -516,6 +516,7 @@ form_endpoints.action_id
 form_endpoints.closed_message
 form_endpoints.closes_at
 form_endpoints.created_at
+form_endpoints.deleted_at
 form_endpoints.environment
 form_endpoints.form
 form_endpoints.guarded_since

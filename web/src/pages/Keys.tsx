@@ -178,6 +178,7 @@ function Onboard({ providers, request, onDone }: { providers: Provider[]; reques
   const set = (k: string, v: string) => setValues({ ...values, [k]: v });
   return (
     <form
+      className="field-pairs"
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
@@ -228,6 +229,7 @@ function Credentials({ provider, request, onSaved }: { provider: Provider; reque
   const fields = providerFields(provider, auth).credentials;
   return (
     <form
+      className="field-pairs"
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {

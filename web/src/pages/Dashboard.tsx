@@ -2,6 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get } from "../api";
 import { EnvSelect } from "../environments";
+import { RowTable } from "../frame";
+import { Icon } from "../icons";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { dateLabel } from "../lib/invoices";
 import { ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLoad } from "../ui";
 
 interface Day {
@@ -38,6 +43,60 @@ export function Dashboard() {
   const [days, setDays] = useState(7);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { data, error } = useLoad(() => get<DashboardData>(`/v1/dashboard?environment=${encodeURIComponent(env)}&days=${days}&tz=${encodeURIComponent(tz)}`), [env, days], true);
+  const columns = useMediaQuery(COLUMNS_FROM);
+  const failing = data && (
+          <div className="row" style={{ alignItems: "flex-start" }}>
+            <section className="card" style={{ flex: 1, minWidth: 280 }}>
+              <h2 style={{ marginTop: 0 }}>Failing steps</h2>
+              <FailureTable rows={data.failures_by_step} cols={["workflow", "step", "connector"]} />
+            </section>
+            <section className="card" style={{ flex: 1, minWidth: 280 }}>
+              <h2 style={{ marginTop: 0 }}>Failing connectors</h2>
+              <FailureTable rows={data.failures_by_connector} cols={["connector", "kind"]} />
+            </section>
+          </div>
+  );
+  const byWorkflow = data && (
+          <section className="card">
+            <h2 style={{ marginTop: 0 }}>Workflows</h2>
+            {columns && data.workflows.length > 0 ? (
+              <RowTable
+                caption="Workflows"
+                first="Workflow"
+                cols={[{ label: "Succeeded", num: true }, { label: "Failed", num: true }, { label: "p95", num: true, under: 560 }, { label: "Runs", num: true }]}
+                rows={data.workflows.map((w) => ({
+                  id: w.id,
+                  testid: "dashboard-workflow",
+                  to: `/workflows/${w.id}`,
+                  lead: (
+                    <span className={`run-look ${w.failed > 0 ? "danger" : "ok"}`}>
+                      <Icon name="workflows" />
+                    </span>
+                  ),
+                  title: w.name,
+                  sub: <span className="then-560">p95 {dur(w.p95_seconds)}</span>,
+                  cells: [pct(w.success_rate), w.failed, dur(w.p95_seconds), w.runs],
+                }))}
+              />
+            ) : (
+            <Items label="Workflows">
+              {data.workflows.map((w) => (
+                <Item
+                  key={w.id}
+                  to={`/workflows/${w.id}`}
+                  icon="workflows"
+                  tone={w.failed > 0 ? "danger" : "ok"}
+                  title={w.name}
+                  side={`${w.runs} ${w.runs === 1 ? "run" : "runs"}`}
+                  sub={`${pct(w.success_rate)} succeeded · ${w.failed} failed · p95 ${dur(w.p95_seconds)}`}
+                  testid="dashboard-workflow"
+                />
+              ))}
+            </Items>
+            )}
+            {data.workflows.length === 0 && <p className="hint">No runs in this period.</p>}
+          </section>
+  );
   return (
     <>
       <PageHeader
@@ -71,38 +130,17 @@ export function Dashboard() {
               link="/approvals"
             />
           </div>
+          <div className="run-desk dash-cols">
+            <div>
           <section className="card">
             <h2 style={{ marginTop: 0 }}>Runs per day</h2>
             <DailyChart days={data.daily} />
           </section>
-          <div className="row" style={{ alignItems: "flex-start" }}>
-            <section className="card" style={{ flex: 1, minWidth: 280 }}>
-              <h2 style={{ marginTop: 0 }}>Failing steps</h2>
-              <FailureTable rows={data.failures_by_step} cols={["workflow", "step", "connector"]} />
-            </section>
-            <section className="card" style={{ flex: 1, minWidth: 280 }}>
-              <h2 style={{ marginTop: 0 }}>Failing connectors</h2>
-              <FailureTable rows={data.failures_by_connector} cols={["connector", "kind"]} />
-            </section>
+          {!columns && failing}
+          {byWorkflow}
+            </div>
+            {columns && <div>{failing}</div>}
           </div>
-          <section className="card">
-            <h2 style={{ marginTop: 0 }}>Workflows</h2>
-            <Items label="Workflows">
-              {data.workflows.map((w) => (
-                <Item
-                  key={w.id}
-                  to={`/workflows/${w.id}`}
-                  icon="workflows"
-                  tone={w.failed > 0 ? "danger" : "ok"}
-                  title={w.name}
-                  side={`${w.runs} ${w.runs === 1 ? "run" : "runs"}`}
-                  sub={`${pct(w.success_rate)} succeeded · ${w.failed} failed · p95 ${dur(w.p95_seconds)}`}
-                  testid="dashboard-workflow"
-                />
-              ))}
-            </Items>
-            {data.workflows.length === 0 && <p className="hint">No runs in this period.</p>}
-          </section>
         </>
       )}
     </>
@@ -156,8 +194,8 @@ function DailyChart({ days }: { days: Day[] }) {
           <line key={f} className="chart-grid" x1={0} x2={100} y1={h * f} y2={h * f} vectorEffect="non-scaling-stroke" />
         ))}
         {days.map((d, i) => {
-          const x = i * w + w * 0.2;
-          const bw = w * 0.6;
+          const x = i * w + w * 0.34;
+          const bw = w * 0.32;
           let y = h;
           const seg = (n: number, cls: string) => {
             const sh = (n / max) * h;
@@ -176,7 +214,7 @@ function DailyChart({ days }: { days: Day[] }) {
       </svg>
       <div className="chart-days" aria-hidden="true">
         {days.map((d, i) => (
-          <span key={d.day}>{i % every === 0 ? d.day.slice(5) : ""}</span>
+          <span key={d.day}>{i % every === 0 ? dateLabel(d.day).replace(/ \d{4}$/, "") : ""}</span>
         ))}
       </div>
     </div>

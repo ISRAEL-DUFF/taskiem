@@ -69,8 +69,10 @@ test("the menu is in groups that fold, remembered, with the current page's group
 
   // The group of the page on screen is open, though folded before.
   await page.goto("/settings/areas");
-  await expect(heading("Settings")).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "What your business uses" })).toHaveClass(/active/);
+  // Settings has a menu of its own beside the page: one lit row here says so.
+  await expect(heading("Settings")).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveClass(/active/);
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "What your business uses" })).toHaveAttribute("aria-current", "page");
   await page.goto("/invoices");
   await expect(heading("Money")).toHaveAttribute("aria-expanded", "true");
   // It still folds while there.

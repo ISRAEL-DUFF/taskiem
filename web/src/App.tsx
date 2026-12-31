@@ -3,6 +3,7 @@ import {
   Link,
   Navigate,
   NavLink,
+  useNavigationType,
   Route,
   Routes,
   useLocation,
@@ -17,21 +18,19 @@ import { Login } from "./pages/Login";
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
-import { Runs } from "./pages/Runs";
-import { RunPage } from "./pages/Run";
+import { RunsAndOne } from "./pages/Runs";
 import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
 import { MoneyInSettings } from "./pages/MoneyInSettings";
-import { MoneyPayout, MoneyPayouts } from "./pages/MoneyPayouts";
+import { PayoutsPage } from "./pages/MoneyPayouts";
 import { MoneyTerminalDay, MoneyTerminalSale } from "./pages/MoneyTerminals";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
 import { Members } from "./pages/Members";
 import { Staff } from "./pages/Staff";
-import { StaffPerson } from "./pages/StaffPerson";
 import { Tasks } from "./pages/Tasks";
 import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
@@ -86,12 +85,14 @@ import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
 import { Keys } from "./pages/Keys";
 import { TablePage, Tables } from "./pages/Tables";
+import { NewTable } from "./pages/NewTable";
+import { FormPage } from "./pages/FormPage";
 import { PageScreen, Pages, pageIcon } from "./pages/Pages";
 import { PageEditor } from "./pages/PageEditor";
 import { Storefront } from "./pages/Storefront";
 import { Look } from "./pages/Look";
-import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
-import { OrderQueuePage } from "./pages/OrderQueue";
+import { StorefrontOrdersPage } from "./pages/StorefrontOrders";
+import { OrdersPage } from "./pages/OrderBoard";
 import { PayLaterPage } from "./pages/PayLater";
 import { OrderSettingsPage } from "./pages/OrderSettings";
 import { OrderPlacePage, OrderStaffPage } from "./pages/OrderPlaces";
@@ -107,12 +108,11 @@ import {
   LinkCodeSignedOut,
   LinkedBusinessesPage,
 } from "./pages/Links";
-import { BillPage, BillsPage } from "./pages/Bills";
+import { BillsPage } from "./pages/Bills";
 import { SaleDetailPage, SalesListPage } from "./pages/Sales";
 import {
   PurchasePage,
-  TradeOrderPage,
-  TradeOrdersPage,
+  TradeOrdersRoute,
 } from "./pages/TradeOrders";
 import { StorefrontPriceLists, SupplierPricesPage } from "./pages/PriceLists";
 import { StatementPage } from "./pages/Statement";
@@ -124,9 +124,8 @@ import {
   InvoiceEdit,
   InvoiceMatch,
   InvoiceNew,
-  InvoicePage,
   InvoiceSettingsPage,
-  Invoices,
+  InvoicesPage,
 } from "./pages/Invoices";
 import {
   MoneyEntries,
@@ -136,8 +135,8 @@ import {
   MoneyStatements,
 } from "./pages/Money";
 import { MoneyLabels } from "./pages/MoneyLabels";
-import { MoneyTransaction, MoneyTransactions } from "./pages/Transactions";
-import { ThingPage, ThingsPage } from "./pages/Things";
+import { TransactionsPage } from "./pages/Transactions";
+import { ThingsAndOne } from "./pages/Things";
 import {
   SchoolClasses,
   SchoolFamilies,
@@ -145,7 +144,6 @@ import {
   SchoolPromotionPage,
   SchoolSettingsPage,
   SchoolStudentNew,
-  SchoolStudentPage,
   Schools,
 } from "./pages/Schools";
 import { SchoolTermFees, SchoolTermInvoices } from "./pages/SchoolFees";
@@ -177,6 +175,7 @@ import {
   type NavEntry,
   type NavGroupKey,
 } from "./lib/navGroups";
+import { inSettings, settingsAt, settingsGroups, settingsSide, type SettingsGroup } from "./lib/settingsMenu";
 import { Areas } from "./pages/Areas";
 import { DeskHome, DeskPage } from "./pages/Desk";
 import { DeskProfitPage } from "./pages/DeskProfit";
@@ -193,11 +192,15 @@ import { AgentApp, AgentWorkspace, useAgentSession } from "./pages/Agent";
 import { Home } from "./pages/Home";
 import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
+import { DeskBar, useSplit } from "./frame";
+import { COLUMNS_FROM, pageKey } from "./lib/frame";
+import { useMediaQuery } from "./kit";
+import { ChatLook } from "./lib/look";
 import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
 import {
   VoiceAbout,
-  VoiceCommandPage,
-  VoiceCommands,
+  VoiceAndOne,
+  
   VoiceLanguagesPage,
   VoiceNamesPage,
   VoiceSettingsPage,
@@ -206,7 +209,7 @@ import { Toaster } from "./toast";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
 import { SavedPage } from "./pages/Saved";
-import { PaymentPage, PaymentsPage } from "./pages/Payments";
+import { PaymentsRoute } from "./pages/Payments";
 import { ToolPage } from "./pages/MadeToolSheet";
 import { BatchPage, PayListPage } from "./pages/PayBatch";
 import { CollectedListPage } from "./pages/PayCollect";
@@ -312,6 +315,7 @@ function Shell() {
   // Signed out: the brand on pine beside (on a phone, above) one card.
   const alone = (page: ReactNode) => (
     <div className="signed-out">
+      <ChatLook />
       <aside className="auth-side">
         <div className="auth-brand">
           <img src={brandFile("mark.svg")} alt="" width={40} height={40} />
@@ -501,6 +505,8 @@ function SignedIn() {
   const mainRef = useRef<HTMLElement>(null);
   useScrollableTables(mainRef);
   const { pathname, search } = useLocation();
+  const split = useSplit();
+  const columns = useMediaQuery(COLUMNS_FROM);
   const off = areaOffFor(pathname, me?.areas);
   // A tapped notification: its page, in its business.
   const pushOpen = useOpenFromPush();
@@ -584,6 +590,7 @@ function SignedIn() {
   ): NavEntry => ({ group, to, label, icon, show, count });
   const moneyOn = invoiceAccess(can).see && areaOn(me.areas, "money");
   const ecommerce = me.areas?.ecommerce === true;
+  const ownMenu = settingsGroups(me, can);
   const groups = groupNav([
     // At the top, with no heading: what everyone opens every day.
     // For organisations that signed themselves up, until the checklist is
@@ -689,43 +696,13 @@ function SignedIn() {
     ),
     entry("build", "/policies", "Approval policies", "policies", can("workflow.read")),
     entry("build", "/alerts", "Alerts", "alerts", can("alert.manage")),
-    // Settings, at the foot.
-    entry(
-      "settings",
-      "/settings/areas",
-      me.tenant_kind === "workflows" ? "What you use" : "What your business uses",
-      "settings",
-      me.roles.includes("owner"),
-    ),
-    entry(
-      "settings",
-      "/settings/payments",
-      "Payments",
-      "money",
-      can("invoice.read") || me.roles.includes("owner"),
-    ),
-    entry("settings", "/settings/notifications", "Notifications", "bell", !!me.user),
-    entry("settings", "/settings/billing", "Billing", "billing", can("billing.manage")),
-    // Other businesses on Taskiem (business links, pages/Links.tsx).
-    entry(
-      "settings",
-      "/settings/links",
-      "Linked businesses",
-      "connections",
-      can("link.manage") && areaOn(me.areas, "links"),
-    ),
-    entry(
-      "settings",
-      "/settings",
-      "Secrets & settings",
-      "settings",
-      can("secret.manage") || can("workflow.read"),
-    ),
-    entry("settings", "/settings/keys", "Encryption keys", "keys", can("key.manage")),
-    entry("settings", "/audit", "Audit log", "audit", can("audit.read")),
-    entry("settings", "/reports", "Reports", "reports", can("audit.read")),
+    // Settings, at the foot: the same pages as Settings' own menu.
+    ...settingsSide(ownMenu).map((e) => entry("settings", e.to, e.label, e.icon, true)),
   ]);
   const here = groupHolding(groups, pathname);
+  // Wide enough, Settings' pages stand beside a menu of their own, and the
+  // side menu's Settings is one lit row in place of the same list twice.
+  const ownMenuOn = columns && inSettings(pathname, me);
   const fold = {
     here,
     foldedHere,
@@ -745,6 +722,7 @@ function SignedIn() {
       to={to}
       end={
         to === "/settings" ||
+        to === "/desk" ||
         to === "/forms" ||
         to === "/storefront" ||
         to === "/pages"
@@ -756,7 +734,13 @@ function SignedIn() {
               isActive && !pathname.startsWith("/money/transactions")
                 ? "active"
                 : ""
-          : undefined
+          : // One form, its answers: still Forms. To fill in has its own row.
+            to === "/forms"
+            ? ({ isActive }) =>
+                isActive || /^\/forms\/[^/]+\/(manage|submissions)$/.test(pathname)
+                  ? "active"
+                  : ""
+            : undefined
       }
     >
       <Icon name={icon} />
@@ -813,6 +797,7 @@ function SignedIn() {
                 : "shell"
           }
         >
+          {chatting && <ChatLook />}
           <a className="skip-link" href="#main">
             Skip to content
           </a>
@@ -872,11 +857,6 @@ function SignedIn() {
                   <span>Taskiem</span>
                 </span>
               )}
-              {me.user && (
-                <span className="nav-bell">
-                  <Bell count={bell} onChange={bell.reload} />
-                </span>
-              )}
               <button
                 className="icon-button nav-close"
                 aria-label="Close menu"
@@ -891,6 +871,13 @@ function SignedIn() {
               );
               if (g.key === "top") return items;
               const open = groupOpen(g.key, fold);
+              if (g.key === "settings" && ownMenuOn)
+                return (
+                  <NavLink key={g.key} to={pathname} title={g.label}>
+                    <Icon name={g.icon} />
+                    {g.label}
+                  </NavLink>
+                );
               return (
                 <Fragment key={g.key}>
                   <button
@@ -956,8 +943,9 @@ function SignedIn() {
               </button>
             </div>
           </nav>
+          {!building && !chatting && <DeskBar bell={bell} />}
           <main
-            className={building || chatting ? "main wide" : "main"}
+            className={building || chatting ? "main wide" : ownMenuOn ? "main settings-desk" : "main"}
             id="main"
             tabIndex={-1}
             ref={mainRef}
@@ -969,9 +957,11 @@ function SignedIn() {
             <PushNotices open={pushOpen} onSignOut={() => void logout()} />
             <NotifyBanner />
             <PasskeyNudge />
+            {ownMenuOn && <SettingsMenu groups={ownMenu} at={settingsAt(ownMenu, pathname)} />}
             {/* Keyed by the address: a page for another :id (an invoice, a run)
-              starts afresh, its keys, notices and streams with it. */}
-            <div className="page" key={`${pathname}#${fresh}`}>
+              starts afresh, its keys, notices and streams with it. A list with the open
+              one beside it is one page (lib/frame.ts). */}
+            <div className="page" key={`${pageKey(pathname, split)}#${fresh}`}>
               <PageBoundary>
                 {off ? (
                   <AreaOff area={off} owner={me.roles.includes("owner")} />
@@ -1025,6 +1015,7 @@ function SignedIn() {
                     <Route path="/workflows/:id" element={<Editor />} />
                     <Route path="/templates" element={<Templates />} />
                     <Route path="/tables" element={<Tables />} />
+                    <Route path="/tables/new" element={<NewTable />} />
                     <Route path="/tables/:id" element={<TablePage />} />
                     <Route path="/pages" element={<Pages />} />
                     <Route path="/pages/:name" element={<PageScreen />} />
@@ -1039,7 +1030,7 @@ function SignedIn() {
                       path="/storefront/fronts/:id"
                       element={<StorefrontFront />}
                     />
-                    <Route path="/orders" element={<OrderQueuePage />} />
+                    <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/orders/settings" element={<OrderSettingsPage />} />
                     <Route path="/orders/settings/places/:id" element={<OrderPlacePage />} />
                     <Route path="/orders/settings/pay-later/:link" element={<PayLaterPage />} />
@@ -1048,12 +1039,8 @@ function SignedIn() {
                     <Route path="/orders/send-back" element={<SendBackPage />} />
                     <Route path="/orders/items/:id" element={<ItemSoldPage />} />
                     <Route
-                      path="/storefront/orders"
-                      element={<StorefrontOrders />}
-                    />
-                    <Route
-                      path="/storefront/orders/:reference"
-                      element={<StorefrontOrder />}
+                      path="/storefront/orders/:reference?"
+                      element={<StorefrontOrdersPage />}
                     />
                     <Route
                       path="/storefront/bookings"
@@ -1093,13 +1080,8 @@ function SignedIn() {
                       element={<BusinessProfilePage />}
                     />
                     <Route path="/l/:code" element={<LinkCodePage />} />
-                    <Route path="/bills" element={<BillsPage />} />
-                    <Route path="/bills/:id" element={<BillPage />} />
-                    <Route path="/trade-orders" element={<TradeOrdersPage />} />
-                    <Route
-                      path="/trade-orders/:id"
-                      element={<TradeOrderPage />}
-                    />
+                    <Route path="/bills/:id?" element={<BillsPage />} />
+                    <Route path="/trade-orders/:id?" element={<TradeOrdersRoute />} />
                     <Route path="/purchases/:id" element={<PurchasePage />} />
                     <Route
                       path="/links/:id/statement"
@@ -1117,14 +1099,13 @@ function SignedIn() {
                       path="/storefront/suppliers"
                       element={<StorefrontSuppliers />}
                     />
-                    <Route path="/invoices" element={<Invoices />} />
                     <Route path="/invoices/new" element={<InvoiceNew />} />
                     <Route
                       path="/invoices/settings"
                       element={<InvoiceSettingsPage />}
                     />
                     <Route path="/invoices/match" element={<InvoiceMatch />} />
-                    <Route path="/invoices/:id" element={<InvoicePage />} />
+                    <Route path="/invoices/:id?" element={<InvoicesPage />} />
                     <Route
                       path="/invoices/:id/edit"
                       element={<InvoiceEdit />}
@@ -1138,20 +1119,15 @@ function SignedIn() {
                     <Route path="/money/entries" element={<MoneyEntries />} />
                     <Route path="/money/wallet" element={<BusinessWalletPage />} />
                     <Route
-                      path="/money/transactions"
-                      element={<MoneyTransactions />}
-                    />
-                    <Route
-                      path="/money/transactions/:id"
-                      element={<MoneyTransaction />}
+                      path="/money/transactions/:id?"
+                      element={<TransactionsPage />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
-                    <Route path="/money/payouts" element={<MoneyPayouts />} />
-                    <Route path="/money/payouts/:id" element={<MoneyPayout />} />
+                    <Route path="/money/payouts/:id?" element={<PayoutsPage />} />
                     <Route path="/money/payouts/terminals/:day" element={<MoneyTerminalDay />} />
                     <Route path="/money/payouts/sales/:entry" element={<MoneyTerminalSale />} />
                     <Route path="/money/owed" element={<WhoOwesPage />} />
-                    <Route path="/payments" element={<PaymentsPage />} />
+                    <Route path="/payments/:id?" element={<PaymentsRoute />} />
                     <Route path="/payments/several" element={<PayListPage />} />
                     <Route
                       path="/payments/several/list"
@@ -1161,7 +1137,6 @@ function SignedIn() {
                       path="/payments/batches/:id"
                       element={<BatchPage />}
                     />
-                    <Route path="/payments/:id" element={<PaymentPage />} />
                     <Route path="/payroll" element={<PayrollPage />} />
                     <Route
                       path="/payroll/runs/:run"
@@ -1199,8 +1174,8 @@ function SignedIn() {
                     />
                     <Route path="/money/labels" element={<MoneyLabels />} />
                     <Route path="/money/settings" element={<MoneyInSettings />} />
-                    <Route path="/money/things" element={<ThingsPage />} />
-                    <Route path="/money/things/:id" element={<ThingPage />} />
+                    <Route path="/money/things" element={<ThingsAndOne />} />
+                    <Route path="/money/things/:id" element={<ThingsAndOne />} />
                     <Route path="/schools" element={<Schools />} />
                     <Route path="/schools/import" element={<SchoolImport />} />
                     <Route
@@ -1209,7 +1184,7 @@ function SignedIn() {
                     />
                     <Route
                       path="/schools/students/:id"
-                      element={<SchoolStudentPage />}
+                      element={<Schools />}
                     />
                     <Route
                       path="/schools/families"
@@ -1298,6 +1273,7 @@ function SignedIn() {
                       element={<FormRequestPage />}
                     />
                     <Route path="/forms/:id" element={<MemberForm />} />
+                    <Route path="/forms/:id/manage" element={<FormPage />} />
                     <Route
                       path="/forms/:id/submissions"
                       element={<FormSubmissions />}
@@ -1307,8 +1283,8 @@ function SignedIn() {
                     <Route path="/verify-email" element={<VerifyEmail />} />
                     <Route path="/link-chat" element={<LinkChat />} />
                     <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/runs" element={<Runs />} />
-                    <Route path="/runs/:id" element={<RunPage />} />
+                    <Route path="/runs" element={<RunsAndOne />} />
+                    <Route path="/runs/:id" element={<RunsAndOne />} />
                     <Route path="/tools/:command" element={<ToolPage />} />
                     <Route path="/approvals" element={<Approvals />} />
                     <Route path="/connections" element={<Connections />} />
@@ -1346,14 +1322,14 @@ function SignedIn() {
                       path="/settings/voice/languages"
                       element={<VoiceLanguagesPage />}
                     />
-                    <Route path="/voice" element={<VoiceCommands />} />
+                    <Route path="/voice" element={<VoiceAndOne />} />
                     <Route path="/voice/about" element={<VoiceAbout />} />
-                    <Route path="/voice/:id" element={<VoiceCommandPage />} />
+                    <Route path="/voice/:id" element={<VoiceAndOne />} />
                     <Route path="/alerts" element={<Alerts />} />
                     <Route path="/audit" element={<Audit />} />
                     <Route path="/members" element={<Members />} />
                     <Route path="/staff" element={<Staff />} />
-                    <Route path="/staff/:user" element={<StaffPerson />} />
+                    <Route path="/staff/:user" element={<Staff />} />
                     <Route path="/tasks" element={<Tasks />} />
                     <Route path="/policies" element={<Policies />} />
                     <Route path="/account" element={<Account />} />
@@ -1532,5 +1508,31 @@ function PullToRefresh({ onRefresh }: { onRefresh: () => void }) {
         {busy ? "Refreshing" : ""}
       </span>
     </>
+  );
+}
+
+/** Settings' own menu, at the left of its pages (desk.css). */
+function SettingsMenu({ groups, at }: { groups: SettingsGroup[]; at?: string }) {
+  const menu = useRef<HTMLElement>(null);
+  const how = useNavigationType();
+  // Come from the side menu, whose own row for this page has just gone: the
+  // focus goes on from the row here.
+  useEffect(() => {
+    if (how !== "POP" && document.activeElement === document.body) menu.current?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <nav className="settings-menu" aria-label="Settings" ref={menu}>
+      {groups.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label}>
+          <p aria-hidden="true">{g.label}</p>
+          {g.items.map((e) => (
+            <Link key={e.to} to={e.to} className="settings-menu-link" aria-current={e.to === at ? "page" : undefined}>
+              <Icon name={e.icon} />
+              {e.label}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </nav>
   );
 }

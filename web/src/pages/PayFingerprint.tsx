@@ -30,7 +30,7 @@ export function FingerprintPhones() {
   const f = list.data;
   return (
     <section className="card" data-testid="fingerprint-phones">
-      <h2 style={{ marginTop: 0 }}>Fingerprint on your phones</h2>
+      <h2 id="acct-fingerprint" style={{ marginTop: 0 }}>Fingerprint on your phones</h2>
       <p className="hint">
         In the Taskiem app, a phone can pay with its own fingerprint or face check: up to{" "}
         {naira(f?.one_kobo ?? 50000000)} a payment and {naira(f?.day_kobo ?? 100000000)} a day. Turn it on in the

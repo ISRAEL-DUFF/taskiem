@@ -236,3 +236,10 @@ export function hasAmountField(v: unknown): boolean {
   if (v && typeof v === "object") return Object.entries(v as Record<string, unknown>).some(([k, child]) => bad.test(k) || hasAmountField(child));
   return false;
 }
+
+/** Who gave an override, to stand before its time: "by ada@school.ng ". One
+ * kept only as an id says nothing: an id is no name to read. */
+export function givenBy(by: string): string {
+  const who = by.replace(/^user:/, "");
+  return !who || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(who) ? "" : `by ${who} `;
+}

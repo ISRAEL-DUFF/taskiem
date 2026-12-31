@@ -39,8 +39,10 @@ export function SchoolResultsSetup() {
       <PageHeader title="Results set-up" description="How the school scores and grades its students, its subjects, and who teaches each class. Score sheets for a term use the set-up as it was when the first sheet came in." />
       <SchoolTabs />
       <SetupCard manage={manage} />
-      <SubjectsCard manage={manage} saved={saved} />
-      <ClassesCard manage={manage} saved={saved} onSaved={() => setSaved((n) => n + 1)} />
+      <div className="two-cols">
+        <SubjectsCard manage={manage} saved={saved} />
+        <ClassesCard manage={manage} saved={saved} onSaved={() => setSaved((n) => n + 1)} />
+      </div>
       <CardSetupSection manage={manage} />
     </>
   );
@@ -88,7 +90,7 @@ function SetupCard({ manage }: { manage: boolean }) {
         }, "Set-up saved");
       }}
     >
-      <fieldset disabled={!manage || act.busy} className="bare-set">
+      <fieldset disabled={!manage || act.busy} className="bare-set desk-columns">
         <section className="card" aria-labelledby="scoring-heading">
           <h2 id="scoring-heading">Scores</h2>
           {!setup.data?.setup.saved && (

@@ -204,7 +204,7 @@ function ItemSold() {
       <ErrorBox error={view.error} />
       {!view.data && !view.error && <Skeleton rows={4} label="Loading how it is sold…" />}
       {view.data && (
-        <>
+        <div className="run-desk sold-desk">
           <HowSold key={howSoldKey(view.data)} id={id} view={view.data} manage={manage} placeNames={placeNames} onSaved={(l) => (setNotice({ line: l }), view.reload())} />
           <section className="card" aria-labelledby="md-today-h" data-testid="md-today">
             <h2 id="md-today-h">Today</h2>
@@ -248,7 +248,7 @@ function ItemSold() {
               )}
             </div>
           </section>
-        </>
+        </div>
       )}
       {outOpen && (
         <OutDialog
@@ -672,7 +672,7 @@ function ToMake() {
       {sections.map((s) => (
         <section key={s.kind} className="card" aria-labelledby={`tm-${s.kind}`} data-testid={`tm-${s.kind}`}>
           <h2 id={`tm-${s.kind}`}>{s.title}</h2>
-          <Items label={s.title}>
+          <Items label={s.title} two>
             {s.items.map((x) => (
               <ToMakeRow key={x.product_id} x={x} at={itemAt} busy={busy.has(x.product_id)} onMade={together ? undefined : (n) => void addMade(x, n)} />
             ))}

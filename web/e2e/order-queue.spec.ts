@@ -141,9 +141,11 @@ test("the queue: stages, rows, ticks, Accept, the keys, Decline and Show more", 
   // A desk: the stages and places at the side.
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Orders in the menu opens the queue, on To accept.
+  // Orders in the menu opens the board on a window this wide
+  // (desktop-orders.spec.ts); List is the queue, on To accept.
   await page.goto("/home");
   await page.getByRole("navigation").getByRole("link", { name: "Orders", exact: true }).first().click();
+  await page.getByRole("group", { name: "Show orders as" }).getByRole("button", { name: "List" }).click();
   await expect(page).toHaveURL(/\/orders\?stage=to_accept$/);
   await expect(page.getByTestId("queue-head")).toHaveText("To accept · 12");
   const stages = page.getByRole("navigation", { name: "Stages" });

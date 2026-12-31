@@ -48,7 +48,7 @@ test("Support asks the owner, and nothing opens before the yes", async () => {
 
 test("the owner reads who and why, and says yes", async () => {
   await owner.goto("/settings");
-  await owner.getByRole("link", { name: "Open requests to look" }).click();
+  await owner.getByRole("link", { name: "Taskiem support" }).first().click();
   const asked = owner.getByTestId("access-asked");
   await expect(asked).toContainText("You asked us why Bisi’s invoice looks unpaid.");
   await check(owner, "support-access-asked", 390);

@@ -82,7 +82,48 @@ function pathOf(s: Suggestion): string {
   }
 }
 
+/** The page (/search). */
 export function SearchEverywhere() {
+  const act = useSearchActions();
+  return (
+    <>
+      <PageHeader title="Search" />
+      <SearchEverything onAction={act.pick} error={act.error} />
+      {act.layer}
+    </>
+  );
+}
+
+/** Doing an action that was found: its form first, when it has one, then
+ * its answer. `layer` is what to draw over the page. */
+export function useSearchActions() {
+  const [form, setForm] = useState<ChatAction>();
+  const action = useActionRun();
+  const layer = (
+    <>
+      {form &&
+        createPortal(
+          <ActionForm
+            action={form}
+            initial={{}}
+            onClose={() => setForm(undefined)}
+            onSend={(values) => {
+              const a = form;
+              setForm(undefined);
+              const words = (a.fields ?? []).map((f) => shownValue(f, values[f.key]?.trim() ?? "")).filter(Boolean);
+              action.run(`form:${a.id}:${JSON.stringify(values)}`, words.length ? `${a.title}: ${words.join(", ")}` : a.title);
+            }}
+          />,
+          document.body,
+        )}
+      {action.sheet}
+    </>
+  );
+  return { pick: (a: ChatAction) => (a.fields?.length ? setForm(a) : action.run(`act:${a.id}`, a.title)), error: action.error, layer };
+}
+
+/** The box and what it finds. `onOpened` hears that a thing found was opened. */
+export function SearchEverything({ onAction, error, onOpened }: { onAction: (a: ChatAction) => void; error?: string; onOpened?: () => void }) {
   const { can } = useAuth();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<Kind>("all");
@@ -92,8 +133,6 @@ export function SearchEverywhere() {
   const [chats, setChats] = useState<{ link: string; name: string; state: string }[]>([]);
   const [found, setFound] = useState<{ key: string; refs: Found[]; cursor: string }>();
   const [offline, setOffline] = useState(false);
-  const [form, setForm] = useState<ChatAction>();
-  const action = useActionRun();
   const words = q.trim();
 
   useEffect(() => {
@@ -223,7 +262,7 @@ export function SearchEverywhere() {
                 <button
                   type="button"
                   className="item"
-                  onClick={() => (a.fields?.length ? setForm(a) : action.run(`act:${a.id}`, a.title))}
+                  onClick={() => onAction(a)}
                 >
                   <span className="list-icon">
                     <Icon name={menuIcon(a.icon)} />
@@ -252,8 +291,12 @@ export function SearchEverywhere() {
     : [];
 
   return (
-    <div className="search-everywhere" data-testid="search-everywhere">
-      <PageHeader title="Search" />
+    <div
+      className="search-everywhere"
+      data-testid="search-everywhere"
+      // Its links are pressed themselves; this only hears that one was.
+      onClick={(e) => !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.target as Element).closest("a.item") && onOpened?.()}
+    >
       <div className="tk-search search-everywhere-box">
         <Icon name="search" />
         <input
@@ -291,27 +334,11 @@ export function SearchEverywhere() {
       {offline && <p className="hint">Invoices, orders, customers, services and saved things could not be searched. Check your connection.</p>}
       {groups}
       {words && groups.length === 0 && fresh && <p className="hint">Nothing found for “{words}”.</p>}
-      {action.error && (
+      {error && (
         <p className="error" role="alert">
-          {action.error}
+          {error}
         </p>
       )}
-      {form &&
-        createPortal(
-          <ActionForm
-            action={form}
-            initial={{}}
-            onClose={() => setForm(undefined)}
-            onSend={(values) => {
-              const a = form;
-              setForm(undefined);
-              const words = (a.fields ?? []).map((f) => shownValue(f, values[f.key]?.trim() ?? "")).filter(Boolean);
-              action.run(`form:${a.id}:${JSON.stringify(values)}`, words.length ? `${a.title}: ${words.join(", ")}` : a.title);
-            }}
-          />,
-          document.body,
-        )}
-      {action.sheet}
     </div>
   );
 }

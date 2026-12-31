@@ -18,6 +18,19 @@ export const TYPE_HELP: Record<ColumnType, string> = {
   json: "Structured data",
 };
 
+/** The types as an owner picks them. */
+export const TYPE_WORDS: Record<ColumnType, string> = {
+  text: "Words",
+  integer: "Whole number",
+  number: "Number",
+  boolean: "Yes or no",
+  date: "Date",
+  datetime: "Date and time",
+  phone: "Phone number",
+  email: "Email",
+  json: "Other data",
+};
+
 export interface Column {
   name: string;
   title: string;
@@ -115,6 +128,110 @@ export function cellValue(type: ColumnType, text: string): unknown {
     default:
       return t;
   }
+}
+
+/** The name workflows use for what an owner calls something: "Amount owed
+ * (₦)" is amount_owed. Always one the server takes, and none of taken. */
+export function nameFrom(title: string, taken: string[] = [], fallback = "column"): string {
+  let base =
+    title
+      .toLowerCase()
+      .replace(/[ɓɗƙƴ]/g, (c) => ({ ɓ: "b", ɗ: "d", ƙ: "k", ƴ: "y" })[c] ?? c)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+/, "")
+      .replace(/^([0-9])/, "c_$1")
+      .slice(0, 50)
+      .replace(/_+$/, "") || fallback;
+  if (nameError(base)) base = `own_${base}`;
+  let name = base;
+  for (let i = 2; taken.includes(name); i++) name = `${base}_${i}`;
+  return name;
+}
+
+/** A column as it is being made: named by its title unless a name is typed. */
+export interface DraftColumn {
+  key: number;
+  title: string;
+  /** The name typed in place of the one worked out. */
+  name?: string;
+  type: ColumnType;
+  required: boolean;
+  personal: boolean;
+}
+
+/** The columns as the server takes them, each with its name. */
+export function draftColumns(columns: DraftColumn[], taken: string[] = []): Column[] {
+  const used = [...taken, ...columns.flatMap((c) => (c.name ? [c.name] : []))];
+  return columns.map((c) => {
+    const name = c.name || nameFrom(c.title, used);
+    if (!c.name) used.push(name);
+    return { name, title: c.title.trim(), type: c.type, required: c.required, personal: c.personal };
+  });
+}
+
+/** What is wrong with each column being made, by its key. */
+export function draftErrors(columns: DraftColumn[], taken: string[] = []): Map<number, string> {
+  const out = new Map<number, string>();
+  const names = new Set(taken);
+  const titles = new Set<string>();
+  draftColumns(columns, taken).forEach((c, i) => {
+    const key = columns[i]?.key ?? i;
+    const title = c.title.toLowerCase();
+    if (!c.title) out.set(key, "Give this column a name, or remove it.");
+    else if (titles.has(title)) out.set(key, `There are two columns called ${c.title}.`);
+    else if (nameError(c.name)) out.set(key, `The name for workflows: ${nameError(c.name)}.`);
+    else if (names.has(c.name)) out.set(key, `The name for workflows, ${c.name}, is used twice.`);
+    titles.add(title);
+    names.add(c.name);
+  });
+  return out;
+}
+
+type Start = [title: string, type: ColumnType, more?: { required?: boolean; personal?: boolean; name?: string }];
+
+/** Tables to start from. Customers is the known table templates use
+ * (templates/tables/customers.json): change both together. */
+export const TABLE_STARTS: { key: string; title: string; columns: Start[] }[] = [
+  {
+    key: "customers",
+    title: "Customers",
+    columns: [
+      ["Name", "text", { required: true, personal: true }],
+      ["Phone", "phone"],
+      ["Email", "email"],
+      ["Area", "text"],
+      ["Agreed to marketing", "boolean", { name: "marketing_opt_in" }],
+      ["Email status", "text"],
+    ],
+  },
+  { key: "debtors", title: "Debtors", columns: [["Name", "text", { required: true, personal: true }], ["Phone", "phone"], ["Amount owed (₦)", "number"], ["Pay by", "date"], ["Paid", "boolean"]] },
+  { key: "staff", title: "Staff", columns: [["Name", "text", { required: true, personal: true }], ["Phone", "phone"], ["Role", "text"], ["Started on", "date"]] },
+  { key: "equipment", title: "Equipment", columns: [["Item", "text", { required: true }], ["Serial number", "text"], ["Bought on", "date"], ["Cost (₦)", "number"], ["Who has it", "text"]] },
+];
+
+/** A start's columns, to change before the table is made. */
+export const startColumns = (columns: Start[], key = 0): DraftColumn[] =>
+  columns.map(([title, type, more], i) => ({ key: key + i, title, type, required: !!more?.required, personal: more?.personal ?? personalByDefault(type), name: more?.name }));
+
+const SAMPLES: Record<ColumnType, [string, string]> = {
+  text: ["Words", "Words"],
+  integer: ["12", "4"],
+  number: ["2,500", "18,000"],
+  boolean: ["Yes", "No"],
+  date: ["12 Jan", "3 Feb"],
+  datetime: ["12 Jan, 09:30", "3 Feb, 16:05"],
+  phone: ["0803 123 4567", "0701 234 5678"],
+  email: ["ada@example.com", "musa@example.com"],
+  json: ["{…}", "{…}"],
+};
+
+/** An example of what a column holds, for the picture beside the form. */
+export function sampleCell(c: Pick<DraftColumn, "title" | "type">, row: 0 | 1): string {
+  if (c.type === "text" && /name|who|customer/i.test(c.title)) return ["Ada Obi", "Musa Bello"][row] ?? "";
+  if (c.type === "text" && /area|address|city|town/i.test(c.title)) return ["Ikeja", "Kano"][row] ?? "";
+  return SAMPLES[c.type][row];
 }
 
 /** A value as the grid and a CSV show it. */

@@ -8,6 +8,9 @@ import { ThisMonthPanel } from "./PayrollRun";
 import { Link } from "react-router-dom";
 import { ApiError, get, put } from "../api";
 import { useAuth } from "../auth";
+import { RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import {
   EmptyState,
   ErrorBox,
@@ -147,6 +150,112 @@ export function PayrollPage() {
     }, false);
   const latest = runs[0];
   const freq = frequencyWords(d?.company?.pay_frequency);
+  const wide = useMediaQuery(COLUMNS_FROM);
+  const month = d?.this_month && <ThisMonthPanel month={d.this_month} mayPrepare={!!d.may_prepare} />;
+  const latestRun = (
+    <>
+      {latest && (
+        <RunHero
+          run={latest}
+          label={
+            latest.status === "COMPLETED" ? "Last paid" : "Latest payroll"
+          }
+          testid="payroll-hero"
+        />
+      )}
+      {latest && (
+        <div className="toolbar">
+          <Link
+            className="button primary"
+            to={`/payroll/runs/${encodeURIComponent(latest.run_id)}`}
+            data-testid="payroll-latest"
+          >
+            See who is paid
+            <span className="sr-only"> in {periodLabel(latest)}</span>
+          </Link>
+        </div>
+      )}
+    </>
+  );
+  const eachRun = (
+    <>
+      {runs.length === 0 && (
+        <EmptyState icon="money">
+          No payroll in Payrolla yet. When one is worked out there, it shows
+          here.
+        </EmptyState>
+      )}
+      {runs.length > 0 && (
+        <section className="card" aria-labelledby="payroll-runs-h">
+          <h2 id="payroll-runs-h">Each payroll</h2>
+          {wide ? (
+            <RunsTable runs={runs} />
+          ) : (
+            <Items label="Payrolls">
+              {runs.map((r) => {
+                const st = runStatus(r.status);
+                return (
+                  <Item
+                    key={r.run_id}
+                    to={`/payroll/runs/${encodeURIComponent(r.run_id)}`}
+                    icon="money"
+                    tone={st.tone === "ok" ? undefined : st.tone}
+                    title={periodLabel(r) || "Payroll"}
+                    side={naira(r.total_net_kobo)}
+                    sub={`${peopleCount(r.employee_count)}${r.pay_date ? ` · pay day ${dateLabel(r.pay_date)}` : ""}`}
+                    sideSub={<Pill label={st.label} tone={st.tone} />}
+                    testid="payroll-run"
+                  />
+                );
+              })}
+            </Items>
+          )}
+          {next && (
+            <div className="more-rows">
+              <button
+                type="button"
+                className="small"
+                disabled={load.busy}
+                onClick={showMore}
+                data-testid="payroll-more"
+              >
+                {load.busy ? "Loading…" : "Show more"}
+              </button>
+            </div>
+          )}
+          <ErrorBox error={load.error} />
+        </section>
+      )}
+    </>
+  );
+  const links = (
+    <Items label="Staff in Payrolla">
+      <Item to="/payroll/team" icon="members" title="Team" sub="Everyone in Payrolla, their pay and their account" testid="payroll-team-link" />
+      <Item to="/payroll/account-changes" icon="billing" title="Account changes" sub="New salary accounts waiting for an approver" testid="payroll-changes-link" />
+      <Item to="/payroll/me" icon="billing" title="My pay" sub="Your own salary account" testid="payroll-me-link" />
+      <Item
+        to="/payroll/staff"
+        icon="members"
+        title="Staff in Payrolla"
+        sub="Who each of your staff is in Payrolla"
+        testid="payroll-staff-link"
+      />
+      <Item
+        to="/payroll/schedules"
+        icon="reports"
+        title="Tax and pension"
+        sub="PAYE, pension, NHF and NHIS to pay for each payroll"
+        testid="payroll-schedules-link"
+      />
+      <Item
+        to="/payroll/settings"
+        icon="settings"
+        title="Payroll settings"
+        sub="How your payroll is set up, and who can approve"
+        testid="payroll-settings-link"
+      />
+    </Items>
+  );
   return (
     <>
       <p className="crumbs">
@@ -181,100 +290,54 @@ export function PayrollPage() {
               </>
             )}
           </p>
-          {d.this_month && <ThisMonthPanel month={d.this_month} mayPrepare={!!d.may_prepare} />}
-          {latest && (
-            <RunHero
-              run={latest}
-              label={
-                latest.status === "COMPLETED" ? "Last paid" : "Latest payroll"
-              }
-              testid="payroll-hero"
-            />
-          )}
-          {latest && (
-            <div className="toolbar">
-              <Link
-                className="button primary"
-                to={`/payroll/runs/${encodeURIComponent(latest.run_id)}`}
-                data-testid="payroll-latest"
-              >
-                See who is paid
-                <span className="sr-only"> in {periodLabel(latest)}</span>
-              </Link>
+          {wide ? (
+            <div className="money-desk">
+              <div>
+                {latestRun}
+                {eachRun}
+              </div>
+              <div className="money-side">
+                {month}
+                {links}
+              </div>
             </div>
+          ) : (
+            <>
+              {month}
+              {latestRun}
+              {eachRun}
+              {links}
+            </>
           )}
-          {runs.length === 0 && (
-            <EmptyState icon="money">
-              No payroll in Payrolla yet. When one is worked out there, it shows
-              here.
-            </EmptyState>
-          )}
-          {runs.length > 0 && (
-            <section className="card" aria-labelledby="payroll-runs-h">
-              <h2 id="payroll-runs-h">Each payroll</h2>
-              <Items label="Payrolls">
-                {runs.map((r) => {
-                  const st = runStatus(r.status);
-                  return (
-                    <Item
-                      key={r.run_id}
-                      to={`/payroll/runs/${encodeURIComponent(r.run_id)}`}
-                      icon="money"
-                      tone={st.tone === "ok" ? undefined : st.tone}
-                      title={periodLabel(r) || "Payroll"}
-                      side={naira(r.total_net_kobo)}
-                      sub={`${peopleCount(r.employee_count)}${r.pay_date ? ` · pay day ${dateLabel(r.pay_date)}` : ""}`}
-                      sideSub={<Pill label={st.label} tone={st.tone} />}
-                      testid="payroll-run"
-                    />
-                  );
-                })}
-              </Items>
-              {next && (
-                <div className="more-rows">
-                  <button
-                    type="button"
-                    className="small"
-                    disabled={load.busy}
-                    onClick={showMore}
-                    data-testid="payroll-more"
-                  >
-                    {load.busy ? "Loading…" : "Show more"}
-                  </button>
-                </div>
-              )}
-              <ErrorBox error={load.error} />
-            </section>
-          )}
-          <Items label="Staff in Payrolla">
-            <Item to="/payroll/team" icon="members" title="Team" sub="Everyone in Payrolla, their pay and their account" testid="payroll-team-link" />
-            <Item to="/payroll/account-changes" icon="billing" title="Account changes" sub="New salary accounts waiting for an approver" testid="payroll-changes-link" />
-            <Item to="/payroll/me" icon="billing" title="My pay" sub="Your own salary account" testid="payroll-me-link" />
-            <Item
-              to="/payroll/staff"
-              icon="members"
-              title="Staff in Payrolla"
-              sub="Who each of your staff is in Payrolla"
-              testid="payroll-staff-link"
-            />
-            <Item
-              to="/payroll/schedules"
-              icon="reports"
-              title="Tax and pension"
-              sub="PAYE, pension, NHF and NHIS to pay for each payroll"
-              testid="payroll-schedules-link"
-            />
-            <Item
-              to="/payroll/settings"
-              icon="settings"
-              title="Payroll settings"
-              sub="How your payroll is set up, and who can approve"
-              testid="payroll-settings-link"
-            />
-          </Items>
         </>
       )}
     </>
+  );
+}
+
+/** The payrolls as a table on a computer: each opens its own page. */
+function RunsTable({ runs }: { runs: PayrollRun[] }) {
+  return (
+    <RowTable
+      caption="Payrolls"
+      first="Payroll"
+      cols={[{ label: "People", num: true, under: 560 }, { label: "Pay day", under: 560 }, { label: "Status" }, { label: "Net pay", num: true }]}
+      rows={runs.map((r) => {
+        const st = runStatus(r.status);
+        return {
+          id: r.run_id,
+          to: `/payroll/runs/${encodeURIComponent(r.run_id)}`,
+          title: periodLabel(r) || "Payroll",
+          sub: (
+            <span className="then-560">
+              {r.employee_count} people · {r.pay_date ? `pay day ${dateLabel(r.pay_date)}` : "no pay day"}
+            </span>
+          ),
+          testid: "payroll-run",
+          cells: [r.employee_count, dateLabel(r.pay_date) || "Not set", <Pill label={st.label} tone={st.tone} />, naira(r.total_net_kobo)],
+        };
+      })}
+    />
   );
 }
 
@@ -321,7 +384,7 @@ export function PayrollStaffPage() {
         </EmptyState>
       )}
       {d && d.staff.length > 0 && (
-        <Items label="Staff">
+        <Items label="Staff" two>
           {d.staff.map((m) => (
             <Row
               key={m.user_id}

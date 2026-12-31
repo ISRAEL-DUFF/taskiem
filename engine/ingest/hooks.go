@@ -184,11 +184,21 @@ type delivery struct {
 	// throttled: the tenant is above its soft ingest rate, so runs this
 	// delivery starts wait as queued (spec 8.3). Signals are not held back.
 	throttled bool
+	// suspended: the tenant is suspended. Only take says so; receive
+	// refuses the delivery.
+	suspended bool
 }
 
 // receive does the checks shared by both routes: tenant, ceiling, soft
 // limit, body size.
 func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, ok bool) {
+	return h.take(w, r, false)
+}
+
+// take is receive; with suspendedToo, a suspended tenant's delivery is read
+// rather than refused, for the caller to record its money and refuse it
+// (refuseSuspended).
+func (h *Handler) take(w http.ResponseWriter, r *http.Request, suspendedToo bool) (d delivery, ok bool) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
 	if err != nil {
 		replyErr(w, http.StatusNotFound, "not found")
@@ -206,10 +216,11 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 	case g.hard == nil:
 		replyErr(w, http.StatusNotFound, "not found")
 		return
-	case g.suspended:
+	case g.suspended && !suspendedToo:
 		h.suspended(w, r, tenant)
 		return
 	}
+	d.suspended = g.suspended
 	if !g.hard.Allow() {
 		h.Store.LimitHit(r.Context(), tenant, "ingest_ceiling")
 		w.Header().Set("Retry-After", "1")
@@ -237,7 +248,8 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 
 // suspended refuses a delivery to a suspended tenant with 423 Locked, so
 // providers that retry deliver it again after the tenant is resumed, and
-// counts it per day (ingest_refusals). Nothing else of it is recorded.
+// counts it per day (ingest_refusals). Nothing else of it is recorded,
+// except a rail's money (refuseSuspended).
 func (h *Handler) suspended(w http.ResponseWriter, r *http.Request, tenant uuid.UUID) {
 	kind := "webhook"
 	if strings.Contains(r.URL.Path, "/connectors/") {
@@ -825,7 +837,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), budget)
 	defer cancel()
-	d, ok := h.receive(w, r)
+	d, ok := h.take(w, r, true)
 	if !ok {
 		return
 	}
@@ -937,7 +949,7 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	p := parse(r, body, hide...)
 	act := p.activation()
-	if hs := spec.Handshake; hs != nil && hs.Method == "POST" {
+	if hs := spec.Handshake; hs != nil && hs.Method == "POST" && !d.suspended {
 		v, err := h.exprs.Eval(hs.When, act)
 		if b, _ := v.(bool); err == nil && b {
 			answer, err := evalString(h.exprs, hs.Respond, act)
@@ -957,6 +969,19 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 		v, err := h.exprs.Eval(spec.TestEvent, act)
 		b, _ := v.(bool)
 		test = b && err == nil
+	}
+	if d.suspended {
+		// Verified, so what it says of the tenant's money is recorded; a
+		// body the trigger cannot read has none.
+		items, _ := h.itemsOf(spec, name, act, body)
+		evs := make([]eventItem, 0, len(items))
+		for _, it := range items {
+			if !it.ignored {
+				evs = append(evs, eventItem{conn: conn, ref: ref, name: name, env: env, event: it.event, body: p.body, item: it.item, test: test})
+			}
+		}
+		h.refuseSuspended(ctx, w, r, target{tenant: tenant, connection: connection}, evs...)
+		return
 	}
 	// Subscribed workflows, loaded once for every event in the delivery.
 	var subs []subscriber

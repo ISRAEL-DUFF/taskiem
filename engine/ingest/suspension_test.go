@@ -1,6 +1,7 @@
 package ingest_test
 
 import (
+	"crypto/sha512"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -80,7 +81,10 @@ func TestSuspendedTenantDoesNoNewWork(t *testing.T) {
 	if st, out := w.post(t, "/open", []byte(`{"i":2}`)); st != 423 || out["code"] != "suspended" {
 		t.Fatalf("webhook at a fresh edge: %d %v", st, out)
 	}
-	if st, _ := w.post(t, "/connectors/paystack@1/transfer_event", []byte(`{}`)); st != 423 {
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := w.post(t, "/connectors/paystack@1/transfer_event", []byte(`{}`), "x-paystack-signature", sign(sha512.New, "sk_test_x", []byte(`{}`))); st != 423 {
 		t.Errorf("connector event while suspended: %d", st)
 	}
 	w.srv = old
