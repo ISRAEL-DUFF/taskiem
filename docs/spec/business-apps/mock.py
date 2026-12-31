@@ -17,6 +17,13 @@ DARK = dict(bg='#0b0d0c', text='#e9edef', muted='#8f9d97', line='#25302b', soft=
     t1=('#3f3328', '#f0dcc2'), t2=('#16412e', '#a9e8c4'), t3=('#1c2f55', '#b9cfff'), t4=('#4a320b', '#ffd48f'), hole='#0b1210', brand='#6d63f0', canvas='#101513', violet='#2d2650', violetInk='#cfc6ff')
 T = LIGHT
 P = {
+ 'find':'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
+ 'pin':'<path d="M12 21c4-4.500 6.500-7.700 6.500-11a6.500 6.500 0 0 0-13 0c0 3.300 2.500 6.500 6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
+ 'chat':'<path d="M5 5h14v11h-8l-4 3.500V16H5z"/>',
+ 'bag':'<path d="M6 8h12l1 12H5z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>',
+ 'cart':'<path d="M3 5h2.500l2 10h10l2-7H6.500"/><circle cx="9" cy="19" r="1.300"/><circle cx="16" cy="19" r="1.300"/>',
+ 'mobile':'<rect x="7.500" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/>',
+ 'heart':'<path d="M12 20C6 15.500 4 12.500 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300c0 3.200-2 6.200-8 10.700z"/>',
  'back':'<path d="M15 5l-7 7 7 7"/>', 'x':'<path d="M6 6l12 12M18 6L6 18"/>', 'grid':'<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
  'clip':'<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.4 3.4 0 0 1 4.8 4.8L9.3 17.3a1.7 1.7 0 0 1-2.4-2.4L14.5 7.3"/>', 'cam':'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
  'mic':'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', 'up':'<path d="M12 19V5M6 11l6-6 6 6"/>', 'more':'<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
@@ -268,10 +275,70 @@ def s_full():
         + h2('This month') + row('in','Saved','Monday',sp('₦5,000',15,600,T['good'])) + row('out','To your wallet','28 December','₦2,000') + row('in','Saved','21 December',sp('₦5,000',15,600,T['good']),last=True)
         + h2('Your loan') + st(1,'Agreed','8 October') + st(1,'First payment','7 November') + st(0,'Last payment','Friday'))
 def s_closing(): return chat(day('Today') + slip(f'<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">{SWIFT(26)}{sp("SwiftGo",14.5,600)}{ok(14)}<span style="flex:1"></span>{sp("9:00",13,400,T["muted"])}</div>{big("SwiftGo closes its app on 31 January",21)}<div style="font-size:15px;line-height:1.45;color:{T["muted"]};margin-top:7px">You can use it until then. What you have with SwiftGo stays with SwiftGo.</div>', words(('Remove it', 1), ('Talk to SwiftGo', 0))) + me('/swiftgo track','9:05') + slip(small(SWIFT(26),'SwiftGo') + big('Bodija to Ring Road',21) + grey('On the way · about 20 minutes','margin-top:4px'), f'<div style="padding:11px 16px;display:flex;gap:9px;align-items:center;font-size:14px;color:{T["amber"]}">{ic("clock",18,T["amber"])}Closes on 31 January</div>'))
+# ---------- Discover (A5) ----------
+def lens(hint, area=None):
+    a = f'<span style="width:1px;height:30px;background:{T["line"]}"></span>{ic("pin",17)}<b style="font-size:14.5px;font-weight:600">{area}</b>' if area else ''
+    return f'<div style="height:46px;border-radius:23px;background:{T["soft"]};display:flex;align-items:center;gap:10px;padding:0 15px;margin-top:12px">{ic("find",19)}<span style="flex:1;font-size:16px;color:{T["text"] if hint[0]=="=" else T["muted"]};white-space:nowrap;overflow:hidden">{hint.lstrip("=")}</span>{a}</div>'
+def bottom():
+    it = [('chat','Chats'),('bank','Wallet'),('bag','Orders'),('find','Discover')]
+    return f'<div style="position:absolute;left:0;right:0;bottom:0;height:66px;background:{T["bg"]};border-top:1px solid {T["line"]};display:flex;align-items:center;z-index:3">' + ''.join(f'<div style="flex:1;text-align:center;color:{T["text"] if n=="Discover" else T["muted"]}">{ic(i,23,T["text"] if n=="Discover" else T["icon"],2.2 if n=="Discover" else 1.8)}<div style="font-size:12px;margin-top:3px;font-weight:{600 if n=="Discover" else 400}">{n}</div></div>' for i, n in it) + '</div>'
+def tab(title, body, foot_=''): return screen(f'<div style="padding:24px 18px 0"><div style="font:600 32px DM Sans;letter-spacing:-.5px">{title}</div>{body}</div>', bottom() + foot_)
+def approw(f, n, a, act, last=False):
+    end = sp(act, 15.5, 600, T['green'] if act == 'Add' else T['muted'])
+    return f'<div style="display:flex;align-items:center;gap:13px">{f}<div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:{"0" if last else "1px solid "+T["line"]}"><div style="flex:1;min-width:0"><div style="font:600 16.5px Inter">{n} {ok(15)}</div><div style="font-size:14px;color:{T["muted"]};margin-top:2px;white-space:nowrap;overflow:hidden">{a}</div></div>{end}</div></div>'
+CARE = lambda z=46: mark('C','#1d4ed8',z)
+SCH = lambda z=46: mark('B','#9d174d',z)
+ADA = lambda z=46: mark('A','#7c4a12',z)
+def d_tab():
+    def k(i, t): return f'<div style="width:25%;text-align:center;margin-top:18px">{ic(i,25,T["green"])}<div style="font-size:13.5px;margin-top:6px">{t}</div></div>'
+    kinds = '<div style="display:flex;flex-wrap:wrap">' + k('cart','Food') + k('bag','Fashion') + k('mobile','Phones') + k('heart','Beauty') + k('home','Home') + k('box','Wholesale') + k('plug','Apps') + k('more','More') + '</div>'
+    def c(f, n, a, act): return f'<div style="width:148px;flex:none"><div style="display:flex;justify-content:space-between;align-items:center">{f}{sp(act,15,600,T["green"] if act=="Add" else T["muted"])}</div><div style="font:600 16px Inter;margin-top:10px">{n} {ok(14)}</div><div style="font-size:14px;line-height:1.35;color:{T["muted"]};margin-top:2px">{a}</div></div>'
+    head_ = lambda t, m='See all': f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin:30px 0 14px"><span style="font:600 21px DM Sans;letter-spacing:-.2px">{t}</span>{sp(m,15,600,T["green"])}</div>'
+    food = lambda bg, n, p: f'<div style="width:148px;flex:none"><div style="height:140px;border-radius:16px;background:{bg};display:flex;align-items:center;justify-content:center;font:600 46px DM Sans;color:rgba(0,0,0,.34)">{n[0]}</div><div style="font-size:15.5px;font-weight:500;margin-top:9px">{n}</div><div style="font:600 16px Inter;margin-top:3px">{p}</div></div>'
+    return tab('Discover', lens('Search food, clothes, apps…','Area') + kinds + head_('Apps for your chat') + '<div style="display:flex;gap:26px;overflow:hidden;margin-right:-18px">' + c(gorro(50),'Gorro','Savings, loans and Ajo','Added') + c(SWIFT(50),'SwiftGo','Rides, and parcels you can follow','Add') + c(CARE(50),'CareWell','Book a doctor','Add') + '</div>'
+        + head_('Food across Nigeria') + '<div style="display:flex;gap:14px;overflow:hidden;margin-right:-18px">' + food('#ffe1cc','Jollof rice and chicken','₦4,500') + food('#ead9ef','Zobo, 50cl','₦800') + food('#fbdcd6','Small chops','₦3,500') + '</div>')
+def under(items, on=0): return f'<div style="display:flex;gap:24px;border-bottom:1px solid {T["line"]};margin:18px -18px 0;padding:0 18px;white-space:nowrap;overflow:hidden">' + ''.join(f'<span style="padding-bottom:11px;font-size:16px;font-weight:{600 if i==on else 400};color:{T["text"] if i==on else T["muted"]};border-bottom:3px solid {T["text"] if i==on else "transparent"}">{t}</span>' for i, t in enumerate(items)) + '</div>'
+def d_apps():
+    body = (lens('Search apps') + under(['All','Money','Transport','Health','School','Fitness'])
+        + h2('Yours','margin-top:22px') + approw(gorro(46),'Gorro','Savings, loans and Ajo','Open') + approw(fit(46),'FitZone','Classes and your plan','Open',True)
+        + h2('From businesses you know','margin-top:22px') + approw(ADA(),'Ada Salon','Book your hair','Add',True)
+        + h2('More apps','margin-top:22px') + approw(SWIFT(46),'SwiftGo','Rides, and parcels you can follow','Add') + approw(CARE(),'CareWell','Book a doctor','Add') + approw(SCH(),'Brightstar School','Fees, results and notices','Add',True))
+    return page('Apps', body)
+def d_one():
+    eg = lambda inner: f'<div style="width:252px;flex:none;background:{T["paper"]};border-radius:14px;box-shadow:{T["shadow"]};padding:13px 15px;box-sizing:border-box">{inner}</div>'
+    show = f'<div style="position:relative;margin:20px -18px 0;height:192px;overflow:hidden">{wall()}<div style="position:absolute;left:18px;top:16px;display:flex;gap:12px">' + eg(sp('Bodija to Ring Road',16.5,600) + grey('Musa is 4 minutes away','margin:3px 0 7px') + kv('Bike','Red Bajaj') + kv('To pay','₦1,200')) + eg(sp('Your parcel',16.5,600) + grey('Out for delivery','margin:3px 0 2px') + bar(78) + f'<div style="height:9px"></div>' + kv('Arrives','Today, by 4 pm')) + f'</div><div style="position:absolute;left:18px;bottom:9px;font-size:12.5px;color:{T["muted"]}">Examples from SwiftGo</div></div>'
+    b = (f'<div style="display:flex;gap:16px;align-items:center;margin-top:8px">{SWIFT(68)}<div><div style="font:600 27px DM Sans;letter-spacing:-.3px">SwiftGo {ok(21)}</div><div style="font-size:15.5px;color:{T["muted"]};margin-top:3px">Rides, and parcels you can follow</div></div></div>' + show
+        + h2('What you can ask','margin-top:20px') + row('pin','Ask for a ride','“Bike to Ring Road”') + row('box','Send a parcel') + row('clock','See where it is',last=True)
+        + h2('Who runs it','margin-top:14px') + row('shield','SwiftGo Logistics Ltd','Checked by Taskiem') + row('user','It asks for your name and number','You agree when you add it',last=True))
+    return screen(f'<div style="padding:44px 18px 0"><div style="display:flex;justify-content:space-between">{ic("back",24,T["text"],2.2)}<span style="display:flex;gap:18px">{ic("out",23)}{ic("more",24)}</span></div>{b}</div>', f'<div style="position:absolute;left:18px;right:18px;bottom:18px">{cta("Add SwiftGo")}</div>')
+def d_find():
+    prod = lambda bg, n, w, p, last=False: f'<div style="display:flex;align-items:center;gap:13px"><div style="width:46px;height:46px;border-radius:12px;background:{bg};display:flex;align-items:center;justify-content:center;font:600 20px DM Sans;color:rgba(0,0,0,.4)">{n[0]}</div><div style="flex:1;display:flex;align-items:center;padding:12px 0;border-bottom:{"0" if last else "1px solid "+T["line"]}"><div style="flex:1"><div style="font-size:16px;font-weight:500">{n}</div><div style="font-size:14px;color:{T["muted"]};margin-top:2px">{w}</div></div>{sp(p,15.5,600)}</div></div>'
+    b = (lens('=bike ride','Ibadan') + h2('Apps','margin-top:24px') + approw(SWIFT(46),'SwiftGo','Rides, and parcels you can follow','Add',True)
+        + h2('Services','margin-top:22px') + prod('#cfeee8','Bike hire, one day','Ola Bikes · 1.4 km','₦6,000') + prod('#e6defa','Ladies’ cycling class','FitZone · 2 km','₦3,000',True)
+        + h2('Products','margin-top:22px') + prod('#ffe4b8','Helmet, adult','Kola Motors · 800 m','₦9,500') + prod('#fbdcdc','Rain cover for bikes','Kola Motors · 800 m','₦4,200',True))
+    return tab('Discover', b)
+def d_shop():
+    ra = lambda i, t: f'<div style="flex:1;text-align:center">{ic(i,23,T["green"])}<div style="font:600 14px Inter;color:{T["green"]};margin-top:6px">{t}</div></div>'
+    b = (f'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:16px"><div><div style="font:600 29px DM Sans;letter-spacing:-.4px">Ada Salon {ok(21)}</div><div style="font-size:15px;color:{T["muted"]};margin-top:6px">Beauty · Bodija</div><div style="font-size:15px;margin-top:4px;color:{T["muted"]}"><b style="font-weight:600;color:{T["green"]}">Open now</b> · Closes 18:00</div></div>{ADA(72)}</div>'
+        + f'<div style="background:{T["btn"]};color:{T["btnText"]};border-radius:27px;height:54px;display:flex;align-items:center;justify-content:center;gap:9px;font:600 16.5px Inter;margin-top:20px">{ic("chat",20,T["btnText"])}Chat</div><div style="display:flex;margin:18px 0 16px">{ra("bag","Their shop")}{ra("cal","Book")}{ra("out","Share")}</div>'
+        + f'<div style="border-top:1px solid {T["line"]};border-bottom:1px solid {T["line"]};display:flex;align-items:center;gap:14px;padding:14px 0">{ic("plug",24,T["green"])}<div style="flex:1"><div style="font:600 16px Inter">Ada Salon in your Taskiem chat</div><div style="font-size:14px;color:{T["muted"]};margin-top:2px">Book and change times by asking</div></div>{sp("Add",15.5,600,T["green"])}</div>'
+        + h2('Opening hours') + row('clock','Open now · Closes 18:00','Monday to Saturday, 09:00–18:00',last=True) + h2('Where they are') + row('pin','14 Awolowo Avenue, Bodija') + row('home','Open in your map',last=True))
+    return screen(f'<div style="padding:44px 18px 0">{ic("back",24,T["text"],2.2)}{b}</div>')
+def w_listing():
+    sw = f'<span style="width:44px;height:26px;border-radius:13px;background:{T["btn"]};position:relative;flex:none"><i style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:{T["btnText"]}"></i></span>'
+    def ex(a, b, on): return f'<div style="display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid {T["line"]}"><span style="width:20px;height:20px;border-radius:6px;box-sizing:border-box;background:{T["btn"] if on else "none"};border:1.5px solid {T["btn"] if on else T["icon"]};display:flex;align-items:center;justify-content:center">{ic("tick",14,T["btnText"],3) if on else ""}</span><div style="flex:1">{sp(a,15,500)}{grey(b,"font-size:13.5px;margin-top:1px")}</div></div>'
+    mid = (f'<div style="flex:1;padding:22px 28px;min-width:0"><div style="display:flex;align-items:center;gap:14px"><div style="flex:1"><div style="font:600 25px DM Sans">In Discover</div>{grey("People who do not know you yet can find your app.","margin-top:3px")}</div>{sw}</div>'
+        + h2('Kind') + chips(['Money','Transport','Health','School','Fitness','Food','Other']) + h2('One line about it') + box('Savings, loans and Ajo') + h2('Words people may search') + box('save money, ajo, esusu, loan')
+        + h2('Examples to show') + grey('Made from your commands with made-up figures. No customer’s details.') + ex('Your Gorro','Savings, loan and Ajo in one card',True) + ex('A saving plan','Rent, ₦35,000 of ₦100,000',True) + ex('Your Ajo group','Whose turn it is',False)
+        + f'<div style="margin-top:20px;display:flex;gap:16px;align-items:center">{btn("Send to be looked at",True)}{grey("Taskiem looks at it before people see it.")}</div></div>')
+    eg = f'<div style="background:{T["paper"]};border-radius:14px;box-shadow:{T["shadow"]};padding:14px 16px;margin:0 12px">{sp("Your Gorro",16.5,600)}<div style="height:10px"></div>{tiles(tile("t2","pig","₦45,000","Savings"),tile("t1","coins","₦21,000","Loan"))}</div>'
+    side = f'<div style="width:350px;background:{T["canvas"]};border-left:1px solid {T["line"]};padding:20px;box-sizing:border-box">{grey("What people will see","margin-bottom:10px;font-size:13px")}<div style="background:{T["bg"]};border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px {T["line"]};padding-bottom:16px"><div style="display:flex;gap:13px;align-items:center;padding:18px 16px 14px">{gorro(54)}<div>{sp("Gorro",21,600)} {ok(17)}{grey("Savings, loans and Ajo","margin-top:2px")}</div></div><div style="position:relative;padding:14px 0">{wall()}<div style="position:relative">{eg}<div style="font-size:12px;color:{T["muted"]};margin:9px 0 0 14px">Examples from Gorro</div></div></div><div style="padding:0 16px">{cta("Add Gorro")}</div></div></div>'
+    return web(mid + side, h=790)
 BOARDS = {
  '1-find-and-add': (s_type, s_add, s_link, s_cmds), '2-home-and-saving': (s_home, s_save, s_pin, s_saved), '3-withdraw-and-loans': (s_withdraw, s_gpin, s_loan, s_offer, s_due), '4-ajo-and-clusters': (s_ajo, s_newajo, s_group, s_cluster),
  '5-other-companies': (s_parcel, s_clinic, s_school, s_gym), '6-control-and-trouble': (s_apps, s_manage, s_gwrong, s_late, s_wait), '7-whatsapp': (s_wa,), '8-your-app': (w_app,), '9-connection': (w_conn,), '10-workflow': (w_flow,),
- '11-start': (w_start,), '12-versions': (w_versions,), '13-share': (w_share,), '14-finding-more': (s_out, s_biz, s_tray), '15-photo-open-closing': (s_photo, s_full, s_closing)}
+ '11-start': (w_start,), '12-versions': (w_versions,), '13-share': (w_share,), '14-finding-more': (s_out, s_biz, s_tray), '15-photo-open-closing': (s_photo, s_full, s_closing),
+ '16-discover': (d_tab, d_apps, d_one, d_find, d_shop), '17-discover-listing': (w_listing,)}
 CSS = f"@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin.ttf);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193}}@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin-ext.ttf);font-weight:100 900;unicode-range:U+0100-02FF,U+20A0-20CF}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin.ttf);font-weight:100 1000;unicode-range:U+0000-00FF,U+2000-206F}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin-ext.ttf);font-weight:100 1000;unicode-range:U+0100-02FF,U+20A0-20CF}}body{{margin:0}}"
 for mode, t in (('light', LIGHT), ('dark', DARK)):
     T = t
