@@ -33,6 +33,10 @@ import {
   type ModerationAction,
 } from "../lib/peoplesafety";
 import { ErrorBox, Field, Items, Item, Row, fmtTime, useAction, useLoad } from "../ui";
+import { many } from "./business";
+import { useAlone } from "./can";
+import { Hand, Pager, QueueEmpty, QueueWho, WorkCard, WorkFold, handWords, useQueue } from "./Queue";
+import { ask, askedWords } from "./Requests";
 import {
   opsGet,
   withStepUp,
@@ -47,6 +51,7 @@ import {
   type OpsPerson,
   type OpsReportMessage,
   type OpsVerdict,
+  type ClosureWait,
   type PeopleOverview,
 } from "./client";
 
@@ -61,6 +66,19 @@ function Tabs<T extends string>({ value, options, onChange, label }: { value: T;
       ))}
     </div>
   );
+}
+
+/** Why an account a moderator closed is not deleted yet, and what ends it. */
+export function closureWaitWords(w: Pick<ClosureWait, "why" | "businesses">): string {
+  const names = w.businesses.join(", ");
+  switch (w.why) {
+    case "owns_business":
+      return `They own ${names || "a business"}. The account is deleted once they close it or make someone else its owner.`;
+    case "in_business":
+      return `They have a role in ${names || "a business"}. The account is deleted once its owner removes them: ask the owner.`;
+    default:
+      return "Deleting the account failed. Taskiem tries again every 10 minutes: tell an engineer.";
+  }
 }
 
 const RECORDED =
@@ -84,6 +102,24 @@ export function PeopleSafety() {
             <Item to="/ops/people/appeals" icon="approvals" title="Appeals" side={String(data.open.appeals)} sub="People asking for a decision to be looked at again" />
             <Item to="/ops/lawful" icon="policies" title="Lawful requests" side={String(data.open.lawful_requests)} sub="Not yet answered or refused" />
           </Items>
+          {data.closures_waiting.length > 0 && (
+            <section className="card" aria-labelledby="closures-waiting" data-testid="ops-closures-waiting">
+              <h2 id="closures-waiting">Accounts that could not be closed yet</h2>
+              <p className="hint">Their closing day has passed. They still can't message anyone.</p>
+              <Items label="Accounts that could not be closed yet">
+                {data.closures_waiting.map((w) => (
+                  <Item
+                    key={w.action_id}
+                    to={`/ops/people/persons/${w.person_id}`}
+                    icon="lock"
+                    title={w.name || "No name"}
+                    side={<span className="hint">{fmtTime(w.since)}</span>}
+                    sub={closureWaitWords(w)}
+                  />
+                ))}
+              </Items>
+            </section>
+          )}
           <section className="card" aria-labelledby="people-storage" data-testid="ops-people-storage">
             <h2 id="people-storage">Storage</h2>
             <p>
@@ -118,10 +154,14 @@ export function PeopleReports() {
   const [params, setParams] = useSearchParams();
   const kind = params.get("kind") === "business" ? "business" : "people";
   const [status, setStatus] = useState<ReportStatus>("open");
-  const people = useLoad(() => (kind === "people" ? opsGet<{ reports: OpsPeopleReportRow[] }>(`/people/reports?status=${status}`) : Promise.resolve(undefined)), [kind, status]);
+  const q = useQueue(`${kind}/${status}`);
+  const people = useLoad(
+    () => (kind === "people" ? opsGet<{ reports: OpsPeopleReportRow[]; more: boolean }>(`/people/reports?status=${status}${q.query}`) : Promise.resolve(undefined)),
+    [kind, status, q.query],
+  );
   const business = useLoad(
-    () => (kind === "business" ? opsGet<{ reports: OpsCustomerReportRow[] }>(`/customer-reports?status=${status}`) : Promise.resolve(undefined)),
-    [kind, status],
+    () => (kind === "business" ? opsGet<{ reports: OpsCustomerReportRow[]; more: boolean }>(`/customer-reports?status=${status}${q.query}`) : Promise.resolve(undefined)),
+    [kind, status, q.query],
   );
   const empty = status === "open" ? "No open reports." : "No reports.";
   return (
@@ -129,7 +169,12 @@ export function PeopleReports() {
       <h1>Reports</h1>
       <p className="hint">
         People's reports, with the last 20 messages of the chat (and their photos and files) sent with their consent. The list shows who and why, never the words.
-        Reports stay after the reporter deletes their account, and a reviewed report is deleted a year after review.
+        Reports stay after the reporter deletes their account, and a reviewed report is deleted a year after review. What visitors report on a business's page
+        or form is under{" "}
+        <Link className="inline-link" to="/ops/reports">
+          Reports
+        </Link>
+        .
       </p>
       <Tabs
         label="Reports of"
@@ -150,10 +195,11 @@ export function PeopleReports() {
           ["all", "All"],
         ]}
       />
+      <QueueWho q={q} />
       <ErrorBox error={people.error ?? business.error} />
       {kind === "people" && people.data && (
         <>
-          {people.data.reports.length === 0 && <div className="empty">{empty}</div>}
+          {people.data.reports.length === 0 && <QueueEmpty q={q}>{empty}</QueueEmpty>}
           {people.data.reports.length > 0 && (
             <Items label="Reports of people">
               {people.data.reports.map((r) => (
@@ -175,6 +221,7 @@ export function PeopleReports() {
                     `reported by ${r.reports_against} ${r.reports_against === 1 ? "person" : "people"}`,
                     r.detached ? "the reporter deleted their account" : "",
                     r.reported_suspended ? "suspended" : "",
+                    handWords(r, r.status === "open"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -183,11 +230,12 @@ export function PeopleReports() {
               ))}
             </Items>
           )}
+          <Pager page={q.page} more={people.data.more} onPage={q.setPage} />
         </>
       )}
       {kind === "business" && business.data && (
         <>
-          {business.data.reports.length === 0 && <div className="empty">{empty}</div>}
+          {business.data.reports.length === 0 && <QueueEmpty q={q}>{empty}</QueueEmpty>}
           {business.data.reports.length > 0 && (
             <Items label="Reports of businesses">
               {business.data.reports.map((r) => (
@@ -199,12 +247,19 @@ export function PeopleReports() {
                   testid="ops-customer-report"
                   title={`${r.business}: ${reportReasonLabel(r.reason)}`}
                   side={fmtTime(r.created_at)}
-                  sub={[`${r.messages} messages`, r.detached ? "the reporter deleted their account" : ""].filter(Boolean).join(" · ")}
+                  sub={[
+                    r.from_business ? `from ${r.from_business}` : "",
+                    many(r.messages, "message"),
+                    r.page_reports ? `${many(r.page_reports, "open public report", "open public reports")} too` : "",
+                    r.detached ? "the reporter deleted their account" : "",
+                    handWords(r, r.status === "open"),
+                  ].filter(Boolean).join(" · ")}
                   sideSub={r.status === "open" ? "Open" : `Reviewed by ${actorLabel(r.reviewed_by ?? "")}`}
                 />
               ))}
             </Items>
           )}
+          <Pager page={q.page} more={business.data.more} onPage={q.setPage} />
         </>
       )}
     </>
@@ -386,6 +441,7 @@ export function PeopleReport() {
       </p>
       <h1>Report</h1>
       <WhyGate key={id} what="report">{(why, again) => <PeopleReportOpened id={id} why={why} again={again} />}</WhyGate>
+      <WorkCard kind="person" id={id} />
     </>
   );
 }
@@ -473,6 +529,7 @@ export function CustomerReport() {
       </p>
       <h1>Report of a business</h1>
       <WhyGate key={id} what="report">{(why, again) => <CustomerReportOpened id={id} why={why} again={again} />}</WhyGate>
+      <WorkCard kind="customer" id={id} />
     </>
   );
 }
@@ -492,8 +549,9 @@ function CustomerReportOpened({ id, why, again }: { id: string; why: string; aga
         <p>{r.note ? <>The reporter wrote: “{r.note}”</> : "No note from the reporter."}</p>
         <p className="hint">
           Reported {fmtTime(r.created_at)}
+          {r.from_business && ` for ${r.from_business}, which is linked to it`}
           {r.reporter_id ? "" : ". The reporter has since deleted their account"}. To act on the business, open it under{" "}
-          <Link to={`/ops/tenants/${r.tenant_id}`}>Tenants</Link>.
+          <Link to={`/ops/tenants/${r.tenant_id}`}>Businesses</Link>.
         </p>
       </section>
       <ul className="items" aria-label="The report's messages">
@@ -531,7 +589,8 @@ type HeldState = "held" | "released" | "confirmed" | "all";
 /** /ops/people/held: the messages the checks held, and the latest verdicts. */
 export function HeldQueue() {
   const [state, setState] = useState<HeldState>("held");
-  const held = useLoad(() => opsGet<{ held: OpsHeldRow[] }>(`/people/held?state=${state}`), [state]);
+  const q = useQueue(state);
+  const held = useLoad(() => opsGet<{ held: OpsHeldRow[]; more: boolean }>(`/people/held?state=${state}${q.query}`), [state, q.query]);
   const verdicts = useLoad(() => opsGet<{ verdicts: OpsVerdict[] }>("/people/verdicts"), []);
   return (
     <>
@@ -551,8 +610,9 @@ export function HeldQueue() {
           ["all", "All"],
         ]}
       />
+      <QueueWho q={q} />
       <ErrorBox error={held.error} />
-      {held.data && held.data.held.length === 0 && <div className="empty">{state === "held" ? "No held message waits." : "None."}</div>}
+      {held.data && held.data.held.length === 0 && <QueueEmpty q={q}>{state === "held" ? "No held message waits." : "None."}</QueueEmpty>}
       {held.data && held.data.held.length > 0 && (
         <Items label="Held messages">
           {held.data.held.map((h) => (
@@ -564,12 +624,13 @@ export function HeldQueue() {
               testid="ops-held"
               title={`${h.sender_name || "Deleted account"} to ${h.group_id ? "a group" : h.recipient_name || "Deleted account"}`}
               side={fmtTime(h.created_at)}
-              sub={h.reasons.map(checkReasonLabel).join(", ") || "Held by the checks"}
+              sub={[h.reasons.map(checkReasonLabel).join(", ") || "Held by the checks", handWords(h, h.state === "held")].filter(Boolean).join(" · ")}
               sideSub={h.state === "held" ? "Waiting" : `${h.state === "released" ? "Released" : "Confirmed"} by ${actorLabel(h.decided_by ?? "")}`}
             />
           ))}
         </Items>
       )}
+      {held.data && <Pager page={q.page} more={held.data.more} onPage={q.setPage} />}
       <h2>Latest verdicts</h2>
       <p className="hint">What the checks decided about strangers' messages (only the verdict is kept, never the words).</p>
       <ErrorBox error={verdicts.error} />
@@ -611,6 +672,7 @@ export function HeldMessage() {
       </p>
       <h1>Held message</h1>
       <WhyGate key={id} what="message">{(why, again) => <HeldOpened id={id} why={why} again={again} />}</WhyGate>
+      <WorkCard kind="held" id={id} />
     </>
   );
 }
@@ -706,12 +768,21 @@ export function PersonStanding() {
   const [action, setAction] = useState<ModerationAction>("warn");
   const [reason, setReason] = useState("");
   const [days, setDays] = useState("");
+  const [told, setTold] = useState("");
+  const alone = useAlone();
   const act = useAction();
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="empty">Loading…</div>;
   const p = data.person;
   const take = () => {
     if (actionIsGrave(action) && !confirm(`${ACTION_LABELS[action]}: ${p.name}? They are told, with your reason, and can appeal.`)) return;
+    if (action === "close")
+      return void act.run(async () => {
+        const out = await ask("person.close", p.id, reason.trim(), report ? { report } : undefined);
+        setTold(askedWords(out, "The account is being closed. They are told.", "Asked. Another Moderator or an Owner approves it, in Requests. Until then nothing changes: suspend them now if they are a danger to others."));
+        setReason("");
+        reload();
+      }, false);
     void act.run(async () => {
       const body: Record<string, unknown> = { action, reason: reason.trim() };
       if (days.trim()) body.days = Number(days);
@@ -737,11 +808,16 @@ export function PersonStanding() {
         <ul>
           <li>Reported by {p.reports_against} people</li>
           <li>{p.held} messages held, {p.verdicts_week} held or warned in the last week</li>
-          <li>{p.device_accounts} accounts on the devices they signed in on</li>
+          <li>{many(p.device_accounts, "account")} on the devices they signed in on</li>
           <li>
             Requests: {p.requests_waiting} waiting, {p.requests_accepted} accepted, {p.requests_refused} deleted or blocked
           </li>
         </ul>
+        {data.closures_waiting.map((w) => (
+          <div className="notice" key={w.action_id} data-testid="ops-closure-waits">
+            <strong>Not closed yet.</strong> {closureWaitWords(w)}
+          </div>
+        ))}
       </section>
       {!p.deleted && (
         <section className="card" aria-labelledby="take-action">
@@ -757,9 +833,21 @@ export function PersonStanding() {
             </select>
           </Field>
           <p className="hint">{actionHelp(action)}</p>
+          {action === "close" && data.in_business && (
+            <p className="hint" data-testid="ops-close-waits">
+              {data.in_business === "owns_business" ? "They own a business" : "They have a role in a business"}: they stop messaging at once, but the account is
+              deleted only once that ends.
+            </p>
+          )}
           <Field label="Reason (they are told it, in these words)">
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} />
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={action === "close" ? 500 : 1000} rows={3} />
           </Field>
+          {action === "close" && !alone && <p className="hint">Closing an account takes a second person: another Moderator or an Owner approves it.</p>}
+          {told && (
+            <div className="notice" role="status">
+              {told}
+            </div>
+          )}
           {(action === "limit" || action === "suspend") && (
             <Field label="For how many days">
               <input type="number" inputMode="numeric" min={0} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
@@ -767,7 +855,7 @@ export function PersonStanding() {
           )}
           <ErrorBox error={act.error} />
           <button className={actionIsGrave(action) ? "danger" : "primary"} disabled={act.busy || !reason.trim()} onClick={take}>
-            {ACTION_LABELS[action]} with passkey
+            {action === "close" && !alone ? "Ask to close it" : ACTION_LABELS[action]} with passkey
           </button>
         </section>
       )}
@@ -810,7 +898,8 @@ type AppealState = "open" | "upheld" | "overturned" | "all";
 /** /ops/people/appeals: appeals oldest first; uphold or overturn with a note the person is told. */
 export function Appeals() {
   const [state, setState] = useState<AppealState>("open");
-  const { data, error, reload } = useLoad(() => opsGet<{ appeals: OpsAppeal[] }>(`/people/appeals?state=${state}`), [state]);
+  const q = useQueue(state);
+  const { data, error, reload } = useLoad(() => opsGet<{ appeals: OpsAppeal[]; more: boolean }>(`/people/appeals?state=${state}${q.query}`), [state, q.query]);
   return (
     <>
       <h1>Appeals</h1>
@@ -829,8 +918,9 @@ export function Appeals() {
           ["all", "All"],
         ]}
       />
+      <QueueWho q={q} />
       <ErrorBox error={error} />
-      {data && data.appeals.length === 0 && <div className="empty">{state === "open" ? "No open appeals." : "None."}</div>}
+      {data && data.appeals.length === 0 && <QueueEmpty q={q}>{state === "open" ? "No open appeals." : "None."}</QueueEmpty>}
       {data?.appeals.map((a, i) => (
         // Numbered: two appeals may come from people of one name.
         <section className="card" key={a.id} data-testid="ops-appeal" aria-label={`Appeal ${i + 1}, from ${a.name || "no name"}`}>
@@ -844,7 +934,7 @@ export function Appeals() {
           )}
           <p className="hint">
             Decided by {actorLabel(a.operator)}: {a.action_reason}
-            {a.until ? ` (until ${fmtTime(a.until)})` : ""}. Appealed {fmtTime(a.created_at)}.
+            {a.until ? ` (until ${fmtTime(a.until)})` : ""}. Appealed {fmtTime(a.created_at)}. <Hand h={a} waits={a.state === "open"} />
           </p>
           <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>“{a.text}”</p>
           {a.state === "open" ? (
@@ -879,8 +969,10 @@ export function Appeals() {
               {a.decision_note ? `: ${a.decision_note}` : "."}
             </p>
           )}
+          <WorkFold kind="appeal" id={a.id} onChange={reload} />
         </section>
       ))}
+      {data && <Pager page={q.page} more={data.more} onPage={q.setPage} />}
     </>
   );
 }

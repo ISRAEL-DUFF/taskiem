@@ -178,6 +178,7 @@ test("staff pay a message's account only when it is saved; the customer chats to
   await signUp(page, `Mama Kitchen ${letters()}`);
   const calls = await payApi(page);
   // A cashier who may pay, not an owner, and may not save accounts.
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r) => {
     const res = await r.fetch();
     const me = (await res.json()) as { roles: string[]; permissions: string[] };
@@ -227,6 +228,7 @@ test("staff see no Check the likely banks: an owner's", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page, `Bola Stores ${letters()}`);
   await payApi(page);
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r) => {
     const me = (await (await r.fetch()).json()) as { roles: string[] };
     return json(r, 200, { ...me, roles: ["manager"] });
@@ -380,6 +382,7 @@ test("no Save as… for someone who may pay but not manage saved things", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page, `No Keep ${letters()}`);
   await payApi(page);
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r) => {
     const me = (await (await r.fetch()).json()) as { roles: string[]; permissions: string[] };
     return json(r, 200, { ...me, roles: ["cashier"], permissions: [...new Set([...me.permissions, "money.pay"])].filter((p) => p !== "saved.manage") });

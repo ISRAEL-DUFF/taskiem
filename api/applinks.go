@@ -80,12 +80,14 @@ func (a AppLinks) PasskeyOrigins() []string {
 // You's pages (docs/spec/taskiem-for-everyone.md §7): its chats (a push
 // opens /you/chats/{id}), Orders and one order, Discover and a business's
 // profile; a people chat and a request (a push opens /you/people/{id}).
+// Help and one question (the link of a support answer, support.go).
 // You's settings stay on the web. A payment (/payments/{id}, the link
 // the chat sends to confirm one) opens in the app. A person's link, /p/{code}
 // (people-chatting §5.2), opens the app as a business's chat link does.
 // One of the business's pages (/pages/{name}, with its filters: the link a
 // Tell me message's page button answers with, pages H5) opens in the app.
-var appPaths = []string{"/chat", "/chat/*", "/m/*", "/p/*", "/you", "/you/chats/*", "/you/orders", "/you/orders/*", "/you/discover", "/you/discover/*", "/you/people/*", "/g/*", "/you/groups", "/you/groups/*", "/second-proof", "/invoices/*", "/trade-orders/*", "/storefront/orders/*", "/bills/*", "/purchases/*", "/approvals", "/approvals/*", "/payments", "/payments/*", "/payroll", "/payroll/*", "/pages/*", "/reset-password"}
+// Someone at Taskiem asking to look inside (support_access.go).
+var appPaths = []string{"/chat", "/chat/*", "/m/*", "/p/*", "/you", "/you/chats/*", "/you/orders", "/you/orders/*", "/you/discover", "/you/discover/*", "/you/people/*", "/g/*", "/you/groups", "/you/groups/*", "/you/help", "/you/help/*", "/support-access", "/second-proof", "/invoices/*", "/trade-orders/*", "/storefront/orders/*", "/bills/*", "/purchases/*", "/approvals", "/approvals/*", "/payments", "/payments/*", "/payroll", "/payroll/*", "/pages/*", "/reset-password"}
 
 // appExcluded are under appPaths but stay on the web: a page's editor and
 // anything else past a page's name (/pages/{name}/edit).

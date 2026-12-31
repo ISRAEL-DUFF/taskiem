@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // KeyJob is the scheduler's key work (docs/byok.md): it health-checks
@@ -47,15 +49,35 @@ func (j *KeyJob) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = time.Minute
 	}
+	jobwatch.Began(ctx, j.Vault.Pool, j.log(), jobwatch.Keys)
 	for {
-		if err := j.Tick(ctx); err != nil && ctx.Err() == nil {
+		j.checkRoot(ctx)
+		err := j.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			j.log().Error("tenant keys", "err", err)
 		}
+		jobwatch.Beat(ctx, j.Vault.Pool, j.log(), jobwatch.Keys, err)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(every):
 		}
+	}
+}
+
+// checkRoot seals and opens a word with the root key: without it no secret
+// of any business opens.
+func (j *KeyJob) checkRoot(ctx context.Context) {
+	const word = "taskiem"
+	ct, err := j.Vault.KMS.Encrypt(ctx, j.Vault.RootKey, []byte(word))
+	if err == nil {
+		var back []byte
+		if back, err = j.Vault.KMS.Decrypt(ctx, j.Vault.RootKey, ct); err == nil && string(back) != word {
+			err = errors.New("it opened a word to another")
+		}
+	}
+	if ctx.Err() == nil {
+		stuckwatch.Checked(ctx, j.Vault.Pool, j.log(), stuckwatch.RootKey, err, nil, "")
 	}
 }
 

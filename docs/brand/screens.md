@@ -28,7 +28,7 @@ Since 29 December 2026 the dashboard has the phone app's own look ([mobile-app-l
 - **One filled button to a page**; the rest are a pale green pill, and what removes is red words.
 - **Tabs and filters are words over a line**, with a mark under the open one.
 
-`open.css` is laid over `styles.css` by the dashboard alone; the builder partners embed keeps `styles.css` as it is. **On a phone the chat and the signed-out pages do not take it**: the phone app copies them picture by picture (`e2e/parity.spec.ts`). `lib/look.ts` puts `data-look="open"` on the document everywhere but there, so a rule in `open.css` that could reach a chat or a signed-out page starts with `:where([data-look="open"])`.
+`open.css` is laid over `styles.css` by the dashboard alone (`openLook.ts`); the operator console does not load it; the builder partners embed keeps `styles.css` as it is. **On a phone the chat and the signed-out pages do not take it**: the phone app copies them picture by picture (`e2e/parity.spec.ts`). `lib/look.ts` puts `data-look="open"` on the document everywhere but there, so a rule in `open.css` that could reach a chat or a signed-out page starts with `:where([data-look="open"])`.
 
 ## Who the screens are for
 
@@ -144,6 +144,18 @@ From 861 px wide the page has the desktop's frame (`web/src/frame.tsx`): the sid
 On a phone the side menu opens as a drawer from **Menu**, with the same groups, and the bottom tab bar holds what an owner opens most (Home, Chat, Money, Orders, then Workflows and Activity when those are off, and Menu); leave room under the page for it (the shell does). Breakpoints in use: 860 px (phone layout), 1,100 px (a page in two columns, figures as a table), 1,360 px (a list with the open one beside it), 640 px and 480 px for small adjustments, 900 px for the wide signed-out layout.
 
 **The workflow builder is the one exception** ([the workflow builder](../workflow-builder.md)). It fills the window: the shell's `builder-mode` shrinks the menu to a rail of icons on a computer (a group's heading becomes its icon, under a rule, and still folds the group) and hides the top and tab bars on a phone. The builder has its own bar (back, name, tabs, Save draft, Test workflow, Publish). On its canvas, what starts the workflow is the one pine card, with a lime icon; step cards are white with a tinted icon tile (`.bcard-icon.tone-*`). Don't add another full-window page; a page that needs more room uses `main wide`.
+
+## The operator console
+
+What Taskiem's staff use (`web/src/ops`) has its own frame, and the same brand. Its styles are in `web/src/ops/ops.css`, all under `.ops-ui`, so nothing there reaches the business app ([decision 0100](../decisions/0100-the-consoles-own-look.md)).
+
+- **The menu is pine** in both themes, with lime for the page on screen. Its groups fold (`OpsMenu.tsx`), and **Jump to…** (`Jump.tsx`) finds a page by name.
+- **Headings are in Inter Tight**, the website's title face: h1 32 px (27 px on a phone), h2 17 px, and a page's large figures. Everything else is Inter.
+- **Cards have one soft shadow** in the light theme (`--lift`) and none in the dark one.
+- **One pine card at most**, for a page's main figure (`.ops-hero`), with its days as a lime line (`Trend.tsx`). Small lines in tiles are `Spark`.
+- **Key figures** sit in one ruled strip (`.ops-levels`), not in a box each. A change is a pill (`Delta`): green when good, red when not, grey when neither.
+- **Lists** start with their search (`.ops-find`), then a choice of what to show (`.ops-chips`), then the table.
+- **A page about one business** starts with its letter, name and state (`.ops-who`), then what to look at, its key figures, its cards (`.ops-flow`, which leaves no holes), and what stops it, last (`.ops-stop`).
 
 ## Components
 

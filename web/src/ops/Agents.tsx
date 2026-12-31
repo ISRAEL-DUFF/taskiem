@@ -4,7 +4,10 @@
 
 import { Fragment, useState } from "react";
 import { Badge, ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type OpsAgent, type OpsAgentBusiness } from "./client";
+import { actorLabel } from "../lib/ops";
+import { many } from "./business";
+import { when } from "./work";
+import { manyTarget, opsGet, withStepUp, type OpsAgent, type OpsAgentBusiness, type OpsAgentVisit } from "./client";
 
 type Action = "suspend" | "reactivate" | "retire";
 
@@ -38,7 +41,7 @@ export function Agents() {
       </div>
       <p className="hint">
         People Taskiem has checked in person who sign small businesses up. Suspending or retiring an agent ends their open sessions at once; a retired agent
-        stays retired.
+        stays retired. The businesses they visited stay Verified: open Businesses and visits to take back a visit that was not true.
       </p>
       {added && (
         <div className="notice" role="status">
@@ -58,7 +61,7 @@ export function Agents() {
       <ErrorBox error={error ?? act.error} />
       {data && data.agents.length === 0 && <div className="empty">No agent is registered yet.</div>}
       {data && data.agents.length > 0 && (
-        <table>
+        <table className="cards" aria-label="Field agents">
           <thead>
             <tr>
               <th>Agent</th>
@@ -68,7 +71,6 @@ export function Agents() {
               <th>Published</th>
               <th>Verified</th>
               <th>Open now</th>
-              <th>Note</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -80,21 +82,21 @@ export function Agents() {
               return (
                 <Fragment key={a.id}>
                   <tr>
-                    <td>
+                    <td className="primary">
                       {a.name} <code>{a.code}</code>
                       <div className="hint">
                         {a.phone} · registered {fmtTime(a.created_at)} by {a.registered_by}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <Badge value={a.status} />
                     </td>
-                    <td>{a.region || "—"}</td>
-                    <td>{a.businesses}</td>
-                    <td>{a.published}</td>
-                    <td>{a.verified}</td>
-                    <td>{a.live_sessions}</td>
-                    <td>
+                    <td data-label="Region">{a.region || "—"}</td>
+                    <td data-label="Signed up">{a.businesses}</td>
+                    <td data-label="Published">{a.published}</td>
+                    <td data-label="Verified">{a.verified}</td>
+                    <td data-label="Open now">{a.live_sessions}</td>
+                    <td className="wide ops-stack">
                       {a.status !== "retired" && (
                         <input
                           aria-label={`Note for ${a.name}`}
@@ -103,11 +105,9 @@ export function Agents() {
                           onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })}
                         />
                       )}
-                    </td>
-                    <td style={{ whiteSpace: "nowrap" }}>
                       <button aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
-                        Businesses
-                      </button>{" "}
+                        Businesses and visits
+                      </button>
                       {a.status === "active" && (
                         <button className="danger" disabled={act.busy || !note} title={note ? undefined : "Say why in the note first"} onClick={() => void run(a, "suspend")}>
                           Suspend
@@ -117,7 +117,7 @@ export function Agents() {
                         <button disabled={act.busy} onClick={() => void run(a, "reactivate")}>
                           Reactivate
                         </button>
-                      )}{" "}
+                      )}
                       {a.status !== "retired" && (
                         <button className="danger" disabled={act.busy || !note} title={note ? undefined : "Say why in the note first"} onClick={() => void run(a, "retire")}>
                           Retire
@@ -127,8 +127,9 @@ export function Agents() {
                   </tr>
                   {open === a.id && (
                     <tr>
-                      <td colSpan={9}>
+                      <td colSpan={8} className="wide">
                         <Businesses agent={a} />
+                        <Visits agent={a} onDone={reload} />
                       </td>
                     </tr>
                   )}
@@ -148,7 +149,7 @@ function Businesses({ agent }: { agent: OpsAgent }) {
   if (!data) return <span className="hint">Loading…</span>;
   if (data.businesses.length === 0) return <span className="hint">{agent.name} has signed no business up yet.</span>;
   return (
-    <table aria-label={`Businesses ${agent.name} signed up`}>
+    <table className="cards" aria-label={`Businesses ${agent.name} signed up`}>
       <thead>
         <tr>
           <th>Business</th>
@@ -161,16 +162,16 @@ function Businesses({ agent }: { agent: OpsAgent }) {
       <tbody>
         {data.businesses.map((b) => (
           <tr key={b.tenant_id}>
-            <td>
+            <td className="primary">
               {b.name}
               <div className="hint">{b.tenant_id}</div>
             </td>
-            <td>
+            <td data-label="Status">
               <Badge value={b.status} />
             </td>
-            <td>{fmtTime(b.created_at)}</td>
-            <td>{b.published ? "Yes" : "No"}</td>
-            <td>{b.verified ? "Yes" : "No"}</td>
+            <td data-label="Signed up">{fmtTime(b.created_at)}</td>
+            <td data-label="Page published">{b.published ? "Yes" : "No"}</td>
+            <td data-label="Visit recorded">{b.verified ? "Yes" : "No"}</td>
           </tr>
         ))}
       </tbody>
@@ -245,6 +246,82 @@ function Register({ onClose, onDone }: { onClose: () => void; onDone: (msg: stri
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+/** The visits an agent recorded, each of which made a business Verified, and taking back those that were not true. */
+function Visits({ agent, onDone }: { agent: OpsAgent; onDone: () => void }) {
+  const { data, error, reload } = useLoad(() => opsGet<{ visits: OpsAgentVisit[] }>(`/agents/${agent.id}/visits`), [agent.id]);
+  const [pick, setPick] = useState<Record<string, boolean>>({});
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  if (error) return <ErrorBox error={error} />;
+  if (!data || data.visits.length === 0) return null;
+  const standing = data.visits.filter((v) => !v.removed_at);
+  const ids = standing.filter((v) => pick[v.id]).map((v) => v.id);
+  return (
+    <section aria-label={`Visits ${agent.name} recorded`} data-testid="ops-agent-visits">
+      <h2>Visits recorded</h2>
+      <p className="hint">Each made the business Verified. Take back one that did not happen, or was not true: suspending an agent takes back none.</p>
+      {standing.length > 1 && (
+        <p>
+          <button type="button" onClick={() => setPick(ids.length === standing.length ? {} : Object.fromEntries(standing.map((v) => [v.id, true])))}>
+            {ids.length === standing.length ? "Tick none" : "Tick all"}
+          </button>
+        </p>
+      )}
+      <ul className="ops-bills">
+        {data.visits.map((v) => (
+          <li key={v.id}>
+            <span>
+              {v.removed_at ? (
+                <s>{v.business}</s>
+              ) : (
+                <label className="inline">
+                  <input type="checkbox" checked={!!pick[v.id]} onChange={(e) => setPick({ ...pick, [v.id]: e.target.checked })} /> {v.business}
+                </label>
+              )}
+              {v.note && <div>{v.note}</div>}
+            </span>
+            <span className="hint">
+              {fmtTime(v.at)}
+              {v.lat != null && v.lng != null && (
+                <>
+                  ,{" "}
+                  <a href={`https://maps.google.com/?q=${v.lat},${v.lng}`} target="_blank" rel="noreferrer">
+                    where<span className="sr-only"> the visit to {v.business} was</span>
+                  </a>
+                </>
+              )}
+              {v.removed_at && `. Taken back ${when(v.removed_at)} by ${actorLabel(v.removed_by ?? "")}: ${v.reason}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {ids.length > 0 && (
+        <form
+          aria-label="Take visits back"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await withStepUp("ops.agent.undo", `${agent.id}/${await manyTarget(ids)}`, `/agents/${agent.id}/undo`, { visits: ids, reason: reason.trim() });
+              setPick({});
+              setReason("");
+              reload();
+              onDone();
+            }, "Taken back");
+          }}
+        >
+          <Field label="Why (the businesses' owners are told, in these words)">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </Field>
+          <button className="danger" disabled={act.busy || !reason.trim()}>
+            Take back {many(ids.length, "visit")} with passkey
+          </button>
+        </form>
+      )}
+      <ErrorBox error={act.error} />
     </section>
   );
 }

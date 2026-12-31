@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 )
 
@@ -67,9 +68,13 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	t := time.NewTicker(s.Interval)
 	defer t.Stop()
 	defer s.releaseLeases()
-	mode := "scheduler"
+	mode, job := "scheduler", jobwatch.Scheduler
 	if s.SweepOnly {
-		mode = "sweep"
+		mode, job = "sweep", jobwatch.Sweep
+	}
+	jobwatch.Began(ctx, s.Store.Pool, s.Logger, job)
+	if s.Archiver != nil && !s.SweepOnly {
+		jobwatch.Began(ctx, s.Store.Pool, s.Logger, jobwatch.RunCleanUp)
 	}
 	for {
 		_, err := s.Tick(ctx)
@@ -81,7 +86,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			telemetry.SchedulerTick.WithLabelValues(mode).SetToCurrentTime()
 		case ctx.Err() == nil:
 			s.Logger.Error("scheduler tick failed", "err", err)
+			// A step of the tick that failed, of any, is no tenant's.
+			err = fmt.Errorf("a step of the tick: %w", err)
 		}
+		jobwatch.Beat(ctx, s.Store.Pool, s.Logger, job, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -128,6 +136,9 @@ func (s *Scheduler) Tick(ctx context.Context) (TickStats, error) {
 	errs = append(errs, err)
 	if s.purgeBehind || time.Since(s.lastPurge) > purgeEvery { // retention.go
 		done, err := s.purgeRetention(ctx)
+		if s.Archiver != nil { // without one, nothing is deleted
+			jobwatch.Beat(ctx, s.Store.Pool, s.Logger, jobwatch.RunCleanUp, err)
+		}
 		s.purgeBehind = err == nil && !done
 		if err != nil {
 			errs = append(errs, err)

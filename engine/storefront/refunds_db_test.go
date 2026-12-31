@@ -34,7 +34,21 @@ func TestRefund(t *testing.T) {
 		t.Fatalf("after a refusal: %+v", o)
 	}
 
+	// Payments out on hold: Paystack is not asked.
 	w.pay.refuse = ""
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payout_holds (scope, reason, held_by) VALUES ('all', 'a test', 'operator:x')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.orders.Refund(ctx, w.env.Tenant, ref, "user:ada"); !errors.Is(err, storefront.ErrRefund) || len(w.pay.refunded) != 0 {
+		t.Fatalf("held: %v %v", err, w.pay.refunded)
+	}
+	if o := w.order(ref); o.Status != "refund_due" || !strings.Contains(o.Note, "paused payments out") {
+		t.Fatalf("while held: %+v", o)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payout_holds SET lifted_by = 'x', lifted_why = 'over', lifted_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+
 	before := w.messages(ref)
 	o, err := w.orders.Refund(ctx, w.env.Tenant, ref, "user:ada")
 	if err != nil || o.Status != "refunded" || w.pay.refunded["pay-1"] != 1 {

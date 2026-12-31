@@ -31,11 +31,11 @@ func (s *Service) Tick(ctx context.Context) error {
 	errs := []error{s.SendCodes(ctx), s.alertGuarded(ctx)}
 	rows, err := s.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_form_request_tenants()`)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have form requests: %w", errors.Join(append(errs, err)...)) // the round's own failure, not a tenant's
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have form requests: %w", errors.Join(append(errs, err)...))
 	}
 	for _, t := range tenants {
 		if err := s.sendRequests(ctx, t); err != nil {
@@ -111,8 +111,9 @@ func (s *Service) RequestLink(id uuid.UUID) string {
 
 func (s *Service) sendRequests(ctx context.Context, tenant uuid.UUID) error {
 	var asks []ChatAsk
+	var errs []error
 	err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		asks = nil
+		asks, errs = nil, nil
 		if _, err := tx.Exec(ctx, `UPDATE form_requests SET status = 'expired' WHERE status = 'pending' AND expires_at <= now()`); err != nil {
 			return err
 		}
@@ -146,9 +147,14 @@ func (s *Service) sendRequests(ctx context.Context, tenant uuid.UUID) error {
 			return err
 		}
 		for _, p := range list {
-			ask, err := s.sendRequest(ctx, tx, tenant, p)
-			if err != nil {
+			// Each apart: one that cannot be sent leaves the others to go.
+			var ask *ChatAsk
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) (err error) {
+				ask, err = s.sendRequest(ctx, tx, tenant, p)
 				return err
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("form request %s: %w", p.id, err))
+				continue
 			}
 			if ask != nil {
 				asks = append(asks, *ask)
@@ -165,7 +171,7 @@ func (s *Service) sendRequests(ctx context.Context, tenant uuid.UUID) error {
 			s.Ask(ctx, a)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (s *Service) sendRequest(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p pending) (*ChatAsk, error) {

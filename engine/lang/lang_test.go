@@ -119,7 +119,7 @@ func TestDraftsAreMarkedUnreviewed(t *testing.T) {
 	}
 }
 
-// Reply buttons hold 20 characters; USSD screens and SMS carry ASCII, and
+// Buttons hold 20 characters (Slack's own more); USSD screens and SMS carry ASCII, and
 // Taskiem's own texts there must fit a 160-character screen.
 func TestChannelLimits(t *testing.T) {
 	c := lang.Default()
@@ -127,9 +127,9 @@ func TestChannelLimits(t *testing.T) {
 		for _, id := range c.IDs() {
 			text := c.Text(info.Tag, id)
 			switch {
-			case strings.HasPrefix(id, "button."):
-				if n := utf8.RuneCountInString(text); n > 20 {
-					t.Errorf("%s %s: %d characters (max 20): %q", info.Tag, id, n, text)
+			case lang.ButtonMax(id) > 0:
+				if n := utf8.RuneCountInString(text); n > lang.ButtonMax(id) {
+					t.Errorf("%s %s: %d characters (max %d): %q", info.Tag, id, n, lang.ButtonMax(id), text)
 				}
 			case strings.HasPrefix(id, "ussd.") || strings.HasPrefix(id, "sms."):
 				a := lang.ASCII(strings.ReplaceAll(text, "{reference}", "ABCDEF12"))

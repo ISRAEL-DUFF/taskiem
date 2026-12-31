@@ -422,6 +422,7 @@ for (const width of [390, 360])
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 800 });
     const w = world();
+    await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
     await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
     await page.route(/\/v1\/me\/orders(\?|$)/, (r) =>
@@ -583,6 +584,7 @@ test("a person's shop: a dish's choices picked on its page, each set its own lin
       { name: "Extras", any: true, most: 2, choices: [{ name: "Plantain", price_kobo: 30_000 }, { name: "Egg", price_kobo: 20_000 }, { name: "Chicken", price_kobo: 80_000 }] },
     ],
   });
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
   await page.route(/\/v1\/me\/orders(\?|$)/, (r) => r.fulfill(json({ orders: [], next: null, waiting_count: 0 })));
@@ -679,6 +681,7 @@ test("a person's chat: Confirm and Confirm and pay under an order sent to confir
   };
   const others = [{ id: "m19", mine: false, kind: "text", body: "We have chapman", sender_name: "Ngozi", read_at: null, created_at: at(3) }];
   const confirm = { draft_id: "d1", button: "oc1.yes.sig", pay_button: "oc1.pay.sig" };
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
   await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" })));
@@ -738,6 +741,7 @@ test("a person's chat: Save as… on words and on a file, and a saved photo atta
     check: { state: "none", account_name: null, via: null, at: null, problem: null }, to_change: true, created_at: now, updated_at: now,
   };
   const posted: unknown[] = [];
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
   await page.route("**/v1/me/addresses", (r) => r.fulfill(json({ addresses: [] })));

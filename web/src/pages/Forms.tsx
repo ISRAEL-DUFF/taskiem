@@ -39,6 +39,8 @@ export interface FormInfo {
   sells_as?: string | null;
   /** When it was deleted: such forms are listed only when asked for. */
   deleted_at?: string | null;
+  /** Why Taskiem stopped the form, while it is suspended. */
+  suspended_reason?: string | null;
 }
 
 export interface FormSubmission {

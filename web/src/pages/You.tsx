@@ -15,15 +15,17 @@ import { Discover, DiscoverBusiness } from "./Discover";
 import { PersonChatList, PersonChatPage, StartChat } from "./PersonChats";
 import { BlockedPage, ContactsPage, PayoutPage, PeoplePrivacyPage, PersonLinkPage, RequestsPage, YouPeopleSettings } from "./People";
 import { PeopleChatPage } from "./PeopleChat";
+import { HelpCard, HelpCase, HelpPage } from "./Help";
 import { GroupChatPage } from "./GroupChat";
 import { GroupInfoPage, GroupLinkPage } from "./Groups";
 import { PeopleLiveProvider } from "./PeopleLive";
 import { PeopleSearchPage, PeopleStarredPage } from "./PeopleSearch";
+import { AnnouncementBanner } from "./Announcement";
 import { TermsBanner } from "./Signup";
 import { StartSomething } from "./StartSomething";
 import { ProofStep, SwitchList, Switcher, SwitchStep as SwitchStepHere, useSwitch } from "./Switch";
 import { StandingNotice, YouStandingPage } from "./YouStanding";
-import { DeleteAccountPage, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
+import { DataCopyPage, DeleteAccountPage, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
 import { SavedAddresses, YouOrder, YouOrders } from "./YouOrders";
 import { SavedCard } from "./Saved";
 import { SignInWayCallout } from "./SignInWay";
@@ -107,6 +109,7 @@ export function YouApp() {
       )}
       <main className="you-main" id="main" tabIndex={-1}>
         <TermsBanner />
+        <AnnouncementBanner />
         <StandingNotice />
         {/* Pay from my wallet's sheet, held here so that a chat or list
             read again while it is open never takes it away. */}
@@ -119,8 +122,11 @@ export function YouApp() {
           <Route path="/you/discover/:business" element={<DiscoverBusiness />} />
           <Route path="/you/settings" element={<YouSettings />} />
           <Route path="/you/settings/privacy" element={<YouPrivacyPage />} />
+          <Route path="/you/settings/copy" element={<DataCopyPage />} />
           <Route path="/you/settings/delete" element={<DeleteAccountPage />} />
           <Route path="/you/settings/standing" element={<YouStandingPage />} />
+          <Route path="/you/help" element={<HelpPage />} />
+          <Route path="/you/help/:id" element={<HelpCase />} />
           <Route path="/you/start" element={<StartSomething />} />
           <Route path="/you/chats/new" element={<StartChat />} />
           <Route path="/you/chats/:id" element={<PersonChatRoute />} />
@@ -413,6 +419,7 @@ function YouSettings() {
           Sign out
         </button>
       </section>
+      <HelpCard />
       <YouPrivacyLinks />
         </div>
       </div>

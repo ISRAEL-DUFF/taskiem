@@ -36,6 +36,24 @@ export function newClientId(): string {
   return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
 }
 
+/**
+ * The id of what a form sends: the same one while its words are the same, so
+ * that Send pressed again after the network broke sends nothing twice. A new
+ * one once it was sent, or when the words change.
+ */
+export function sendIds() {
+  let last: { what: string; id: string } | null = null;
+  return {
+    of(what: string): string {
+      if (last?.what !== what) last = { what, id: newClientId() };
+      return last.id;
+    },
+    sent() {
+      last = null;
+    },
+  };
+}
+
 /** What kind of attachment a local file will be. */
 export function attachmentOf(f: File): Attachment {
   const kind = f.type.startsWith("audio/")

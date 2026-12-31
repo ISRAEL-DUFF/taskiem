@@ -129,7 +129,12 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
           This form was deleted, so its link does not work. Its answers are kept, and it can be brought back at the same link.
         </div>
       )}
-      {f.status === "suspended" && <div className="error">Taskiem's operators suspended this form. Contact support to have it looked at.</div>}
+      {f.status === "suspended" && (
+        <div className="error">
+          Taskiem stopped this form{f.suspended_reason ? `: ${f.suspended_reason}` : "."} It takes no answers. To have it looked at again, contact Taskiem
+          support.
+        </div>
+      )}
       {waiting && !f.deleted_at && (
         <div className="notice" role="note">
           You have changes to this form that are not published, so people do not see them yet. {edit && <Link to={formEditor(f.workflow_id)}>See the changes</Link>}

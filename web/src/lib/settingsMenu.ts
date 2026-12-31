@@ -27,6 +27,7 @@ export function settingsGroups(me: Me, can: (permission: string) => boolean): Se
         // Once Schools is on, its settings are a tab of Schools.
         { to: "/settings/schools", label: "Schools", icon: "schools", show: owner && !me.schools },
         { to: "/settings/billing", label: "Billing", icon: "billing", show: can("billing.manage") },
+        { to: "/support-access", label: "Taskiem support", icon: "info", show: owner },
       ],
     },
     {
@@ -69,7 +70,7 @@ export function settingsSide(groups: SettingsGroup[]): SettingsEntry[] {
 /** Whether the page at pathname is one of Settings'. */
 export function inSettings(pathname: string, me: Me): boolean {
   if (me.schools && pathname.startsWith("/settings/schools")) return false;
-  return /^\/(settings|audit|reports)(\/|$)/.test(pathname);
+  return /^\/(settings|support-access|audit|reports)(\/|$)/.test(pathname);
 }
 
 /** The settings page whose row is lit: the closest above the address. */

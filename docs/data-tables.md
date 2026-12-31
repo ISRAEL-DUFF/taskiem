@@ -114,7 +114,7 @@ Rows, requests and size are the Xenibase project's own quotas: the data API's `p
 
 ## Deleting a table
 
-`DELETE /v1/tables/{id}` with `{"confirm": "<the table's name>"}` drops the Postgres table and every row (Xenibase keeps the project's backups on its own schedule), then forgets the table; it is audited as `table.delete`. Decision 0033 has an organisation's project deleted with the organisation; Taskiem has no organisation deletion yet, so until it does an operator deletes the project in Xenibase.
+`DELETE /v1/tables/{id}` with `{"confirm": "<the table's name>"}` drops the Postgres table and every row (Xenibase keeps the project's backups on its own schedule), then forgets the table; it is audited as `table.delete`. An organisation's project is deleted when it is [closed and removed](operator-console.md#close-a-business), without a final backup; one of its own is left to it.
 
 ## Kept tables
 
@@ -138,7 +138,7 @@ For developers: `datatables.EnsureKept` makes a kept table (provisioning the pro
 | Variable | Notes |
 | --- | --- |
 | `TASKIEM_XENIBASE_URL` | The platform's Xenibase (`https://…`). Also the default server for Xenibase connections that name none |
-| `TASKIEM_XENIBASE_TOKEN` | An API token on that Xenibase: unrestricted (not limited to projects), with the `read`, `write` and `admin` scopes (project creation needs an unrestricted `write` token; enabling services, minting keys and dropping tables by token need `admin`). It stays in the `api` and `scheduler` processes, is never stored in a tenant's vault, never logged and never used by a workflow. Xenibase tokens last a year at most: rotate it before it expires, since the tokens Taskiem mints from it never outlive it. When it has less than a year left, organisations' tokens last only as long, and renewing them fails, with an alert, until it is replaced |
+| `TASKIEM_XENIBASE_TOKEN` | An API token on that Xenibase: unrestricted (not limited to projects), with the `read`, `write` and `admin` scopes (project creation needs an unrestricted `write` token; enabling services, minting keys and dropping tables by token need `admin`). It stays in the `api` and `scheduler` processes, is never stored in a tenant's vault, never logged and never used by a workflow. Xenibase tokens last a year at most: rotate it before it expires, since the tokens Taskiem mints from it never outlive it. When it has less than a year left, organisations' tokens last only as long, and renewing them fails, with an alert, until it is replaced. Staff are told a month before it ends, and when it stops working ([the server's own keys](runbooks/stuck-work.md#the-servers-own-keys)) |
 | `TASKIEM_XENIBASE_ORG` | The Xenibase organisation Taskiem makes projects in, by its ID (not its name or slug: `GET /api/v1/me` with the token answers it). The platform pays for them as part of the plan (decision 0033, Q9); raise its project quota as organisations grow |
 | `TASKIEM_XENIBASE_REGION` | Optional: the region projects are made in (Xenibase's home region by default) |
 

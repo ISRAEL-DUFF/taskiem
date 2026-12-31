@@ -46,6 +46,10 @@ type VoiceSettings struct {
 	Provider  voice.Provider
 	Limits    voice.Limits
 	Retention time.Duration // default voice.DefaultRetention
+	// Model is the one that listens, as staff see it (Voice in the console),
+	// and Ends when its provider turns it off, when that is known.
+	Model string
+	Ends  *time.Time
 }
 
 // tenantChannel is a tenant's channel settings.

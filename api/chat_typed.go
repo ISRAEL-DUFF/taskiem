@@ -180,7 +180,7 @@ var typedIntentActions = map[lang.Intent]struct {
 	lang.IntentStatus: {"auto.status", false}, lang.IntentApprovals: {"staff.approvals", false},
 	lang.IntentTables: {"lists.all", false}, lang.IntentFind: {"lists.find", true}, lang.IntentAdd: {"lists.add", true},
 	lang.IntentNewTable: {"lists.new", false}, lang.IntentRun: {"auto.run", true}, lang.IntentBuild: {"auto.build", true},
-	lang.IntentSwitch: {"account.switch", false}, lang.IntentLanguage: {"account.lang", false}, lang.IntentPlan: {"account.plan", false},
+	lang.IntentSwitch: {"account.switch", false}, lang.IntentLanguage: {"account.lang", false}, lang.IntentPlan: {"account.plan", false}, lang.IntentPerson: {"account.person", false},
 }
 
 // typedActionID is the action a message typed in full is the command of:

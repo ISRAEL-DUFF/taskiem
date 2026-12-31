@@ -52,6 +52,11 @@
       "licence": "OFL-1.1",
       "reason": "The console's title face (DM Sans), the phone app's own (the mobile/assets/fonts exception: chosen by the founder from drawings on 2026-12-29), the same basis as the Inter exception: font files only, unmodified. The SIL Open Font License allows bundling fonts with any software, places no terms on that software, and only requires the fonts keep their licence and are not sold on their own."
     },
+    "@fontsource-variable/inter-tight": {
+      "ecosystem": "npm",
+      "licence": "OFL-1.1",
+      "reason": "The operator console's title typeface (Inter Tight, the brand's and the website's), bundled as font files only, unmodified, and loaded only by the console: decision 0100, on the same licence and basis as @fontsource-variable/inter."
+    },
     "@fontsource-variable/plus-jakarta-sans": {
       "ecosystem": "npm",
       "licence": "OFL-1.1",

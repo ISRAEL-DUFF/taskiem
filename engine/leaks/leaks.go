@@ -48,9 +48,6 @@ type Detector struct {
 	// Opened, when set, is told the leaks a look at a tenant opened, once
 	// they are kept (the Taskiem chat's leak cards).
 	Opened func(ctx context.Context, tenant uuid.UUID, opened []Leak)
-	// Calendar says which days payouts are made on; nil knows Nigeria's
-	// fixed holidays only.
-	Calendar *settlements.Calendar
 }
 
 func (d *Detector) now() time.Time {
@@ -280,7 +277,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			args := []any{tenant}
 			switch {
 			case f.kind == "payout_late":
-				args = append(args, d.Calendar.LateBefore(now))
+				args = append(args, settlements.LateBefore(now))
 			case strings.Contains(f.query, "$2"):
 				args = append(args, now.Add(-UnmatchedAfter))
 			}

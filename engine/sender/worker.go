@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -49,10 +50,13 @@ type Worker struct {
 
 // Run works the outbox until ctx ends.
 func (w *Worker) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, w.Pool, w.logger(), jobwatch.Messages)
 	for {
-		if err := w.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := w.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			w.logger().Error("sender", "err", err)
 		}
+		jobwatch.Beat(ctx, w.Pool, w.logger(), jobwatch.Messages, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -87,6 +91,9 @@ type claimed struct {
 	expires                    *time.Time
 	to, subject, text, replyTo string
 	erased                     bool
+	// unread is why it could not be opened: tried again as one that could not
+	// be sent is, without holding the business's others back.
+	unread error
 }
 
 // outcome is what an attempt came to.
@@ -128,7 +135,9 @@ func (w *Worker) tenantTick(ctx context.Context, tenant uuid.UUID) error {
 				continue
 			}
 			if err != nil {
-				return err
+				c.unread = err
+				due = append(due, c)
+				continue
 			}
 			b, err := w.Vault.OpenTx(ctx, tx, tenant, x.body)
 			if errors.Is(err, pii.ErrErased) {
@@ -137,7 +146,9 @@ func (w *Worker) tenantTick(ctx context.Context, tenant uuid.UUID) error {
 				continue
 			}
 			if err != nil {
-				return err
+				c.unread = err
+				due = append(due, c)
+				continue
 			}
 			c.to, _ = to.(string)
 			if m, ok := b.(map[string]any); ok {
@@ -166,6 +177,8 @@ func (w *Worker) attempt(ctx context.Context, c claimed) outcome {
 	switch {
 	case c.erased:
 		return outcome{status: "dropped", err: "the recipient's data was erased"}
+	case c.unread != nil:
+		return outcome{retry: true, err: "it could not be opened: " + c.unread.Error()}
 	case c.expires != nil && w.clock().After(*c.expires):
 		return outcome{status: "dropped", err: "expired before it could be sent"}
 	case c.channel == SMS:

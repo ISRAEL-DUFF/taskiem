@@ -84,6 +84,9 @@ type Client struct {
 	// replaces the guarded client (tests).
 	Egress *egress.Guard
 	HTTP   *http.Client
+	// Went, when set, is told of every message: nil when Telegram took it,
+	// else why it refused for a reason of its own (engine/channelwatch).
+	Went func(ctx context.Context, err error)
 }
 
 func (c *Client) base() string {
@@ -136,7 +139,25 @@ func transport(err error) error {
 
 // call invokes one method and decodes "result" into out (nil: ignore it).
 func (c *Client) call(ctx context.Context, method string, body map[string]any, out any) error {
-	return c.redact(c.do(ctx, method, body, out))
+	err := c.redact(c.do(ctx, method, body, out))
+	if c.Went != nil && strings.HasPrefix(method, "send") && ctx.Err() == nil && (err == nil || fault(err)) {
+		c.Went(ctx, err)
+	}
+	return err
+}
+
+// fault reports whether Telegram's refusal is its own or the bot's, and
+// not about one message or person.
+func fault(err error) bool {
+	var ae *APIError
+	var wait *RetryAfterError
+	switch {
+	case errors.Is(err, ErrBlocked), errors.As(err, &wait):
+		return false
+	case errors.As(err, &ae):
+		return ae.Status >= 500 || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusNotFound
+	}
+	return true
 }
 
 func (c *Client) do(ctx context.Context, method string, body map[string]any, out any) error {
@@ -451,6 +472,26 @@ func (c *Client) download(ctx context.Context, path string, max int64) ([]byte, 
 func (c *Client) SetWebhook(ctx context.Context, webhookURL, secret string) error {
 	return c.call(ctx, "setWebhook", map[string]any{"url": webhookURL, "secret_token": secret,
 		"allowed_updates": []string{"message", "callback_query"}, "drop_pending_updates": false}, nil)
+}
+
+// Health asks whether the bot's token works and whether its updates reach
+// us: note is what Telegram says of an update it could not hand over lately.
+func (c *Client) Health(ctx context.Context, now time.Time) (note string, err error) {
+	var in struct {
+		URL       string `json:"url"`
+		Pending   int    `json:"pending_update_count"`
+		LastError int64  `json:"last_error_date"`
+	}
+	if err := c.call(ctx, "getWebhookInfo", map[string]any{}, &in); err != nil {
+		return "", err
+	}
+	if in.URL == "" {
+		return "", errors.New("telegram: the bot has no webhook, so no message reaches Taskiem")
+	}
+	if in.Pending > 0 && in.LastError > 0 && now.Sub(time.Unix(in.LastError, 0)) < 10*time.Minute {
+		return "messages wait at Telegram, which cannot reach Taskiem", nil
+	}
+	return "", nil
 }
 
 // GetMe is the bot's username (checks the token).

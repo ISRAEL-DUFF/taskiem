@@ -3,7 +3,7 @@
    White pages, no cards: large DM Sans titles, space and thin lines set the
    parts of a page apart; a page about money leads with its green.
 
-   Laid over styles.css, and loaded by the dashboard alone (main.tsx): the
+   Laid over styles.css, and loaded by the dashboard alone (openLook.ts): the
    builder partners embed takes styles.css as it is. What is inside
    :where(...) keeps the weight of the rule it replaces, so a page's own class
    still wins. The chat and the workflow builder (.main.wide) take the colours

@@ -80,6 +80,10 @@ class YouWalletView {
   /// active, on_hold or closed.
   String get status => (_w?['status'] as String?) ?? 'active';
 
+  /// Whose hold stops payments out of it now: 'one' (its own), 'everyone',
+  /// or null for none.
+  String? get payoutsHeld => _w?['payouts_held'] as String?;
+
   /// The tier's limits in words ("Up to ₦50,000 a payment and ₦50,000 a
   /// day."), when the tier has them.
   String? get limits {
@@ -116,6 +120,7 @@ String youRefusalTitle(ApiError e) => switch (e.body['code']) {
   'no_number' => 'Your account number is not ready',
   'wallet_closed' => 'Your wallet is closed',
   'on_hold' => 'Your wallet is on hold',
+  'payouts_held' => 'Payments out are paused',
   'key_reused' => 'Start again',
   'no_bank_account' => 'Add your bank account first',
   'bank_account_unchecked' => 'Check your bank account',
@@ -446,6 +451,16 @@ class _YouWalletPageState extends State<_YouWalletPageOpen> {
           leading: TkSquare('b-lock', color: look.orange),
           title: w.status == 'closed' ? 'Your wallet is closed' : 'Your wallet is on hold',
           sub: w.status == 'closed' ? 'Nothing can be paid or bought from it.' : 'Nothing can be paid or bought from it for now. Write to Taskiem’s support to know why.',
+          color: look.orange,
+          subLines: 3,
+        ),
+      if (!held && w.payoutsHeld != null)
+        TkCallout(
+          leading: TkSquare('b-lock', color: look.orange),
+          title: 'Payments out are paused',
+          sub: w.payoutsHeld == 'everyone'
+              ? 'Taskiem has paused them for everyone for now. Money still comes in.'
+              : 'Taskiem has paused them for this wallet. Money still comes in. Write to Taskiem’s support to know why.',
           color: look.orange,
           subLines: 3,
         ),

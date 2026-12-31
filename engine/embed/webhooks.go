@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -88,10 +89,13 @@ func (h *Webhooks) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 15 * time.Second
 	}
+	jobwatch.Began(ctx, h.Pool, h.log(), jobwatch.Partners)
 	for {
-		if err := h.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := h.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			h.log().Error("partner webhooks", "err", err)
 		}
+		jobwatch.Beat(ctx, h.Pool, h.log(), jobwatch.Partners, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -179,6 +183,7 @@ func (h *Webhooks) Thresholds(ctx context.Context, partner uuid.UUID) error {
 		}
 	}
 	var totalDay, totalMonth int64
+	var errs []error // one business's limits must not keep the others' events back
 	for i := range subs {
 		u := &subs[i]
 		totalDay += u.today
@@ -188,7 +193,8 @@ func (h *Webhooks) Thresholds(ctx context.Context, partner uuid.UUID) error {
 		}
 		lim, err := h.Limits(ctx, u.sub)
 		if err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("sub-tenant %s: %w", u.sub, err))
+			continue
 		}
 		check(&u.sub, "runs_per_day", day, u.today, lim.RunsPerDay)
 		check(&u.sub, "runs_per_month", month, u.month, lim.RunsPerMonth)
@@ -196,9 +202,9 @@ func (h *Webhooks) Thresholds(ctx context.Context, partner uuid.UUID) error {
 	check(nil, "subtenant_runs_per_day", day, totalDay, capDay)
 	check(nil, "subtenant_runs_per_month", month, totalMonth, capMonth)
 	if len(events) == 0 {
-		return nil
+		return errors.Join(errs...)
 	}
-	return db.InTenantTx(ctx, h.Pool, []uuid.UUID{partner}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(ctx, h.Pool, []uuid.UUID{partner}, func(tx pgx.Tx) error {
 		for _, e := range events {
 			scope, key := "partner", "partner"
 			if e.sub != nil {
@@ -216,6 +222,7 @@ func (h *Webhooks) Thresholds(ctx context.Context, partner uuid.UUID) error {
 		}
 		return nil
 	})
+	return errors.Join(append(errs, err)...)
 }
 
 type delivery struct {

@@ -47,6 +47,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/people"
+	"github.com/israel-duff/taskiem/engine/webauthn"
 )
 
 // customerLeftWords is what a business's thread says once its customer
@@ -61,6 +62,10 @@ func (s *Server) personAccountRoutes(r chi.Router) {
 	r.Post("/me/delete/start", s.deleteAccountStart)
 	r.Post("/me/delete/passkey/options", s.deleteAccountPasskeyOptions)
 	r.Post("/me/delete", s.deleteAccount)
+	r.Post("/me/data-copy/start", s.dataCopyStart) // a copy of their data (data_copy.go)
+	r.Post("/me/data-copy/passkey/options", s.dataCopyPasskeyOptions)
+	r.Post("/me/data-copy", s.askDataCopy)
+	r.Get("/me/data-copy/{token}", s.dataCopy)
 	r.Get("/me/photo", s.myPhoto)
 	r.Put("/me/photo", s.putMyPhoto)
 	r.Delete("/me/photo", s.deleteMyPhoto)
@@ -124,20 +129,30 @@ func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person u
 }
 
 // walletBlocks answers 409 {wallet_money: true, code} and reports true
-// while the person's own Taskiem wallet holds money (what can be spent,
-// or its whole ledger with what is still pending), while a withdrawal of
-// theirs has not ended, or while the wallet cannot say what it holds
-// (docs/spec/personal-money.md §4: the balance is withdrawn first; the
-// money log is kept as the law asks).
+// while the person's wallet keeps their account open (walletHolds).
 func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uuid.UUID) bool {
-	ctx := r.Context()
-	space, err := s.moneySpaceOf(ctx, person)
+	code, words, err := s.walletHolds(r.Context(), person)
 	if err != nil {
 		s.fail(w, r, err)
 		return true
 	}
-	if space == uuid.Nil {
+	if code == "" {
 		return false
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "code": code, "error": words})
+	return true
+}
+
+// walletHolds is why the person's account cannot be deleted yet, "" when
+// it can: their own Taskiem wallet holds money (what can be spent, or its
+// whole ledger with what is still pending), a withdrawal of theirs has not
+// ended, or the wallet cannot say what it holds
+// (docs/spec/personal-money.md §4: the balance is withdrawn first; the
+// money log is kept as the law asks).
+func (s *Server) walletHolds(ctx context.Context, person uuid.UUID) (code, words string, err error) {
+	space, err := s.moneySpaceOf(ctx, person)
+	if err != nil || space == uuid.Nil {
+		return "", "", err
 	}
 	var open, sending bool
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
@@ -146,27 +161,19 @@ func (s *Server) walletBlocks(w http.ResponseWriter, r *http.Request, person uui
 			         AND (s.run_id IS NULL AND s.at > now() - make_interval(secs => $2)
 			              OR s.run_id IS NOT NULL AND r.status IN ('queued', 'running', 'waiting', 'needs_reconciliation')))`,
 			space, youStaleSpend.Seconds()).Scan(&open, &sending)
-	}); err != nil {
-		s.fail(w, r, err)
-		return true
-	}
-	if !open {
-		return false
-	}
-	blocked := func(code, words string) bool {
-		writeJSON(w, http.StatusConflict, map[string]any{"wallet_money": true, "code": code, "error": words})
-		return true
+	}); err != nil || !open {
+		return "", "", err
 	}
 	if sending {
-		return blocked("wallet_sending", "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account.")
+		return "wallet_sending", "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account.", nil
 	}
 	switch available, total, ok := s.receiveBalances(ctx, space); {
 	case !ok:
-		return blocked("wallet_unknown", "We could not see what your Taskiem wallet holds just now. Try again in a minute.")
+		return "wallet_unknown", "We could not see what your Taskiem wallet holds just now. Try again in a minute.", nil
 	case available > 0 || total > 0:
-		return blocked("wallet_money", "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account.")
+		return "wallet_money", "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account.", nil
 	}
-	return false
+	return "", "", nil
 }
 
 // moneySpaceOfTx is the person's money space in tx; uuid.Nil without
@@ -203,13 +210,19 @@ func (s *Server) deleteAccountStart(w http.ResponseWriter, r *http.Request) {
 	if s.deleteBlockers(w, r, person) {
 		return
 	}
+	s.proofCode(w, r, person, "delete", req.Via)
+}
+
+// proofCode sends a code to the person's own phone, good only for purpose
+// (an account to delete, a copy of its data): 409 {no_phone} without one.
+func (s *Server) proofCode(w http.ResponseWriter, r *http.Request, person uuid.UUID, purpose, via string) {
 	number, _ := s.phoneOf(r.Context(), person).(string)
 	if number == "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"no_phone": true,
 			"error": "Your account has no phone to send a code to. Confirm it is you with your passkey or your password."})
 		return
 	}
-	sent := s.issuePhoneCode(w, r, number, "delete", &person, req.Via)
+	sent := s.issuePhoneCode(w, r, number, purpose, &person, via)
 	if !sent.ok() {
 		return
 	}
@@ -222,6 +235,12 @@ func (s *Server) deleteAccountStart(w http.ResponseWriter, r *http.Request) {
 // challenge for one of the person's passkeys, good only for deleting the
 // account.
 func (s *Server) deleteAccountPasskeyOptions(w http.ResponseWriter, r *http.Request) {
+	s.proofPasskeyOptions(w, r, deleteScope)
+}
+
+// proofPasskeyOptions challenges one of the person's own passkeys, for
+// scope only.
+func (s *Server) proofPasskeyOptions(w http.ResponseWriter, r *http.Request, scope string) {
 	if !s.passkeysOn(w) {
 		return
 	}
@@ -244,7 +263,7 @@ func (s *Server) deleteAccountPasskeyOptions(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "You have no passkey: use a code to your phone, or your password.", "no_passkey": true})
 		return
 	}
-	ch, err := s.issueChallenge(ctx, "step_up", &person, deleteScope)
+	ch, err := s.issueChallenge(ctx, "step_up", &person, scope)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -274,10 +293,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Confirm    bool            `json:"confirm"`
-		Code       string          `json:"code"`
-		Password   string          `json:"password"`
-		Credential *credentialJSON `json:"credential"`
+		Confirm bool `json:"confirm"`
+		freshProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -294,47 +311,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "Too many tries. Wait a moment and try again.")
 		return
 	}
-	how := ""
-	switch {
-	case req.Code != "":
-		number, _ := s.phoneOf(ctx, person).(string)
-		if number == "" {
-			codeWrongOut(w)
-			return
-		}
-		if !s.checkPhoneCode(w, r, number, "delete", &person, req.Code, nil) {
-			return
-		}
-		how = "phone_code"
-	case req.Credential != nil:
-		if !s.passkeysOn(w) {
-			return
-		}
-		if _, err := s.verifyPasskey(ctx, *req.Credential, "step_up", &person, deleteScope); err != nil {
-			s.passkeyFail(w, r, err)
-			return
-		}
-		how = "passkey"
-	case req.Password != "":
-		if !s.loginLimiter("reauth:" + person.String()).Allow() {
-			writeErr(w, http.StatusTooManyRequests, "too many attempts")
-			return
-		}
-		var hash *string
-		if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, person).Scan(&hash)
-		}); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if hash == nil || !checkPassword(*hash, req.Password) {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "That password is not right.", "password_wrong": true})
-			return
-		}
-		how = "password"
-	default:
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Confirm it is you first: a code to your phone, your passkey or your password.",
-			"reauth": []string{"phone_code", "passkey", "password"}})
+	how, ok := s.provedNow(w, r, person, req.freshProof, "delete", deleteScope)
+	if !ok {
 		return
 	}
 	told, err := s.deletePerson(ctx, person, how, clientIP(r))
@@ -350,6 +328,67 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in logout
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "businesses_told": told})
+}
+
+// freshProof is how a signed-in person shows it is them now: one of a code
+// to their phone, a passkey or their password.
+type freshProof struct {
+	Code       string          `json:"code"`
+	Password   string          `json:"password"`
+	Credential *credentialJSON `json:"credential"`
+}
+
+// provedNow checks a fresh proof, and answers when it is none.
+func (s *Server) provedNow(w http.ResponseWriter, r *http.Request, person uuid.UUID, p freshProof, purpose, scope string) (how string, ok bool) {
+	ctx := r.Context()
+	switch {
+	case p.Code != "":
+		number, _ := s.phoneOf(ctx, person).(string)
+		if number == "" {
+			codeWrongOut(w)
+			return "", false
+		}
+		if !s.checkPhoneCode(w, r, number, purpose, &person, p.Code, nil) {
+			return "", false
+		}
+		return "phone_code", true
+	case p.Credential != nil:
+		if !s.passkeysOn(w) {
+			return "", false
+		}
+		if _, err := s.verifyPasskey(ctx, *p.Credential, "step_up", &person, scope); err != nil {
+			if errors.Is(err, errPasskey) || errors.Is(err, webauthn.ErrInvalid) {
+				// The proof refused, not the session: passkey_wrong keeps an
+				// app from signing them out.
+				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": errPasskey.Error(), "passkey_wrong": true})
+				return "", false
+			}
+			s.passkeyFail(w, r, err)
+			return "", false
+		}
+		return "passkey", true
+	case p.Password != "":
+		if !s.loginLimiter("reauth:" + person.String()).Allow() {
+			writeErr(w, http.StatusTooManyRequests, "too many attempts")
+			return "", false
+		}
+		var hash *string
+		if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, person).Scan(&hash)
+		}); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		if hash == nil || !checkPassword(*hash, p.Password) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "That password is not right.", "password_wrong": true})
+			return "", false
+		}
+		return "password", true
+	default:
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Confirm it is you first: a code to your phone, your passkey or your password.",
+			"reauth": []string{"phone_code", "passkey", "password"}})
+		return "", false
+	}
 }
 
 // deletedEmail is the emptied account's sign-in name: it receives no mail
@@ -439,11 +478,6 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 				space, person.String(), space.String(), how, wallet); err != nil {
 				return err
 			}
-			if wallet && how == "closed_by_moderators" {
-				// Moderators close an account without the person emptying
-				// their wallet first: its money needs an operator.
-				s.Logger.Error("you: a person's account was closed with a Taskiem wallet that may hold money", "tenant", space)
-			}
 		}
 		for _, b := range businesses {
 			threads, err := tx.Query(ctx, `SELECT id FROM customer_conversations WHERE tenant_id = $1 AND line = 'app' AND person_id = $2`, b, person)
@@ -501,6 +535,10 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			WHERE l.basket_id = b.id AND l.person_id = $1 AND b.state <> 'placed'`, person); err != nil {
 			return err
 		}
+		// What they asked Taskiem's support, and staff's notes about them.
+		if _, err := tx.Exec(ctx, `SELECT taskiem_support_forget()`); err != nil {
+			return err
+		}
 		// Their groups (5b, §14, §17 Q17): they leave each (the last one
 		// out closes it), their marks go, their messages stay as from
 		// "Deleted account".
@@ -536,6 +574,7 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			`DELETE FROM saved_kinds WHERE person_id = $1`,
 			`DELETE FROM person_photos WHERE person_id = $1`,
 			`DELETE FROM person_notify WHERE person_id = $1`,
+			`DELETE FROM person_data_copies WHERE person_id = $1`,
 			`DELETE FROM push_outbox WHERE tenant_id IS NULL AND user_id = $1`,
 			`DELETE FROM push_subscriptions WHERE tenant_id IS NULL AND user_id = $1`,
 		} {

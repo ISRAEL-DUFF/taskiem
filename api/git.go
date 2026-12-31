@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/flowcode"
 	"github.com/israel-duff/taskiem/engine/gitprovider"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/wdtest"
@@ -753,10 +754,13 @@ func (s *Server) listSyncs(w http.ResponseWriter, r *http.Request) {
 
 // RunGitSyncs works queued Git-led syncs until ctx ends (role api).
 func (s *Server) RunGitSyncs(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.GitSyncs)
 	for {
-		if _, err := s.GitSyncOnce(ctx); err != nil && ctx.Err() == nil && s.Logger != nil {
+		_, err := s.GitSyncOnce(ctx)
+		if err != nil && ctx.Err() == nil && s.Logger != nil {
 			s.Logger.Error("git sync", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.GitSyncs, err)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -72,7 +73,63 @@ type Transaction struct {
 	Channel       string
 	ProviderID    string
 	Message       string
+	At            time.Time      // when it was paid, or begun; zero when not said
 	Authorization *Authorization // a reusable card, when the payment was by card
+}
+
+// Lister is a Provider that lists what it took, for the daily check of
+// Taskiem's records (engine/moneycheck).
+type Lister interface {
+	List(ctx context.Context, from, to time.Time) ([]Transaction, error)
+}
+
+// Refund is one refund asked of a provider.
+type Refund struct {
+	Reference   string // the payment's
+	ProviderTxn string // the provider's id of the payment
+	AmountKobo  int64
+	// Key is Taskiem's own name for the refund, by which it is found again.
+	Key string
+	// ID is the provider's, once it gave one.
+	ID string
+	At time.Time // when it was first asked for
+}
+
+// Refund states, the same across providers.
+const (
+	RefundSent   = "sent"   // the provider has it
+	RefundDone   = "done"   // it says the money is back
+	RefundFailed = "failed" // it says it is not, and will not be
+)
+
+// RefundState is a provider's view of a refund.
+type RefundState struct {
+	ID, State string
+	// Says is the provider's own word for it.
+	Says string
+}
+
+// Refunder is a Provider that sends a payment back.
+type Refunder interface {
+	// Refund asks for it, once. ErrRefused: it did not take it, for sure.
+	// Any other error: it may have.
+	Refund(ctx context.Context, r Refund) (RefundState, error)
+	// FindRefund is what became of one asked for. ErrNotFound: the provider
+	// does not know it.
+	FindRefund(ctx context.Context, r Refund) (RefundState, error)
+}
+
+// ErrRefused is that the provider did not take a refund.
+var ErrRefused = errors.New("the payment company refused it")
+
+// refused is ErrRefused when a status says so for sure: what was asked was
+// read and not done.
+func refused(status int, err error) error {
+	if status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusConflict && status != http.StatusTooManyRequests {
+		_, says, _ := strings.Cut(err.Error(), fmt.Sprintf("status %d: ", status))
+		return fmt.Errorf("%w: %s", ErrRefused, says)
+	}
+	return err
 }
 
 // Authorization is a saved card.

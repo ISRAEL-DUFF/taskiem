@@ -1,6 +1,7 @@
 // The phone way in (docs/spec/taskiem-for-everyone.md §5.1): the app's
 // first screen. A phone number, the 6-digit code sent to it, and for a new
-// number a name, 18 or over and the terms. Drawn as signing in is ([WayIn]):
+// number a name, 18 or over and the terms. A number whose account was long
+// unused is first asked "Is this a new number for you?" (§5.4). Drawn as signing in is ([WayIn]):
 // the brand on the page's green above, the fields on the page. Email, passkeys and the chat code
 // stay behind **Sign in with email**.
 
@@ -11,16 +12,23 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/links.dart';
 import '../app/phone.dart';
 import '../kit/kit.dart';
 import '../kit/open_pages.dart' show TkGroupHead;
 import '../theme/theme.dart';
 import 'chat_link.dart';
+import 'second_proof.dart';
 import 'sign_in.dart';
+import 'terms.dart' show termsChanged;
 import 'test_code.dart';
 
 /// Where the phone way in is.
-enum WelcomeStep { phone, code, create }
+enum WelcomeStep { phone, code, ask, prove, noWay, create }
+
+/// Why a second proof is asked of a long unused number.
+const heldWhy =
+    'Your account has not been used for a long time, and phone networks give unused numbers to new people. Prove it\'s you another way, and it opens.';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, this.auth, this.onEmail, this.onSignUp, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode});
@@ -67,6 +75,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
   /// Staging's test mode: the code the server answered (TestCodeCallout).
   late String? _testCode = widget.testCode;
   String? _ticket;
+
+  /// "Is this a new number for you?" was answered yes; the proofs a no asks
+  /// for; where to write with none.
+  bool _newToMe = false;
+  ProofWays _ways = const ProofWays();
+  String? _support;
   bool _adult = false;
   bool _terms = false;
   TermsAsked? _termsAsked;
@@ -166,13 +180,46 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
         final ticket = await a.verifyPhoneCode(_e164, _code.text);
         if (ticket != null && mounted) {
           setState(() {
-            _ticket = ticket;
-            _step = WelcomeStep.create;
+            _ticket = ticket.ticket;
+            _newToMe = false;
+            _step = ticket.ask ? WelcomeStep.ask : WelcomeStep.create;
           });
         }
       } on ApiError catch (e) {
         if (!_expired(e)) rethrow;
       }
+    });
+  }
+
+  /// "No, it's still mine": a second proof before anything opens.
+  void _mine() {
+    final a = widget.auth;
+    final ticket = _ticket;
+    if (a == null || busy || ticket == null) return;
+    act(() async {
+      try {
+        final r = await a.phoneStillMine(ticket);
+        if (!mounted) return;
+        setState(() {
+          if (r.ways case final w?) {
+            _ways = ProofWays.of(w);
+            _step = WelcomeStep.prove;
+          } else {
+            _support = r.support;
+            _step = WelcomeStep.noWay;
+          }
+        });
+      } on ApiError catch (e) {
+        if (!_expired(e)) rethrow;
+      }
+    });
+  }
+
+  void _ask() {
+    unawaited(widget.auth?.letHeldGo());
+    setState(() {
+      error = null;
+      _step = WelcomeStep.ask;
     });
   }
 
@@ -195,8 +242,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
     }
     act(() async {
       try {
-        await a.createPersonal(ticket, name);
+        await a.createPersonal(ticket, name, newToMe: _newToMe, terms: _termsAsked);
       } on ApiError catch (e) {
+        // Others came into force meanwhile: those are read and ticked.
+        if (termsChanged(e) case final terms? when mounted) {
+          setState(() {
+            _termsAsked = terms;
+            _terms = false;
+          });
+        }
         if (!_expired(e)) rethrow;
       }
     });
@@ -216,6 +270,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
   Widget build(BuildContext context) => switch (_step) {
     WelcomeStep.phone => _phoneStep(),
     WelcomeStep.code => _codeStep(),
+    WelcomeStep.ask => _askStep(),
+    WelcomeStep.prove => _proveStep(),
+    WelcomeStep.noWay => _noWayStep(),
     WelcomeStep.create => _createStep(),
   };
 
@@ -303,10 +360,64 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
     ],
   );
 
+  Widget _askStep() => WayIn(
+    small: true,
+    title: 'Is this a new number for you?',
+    line: '${showPhone(_e164)} is on a Taskiem account that has not been used for a long time. Phone networks give unused numbers to new people.',
+    children: [
+      AuthButton(
+        label: 'Yes, it\'s new to me',
+        enabled: !busy,
+        onTap: () => setState(() {
+          error = null;
+          _newToMe = true;
+          _step = WelcomeStep.create;
+        }),
+      ),
+      const SizedBox(height: 12),
+      AuthButton(label: busy ? 'Checking…' : 'No, it\'s still mine', soft: true, enabled: !busy, onTap: _mine),
+      if (error != null) WayInError(error),
+      const SizedBox(height: 6),
+      AuthLink(label: 'Use another number', onTap: busy ? null : _back),
+    ],
+  );
+
+  Widget _proveStep() => WayIn(
+    small: true,
+    title: 'Prove it\'s you',
+    line: heldWhy,
+    children: [
+      if (widget.auth case final a?) SecondProof(auth: a, ways: _ways, inPage: true, onProved: a.openHeld),
+      const SizedBox(height: 6),
+      AuthLink(label: 'Not now', onTap: _ask),
+    ],
+  );
+
+  Widget _noWayStep() => WayIn(
+    small: true,
+    title: 'We can\'t open it yet',
+    line: 'A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.',
+    children: [
+      _words('Still have your old phone? Sign in on it and add an email or a passkey in Settings, then come back here.'),
+      if (_support case final s?) ...[
+        _words('If not, write to $s and we\'ll help you.'),
+        const SizedBox(height: 8),
+        AuthButton(label: 'Write to us', onTap: () => openInBrowser(Uri(scheme: 'mailto', path: s))),
+      ],
+      const SizedBox(height: 6),
+      AuthLink(label: 'Back', onTap: _ask),
+    ],
+  );
+
+  Widget _words(String words) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Builder(builder: (context) => Text(words, textAlign: TextAlign.center, style: tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text))),
+  );
+
   Widget _createStep() => WayIn(
     small: true,
     title: 'Make your account',
-    line: 'This number is new to Taskiem. Tell us your name to finish.',
+    line: _newToMe ? 'A new account of your own, on this number. Tell us your name to finish.' : 'This number is new to Taskiem. Tell us your name to finish.',
     children: [
       TkField(
         key: const ValueKey('name'),

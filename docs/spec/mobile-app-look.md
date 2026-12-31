@@ -178,12 +178,14 @@ pushed from an open screen is not under its `TkOpen`.
 | Saving one, a kind, a file of them | The name typed large after a green @ that is always there (`SavedNameBox`: one typed or pasted is taken off), what the bank calls the number under it, optional fields said so. A kind's fields are rows, each pressed for its own sheet (what it is, Required, Sensitive, Never share, Move it up, Remove this field). A file: a dashed place to choose it (`TkDashedBox`), then To save and Saved already, or What to fix by line; then how it came out (`TkCameOut`) |
 | Saved addresses | A home or a pin on a soft round, the address over two lines, Default in green on the title's line; the form with its name large and the area beside the phone, what is wrong with the phone under the two |
 | Notifications, Privacy, Privacy with people, Blocked people | Rows with their switch, or with what is chosen in green on the title's line (`TkListRow(stateUp:)`), each choice a sheet of ticked words. Blocked people: each with Unblock in words |
+| Help | What you asked, each with how it stands at its end (**Answered** in the accent), Taskiem's hours and email quiet under them, **Ask a person** at the foot; nothing asked yet, a round mark and what it is for. A question: who said what and when, one under the other, then Write again with **Send** at the foot |
 | Your standing | Where you stand in large words beside a round, red while something is in force; each decision with its day, why, and **Appeal** in words under it. A decision pressed has its own sheet |
 | Your contacts, From your contacts | Each with their face and when they were last here; pressed, a sheet of what may be done (`showTkActs`); **+** in the head finds people. Before the phone's contacts are read: what is sent and what is kept, a point each (`TkPoint`), then agree at the foot. Those found have Add and Chat |
 | Your link | On the green: your face and name, the code to scan on white, Share in lime with Copy beside it (`TkPineQuietCta`); Replace the link a row under it |
 | Someone's link, joining a group | Who it is in the middle, the face large, the name, a line (`TkMeet`), and one button at the foot |
 | New chat | The number first, on its own line with Find at its end; who has it stands under it, or Invite; the **Other ways** are rows, someone's link a sheet |
 | Archived, Message requests | The chats as on the Chats tab. Requests: invites to groups with Accept filled and Decline in words, then the messages |
+| A copy of your data | What is in the file, how to prove it is you, then one button that downloads it and hands it to the phone to keep |
 | Delete your account | What goes and what stays, how to prove it is you, then the code on lines; Delete stays pale until it is typed and is asked once more |
 | Orders from linked businesses | **Need you** (new, asks to cancel, not all came) with an amber dot, then Others; each with its reference on a line of its own, the money and how it stands at the end. All your orders a row at the end; **Draft an order for them** filled at the foot |
 | One of their orders | Who, with Message, and the total large at the end with how it stands; their note beside a green line; how far it has gone as a bar in five; the one step it waits on filled, the others in words, Cancel in red. Something wrong (a request to cancel, a short count, past the limit) is a note over the button. Then each line, which of yours it is under it with **Yes, that is it** and **Choose another** while it is new, and what they counted, amber when short. A change of yours stands over what they ordered, and its total is the one on top |
@@ -238,6 +240,7 @@ pushed from an open screen is not under its `TkOpen`.
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone in the middle: pine with a lime microphone in the light, lime in the dark (the founder, 27 December 2026); held over the green sheet, lime in both |
+| News from Taskiem | One quiet line over the bottom bar, on both sides: a grey icon and the words; a tap opens a sheet. New terms to agree to (`screens/terms.dart`: Read them, Not now, I agree) before an announcement (`screens/announcement.dart`) |
 
 ## The look: calm, as WhatsApp's (December 2026)
 

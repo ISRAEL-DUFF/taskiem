@@ -1038,15 +1038,22 @@ func (s *Server) joinSweep(ctx context.Context) error {
 	var errs []error
 	for _, tenant := range order {
 		ids := byTenant[tenant]
+		var failed []error
 		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			failed = nil
 			for _, id := range ids {
-				if _, err := s.joinAppTx(ctx, tx, tenant, id, true); err != nil {
+				// Each apart: one that fails leaves the business's others joined.
+				if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+					_, err := s.joinAppTx(ctx, tx, tenant, id, true)
 					return err
+				}); err != nil {
+					failed = append(failed, fmt.Errorf("tenant %s: thread %s: %w", tenant, id, err))
 				}
 			}
 			_, err := tx.Exec(ctx, `UPDATE customer_conversations SET link_checked_at = now() WHERE tenant_id = $1 AND id = ANY ($2) AND link_checked_at IS NULL`, tenant, ids)
 			return err
 		})
+		errs = append(errs, failed...)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: %w", tenant, err))
 			if err := mark(tenant, ids); err != nil {

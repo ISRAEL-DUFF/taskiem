@@ -182,6 +182,92 @@ var Alerts = []Alert{
 		Description: "People chats and groups are kept until the people delete them (decision 0069), so their tables only grow; a group keeps one copy of its messages and files (5b). Together they take over 150 GiB on disk, or grew by over 8 GiB in a day: plan the database's disk, and whether photos and files leave Postgres for object storage.",
 		Expr:        `sum(max by (table) (taskiem_people_storage_bytes)) > 161061273600 or (sum(max by (table) (taskiem_people_storage_bytes)) - sum(max by (table) (taskiem_people_storage_bytes offset 1d))) > 8589934592`,
 	},
+	// The money alarms (engine/moneywatch), the database's figures, which
+	// every pod says alike. Each stays up until someone deals with it.
+	{
+		Name: "TaskiemBusinessChargedTwice", Severity: "ticket", For: "0m",
+		Summary:     "A business paid Taskiem twice",
+		Description: "A business paid an invoice that was already paid, or cancelled. The payment changed nothing for it, so it is owed back. Up until someone refunds it and says so (Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="charged_twice"}) > 0`,
+	},
+	{
+		Name: "TaskiemMoneyNoOwner", Severity: "ticket", For: "0m",
+		Summary:     "Money came in for a wallet nobody holds",
+		Description: "Money reached a wallet at iswallet, under Taskiem's client, that no business or person on Taskiem holds: a closed account, or a connection removed by hand. Up until someone finds whose it is and says so (Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="no_owner"}) > 0`,
+	},
+	{
+		Name: "TaskiemClosedAccountMoney", Severity: "ticket", For: "0m",
+		Summary:     "An account was closed with money in its wallet",
+		Description: "Moderators closed a person's account while its Taskiem wallet held money, or could not say that it was empty. The money is still the person's. Up until someone pays it out and says so (Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0`,
+	},
+	{
+		Name: "TaskiemRecordsDiffer", Severity: "ticket", For: "0m",
+		Summary:     "A day of Taskiem's money records does not agree with the payment company's",
+		Description: "The daily check found payments that iswallet or Paystack has and Taskiem does not, or the other way round, or could not look at all. Up until someone looks into it and says so (Records check and Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="records_differ"}) > 0`,
+	},
+	{
+		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
+		Summary:     "A background job that moves or counts money has stopped",
+		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Background jobs in the staff console lists the jobs, and why one cannot finish.",
+		Expr:        `max by (background_job) (taskiem_job_stopped{money="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemJobStopped", Severity: "ticket", For: "2m",
+		Summary:     "A background job has stopped",
+		Description: "A background job that does not move money has not finished a round for 15 minutes to a day and a half, by the job: messages, orders, forms, copies or the backup wait. Background jobs in the staff console lists the jobs, and why one cannot finish.",
+		Expr:        `max by (background_job) (taskiem_job_stopped{money="no"}) > 0`,
+	},
+	{
+		Name: "TaskiemChannelDown", Severity: "page", For: "1m",
+		Summary:     "WhatsApp, texts or email are down",
+		Description: "A service that sign-in codes and most messages go by has not answered for some minutes, refuses what Taskiem sends, or is no longer set up on the server. Message channels in the staff console says which, since when, and what it answers.",
+		Expr:        `max by (channel) (taskiem_channel_down{main="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemOtherChannelDown", Severity: "ticket", For: "1m",
+		Summary:     "Telegram, Slack, email in or USSD are down",
+		Description: "A service that carries some messages has not answered for some minutes, refuses what Taskiem sends, or is no longer set up on the server. Message channels in the staff console says which, since when, and what it answers.",
+		Expr:        `max by (channel) (taskiem_channel_down{main="no"}) > 0`,
+	},
+	{
+		Name: "TaskiemChannelWarns", Severity: "ticket", For: "10m",
+		Summary:     "A service that carries messages will not work for long",
+		Description: "The money left with a texts provider runs out, Meta warns of the shared WhatsApp number, or message templates wait to be submitted or put right. Message channels in the staff console says what.",
+		Expr:        `max by (channel) (taskiem_channel_warns) > 0`,
+	},
+	{
+		Name: "TaskiemOrdersStuck", Severity: "page", For: "5m",
+		Summary:     "Orders or forms are not taken in",
+		Description: "Orders placed on businesses' pages, or forms filled in, have waited over 10 minutes to be taken in: the customers have had no answer. Stuck work in the staff console says whose, and since when.",
+		Expr:        `max by (kind) (taskiem_stuck_work{alarm="page"}) > 0`,
+	},
+	{
+		Name: "TaskiemWorkStuck", Severity: "ticket", For: "10m",
+		Summary:     "Work has waited too long",
+		Description: "Emails to businesses are not taken in, copies between linked businesses fail again and again, files of deleted forms are not deleted, data table keys are not renewed, or something sent to a business could not be read. Stuck work in the staff console says whose, and since when.",
+		Expr:        `max by (kind) (taskiem_stuck_work{alarm="ticket"}) > 0`,
+	},
+	{
+		Name: "TaskiemServiceFailing", Severity: "ticket", For: "5m",
+		Summary:     "A connected service does not answer",
+		Description: "Most calls to a service that businesses connect, for more than one of them, got no answer in the last hour. Connected services in the staff console says which, since when, and how it fails.",
+		Expr:        `max by (connector) (taskiem_service_failing) > 0`,
+	},
+	{
+		Name: "TaskiemServerKeyFailing", Severity: "page", For: "1m",
+		Summary:     "One of the server's own keys does not work, or ends within a week",
+		Description: "The key that seals every secret does not open them, the Xenibase key for data tables is refused, or one of the two, or the model that hears voice notes, ends within a week. Connected services in the staff console says which.",
+		Expr:        `max by (key) (taskiem_server_key_trouble{urgent="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemServerKeyEnds", Severity: "ticket", For: "10m",
+		Summary:     "One of the server's own keys ends within a month",
+		Description: "The Xenibase key for data tables, or the model that hears voice notes, ends within a month and is to be replaced before. Connected services in the staff console says which, and when.",
+		Expr:        `max by (key) (taskiem_server_key_trouble{urgent="no"}) > 0`,
+	},
 	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",
 		Summary:     "A Taskiem pod's metrics cannot be scraped",

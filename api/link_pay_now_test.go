@@ -410,6 +410,98 @@ func TestPaidOrderRefunded(t *testing.T) {
 	w.check("one transfer back each", len(w.sv.Transfers()) == 4, w.sv.Transfers())
 }
 
+// Payments out of the seller's wallet on hold (operator-console.md
+// #payouts-on-hold): a refund waits as any payment does, and goes once they
+// are not.
+func TestOrderRefundWaitsForAHold(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	id, ref := w.order("now")
+	w.accept(ref)
+	w.fromWallet(id)
+	for _, whose := range []any{w.sellerID, nil} {
+		w.exec(`INSERT INTO payout_holds (tenant_id, scope, reason, held_by) VALUES ($1, 'wallets', 'Looking into it', 'ops:test')`, whose)
+	}
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/cancel", nil)
+	again := func() {
+		t.Helper()
+		w.exec(`UPDATE link_orders_due SET due_at = now() - interval '1 second' WHERE kind = 'refund'`)
+		drainLinked(t, w.world)
+	}
+	lift := func(where string) {
+		t.Helper()
+		w.exec(`UPDATE payout_holds SET lifted_by = 'ops:test', lifted_why = 'All is well', lifted_at = now() WHERE lifted_at IS NULL AND ` + where)
+	}
+	drainLinked(t, w.world)
+	again()
+	w.check("held", len(w.sv.Transfers()) == 1 && refundOf(w.sellers(ref))["status"] == "due", []any{w.sv.Transfers(), w.sellers(ref)})
+	lift("tenant_id IS NOT NULL")
+	again()
+	w.check("everyone's still", len(w.sv.Transfers()) == 1 && refundOf(w.sellers(ref))["status"] == "due", w.sv.Transfers())
+	lift("true")
+	again()
+	w.check("gone by itself", len(w.sv.Transfers()) == 2 && refundOf(w.buyers(id))["status"] == "sent", []any{w.sv.Transfers(), w.buyers(id)})
+}
+
+// A refund whose answer was lost is only looked up while payments are on
+// hold: gone, it is recorded; else it waits. Long after, its records say how
+// it went before the seller is asked to send it by hand.
+func TestOrderRefundWhoseAnswerWasLost(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	again := func() {
+		t.Helper()
+		w.exec(`UPDATE link_orders_due SET due_at = now() - interval '1 second' WHERE kind = 'refund'`)
+		drainLinked(t, w.world)
+	}
+	hold := func(on bool) {
+		t.Helper()
+		if on {
+			w.exec(`INSERT INTO payout_holds (scope, reason, held_by) VALUES ('wallets', 'x', 'x')`)
+			return
+		}
+		w.exec(`UPDATE payout_holds SET lifted_by = 'x', lifted_why = 'x', lifted_at = now() WHERE lifted_at IS NULL`)
+	}
+	lose := false
+	cancelled := func() string {
+		t.Helper()
+		id, ref := w.order("now")
+		w.accept(ref)
+		w.fromWallet(id)
+		if lose {
+			w.sv.LoseNextPayment()
+		}
+		w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/cancel", nil)
+		return id
+	}
+	status := func(id string) any { t.Helper(); return refundOf(w.buyers(id))["status"] }
+
+	lose = true
+	gone := cancelled()
+	drainLinked(t, w.world)
+	w.check("its answer was lost", len(w.sv.Transfers()) == 2 && status(gone) == "due", w.sv.Transfers())
+	hold(true)
+	again()
+	w.check("found under the hold", len(w.sv.Transfers()) == 2 && status(gone) == "sent", w.buyers(gone))
+	hold(false)
+
+	lose = false
+	never := cancelled()
+	w.exec(`UPDATE link_refunds SET asked_at = now() - interval '1 hour' WHERE status = 'due'`)
+	hold(true)
+	again()
+	w.check("never went, and waits", len(w.sv.Transfers()) == 3 && status(never) == "due" && w.count(`SELECT count(*) FROM link_refunds WHERE status = 'due' AND asked_at IS NULL`) == 1, w.sv.Transfers())
+	hold(false)
+	again()
+	w.check("goes after", len(w.sv.Transfers()) == 4 && status(never) == "sent", w.buyers(never))
+
+	lose = true
+	old := cancelled()
+	drainLinked(t, w.world)
+	w.exec(`UPDATE link_refunds SET asked_at = now() - interval '25 hours' WHERE status = 'due'`)
+	w.sv.RefuseNextPayout("IDEMPOTENCY_KEY_REUSED")
+	again()
+	w.check("found a day later", len(w.sv.Transfers()) == 6 && status(old) == "sent" && refundOf(w.buyers(old))["by_hand"] == nil, w.buyers(old))
+}
+
 // With no wallet to send it from, the seller sends the money back itself
 // and says so; money that comes for an order already cancelled goes back
 // the same way, never lost.
