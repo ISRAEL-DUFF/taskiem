@@ -274,7 +274,7 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   await page.route("**/v1/me/apps/gorro/sent", (r) =>
     r.fulfill(
       json({
-        customer: { id: "cus_8f2", name: "Tunde Bello", phone: "+2348031234567" },
+        customer: { id: "cus_8f2", name: "Tunde Bello", phone: "+2348031234567", wallet_account: { number: "9012345678", bank: "Moniepoint", name: "TUNDE BELLO" } },
         sent: [{ id: "req_2", command: "save", title: "Save money", state: "done", at: "2026-12-29T12:10:00Z", values: [{ label: "How much", value: "₦5,000" }] }],
       }),
     ),
@@ -324,6 +324,7 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   await look(page, "you-app");
   await page.goto("/you/apps/gorro/sent");
   await expect(page.getByText("Save money")).toBeVisible();
+  await expect(page.getByText("9012345678, Moniepoint, TUNDE BELLO")).toBeVisible();
   await look(page, "you-sent");
   added = false;
   await page.goto("/a/gorro");

@@ -527,6 +527,7 @@ class _AppChatCardState extends State<AppChatCard> {
     final when = at == null ? '' : (dayInWords(at, widget.now()) == 'today' ? clock(at) : '${dayInWords(at, widget.now())}, ${clock(at)}');
     final words = switch (c.trouble) {
       'refused' || 'nonsense' => '${c.name} sent something we could not show.',
+      'unfinished' => '${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.',
       'gone' => '${c.name} cannot do that now.',
       'paused' => '${c.name} has paused its app.',
       'closed' => '${c.name} has closed its app.',

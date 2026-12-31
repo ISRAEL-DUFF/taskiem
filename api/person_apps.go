@@ -398,6 +398,15 @@ func (s *Server) appFormTx(ctx context.Context, tx pgx.Tx, a *personApp, j *appJ
 	return nil
 }
 
+// errAppBusy is a person, or an app, asking for too much at once.
+var errAppBusy = customerSendErr{http.StatusTooManyRequests, "Too many requests just now. Wait a moment."}
+
+// appRunAllowed keeps one person, and an app's people together, from using
+// up the runs of the business's plan on a command a workflow answers.
+func (s *Server) appRunAllowed(who appWho, a *personApp) bool {
+	return s.limiter("app-run:"+who.person.String()+"/"+a.Tenant.String(), time.Minute, 15).Allow() && s.limiter("app-run-all:"+a.Tenant.String(), 2*time.Second, 60).Allow()
+}
+
 // errAppCommandGone is a command that cannot be answered as the business
 // has set it now.
 var errAppCommandGone = errors.New("the command is not available")
@@ -418,7 +427,7 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 		input = map[string]any{}
 	}
 	if !s.limiter("app-use:"+who.person.String()+"/"+a.Tenant.String(), 2*time.Second, 20).Allow() || !s.limiter("app-all:"+a.Tenant.String(), 20*time.Millisecond, 200).Allow() {
-		return card, customerSendErr{http.StatusTooManyRequests, "Too many requests just now. Wait a moment."}
+		return card, errAppBusy
 	}
 	card.Command, card.Title = c.Name, c.Label()
 	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, home: a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
@@ -429,6 +438,9 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 	err = s.appDoorTx(ctx, who.person, a.Tenant, "app.use", map[string]any{"reads": "true"}, func(tx pgx.Tx) error {
 		if err := s.appFormTx(ctx, tx, a, j); err != nil || len(j.probs) > 0 {
 			return err
+		}
+		if j.reads && j.tool != nil && !s.appRunAllowed(who, a) {
+			return errAppBusy
 		}
 		var err error
 		if j.cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
@@ -588,14 +600,20 @@ func (s *Server) sendApp(ctx context.Context, a *personApp, conn *appConnRow, q 
 	if err != nil && !errors.As(err, &t) {
 		return res, nil, err
 	}
-	s.markAppHealth(ctx, a, t)
+	s.markAppHealth(ctx, a, t, res.Status)
 	return res, t, nil
 }
 
 // markAppHealth keeps how a company's system is doing: five failures in a
 // row, and it is asked once a minute until it is back, and its people told.
-func (s *Server) markAppHealth(ctx context.Context, a *personApp, t *bizapps.Trouble) {
+// Only no answer, an error of its own, or our signature refused counts: a
+// no to one person's request (another 4xx, words we cannot show) says that
+// it is up, and must not switch it off for everyone.
+func (s *Server) markAppHealth(ctx context.Context, a *personApp, t *bizapps.Trouble, status int) {
 	ctx = context.WithoutCancel(ctx)
+	if t != nil && t.Kind != bizapps.Down && t.Kind != bizapps.Slow && status != http.StatusUnauthorized {
+		t = nil
+	}
 	tell := false
 	err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
 		if t == nil {
@@ -689,6 +707,9 @@ func (s *Server) settleApp(ctx context.Context, a *personApp, j *appJob, res biz
 		card.View, card.State = "unknown", "unknown"
 	case "trouble":
 		card.View, card.Trouble = "trouble", t.Kind
+		if t.Kind == appUnfinished {
+			card.Help = &a.Doc.Help
+		}
 	default:
 		card.reply(res.Reply)
 	}
@@ -696,6 +717,10 @@ func (s *Server) settleApp(ctx context.Context, a *personApp, j *appJob, res biz
 }
 
 // --- workflows ---
+
+// appUnfinished is the trouble of a workflow that changes things and
+// stopped on the way.
+const appUnfinished = "unfinished"
 
 // appToolWait is how long a workflow is waited for before its card says it
 // is on its way.
@@ -705,11 +730,25 @@ const appToolWait = 8 * time.Second
 // for its answer.
 func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *appJob, card appCard) (appCard, error) {
 	ctx = context.WithoutCancel(ctx)
-	run, _, err := s.startForCustomer(ctx, a.Tenant, customerStart{tool: j.tool.row, def: j.tool.def, input: j.input, actor: customerAppActor(who.person), shown: j.cust.ID, kind: "system",
-		channel: "app", dedup: "app-request:" + j.id.String(), customer: asMap(j.cust)})
+	dedup := "app-request:" + j.id.String()
+	var run uuid.UUID
+	var err error
+	if j.unsure {
+		run, err = s.appRunOf(ctx, a.Tenant, dedup)
+	}
+	if err == nil && run == uuid.Nil {
+		j.unsure = false // it never started
+		var started error
+		if run, _, started = s.startForCustomer(ctx, a.Tenant, customerStart{tool: j.tool.row, def: j.tool.def, input: j.input, actor: appRunActor(j.cust.ID), shown: j.cust.ID, kind: "system",
+			channel: "app", dedup: dedup, customer: asMap(j.cust)}); started != nil {
+			// It may have started all the same, and only its record failed.
+			if run, err = s.appRunOf(ctx, a.Tenant, dedup); err == nil && run == uuid.Nil {
+				return s.settleApp(ctx, a, j, bizapps.Result{}, &bizapps.Trouble{Kind: bizapps.Down, Why: "the workflow could not start: " + plainError(started)}, card)
+			}
+		}
+	}
 	if err != nil {
-		t := &bizapps.Trouble{Kind: bizapps.Down, Why: "the workflow could not start: " + plainError(err)}
-		return s.settleApp(ctx, a, j, bizapps.Result{}, t, card)
+		return s.settleApp(ctx, a, j, bizapps.Result{}, &bizapps.Trouble{Kind: bizapps.Down, Why: "whether the workflow started could not be read", Maybe: true}, card)
 	}
 	if err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE app_requests SET run_id = $2 WHERE id = $1`, j.id, run)
@@ -718,7 +757,7 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 		return card, err
 	}
 	for until := time.Now().Add(appToolWait); ; {
-		reply, t, ended, err := s.appToolReply(ctx, who.person, a, run)
+		reply, t, ended, err := s.appToolReply(ctx, a.Tenant, j.cust.ID, run, j.reads)
 		if err != nil {
 			return card, err
 		}
@@ -734,6 +773,23 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 	}
 }
 
+// appRunActor is who a run an app's command starts is started by: the
+// person as this company knows them, never Taskiem's own id of them, which
+// two companies could compare.
+func appRunActor(customer string) string { return "app:" + customer }
+
+// appRunOf is the run a request started; uuid.Nil when it started none.
+func (s *Server) appRunOf(ctx context.Context, tenant uuid.UUID, dedup string) (uuid.UUID, error) {
+	var run uuid.UUID
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT run_id FROM trigger_receipts WHERE tenant_id = $1 AND trigger_id LIKE 'customer_tool/%' AND dedup_key = $2`, tenant, dedup).Scan(&run)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
+	}
+	return run, err
+}
+
 // asMap is a value as a run's trigger holds it.
 func asMap(v any) map[string]any {
 	raw, _ := json.Marshal(v)
@@ -743,16 +799,21 @@ func asMap(v any) map[string]any {
 }
 
 // appToolReply is what a workflow answered, as an app's answer; ended
-// false while it runs.
-func (s *Server) appToolReply(ctx context.Context, person uuid.UUID, a *personApp, run uuid.UUID) (bizapps.Reply, *bizapps.Trouble, bool, error) {
-	m, err := s.customerAnswer(ctx, a.Tenant, run, customerAppActor(person), 0)
+// false while it runs. One that changes things and failed may have done some
+// of it, so nobody is offered to try it again.
+func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer string, run uuid.UUID, reads bool) (bizapps.Reply, *bizapps.Trouble, bool, error) {
+	m, err := s.customerAnswer(ctx, tenant, run, appRunActor(customer), 0)
 	if err != nil {
 		return bizapps.Reply{}, nil, false, err
 	}
 	switch m.Status {
 	case "completed":
 	case "failed", "cancelled":
-		return bizapps.Reply{}, &bizapps.Trouble{Kind: bizapps.Down, Why: "the workflow " + m.Status}, true, nil
+		kind := appUnfinished
+		if reads {
+			kind = bizapps.Down
+		}
+		return bizapps.Reply{}, &bizapps.Trouble{Kind: kind, Why: "the workflow " + m.Status}, true, nil
 	default:
 		return bizapps.Reply{}, nil, false, nil
 	}
@@ -835,25 +896,34 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 		var version, tries int
 		var env map[string]any
 		var at time.Time
-		if err := tx.QueryRow(ctx, `SELECT state, command, version, tries, input, COALESCE(ended_at, created_at) FROM app_requests WHERE id = $1 AND person_id = $2 AND kind = 'command' FOR UPDATE`, req, who.person).
-			Scan(&state, &command, &version, &tries, &env, &at); err != nil {
+		var run *uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT state, command, version, tries, input, run_id, COALESCE(ended_at, created_at) FROM app_requests WHERE id = $1 AND person_id = $2 AND kind = 'command' FOR UPDATE`, req, who.person).
+			Scan(&state, &command, &version, &tries, &env, &run, &at); err != nil {
 			return err
 		}
 		c, ok := a.Doc.Command(command)
 		card.Command, card.Title, card.Request = command, c.Label(), &req
+		// Asked again about one that may have happened, "ask again" would be
+		// a new request, and could do it twice.
+		changed := customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
+		if state != "asking" {
+			changed.msg = a.Doc.Name + " changed since, so this cannot be asked again. Ask " + a.Doc.Name + " itself whether it was done."
+		}
 		switch {
 		case state == "asking" && time.Since(at) > appAskFor:
 			return customerSendErr{http.StatusConflict, "That waited too long. Ask again."}
 		case state == "asking" && (version != a.Version || !ok):
-			return customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
+			return changed
+		case state == "unknown" && !ok:
+			return changed
 		case state == "asking", state == "unknown" && ok, state == "working" && tries > 0 && ok && time.Since(at) > appStuck:
 		case state == "working":
 			return customerSendErr{http.StatusConflict, "That is on its way."}
 		default:
 			return customerSendErr{http.StatusConflict, "That was answered already."}
 		}
-		if state != "asking" && c.Workflow != "" {
-			// Its run was started once: the card fills itself in.
+		if state != "asking" && c.Workflow != "" && run != nil {
+			// Its run was started: the card fills itself in.
 			return customerSendErr{http.StatusConflict, "That is on its way."}
 		}
 		j.cmd = c
@@ -863,9 +933,12 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 		}
 		j.input = in
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
-			return customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
+			return changed
 		} else if err != nil {
 			return err
+		}
+		if j.tool != nil && !s.appRunAllowed(who, a) {
+			return errAppBusy
 		}
 		j.unsure = state != "asking"
 		j.reads = false // it was asked about: whatever it is now, treat it so
@@ -979,9 +1052,19 @@ func (s *Server) findMyApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"app": a.out()})
 }
 
-// myAppOf is the app in the address, added.
+// myAppOf is the app in the address, added: from the person's own list, so
+// one that is closed, or whose business is suspended, can still be looked at
+// and removed; else by a word it had before.
 func (s *Server) myAppOf(r *http.Request) (*personApp, error) {
-	a, err := s.findApp(r.Context(), principalFrom(r.Context()).UserID, chi.URLParam(r, "handle"))
+	ctx, person, handle := r.Context(), principalFrom(r.Context()).UserID, chi.URLParam(r, "handle")
+	apps, err := s.personApps(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(apps, func(a personApp) bool { return a.Handle == handle }); i >= 0 {
+		return &apps[i], nil
+	}
+	a, err := s.findApp(ctx, person, handle)
 	if err == nil && !a.Added {
 		err = errAppNotAdded
 	}
@@ -1220,7 +1303,7 @@ func (s *Server) removeMyApp(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.dropApp(r.Context(), who, a)
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, errAppNotAdded) { // removed already, on another device
 		s.personFail(w, r, err)
 		return
 	}

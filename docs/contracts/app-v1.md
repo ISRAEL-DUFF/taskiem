@@ -116,7 +116,7 @@ Anything else is trouble. The person is told in plain words, and you see why und
 | Nothing in time, or `5xx` | You did not answer | Reads: once more |
 | `401`, `403`, another `4xx`, or JSON we cannot draw | You sent something we could not show | No |
 
-After 5 failures one after another we ask your system once a minute until it answers, and tell your owners once.
+When it does not answer, answers `5xx`, or answers `401` 5 times one after another, we ask your system once a minute until it answers, and tell your owners once. Another `4xx` does not count: it is a no to one request.
 
 ## Previews
 

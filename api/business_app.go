@@ -694,11 +694,16 @@ func appGoLiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, version int, 
 			return err
 		}
 	}
-	// Paused stays paused: its business says when it answers again.
-	if _, err := tx.Exec(ctx, `UPDATE business_apps SET status = CASE WHEN status = 'paused' THEN 'paused' ELSE 'live' END, live_version = $2, live_at = COALESCE(live_at, now()), updated_by = $3 WHERE tenant_id = $1`, tenant, version, by); err != nil {
+	// Paused stays paused: its business says when it answers again. Closed is
+	// for good.
+	tag, err := tx.Exec(ctx, `UPDATE business_apps SET status = CASE WHEN status = 'paused' THEN 'paused' ELSE 'live' END, live_version = $2, live_at = COALESCE(live_at, now()), updated_by = $3 WHERE tenant_id = $1 AND status <> 'closed'`, tenant, version, by)
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `SELECT taskiem_app_handle_mark($1, true)`, tenant)
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%w: this app is closed", errConflict)
+	}
+	_, err = tx.Exec(ctx, `SELECT taskiem_app_handle_mark($1, true)`, tenant)
 	return err
 }
 
@@ -728,6 +733,9 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
 			return err
+		}
+		if a.Status == "closed" {
+			return fmt.Errorf("%w: this app is closed", errConflict)
 		}
 		if a.Rev != rev {
 			return fmt.Errorf("%w: the app was changed while it was being checked; publish again", errConflict)
@@ -1045,9 +1053,12 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 
 // businessAppRequest is GET /v1/app/requests/{id}: one, with what was sent
 // and what came back while they are kept (7 days). Opening it is on the
-// record: it is a customer's.
+// record: it is a customer's. What a person filled in and has not said yes
+// to is theirs alone, and whoever may not see customers' details sees which
+// were filled in, not what (hidden).
 func (s *Server) businessAppRequest(w http.ResponseWriter, r *http.Request) {
-	ctx, tenant := r.Context(), principalFrom(r.Context()).TenantID
+	ctx, p := r.Context(), principalFrom(r.Context())
+	tenant := p.TenantID
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		s.fail(w, r, pgx.ErrNoRows)
@@ -1058,6 +1069,7 @@ func (s *Server) businessAppRequest(w http.ResponseWriter, r *http.Request) {
 		Input  any  `json:"input,omitempty"`
 		Answer any  `json:"answer,omitempty"`
 		Kept   bool `json:"kept"`
+		Hidden bool `json:"hidden,omitempty"`
 	}{}
 	err = s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+appRequestCols+` FROM app_requests WHERE tenant_id = $1 AND id = $2`, tenant, id)
@@ -1074,6 +1086,18 @@ func (s *Server) businessAppRequest(w http.ResponseWriter, r *http.Request) {
 		out.Input, out.Answer = s.openAppBody(ctx, tx, tenant, in), s.openAppBody(ctx, tx, tenant, ans)
 		out.Kept = in != nil || ans != nil
 		if !out.Kept {
+			return nil
+		}
+		if out.State == "asking" || out.State == "cancelled" {
+			out.Input = nil
+		}
+		if out.Kind != "try" && !p.Can(PermPIIReveal) {
+			if m, ok := out.Input.(map[string]any); ok {
+				for k := range m {
+					m[k] = "•••"
+				}
+			}
+			out.Answer, out.Hidden = nil, true
 			return nil
 		}
 		return auditTx(r, tx, "app.request.open", id.String(), map[string]any{"customer": strOr(out.Customer)})

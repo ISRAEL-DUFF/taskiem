@@ -110,6 +110,10 @@ func (s *Server) opsAppAction(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if action == "approve" || action == "refuse" {
+			// Locked: its business may be closing it, or sending another.
+			if _, err := loadBusinessApp(ctx, tx, tenant, true); err != nil {
+				return err
+			}
 			vs, err := appVersions(ctx, tx, tenant, `state = 'waiting'`)
 			if err != nil {
 				return err

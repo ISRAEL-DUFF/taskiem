@@ -22,7 +22,8 @@ The founder: a business should have "a namespace in the chat", so that a person 
 ## Consequences
 
 - Tables of migration 01910. What a person has (`person_apps`…) is behind the person's wall and what a company has behind the business's; `taskiem_app_enter` is the one door between them.
-- A company whose system fails 5 times running is asked once a minute until it answers. People are told it is down, and its owners are told once.
+- A run a workflow command starts is the customer's by their id at that company, never Taskiem's own id of them. A workflow that changes things and stops on the way is never offered again by a button: some of it may have been done.
+- A company whose system does not answer 5 times running is asked once a minute until it answers. People are told it is down, and its owners are told once.
 - When a company's paid plan ends, its live app goes on answering, so its customers are not cut off; it cannot publish until it pays again. This is the founder's to change.
 - An app can be stopped by Taskiem at once, from the operator console or from a report.
 

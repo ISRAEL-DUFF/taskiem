@@ -162,7 +162,7 @@ export function YourAppPage() {
 }
 
 interface Sent {
-  customer: { id?: string; name?: string; phone?: string; email?: string; wallet_account?: string };
+  customer: { id?: string; name?: string; phone?: string; email?: string; wallet_account?: { number: string; bank?: string; name?: string } };
   sent: { id: string; title: string; state: string; at: string; values?: { label: string; value: string }[] }[];
 }
 
@@ -176,7 +176,7 @@ export function AppSentPage() {
     ["Your name", c.name, "members"],
     ["Your phone number", c.phone, "phone"],
     ["Your email", c.email, "mail"],
-    ["Your wallet’s account number", c.wallet_account, "bank"],
+    ["Your wallet’s account number", c.wallet_account && [c.wallet_account.number, c.wallet_account.bank, c.wallet_account.name].filter(Boolean).join(", "), "bank"],
     ["The number it knows you by", c.id, "lock"],
   ].filter((x): x is [string, string, string] => !!x[1]);
   return (

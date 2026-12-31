@@ -279,6 +279,26 @@ class TkTokens {
   final Color factAddressBg;
   /// `--fact-address-ink`
   final Color factAddressInk;
+  /// `--app-ink`
+  final Color appInk;
+  /// `--app-green`
+  final Color appGreen;
+  /// `--app-teal`
+  final Color appTeal;
+  /// `--app-blue`
+  final Color appBlue;
+  /// `--app-purple`
+  final Color appPurple;
+  /// `--app-pink`
+  final Color appPink;
+  /// `--app-red`
+  final Color appRed;
+  /// `--app-orange`
+  final Color appOrange;
+  /// `--app-brown`
+  final Color appBrown;
+  /// `--app-grey`
+  final Color appGrey;
   /// `--veil`
   final Color veil;
 
@@ -418,6 +438,16 @@ class TkTokens {
     required this.factEmailInk,
     required this.factAddressBg,
     required this.factAddressInk,
+    required this.appInk,
+    required this.appGreen,
+    required this.appTeal,
+    required this.appBlue,
+    required this.appPurple,
+    required this.appPink,
+    required this.appRed,
+    required this.appOrange,
+    required this.appBrown,
+    required this.appGrey,
     required this.veil,
   });
 
@@ -558,6 +588,16 @@ class TkTokens {
     Color? factEmailInk,
     Color? factAddressBg,
     Color? factAddressInk,
+    Color? appInk,
+    Color? appGreen,
+    Color? appTeal,
+    Color? appBlue,
+    Color? appPurple,
+    Color? appPink,
+    Color? appRed,
+    Color? appOrange,
+    Color? appBrown,
+    Color? appGrey,
     Color? veil,
   }) =>
       TkTokens(
@@ -696,6 +736,16 @@ class TkTokens {
         factEmailInk: factEmailInk ?? this.factEmailInk,
         factAddressBg: factAddressBg ?? this.factAddressBg,
         factAddressInk: factAddressInk ?? this.factAddressInk,
+        appInk: appInk ?? this.appInk,
+        appGreen: appGreen ?? this.appGreen,
+        appTeal: appTeal ?? this.appTeal,
+        appBlue: appBlue ?? this.appBlue,
+        appPurple: appPurple ?? this.appPurple,
+        appPink: appPink ?? this.appPink,
+        appRed: appRed ?? this.appRed,
+        appOrange: appOrange ?? this.appOrange,
+        appBrown: appBrown ?? this.appBrown,
+        appGrey: appGrey ?? this.appGrey,
         veil: veil ?? this.veil,
       );
 }
@@ -836,6 +886,16 @@ const tkLight = TkTokens(
   factEmailInk: Color(0xFF1B3A72),
   factAddressBg: Color(0xFFFFE6BC),
   factAddressInk: Color(0xFF6A3F06),
+  appInk: Color(0xFFFFFFFF),
+  appGreen: Color(0xFF1B7F3B),
+  appTeal: Color(0xFF0F766E),
+  appBlue: Color(0xFF1D5FD0),
+  appPurple: Color(0xFF4535C8),
+  appPink: Color(0xFFB4246F),
+  appRed: Color(0xFFB3261E),
+  appOrange: Color(0xFFB4440E),
+  appBrown: Color(0xFF6B4A35),
+  appGrey: Color(0xFF4B5563),
   veil: Color(0x610E1A14),
 );
 
@@ -975,6 +1035,16 @@ const tkDark = TkTokens(
   factEmailInk: Color(0xFFB3CEFA),
   factAddressBg: Color(0xFF47320F),
   factAddressInk: Color(0xFFFFD48A),
+  appInk: Color(0xFFFFFFFF),
+  appGreen: Color(0xFF1B7F3B),
+  appTeal: Color(0xFF0F766E),
+  appBlue: Color(0xFF1D5FD0),
+  appPurple: Color(0xFF4535C8),
+  appPink: Color(0xFFB4246F),
+  appRed: Color(0xFFB3261E),
+  appOrange: Color(0xFFB4440E),
+  appBrown: Color(0xFF6B4A35),
+  appGrey: Color(0xFF4B5563),
   veil: Color(0x610E1A14),
 );
 

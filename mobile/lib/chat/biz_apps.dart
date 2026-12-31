@@ -115,7 +115,14 @@ class AppsApi {
     return (
       person: [
         for (final (k, label) in const [('name', 'Your name'), ('phone', 'Your phone number'), ('email', 'Your email'), ('wallet_account', 'Your wallet’s account number'), ('id', 'The number it knows you by')])
-          if (c[k] is String && (c[k] as String).isNotEmpty) (label, c[k] as String),
+          if (switch (c[k]) {
+                final String s => s,
+                // The account: its number, bank and the name on it.
+                final Map<dynamic, dynamic> m => [for (final x in const ['number', 'bank', 'name']) _s(m[x])].where((x) => x.isNotEmpty).join(', '),
+                _ => '',
+              }
+              case final said when said.isNotEmpty)
+            (label, said),
       ],
       sent: [
         for (final x in _maps(j['sent']))

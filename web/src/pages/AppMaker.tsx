@@ -894,7 +894,7 @@ function ActivityTab({ d }: { d: AppDoc }) {
 
 /** One thing asked, opened: that is written down, since it is a customer's. */
 function Asked({ id }: { id: string }) {
-  const r = useLoad(() => get<AppRequest & { input?: unknown; answer?: unknown; kept: boolean }>(`/v1/app/requests/${id}`), [id]);
+  const r = useLoad(() => get<AppRequest & { input?: unknown; answer?: unknown; kept: boolean; hidden?: boolean }>(`/v1/app/requests/${id}`), [id]);
   const x = r.data;
   if (!x) return r.error ? <ErrorBox error={r.error} /> : <Skeleton rows={1} />;
   return (
@@ -919,7 +919,9 @@ function Asked({ id }: { id: string }) {
       {x.run_id && <Link to={`/runs/${x.run_id}`}>See the workflow’s work</Link>}
       {x.kept ? (
         <>
-          <Raw label="They filled in" value={x.input ?? {}} />
+          {x.input !== undefined && <Raw label="They filled in" value={x.input} />}
+          {x.input === undefined && (x.state === "asking" || x.state === "cancelled") && <p className="hint">They have not said yes, so what they filled in is not shown.</p>}
+          {x.hidden && <p className="hint">Customers’ details are hidden from you. An owner can let you see them.</p>}
           {x.answer !== undefined && <Raw label="Your system answered" value={x.answer} />}
           <p className="hint">Kept for 7 days so you can find faults. That you opened it is written in your audit log.</p>
         </>

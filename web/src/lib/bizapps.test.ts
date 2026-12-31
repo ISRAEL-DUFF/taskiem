@@ -41,6 +41,9 @@ describe("business apps", () => {
     expect(appTroubleWords({ name: "Gorro", trouble: "stopped", note: "People were asked for their PIN." })).toBe("Taskiem has paused Gorro. People were asked for their PIN.");
     expect(appTryAgain({ trouble: "down", command: "balance" })).toBe(true);
     expect(appTryAgain({ trouble: "stopped", command: "balance" })).toBe(false);
+    // Some of it may have been done: never a button that does it again.
+    expect(appTroubleWords({ name: "Gorro", trouble: "unfinished" })).toContain("ask Gorro before you try again");
+    expect(appTryAgain({ trouble: "unfinished", command: "book" })).toBe(false);
   });
 
   it("says what is seen, and which title is a figure", () => {

@@ -100,7 +100,9 @@ CREATE TABLE app_handles (
   -- Went live with it once: then letting it go keeps it 12 months.
   live_at       timestamptz,
   -- Let go: still the business's until then, and answers for its app.
-  free_at       timestamptz
+  free_at       timestamptz,
+  -- Other spellings of it that were live: they still find the app.
+  once          text[] NOT NULL DEFAULT '{}'
 );
 CREATE UNIQUE INDEX app_handles_one ON app_handles (tenant_id) WHERE free_at IS NULL;
 
@@ -148,7 +150,7 @@ CREATE TABLE app_requests (
   state         text NOT NULL CHECK (state IN ('asking', 'working', 'done', 'sorry', 'trouble', 'unknown', 'cancelled')),
   reads         boolean NOT NULL DEFAULT false,
   -- Why there was trouble: its kind, and words for the business.
-  trouble       text CHECK (trouble IN ('down', 'slow', 'refused', 'nonsense')),
+  trouble       text CHECK (trouble IN ('down', 'slow', 'refused', 'nonsense', 'unfinished')),
   why           text CHECK (char_length(why) <= 500),
   run_id        uuid,
   took_ms       int,
@@ -223,8 +225,9 @@ BEGIN
     RETURN 'ok';
   END IF;
   IF v_now.fold = p_fold THEN
-    -- The same word spelled another way (g0rro, gorro).
-    UPDATE app_handles h SET handle = p_handle WHERE h.fold = p_fold;
+    -- The same word spelled another way (g0rro, gorro): one that is live
+    -- answers as it is until the version that spells it so goes live.
+    UPDATE app_handles h SET handle = p_handle WHERE h.fold = p_fold AND h.live_at IS NULL;
     RETURN 'ok';
   END IF;
   DELETE FROM app_handles h WHERE h.fold = p_fold AND h.free_at <= now();
@@ -259,7 +262,10 @@ BEGIN
     RAISE EXCEPTION 'a business marks its own word only' USING ERRCODE = '42501';
   END IF;
   IF p_live THEN
-    UPDATE app_handles h SET live_at = COALESCE(h.live_at, now()) WHERE h.tenant_id = p_tenant AND h.free_at IS NULL;
+    UPDATE app_handles h SET live_at = COALESCE(h.live_at, now()), handle = v.word,
+        once = CASE WHEN h.handle <> v.word AND h.live_at IS NOT NULL THEN array_append(array_remove(h.once, v.word), h.handle) ELSE h.once END
+      FROM (SELECT x.document ->> 'handle' AS word FROM business_app_versions x WHERE x.tenant_id = p_tenant AND x.state = 'live') v
+     WHERE h.tenant_id = p_tenant AND h.free_at IS NULL;
   ELSE
     DELETE FROM app_handles h WHERE h.tenant_id = p_tenant AND h.free_at IS NULL AND h.live_at IS NULL;
     UPDATE app_handles h SET free_at = now() + interval '12 months' WHERE h.tenant_id = p_tenant AND h.free_at IS NULL;
@@ -282,7 +288,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     JOIN business_apps a ON a.tenant_id = h.tenant_id
     JOIN tenants t ON t.id = a.tenant_id AND t.status = 'active' AND t.kind = 'business'
     JOIN business_app_versions v ON v.tenant_id = a.tenant_id AND v.version = a.live_version
-   WHERE h.handle = p_handle AND h.live_at IS NOT NULL AND (h.free_at IS NULL OR h.free_at > now()) AND a.checked_at IS NOT NULL AND a.status <> 'draft'
+   WHERE (h.handle = p_handle OR h.once @> ARRAY[p_handle]) AND h.live_at IS NOT NULL AND (h.free_at IS NULL OR h.free_at > now()) AND a.checked_at IS NOT NULL AND a.status <> 'draft'
 $$;
 -- +goose StatementEnd
 

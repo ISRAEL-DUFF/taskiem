@@ -60240,7 +60240,7 @@ paths:
       tags:
       - Tools
       summary: 'One request'
-      description: 'With what was sent and what came back while they are kept, 7 days; opening one is in the audit log.'
+      description: 'With what was sent and what came back while they are kept, 7 days; opening one is in the audit log. What a person filled in and did not say yes to is left out, and so are details without pii.reveal (hidden).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -63698,6 +63698,9 @@ components:
           additionalProperties: true
         kept:
           type: boolean
+        hidden:
+          type: boolean
+          description: 'Whoever asks may not see customers'' details (pii.reveal), so what was filled in and answered is left out.'
       additionalProperties: false
       required:
       - id

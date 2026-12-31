@@ -133,6 +133,8 @@ export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): 
     case "refused":
     case "nonsense":
       return `${c.name} sent something we could not show.`;
+    case "unfinished":
+      return `${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.`;
     case "gone":
       return `${c.name} cannot do that now.`;
     case "paused":

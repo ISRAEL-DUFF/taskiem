@@ -57,6 +57,7 @@ app_handles.fold
 app_handles.free_at
 app_handles.handle
 app_handles.live_at
+app_handles.once
 app_handles.tenant_id
 app_requests.answer
 app_requests.created_at

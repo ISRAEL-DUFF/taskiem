@@ -81,7 +81,7 @@ class _World {
     };
     api.routes['POST /v1/me/apps/gorro/report'] = (_) => http.Response(jsonEncode({'reported': true, 'words': 'Thank you. Taskiem’s people will look at Gorro.'}), 202, headers: {'content-type': 'application/json; charset=utf-8'});
     api.routes['GET /v1/me/apps/gorro/sent'] = (_) => {
-      'customer': {'id': 'cus_8f2', 'name': 'Tunde Bello', 'phone': '+2348031234567'},
+      'customer': {'id': 'cus_8f2', 'name': 'Tunde Bello', 'phone': '+2348031234567', 'wallet_account': {'number': '9012345678', 'bank': 'Moniepoint', 'name': 'TUNDE BELLO'}},
       'sent': [
         {'id': 'req_2', 'command': 'save', 'title': 'Save money', 'state': 'done', 'at': '2026-12-29T12:10:00Z', 'values': [{'label': 'How much', 'value': '₦20,000'}]},
         {'id': 'req_1', 'command': 'balance', 'title': 'Balance', 'state': 'trouble', 'at': '2026-12-28T12:10:00Z', 'values': <Object>[]},
@@ -325,6 +325,7 @@ void main() {
     expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').single), {'reminders': false});
     await press(t, find.text('What went to Gorro'));
     expect(_says('How much: ₦20,000'), findsOneWidget);
+    expect(find.text('9012345678, Moniepoint, TUNDE BELLO'), findsOneWidget);
     await looks(t, 'app-sent');
     t.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(t);

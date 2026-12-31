@@ -177,6 +177,8 @@ func (c *appCard) inWords() string {
 			out = append(out, "Taskiem has paused "+c.Name+". "+c.Note)
 		case "gone":
 			out = append(out, c.Name+" cannot do that now.")
+		case appUnfinished:
+			out = append(out, c.Name+" did not finish this. Some of it may have been done: ask "+c.Name+" before you try again.")
 		default:
 			out = append(out, c.Name+" is not answering now.")
 		}
@@ -243,10 +245,11 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		run    *uuid.UUID
 		at     time.Time
 		cust   *string
+		reads  bool
 	}
 	now := map[uuid.UUID]stands{}
 	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, COALESCE(ended_at, created_at), customer_id FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, COALESCE(ended_at, created_at), customer_id, reads FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
 		if err != nil {
 			return err
 		}
@@ -254,7 +257,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		for rows.Next() {
 			var id uuid.UUID
 			var x stands
-			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust); err != nil {
+			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust, &x.reads); err != nil {
 				return err
 			}
 			now[id] = x
@@ -276,8 +279,13 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		default:
 			c.State = x.state
 		}
+		if ok && x.state == "working" && c.State == "unknown" {
+			// Cut off after the yes, before any card said how it ended: this
+			// one says so, and asks again under the same number.
+			c.View, c.Answer, c.Pairs = "unknown", nil, nil
+		}
 		if ok && c.View == "waiting" && x.run != nil {
-			if err := s.fillAppRun(ctx, p.UserID, x.tenant, *x.run, x.state, strOr(x.cust), &c); err != nil {
+			if err := s.fillAppRun(ctx, x.tenant, *x.run, x.state, strOr(x.cust), x.reads, &c); err != nil {
 				s.Logger.Warn("apps: reading a workflow's answer", "err", err)
 			}
 		}
@@ -292,9 +300,8 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 }
 
 // fillAppRun fills in a card that waited for a workflow, once it ended.
-func (s *Server) fillAppRun(ctx context.Context, person, tenant, run uuid.UUID, state, customer string, c *appCard) error {
-	a := &personApp{Tenant: tenant, Doc: &bizapps.Document{Name: c.Name}}
-	reply, t, ended, err := s.appToolReply(ctx, person, a, run)
+func (s *Server) fillAppRun(ctx context.Context, tenant, run uuid.UUID, state, customer string, reads bool, c *appCard) error {
+	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads)
 	if err != nil || !ended {
 		return err
 	}
@@ -311,7 +318,7 @@ func (s *Server) fillAppRun(ctx context.Context, person, tenant, run uuid.UUID, 
 	c.State = ""
 	if t != nil {
 		c.View, c.Trouble = "trouble", t.Kind
-		return nil
+		return nil //nolint:nilerr // told on the card, not to the caller
 	}
 	c.reply(reply)
 	return nil
@@ -483,7 +490,7 @@ const appsToldMax = 8
 
 // appNamed reports whether a message names an app: its word, or its name.
 func appNamed(a *personApp, text string) bool {
-	in := " " + strings.Join(strings.FieldsFunc(lang.Fold(text), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }), " ") + " "
+	in := " " + strings.Join(strings.FieldsFunc(lang.Fold(text), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }), " ") + " "
 	name := strings.Join(strings.Fields(lang.Fold(a.Doc.Name)), " ")
 	return strings.Contains(in, " "+a.Handle+" ") || name != "" && strings.Contains(in, " "+name+" ")
 }
