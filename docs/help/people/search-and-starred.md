@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PeopleSearch.tsx, web/src/pages/PersonChats.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/GroupChat.tsx, web/src/pages/People.tsx, mobile/lib/chat/people_search.dart, mobile/lib/chat/people_chat.dart, mobile/lib/chat/group_chat.dart, mobile/lib/chat/menu.dart, mobile/lib/screens/you.dart, api/people_search.go, api/people_group_messages.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Search and starred messages in chats with people

@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/People.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/PersonChats.tsx, web/src/pages/Groups.tsx, web/src/pages/You.tsx, mobile/lib/chat/people_find.dart, mobile/lib/chat/people_chat.dart, mobile/lib/chat/people.dart, mobile/lib/chat/group_new.dart, mobile/lib/screens/you.dart, api/people_chats.go, api/people_messages.go, api/people_groups.go, api/people_safety.go, api/people_join.go, engine/people/people.go, engine/push/push.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Message requests

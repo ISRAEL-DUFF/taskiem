@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/voice.tsx, web/src/pages/Voice.tsx, web/src/pages/ChatVoiceNote.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Transactions.tsx, web/src/pages/Invoices.tsx, web/src/lib/voice.ts, web/src/lib/taskiemvoice.ts, mobile/lib/voice/voice_command.dart, mobile/lib/voice/voice_player.dart, mobile/lib/voice/voice_list.dart, mobile/lib/voice/voice_mic.dart, mobile/lib/chat/voice_note_card.dart, mobile/lib/chat/sale_page.dart, mobile/lib/chat/taskiem.dart, api/voice_commands.go, api/chat_voice_note.go, api/voice_v2.go, engine/access/access.go, engine/voice/openai.go, engine/voice/elevenlabs.go, engine/voice/intron.go, engine/db/migrations/01290_rider_voice_fixes.sql]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Your recordings

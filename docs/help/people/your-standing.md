@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/YouStanding.tsx, web/src/lib/peoplesafety.ts, web/src/pages/People.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/Transparency.tsx, mobile/lib/chat/people_standing.dart, mobile/lib/screens/you.dart, api/people_safety.go, api/ops_people.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Your standing

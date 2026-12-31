@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/voiceType.tsx, web/src/lib/voiceType.ts, web/src/lib/partRecorder.ts, web/src/pages/Voice.tsx, web/src/pages/Invoices.tsx, mobile/lib/voice/voice_type.dart, mobile/lib/voice/voice_settings.dart, mobile/lib/chat/approve.dart, api/voice_type.go, api/voice_allowance.go, api/voice_v2.go, engine/voice/marks.go, engine/voice/voice.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Type by voice

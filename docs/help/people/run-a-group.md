@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Groups.tsx, web/src/pages/GroupChat.tsx, web/src/lib/groups.ts, mobile/lib/chat/group_info.dart, mobile/lib/chat/group_media.dart, mobile/lib/chat/groups.dart, mobile/lib/chat/group_chat.dart, mobile/lib/chat/people_find.dart, api/people_groups.go, api/people_group_safety.go, api/people_group_messages.go, api/ops_people_groups.go, api/people_safety.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Run a group

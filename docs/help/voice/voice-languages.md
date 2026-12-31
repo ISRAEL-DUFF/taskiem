@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Voice.tsx, mobile/lib/voice/voice_settings.dart, api/languages.go, api/server.go, api/voice_tongues.go, api/voice_commands.go, engine/understanding/tongues/tongues.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Voice languages

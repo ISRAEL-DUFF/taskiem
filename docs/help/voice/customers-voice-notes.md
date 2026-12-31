@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders, voice turned on]
 on: [web, phone, chat]
 sources: [api/voice_customers.go, api/voice_commands.go, api/customer_chat.go, api/customer_door.go, api/order_drafts.go, api/order_drafts_places.go, engine/voice/voice.go, engine/lang/messages/en.json, engine/db/migrations/01280_customer_voice.sql, web/src/pages/CustomerVoice.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/PersonChats.tsx, web/src/pages/Voice.tsx, web/src/lib/customervoice.ts, mobile/lib/voice/voice_customers.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/my_chat.dart]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Customers' voice notes

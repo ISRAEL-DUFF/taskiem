@@ -9,7 +9,7 @@ who_can_change: [rider, owner, admin, shift_manager, cashier]
 needs: [storefront, voice turned on]
 on: [web, phone, chat]
 sources: [api/voice_riders.go, api/voice_riders_buttons.go, api/voice_commands.go, api/link_deliveries.go, engine/dispatch/said.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/linked.go, engine/lang/messages/en.json, web/src/lib/ridervoice.ts, web/src/pages/RiderDeliveries.tsx, web/src/pages/Voice.tsx, web/src/pages/Dispatch.tsx, web/src/voice.tsx, mobile/lib/voice/voice_riders.dart, mobile/lib/voice/voice_news.dart, mobile/lib/voice/voice_command.dart, mobile/lib/chat/deliveries_tab.dart, mobile/lib/chat/order_view.dart, mobile/lib/main.dart]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Riders by voice

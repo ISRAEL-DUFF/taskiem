@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/People.tsx, web/src/pages/Groups.tsx, web/src/lib/people.ts, web/src/lib/groups.ts, mobile/lib/chat/people_settings.dart, mobile/lib/chat/people_contacts.dart, mobile/lib/chat/people_standing.dart, mobile/lib/screens/you.dart, api/people.go, api/people_chats.go, api/people_groups.go, engine/people/people.go, engine/people/policy.go, engine/people/find.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Privacy with people

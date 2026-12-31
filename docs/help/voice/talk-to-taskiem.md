@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [api/voice_commands.go, api/voice_v2.go, api/voice_chat.go, api/voice_allowance.go, api/voice_undo.go, api/voice_ask.go, api/whatsapp_voice.go, engine/access/access.go, engine/lang/messages/en.json, web/src/voice.tsx, web/src/App.tsx, web/src/pages/Voice.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/voice.ts, web/src/lib/voiceQueue.ts, mobile/lib/main.dart, mobile/lib/chat/today_tab.dart, mobile/lib/voice/voice_mic.dart, mobile/lib/voice/voice_news.dart, mobile/lib/voice/voice_queue.dart, mobile/lib/voice/voice_list.dart, mobile/lib/voice/voice_background.dart, mobile/lib/voice/voice_sign_out.dart]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Talk to Taskiem

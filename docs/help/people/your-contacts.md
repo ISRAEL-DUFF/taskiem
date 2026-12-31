@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/People.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/You.tsx, mobile/lib/chat/people_contacts.dart, mobile/lib/chat/people_find.dart, mobile/lib/chat/people.dart, mobile/lib/chat/people_chat.dart, mobile/lib/screens/you.dart, api/people.go, api/people_chats.go, api/people_join.go, engine/people/people.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Your contacts

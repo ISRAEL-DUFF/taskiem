@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/People.tsx, web/src/pages/You.tsx, web/src/pages/Forms.tsx, web/src/App.tsx, mobile/lib/chat/people_find.dart, mobile/lib/screens/you.dart, mobile/lib/screens/you_account.dart, mobile/lib/app/applinks.dart, api/people.go, engine/people/people.go, engine/people/links.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Your link and QR code

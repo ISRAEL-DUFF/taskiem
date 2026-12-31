@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/GroupChat.tsx, web/src/pages/Groups.tsx, web/src/pages/PeopleChat.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/AttachMenu.tsx, web/src/lib/groups.ts, web/src/lib/people.ts, web/src/lib/edits.ts, mobile/lib/chat/group_chat.dart, mobile/lib/chat/group_info.dart, mobile/lib/chat/groups.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/menu.dart, mobile/lib/chat/edits.dart, mobile/lib/screens/you_account.dart, api/people_groups.go, api/people_group_messages.go, api/message_edits.go, api/customer_app.go]
-verified: 8e46a3225
+verified: 7906bc8cd
 ---
 
 # Chat in a group
