@@ -3,7 +3,7 @@
 A business's own `/name` in people's Taskiem chat ([decision 0101](../decisions/0101-business-apps.md), [the plan](../spec/business-apps.md)). Your system answers each request; Taskiem carries the question, says who is asking, and draws the answer. This page is what a developer needs to connect one.
 
 - The document: `schemas/app-v1.schema.json`, checked by `engine/bizapps`.
-- What is here is phase A1 and the first part of A2. Later phases only add; they are listed [at the end](#still-to-come).
+- What is here is phases A1 to A3. Later phases only add.
 
 ## In short
 
@@ -29,7 +29,7 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | Field | Meaning |
 | --- | --- |
 | `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
-| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start); `choices` for [a field of a form](#choices-from-your-system). Answer `204` to a kind you do not know |
+| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start); `choices` for [a field of a form](#choices-from-your-system); `paid` for [a payment](#being-paid). Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
@@ -277,6 +277,46 @@ They type it in Taskiem, and you get `"link": {"step": "code", "code": "491735"}
 
 From then on every request has `customer.account`, until they remove your app or their phone number changes. Then you get `kind` `unlinked`, with the account it was.
 
+## Being paid
+
+Set `"pays": true` and open a Taskiem wallet for the business (**Receive money**). Then a command that needs money answers with `pay`:
+
+```json
+{"pay": {"amount_kobo": 500000, "for": "Rent savings", "ref": "sv_201", "wait": "30m"}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `amount_kobo` | In kobo, from 100 (₦1) |
+| `for` | What it is for, up to 40 letters |
+| `ref` | Your own number for this one payment: letters, digits, `.` `_` `:` `/` `-`, up to 64 |
+| `wait` | How long it may be paid, from `1m` to `24h`; 30 minutes unless you say |
+
+The person sees your registered name, the amount and what it is for, over the preview you gave, and pays on Taskiem's own payment screen with their Taskiem PIN, fingerprint or passkey. You never see that. It comes to your business's own Taskiem wallet at once, with no fee; an answer cannot name another account. They can also send it by bank transfer, to a number made for that one payment. Each person chooses the most your app may be paid from their wallet in a day (₦50,000 to start).
+
+**When it is paid** you get a request of kind `paid`:
+
+```text
+{"v":1,"request":"req_…_2","first":"req_…","kind":"paid","command":"save","customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd"},
+ "paid":{"ref":"sv_201","payment":"pay_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f","amount_kobo":500000,"paid_at":"2027-01-06T13:31:05Z"}, …}
+```
+
+- Do what was paid for, and answer as any command: `answer` or `sorry`. What you say takes the place of the payment on the same card. `wait` is a later answer: we have your word that you have the payment. `204` is "I have it, nothing to add".
+- **Until you answer we tell you again**, after 15 seconds, then further and further apart, for 24 hours, always with the same `request` and `payment`. Count a `payment` once, and give the same answer again.
+- `amount_kobo` is what came: a bank transfer can bring more than you asked for.
+- After a minute the person's card says **Checking**, after 15 minutes your own people are told, and after 24 hours the person is sent to you with their receipt and Taskiem's people are told.
+- `"late": true`: it came after `wait`, or after the person said not now (a bank transfer can). Take it, or send it back.
+- `customer` has the id and your own `account` for them only. A payment is told to you even if they removed your app since.
+
+**Not now** comes as kind `stopped`, with `"paid": {"ref": "sv_201"}` and no `payment`: nothing was paid. A payment nobody made in its time is over without a word.
+
+**To look, or to send it back**, use the key of [later answers](#an-answer-that-comes-later):
+
+- `GET /v1/app/payments/{payment}`: how it stands, and what was sent back.
+- `POST /v1/app/payments/{payment}/refund` with `{"ref": "rf_12", "amount_kobo": 200000}`; without `amount_kobo`, all that is left of it. `ref` is your own number for the refund: the same one again is the same refund. `202`: it goes from your wallet to the person's, with no fee, and the person's card says so. With too little in your wallet it waits, and goes by itself once there is enough. `state` is `due`, `short`, `sent`, or `by_hand` when Taskiem cannot send it (a bank transfer with no account to send to) and you must. `409`: it was not paid, or less than that is left.
+
+A second payment of the same request, and a transfer of less than you asked for, go back to who sent them by themselves: you are not told of them as `paid`. All of them are under **Your app → Payments**.
+
 ## Messages you start
 
 `POST https://app.taskiem.ng/v1/app/tell`, with the same key as later answers, writes to one person who added your app. It comes as your card in their Taskiem chat, and their phone says "Gorro has a message for you", never what it is about.
@@ -338,6 +378,7 @@ An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), 
   "pin": {"why": "To take money out", "digits": 4, "forgot": {"command": "balance"},
           "key": {"kty": "EC", "crv": "P-256", "x": "9shqzhdB9F86gaVZzV8f86vkm8syNS3YLmSMFTSdq1E", "y": "kV2tSYlz1qX8Tk-my5FrmNbQpgAu16rTfrLR4xcpIGE"}},
   "accounts": true,
+  "pays": true,
   "on": {"added": true, "removed": true},
   "help": {"phone": "+2348031234567", "hours": "Monday to Friday, 9 to 5"}
 }
@@ -354,6 +395,7 @@ An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), 
 | `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking |
 | `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |
 | `accounts` | People may have an account with you already, and bring it |
+| `pays` | It may ask people to [pay](#being-paid), into the business's own Taskiem wallet |
 | `help` | A phone number or an email people can reach you by |
 
 ## What is tried before it is published
@@ -361,7 +403,3 @@ An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), 
 Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); every list of choices that depends on nothing; a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
 
 What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word, another web address or another key for its PIN, and closing it, ask you for a passkey or an authenticator code.
-
-## Still to come
-
-Not accepted yet, and refused if sent: `pay`, in phase A3.

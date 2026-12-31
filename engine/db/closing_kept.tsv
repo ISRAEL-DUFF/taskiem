@@ -37,6 +37,8 @@ usage_snapshots	Taskiem's own record of it: what staff did, what was reported, w
 voice_deleted_use	Taskiem's own record of it: what staff did, what was reported, what it owed
 whatsapp_template_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
 bill_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+app_payment_refunds	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+app_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 bills	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 customer_accounts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
 customer_credit_notes	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases

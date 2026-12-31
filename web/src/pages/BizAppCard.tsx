@@ -13,6 +13,7 @@ import {
   appsNamed,
   appOld,
   appOver,
+  appPayMoves,
   appPersonWords,
   appStale,
   appStands,
@@ -36,6 +37,7 @@ import { toast } from "../toast";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { AppFormSheet } from "./BizAppForm";
+import { AppPayCard } from "./BizAppPay";
 import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
 import { SlipAct, SlipActs } from "./ChatBuySlip";
 import { ShareCardSheet } from "./ForwardSheet";
@@ -276,7 +278,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   const looks = useRef(0);
   const again = useRef(onChanged);
   again.current = onChanged;
-  const moving = c.view === "waiting" && c.state === "working";
+  const moving = (c.view === "waiting" && c.state === "working") || appPayMoves(c);
   useEffect(() => {
     if (!moving) return;
     let t = 0;
@@ -480,6 +482,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
           )}
         </>,
       );
+    case "pay":
+      if (c.pay)
+        return frame(
+          <AppPayCard c={chose === "no" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNotNow={() => void no()} onChanged={onChanged} call={call(false)} />,
+        );
+      return frame(<p className="ba-says">{c.words}</p>);
     case "ask": {
       const open = c.state === "needs" && !chose;
       const picks = c.ask?.choices ?? [];

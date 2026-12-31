@@ -17,15 +17,16 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay;
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkOpen;
-import '../kit/open_money.dart' show TkQuiet;
+import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
 import '../theme/theme.dart';
 import 'biz_app_turns.dart';
+import 'biz_app_pay.dart' show AppDaySheet;
 import 'biz_apps.dart';
 import 'groups.dart' show askSure;
 import 'my_chat.dart' show sayFailure;
-import 'words.dart' show calendarDayLabel, whenWords;
+import 'words.dart' show calendarDayLabel, naira, whenWords;
 
 /// Your apps: each with what it is and the word it answers to.
 class AppsPage extends StatefulWidget {
@@ -146,6 +147,11 @@ class _AppPageState extends State<AppPage> {
 
   /// One detail given or taken back: only what it asks for now is sent.
   Future<void> _sees(PersonApp a, String what, bool on) => _set(() => _api.setSees(widget.handle, [for (final k in a.asks) if (k == what ? on : a.sees.contains(k)) k]));
+
+  Future<void> _day(PersonApp a) async {
+    final got = await showTkOpenSheet<PersonApp>(context, (_) => AppDaySheet(auth: widget.auth, app: a));
+    if (got != null && mounted) setState(() => _app = got);
+  }
 
   Future<void> _set(Future<PersonApp> Function() change) async {
     if (_busy) return;
@@ -281,6 +287,14 @@ class _AppPageState extends State<AppPage> {
                   merge: false,
                   trailing: TkSwitch(label: 'Offers from ${a.name}', on: a.offers, onChanged: _busy ? null : _offers),
                 ),
+              if (a.pays)
+                TkListRow(
+                  title: 'Most you can pay it in a day',
+                  titleLines: 2,
+                  sub: '${naira(a.dayLimitKobo)}, from your wallet',
+                  icon: 'b-wallet',
+                  onTap: _busy ? null : () => unawaited(_day(a)),
+                ),
               TkListRow(
                 title: 'What went to ${a.name}',
                 titleLines: 2,
@@ -380,6 +394,7 @@ class _AppSentPageState extends State<AppSentPage> {
     'working' => 'Being done',
     'asking' => 'Waiting for your yes',
     'needs' => 'Waiting for you',
+    'paying' => 'It asked to be paid',
     'waiting' => 'It answers later',
     'overdue' => 'It has not answered yet',
     'cancelled' => 'You stopped it',

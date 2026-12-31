@@ -148,6 +148,9 @@ func appTurnTooMany(j *appJob, r bizapps.Reply) string {
 // needApp keeps what a company's system needs before it can answer, and
 // draws it.
 func (s *Server) needApp(ctx context.Context, a *personApp, j *appJob, res bizapps.Result, card appCard) (appCard, error) {
+	if res.Reply.Pay != nil {
+		return s.askToPay(ctx, a, j, res, card)
+	}
 	r, state := res.Reply, "needs"
 	need := appNeeds{Ask: r.Ask, Pin: r.Pin, Link: r.Link}
 	var until *time.Time
@@ -657,7 +660,7 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	}
 	var a personApp
 	var person, space *uuid.UUID
-	card, fresh := appCard{}, false
+	card, fresh, paid := appCard{}, false, false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		v, err := liveAppTx(ctx, tx, tenant)
 		if err != nil {
@@ -681,10 +684,16 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 			Scan(&state, &command, &cust, &until, &env, &person, &reads); err != nil {
 			return err
 		}
+		// Of one that was paid: the card of the payment says it, and the
+		// payment is answered for.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid')`, id, tenant).Scan(&paid); err != nil {
+			return err
+		}
 		switch {
+		case paid && state == "paying":
 		case state == "cancelled" || person == nil:
 			return customerSendErr{http.StatusConflict, "They stopped waiting, or removed your app."}
-		case (state == "done" || state == "sorry") && until != nil:
+		case (state == "done" || state == "sorry") && (until != nil || paid):
 			if was := s.openAppReply(ctx, tx, tenant, env); was != nil && string(was.Canonical()) == string(reply.Canonical()) {
 				return nil
 			}
@@ -706,6 +715,11 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		if err := s.keepAppAnswer(ctx, tx, tenant, j, end, reply, nil, 0); err != nil {
 			return err
 		}
+		if paid {
+			if _, err := tx.Exec(ctx, `UPDATE app_payments SET told_at = now(), why = NULL WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid' AND told_at IS NULL`, id, tenant); err != nil {
+				return err
+			}
+		}
 		card = newAppCard(&a)
 		card.Command, card.Title, card.Request, card.Reads = command, c.Label(), &id, reads
 		card.reply(reply)
@@ -726,8 +740,10 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	}
 	if fresh && space != nil {
 		who := appWho{person: *person, space: *space}
-		if _, err := s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
-			s.Logger.Error("apps: a later answer was kept, but not put in the chat", "request", id, "err", err)
+		if !paid {
+			if _, err := s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
+				s.Logger.Error("apps: a later answer was kept, but not put in the chat", "request", id, "err", err)
+			}
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app answered", func(ctx context.Context) {

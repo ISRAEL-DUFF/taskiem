@@ -2778,3 +2778,15 @@ link_refunds.entry_id
 link_refunds.reason
 link_refunds.amount_kobo
 link_refunds.status
+app_payments.id
+app_payments.tenant_id
+app_payments.person_id
+app_payments.state
+app_payments.tell_next_at
+app_payments.told_at
+app_payments.gave_up_at
+app_payment_refunds.id
+app_payment_refunds.tenant_id
+app_payment_refunds.state
+app_payment_refunds.next_at
+customer_invoice_accounts.app_payment_id

@@ -1,3 +1,5 @@
+import { naira } from "./invoices";
+import { clock } from "./linkchat";
 import { get } from "../api";
 import type { JSONSchema } from "../api";
 import type { PinKey } from "./lockpin";
@@ -42,6 +44,9 @@ export interface PersonApp {
   /** It may write to them; false is muted. offers: with offers too. */
   reminders?: boolean;
   offers?: boolean;
+  /** It takes payments; and the most this person lets it be paid in a day. */
+  pays?: boolean;
+  day_limit_kobo?: number;
   added_at?: string | null;
   help?: AppHelp;
 }
@@ -121,6 +126,23 @@ export interface AppPin {
 }
 
 /** An `app` message's text. */
+/** A payment a company's system asked for. */
+export interface AppPay {
+  id: string;
+  amount_kobo: number;
+  for: string;
+  /** The registered name of who is paid, as Taskiem checked it. */
+  to: string;
+  until: string;
+  from_wallet?: boolean;
+  paid_at?: string;
+  how?: "wallet" | "transfer";
+  /** The person's own payment, for its receipt. */
+  payment?: string;
+  late?: boolean;
+  back_kobo?: number;
+}
+
 export interface AppCard {
   view: string;
   handle: string;
@@ -153,6 +175,8 @@ export interface AppCard {
   pin?: AppPin;
   /** The code the company sent, to bring an account. */
   code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
+  /** Of view pay. Its state: asked, paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
+  pay?: AppPay;
   /** Of waiting for a later answer, with the company's word for giving up. */
   until?: string;
   stop?: string;
@@ -160,6 +184,68 @@ export interface AppCard {
   tell?: { kind: string; yes?: string; no?: string; said?: boolean };
   words?: string;
 }
+
+/** The word at the end of a payment's card. */
+export const appPayStamp = (state = ""): { word: string; tone: string } | undefined =>
+  ({
+    paying: { word: "On its way", tone: "warn" },
+    telling: { word: "Paid", tone: "ok" },
+    checking: { word: "Checking", tone: "warn" },
+    later: { word: "Paid", tone: "ok" },
+    paid: { word: "Paid", tone: "ok" },
+    untold: { word: "Not confirmed", tone: "warn" },
+    declined: { word: "Not paid", tone: "" },
+    cancelled: { word: "Over", tone: "" },
+    expired: { word: "Over", tone: "" },
+  })[state];
+
+/** What Taskiem says of a payment asked for, under the company's own words. */
+export const appPayFacts = (p: AppPay, said: boolean): { label: string; value: string }[] => [
+  ...(said ? [{ label: "To pay", value: naira(p.amount_kobo) }] : []),
+  { label: "For", value: p.for },
+  { label: "To", value: p.to },
+  { label: "Fee", value: "Free" },
+];
+
+/** Where a payment made has got to. */
+export function appPaySteps(c: Pick<AppCard, "name" | "state" | "note">, p: AppPay): NonNullable<AppAnswer["steps"]> {
+  if (!["telling", "checking", "later", "untold"].includes(c.state ?? "")) return [];
+  const at = p.paid_at ? clock(p.paid_at) : "";
+  const last =
+    c.state === "later"
+      ? { title: c.note || `${c.name} is working on it`, sub: "We tell you when it answers.", state: "now" }
+      : c.state === "untold"
+        ? { title: `${c.name} has not said it has it`, sub: `We asked for a day. Your money is with ${c.name}: talk to it, with your receipt.`, state: "now" }
+        : c.state === "checking"
+          ? { title: `${c.name} has not said it has it yet`, sub: "We keep asking. You will not pay twice.", state: "now" }
+          : { title: `Asking ${c.name} to confirm`, state: "now" };
+  return [
+    { title: "You paid", sub: [at, p.how === "transfer" ? "By bank transfer" : "From your wallet"].filter(Boolean).join(" · "), state: "done" },
+    { title: `${c.name} has been paid`, sub: at || undefined, state: "done" },
+    last,
+  ];
+}
+
+/** The line under a payment's card. */
+export function appPaySays(c: Pick<AppCard, "name" | "state">, p: AppPay): string {
+  switch (c.state) {
+    case "paying":
+      return "Your payment is on its way.";
+    case "paid":
+      return `${naira(p.amount_kobo)} paid for ${p.for}${p.back_kobo ? `, ${p.back_kobo >= p.amount_kobo ? "all of it" : naira(p.back_kobo)} sent back` : ""}`;
+    case "declined":
+      return "You said not now. Nothing was paid.";
+    case "cancelled":
+      return `${c.name} is not asking for this any more. Nothing was paid.`;
+    case "expired":
+      return "The time to pay this is over. Ask again if you still want it.";
+    default:
+      return p.back_kobo ? `${naira(p.back_kobo)} was sent back.` : "";
+  }
+}
+
+/** Being paid, or told to the company: looked at again by itself. */
+export const appPayMoves = (c: Pick<AppCard, "view" | "state">) => c.view === "pay" && ["paying", "telling", "checking"].includes(c.state ?? "");
 
 /** What kind of message a company sent, under its name. */
 export const appTellLine = (kind: string) =>
@@ -273,6 +359,7 @@ export function appSentWords(state: string, trouble = ""): string {
       working: "Being done",
       asking: "Waiting for your yes",
       needs: "Waiting for you",
+      paying: "It asked to be paid",
       waiting: "It answers later",
       overdue: "It has not answered yet",
       cancelled: "You stopped it",

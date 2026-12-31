@@ -12375,6 +12375,26 @@
       "text": "Nọ́ńbà àkáǹtì fún èyí ti parí: ẹ tún bẹ̀rẹ̀ láti san án.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} kò béèrè owó yìí mọ́. Ẹ tún béèrè lọ́wọ́ rẹ̀.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Àkókò tí {app} fún yín láti san èyí ti kọjá. Ẹ tún béèrè lọ́wọ́ rẹ̀.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} kò ṣí báyìí, nítorí náà a kò lè san owó fún un níbí.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "A kò lè san owó fún {app} láti inú àpamọ́wọ́ yín báyìí. A kò fi nǹkan kan ránṣẹ́.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "Ẹ gbà kí a san owó tó {limit} fún {app} lójúmọ́, ó sì ti gba {today} lónìí. A kò fi nǹkan kan ránṣẹ́. Ẹ lè yí i padà ní ojú ìwé {app}.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "{amount} ni báyìí, kì í ṣe {was}: a kò fi nǹkan kan ránṣẹ́. Ẹ tún bẹ̀rẹ̀ láti san án.",
       "reviewed": false

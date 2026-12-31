@@ -1428,6 +1428,11 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .ba-pin { max-width: 220px; font-size: 24px; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
 .ba-lock { display: flex; align-items: flex-start; gap: 7px; }
 .ba-lock svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.ba-transfer { margin: 12px 0 0; padding: 12px; border-radius: 14px; background: var(--bg); }
+.ba-transfer dl { margin: 6px 0 0; }
+.ba-other-way { display: inline-flex; align-items: center; min-height: 44px; font-size: 14.5px; }
+.ba-transfer .ba-sub { margin: 0; }
+.ba-transfer .ba-pairs + .ba-sub { margin-top: 8px; }
 .tk-slip-acts.ba-one { justify-content: flex-end; }
 .tk-slip-acts.ba-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .tk-slip-acts.ba-many > * { justify-self: start; }

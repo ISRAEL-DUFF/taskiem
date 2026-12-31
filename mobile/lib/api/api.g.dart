@@ -22578,7 +22578,8 @@ class PaymentBill {
 
 /// On You, what a payment from the person's wallet pays
 /// (docs/spec/personal-money.md, As built: phase 5): a business's order or
-/// invoice, or a friend's share card.
+/// invoice, a friend's share card, or what an app the person added asked for
+/// (`app`: reference is its payment's id).
 class PaymentPays {
   const PaymentPays({this.businessId, this.chatId, this.groupId, required this.kind, this.ownBank, required this.reference, required this.settled, required this.title});
 
@@ -33253,13 +33254,20 @@ class YouListPaymentsResponse {
 }
 
 class YouCreatePaymentRequest {
-  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.where});
+  const YouCreatePaymentRequest({this.accountNumber, this.amountKobo, this.app, this.bankName, this.from, this.invoice, this.mine, this.note, this.order, this.orderReference, this.payee, this.payeeWords, this.purpose, this.purposeNote, this.riderId, this.savedId, this.sendReceipt, this.share, this.staffId, this.tellPayee, this.where});
 
   /// An account not saved (pay.account), with bank_name; its name is checked
   /// with the bank as it is prepared. 409 `name_not_checked` when the bank did
   /// not say it.
   final String? accountNumber;
   final int? amountKobo;
+  /// Pay what a company's app asked for (docs/spec/business-apps.md §14): from
+  /// the wallet to the company's Taskiem wallet, free and at once; the company
+  /// is told until it answers. 404 when it is not the person's; 409
+  /// `already_paid`, `closed` (let go, or its time is over), `area_off` (the
+  /// app is paused or closed), `no_account`, `app_day_limit` (over the most the
+  /// person lets this app be paid in a day; also when it is confirmed).
+  final YouCreatePaymentRequestApp? app;
   final String? bankName;
   final String? from;
   /// Pay an invoice the business sent the person (as GET
@@ -33335,6 +33343,7 @@ class YouCreatePaymentRequest {
   factory YouCreatePaymentRequest.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequest(
         accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : YouCreatePaymentRequestApp.fromJson(j['app'] as Map<String, dynamic>),
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
         from: j['from'] == null ? null : j['from'] as String,
         invoice: j['invoice'] == null ? null : YouCreatePaymentRequestInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
@@ -33358,6 +33367,7 @@ class YouCreatePaymentRequest {
   Map<String, dynamic> toJson() => {
         'account_number': ?accountNumber,
         'amount_kobo': ?amountKobo,
+        'app': ?app?.toJson(),
         'bank_name': ?bankName,
         'from': ?from,
         'invoice': ?invoice?.toJson(),
@@ -33376,6 +33386,26 @@ class YouCreatePaymentRequest {
         'staff_id': ?staffId,
         'tell_payee': ?tellPayee,
         'where': ?where,
+      };
+}
+
+/// Pay what a company's app asked for (docs/spec/business-apps.md §14): from
+/// the wallet to the company's Taskiem wallet, free and at once; the company is
+/// told until it answers. 404 when it is not the person's; 409 `already_paid`,
+/// `closed` (let go, or its time is over), `area_off` (the app is paused or
+/// closed), `no_account`, `app_day_limit` (over the most the person lets this
+/// app be paid in a day; also when it is confirmed).
+class YouCreatePaymentRequestApp {
+  const YouCreatePaymentRequestApp({required this.paymentId});
+
+  final String paymentId;
+
+  factory YouCreatePaymentRequestApp.fromJson(Map<String, dynamic> j) => YouCreatePaymentRequestApp(
+        paymentId: j['payment_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'payment_id': paymentId,
       };
 }
 

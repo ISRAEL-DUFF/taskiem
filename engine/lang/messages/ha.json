@@ -12374,6 +12374,26 @@
       "text": "Lambar asusun wannan ta ƙare: ku sake farawa don biyan sa.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} ba ta neman wannan kuɗin yanzu. Ku sake tambayarta.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Lokacin da {app} ta bayar don biyan wannan ya wuce. Ku sake tambayarta.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} ba ta buɗe yanzu, don haka ba za a iya biyanta a nan ba.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "Ba za a iya biyan {app} daga walat ɗinku yanzu ba. Ba a aika komai ba.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "Kun bar a biya {app} har {limit} a rana, kuma ta karɓi {today} yau. Ba a aika komai ba. Kuna iya canza shi a shafin {app}.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "Yanzu {amount} ne, ba {was} ba: ba a aika komai ba. Ku sake farawa don biyan sa.",
       "reviewed": false

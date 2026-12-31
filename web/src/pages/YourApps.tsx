@@ -5,6 +5,8 @@ import { Icon } from "../icons";
 import { appPath, appSentWords, appStands, appTroubleWords, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
+import { AppDaySheet } from "./BizAppPay";
+import { naira } from "../lib/invoices";
 import { AppCodeSheet, appCardOf, bringAccount } from "./BizAppTurns";
 import { useConfirm } from "./ConfirmSheet";
 import { useSwitch } from "./Switch";
@@ -80,6 +82,7 @@ export function YourAppPage() {
   const act = useAction();
   const sure = useConfirm();
   const [reporting, setReporting] = useState(false);
+  const [day, setDay] = useState(false);
   // Bringing the account they have there: its code, then what came of it.
   const [code, setCode] = useState<AppCard>();
   const a = app.data;
@@ -192,6 +195,13 @@ export function YourAppPage() {
                   sub={<div className="sub">At most one a week</div>}
                 />
               )}
+              {a.pays && (
+                <Row icon="wallet" title="Most you can pay it in a day" testid="app-day-limit" sub={<div className="sub">{naira(a.day_limit_kobo ?? 0)}, from your wallet</div>}>
+                  <button type="button" className="small" onClick={() => setDay(true)}>
+                    Change<span className="sr-only"> the most you can pay {a.name} in a day</span>
+                  </button>
+                </Row>
+              )}
               <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
               {a.accounts && (
                 <Row
@@ -237,6 +247,7 @@ export function YourAppPage() {
               </p>
             )
           )}
+          {day && <AppDaySheet app={a} onClose={() => setDay(false)} onSaved={() => app.reload()} />}
           {reporting && <AppReportSheet app={a} onClose={() => setReporting(false)} />}
         </>
       )}

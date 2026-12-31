@@ -358,6 +358,80 @@ func (s *Invoices) IssueForOrder(ctx context.Context, tenant, order uuid.UUID, t
 	return s.ask(ctx, tenant, a, rail, "collect_transfer", in, OrderPaymentKey(tenant, order, a.Seq))
 }
 
+// AppTransfer is what the one-time account number of a payment an app
+// asked for is made with (docs/spec/business-apps.md §14).
+type AppTransfer struct {
+	AmountKobo  int64
+	Description string
+	Payer       map[string]any // name, phone, email
+	Minutes     int
+}
+
+func appPaymentKey(tenant, payment uuid.UUID, seq int) effects.KeyInput {
+	return effects.KeyInput{TenantID: tenant.String(), Seed: "app-payment:" + payment.String(), StepID: fmt.Sprintf("transfer:%d", seq)}
+}
+
+// IssueForApp gives a payment a business's app asked for a one-time account
+// number, as IssueForOrder gives an order one.
+func (s *Invoices) IssueForApp(ctx context.Context, tenant, payment uuid.UUID, t AppTransfer) (Account, error) {
+	if s.Rails == nil {
+		return Account{}, fmt.Errorf("%w: payments are not set up on this server", ErrNoRail)
+	}
+	if t.AmountKobo < 100 {
+		return Account{}, invalid("nothing to pay")
+	}
+	var a Account
+	var rail Rail
+	fresh := false
+	err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('app-accounts:' || $1::text))`, payment); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT `+accountCols+` FROM customer_invoice_accounts WHERE app_payment_id = $1 AND kind = 'transfer' ORDER BY seq DESC`, payment)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Account, error) { return scanAccount(r) })
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		for _, o := range list {
+			if o.Open(now) || o.Status == "requested" && o.CreatedAt.After(now.Add(-time.Minute)) {
+				a = o
+				return nil
+			}
+		}
+		if len(list) >= MaxPerHour {
+			return ErrLimit
+		}
+		if rail, err = PayRail(ctx, s.Rails, tenant, "", "transfer"); err != nil {
+			return err
+		}
+		if rail.Transfer == nil {
+			return fmt.Errorf("%w: %s cannot open account numbers for one payment", ErrNoRail, rail.Name)
+		}
+		seq := len(list) + 1
+		pid, err := s.Rails.Key(rail, "collect_transfer", appPaymentKey(tenant, payment, seq))
+		if err != nil {
+			return err
+		}
+		a = Account{ID: uuid.New(), Seq: seq, Kind: "transfer", Connector: rail.Connector, Connection: rail.Connection, PaymentID: pid, AmountKobo: t.AmountKobo,
+			Status: "requested", OnLate: rail.Transfer.OnLate, OnWrongAmount: rail.Transfer.OnWrongAmount, CreatedAt: now}
+		fresh = true
+		_, err = tx.Exec(ctx, `INSERT INTO customer_invoice_accounts (id, tenant_id, app_payment_id, seq, kind, connector, connection, payment_id, amount_kobo, on_late, on_wrong_amount)
+			VALUES ($1, $2, $3, $4, 'transfer', $5, $6, $7, $8, $9, $10)`,
+			a.ID, tenant, payment, a.Seq, a.Connector, a.Connection, a.PaymentID, a.AmountKobo, nullable(a.OnLate), nullable(a.OnWrongAmount))
+		return err
+	})
+	if err != nil || !fresh {
+		return a, err
+	}
+	in := map[string]any{"amount_kobo": a.AmountKobo, "customer": t.Payer, "description": t.Description,
+		"expires_minutes": min(max(t.Minutes, rail.Transfer.MinMinutes), rail.Transfer.MaxMinutes)}
+	return s.ask(ctx, tenant, a, rail, "collect_transfer", in, appPaymentKey(tenant, payment, a.Seq))
+}
+
 // payer is what the rail is told of the customer. Rails that need an
 // email (Paystack) get the invoice's own address at the page's domain
 // when the customer gave none.
@@ -513,7 +587,7 @@ func (s *Invoices) CheckPayments(ctx context.Context) error {
 
 type watched struct {
 	Account
-	invoice, order, link *uuid.UUID
+	invoice, order, link, app *uuid.UUID
 }
 
 // checkEvery is how often an account's payment is looked up, and so how
@@ -540,7 +614,7 @@ func (s *Invoices) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			  WHERE tenant_id = $1 AND status IN ('requested', 'open') AND (checked_at IS NULL OR checked_at < $2)
 			  ORDER BY checked_at NULLS FIRST LIMIT 50 FOR UPDATE SKIP LOCKED)
 			UPDATE customer_invoice_accounts SET checked_at = $3 FROM c WHERE id = c.claimed
-			RETURNING `+accountCols+`, invoice_id, order_id, customer_link_id`, tenant, now.Add(-checkEvery), now)
+			RETURNING `+accountCols+`, invoice_id, order_id, customer_link_id, app_payment_id`, tenant, now.Add(-checkEvery), now)
 		if err != nil {
 			return err
 		}
@@ -548,7 +622,7 @@ func (s *Invoices) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			var w watched
 			a := &w.Account
 			err := r.Scan(&a.ID, &a.Seq, &a.Kind, &a.Connector, &a.Connection, &a.PaymentID, &a.AmountKobo, &a.Status, &a.AccountNumber, &a.BankName,
-				&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt, &a.ClosedAt, &a.ClosedBy, &w.invoice, &w.order, &w.link)
+				&a.AccountName, &a.PaymentURL, &a.ExpiresAt, &a.OnLate, &a.OnWrongAmount, &a.Error, &a.CreatedAt, &a.ClosedAt, &a.ClosedBy, &w.invoice, &w.order, &w.link, &w.app)
 			return w, err
 		})
 		return err
@@ -614,6 +688,8 @@ func (s *Invoices) check(ctx context.Context, tenant uuid.UUID, w watched) error
 		return s.OrderReceived(ctx, tenant, *w.order, r)
 	case w.link != nil && s.LinkReceived != nil:
 		return s.LinkReceived(ctx, tenant, *w.link, r)
+	case w.app != nil && s.AppReceived != nil:
+		return s.AppReceived(ctx, tenant, *w.app, r)
 	case w.invoice != nil:
 		return s.Received(ctx, tenant, *w.invoice, r)
 	}

@@ -58,6 +58,8 @@ class PersonApp {
       addedAt = _at(j['added_at']),
       accounts = j['accounts'] == true,
       linkedAt = _at(j['linked_at']),
+      pays = j['pays'] == true,
+      dayLimitKobo = j['day_limit_kobo'] is int ? j['day_limit_kobo'] as int : 0,
       help = appHelpOf(j['help']);
 
   final String handle, name, about, colour;
@@ -81,6 +83,10 @@ class PersonApp {
   /// One may have an account there already, and bring it; when they did.
   final bool accounts;
   final DateTime? linkedAt;
+
+  /// It takes payments, and the most this person lets it be paid in a day.
+  final bool pays;
+  final int dayLimitKobo;
   final AppHelp help;
 }
 
@@ -100,6 +106,9 @@ typedef AppSent = ({String title, String state, String trouble, DateTime? at, Li
 
 /// One to choose from a company's own list.
 typedef AppChoice = ({String value, String label, String sub, String note});
+
+/// The account number made for one payment an app asked for.
+typedef AppPayAccount = ({String number, String bank, String name});
 
 /// A person's apps on the server.
 class AppsApi {
@@ -125,6 +134,14 @@ class AppsApi {
   Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders}) async =>
       _said(await _send('POST', '/v1/me/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders}));
   Future<PersonApp> setReminders(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'reminders': on}));
+  Future<PersonApp> setDayLimit(String handle, int kobo) async => _app(await _send('PATCH', _of(handle), body: {'day_limit_kobo': kobo}));
+
+  /// An account number made for one payment it asked for.
+  Future<AppPayAccount> payByBank(String payment) async {
+    final j = await _send('POST', '/v1/me/app-payments/${Uri.encodeComponent(payment)}/transfer');
+    return (number: _s(j['account_number']), bank: _s(j['bank_name']), name: _s(j['account_name']));
+  }
+
   Future<PersonApp> setOffers(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'offers': on}));
 
   /// What it may see of them from now: some of what it asks for.

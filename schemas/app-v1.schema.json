@@ -57,6 +57,7 @@
       }
     },
     "accounts": { "description": "People may have an account with the company already, and bring it.", "type": "boolean" },
+    "pays": { "description": "It may ask people to pay, into the company's own Taskiem wallet.", "type": "boolean" },
     "on": {
       "description": "What else the company's system wants to hear.",
       "type": "object",

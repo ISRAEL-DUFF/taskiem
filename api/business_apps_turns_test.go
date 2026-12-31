@@ -16,6 +16,7 @@ import (
 // gives a person who added it, with money there.
 func (w *appWorld) twoWay(t *testing.T, phone string) *client {
 	t.Helper()
+	w.owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "owner@gorro.test", "bvn": "22212345678"})
 	w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": w.gorro.TwoWayDocument(), "rev": 1})
 	w.live(t)
 	c, _, _, _ := w.person(t, phone)
@@ -343,6 +344,7 @@ func TestBusinessAppBringsAccount(t *testing.T) {
 // opens it is changed by a person who proves it is them.
 func TestBusinessAppPINChecked(t *testing.T) {
 	w := newAppWorld(t)
+	w.owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "owner@gorro.test", "bvn": "22212345678"})
 	w.live(t)
 	w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": w.gorro.TwoWayDocument(), "rev": 1})
 	w.owner.must(403, "POST", "/v1/app/publish", nil)

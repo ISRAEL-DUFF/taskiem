@@ -40,6 +40,9 @@ const (
 	KindEvent = "event"
 	// KindChoices asks what a field of a form may be chosen from.
 	KindChoices = "choices"
+	// KindPaid: the person paid what the company asked for (pay.go), told
+	// until it answers.
+	KindPaid = "paid"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.
@@ -80,6 +83,9 @@ type Request struct {
 	Event *Event `json:"event,omitempty"`
 	// Choices is which list a request of kind choices wants.
 	Choices *ChoicesAsk `json:"choices,omitempty"`
+	// Paid is the payment of a request of kind paid; of one of kind
+	// stopped, the payment they said not now to.
+	Paid *Paid `json:"paid,omitempty"`
 }
 
 // Customer is who is asking, filled in by Taskiem's server from the person

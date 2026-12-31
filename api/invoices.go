@@ -595,6 +595,9 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 			return s.matcher().LinkPaid(ctx, tenant, link, r)
 		}
 	}
+	if s.Invoices.AppReceived == nil {
+		s.Invoices.AppReceived = s.appReceived
+	}
 	for _, job := range []string{jobwatch.InvoicePayments, jobwatch.Matching, jobwatch.InvoiceRuns} {
 		s.jobBegan(ctx, job)
 	}

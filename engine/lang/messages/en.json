@@ -14264,6 +14264,31 @@
       "reviewed": true,
       "context": "On You, confirming a payment from the wallet: the business's one-time account number for it expired; it was cancelled"
     },
+    "you.pays.app_gone": {
+      "text": "{app} is not asking for this payment any more. Ask it again.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for: it was let go, or another took its place; app is the app's name"
+    },
+    "you.pays.app_over": {
+      "text": "The time {app} gave to pay this is over. Ask it again.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for, after its time; app is the app's name"
+    },
+    "you.pays.app_off": {
+      "text": "{app} is not open now, so it cannot be paid here.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for: the app is paused, closed or stopped; app is the app's name"
+    },
+    "you.pays.app_wallet": {
+      "text": "{app} cannot be paid from your wallet just now. Nothing was sent.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for: the company's Taskiem wallet cannot be paid into; app is the app's name"
+    },
+    "you.pays.app_day": {
+      "text": "You let {app} be paid up to {limit} in a day, and it has had {today} today. Nothing was sent. You can change it on {app}'s page.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for: over the most this person lets the app be paid in a day; limit and today are amounts of money"
+    },
     "you.pays.changed_amount": {
       "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",
       "reviewed": true,

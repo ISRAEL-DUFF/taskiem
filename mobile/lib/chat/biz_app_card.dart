@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -25,10 +26,13 @@ import '../kit/tiles.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_apps.dart';
+import 'biz_app_pay.dart';
 import 'biz_app_share.dart';
 import 'biz_app_turns.dart';
 import 'biz_apps_page.dart' show AppPage;
 import 'my_chat.dart' show sayFailure;
+import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
+import 'payments_page.dart' show openPayment;
 import 'people_cards.dart' show shareWithPeople;
 import 'words.dart' show clock, dayInWords;
 
@@ -184,10 +188,12 @@ class AppCardData {
       pin = _map(j['pin']) == null ? null : AppPin(_map(j['pin'])!),
       code = _map(j['code']) == null ? null : AppCode(_map(j['code'])!),
       tell = _map(j['tell']) == null ? null : AppTell(_map(j['tell'])!),
+      pay = _map(j['pay']) == null ? null : AppPay(_map(j['pay'])!),
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
       words = _s(j['words']);
 
+  final AppPay? pay;
   final AppAsk? ask;
   final AppPin? pin;
   final AppCode? code;
@@ -217,7 +223,7 @@ class AppCardData {
   final PersonApp? app;
 
   /// Still being done: read again until it is not.
-  bool get moving => view == 'waiting' && state == 'working';
+  bool get moving => (view == 'waiting' && state == 'working') || (view == 'pay' && AppPay.moves(state));
 
   static AppCardData? parse(String text) {
     try {
@@ -429,6 +435,7 @@ class _AppChatCardState extends State<AppChatCard> {
         TkSlipSmall(c.note.isEmpty ? 'It needs a few details first.' : c.note, size: 14.5),
       ], const [], foot: TkSlipAnswers([slipAnswer('Fill it in', _tap(() => unawaited(_fill())))])),
       'confirm' => _confirm(),
+      'pay' when c.pay != null => _pays(c.pay!),
       'ask' when c.ask != null => _asks(),
       'pin' when c.pin != null => _pinned(),
       'link' => _links(),
@@ -817,6 +824,97 @@ class _AppChatCardState extends State<AppChatCard> {
           : asks && over.isEmpty
           ? TkSlipYesNo(yes: tell.yes, no: tell.no, chosen: chosen, onAnswer: open && _chose == null && !_busy ? (yes) => unawaited(_say(yes)) : null)
           : null,
+    );
+  }
+
+  /// The number made for this payment, once asked for.
+  AppPayAccount? _bank;
+
+  Future<void> _pay(AppPay p) async {
+    await payFromWallet(context, widget.auth, WalletPays.app(payment: p.id, what: p.what, to: p.to), amountKobo: p.amountKobo);
+    await widget.onChanged();
+  }
+
+  Future<void> _byBank(AppPay p) => _do(() async {
+    final got = await _api.payByBank(p.id);
+    if (mounted) setState(() => _bank = got);
+    return const [];
+  });
+
+  Future<void> _copy(String words) => Clipboard.setData(ClipboardData(text: words));
+
+  /// A payment it asks for, one card until the company says it has it.
+  Widget _pays(AppPay p) {
+    final n = c.name, h = c.help, t = TkTheme.tokens(context);
+    final state = c.state == 'asked' && _chose == false ? 'declined' : c.state;
+    // One stamp: the company's own word, when its answer has one.
+    final word = state == 'paid' && (c.answer?.state?.text ?? '').isNotEmpty ? null : AppPay.stamp(state);
+    final head = _head(line: c.title, end: word == null ? null : TkStamp(word.$1, tone: _tone(word.$2), small: true));
+    final receipt = p.payment.isEmpty ? null : slipAnswer('Receipt', _tap(() => unawaited(openPayment(context, widget.auth.you, p.payment))), quiet: true, said: 'Receipt for ${p.amount}');
+    final figure = Padding(
+      padding: const EdgeInsets.only(top: 7),
+      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(p.amount, maxLines: 1, style: tkText(size: 26, weight: 680, lineHeight: 1.25, letterSpacing: -0.6, color: t.text))),
+    );
+    if (state == 'asked') {
+      final bank = _bank;
+      final other = slipAnswer(_busy ? 'One moment…' : p.fromWallet ? 'Pay by bank transfer instead' : 'Pay by bank transfer', _tap(() => unawaited(_byBank(p))));
+      return _slip(
+        [
+          ...head,
+          if (c.answer != null) ..._body(c.answer!) else figure,
+          _pairs(p.facts(said: c.answer != null)),
+          if (bank != null) ...[
+            const SizedBox(height: 10),
+            Container(height: 1, color: TkPaperLook.of(context).rule),
+            const SizedBox(height: 10),
+            TkSlipSmall('Send exactly ${p.amount} from your bank. This number is for this payment only.', size: 14.5),
+            TkSlipCopy(label: '${bank.bank} · ${bank.name}', words: bank.number, copy: 'Copy the account number', big: true, spoken: bank.number.split('').join(' '), onCopy: () => _copy(bank.number)),
+            const TkSlipSmall('This card says when the money comes.', size: 14.5),
+          ] else if (p.fromWallet) ...[
+            const SizedBox(height: 6),
+            Align(alignment: Alignment.centerLeft, child: TkSlipWord(other, size: 14.5)),
+          ],
+        ],
+        const [],
+        foot: TkSlipAnswers([
+          slipAnswer('Not now', _tap(() => unawaited(_leave())), quiet: true, said: 'Not now: ${p.amount} to $n'),
+          if (p.fromWallet) slipAnswer('Pay ${p.amount}', _tap(() => unawaited(_pay(p)))) else if (bank == null) other,
+        ]),
+      );
+    }
+    final says = p.says(n, state);
+    if (state == 'paid') {
+      final all = _live(c.answer?.buttons ?? c.buttons);
+      return _slip(
+        [
+          ...head,
+          if (c.answer != null) ..._body(c.answer!) else if (c.sorry.isNotEmpty) _says(c.sorry),
+          _overLine(says),
+          // Two at the foot; with more of the company's own, it stands here.
+          if (receipt != null && all.length > 1) Align(alignment: Alignment.centerLeft, child: TkSlipWord(receipt, size: 14.5)),
+        ],
+        all,
+        foot: receipt != null && all.length < 2 ? TkSlipAnswers([receipt, for (final b in all) slipAnswer(_named(b), _tap(() => _press(b)))], named: n) : null,
+      );
+    }
+    final steps = p.steps(n, state, c.note);
+    final talk = steps.isEmpty || state == 'telling'
+        ? null
+        : h.phone.isNotEmpty
+        ? slipAnswer('Call $n', _call(h.phone))
+        : h.email.isNotEmpty
+        ? slipAnswer('Email $n', _email(h.email))
+        : null;
+    return _slip(
+      [
+        ...head,
+        figure,
+        TkSlipSmall('For ${p.what}', size: 14.5),
+        if (steps.isNotEmpty) ..._steps(steps),
+        if (says.isNotEmpty) _overLine(says),
+      ],
+      const [],
+      foot: receipt == null && talk == null ? null : TkSlipAnswers([?receipt, ?talk]),
     );
   }
 

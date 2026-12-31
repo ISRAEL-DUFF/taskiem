@@ -63,6 +63,9 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(edit, s.tenantWide).Get("/app/people", s.businessAppPeople)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/answers/{request}", s.answerAppLater)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/tell", s.tellAppPerson)
+	r.With(edit, s.tenantWide).Get("/app/payments", s.businessAppPayments)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/payments/{payment}", s.businessAppPayment)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/payments/{payment}/refund", s.refundAppPayment)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
@@ -300,6 +303,15 @@ func (s *Server) appProblems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d
 			out = append(out, bizapps.Problem{Path: at, Message: tools[j].Problem})
 		case d.Home != nil && d.Home.Command == c.Name && !tools[j].Reads:
 			out = append(out, bizapps.Problem{Path: "/home/command", Message: "The home card is drawn without asking, so " + c.Label() + " must only read."})
+		}
+	}
+	if d.Pays {
+		var wallet bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1 AND account_number IS NOT NULL)`, tenant).Scan(&wallet); err != nil {
+			return nil, nil, err
+		}
+		if !wallet {
+			out = append(out, bizapps.Problem{Path: "/pays", Message: "People pay into your business's Taskiem wallet. Open one first, under Receive money."})
 		}
 	}
 	if d.Connection != nil && d.CallsSystem() {
@@ -1137,7 +1149,7 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 	case res.Reply.Sorry != nil:
 		state = "sorry"
 		out["sorry"] = res.Reply.Sorry
-	case res.Reply.Answer != nil:
+	case res.Reply.Answer != nil && res.Reply.Ends():
 		out["answer"] = res.Reply.Answer
 	case !res.Reply.Ends():
 		// More is needed, or it comes later: said, and that is all a try does.

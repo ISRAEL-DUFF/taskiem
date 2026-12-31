@@ -11,10 +11,12 @@
 
 import { ApiError } from "../api";
 
-/** What is paid: exactly one of an order, an invoice or a share card. */
+/** What is paid: exactly one of an order, an invoice, a share card or what
+ * a company's app asked for. */
 export type WalletPays =
   | { order: { business_id: string; reference: string } }
   | { invoice: { chat_id: string; invoice_id: string } }
+  | { app: { payment_id: string } }
   | { share: { chat_id: string; message_id: string } | { group_id: string; message_id: string } };
 
 /** An order paid from the wallet: by its business's id and its reference;
@@ -83,6 +85,7 @@ const TITLES: Record<string, string> = {
   being_paid: "Being paid now",
   closed: "This is closed",
   not_payable: "Pay it another way",
+  app_day_limit: "Over what you allow in a day",
   amount_changed: "The amount changed",
   changed: "It changed",
   no_account: "Pay on their pay page",

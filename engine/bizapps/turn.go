@@ -220,7 +220,7 @@ func (r *reader) tries(at, said string, left *int) (string, *int) {
 
 func (r *reader) pin(p *PinAsk) {
 	if r.doc == nil || r.doc.Pin == nil {
-		r.fail("it asks for your PIN, and your app does not say it has one (Who and trust)")
+		r.fail("it asks for your PIN, and your app does not say it has one (Connection)")
 		return
 	}
 	p.For = r.text("pin.for", p.For, maxLine, p.Error == "")

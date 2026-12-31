@@ -160,7 +160,7 @@ func TestAnswers(t *testing.T) {
 		"five buttons":        `{"answer":{"type":"text","text":"x","buttons":[` + strings.TrimSuffix(strings.Repeat(`{"label":"Go","command":"balance"},`, 5), ",") + `]}}`,
 		"21 rows":             `{"answer":{"type":"list","title":"x","rows":[` + strings.TrimSuffix(strings.Repeat(`{"title":"a"},`, 21), ",") + `]}}`,
 		"asks for a PIN":      `{"answer":{"type":"text","text":"Please enter your Taskiem PIN"}}`,
-		"a later kind":        `{"pay":{"amount_kobo":5000}}`,
+		"pay, not said":       `{"pay":{"amount_kobo":5000,"for":"Rent","ref":"a"}}`,
 		"steps with no state": `{"answer":{"type":"steps","title":"x","steps":[{"title":"a"}]}}`,
 	} {
 		if _, err := read(s); !errors.Is(err, bizapps.ErrAnswer) {

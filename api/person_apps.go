@@ -45,7 +45,7 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -82,6 +82,7 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/pin", y(s.pinAppRequest))
 	r.Post("/me/app-requests/{id}/code", y(s.codeAppRequest))
 	r.Post("/me/app-requests/{id}/say", y(s.sayAppRequest))
+	r.Post("/me/app-payments/{id}/transfer", y(s.appPayTransfer))
 	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 	r.Post("/me/apps/{handle}/commands/{command}/choices/{field}", y(s.appChoices))
@@ -92,6 +93,7 @@ func (s *Server) personAppRoutes(r chi.Router) {
 // in time is over, and one cut off on its way ended without a word.
 var appStateNow = fmt.Sprintf(`CASE WHEN kind = 'tell' AND state = 'asking' THEN CASE WHEN wait_until < now() THEN 'expired' ELSE 'asking' END
 	WHEN state IN ('asking', 'needs') AND COALESCE(needs_at, created_at) < now() - interval '%d seconds' THEN 'expired'
+	WHEN state = 'paying' AND NOT EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND (y.state = 'paid' OR y.state = 'asked' AND y.until > now())) THEN 'expired'
 	WHEN state = 'waiting' AND wait_until < now() THEN 'overdue'
 	WHEN state = 'working' AND run_id IS NULL AND COALESCE(ended_at, created_at) < now() - interval '%d seconds' THEN CASE WHEN tries > 0 THEN 'unknown' ELSE 'trouble' END
 	ELSE state END`, int(appAskFor.Seconds()), int(appStuck.Seconds()))
@@ -117,8 +119,10 @@ type personApp struct {
 	// Reminders: it may write to them; Offers: and with offers too.
 	Reminders bool
 	Offers    bool
-	AddedAt   time.Time
-	LastUsed  *time.Time
+	// DayLimit is the most it may be paid in a day.
+	DayLimit int64
+	AddedAt  time.Time
+	LastUsed *time.Time
 }
 
 // appCommandOut is a command as a person sees it.
@@ -150,11 +154,15 @@ type appOut struct {
 	LinkedAt *time.Time `json:"linked_at,omitempty"`
 	// Reminders: it may write to them (false is muted). Offers: with
 	// offers too, off unless they turn them on.
-	Reminders bool         `json:"reminders"`
-	Offers    bool         `json:"offers"`
-	AddedAt   *time.Time   `json:"added_at,omitempty"`
-	LastUsed  *time.Time   `json:"last_used_at,omitempty"`
-	Help      bizapps.Help `json:"help"`
+	Reminders bool `json:"reminders"`
+	// Pays: it takes payments; DayLimit is the most it may be paid in a
+	// day, of an app they added.
+	Pays     bool         `json:"pays,omitempty"`
+	DayLimit *int64       `json:"day_limit_kobo,omitempty"`
+	Offers   bool         `json:"offers"`
+	AddedAt  *time.Time   `json:"added_at,omitempty"`
+	LastUsed *time.Time   `json:"last_used_at,omitempty"`
+	Help     bizapps.Help `json:"help"`
 }
 
 func (a *personApp) out() appOut {
@@ -162,6 +170,9 @@ func (a *personApp) out() appOut {
 		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
+		if a.Doc.Pays {
+			o.Pays, o.DayLimit = true, &a.DayLimit
+		}
 	}
 	return o
 }
@@ -199,12 +210,21 @@ func (s *Server) personApps(ctx context.Context, person uuid.UUID) ([]personApp,
 		if out, err = pgx.CollectRows(rows, scanPersonApp); err != nil || len(out) == 0 {
 			return err
 		}
-		if rows, err = tx.Query(ctx, `SELECT tenant_id FROM person_apps WHERE person_id = $1 AND offers`, person); err != nil {
+		if rows, err = tx.Query(ctx, `SELECT tenant_id, offers, day_limit_kobo FROM person_apps WHERE person_id = $1`, person); err != nil {
 			return err
 		}
-		on, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		for i := range out {
-			out[i].Offers = slices.Contains(on, out[i].Tenant)
+		type set struct {
+			Tenant uuid.UUID
+			Offers bool
+			Limit  int64
+		}
+		sets, err := pgx.CollectRows(rows, pgx.RowToStructByPos[set])
+		for _, x := range sets {
+			for i := range out {
+				if out[i].Tenant == x.Tenant {
+					out[i].Offers, out[i].DayLimit = x.Offers, x.Limit
+				}
+			}
 		}
 		return err
 	})
@@ -242,7 +262,7 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 		if a.Doc, err = bizapps.Parse(doc); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT sees, reminders, offers, added_at, last_used_at FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&a.Sees, &a.Reminders, &a.Offers, &a.AddedAt, &a.LastUsed)
+		err = tx.QueryRow(ctx, `SELECT sees, reminders, offers, day_limit_kobo, added_at, last_used_at FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, person, a.Tenant).Scan(&a.Sees, &a.Reminders, &a.Offers, &a.DayLimit, &a.AddedAt, &a.LastUsed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -1368,13 +1388,15 @@ func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, co
 	})
 }
 
-// patchMyApp is PATCH /v1/me/apps/{handle} {sees, reminders, offers}.
+// patchMyApp is PATCH /v1/me/apps/{handle} {sees, reminders, offers,
+// day_limit_kobo}.
 func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 	ctx, person := r.Context(), principalFrom(r.Context()).UserID
 	var req struct {
 		Sees      *[]string `json:"sees"`
 		Reminders *bool     `json:"reminders"`
 		Offers    *bool     `json:"offers"`
+		DayLimit  *int64    `json:"day_limit_kobo"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -1394,9 +1416,16 @@ func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 	if req.Offers != nil {
 		a.Offers = *req.Offers
 	}
+	if req.DayLimit != nil {
+		if *req.DayLimit < 0 || *req.DayLimit > bizapps.MaxPayKobo {
+			writeErr(w, http.StatusUnprocessableEntity, "Write the most it may be paid in a day.")
+			return
+		}
+		a.DayLimit = *req.DayLimit
+	}
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE person_apps SET sees = $3, reminders = $4, words = CASE WHEN $5 THEN $6 ELSE words END, offers = $7 WHERE person_id = $1 AND tenant_id = $2`,
-			person, a.Tenant, a.Sees, a.Reminders, req.Sees != nil, appSeesWords(a, a.Sees), a.Offers)
+		_, err := tx.Exec(ctx, `UPDATE person_apps SET sees = $3, reminders = $4, words = CASE WHEN $5 THEN $6 ELSE words END, offers = $7, day_limit_kobo = $8 WHERE person_id = $1 AND tenant_id = $2`,
+			person, a.Tenant, a.Sees, a.Reminders, req.Sees != nil, appSeesWords(a, a.Sees), a.Offers, a.DayLimit)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -1428,7 +1457,7 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 				return err
 			}
 		}
-		return nil
+		return letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)
 	})
 	if err == nil && a.Doc.On.Removed && a.Status != "stopped" {
 		s.tellApp(ctx, who.person, a, conn, bizapps.KindRemoved, cust)
@@ -1676,19 +1705,21 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 	ctx, person := r.Context(), principalFrom(r.Context()).UserID
 	req, a, err := s.myAppRequest(ctx, person, chi.URLParam(r, "id"))
 	if err == nil {
-		var waits bool
+		var waits, pays bool
 		err = s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE id = $1 AND person_id = $2 AND kind <> 'tell' AND state IN ('asking', 'needs')`, req, person)
 			if err != nil || tag.RowsAffected() > 0 {
 				return err
 			}
-			if err := tx.QueryRow(ctx, `SELECT state = 'waiting' FROM app_requests WHERE id = $1`, req).Scan(&waits); err != nil || waits {
+			if err := tx.QueryRow(ctx, `SELECT state = 'waiting', state = 'paying' FROM app_requests WHERE id = $1`, req).Scan(&waits, &pays); err != nil || waits || pays {
 				return err
 			}
 			return customerSendErr{http.StatusConflict, "That was answered already."}
 		})
 		if err == nil && waits {
 			err = s.stopApp(ctx, s.appWhoOf(r), a, req)
+		} else if err == nil && pays {
+			err = s.declineApp(ctx, s.appWhoOf(r), a, req)
 		}
 	}
 	if err != nil {

@@ -12648,6 +12648,26 @@
       "text": "The account number for this don expire: start again make you pay am.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} no dey ask for dis money again. Ask am again.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Di time wey {app} give to pay dis don finish. Ask am again.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} no dey open now, so you no fit pay am here.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "You no fit pay {app} from your wallet now. Nothing go.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "You allow make {app} collect reach {limit} for one day, and e don collect {today} today. Nothing go. You fit change am for {app} page.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "Na {amount} e be now, no be {was}: nothing go. Start again make you pay am.",
       "reviewed": false

@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. Not built yet: A3 to A5 with paying from the Taskiem wallet.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. Not built yet: A4 and A5.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -586,11 +586,11 @@ Most apps never need this section. It is one narrow doorway: **a company asks, t
 
 ### 14.1 Asking
 
-The company's system answers `pay` (or a workflow uses **Ask them to pay**, `app@1/ask_to_pay`) with an amount, what it is for in up to 40 letters, its own reference, and how long to wait (30 minutes, up to 24 hours).
+The company's system answers `pay` (a workflow will use **Ask them to pay**, `app@1/ask_to_pay`, from A4) with an amount, what it is for in up to 40 letters, its own reference, and how long to wait (30 minutes, up to 24 hours).
 
 The person sees Taskiem's payment sheet: the company's **registered name**, the amount, the fee, what is left after. This is the **Taskiem PIN** (or fingerprint, or passkey), because the money leaves the Taskiem wallet. The company never sees it. Free and at once to a company's Taskiem wallet. If they have no wallet money, a bank transfer to a number made for that one payment, as invoices have today. Or **Not now**, and the company is told.
 
-Money goes only to an account in the company's own name, set by an owner with a passkey. An answer cannot name another account.
+Money goes only to the company's own Taskiem wallet, opened by its owner. An answer cannot name an account. A second payment of the same request, and a transfer of less than was asked, go back to who sent them by themselves.
 
 ### 14.2 Telling the company
 
@@ -601,9 +601,9 @@ Taskiem sends `{"kind": "paid", "ref": "sv_201", "payment": "pay_71c…", "amoun
 | It answers | Its card: **Saved** |
 | It has not answered after a minute | **Checking**: you paid, Gorro has been paid, Gorro has not said it is saved. You will not pay twice |
 | 15 minutes | The same. The company's people are alerted |
-| 24 hours | The person is told to talk to Gorro, with the receipt. Taskiem's people are told. A company that keeps doing this is paused |
+| 24 hours | The person is told to talk to Gorro, with the receipt. Taskiem's people are told, and can stop the app. Nothing stops it by itself |
 
-One request is one payment, whatever is pressed twice. A company can send it back with `POST /v1/app/payments/{payment}/refund`, from its own wallet, as invoices do.
+One request is one payment, whatever is pressed twice. A company can send it back with `POST /v1/app/payments/{payment}/refund`, from its own wallet; with too little there, it waits and goes by itself later. All its payments, and those it has not answered, are under **Your app → Payments**.
 
 ### 14.3 Limits
 
@@ -694,7 +694,8 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 | `app_customers` | Company | `cus_` id, the company's `account` for them, since when |
 | `app_requests` | Both, through the door | Each request: person, app, command, state, times. Its body and answer sealed, for 7 days |
 | `app_last_home` | Person | The last home answer, sealed, with its time, for 7 days |
-| `app_payment_requests` | Both, through the door | Amount, what for, the company's `ref`, the payment, whether the company has confirmed |
+| `app_payments` | Both, through the door | Amount, what for, the company's `ref`, the payment, when the company is told next, and when it answered |
+| `app_payment_refunds` | Company | What is sent back of one, and whether it went |
 
 **What is not here:** balances, accounts, loans, groups, turns, bookings, parcels. If a later change wants a table for one of those, it has misunderstood the plan.
 
@@ -709,14 +710,15 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 | `GET /v1/me/apps/{handle}/home` | The home card, `as_of`, `stale` |
 | `POST /v1/me/apps/{handle}/commands/{command}` | Start: an answer, a question, what will happen, a payment, or wait |
 | `POST /v1/me/app-requests/{id}/confirm`, `/answer`, `/pin`, `/cancel` | Yes; an answer to a question; the company's PIN, locked; stop |
-| `POST /v1/me/app-payments/{id}/confirm`, `/decline` | The Taskiem PIN sheet, as other payments |
+| `POST /v1/me/payments` with `{"app": {"payment_id"}}`, then its `/confirm` | The Taskiem PIN sheet, as every payment from the wallet. **Not now** is `/v1/me/app-requests/{id}/cancel` |
+| `POST /v1/me/app-payments/{id}/transfer` | An account number for that one payment |
 | `GET /v1/me/apps/{handle}/sent` | What went to it |
 
 `/gorro …` in the chat goes through `POST /v1/me/taskiem-chat`, which finds the handle before the model is asked. The answer is a message of a new kind, `app`, with words beside it for older phone apps.
 
 ### 17.3 The company's side
 
-- **In Taskiem:** `GET`/`PUT /v1/app`, `POST /v1/app/check`, `/publish`, `/pause`, `/try`; `PUT /v1/app/connection`; `GET /v1/app/requests`, `/people`. Permissions `app.edit`, `app.publish`, and owners for the connection and money.
+- **In Taskiem:** `GET`/`PUT /v1/app`, `POST /v1/app/check`, `/publish`, `/pause`, `/try`; `PUT /v1/app/connection`; `GET /v1/app/requests`, `/people`, `/payments`. Permissions `app.edit`, `app.publish`, and owners for the connection and money.
 - **From its own system, with its app key:** `POST /v1/app/answers/{request}`, `POST /v1/app/tell`, `GET /v1/app/payments/{payment}`, `POST /v1/app/payments/{payment}/refund`.
 - **Taskiem's own people:** `/v1/ops/apps`: checks, pausing, protected names.
 
@@ -748,20 +750,21 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0101, two companies willing to try | One has its own system, one has none | S |
 | **A1. The socket** (built) | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
 | **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
-| **A3. Paying** | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
+| **A3. Paying** (built) | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
 | **A5. Further** | WhatsApp and Telegram in words; apps in Discover; yes in advance for repeated payments; apps inside a business | | M |
 
-**What A1 and A2 leave for later:**
+**What A1 to A3 leave for later:**
 
 | Part of the plan | Now | Comes with |
 | --- | --- | --- |
 | Going back to an earlier version with one press ([§9.7](#97-publishing)) | Publish the earlier words again | A4, with giving a version to some people first |
 | A closing date people are told ([§9.7](#97-publishing)) | An app closes at once, and says so to who opens it | A4 |
-| **Ask your system** and **Ask for their PIN** in a workflow (`app@1/call`, `app@1/ask_pin`) | A command goes to the company's system or to a workflow; a workflow uses `http`, and asks for no PIN | A4, for those who draw their app |
+| **Ask your system**, **Ask for their PIN** and **Ask them to pay** in a workflow (`app@1/call`, `app@1/ask_pin`, `app@1/ask_to_pay`) | A command goes to the company's system or to a workflow; a workflow uses `http`, and asks for no PIN and no payment | A4, for those who draw their app |
 | The developer page, the checks in common languages, a sample service | [app/v1](../contracts/app-v1.md), with Node and Python, and **Try a request** | A4 |
 | A photo in a card, a card opened full | Words and figures only | A4 |
 | A QR code, **Add to your chat** from a chat with the business, a tile in the tools tray, the link's page for someone signed out | The word, and the link `/a/gorro` for someone signed in; an app's card shared in a chat | A4 |
+| Pausing by itself a company that keeps not answering for payments ([§14.2](#142-telling-the-company)) | Its people are told after 15 minutes, Taskiem's after a day, and they can stop it | When it is seen to happen |
 | Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.

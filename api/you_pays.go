@@ -77,16 +77,18 @@ type youPaysShare struct {
 }
 
 // youPaysReq is what a payment on You pays, instead of a payee: one of an
-// order, an invoice or a share card.
+// order, an invoice, a share card or what an app asked for.
 type youPaysReq struct {
 	Order   *youPaysOrder   `json:"order,omitempty"`
 	Invoice *youPaysInvoice `json:"invoice,omitempty"`
 	Share   *youPaysShare   `json:"share,omitempty"`
+	// App is a payment an app the person added asked for (person_apps_pay.go).
+	App *youPaysApp `json:"app,omitempty"`
 }
 
 func (q youPaysReq) given() int {
 	n := 0
-	for _, b := range []bool{q.Order != nil, q.Invoice != nil, q.Share != nil} {
+	for _, b := range []bool{q.Order != nil, q.Invoice != nil, q.Share != nil, q.App != nil} {
 		if b {
 			n++
 		}
@@ -134,6 +136,10 @@ type youPaysTarget struct {
 	// has no wallet and no collection account, invoice_bank.go): counted
 	// once the transfer goes through.
 	ownBank bool
+	// Of what an app asked for: its name, and the most it may be paid in a
+	// day.
+	app      string
+	dayLimit int64
 }
 
 // refusePays is a refusal of paying from the wallet, its words the
@@ -224,6 +230,8 @@ func (s *Server) youPaysResolve(ctx context.Context, person uuid.UUID, req youPa
 		t, err = s.youPaysOrderOf(ctx, person, *req.Order, issue, noWallet)
 	case req.Invoice != nil:
 		t, err = s.youPaysInvoiceOf(ctx, person, *req.Invoice, issue, noWallet)
+	case req.App != nil:
+		t, err = s.youPaysAppOf(ctx, person, *req.App, noWallet)
 	default:
 		t, err = s.youPaysShareOf(ctx, person, *req.Share, noWallet)
 	}
@@ -674,8 +682,10 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	var busy string
 	if err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		var err error
-		busy, err = youPaysBusyTx(ctx, tx, t.key)
-		return err
+		if busy, err = youPaysBusyTx(ctx, tx, t.key); err != nil || busy != "" || t.kind != "app" {
+			return err
+		}
+		return youAppDayTx(ctx, tx, uuid.Nil, *t.business, t.app, t.amount, t.dayLimit)
 	}); err != nil {
 		return payment{}, err
 	}
@@ -716,10 +726,10 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	}
 	prepared := x.ID
 	err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo, to_own_bank)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo, to_own_bank, day_limit_kobo)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 			x.ID, p.TenantID, p.UserID, t.kind, t.key, t.business, t.reference, t.chat, t.group, t.friend, x.Route == "wallet", t.title, t.amount,
-			t.ownBank && x.Route != "wallet"); err != nil {
+			t.ownBank && x.Route != "wallet", nullZero(t.dayLimit, t.kind == "app")); err != nil {
 			return err
 		}
 		var err error
@@ -749,6 +759,14 @@ func youPaysTheirs(err error) bool {
 		return false
 	}
 	return true
+}
+
+// nullZero is n when it is one, else NULL.
+func nullZero(n int64, is bool) *int64 {
+	if !is {
+		return nil
+	}
+	return &n
 }
 
 // youPaysDrop cancels a prepared payment, with why.
@@ -814,6 +832,9 @@ func (y youPaysRow) req() youPaysReq {
 	case "invoice":
 		id, _ := uuid.Parse(y.reference)
 		return youPaysReq{Invoice: &youPaysInvoice{ChatID: idOf(y.chat), InvoiceID: id}}
+	case "app":
+		id, _ := uuid.Parse(y.reference)
+		return youPaysReq{App: &youPaysApp{PaymentID: id}}
 	}
 	id, _ := uuid.Parse(y.reference)
 	return youPaysReq{Share: &youPaysShare{ChatID: y.chat, GroupID: y.group, MessageID: id}}
@@ -870,6 +891,13 @@ func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
 		}
 		if !same {
 			err = errPaysMoved
+		} else if y.kind == "app" {
+			// The most this app may be paid in a day, as it is now: held to
+			// as the payment is claimed (youAppFitsTx).
+			return s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE you_pays SET day_limit_kobo = $2 WHERE payment_id = $1`, id, t.dayLimit)
+				return err
+			})
 		}
 	}
 	if err != nil && errors.As(err, &pr) {
@@ -1326,6 +1354,21 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 			x := k.Invoice
 			after = func(ctx context.Context) error { return s.Invoices.Paid(ctx, business, x) }
 		}
+	case "app":
+		// The payment is paid with the line that says so; its company is
+		// told after (person_apps_pay.go).
+		id, err := uuid.Parse(y.reference)
+		if err != nil {
+			return nil, "not_counted", nil //nolint:nilerr // no payment of an app's: left for a person
+		}
+		outcome, err := s.appPaidTx(ctx, sp, business, id, entry, amount, "wallet", &y.payment)
+		if err != nil {
+			return nil, "", err
+		}
+		return func(ctx context.Context) error {
+			s.background(ctx, "app paid", func(ctx context.Context) { s.tellAppPaidNow(ctx, business, id) })
+			return nil
+		}, outcome, sp.Commit(ctx)
 	default:
 		return nil, "", fmt.Errorf("you: %s is not counted by a business", y.kind)
 	}
@@ -1388,7 +1431,7 @@ func (s *Server) youPaysOnLine(ctx context.Context, payer uuid.UUID, transfer st
 	err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
 		var err error
 		y, err = scanYouPays(tx.QueryRow(ctx, `SELECT `+youPaysRowCols+` FROM you_pays y JOIN payments p ON p.id = y.payment_id
-			WHERE y.tenant_id = $1 AND p.payout_ref = $2 AND y.kind IN ('order', 'invoice') AND y.to_wallet AND y.settled_at IS NULL`, payer, transfer))
+			WHERE y.tenant_id = $1 AND p.payout_ref = $2 AND y.kind IN ('order', 'invoice', 'app') AND y.to_wallet AND y.settled_at IS NULL`, payer, transfer))
 		return err
 	})
 	return y, err
@@ -1401,7 +1444,7 @@ func (s *Server) youPaysOnLine(ctx context.Context, payer uuid.UUID, transfer st
 func (s *Server) youPaysHold(ctx context.Context, tx pgx.Tx, payer uuid.UUID) (bool, error) {
 	var hold bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM you_pays y JOIN payments p ON p.id = y.payment_id
-		WHERE y.tenant_id = $1 AND y.state = 'live' AND y.to_wallet AND y.kind IN ('order', 'invoice') AND p.payout_ref IS NULL)`, payer).Scan(&hold)
+		WHERE y.tenant_id = $1 AND y.state = 'live' AND y.to_wallet AND y.kind IN ('order', 'invoice', 'app') AND p.payout_ref IS NULL)`, payer).Scan(&hold)
 	return hold, err
 }
 
@@ -1619,6 +1662,8 @@ func (q youPaysReq) kind() string {
 		return "order"
 	case q.Invoice != nil:
 		return "invoice"
+	case q.App != nil:
+		return "app"
 	}
 	return "share"
 }

@@ -32,6 +32,8 @@ export interface AppDoc {
   pin?: { why: string; digits: number; key: PinKey; forgot?: { command?: string; link?: string } };
   /** People may have an account with the company already, and bring it. */
   accounts?: boolean;
+  /** It may ask people to pay, into the business's own Taskiem wallet. */
+  pays?: boolean;
   on?: { added?: boolean; removed?: boolean };
   help?: AppHelp;
 }
@@ -113,7 +115,7 @@ export interface AppTry {
   answer?: AppAnswer;
   sorry?: { text?: string; buttons?: AppAnswer["buttons"] };
   /** What it asked for in place of an answer: a question, its PIN, time, or an account. */
-  more?: { ask?: { text: string; field?: { choices?: NonNullable<AppCard["ask"]>["choices"] } }; pin?: { for?: string }; wait?: { text: string }; link?: boolean };
+  more?: { ask?: { text: string; field?: { choices?: NonNullable<AppCard["ask"]>["choices"] } }; pin?: { for?: string }; wait?: { text: string }; link?: boolean; pay?: { amount_kobo: number; for: string; ref: string } };
   trouble?: string;
   why?: string;
 }
@@ -132,7 +134,38 @@ export interface AppRequest {
   created_at: string;
 }
 
-export const APP_TABS = ["commands", "home", "connection", "trust", "people", "activity"] as const;
+/** A payment the app asked for (GET /v1/app/payments). */
+export interface AppPayment {
+  payment: string;
+  ref: string;
+  customer: string;
+  for: string;
+  amount_kobo: number;
+  state: string;
+  paid_kobo?: number;
+  paid_at?: string;
+  how?: string;
+  late?: boolean;
+  answered_at?: string;
+  gave_up_at?: string;
+  why?: string;
+  tries: number;
+  refunds: { ref: string; amount_kobo: number; state: string; reason: string }[];
+  created_at: string;
+}
+
+/** How a payment stands, for the company. */
+export function appPaymentWords(p: AppPayment): string {
+  if (p.state !== "paid") return { asked: "Waiting for them to pay", declined: "They said not now", cancelled: "Let go", expired: "Not paid in time" }[p.state] ?? p.state;
+  if (p.answered_at) return `Paid${p.late ? " late" : ""}`;
+  return p.gave_up_at ? "Paid, and your system never answered" : p.tries > 0 ? "Paid, and your system has not answered yet" : "Paid";
+}
+
+/** What was sent back of one, in words. */
+export const appRefundWords = (r: AppPayment["refunds"][number], amount: string) =>
+  ({ sent: `${amount} sent back`, due: `${amount} on its way back`, short: `${amount} waits: your wallet has too little`, by_hand: `${amount} to send back yourself` })[r.state] ?? amount;
+
+export const APP_TABS = ["commands", "home", "connection", "trust", "people", "payments", "activity"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 export const APP_TAB_WORDS: Record<AppTab, string> = {
   commands: "Commands",
@@ -140,6 +173,7 @@ export const APP_TAB_WORDS: Record<AppTab, string> = {
   connection: "Connection",
   trust: "Who and trust",
   people: "People",
+  payments: "Payments",
   activity: "Activity",
 };
 export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t === v) ?? "commands";
@@ -148,7 +182,7 @@ export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t ===
 export function problemTab(path: string): AppTab {
   if (path.startsWith("/commands")) return "commands";
   if (path.startsWith("/home")) return "home";
-  if (/^\/(connection|pin|accounts)/.test(path)) return "connection";
+  if (/^\/(connection|pin|accounts|pays)/.test(path)) return "connection";
   return "trust";
 }
 
@@ -287,6 +321,8 @@ export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
       return "Your system said no, with its reason";
     case "asking":
       return "Waiting for their yes";
+    case "paying":
+      return "It asked to be paid";
     case "working":
       return "On its way";
     case "unknown":

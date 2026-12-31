@@ -668,3 +668,88 @@ test("a form whose choices come from the company, terms, and a card shared in a 
   await expect(page.getByText("Join Market women").last()).toBeVisible();
   expect(pressed).toEqual([0, 1].map(() => ({ chat: C, message: "c1", button: 1 })));
 });
+
+test("a company asks to be paid: from the wallet, checked, then its word; by bank transfer; and the most in a day", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const app = { handle: "gorro", name: "Gorro", about: "Save", colour: "purple", company: "Gorro Savings Limited", checked_at: "2026-12-20T09:00:00Z", status: "live", commands: [], asks: [], sees: [], added: true, reminders: true, pays: true, day_limit_kobo: 5_000_000, help: { phone: "+2348031234567" } };
+  const pay = { id: "ap1", amount_kobo: 500_000, for: "Rent savings", to: "Gorro Savings Limited", until: new Date(Date.now() + 1_200_000).toISOString(), from_wallet: true } as Record<string, unknown>;
+  const card = { v: 1, view: "pay", handle: "gorro", name: "Gorro", colour: "purple", command: "save", title: "Save money", request: "r9", state: "asked", pay, help: app.help, answer: { type: "card", title: "₦5,000", sub: "Into Rent", pairs: [{ label: "Rent will hold", value: "₦45,000" }] } } as Record<string, unknown>;
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: true, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => r.fulfill(json({ messages: [{ id: "m1", channel: "web", inbound: false, kind: "app", text: JSON.stringify(card), created_at: new Date().toISOString() }] })));
+  await page.route("**/v1/me/apps", (r) => r.fulfill(json({ apps: [app] })));
+  await page.route("**/v1/me/apps/gorro", (r) => {
+    if (r.request().method() === "PATCH") Object.assign(app, r.request().postDataJSON());
+    return r.fulfill(json({ app }));
+  });
+  const now = new Date().toISOString();
+  const payment = { id: "pw1", status: "prepared", saved_id: null, personal: false, payee: "Gorro", bank_name: "Taskiem wallet", account: "••0042", account_name: "GORRO SAVINGS", amount_kobo: 500_000, purpose: "other", purpose_note: "Rent savings, Gorro", note: "", first_payment: false, changed_account: false, needs_ok: "", reason: null, fee_kobo: null, started_from: "card", prepared_by: "you", confirmed_by: null, created_at: now, confirmed_at: null, finished_at: null, again: false, route: "wallet", fee_quote_kobo: 0, balance_kobo: 4_250_000, pays: { kind: "app", title: "Rent savings, Gorro", reference: "sv_201", settled: false } };
+  await page.route("**/v1/me/payments", (r) => {
+    expect(r.request().postDataJSON()).toEqual({ app: { payment_id: "ap1" }, amount_kobo: 500_000, from: "card" });
+    return r.fulfill(json({ payment }, 201));
+  });
+  await page.route("**/v1/me/payments/pw1/confirm", (r) => {
+    const { pin } = r.request().postDataJSON() as { pin?: string };
+    if (!pin) return r.fulfill(json({ error: "Confirm with your PIN.", code: "step_up", step_up: "required", methods: ["pin"], operation: "money.pay", target: "payment:pw1", pin_limit_kobo: 10_000_000 }, 403));
+    Object.assign(card, { state: "checking", answer: undefined });
+    Object.assign(pay, { paid_at: now, how: "wallet", payment: "pw1" });
+    return r.fulfill(json({ payment: { ...payment, status: "paid", confirmed_at: now, finished_at: now, fee_kobo: 0 } }));
+  });
+  await page.route("**/v1/me/app-payments/ap1/transfer", (r) => r.fulfill(json({ account_number: "9900112233", bank_name: "Wema Bank", account_name: "Gorro Savings Limited", amount_kobo: 500_000, expires_at: null })));
+
+  await page.goto("/you/taskiem");
+  await expect(page.getByText("Gorro Savings Limited")).toBeVisible();
+  await look(page, "pay-asked");
+  await page.getByTestId("app-pay-bank").click();
+  await expect(page.getByTestId("app-pay-account")).toContainText("9900112233");
+  await look(page, "pay-bank");
+  await page.getByTestId("wallet-pay").click();
+  await expect(page.getByTestId("wallet-pay-to")).toContainText("Gorro Savings Limited");
+  await look(page, "pay-sheet");
+  await page.getByTestId("pay-confirm").click();
+  await page.getByTestId("pay-pin").fill("4826");
+  await page.getByTestId("pay-pin-confirm").click();
+  await expect(page.getByTestId("pay-sent")).toBeVisible();
+  await page.getByTestId("wallet-pay-done").click();
+  await expect(page.getByText("We keep asking. You will not pay twice.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Call Gorro" })).toBeVisible();
+  await look(page, "pay-checking");
+  // The company answers: the card, read again by itself, is its word.
+  Object.assign(card, { state: "paid", answer: { type: "progress", title: "₦5,000", sub: "Saved for Rent", state: { text: "Saved", tone: "good" }, progress: { value: "₦45,000", target: "₦100,000", percent: 45 }, buttons: [{ label: "See my savings", token: "r9.0" }] } });
+  await expect(page.getByRole("button", { name: /See my savings/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /Receipt/ })).toBeVisible();
+  await look(page, "pay-paid");
+
+  await page.goto("/you/apps/gorro");
+  await expect(page.getByTestId("app-day-limit")).toContainText("₦50,000");
+  await page.getByTestId("app-day-limit").getByRole("button").click();
+  await page.getByLabel("How much, in naira").fill("20,000");
+  await look(page, "pay-day");
+  await page.getByTestId("app-day-save").click();
+  await expect(page.getByTestId("app-day-limit")).toContainText("₦20,000");
+});
+
+test("Payments in Your app: what came, and what its system has not answered", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const up = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" } });
+  expect(up.status()).toBe(201);
+  const now = new Date().toISOString();
+  const p = { request: "req_1", customer: "tc_1", until: now, tries: 0, refunds: [], created_at: now, amount_kobo: 500_000, state: "paid", paid_kobo: 500_000, paid_at: now, how: "wallet" };
+  await page.route("**/v1/app", (r) => r.fulfill(json(live({ document: { ...DOC, pays: true } }))));
+  await page.route(/\/v1\/app\/payments\?/, (r) =>
+    r.fulfill(json({ more: false, unanswered: 1, payments: [
+      { ...p, payment: "pay_2", ref: "sv_202", for: "Rent savings", tries: 4, why: "Your system took too long" },
+      { ...p, payment: "pay_1", ref: "sv_201", for: "School fees", answered_at: now, how: "transfer", refunds: [{ ref: "rf_1", amount_kobo: 200_000, state: "short", reason: "company", created_at: now }] },
+      { ...p, payment: "pay_0", ref: "sv_200", for: "Ajo", state: "declined", paid_kobo: undefined, paid_at: undefined, how: undefined },
+    ] })),
+  );
+  await page.goto("/app?tab=payments");
+  await expect(page.getByTestId("app-payment")).toHaveCount(3);
+  await expect(page.getByTestId("app-unanswered")).toContainText("One payment was made");
+  await look(page, "maker-payments");
+});

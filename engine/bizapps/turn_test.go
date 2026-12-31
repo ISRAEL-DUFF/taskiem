@@ -22,7 +22,7 @@ func pinDoc(t *testing.T) (*bizapps.Document, *ecdh.PrivateKey) {
 	}
 	return &bizapps.Document{App: bizapps.Version, Handle: "gorro", Name: "Gorro", About: "Savings", Connection: &bizapps.Connection{URL: "https://api.gorro.example/t"},
 		Commands: []bizapps.Command{{Name: "withdraw", About: "Take money out"}, {Name: "reset", About: "A new PIN"}}, Help: bizapps.Help{Phone: "+2348031234567"},
-		Pin: &bizapps.Pin{Why: "To take money out", Digits: 4, Key: bizapps.PinKeyOf(own.PublicKey()), Forgot: &bizapps.Forgot{Command: "reset"}}, Accounts: true}, own
+		Pin: &bizapps.Pin{Why: "To take money out", Digits: 4, Key: bizapps.PinKeyOf(own.PublicKey()), Forgot: &bizapps.Forgot{Command: "reset"}}, Accounts: true, Pays: true}, own
 }
 
 // The company's PIN opens at the company, for that request, and nowhere
@@ -79,7 +79,7 @@ func TestPINInDocument(t *testing.T) {
 func TestRepliesThatGoOn(t *testing.T) {
 	d, _ := pinDoc(t)
 	bare := *d
-	bare.Pin = nil
+	bare.Pin, bare.Pays = nil, false
 	for _, c := range []struct {
 		name, body, wrong string
 		doc               *bizapps.Document
@@ -106,7 +106,14 @@ func TestRepliesThatGoOn(t *testing.T) {
 		}},
 		{name: "wait a week", body: `{"wait":{"text":"Looking","for":"168h"}}`, wrong: "from a minute to a day"},
 		{name: "link", body: `{"link":true}`, good: func(r bizapps.Reply) bool { return r.Link && !r.Ends() }},
-		{name: "pay", body: `{"pay":{}}`, wrong: "not here yet"},
+		{name: "pay", body: `{"pay":{"amount_kobo":500000,"for":"Rent savings","ref":"sv_201","wait":"3h"}}`, good: func(r bizapps.Reply) bool { return r.Pay != nil && !r.Ends() && r.Pay.Ref == "sv_201" }},
+		{name: "pay, and what it does", body: `{"pay":{"amount_kobo":500000,"for":"Rent savings","ref":"sv_201"},"answer":{"type":"text","text":"Into Rent"}}`, good: func(r bizapps.Reply) bool { return r.Pay != nil && r.Answer != nil }},
+		{name: "pay nothing", body: `{"pay":{"amount_kobo":50,"for":"Rent","ref":"a"}}`, wrong: "in kobo"},
+		{name: "pay for what", body: `{"pay":{"amount_kobo":500,"ref":"a"}}`, wrong: "pay.for is empty"},
+		{name: "pay with no number", body: `{"pay":{"amount_kobo":500,"for":"Rent"}}`, wrong: "your own number"},
+		{name: "pay too long", body: `{"pay":{"amount_kobo":500,"for":"Rent","ref":"a","wait":"30h"}}`, wrong: "to a day"},
+		{name: "pay and no", body: `{"pay":{"amount_kobo":500,"for":"Rent","ref":"a"},"sorry":{"text":"No"}}`, wrong: "together"},
+		{name: "no pay in the app", body: `{"pay":{"amount_kobo":500,"for":"Rent","ref":"a"}}`, doc: &bare, wrong: "does not say it does"},
 	} {
 		doc := c.doc
 		if doc == nil {

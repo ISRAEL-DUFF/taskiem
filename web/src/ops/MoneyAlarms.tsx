@@ -34,6 +34,11 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
     todo: "See which payments differ in Records check, and put each right there. Then close this.",
     at: "a-day-of-records-that-does-not-agree",
   },
+  app_untold: {
+    title: "A company took a payment in its app and never answered",
+    todo: "The money is in the company’s wallet and the person was sent to them. Reach the company: its system must answer for the payment, or send it back. If it keeps doing this, pause its app.",
+    at: "a-company-that-does-not-answer-for-a-payment",
+  },
 };
 
 export function MoneyAlarms() {

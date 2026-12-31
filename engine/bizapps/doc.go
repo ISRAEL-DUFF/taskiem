@@ -86,6 +86,9 @@ type Document struct {
 	// Accounts: people may have an account with the company already, and
 	// bring it (turn.go, kind link).
 	Accounts bool `json:"accounts,omitempty"`
+	// Pays: it may ask people to pay, into the company's own Taskiem
+	// wallet (pay.go).
+	Pays bool `json:"pays,omitempty"`
 }
 
 // Connection is the company's own system: one address that answers, and
@@ -318,6 +321,9 @@ func (d *Document) Problems() []Problem {
 	d.pinProblems(bad, line)
 	if d.Accounts && !d.CallsSystem() {
 		bad("/accounts", "Your own system finds the account someone has with you, and no command of yours goes to one.")
+	}
+	if d.Pays && !d.CallsSystem() {
+		bad("/pays", "Your own system asks people to pay, and no command of yours goes to one.")
 	}
 	line("/help/hours", "your hours", d.Help.Hours, 80, false)
 	return out

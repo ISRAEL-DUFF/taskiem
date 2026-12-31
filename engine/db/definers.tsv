@@ -885,3 +885,4 @@ taskiem_app_request_space(uuid,uuid)	@ISRAEL-DUFF (business apps; to review)	Whe
 taskiem_app_tell_to(uuid,text)	@ISRAEL-DUFF (business apps; to review)	Whom a business writes to, by the id its system knows them by, and what they let it send: only for a tenant in scope, and only while they have its app (02420)
 taskiem_app_removals_untold(integer)	@ISRAEL-DUFF (business apps; to review)	People who removed an app whose company did not hear of it, for the server's round that tells it again: ids only (02420)
 taskiem_app_runs_over(integer)	@ISRAEL-DUFF (business apps; to review)	Requests to apps whose workflow ended and nobody looked at since, for the server's round that tells the person: ids only (02420)
+taskiem_app_money_due(integer)	@ISRAEL-DUFF (business apps; to review)	Payments made in apps whose company did not answer yet, and money companies are sending back, for the server's round that tells them and sends it: ids only (02430)

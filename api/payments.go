@@ -1327,6 +1327,10 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 		if err := youPayFitsTx(ctx, tx, p.TenantID, x); err != nil {
 			return x, "", err
 		}
+		// And the most they let one app be paid in a day.
+		if err := youAppFitsTx(ctx, tx, x); err != nil {
+			return x, "", err
+		}
 	}
 	need := strings.Join(needs, ",")
 	if claim {

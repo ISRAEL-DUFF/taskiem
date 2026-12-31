@@ -58,7 +58,7 @@ function useNow(on: boolean): number {
 }
 
 /** One line of the account: what it is, the value, Copy. */
-function CopyLine({
+export function CopyLine({
   label,
   shown,
   value,

@@ -43,14 +43,18 @@ class WalletPays {
     : order = YouCreatePaymentRequestOrder(businessId: business, reference: reference),
       invoice = null,
       share = null,
-      what = what ?? 'Order $reference';
+      what = what ?? 'Order $reference',
+      app = null,
+      to = '';
 
   /// An invoice the business sent, in the person's chat with it.
   WalletPays.invoice({required String chat, required String invoice, String? what})
     : order = null,
       invoice = YouCreatePaymentRequestInvoice(chatId: chat, invoiceId: invoice),
       share = null,
-      what = what ?? 'An invoice';
+      what = what ?? 'An invoice',
+      app = null,
+      to = '';
 
   /// A share card in a people chat ([chat]: the person's copy) or a group.
   WalletPays.share({String? chat, String? group, required String message, String? what})
@@ -58,8 +62,22 @@ class WalletPays {
       order = null,
       invoice = null,
       share = YouCreatePaymentRequestShare(chatId: chat, groupId: group, messageId: message),
-      what = what ?? 'Your share';
+      what = what ?? 'Your share',
+      app = null,
+      to = '';
 
+  /// What a company's app asked for ([payment]); [to] is its registered
+  /// name, as Taskiem checked it.
+  WalletPays.app({required String payment, required this.what, required this.to})
+    : order = null,
+      invoice = null,
+      share = null,
+      app = YouCreatePaymentRequestApp(paymentId: payment);
+
+  final YouCreatePaymentRequestApp? app;
+
+  /// Who is paid, checked by Taskiem; empty when nothing says so.
+  final String to;
   final YouCreatePaymentRequestOrder? order;
   final YouCreatePaymentRequestInvoice? invoice;
   final YouCreatePaymentRequestShare? share;
@@ -83,7 +101,7 @@ class WalletPays {
 
   /// The request: what is paid, the amount the person saw (409
   /// `amount_changed` when it is not what is due now), from a card.
-  YouCreatePaymentRequest body(int? amountKobo) => YouCreatePaymentRequest(order: order, invoice: invoice, share: share, amountKobo: amountKobo, from: 'card');
+  YouCreatePaymentRequest body(int? amountKobo) => YouCreatePaymentRequest(order: order, invoice: invoice, share: share, app: app, amountKobo: amountKobo, from: 'card');
 }
 
 /// A refusal of paying something from the wallet, titled by its code
@@ -107,6 +125,7 @@ String? youPaysTitle(Object? code) => switch (code) {
   'area_off' => 'Not taking orders now',
   // An order invoiced: paid through its invoice (the server's words name it).
   'invoiced' => 'Pay the invoice instead',
+  'app_day_limit' => 'Over what you allow in a day',
   _ => null,
 };
 
@@ -115,7 +134,7 @@ String? youPaysTitle(Object? code) => switch (code) {
 /// network, a limit, another payment on its way) may go on Try again.
 const _final = {
   'already_paid', 'closed', 'not_payable', 'other_currency', 'amount_changed', 'no_account', 'no_way', 'own_share', 'not_a_share', //
-  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'payouts_held', 'key_reused', 'invoiced',
+  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'payouts_held', 'key_reused', 'invoiced', 'app_day_limit',
 };
 
 /// Pays [what] from the person's own wallet over [context]: prepared with
@@ -218,7 +237,7 @@ class _WalletPayPageState extends State<WalletPayPage> {
   @override
   Widget build(BuildContext context) {
     final p = _payment;
-    if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true);
+    if (p != null) return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true, to: widget.what.to);
     return TkOpen(child: Builder(builder: _page));
   }
 

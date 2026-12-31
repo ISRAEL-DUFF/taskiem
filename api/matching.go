@@ -53,6 +53,9 @@ func (s *Server) matcher() *matching.Matcher {
 	if m.Suggested == nil {
 		m.Suggested = s.MatchSuggested
 	}
+	if m.AppPaid == nil {
+		m.AppPaid = s.appMoneyIn
+	}
 	// The Taskiem chat's money-in card (chat_money_in_card.go).
 	if m.Considered == nil {
 		m.Considered = s.MoneyInConsidered

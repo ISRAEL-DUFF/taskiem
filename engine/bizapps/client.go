@@ -167,6 +167,9 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 		// wait for.
 		return res, &Trouble{Kind: Nonsense, Why: "it answered pin or wait to a preview; say what would happen, and ask for it once the person has said yes"}
 	}
+	if r := res.Reply; err == nil && q.Request.Kind == KindPaid && !r.Ends() && r.Wait == nil {
+		return res, &Trouble{Kind: Nonsense, Why: "a payment made is answered with answer, sorry, wait or 204", Maybe: true}
+	}
 	if err != nil {
 		return res, &Trouble{Kind: Nonsense, Why: strings.TrimPrefix(err.Error(), ErrAnswer.Error()+": "), Maybe: true}
 	}

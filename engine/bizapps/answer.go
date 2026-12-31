@@ -123,8 +123,10 @@ type Reply struct {
 	Sorry  *Sorry  `json:"sorry,omitempty"`
 	// Not the end yet: one more thing is needed, the company's PIN is, the
 	// answer comes later, or the company does not know this customer.
-	Ask  *Ask    `json:"ask,omitempty"`
-	Pin  *PinAsk `json:"pin,omitempty"`
+	Ask *Ask    `json:"ask,omitempty"`
+	Pin *PinAsk `json:"pin,omitempty"`
+	// Pay asks for a payment; Answer beside it says what it does (pay.go).
+	Pay  *PayAsk `json:"pay,omitempty"`
 	Wait *Wait   `json:"wait,omitempty"`
 	Link bool    `json:"link,omitempty"`
 	// Linked answers a request of kind link.
@@ -137,7 +139,9 @@ type Reply struct {
 func (r Reply) Empty() bool { return r == Reply{} }
 
 // Ends reports whether the reply ends the request.
-func (r Reply) Ends() bool { return r.Ask == nil && r.Pin == nil && r.Wait == nil && !r.Link }
+func (r Reply) Ends() bool {
+	return r.Ask == nil && r.Pin == nil && r.Pay == nil && r.Wait == nil && !r.Link
+}
 
 // Sorry is a no, with a reason and what else the person can do.
 type Sorry struct {
@@ -148,9 +152,6 @@ type Sorry struct {
 // ErrAnswer is an answer Taskiem cannot show; its message says what was
 // wrong, for the company to put right.
 var ErrAnswer = errors.New("bizapps: an answer Taskiem cannot show")
-
-// later are answers of the contract that come in a later phase.
-var later = []string{"pay"}
 
 // ReadReply reads a 200's body. links are the web hosts the company has
 // proved are its own; doc has the commands a button may start.
@@ -169,6 +170,24 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 		return wrong("it is not a JSON object")
 	}
 	r := reader{doc: doc, links: links}
+	var pay *PayAsk
+	if a, ok := top["pay"]; ok {
+		if err := json.Unmarshal(a, &pay); err != nil {
+			return wrong("pay is not of the contract's shape: %s", plainJSON(err))
+		}
+		if pay != nil {
+			r.pay(pay)
+			if _, no := top["sorry"]; no {
+				r.fail("it answered pay and sorry together")
+			}
+			if _, says := top["answer"]; !says || r.wrong != "" {
+				if r.wrong != "" {
+					return wrong("%s", r.wrong)
+				}
+				return Reply{Pay: pay}, nil
+			}
+		}
+	}
 	if a, ok := top["answer"]; ok {
 		var out Answer
 		if err := json.Unmarshal(a, &out); err != nil {
@@ -178,7 +197,7 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 		if r.wrong != "" {
 			return wrong("%s", r.wrong)
 		}
-		return Reply{Answer: &out}, nil
+		return Reply{Answer: &out, Pay: pay}, nil
 	}
 	if a, ok := top["sorry"]; ok {
 		var out Sorry
@@ -208,18 +227,13 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 	case read("wait", &out.Wait) && out.Wait != nil:
 		r.wait(out.Wait)
 	case read("link", &out.Link) && out.Link && (r.doc == nil || !r.doc.Accounts):
-		r.fail("it asks for an account to be brought, and your app does not say people may have one with you (Who and trust)")
+		r.fail("it asks for an account to be brought, and your app does not say people may have one with you (Connection)")
 	}
 	if r.wrong != "" {
 		return wrong("%s", r.wrong)
 	}
 	if !out.Ends() {
 		return out, nil
-	}
-	for _, k := range later {
-		if _, ok := top[k]; ok {
-			return wrong("%q is not here yet; answer with answer, sorry, ask, pin, wait or link", k)
-		}
 	}
 	return wrong("it has neither answer nor sorry")
 }

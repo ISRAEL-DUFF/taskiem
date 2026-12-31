@@ -187,7 +187,7 @@ var Descriptions = map[string]string{
 	PagePublish:          "Publish pages: show a page to the people allowed to open it",
 	AppEdit:              "Make and change the business's app (the /name people type in their own Taskiem chat) as a draft, try it, and see what people asked it",
 	AppPublish:           "Publish, pause and close the business's app, and keep the key its requests are signed with",
-	AppAnswer:            "Business app: send the answers your system promised for later (for the key your own system uses)",
+	AppAnswer:            "Business app: send the answers your system promised for later, look at the payments made in your app, and send them back to who paid (for the key your own system uses)",
 	DeskWork:             "E-commerce: answer the orders the desk gave to them, and see those buyers' details (not other people's orders, costs or profit)",
 	DeskManage:           "E-commerce: see every order on the desk, give an order to someone or take it back, and change the desk's settings",
 }

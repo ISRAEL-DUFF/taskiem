@@ -6,6 +6,8 @@ import { Icon } from "../icons";
 import {
   APP_TAB_WORDS,
   APP_TABS,
+  appPaymentWords,
+  appRefundWords,
   appTabOf,
   commandLabel,
   commandNameFrom,
@@ -25,6 +27,7 @@ import {
   waitsWords,
   type AppDoc,
   type AppDocCommand,
+  type AppPayment,
   type AppProblem,
   type AppRequest,
   type AppTried,
@@ -34,6 +37,7 @@ import {
   readPinKey,
 } from "../lib/appmaker";
 import type { AppButton } from "../lib/bizapps";
+import { naira } from "../lib/invoices";
 import { useLeaveWarning } from "../lib/leave";
 import { useStepUp } from "../stepup";
 import { toast } from "../toast";
@@ -162,7 +166,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const touched = () => setDirty(true);
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
-  const wide = tab !== "people" && tab !== "activity" && !closed;
+  const wide = tab !== "people" && tab !== "payments" && tab !== "activity" && !closed;
   return (
     <>
       {step.modal}
@@ -237,6 +241,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} onTouched={touched} />}
           {tab === "people" && <PeopleTab />}
+          {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
@@ -607,6 +612,7 @@ function ConnectionTab({
   const [added, setAdded] = useState(d.on?.added ?? false);
   const [removed, setRemoved] = useState(d.on?.removed ?? false);
   const [accounts, setAccounts] = useState(d.accounts ?? false);
+  const [pays, setPays] = useState(d.pays ?? false);
   const [asksPin, setAsksPin] = useState(!!d.pin);
   const [why, setWhy] = useState(d.pin?.why ?? "");
   const [digits, setDigits] = useState(d.pin?.digits ?? 4);
@@ -651,6 +657,7 @@ function ConnectionTab({
             ...d,
             pin,
             accounts: accounts || undefined,
+            pays: pays || undefined,
             connection: url.trim() ? { url: url.trim(), ...(test.trim() ? { test_url: test.trim() } : {}) } : undefined,
             on: added || removed ? { ...(added ? { added } : {}), ...(removed ? { removed } : {}) } : undefined,
             });
@@ -684,6 +691,14 @@ function ConnectionTab({
           <input type="checkbox" checked={accounts} onChange={(e) => setAccounts(e.target.checked)} /> People may have an account with us already, and bring it
         </label>
         {accounts && <p className="hint">Your system finds the account and sends its own code to where you reach them. They type it in Taskiem.</p>}
+        <label className="inline">
+          <input type="checkbox" checked={pays} onChange={(e) => setPays(e.target.checked)} /> People can pay us in it
+        </label>
+        {pays && (
+          <p className="hint">
+            Your system asks, they pay on Taskiem’s own payment screen, and it comes to your Taskiem wallet at once, with no fee. We tell your system until it answers. To send money back, your system asks us, and it goes from your wallet.
+          </p>
+        )}
         <label className="inline">
           <input type="checkbox" checked={asksPin} onChange={(e) => setAsksPin(e.target.checked)} /> Our system asks for a PIN of our own
         </label>
@@ -995,6 +1010,88 @@ function PeopleTab() {
 
 // --- activity ---
 
+/** What people paid in the app, and what their payments still wait for. */
+function PaymentsTab({ pays }: { pays: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [older, setOlder] = useState<AppPayment[]>([]);
+  const [more, setMore] = useState<boolean>();
+  const act = useAction();
+  type Page = { payments: AppPayment[]; more: boolean; unanswered: number };
+  const path = (before = "") => `/v1/app/payments?${open ? "open=1&" : ""}${before ? `before=${encodeURIComponent(before)}` : ""}`;
+  const first = useLoad(() => {
+    setOlder([]);
+    setMore(undefined);
+    return get<Page>(path());
+  }, [open]);
+  const all = [...(first.data?.payments ?? []), ...older];
+  const waiting = first.data?.unanswered ?? 0;
+  return (
+    <>
+      {waiting > 0 && (
+        <p className="notice" data-testid="app-unanswered">
+          {waiting === 1 ? "One payment was" : `${waiting} payments were`} made and your system has not said it has {waiting === 1 ? "it" : "them"}. The money is in your wallet; the {waiting === 1 ? "person waits" : "people wait"} for your answer.
+        </p>
+      )}
+      <label className="inline">
+        <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Only those your system has not answered
+      </label>
+      <ErrorBox error={first.error ?? act.error} />
+      {!first.data && !first.error && <Skeleton rows={4} />}
+      {first.data && all.length === 0 && (
+        <p className="hint">{open ? "Your system answered every payment." : pays ? "Nobody was asked to pay yet." : "Nothing yet. To be paid in your app, turn on “People can pay us in it” under Connection."}</p>
+      )}
+      {all.length > 0 && (
+        <Items label="Payments">
+          {all.map((p) => {
+            const paid = p.state === "paid";
+            return (
+              <Row
+                key={p.payment}
+                icon={paid ? (p.answered_at ? "check" : "warn") : "clock"}
+                title={p.for}
+                testid="app-payment"
+                side={<strong>{naira(p.paid_kobo ?? p.amount_kobo)}</strong>}
+                sub={
+                  <>
+                    <div className="sub">
+                      {appPaymentWords(p)} · {fmtTime(p.paid_at ?? p.created_at)}
+                      {p.how === "transfer" && " · Bank transfer"}
+                    </div>
+                    <div className="sub">
+                      Your number: <code>{p.ref}</code>
+                    </div>
+                    {paid && !p.answered_at && p.why && <div className="sub">{p.why}</div>}
+                    {p.refunds.map((r) => (
+                      <div key={r.ref} className="sub">
+                        {appRefundWords(r, naira(r.amount_kobo))}
+                        {r.reason === "twice" ? ": they paid twice" : r.reason === "wrong_amount" ? ": it was not the amount asked" : ""}
+                      </div>
+                    ))}
+                  </>
+                }
+              />
+            );
+          })}
+        </Items>
+      )}
+      {(more ?? first.data?.more) && (
+        <button
+          disabled={act.busy}
+          onClick={() =>
+            void act.run(async () => {
+              const p = await get<Page>(path(all[all.length - 1]?.payment));
+              setOlder((o) => [...o, ...p.payments]);
+              setMore(p.more);
+            }, false)
+          }
+        >
+          See older
+        </button>
+      )}
+    </>
+  );
+}
+
 function ActivityTab({ d }: { d: AppDoc }) {
   const [only, setOnly] = useState(false);
   const [older, setOlder] = useState<AppRequest[]>([]);
@@ -1227,6 +1324,25 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
 /** What a person would be asked next. A try stops there: the next turn is theirs. */
 function TriedMore({ more: m, name }: { more: NonNullable<AppTry["more"]>; name: string }) {
   const choices = m.ask?.field?.choices ?? [];
+  if (m.pay)
+    return (
+      <>
+        <p className="ba-says">
+          Pay {naira(m.pay.amount_kobo)} to {name}
+        </p>
+        <dl className="ba-pairs">
+          <div>
+            <dt>For</dt>
+            <dd>{m.pay.for}</dd>
+          </div>
+          <div>
+            <dt>Your number</dt>
+            <dd>{m.pay.ref}</dd>
+          </div>
+        </dl>
+        <p className="ba-sub">A try stops here. Nothing is paid.</p>
+      </>
+    );
   return (
     <>
       <p className="ba-says">{m.ask?.text ?? m.wait?.text ?? (m.pin ? `Enter your ${name} PIN${m.pin.for ? `: ${m.pin.for}` : ""}` : `Bring the account you have with ${name}`)}</p>

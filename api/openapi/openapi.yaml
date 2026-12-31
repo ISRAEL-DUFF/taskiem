@@ -45948,6 +45948,15 @@ paths:
                     message_id:
                       type: string
                       format: uuid
+                app:
+                  type: object
+                  additionalProperties: false
+                  required: [payment_id]
+                  description: 'Pay what a company''s app asked for (docs/spec/business-apps.md §14): from the wallet to the company''s Taskiem wallet, free and at once; the company is told until it answers. 404 when it is not the person''s; 409 `already_paid`, `closed` (let go, or its time is over), `area_off` (the app is paused or closed), `no_account`, `app_day_limit` (over the most the person lets this app be paid in a day; also when it is confirmed).'
+                  properties:
+                    payment_id:
+                      type: string
+                      format: uuid
                 saved_id:
                   type: string
                   format: uuid
@@ -61022,6 +61031,129 @@ paths:
           description: 'Shown to the person'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/payments:
+    get:
+      operationId: listBusinessAppPayments
+      tags:
+      - Tools
+      summary: 'Payments your app asked for'
+      description: 'The newest first, 50 at a time; `open` those paid that your system has not answered for.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: before
+        in: query
+        schema:
+          type: string
+          description: 'The last one''s number.'
+      - name: open
+        in: query
+        schema:
+          type: string
+          enum:
+          - '1'
+      responses:
+        '200':
+          description: 'The payments'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppPayment'
+                  more:
+                    type: boolean
+                  unanswered:
+                    type: integer
+                    description: 'How many were paid and not answered for.'
+                additionalProperties: false
+                required:
+                - payments
+                - more
+                - unanswered
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/payments/{payment}:
+    get:
+      operationId: getAppPayment
+      tags:
+      - Tools
+      summary: 'One payment your app asked for'
+      description: 'From the company''s own system, on an API key with only `app.answer`: whether it was paid, and what was sent back of it. Another business''s is 404.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      parameters:
+      - name: payment
+        in: path
+        required: true
+        schema:
+          type: string
+          description: 'pay_…, as the company''s system was told it.'
+      responses:
+        '200':
+          description: 'The payment'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppPayment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/payments/{payment}/refund:
+    post:
+      operationId: refundAppPayment
+      tags:
+      - Tools
+      summary: 'Send a payment back'
+      description: 'From the company''s own system: out of the business''s own Taskiem wallet, to the wallet of the person who paid and to nobody else. `ref` is the company''s own number for the refund: the same one again is one refund. Without `amount_kobo`, all that is left of it; never more than came (409). With too little in the wallet it waits (`short`), and goes by itself once there is more.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      parameters:
+      - name: payment
+        in: path
+        required: true
+        schema:
+          type: string
+          description: 'pay_…, as the company''s system was told it.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ref]
+              properties:
+                ref:
+                  type: string
+                  maxLength: 64
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+      responses:
+        '202':
+          description: 'The payment, with its refunds'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppPayment'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/requests:
     get:
       operationId: listBusinessAppRequests
@@ -61493,6 +61625,10 @@ paths:
                   type: boolean
                 offers:
                   type: boolean
+                day_limit_kobo:
+                  type: integer
+                  minimum: 0
+                  description: 'The most it may be paid in a day.'
               additionalProperties: false
       responses:
         '200':
@@ -62069,12 +62205,58 @@ paths:
                 $ref: '#/components/schemas/TaskiemChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/app-payments/{id}/transfer:
+    post:
+      operationId: transferForAppPayment
+      tags:
+      - Account
+      summary: 'An account number to pay an app by bank transfer'
+      description: 'Made for this one payment, in the company''s own payments connection; asked again while it is open, the same one. 409 when it was paid, is over, or the company''s payments give no such number.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The account number'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_number:
+                    type: string
+                  bank_name:
+                    type: string
+                  account_name:
+                    type: string
+                  amount_kobo:
+                    type: integer
+                  expires_at:
+                    type: [string, 'null']
+                    format: date-time
+                additionalProperties: false
+                required:
+                - account_number
+                - bank_name
+                - account_name
+                - amount_kobo
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/app-requests/{id}/cancel:
     post:
       operationId: cancelAppRequest
       tags:
       - Account
       summary: 'No to an app'
+      description: 'To its "yes?", its question, or a payment it asked for (Not now: the company is told; 409 while the payment is on its way).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -65026,6 +65208,82 @@ components:
       - command
       - state
       - created_at
+    AppPayment:
+      type: object
+      description: 'A payment a business''s app asked a person for (docs/contracts/app-v1.md, Being paid).'
+      additionalProperties: false
+      required: [payment, ref, request, customer, for, amount_kobo, until, state, tries, refunds, created_at]
+      properties:
+        payment:
+          type: string
+        ref:
+          type: string
+          description: 'The company''s own number for it.'
+        request:
+          type: string
+        customer:
+          type: string
+        for:
+          type: string
+        amount_kobo:
+          type: integer
+        until:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [asked, declined, cancelled, expired, paid]
+        paid_kobo:
+          type: integer
+        paid_at:
+          type: string
+          format: date-time
+        how:
+          type: string
+          enum: [wallet, transfer]
+        late:
+          type: boolean
+        answered_at:
+          type: string
+          format: date-time
+          description: 'When the company''s system said it has it.'
+        gave_up_at:
+          type: string
+          format: date-time
+          description: 'It was told for a day and never answered.'
+        why:
+          type: string
+          description: 'What went wrong the last time it was told.'
+        tries:
+          type: integer
+        refunds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, amount_kobo, state, reason, created_at]
+            properties:
+              ref:
+                type: string
+              amount_kobo:
+                type: integer
+              state:
+                type: string
+                enum: [due, short, sent, by_hand]
+              reason:
+                type: string
+                enum: [company, twice, wrong_amount]
+              short_kobo:
+                type: integer
+              created_at:
+                type: string
+                format: date-time
+              sent_at:
+                type: string
+                format: date-time
+        created_at:
+          type: string
+          format: date-time
     PersonApp:
       type: object
       properties:
@@ -65089,6 +65347,12 @@ components:
         offers:
           type: boolean
           description: 'It may write to them with offers too: off unless they turn it on.'
+        pays:
+          type: boolean
+          description: 'It takes payments (an app that was added).'
+        day_limit_kobo:
+          type: integer
+          description: 'The most this person lets it be paid in a day.'
         added_at:
           type: string
           format: date-time
@@ -74975,11 +75239,11 @@ components:
       type: object
       additionalProperties: false
       required: [kind, title, reference, settled]
-      description: 'On You, what a payment from the person''s wallet pays (docs/spec/personal-money.md, As built: phase 5): a business''s order or invoice, or a friend''s share card.'
+      description: 'On You, what a payment from the person''s wallet pays (docs/spec/personal-money.md, As built: phase 5): a business''s order or invoice, a friend''s share card, or what an app the person added asked for (`app`: reference is its payment''s id).'
       properties:
         kind:
           type: string
-          enum: [order, invoice, share]
+          enum: [order, invoice, share, app]
         title:
           type: string
           description: '"Order MA-7KQ2 from Mama''s Kitchen", "Invoice INV-0012 from Mama''s Kitchen", "Your share: The cake" (also its purpose_note, with purpose other)'

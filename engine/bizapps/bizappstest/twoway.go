@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
 )
@@ -23,7 +24,10 @@ type twoWay struct {
 	code   string
 	events []bizapps.Event
 	joined []string
-	broken string // what the PIN it opened was, when it was not one
+	bills  map[string]int64 // what it asked to be paid, by its own number, in kobo
+	paid   []bizapps.Paid   // what it was told was paid, each time it was told
+	noted  []string         // what it was told is not to be paid
+	broken string           // what the PIN it opened was, when it was not one
 }
 
 func newTwoWay() twoWay {
@@ -31,7 +35,7 @@ func newTwoWay() twoWay {
 	if err != nil {
 		panic(err)
 	}
-	return twoWay{key: key, pin: "4821", left: 3, old: "GR4471", code: "491735"}
+	return twoWay{key: key, pin: "4821", left: 3, bills: map[string]int64{}, old: "GR4471", code: "491735"}
 }
 
 // PINKey is the public half of the key it opens PINs with.
@@ -64,6 +68,23 @@ func (c *Company) Joined() []string {
 	return slices.Clone(c.two.joined)
 }
 
+// Told is every time it was told of a payment, the same one again too.
+func (c *Company) Told() []bizapps.Paid {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.two.paid)
+}
+
+// NotNow are its own numbers for what people said not now to.
+func (c *Company) NotNow() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.two.noted)
+}
+
+// Saved is a customer's money there, in naira.
+func (c *Company) Saved(phone string) int64 { c.mu.Lock(); defer c.mu.Unlock(); return c.saved[phone] }
+
 func sorry(s string) map[string]any { return map[string]any{"sorry": map[string]any{"text": s}} }
 func says(s string) map[string]any {
 	return map[string]any{"answer": map[string]any{"type": "text", "text": s}}
@@ -72,6 +93,17 @@ func says(s string) map[string]any {
 func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 	t := &c.two
 	switch {
+	case q.Kind == bizapps.KindPaid && q.Paid != nil:
+		// Whose it is by its own number for it; told twice, done once
+		// (Company.done).
+		t.paid = append(t.paid, *q.Paid)
+		phone, _, _ := strings.Cut(q.Paid.Ref, "/")
+		c.saved["+"+phone] += q.Paid.AmountKobo / 100
+		return map[string]any{"answer": map[string]any{"type": "card", "title": "Saved for Rent", "pairs": []any{map[string]any{"label": "Rent now holds", "value": naira(c.saved["+"+phone])}},
+			"buttons": []any{map[string]any{"label": "See my savings", "command": "balance"}}}}, true
+	case q.Kind == bizapps.KindStopped && q.Paid != nil:
+		t.noted = append(t.noted, q.Paid.Ref)
+		return nil, true
 	case q.Kind == bizapps.KindEvent && q.Event != nil:
 		t.events = append(t.events, *q.Event)
 		if q.Event.Yes {
@@ -100,6 +132,12 @@ func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 		return nil, false
 	}
 	switch q.Command {
+	case "save":
+		n, _ := q.Input["amount"].(float64)
+		ref := strings.TrimPrefix(q.Customer.Phone, "+") + "/" + fmt.Sprint(len(t.bills)+1)
+		t.bills[ref] = int64(n) * 100
+		return map[string]any{"pay": map[string]any{"amount_kobo": int64(n) * 100, "for": "Rent savings", "ref": ref},
+			"answer": map[string]any{"type": "card", "title": "Save " + naira(int64(n)), "pairs": []any{map[string]any{"label": "Into", "value": "Rent"}}}}, true
 	case "passbook":
 		if q.Customer.Account != t.old {
 			return map[string]any{"link": true}, true
@@ -176,12 +214,13 @@ func (c *Company) withdraw(id string, q bizapps.Request) any {
 // TwoWayDocument is the company's app with what takes more than one turn.
 func (c *Company) TwoWayDocument() map[string]any {
 	d := c.Document()
-	d["accounts"] = true
+	d["accounts"], d["pays"] = true, true
 	d["pin"] = map[string]any{"why": "To take money out", "digits": 4, "key": c.PINKey(), "forgot": map[string]any{"command": "journey"}}
 	list, _ := d["commands"].([]any)
 	d["commands"] = append(list,
 		map[string]any{"name": "withdraw", "about": "Take savings out", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1}}}},
 		map[string]any{"name": "rider", "about": "Send a rider"},
+		map[string]any{"name": "save", "about": "Save money", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1}}}},
 		map[string]any{"name": "circle", "about": "Your Ajo", "answers_at_once": true},
 		map[string]any{"name": "join", "about": "Join an Ajo", "input": map[string]any{"required": []any{"code"}, "properties": map[string]any{"code": map[string]any{"type": "string", "title": "Invitation"}}}},
 		map[string]any{"name": "visit", "about": "Book a visit", "input": map[string]any{"required": []any{"day", "time"}, "properties": map[string]any{

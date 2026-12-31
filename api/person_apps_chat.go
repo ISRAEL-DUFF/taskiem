@@ -36,8 +36,8 @@ import (
 // read again (fillApps).
 type appCard struct {
 	V int `json:"v"`
-	// View: answer, sorry, form, confirm, waiting, unknown, trouble, pick,
-	// add, remove or help; and from an app that needs more: ask, pin, link
+	// View: answer, sorry, form, confirm, pay, waiting, unknown, trouble,
+	// pick, add, remove or help; and from an app that needs more: ask, pin, link
 	// (it does not know them: bring the account you have) and code (the one
 	// the company sent, to bring it).
 	View    string    `json:"view"`
@@ -81,6 +81,11 @@ type appCard struct {
 	// Tell is what kind of message it is, of view told: one the company
 	// started (person_apps_tell.go). Its State and Until are an ask's.
 	Tell *appTellOut `json:"tell,omitempty"`
+	// Pay is a payment it asked for, of view pay (person_apps_pay.go). Its
+	// State: asked, paying (on its way), telling, checking (the company has
+	// not said it has it yet), later (it answers later), paid, untold (it
+	// never said), declined, cancelled or expired.
+	Pay *appPayOut `json:"pay,omitempty"`
 	// Of waiting for the company's later answer: until when, and its own
 	// word for giving up.
 	Until *time.Time `json:"until,omitempty"`
@@ -217,6 +222,8 @@ func (c *appCard) inWords() string {
 		out = append(out, "We do not know yet whether "+c.Name+" did this.")
 	case "waiting":
 		out = append(out, cmp.Or(c.Note, c.Name+" is working on it."))
+	case "pay":
+		out = append(out, c.appPayWords()...)
 	case "ask":
 		out = append(out, c.Ask.inWords()...)
 	case "pin":
@@ -259,14 +266,21 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		at   int
 		card appCard
 	}
-	var cards []held
+	var cards, pays []held
 	var ids []uuid.UUID
 	for i, m := range msgs {
 		if m.Kind != "app" || m.Text == pii.Erased {
 			continue
 		}
 		var c appCard
-		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || !slices.Contains([]string{"confirm", "waiting", "unknown", "ask", "pin", "link", "code", "told"}, c.View) {
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil {
+			continue
+		}
+		if c.View == "pay" && c.Pay != nil {
+			pays = append(pays, held{i, c})
+			continue
+		}
+		if !slices.Contains([]string{"confirm", "waiting", "unknown", "ask", "pin", "link", "code", "told"}, c.View) {
 			continue
 		}
 		if c.View == "told" && c.State == "" {
@@ -274,6 +288,27 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		}
 		cards = append(cards, held{i, c})
 		ids = append(ids, *c.Request)
+	}
+	at := make([]*appCard, len(pays))
+	for i := range pays {
+		at[i] = &pays[i].card
+	}
+	over, err := s.fillAppPays(ctx, p, at)
+	if err != nil {
+		return err
+	}
+	for i, c := range at {
+		c.Words = c.inWords()
+		raw, err := json.Marshal(c)
+		if err != nil {
+			return err
+		}
+		m := &msgs[pays[i].at]
+		if m.Text = string(raw); over[c] {
+			if err := s.rekeepAppCard(ctx, p, m.ID, m.Text); err != nil {
+				s.Logger.Warn("apps: keeping what a payment ended with", "err", err)
+			}
+		}
 	}
 	if len(cards) == 0 {
 		return nil
@@ -334,6 +369,10 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			}
 		} else if ok && c.State == "unknown" && time.Since(x.at) > appInputKept {
 			c.State = "lost"
+		}
+		if c.View != "told" && c.State == "paying" {
+			// It asked to be paid, on a card of its own.
+			c.State = "done"
 		}
 		if ok && c.View != "told" && c.Turn == 0 && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
 			// Cut off after the yes, before any card said how it ended: this

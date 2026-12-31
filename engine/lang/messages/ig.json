@@ -12373,6 +12373,26 @@
       "text": "Nọmba akaụntụ maka nke a agwụla: malite ọzọ ka ị kwụọ ya.",
       "reviewed": false
     },
+    "you.pays.app_gone": {
+      "text": "{app} anaghịzi arịọ ego a. Jụọ ya ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.app_over": {
+      "text": "Oge {app} nyere ịkwụ nke a agaala. Jụọ ya ọzọ.",
+      "reviewed": false
+    },
+    "you.pays.app_off": {
+      "text": "{app} emegheghị ugbu a, ya mere a pụghị ịkwụ ya ụgwọ ebe a.",
+      "reviewed": false
+    },
+    "you.pays.app_wallet": {
+      "text": "A pụghị ịkwụ {app} ụgwọ site na wallet gị ugbu a. Ọ dịghị ihe e zipụrụ.",
+      "reviewed": false
+    },
+    "you.pays.app_day": {
+      "text": "I kwere ka a kwụọ {app} ruo {limit} n'otu ụbọchị, ma ọ natala {today} taa. Ọ dịghị ihe e zipụrụ. Ị nwere ike ịgbanwe ya na peeji {app}.",
+      "reviewed": false
+    },
     "you.pays.changed_amount": {
       "text": "Ọ bụ {amount} ugbu a, ọ bụghị {was}: ọ dịghị ihe e zipụrụ. Malite ọzọ ka ị kwụọ ya.",
       "reviewed": false
