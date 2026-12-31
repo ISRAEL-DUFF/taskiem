@@ -1,8 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { Help } from "../onboarding";
+import { SectionIndex } from "../frame";
+import { useMediaQuery } from "../kit";
+import { SPLIT_FROM } from "../lib/frame";
 import {
   byCategory,
   initialValues,
@@ -47,6 +50,9 @@ export function Templates() {
   const keep = (extra: Record<string, string>) => ({ ...(query ? { q: query } : {}), ...(tools ? { tool: "true" } : {}), ...extra });
   const groups = useMemo(() => byCategory(data?.templates ?? []), [data]);
   const current = data?.templates.find((t) => t.id === selected);
+  // Wide enough, the kinds of template are listed at the left.
+  const index = useMediaQuery(SPLIT_FROM) && groups.length > 1;
+  const kinds = useRef<HTMLDivElement>(null);
   return (
     <>
       <PageHeader title="Templates" description="Ready workflows for small businesses. Pick one, fill in the details, and it becomes a draft you can review and publish." />
@@ -94,9 +100,14 @@ export function Templates() {
           onBack={() => setParams(keep({}))}
         />
       ) : (
-        groups.map(([category, list]) => (
+        <div className={index ? "index-desk" : undefined}>
+          {index && <SectionIndex of={kinds} />}
+          <div ref={kinds}>
+            {groups.map(([category, list]) => (
           <section key={category}>
-            <h2 className="capitalize">{category}</h2>
+            <h2 className="capitalize" id={`kind-${category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+              {category}
+            </h2>
             <div className="template-grid">
               {list.map((t) => (
                 <button key={t.id} className="card template-card" onClick={() => setParams(keep({ id: t.id }))}>
@@ -115,7 +126,9 @@ export function Templates() {
               ))}
             </div>
           </section>
-        ))
+            ))}
+          </div>
+        </div>
       )}
     </>
   );
@@ -167,7 +180,7 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
         <button onClick={onBack}>All templates</button>
       </div>
       <p>{t.description}</p>
-      <p>
+      <p className="tag-line">
         {t.tags.map((tag) => (
           <Badge key={tag} value={tag} />
         ))}
@@ -190,6 +203,8 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
           <Link to={`/workflows/${installed.id}`}>Open the draft</Link>
         </div>
       )}
+      <div className="template-cols">
+        <div>
       <h3>Steps</h3>
       <ol className="plain-steps" aria-label="Steps">
         {t.steps.map((l, i) => (
@@ -229,6 +244,8 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
           has to set that up. Templates that start on a schedule or from a form need nobody.
         </div>
       )}
+        </div>
+        <div>
       {canCreate ? (
         <form
           onSubmit={(e) => {
@@ -263,6 +280,8 @@ function TemplateDetail({ template: t, canCreate, onBack }: { template: Template
       ) : (
         <p className="hint">Creating a workflow from a template takes the workflow.edit permission.</p>
       )}
+        </div>
+      </div>
     </div>
   );
 }

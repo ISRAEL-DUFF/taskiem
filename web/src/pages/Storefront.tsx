@@ -13,6 +13,9 @@ import {
   uploadFile,
 } from "../api";
 import { useAuth } from "../auth";
+import { SectionIndex, TabGroups, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { areaOn } from "../lib/areas";
 import {
   EmptyState,
@@ -163,6 +166,11 @@ function StorefrontEditor({
   );
   const reloadTrust = () => setTrustTick((n) => n + 1);
   const act = useAction();
+  // Wide enough: the preview, with Save and Publish, stays beside the form;
+  // wider still, the page's parts are listed on the left.
+  const side = useMediaQuery(COLUMNS_FROM);
+  const index = useSplit();
+  const main = useRef<HTMLDivElement>(null);
   const base = formFrom(saved);
   const dirty = saved === null || !sameRequest(form, base);
   const published = !!saved && saved.published_version > 0;
@@ -233,45 +241,87 @@ function StorefrontEditor({
 
   const canSave = !slugBad && hourProblems.length === 0;
   const suspended = saved?.status === "suspended";
-
-  return (
+  const buttons = (
     <>
-      <PageHeader
-        title="Storefront"
-        description="A one-page public page for your business: your card, your opening hours and what you sell, with a QR code to share."
-        actions={
-          <>
-            <button
-              disabled={act.busy || !dirty || !canSave}
-              onClick={() => void act.run(save, "Saved")}
-            >
-              Save draft
-            </button>
-            <button
-              className="primary"
-              disabled={act.busy || !canSave || suspended}
-              title={
-                suspended
-                  ? "A suspended page cannot be published until Taskiem restores it"
-                  : undefined
-              }
-              onClick={() => void act.run(publish, "Published")}
-            >
-              {dirty && saved ? "Save and publish" : "Publish"}
-            </button>
-          </>
+      <button
+        disabled={act.busy || !dirty || !canSave}
+        onClick={() => void act.run(save, "Saved")}
+      >
+        Save draft
+      </button>
+      <button
+        className="primary"
+        disabled={act.busy || !canSave || suspended}
+        title={
+          suspended
+            ? "A suspended page cannot be published until Taskiem restores it"
+            : undefined
         }
-      />
-      <StorefrontTabs />
+        onClick={() => void act.run(publish, "Published")}
+      >
+        {dirty && saved ? "Save and publish" : "Publish"}
+      </button>
+    </>
+  );
+  const said = (
+    <>
       {notice && (
         <div className="notice" role="status">
           {notice}
         </div>
       )}
       <RefusalBox error={act.error} />
+    </>
+  );
+  // What is under the form: on a computer it is in the form's column, so the
+  // preview stays beside all of it.
+  const more = (
+    <>
+      {saved && (
+        <TrustPanel
+          trust={trust.data}
+          error={trust.error}
+          onChanged={reloadTrust}
+        />
+      )}
+
+      {saved && (
+        <StorefrontForms previewURL={pageURL(saved)} published={published} />
+      )}
+
+      {saved && live && pageURL(saved) && <Share sf={saved} form={form} />}
+
+      {saved && !currentAgentSession() && (
+        <StorefrontDomains
+          published={published}
+          onChange={() =>
+            void get<SF>("/v1/storefront").then(setSaved, () => undefined)
+          }
+        />
+      )}
+
+      {saved && live && pageURL(saved) && !currentAgentSession() && (
+        <StorefrontEmbedSites
+          pageURL={pageURL(saved)}
+          business={saved.draft.name}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Storefront"
+        description="A one-page public page for your business: your card, your opening hours and what you sell, with a QR code to share."
+        actions={side ? undefined : buttons}
+      />
+      <StorefrontTabs />
+      {!side && said}
 
       <div className="sf-layout">
-        <div className="sf-main">
+        {index && <SectionIndex of={main} />}
+        <div className="sf-main" ref={main}>
           <section className="card" aria-labelledby="sf-status">
             <h2 id="sf-status">Status</h2>
             {saved === null ? (
@@ -590,44 +640,28 @@ function StorefrontEditor({
               />
             </details>
           </section>
+          {side && more}
         </div>
-        <StorefrontPreview
-          form={form}
-          color={look.data?.color}
-          logoURL={thumb(look.data?.logo_urls)}
-          items={previewItems.data?.items ?? []}
-        />
+        <div className="sf-side">
+          {side && (
+            <>
+              <div className="toolbar" role="group" aria-label="Your page">
+                {buttons}
+              </div>
+              {dirty && saved && <p className="hint">Changes not saved yet.</p>}
+              {said}
+            </>
+          )}
+          <StorefrontPreview
+            form={form}
+            color={look.data?.color}
+            logoURL={thumb(look.data?.logo_urls)}
+            items={previewItems.data?.items ?? []}
+          />
+        </div>
       </div>
 
-      {saved && (
-        <TrustPanel
-          trust={trust.data}
-          error={trust.error}
-          onChanged={reloadTrust}
-        />
-      )}
-
-      {saved && (
-        <StorefrontForms previewURL={pageURL(saved)} published={published} />
-      )}
-
-      {saved && live && pageURL(saved) && <Share sf={saved} form={form} />}
-
-      {saved && !currentAgentSession() && (
-        <StorefrontDomains
-          published={published}
-          onChange={() =>
-            void get<SF>("/v1/storefront").then(setSaved, () => undefined)
-          }
-        />
-      )}
-
-      {saved && live && pageURL(saved) && !currentAgentSession() && (
-        <StorefrontEmbedSites
-          pageURL={pageURL(saved)}
-          business={saved.draft.name}
-        />
-      )}
+      {!side && more}
 
       {closing && (
         <CloseDialog
@@ -1454,28 +1488,36 @@ function CloseDialog({
 
 /** The storefront's pages: the page itself, the orders it brings, and its bookings. */
 export function StorefrontTabs() {
+  const desk = useMediaQuery(DESK_FROM);
   const { me } = useAuth();
   const orders = areaOn(me?.areas, "orders");
   const stock = areaOn(me?.areas, "stock");
   // A field agent never sees customers' orders or bookings (docs/agents.md).
   if (currentAgentSession()) return null;
+  const tab = (to: string, label: string, end = false) => (
+    <NavLink key={to} to={to} end={end}>
+      {label}
+    </NavLink>
+  );
+  const groups = [
+    { name: "Your page", links: [tab("/storefront", "Page", true), tab("/storefront/look", "Look"), tab("/storefront/fronts", "Fronts")] },
+    {
+      name: "Customers",
+      links: [
+        orders && tab("/orders", "Orders"),
+        tab("/storefront/bookings", "Bookings"),
+        tab("/storefront/riders", "Riders", true),
+        tab("/storefront/deliveries", "Deliveries"),
+      ],
+    },
+    { name: "Goods", links: stock ? [tab("/storefront/stock", "Stock"), tab("/storefront/suppliers", "Suppliers"), tab("/storefront/price-lists", "Price lists")] : [] },
+  ];
+  const own = <AreaPageTabs key="own" areas={["storefront", ...(orders ? ["orders"] : []), ...(stock ? ["stock"] : [])]} />;
+  if (desk) return <TabGroups label="Storefront" groups={groups.map((g, i) => (i === 0 ? { ...g, links: [...g.links, own] } : g))} />;
   return (
     <nav className="tabs" aria-label="Storefront">
-      <NavLink to="/storefront" end>
-        Page
-      </NavLink>
-      <NavLink to="/storefront/look">Look</NavLink>
-      <NavLink to="/storefront/fronts">Fronts</NavLink>
-      {orders && <NavLink to="/orders">Orders</NavLink>}
-      <NavLink to="/storefront/bookings">Bookings</NavLink>
-      <NavLink to="/storefront/riders" end>
-        Riders
-      </NavLink>
-      <NavLink to="/storefront/deliveries">Deliveries</NavLink>
-      {stock && <NavLink to="/storefront/stock">Stock</NavLink>}
-      {stock && <NavLink to="/storefront/suppliers">Suppliers</NavLink>}
-      {stock && <NavLink to="/storefront/price-lists">Price lists</NavLink>}
-      <AreaPageTabs areas={["storefront", ...(orders ? ["orders"] : []), ...(stock ? ["stock"] : [])]} />
+      {groups.flatMap((g) => g.links)}
+      {own}
     </nav>
   );
 }

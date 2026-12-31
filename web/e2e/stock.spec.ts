@@ -195,6 +195,15 @@ const movements = {
   ],
 };
 
+/** On a computer an item is opened by its row in the table: a page of its own
+ * at this width, which leads back to the table. */
+async function openItem(page: Page, name: string) {
+  const back = page.locator(".crumbs").getByRole("link", { name: "Stock" });
+  if (await back.count()) await back.click();
+  await page.getByTestId("stock-row").getByRole("link", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
 test("the Stock page before stock is kept, and with what it counts", async ({
   page,
 }) => {
@@ -267,7 +276,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
   );
   await expect(page.getByTestId("movement")).toHaveCount(3);
   await expect(page.getByTestId("movement").first()).toContainText(
-    "Indomie: adjusted -46",
+    /Indomie.*Adjusted.*-46/,
   );
   await expect(page.getByTestId("movement").first()).toContainText(
     "water damage",
@@ -369,6 +378,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
       body: JSON.stringify({ item: {} }),
     });
   });
+  await openItem(page, "Ankara fabric");
   await page.getByRole("button", { name: "Change Ankara fabric" }).click();
   await expect(dialog.getByLabel("Selling price (₦)")).toHaveCount(0);
   await dialog.getByLabel("Reorder at").fill("10");
@@ -379,6 +389,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
     body: { reorder_level: 10 },
   });
   // A product's stock item through its product, with its price.
+  await openItem(page, "Rice");
   await page.getByRole("button", { name: "Change Rice" }).click();
   await expect(dialog.getByLabel("Selling price (₦)")).toHaveValue("45000");
   await dialog.getByLabel("Cost price (₦)").fill("40000");
@@ -390,6 +401,7 @@ test("the Stock page before stock is kept, and with what it counts", async ({
   });
 
   // Record stock: an adjustment needs a reason, and shows the count after.
+  await page.locator(".crumbs").getByRole("link", { name: "Stock" }).click();
   await page
     .getByRole("button", { name: "Record stock of Indomie" })
     .first()
@@ -424,8 +436,15 @@ test("the Stock page before stock is kept, and with what it counts", async ({
   const history = page.waitForRequest((r) =>
     r.url().includes("item=0192e2e0-0000-7000-8000-0000000000a2"),
   );
-  await page.getByRole("button", { name: "History of Rice" }).click();
+  await openItem(page, "Rice");
   await history;
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect(page.getByTestId("item-movement").first()).toBeVisible();
+  await axeBoth(page, "an item with its history");
+  // On a phone the list keeps its buttons, History among them.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator(".crumbs").getByRole("link", { name: "Stock" }).click();
+  await page.getByRole("button", { name: "History of Rice" }).click();
   await expect(
     page.getByRole("heading", { name: "Rice: every change" }),
   ).toBeVisible();
@@ -1055,6 +1074,7 @@ test("Counted by: a pack of 6 counted by the bottles, shown on the Stock page", 
     "Sold as Malt, pack of 6 (uses 6 bottles)",
   );
   // Its name and price are the pack's: not changed from here.
+  await openItem(page, "Malt bottle");
   await page.getByRole("button", { name: "Change Malt bottle" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);

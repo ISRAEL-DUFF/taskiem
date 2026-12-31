@@ -237,6 +237,9 @@ test("an owner sets booking hours and the booking form", async ({ page }) => {
   await page.getByRole("link", { name: "Storefront", exact: true }).click();
   await page.getByRole("navigation", { name: "Storefront" }).getByRole("link", { name: "Bookings" }).click();
   await expect(page.getByRole("heading", { name: "Bookings", exact: true })).toBeVisible();
+  // On a computer the week first; the list is one press away.
+  await expect(page.getByText("No bookings this week.")).toBeVisible();
+  await page.getByRole("group", { name: "Show bookings as" }).getByRole("button", { name: "List" }).click();
   await expect(page.getByText("No bookings in the next 30 days.")).toBeVisible();
   await page.getByRole("search", { name: "Filter bookings" }).getByLabel("Show").selectOption("This week");
   await expect(page).toHaveURL(/range=week/);

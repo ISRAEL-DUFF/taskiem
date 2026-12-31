@@ -44,6 +44,8 @@ export function Start() {
           <button onClick={() => void act.run(async () => (await post("/v1/onboarding/dismiss"), reload(), nav("/home")), false)}>Hide this</button>
         )}
       </div>
+      <div className="run-desk late-cols start-desk">
+        <div>
       <section className="hero" aria-label="Your setup">
         <div className="hero-top">
           <span className="hero-label">Your setup</span>
@@ -92,6 +94,8 @@ export function Start() {
         })}
       </ol>
       {sent && <p role="status">{sent}</p>}
+        </div>
+        <div>
       {more.length > 0 && (
         <section aria-labelledby="get-paid">
           <h2 id="get-paid">Get paid and see your money</h2>
@@ -116,6 +120,8 @@ export function Start() {
       {can("invoice.read") && <ReceiveMoneyOffer />}
       {can("table.edit") && can("storefront.manage") && areaOn(me?.areas, "stock") && areaOn(me?.areas, "storefront") && <StockOffer />}
       {(me?.schools || me?.roles.includes("owner")) && can("school.read") && <SchoolStart on={!!me?.schools} owner={!!me?.roles.includes("owner")} />}
+        </div>
+      </div>
       {can("workflow.edit") && (
         <section>
           <h2>Your first workflow</h2>

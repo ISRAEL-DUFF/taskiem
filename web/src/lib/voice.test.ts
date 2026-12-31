@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFileName, voiceFirstOf, type VoiceCommand } from "./voice";
+import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceInTab, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFileName, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -40,6 +40,7 @@ describe("voice words", () => {
     expect(toSort(cmd())).toBe(false);
     expect(toSort(cmd({ state: "waiting" }))).toBe(true);
     expect(toSort(cmd({ twice: true }))).toBe(true);
+    expect([cmd(), cmd({ state: "note" }), cmd({ state: "held" })].map((c) => (["to_sort", "notes", "all"] as const).filter((t) => voiceInTab(c, t)))).toEqual([["all"], ["notes", "all"], ["to_sort", "all"]]);
   });
   it("tells a read command in a quiet line", () => {
     expect(voiceNotice(cmd())).toEqual({ text: "Sale recorded: 2 Bread, ₦1,000 cash", kind: "success", linkText: "See it" });

@@ -160,7 +160,7 @@ func (s *Server) inviteToSubTenant(w http.ResponseWriter, r *http.Request) {
 		partnerName := s.partnerName(r)
 		email := req.Email
 		s.background(ctx, "invitation email", func(ctx context.Context) {
-			s.sendInvitation(ctx, email, subName, partnerName, roles, linked, token)
+			_ = s.sendInvitation(ctx, email, subName, partnerName, roles, linked, token)
 		})
 	} else {
 		s.Logger.Warn("a partner invited someone, but this deployment cannot send email (TASKIEM_SMTP_URL, TASKIEM_ALERT_FROM, TASKIEM_PUBLIC_URL): nothing sent")
@@ -179,8 +179,9 @@ func (s *Server) partnerName(r *http.Request) string {
 
 // sendInvitation emails an invitation: with a link to create a passkey and
 // accept, for someone with no account yet, or asking them to sign in and
-// accept.
-func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner string, roles []string, linked bool, token string) {
+// accept. partner is empty when the business itself invites. A failure is
+// logged and returned.
+func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner string, roles []string, linked bool, token string) error {
 	base := strings.TrimRight(s.PublicURL, "/")
 	// The partner names both; a name that reads as a link or an address
 	// stays out of an email from Taskiem.
@@ -191,7 +192,7 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 	if name, ok := plainName(tenant, 2, 200); ok {
 		tenant = name
 	} else {
-		tenant = "an organisation"
+		tenant = noTenantName
 	}
 	var how string
 	if linked {
@@ -214,7 +215,9 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 `, tenant, via, strings.Join(roles, ", "), how)
 	if err := s.sendMail(ctx, email, "You are invited to "+tenant+" on Taskiem", body); err != nil {
 		s.Logger.Error("invitation email not sent", "err", err)
+		return err
 	}
+	return nil
 }
 
 // subAudit appends an entry to a sub-tenant's chain for the partner key, in

@@ -34,6 +34,8 @@ export function Policies() {
         approver's WhatsApp PIN, or anything stronger), <code>totp</code> (an authenticator code or a passkey) or <code>passkey</code>.
       </p>
       <ErrorBox error={error ?? act.error} />
+      <div className={manage && data?.policies.length ? "run-desk policy-cols" : undefined}>
+        <div>
       {data?.policies.map((p) => (
         <section className="card" key={`${p.name}/${p.version}`} data-testid={`policy-${p.name}-${p.version}`}>
           <div className="toolbar">
@@ -66,6 +68,8 @@ export function Policies() {
           </div>
         </section>
       ))}
+        </div>
+        <div>
       {manage && (
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Save a policy version</h2>
@@ -80,6 +84,8 @@ export function Policies() {
           </button>
         </section>
       )}
+        </div>
+      </div>
     </>
   );
 }

@@ -136,7 +136,7 @@ export function ChangePassword() {
   };
   return (
     <section className="card">
-      <h2 style={{ marginTop: 0 }}>{f.password ? "Password" : "Set a password"}</h2>
+      <h2 id="acct-password" style={{ marginTop: 0 }}>{f.password ? "Password" : "Set a password"}</h2>
       <p className="hint">
         {f.password
           ? "Changing your password signs out your other sessions."

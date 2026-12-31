@@ -26,7 +26,7 @@ export function AgentVisits() {
   return (
     <>
       <div className="toolbar" style={{ marginTop: 24 }}>
-        <h2 className="grow" style={{ margin: 0 }}>
+        <h2 id="field-agents" className="grow" style={{ margin: 0 }}>
           Field agents
         </h2>
         <button onClick={() => setInviting(true)}>Invite an agent back</button>

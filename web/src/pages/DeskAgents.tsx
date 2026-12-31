@@ -100,100 +100,106 @@ export function DeskAgentsPage() {
           You count no stock yet. <Link to="/storefront/stock">Start counting an item</Link>, then send some to a rider.
         </p>
       )}
-      {data && data.sendings.length > 0 && (
-        <section aria-labelledby="agents-way-h" className="desk-forms">
-          <h2 id="agents-way-h">On the way</h2>
-          <Items label="Stock on the way">
-            {data.sendings.map((s) => (
-              <Row
-                key={s.id}
-                icon="package"
-                tone={s.status === "asked" ? "warn" : "info"}
-                title={`${quantityWords(s.quantity, s.unit)} × ${s.item}`}
-                testid="agent-sending"
-                attrs={{ "data-status": s.status }}
-                side={<span className={`badge sf-status ${s.status === "asked" ? "warn" : "info"}`}>{s.status === "asked" ? "Not all came" : "On the way"}</span>}
-                sub={
-                  <>
-                    <span className="sub">{sendingWords(s, name(s.rider_id))}</span>
-                    <span className="sub">Sent {fmtTime(s.sent_at)}</span>
-                  </>
-                }
-              >
-                {arrivedButtons(s)}
-              </Row>
-            ))}
-          </Items>
-        </section>
-      )}
-      <ErrorBox error={act.error} />
-      {data && data.agents.length > 0 && data.cash && <CashWithRiders cash={data.cash} onChange={() => setLimit(true)} />}
-      {data && data.agents.length > 0 && (
-        <section aria-labelledby="agents-h" className="desk-forms">
-          <h2 id="agents-h">Your riders</h2>
-          <Items label="Riders">
-            {agentsFirst(data.agents).map((a) => (
-              <Row
-                key={a.id}
-                letter={a.name.charAt(0).toUpperCase() || "R"}
-                title={a.name}
-                tone={a.active ? undefined : "muted"}
-                side={agentAway(a) ? <span className="badge sf-status muted">{agentAway(a)}</span> : undefined}
-                testid="agent"
-                sub={
-                  <>
-                    <span className="sub">{agentSub(a)}</span>
-                    <span className="sub" data-testid="agent-owed">
-                      {owedWords(a.owed_kobo)}
-                      {a.keeps_fee ? " · Keeps their fee from the cash" : ""}
-                    </span>
-                    {cashAgeWords(cashOf(a.id)) && (
-                      <span className={cashOf(a.id)?.late ? "sub agent-cash-late" : "sub"} data-testid="agent-cash-age">
-                        {cashAgeWords(cashOf(a.id))}
-                        {cashOf(a.id)?.late && data.cash ? ` · ${lateWords(data.cash.late_days)}` : ""}
-                      </span>
-                    )}
-                    <RiderWent row={riderRow(a.id)} />
-                    {lostWords(a.lost) && (
-                      <span className="sub" data-testid="agent-lost">
-                        {lostWords(a.lost)}
-                      </span>
-                    )}
-                  </>
-                }
-              >
-                <button type="button" className="small" onClick={() => setMoney(a)}>
-                  Money
-                </button>
-                {a.holdings.length > 0 && (
-                  <ul className="agent-holdings">
-                    {a.holdings.map((h) => (
-                      <li key={h.stock_item_id} data-testid="agent-holding">
-                        <span className="grow">
-                          <strong>{h.item}</strong>
-                          <span className="sub">{holdingWords(h)}</span>
-                          <HeldDays days={a.days_left?.find((x) => x.stock_item_id === h.stock_item_id)} />
+      <div className="run-desk flip-cols agents-desk">
+        <div>
+          {data && data.sendings.length > 0 && (
+            <section aria-labelledby="agents-way-h" className="desk-forms">
+              <h2 id="agents-way-h">On the way</h2>
+              <Items label="Stock on the way">
+                {data.sendings.map((s) => (
+                  <Row
+                    key={s.id}
+                    icon="package"
+                    tone={s.status === "asked" ? "warn" : "info"}
+                    title={`${quantityWords(s.quantity, s.unit)} × ${s.item}`}
+                    testid="agent-sending"
+                    attrs={{ "data-status": s.status }}
+                    side={<span className={`badge sf-status ${s.status === "asked" ? "warn" : "info"}`}>{s.status === "asked" ? "Not all came" : "On the way"}</span>}
+                    sub={
+                      <>
+                        <span className="sub">{sendingWords(s, name(s.rider_id))}</span>
+                        <span className="sub">Sent {fmtTime(s.sent_at)}</span>
+                      </>
+                    }
+                  >
+                    {arrivedButtons(s)}
+                  </Row>
+                ))}
+              </Items>
+            </section>
+          )}
+          <ErrorBox error={act.error} />
+          {data && data.agents.length > 0 && data.cash && <CashWithRiders cash={data.cash} onChange={() => setLimit(true)} />}
+        </div>
+        <div>
+          {data && data.agents.length > 0 && (
+            <section aria-labelledby="agents-h" className="desk-forms">
+              <h2 id="agents-h">Your riders</h2>
+              <Items label="Riders">
+                {agentsFirst(data.agents).map((a) => (
+                  <Row
+                    key={a.id}
+                    letter={a.name.charAt(0).toUpperCase() || "R"}
+                    title={a.name}
+                    tone={a.active ? undefined : "muted"}
+                    side={agentAway(a) ? <span className="badge sf-status muted">{agentAway(a)}</span> : undefined}
+                    testid="agent"
+                    sub={
+                      <>
+                        <span className="sub">{agentSub(a)}</span>
+                        <span className="sub" data-testid="agent-owed">
+                          {owedWords(a.owed_kobo)}
+                          {a.keeps_fee ? " · Keeps their fee from the cash" : ""}
                         </span>
-                        {h.count === 0 && h.on_way > 0 && sendingsFor(data.sendings, h).map((x) => <Fragment key={x.id}>{arrivedButtons(x, `${quantityWords(x.quantity, x.unit)} × ${x.item} to ${a.name}`)}</Fragment>)}
-                        {h.count > 0 && (
-                          <>
-                            <button type="button" className="small" onClick={() => setChanging({ agent: a, holding: h, what: "count" })}>
-                              Count
-                            </button>
-                            <button type="button" className="small" onClick={() => setChanging({ agent: a, holding: h, what: "return" })}>
-                              Take back
-                            </button>
-                          </>
+                        {cashAgeWords(cashOf(a.id)) && (
+                          <span className={cashOf(a.id)?.late ? "sub agent-cash-late" : "sub"} data-testid="agent-cash-age">
+                            {cashAgeWords(cashOf(a.id))}
+                            {cashOf(a.id)?.late && data.cash ? ` · ${lateWords(data.cash.late_days)}` : ""}
+                          </span>
                         )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Row>
-            ))}
-          </Items>
-        </section>
-      )}
+                        <RiderWent row={riderRow(a.id)} />
+                        {lostWords(a.lost) && (
+                          <span className="sub" data-testid="agent-lost">
+                            {lostWords(a.lost)}
+                          </span>
+                        )}
+                      </>
+                    }
+                  >
+                    <button type="button" className="small" onClick={() => setMoney(a)}>
+                      Money
+                    </button>
+                    {a.holdings.length > 0 && (
+                      <ul className="agent-holdings">
+                        {a.holdings.map((h) => (
+                          <li key={h.stock_item_id} data-testid="agent-holding">
+                            <span className="grow">
+                              <strong>{h.item}</strong>
+                              <span className="sub">{holdingWords(h)}</span>
+                              <HeldDays days={a.days_left?.find((x) => x.stock_item_id === h.stock_item_id)} />
+                            </span>
+                            {h.count === 0 && h.on_way > 0 && sendingsFor(data.sendings, h).map((x) => <Fragment key={x.id}>{arrivedButtons(x, `${quantityWords(x.quantity, x.unit)} × ${x.item} to ${a.name}`)}</Fragment>)}
+                            {h.count > 0 && (
+                              <>
+                                <button type="button" className="small" onClick={() => setChanging({ agent: a, holding: h, what: "count" })}>
+                                  Count
+                                </button>
+                                <button type="button" className="small" onClick={() => setChanging({ agent: a, holding: h, what: "return" })}>
+                                  Take back
+                                </button>
+                              </>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Row>
+                ))}
+              </Items>
+            </section>
+          )}
+        </div>
+      </div>
       {sending && data && <SendStock view={data} onClose={() => setSending(false)} onDone={done} />}
       {arriving && <HowManyCame sending={arriving} rider={name(arriving.rider_id)} onClose={() => setArriving(null)} onDone={done} />}
       {changing && <ChangeHolding {...changing} onClose={() => setChanging(null)} onDone={done} />}

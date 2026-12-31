@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { RowTable, Split, useSplit } from "../frame";
+import { Icon } from "../icons";
 import { ApiError, del, get, post, postOnce, put, whenOff } from "../api";
 import type { LinksView } from "../lib/links";
 import { feeInput, feeKobo } from "../lib/orders";
@@ -60,6 +62,124 @@ export function StorefrontPriceLists() {
         view.reload();
       }, "Price list made")
       .then(() => undefined);
+  // Wide enough, the lists are a table with the open one beside it.
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const lists = view.data?.lists ?? [];
+  const open = lists.find((l) => l.id === params.get("list"));
+  /** What can be done to a list: small on its row, plain beside the table. */
+  const actions = (l: PriceList, at: string = "small") => (
+    <>
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={() => setEditing(l)}
+        >
+          {at ? "Items" : "Change its items"}
+          <span className="sr-only"> of {l.name}</span>
+        </button>
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={() => setSharing(l)}
+        >
+          Share<span className="sr-only"> {l.name}</span>
+        </button>
+        <button
+          type="button"
+          className={`${at} danger`}
+          disabled={act.busy}
+          onClick={() =>
+            confirm(
+              `Delete ${l.name}? The businesses it is shared with no longer see it. Open orders keep their prices.`,
+            ) &&
+            void act.run(
+              async () => (
+                await del(`/v1/price-lists/${l.id}`),
+                view.reload()
+              ),
+              "Deleted",
+            )
+          }
+        >
+          Delete<span className="sr-only"> {l.name}</span>
+        </button>
+    </>
+  );
+  const list = view.data && (
+    <section className="card" aria-labelledby="price-lists">
+      <h2 id="price-lists">Your price lists</h2>
+      {view.data.lists.length === 0 ? (
+        <EmptyState icon="money">
+          No price lists yet. Make one, add items from your stock, and share
+          it with the businesses that buy from you.
+        </EmptyState>
+      ) : (
+        split ? (
+          <RowTable
+            caption="Your price lists"
+            first="Price list"
+            cols={[{ label: "Items", num: true }, { label: "Shared with", under: 560 }]}
+            rows={lists.map((l) => ({
+              id: l.id,
+              to: `/storefront/price-lists?list=${encodeURIComponent(l.id)}`,
+              lead: <Icon name="money" />,
+              title: l.name,
+              current: l.id === open?.id,
+              testid: "price-list",
+              cells: [l.items.length, l.links.length === 0 ? "Not shared" : l.links.map(nameOf).join(", ")],
+            }))}
+          />
+        ) : (
+        <Items label="Your price lists">
+          {view.data.lists.map((l) => (
+            <Row
+              key={l.id}
+              icon="money"
+              title={l.name}
+              sub={
+                <span className="sub">
+                  {l.items.length} item{l.items.length === 1 ? "" : "s"} ·{" "}
+                  {l.links.length === 0
+                    ? "not shared"
+                    : `shared with ${l.links.map(nameOf).join(", ")}`}
+                </span>
+              }
+              testid="price-list"
+            >
+              {actions(l)}
+            </Row>
+          ))}
+        </Items>
+        )
+      )}
+      <form
+        className="toolbar"
+        style={{ marginTop: 12 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) create();
+        }}
+      >
+        <label className="grow">
+          <span className="sr-only">New price list's name</span>
+          <input
+            value={name}
+            maxLength={80}
+            placeholder="Trade prices"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <button
+          type="submit"
+          className="primary"
+          disabled={act.busy || !name.trim()}
+        >
+          Make a price list
+        </button>
+      </form>
+    </section>
+  );
   return (
     <>
       <PageHeader
@@ -71,95 +191,18 @@ export function StorefrontPriceLists() {
       {!view.data && !view.error && (
         <Skeleton rows={3} label="Loading your price lists…" />
       )}
-      {view.data && (
-        <section className="card" aria-labelledby="price-lists">
-          <h2 id="price-lists">Your price lists</h2>
-          {view.data.lists.length === 0 ? (
-            <EmptyState icon="money">
-              No price lists yet. Make one, add items from your stock, and share
-              it with the businesses that buy from you.
-            </EmptyState>
-          ) : (
-            <Items label="Your price lists">
-              {view.data.lists.map((l) => (
-                <Row
-                  key={l.id}
-                  icon="money"
-                  title={l.name}
-                  sub={
-                    <span className="sub">
-                      {l.items.length} item{l.items.length === 1 ? "" : "s"} ·{" "}
-                      {l.links.length === 0
-                        ? "not shared"
-                        : `shared with ${l.links.map(nameOf).join(", ")}`}
-                    </span>
-                  }
-                  testid="price-list"
-                >
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => setEditing(l)}
-                  >
-                    Items<span className="sr-only"> of {l.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => setSharing(l)}
-                  >
-                    Share<span className="sr-only"> {l.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="small danger"
-                    disabled={act.busy}
-                    onClick={() =>
-                      confirm(
-                        `Delete ${l.name}? The businesses it is shared with no longer see it. Open orders keep their prices.`,
-                      ) &&
-                      void act.run(
-                        async () => (
-                          await del(`/v1/price-lists/${l.id}`),
-                          view.reload()
-                        ),
-                        "Deleted",
-                      )
-                    }
-                  >
-                    Delete<span className="sr-only"> {l.name}</span>
-                  </button>
-                </Row>
-              ))}
-            </Items>
-          )}
-          <form
-            className="toolbar"
-            style={{ marginTop: 12 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (name.trim()) create();
-            }}
-          >
-            <label className="grow">
-              <span className="sr-only">New price list's name</span>
-              <input
-                value={name}
-                maxLength={80}
-                placeholder="Trade prices"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="primary"
-              disabled={act.busy || !name.trim()}
-            >
-              Make a price list
-            </button>
-          </form>
-        </section>
+      {split && view.data ? (
+        <Split
+          list={list}
+          open={open && <PriceListOpen list={open} nameOf={nameOf} actions={actions(open, "")} onPrices={setForLink} />}
+          label={open?.name ?? "The price list"}
+          closed="/storefront/price-lists"
+          at={open?.id ?? ""}
+        />
+      ) : (
+        list
       )}
+      <div className="card-pairs">
       {view.data && view.data.lists.some((l) => l.links.length > 0) && (
         <section className="card" aria-labelledby="own-prices">
           <h2 id="own-prices">A business's own prices</h2>
@@ -172,6 +215,7 @@ export function StorefrontPriceLists() {
                 <Row
                   key={id}
                   letter={nameOf(id)}
+                  thing
                   title={nameOf(id)}
                   sub={<span className="sub">{l.name}</span>}
                 >
@@ -190,6 +234,7 @@ export function StorefrontPriceLists() {
         </section>
       )}
       {view.data && <OffersCard />}
+      </div>
       {editing && (
         <ListItemsModal
           list={editing}
@@ -213,6 +258,41 @@ export function StorefrontPriceLists() {
         />
       )}
     </>
+  );
+}
+
+/** One price list beside the others: its items at their prices, and who
+ * sees it, each with their own prices one press away. */
+function PriceListOpen({ list: l, nameOf, actions, onPrices }: { list: PriceList; nameOf: (id: string) => string; actions: ReactNode; onPrices: (link: string) => void }) {
+  return (
+    <div className="open-one" data-testid="price-list-open">
+      <h2>{l.name}</h2>
+      <p className="open-state">{l.items.length === 1 ? "1 item" : `${l.items.length} items`}</p>
+      <div className="toolbar">{actions}</div>
+      {l.items.length === 0 ? (
+        <p className="hint">Nothing on it yet. Add items from your stock, each at its price.</p>
+      ) : (
+        <Items label={`Items on ${l.name}`}>
+          {l.items.map((it) => (
+            <Row key={it.item_id} letter={it.name} thing title={it.name} sub={<span className="sub">{priceWords(it)}</span>} testid="price-list-item" />
+          ))}
+        </Items>
+      )}
+      <h3>Who sees it</h3>
+      {l.links.length === 0 ? (
+        <p className="hint">Not shared with a business yet.</p>
+      ) : (
+        <Items label={`Who sees ${l.name}`}>
+          {l.links.map((id) => (
+            <Row key={id} letter={nameOf(id)} title={nameOf(id)}>
+              <button type="button" className="small" onClick={() => onPrices(id)}>
+                Their prices<span className="sr-only"> for {nameOf(id)}</span>
+              </button>
+            </Row>
+          ))}
+        </Items>
+      )}
+    </div>
   );
 }
 

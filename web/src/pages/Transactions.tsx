@@ -1,9 +1,13 @@
 import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
+import { Split, useSplit } from "../frame";
+import { Icon } from "../icons";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtClock, fmtTime, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { periodWords } from "../lib/money";
 import {
@@ -60,14 +64,52 @@ function TxBadge({ m }: { m: Movement }) {
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
+/** /money/transactions and /money/transactions/:id: the list, and one of
+ * them; on a wide window the one beside the list (frame.tsx, Split). */
+export function TransactionsPage() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const split = useSplit();
+  if (!split) return id ? <MoneyTransaction /> : <MoneyTransactions />;
+  return (
+    <Split
+      head={<TransactionsHead />}
+      list={<MoneyTransactions openId={id} beside />}
+      open={id && <MoneyTransaction key={id} />}
+      label="The open transaction"
+      closed={`/money/transactions${search}`}
+    />
+  );
+}
+
+function TransactionsHead({ you }: { you?: boolean }) {
+  return (
+    <>
+      <PageHeader
+        title="Transactions"
+        description={
+          you
+            ? "Every movement of your Taskiem wallet, newest first. Open one to see its fee, its reference and its receipt."
+            : "Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for."
+        }
+      />
+      {!you && <MoneyTabs />}
+    </>
+  );
+}
+
 /** Money › Transactions (GET /v1/money/entries?movements=true): every
  * movement of the money log, newest first, filtered and searched, with
  * the totals for the filter and the period's CSV. */
-export function MoneyTransactions() {
+export function MoneyTransactions({ openId, beside }: { openId?: string; /** In a Split, which has the page's head over it. */ beside?: boolean } = {}) {
   // On You (personal-money.md §7): the person's own wallet, without the
   // business's filters (which account, matched).
   const you = youMoneyOn();
+  const table = useMediaQuery(COLUMNS_FROM) && !you;
   const [params, setParams] = useSearchParams();
+  // Beside the open one the list keeps its filters; on its own page they
+  // are the list's address, which Back returns to.
+  const kept = useSplit() && !you && params.size > 0 ? `?${params}` : "";
   const f = txFilter(params);
   const problem = txProblem(f);
   const key = problem ? "" : txPath(f);
@@ -124,15 +166,7 @@ export function MoneyTransactions() {
           </Link>
         </p>
       )}
-      <PageHeader
-        title="Transactions"
-        description={
-          you
-            ? "Every movement of your Taskiem wallet, newest first. Open one to see its fee, its reference and its receipt."
-            : "Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for."
-        }
-      />
-      {!you && <MoneyTabs />}
+      {!beside && <TransactionsHead you={you} />}
       <div className="period-bar">
         <div className="segmented" role="group" aria-label="Period">
           {QUICK.map((c) => (
@@ -164,6 +198,7 @@ export function MoneyTransactions() {
       <div className="filters" role="search" aria-label="Filter transactions">
         <label className="search" htmlFor={searchId}>
           <span className="sr-only">Search</span>
+          <Icon name="search" />
           <input id={searchId} type="search" placeholder="Who, reference or amount" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
         </label>
         <label>
@@ -261,7 +296,9 @@ export function MoneyTransactions() {
       {rows && rows.length === 0 && (
         <EmptyState icon="money">{narrowed(f) ? "Nothing matches these filters." : "No money moved in this period."}</EmptyState>
       )}
+      {rows && rows.length > 0 && table && <TxTable days={byDay(rows)} to={(m) => pageLink(`/money/transactions/${encodeURIComponent(m.id)}`) + kept} openId={openId} />}
       {rows &&
+        !table &&
         byDay(rows).map((g) => (
           <section key={g.day} aria-label={g.day} className="tx-day">
             <h2 className="tx-day-head">{g.day}</h2>
@@ -272,8 +309,9 @@ export function MoneyTransactions() {
                   <Item
                     key={m.movement}
                     testid="tx-row"
-                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`)}
-                    icon={m.direction === "in" ? "money" : "send"}
+                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`) + kept}
+                    current={m.id === openId}
+                    icon={m.direction === "in" ? "money-in" : "money-out"}
                     tone={s.tone === "ok" ? undefined : s.tone}
                     title={txTitle(m)}
                     side={<span className={m.direction === "in" ? "tx-in" : undefined}>{txAmount(m)}</span>}
@@ -310,6 +348,61 @@ export function MoneyTransactions() {
         </section>
       )}
     </>
+  );
+}
+
+/** The list on a computer: a table, its days one under the other. A row opens
+ * its transaction, by the link that names it. */
+function TxTable({ days, to, openId }: { days: { day: string; rows: Movement[] }[]; to: (m: Movement) => string; openId?: string }) {
+  return (
+    <div className="row-table">
+      <table>
+        <caption className="sr-only">Transactions, newest first</caption>
+        <thead>
+          <tr>
+            <th scope="col">What</th>
+            <th scope="col" className="tx-account">
+              Account
+            </th>
+            <th scope="col">Time</th>
+            <th scope="col">Status</th>
+            <th scope="col" className="num">
+              Amount
+            </th>
+          </tr>
+        </thead>
+        {days.map((g) => (
+          <tbody key={g.day}>
+            <tr className="tx-day-row">
+              <th scope="rowgroup" colSpan={5}>
+                {g.day}
+              </th>
+            </tr>
+            {g.rows.map((m) => (
+              <tr key={m.movement} data-testid="tx-row" className={m.id === openId ? "open-row is-open" : "open-row"}>
+                <th scope="row">
+                  <span className="tx-what">
+                    <Icon name={m.direction === "in" ? "money-in" : "money-out"} />
+                    <span className="grow">
+                      <Link to={to(m)} className="split-row" aria-current={m.id === openId ? "true" : undefined}>
+                        {txTitle(m)}
+                      </Link>
+                      <span className="sub">{txSub(m, false)}</span>
+                    </span>
+                  </span>
+                </th>
+                <td className="tx-account">{whereWords(m.channel)}</td>
+                <td>{fmtClock(m.when)}</td>
+                <td>
+                  <TxBadge m={m} />
+                </td>
+                <td className={m.direction === "in" ? "num tx-in" : "num"}>{txAmount(m)}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
   );
 }
 

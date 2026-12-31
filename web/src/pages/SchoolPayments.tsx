@@ -50,79 +50,81 @@ export function SchoolPaymentsPage() {
         description="Money a family paid at the desk: in cash, by transfer to the school's own account, or by POS. It counts towards the child's open term invoices, oldest first, with a receipt for each; what is left is the family's credit."
       />
       <SchoolTabs />
-      {may.manage && <PostPayment student={params.get("student") ?? ""} onPosted={() => list.reload()} />}
-      <section className="card" aria-labelledby="postings-heading">
-        <div className="toolbar">
-          <h2 id="postings-heading" style={{ margin: 0 }} className="grow">
-            Postings
-          </h2>
-          <label>
-            Show{" "}
-            <select value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})}>
-              {FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <ErrorBox error={list.error} />
-        {!list.data && !list.error && <Skeleton rows={3} />}
-        {list.data && list.data.postings.length === 0 && <EmptyState icon="schools">Nothing here yet. Money posted at the desk, and anything waiting for a second person, is listed here.</EmptyState>}
-        {list.data && list.data.postings.length > 0 && (
-          <ul className="items" aria-label="Payments and requests">
-            {list.data.postings.map((p) => {
-              const st = postingStatus(p.status);
-              return (
-                <Row
-                  key={p.id}
-                  testid="posting"
-                  attrs={{ "data-status": p.status }}
-                  icon={p.kind === "cash_posting" ? "money" : "invoices"}
-                  tone={p.status === "pending" ? "warn" : p.status === "posted" ? "ok" : "muted"}
-                  title={kindWords(p.kind)}
-                  side={<span className="item-figure">{naira(p.amount_kobo)}</span>}
-                  sub={
-                    <>
-                      <span className="sub">
-                        {fmtTime(p.requested_at)}
-                        {p.student_id && (
-                          <>
-                            {" · "}
-                            <Link to={`/schools/students/${encodeURIComponent(p.student_id)}`}>{p.admission_number}</Link>
-                            {p.name && ` ${p.name}`}
-                            {p.class && ` · ${p.class}`}
-                          </>
-                        )}
-                        {p.invoice_number && (
-                          <>
-                            {" · "}
-                            <Link to={`/invoices/${encodeURIComponent(p.invoice_id ?? p.invoice_number)}`}>{p.invoice_number}</Link>
-                          </>
-                        )}
-                        {p.kind === "cash_posting" && ` · ${howWords(String(p.details.how ?? "")).toLowerCase()}`}
-                      </span>
-                      <span className="sub">
-                        {p.status === "posted" && p.kind === "cash_posting" && postedLine(p)}
-                        {p.status === "posted" && p.kind !== "cash_posting" && "Applied."}
-                        {p.status === "pending" && (p.yours ? `Waiting: ${approverWords(p)}.` : `Waiting; asked by ${p.requested_email || p.requested_by}.`)}
-                      </span>
-                      {decisionLine(p) && <span className="sub">{decisionLine(p)}</span>}
-                      <span className="item-tag">
-                        <span className={`badge sf-status ${st.tone}`}>
-                          {st.label}
+      <div className={may.manage ? "form-list" : undefined}>
+        {may.manage && <PostPayment student={params.get("student") ?? ""} onPosted={() => list.reload()} />}
+        <section className="card" aria-labelledby="postings-heading">
+          <div className="toolbar">
+            <h2 id="postings-heading" style={{ margin: 0 }} className="grow">
+              Postings
+            </h2>
+            <label>
+              Show{" "}
+              <select value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})}>
+                {FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <ErrorBox error={list.error} />
+          {!list.data && !list.error && <Skeleton rows={3} />}
+          {list.data && list.data.postings.length === 0 && <EmptyState icon="schools">Nothing here yet. Money posted at the desk, and anything waiting for a second person, is listed here.</EmptyState>}
+          {list.data && list.data.postings.length > 0 && (
+            <ul className="items" aria-label="Payments and requests">
+              {list.data.postings.map((p) => {
+                const st = postingStatus(p.status);
+                return (
+                  <Row
+                    key={p.id}
+                    testid="posting"
+                    attrs={{ "data-status": p.status }}
+                    icon={p.kind === "cash_posting" ? "money" : "invoices"}
+                    tone={p.status === "pending" ? "warn" : p.status === "posted" ? "ok" : "muted"}
+                    title={kindWords(p.kind)}
+                    side={<span className="item-figure">{naira(p.amount_kobo)}</span>}
+                    sub={
+                      <>
+                        <span className="sub">
+                          {fmtTime(p.requested_at)}
+                          {p.student_id && (
+                            <>
+                              {" · "}
+                              <Link to={`/schools/students/${encodeURIComponent(p.student_id)}`}>{p.admission_number}</Link>
+                              {p.name && ` ${p.name}`}
+                              {p.class && ` · ${p.class}`}
+                            </>
+                          )}
+                          {p.invoice_number && (
+                            <>
+                              {" · "}
+                              <Link to={`/invoices/${encodeURIComponent(p.invoice_id ?? p.invoice_number)}`}>{p.invoice_number}</Link>
+                            </>
+                          )}
+                          {p.kind === "cash_posting" && ` · ${howWords(String(p.details.how ?? "")).toLowerCase()}`}
                         </span>
-                        {p.status === "pending" && can("school.approve") && !p.yours && <Link to="/approvals">Decide it under Approvals</Link>}
-                      </span>
-                    </>
-                  }
-                />
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                        <span className="sub">
+                          {p.status === "posted" && p.kind === "cash_posting" && postedLine(p)}
+                          {p.status === "posted" && p.kind !== "cash_posting" && "Applied."}
+                          {p.status === "pending" && (p.yours ? `Waiting: ${approverWords(p)}.` : `Waiting; asked by ${p.requested_email || p.requested_by}.`)}
+                        </span>
+                        {decisionLine(p) && <span className="sub">{decisionLine(p)}</span>}
+                        <span className="item-tag">
+                          <span className={`badge sf-status ${st.tone}`}>
+                            {st.label}
+                          </span>
+                          {p.status === "pending" && can("school.approve") && !p.yours && <Link to="/approvals">Decide it under Approvals</Link>}
+                        </span>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
     </>
   );
 }

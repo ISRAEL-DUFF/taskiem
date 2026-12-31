@@ -5,6 +5,9 @@ import { useAdvanced, useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, fmtTime, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { AIBuilder } from "./AIBuild";
+import { RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { filterWorkflows } from "../lib/lists";
 import { triggerWords } from "../lib/home";
 
@@ -25,6 +28,9 @@ export function Workflows() {
   const [ai, setAI] = useState(false);
   const [goal, setGoal] = useState("");
   const editable = can("workflow.edit");
+  const table = useMediaQuery(COLUMNS_FROM);
+  const versions = (w: WorkflowSummary) => `${w.active_version ? `v${w.active_version} live` : "Not published"} · latest v${w.latest_version} · made ${fmtTime(w.created_at)}`;
+  const status = (w: WorkflowSummary) => (w.active_version ? <span className="badge published">Running</span> : <span className="badge draft">Draft</span>);
   const shown = data ? filterWorkflows(data.workflows, q, state) : [];
   return (
     <>
@@ -109,6 +115,25 @@ export function Workflows() {
             <EmptyState icon="search" action={<button onClick={() => setParams({}, { replace: true })}>Clear filters</button>}>
               No workflow matches these filters.
             </EmptyState>
+          ) : table ? (
+            <RowTable
+              caption="Workflows"
+              first="Workflow"
+              cols={[{ label: "Starts" }, { label: "Last 14 days" }, { label: "Status" }]}
+              rows={shown.map((w) => ({
+                id: w.id,
+                testid: "workflow",
+                to: `/workflows/${w.id}`,
+                lead: (
+                  <span className={w.active_version ? "run-look ok" : "run-look"}>
+                    <Icon name={w.active_version ? "bolt" : "workflows"} />
+                  </span>
+                ),
+                title: w.name,
+                sub: advanced && versions(w),
+                cells: [triggerWords(w.trigger), w.active_version ? <RecentBars days={w.recent ?? []} /> : "–", status(w)],
+              }))}
+            />
           ) : (
             <Items label="Workflows">
               {shown.map((w) => (
@@ -123,12 +148,12 @@ export function Workflows() {
                   extra={
                     advanced && (
                       <span className="sub">
-                        {w.active_version ? `v${w.active_version} live` : "Not published"} · latest v{w.latest_version} · made {fmtTime(w.created_at)}
+                        {versions(w)}
                       </span>
                     )
                   }
                   side={w.active_version ? <RecentBars days={w.recent ?? []} /> : undefined}
-                  sideSub={w.active_version ? <span className="badge published">Running</span> : <span className="badge draft">Draft</span>}
+                  sideSub={status(w)}
                 />
               ))}
             </Items>

@@ -10,6 +10,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { Face, RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { naira } from "../lib/invoices";
 import { stepUpAssert } from "../passkeys";
 import {
@@ -123,6 +126,7 @@ function Crumbs({ to = "/payroll", label = "Payroll" }: { to?: string; label?: s
 
 /** /payroll/schedules: each payroll's schedules, newest first. */
 export function PayrollSchedulesPage() {
+  const wide = useMediaQuery(COLUMNS_FROM);
   const view = useLoad(() => get<{ schedules: PayrollSchedule[] }>("/v1/payroll/schedules"), []);
   const months = view.data ? byMonth(view.data.schedules) : [];
   return (
@@ -139,21 +143,36 @@ export function PayrollSchedulesPage() {
           <h2 id={`sch-${m.period}`} style={{ marginTop: 0 }}>
             {m.words}
           </h2>
-          <Items label={`${m.words} schedules`}>
-            {m.schedules.map((s) => (
-              <Item
-                key={s.id}
-                to={`/payroll/schedules/${encodeURIComponent(s.id)}`}
-                icon={scheduleIcon(s.kind)}
-                tone={scheduleTone(s)}
-                title={s.title}
-                sub={scheduleSub(s)}
-                side={naira(s.total_kobo)}
-                sideSub={s.state_words}
-                testid={`payroll-schedule-${s.kind}`}
-              />
-            ))}
-          </Items>
+          {wide ? (
+            <RowTable
+              caption={`${m.words} schedules`}
+              first="What"
+              cols={[{ label: "Paid to" }, { label: "People", num: true }, { label: "When" }, { label: "Status" }, { label: "Amount", num: true }]}
+              rows={m.schedules.map((s) => ({
+                id: s.id,
+                to: `/payroll/schedules/${encodeURIComponent(s.id)}`,
+                title: s.title,
+                testid: `payroll-schedule-${s.kind}`,
+                cells: [s.to, s.people, s.when || "–", <span className={`badge sf-status ${s.state === "paid" ? "ok" : "warn"}`}>{s.state_words}</span>, naira(s.total_kobo)],
+              }))}
+            />
+          ) : (
+            <Items label={`${m.words} schedules`}>
+              {m.schedules.map((s) => (
+                <Item
+                  key={s.id}
+                  to={`/payroll/schedules/${encodeURIComponent(s.id)}`}
+                  icon={scheduleIcon(s.kind)}
+                  tone={scheduleTone(s)}
+                  title={s.title}
+                  sub={scheduleSub(s)}
+                  side={naira(s.total_kobo)}
+                  sideSub={s.state_words}
+                  testid={`payroll-schedule-${s.kind}`}
+                />
+              ))}
+            </Items>
+          )}
         </section>
       ))}
     </>
@@ -164,6 +183,7 @@ export function PayrollSchedulesPage() {
 export function PayrollSchedulePage() {
   const { id = "" } = useParams();
   const view = useLoad(() => get<PayrollScheduleDetail>(`/v1/payroll/schedules/${encodeURIComponent(id)}`), [id]);
+  const wide = useMediaQuery(COLUMNS_FROM);
   const [full, setFull] = useState<PayrollScheduleDetail>();
   const act = useAction();
   const d = full ?? view.data;
@@ -191,53 +211,74 @@ export function PayrollSchedulePage() {
       {!d && !view.error && <Skeleton rows={4} label="Loading…" />}
       {s && d && (
         <>
-          <section className="hero" aria-label={`${s.title} to pay`} data-testid="payroll-schedule-hero">
-            <div className="hero-top">
-              <span className="hero-label">{s.title}</span>
-              <span className="hero-tag" data-testid="payroll-schedule-state">
-                {s.state_words}
-              </span>
-            </div>
-            <div className="hero-amount">{naira(s.total_kobo)}</div>
-            <p className="hero-sub">
-              {s.period_words} · {peopleWords(s.people)}
-            </p>
-            <dl className="hero-foot">
-              <div>
-                <dt>Paid to</dt>
-                <dd className="hero-foot-words">{s.to}</dd>
-              </div>
-              {s.when && (
-                <div>
-                  <dt>{s.state === "paid" ? "Paid" : "Due"}</dt>
-                  <dd className="hero-foot-words">{s.when.replace(/^(Due|Paid) /, "")}</dd>
+          <div className="run-desk flip-cols">
+            <div>
+              <section className="hero" aria-label={`${s.title} to pay`} data-testid="payroll-schedule-hero">
+                <div className="hero-top">
+                  <span className="hero-label">{s.title}</span>
+                  <span className="hero-tag" data-testid="payroll-schedule-state">
+                    {s.state_words}
+                  </span>
                 </div>
+                <div className="hero-amount">{naira(s.total_kobo)}</div>
+                <p className="hero-sub">
+                  {s.period_words} · {peopleWords(s.people)}
+                </p>
+                <dl className="hero-foot">
+                  <div>
+                    <dt>Paid to</dt>
+                    <dd className="hero-foot-words">{s.to}</dd>
+                  </div>
+                  {s.when && (
+                    <div>
+                      <dt>{s.state === "paid" ? "Paid" : "Due"}</dt>
+                      <dd className="hero-foot-words">{s.when.replace(/^(Due|Paid) /, "")}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+              <ErrorBox error={act.error} />
+              <div className="toolbar">
+                {pension && d.masked && (
+                  <button type="button" className="small" disabled={act.busy} onClick={reveal} data-testid="payroll-schedule-reveal">
+                    Show PINs
+                  </button>
+                )}
+                <button type="button" className="small" disabled={act.busy} onClick={download} data-testid="payroll-schedule-download">
+                  Download
+                </button>
+              </div>
+            </div>
+            <div>
+              {wide ? (
+                <RowTable
+                  caption="Each person"
+                  first="Name"
+                  cols={[...(pension ? [{ label: "PIN" }, { label: "PFA" }] : []), { label: "Amount", num: true }]}
+                  rows={d.lines.map((l) => ({
+                    id: l.employee_id,
+                    title: l.name,
+                    lead: <Face name={l.name} />,
+                    testid: "payroll-schedule-line",
+                    cells: [...(pension ? [l.pin ? `PIN ${l.pin}` : "Not on file", l.pfa || "Not on file"] : []), naira(l.amount_kobo)],
+                  }))}
+                />
+              ) : (
+                <Items label="Each person">
+                  {d.lines.map((l) => (
+                    <Row
+                      key={l.employee_id}
+                      letter={l.name.slice(0, 1)}
+                      title={l.name}
+                      side={naira(l.amount_kobo)}
+                      sub={pension ? `PIN ${l.pin || "not on file"} · PFA ${l.pfa || "not on file"}` : undefined}
+                      testid="payroll-schedule-line"
+                    />
+                  ))}
+                </Items>
               )}
-            </dl>
-          </section>
-          <ErrorBox error={act.error} />
-          <div className="toolbar">
-            {pension && d.masked && (
-              <button type="button" className="small" disabled={act.busy} onClick={reveal} data-testid="payroll-schedule-reveal">
-                Show PINs
-              </button>
-            )}
-            <button type="button" className="small" disabled={act.busy} onClick={download} data-testid="payroll-schedule-download">
-              Download
-            </button>
+            </div>
           </div>
-          <Items label="Each person">
-            {d.lines.map((l) => (
-              <Row
-                key={l.employee_id}
-                letter={l.name.slice(0, 1)}
-                title={l.name}
-                side={naira(l.amount_kobo)}
-                sub={pension ? `PIN ${l.pin || "not on file"} · PFA ${l.pfa || "not on file"}` : undefined}
-                testid="payroll-schedule-line"
-              />
-            ))}
-          </Items>
         </>
       )}
     </>

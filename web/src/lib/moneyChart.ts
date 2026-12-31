@@ -24,35 +24,6 @@ export function hourWords(h: number): string {
   return h < 12 ? `${h} am` : `${h - 12} pm`;
 }
 
-/**
- * The day's money in, added up hour by hour, from 6 am (or the first
- * payment, if earlier) to the hour now: the points of the line and the
- * hour it starts at. Null before the first hour has passed.
- */
-export function dayLine(buckets: MoneyBucket[], now = new Date()): { points: number[]; start: number; end: number } | null {
-  if (buckets.length === 0) return null;
-  const end = Math.min(buckets.length - 1, lagosHour(now));
-  const first = buckets.findIndex((b) => b.in_settled_kobo > 0);
-  const start = Math.min(6, first < 0 ? 6 : first, end);
-  const points: number[] = [];
-  let sum = 0;
-  for (let h = 0; h <= end; h++) {
-    sum += buckets[h]?.in_settled_kobo ?? 0;
-    if (h >= start) points.push(sum);
-  }
-  return points.length < 2 ? { points: [0, ...points], start, end } : { points, start, end };
-}
-
-/** The line's points in a w×h box, top 4px clear, as an SVG polyline's points and the area under it as a path. */
-export function linePath(values: number[], w: number, h: number): { line: string; area: string } {
-  const max = Math.max(1, ...values);
-  const step = values.length > 1 ? w / (values.length - 1) : w;
-  const pts = values.map((v, i) => [Math.round(i * step * 10) / 10, Math.round((h - 2 - ((h - 6) * v) / max) * 10) / 10] as const);
-  const line = pts.map(([x, y]) => `${x},${y}`).join(" ");
-  const area = `M0 ${h} ${pts.map(([x, y]) => `L${x} ${y}`).join(" ")} L${w} ${h} Z`;
-  return { line, area };
-}
-
 /** A bucket's short label under its bar: "Mon" for a day, "9" for an hour. */
 export function bucketShort(b: Pick<MoneyBucket, "from">, unit: string): string {
   const d = new Date(b.from);
@@ -79,4 +50,114 @@ export function openBucket(buckets: Pick<MoneyBucket, "from">[], now = new Date(
     if (b && new Date(b.from).getTime() <= now.getTime()) return i;
   }
   return buckets.length - 1;
+}
+
+// Today against a usual day, as the phone app's Today works it out
+// (mobile/lib/chat/today_tab.dart): the same weekday, the last four weeks.
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The day of the week in Lagos: "Thursday". */
+export function lagosWeekday(d: Date): string {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: LAGOS }).format(d);
+  return WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "";
+}
+
+/** The hour in Lagos with its minutes as a fraction: 13:30 is 13.5. */
+export const lagosHourExact = (d: Date): number => lagosHour(d) + d.getUTCMinutes() / 60;
+
+/** A day's money in as running totals at the start of each hour, midnight to midnight: 25 points. */
+export function hourTotals(buckets: MoneyBucket[]): number[] {
+  const per = new Array<number>(24).fill(0);
+  for (const b of buckets) {
+    const h = lagosHour(new Date(b.from));
+    per[h] = (per[h] ?? 0) + b.in_settled_kobo;
+  }
+  const out = [0];
+  for (const x of per) out.push((out[out.length - 1] ?? 0) + x);
+  return out;
+}
+
+/** The days' running totals averaged; null when none of them took any money. */
+export function usualDay(days: number[][]): number[] | null {
+  const some = days.filter((d) => d.length === 25 && (d[24] ?? 0) > 0);
+  if (some.length === 0) return null;
+  return Array.from({ length: 25 }, (_, h) => some.reduce((n, d) => n + (d[h] ?? 0), 0) / some.length);
+}
+
+/** Running totals read at an hour between two points. */
+function totalAt(totals: number[], hour: number): number {
+  const i = Math.min(23, Math.max(0, Math.floor(hour)));
+  const a = totals[i] ?? 0;
+  return a + ((totals[i + 1] ?? a) - a) * (hour - i);
+}
+
+/** Today so far against a usual day by now: ahead, behind, or about the same (within ₦100 or 3%). */
+export function versusUsual(todayKobo: number, usual: number[] | null, hour: number): { kobo: number; way: "up" | "down" | "same" } | null {
+  if (!usual) return null;
+  const at = totalAt(usual, hour);
+  if (at <= 0 && todayKobo <= 0) return null;
+  const diff = Math.round((todayKobo - at) / 100) * 100;
+  if (Math.abs(diff) < Math.max(10000, at * 0.03)) return { kobo: diff, way: "same" };
+  return { kobo: diff, way: diff > 0 ? "up" : "down" };
+}
+
+/** The hour that took the most today, and how much; null before any money. */
+export function bestHour(buckets: MoneyBucket[]): { hour: number; kobo: number } | null {
+  let best: MoneyBucket | null = null;
+  for (const b of buckets) if (b.in_settled_kobo > (best?.in_settled_kobo ?? 0)) best = b;
+  return best ? { hour: lagosHour(new Date(best.from)), kobo: best.in_settled_kobo } : null;
+}
+
+export interface DayChart {
+  /** SVG paths in a w by h box: today's line and the area under it, a usual day's line. */
+  line: string;
+  area: string;
+  usual: string | null;
+  /** Where the line has got to, as percentages of the box. */
+  now: { x: number; y: number };
+  /** The hours under the plot, with where each goes. */
+  hours: { words: string; x: number }[];
+}
+
+/** Today's running total up to now, on a day from 6 am (or the first money, if earlier) to 10 pm (or now, if later). */
+export function dayChart(today: number[], usual: number[] | null, hour: number, w: number, h: number): DayChart {
+  const first = Math.min(...[today, ...(usual ? [usual] : [])].map((t) => t.findIndex((x) => x > 0) - 1).filter((i) => i >= 0), 6);
+  const from = Math.min(first, Math.floor(hour));
+  const to = Math.max(22, Math.ceil(hour));
+  const max = Math.max(1, today[24] ?? 0, usual?.[to] ?? 0);
+  const px = (x: number) => ((x - from) / (to - from)) * w;
+  const py = (v: number) => h - 3 - (v / max) * (h - 12);
+  const r = (n: number) => Math.round(n * 10) / 10;
+  // Level at each hour, eased between: never above or below what was taken.
+  const path = (pts: [number, number][]) =>
+    pts
+      .map(([x, y], i) => {
+        const before = pts[i - 1];
+        if (!before) return `M${r(x)} ${r(y)}`;
+        const mid = r((before[0] + x) / 2);
+        return `C${mid} ${r(before[1])} ${mid} ${r(y)} ${r(x)} ${r(y)}`;
+      })
+      .join(" ");
+  const points = (t: number[], end: number, last: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = from; i < end; i++) out.push([px(i), py(t[i] ?? 0)]);
+    out.push([px(end), py(last)]);
+    return out;
+  };
+  const total = today[24] ?? 0;
+  const line = path(points(today, hour, total));
+  const x = px(hour);
+  const y = py(total);
+  const step = (to - from) / 3;
+  return {
+    line,
+    area: `${line} L${r(x)} ${h} L0 ${h} Z`,
+    usual: usual ? path(points(usual, to, usual[to] ?? 0)) : null,
+    now: { x: r((100 * x) / w), y: r((100 * y) / h) },
+    hours: [0, 1, 2, 3].map((i) => {
+      const at = Math.round(from + i * step);
+      return { words: hourWords(at), x: r((100 * (at - from)) / (to - from)) };
+    }),
+  };
 }
