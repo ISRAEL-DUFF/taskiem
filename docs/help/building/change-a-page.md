@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/PageEditor.tsx, web/src/pages/PageEditorParts.tsx, web/src/pages/Pages.tsx, web/src/pages/AreaPageTabs.tsx, web/src/lib/pages.ts, web/src/ui.tsx, api/pages.go, api/pages_versions.go, api/pages_runs.go, api/pages_choices.go, api/readiness.go, api/ops_switches.go, engine/pages/pages.go, engine/pages/check.go, engine/pages/render.go, engine/access/access.go, mobile/lib/chat/pages_page.dart]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Change a page

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: [a connected payment company or books account]
 on: [web]
 sources: [web/src/builder/catalog.ts, web/src/builder/StepWindow.tsx, web/src/canvas/StepPanel.tsx, web/src/forms/SchemaForm.tsx, web/src/forms/ConnectionPicker.tsx, web/src/lib/capabilities.ts, web/src/lib/kobo.ts, web/src/lib/capwords.ts, web/src/forms/NairaBox.tsx, web/src/pages/Editor.tsx, web/src/pages/Templates.tsx, schemas/capabilities-v1.json, api/capabilities.go, api/readiness.go, engine/capability/capability.go, engine/expansion/expansion.go, engine/expansion/resolve.go, engine/wd/capability.go, engine/ai/builder/rules.go, engine/access/access.go, connectors/paystack/manifest.yaml, connectors/flutterwave/manifest.yaml, connectors/moniepoint/manifest.yaml, connectors/iswallet/manifest.yaml, connectors/anchor/manifest.yaml, connectors/opay/manifest.yaml, connectors/opaybusiness/manifest.yaml, connectors/quickbooks/manifest.yaml, connectors/zohobooks/manifest.yaml]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Payment and books steps

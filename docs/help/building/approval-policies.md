@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a workflow with an approval step that names the policy]
 on: [web]
 sources: [web/src/pages/Policies.tsx, web/src/ui.tsx, web/src/App.tsx, api/governance.go, api/server.go, engine/policy/policy.go, engine/decide/decide.go, engine/runtime/approvals.go, engine/wd/model.go, engine/access/access.go, docs/governance.md]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Approval policies

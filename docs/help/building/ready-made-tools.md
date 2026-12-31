@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: [a table of yours for five of the eight]
 on: [web, phone, chat]
 sources: [web/src/pages/Templates.tsx, web/src/lib/templates.ts, web/src/forms/RolePicker.tsx, web/src/forms/Pickers.tsx, mobile/lib/chat/recipes.dart, mobile/lib/chat/taskiem.dart, api/templates.go, api/readiness.go, engine/access/access.go, templates/templates.go, templates/library/tool-add-a-record.json, templates/library/tool-ask-for-approval.json, templates/library/tool-call-a-system.json, templates/library/tool-daily-report.json, templates/library/tool-list-and-act.json, templates/library/tool-look-up.json, templates/library/tool-tell-the-team.json, templates/library/tool-watch-and-act.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Ready-made tools for the chat

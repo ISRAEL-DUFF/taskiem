@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a confirmed email to give a role]
 on: [web]
 sources: [engine/access/access.go, api/server.go, api/repair.go, web/src/pages/Editor.tsx, web/src/pages/Run.tsx, web/src/pages/Workflows.tsx, web/src/pages/Forms.tsx, web/src/pages/Tables.tsx, web/src/pages/Members.tsx, web/src/App.tsx]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Roles for building

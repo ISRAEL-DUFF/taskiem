@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [the Growing Business plan or Enterprise, the technical parts turned on, a repository of your own]
 on: [web]
 sources: [web/src/pages/Settings.tsx, web/src/pages/Editor.tsx, api/git.go, api/environments.go, api/workflows.go, api/governance.go, api/server.go, engine/access/access.go, engine/billing/plans.go, engine/billing/service.go, engine/runtime/approvals.go, docs/git.md, docs/environments.md]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Git

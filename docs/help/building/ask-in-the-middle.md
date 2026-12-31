@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web, chat]
 sources: [web/src/canvas/FormEditor.tsx, web/src/canvas/PlainPickers.tsx, web/src/forms/RolePicker.tsx, web/src/builder/StepWindow.tsx, web/src/lib/forms.ts, engine/forms/delivery.go, engine/forms/service.go, engine/publicweb/hostedforms.go, engine/wd/form.go, engine/wd/devicefields.go, api/forms_chat.go, api/forms_starter.go, api/readiness.go, engine/access/access.go]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Ask in the middle

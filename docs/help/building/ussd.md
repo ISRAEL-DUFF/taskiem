@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [Africa's Talking]
 on: [web]
 sources: [web/src/pages/USSDChannels.tsx, web/src/pages/Settings.tsx, web/src/pages/Editor.tsx, web/src/lib/home.ts, api/ussd.go, api/ussd_admin.go, api/ussd_lang.go, api/ussd_notify.go, engine/ussd/menu.go, engine/ussd/walk.go, engine/access/access.go, engine/lang/messages/en.json, flows/examples/ussd-airtime-topup.wd.json, docs/ussd.md]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # USSD

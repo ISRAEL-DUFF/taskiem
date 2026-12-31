@@ -9,7 +9,7 @@ who_can_change: [owner, approver]
 needs: [an approval role of your own, a colleague who can answer approvals]
 on: [web]
 sources: [web/src/pages/Approvals.tsx, web/src/App.tsx, api/governance.go, api/approvals.go, api/server.go, engine/runtime/approvals.go, engine/access/access.go, engine/alerts/people.go]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Hand over your approvals

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder, operator, approver, auditor, viewer, shi
 needs: [a published workflow that has run]
 on: [web, phone]
 sources: [web/src/pages/Dashboard.tsx, web/src/environments.tsx, api/dashboard.go, api/chat_office_find.go, engine/access/access.go, mobile/lib/chat/today_tab.dart]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Dashboard

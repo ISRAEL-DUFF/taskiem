@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web]
 sources: [web/src/canvas/StepPanel.tsx, web/src/canvas/PlainPickers.tsx, web/src/forms/RolePicker.tsx, web/src/builder/catalog.ts, web/src/builder/StepWindow.tsx, web/src/lib/graph.ts, web/src/lib/plaincanvas.ts, web/src/pages/Readiness.tsx, api/readiness.go, api/approvals.go, engine/decide/decide.go, engine/runtime/approvals.go, engine/access/access.go]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # An approval in a workflow

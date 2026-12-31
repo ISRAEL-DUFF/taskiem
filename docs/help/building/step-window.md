@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web]
 sources: [web/src/builder/StepWindow.tsx, web/src/builder/ContainerSettings.tsx, web/src/builder/sources.ts, web/src/canvas/StepPanel.tsx, web/src/canvas/PlainPickers.tsx, web/src/forms/SchemaForm.tsx, web/src/forms/FieldText.tsx, web/src/forms/ConnectionPicker.tsx, web/src/forms/RecipientField.tsx, web/src/lib/plaincanvas.ts, web/src/lib/savedSources.ts, web/src/pages/Editor.tsx, web/src/pages/Connections.tsx, api/workflows.go, engine/ai/builder/dryrun.go, engine/decide/decide.go, engine/runtime/worker.go, engine/access/access.go, schemas/wd-v1.schema.json, connectors/notify/manifest.yaml]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # A step's window

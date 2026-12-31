@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator]
 needs: [a run that failed]
 on: [web]
 sources: [web/src/pages/RepairPanel.tsx, web/src/pages/Run.tsx, web/src/lib/repairchanges.ts, web/src/pages/Alerts.tsx, api/repair.go, engine/ai/repair/repair.go, engine/ai/repair/classify.go, engine/runtime/fork.go, engine/access/access.go, docs/ai.md]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Repair a failed run

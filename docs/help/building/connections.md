@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Connections.tsx, web/src/lib/connections.ts, web/src/pages/MadeWebhooks.tsx, web/src/pages/Connect.tsx, web/src/lib/navGroups.ts, mobile/lib/chat/connect.dart, api/admin.go, api/oauthconnections.go, api/connection_webhooks.go, api/connect_links.go, api/drift.go, api/limits.go, api/ops_work.go, api/advanced.go, engine/secrets/connections.go, engine/access/access.go, engine/runtime/limits.go, engine/lang/messages/en.json, deploy/plans.yaml]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Connections

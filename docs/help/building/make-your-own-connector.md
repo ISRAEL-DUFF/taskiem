@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/Connections.tsx, api/tenantconnectors.go, api/catalogue.go, api/server.go, cmd/taskiem/connectorpkg.go, cmd/taskiem/remote.go, cmd/taskiem/main.go, engine/access/access.go, engine/catalogue/checks.go, engine/wasmconn/wasmconn.go, engine/catalogue/revoke.go, docs/connector-sdk.md, docs/connector-submissions.md, examples/wasm-connector/manifest.yaml]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Make your own connector

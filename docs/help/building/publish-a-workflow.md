@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a workflow with at least one step]
 on: [web, chat]
 sources: [web/src/pages/Editor.tsx, web/src/pages/Approvals.tsx, web/src/pages/Readiness.tsx, web/src/pages/Workflows.tsx, web/src/forms/RolePicker.tsx, web/src/environments.tsx, web/src/lib/flow.ts, api/workflows.go, api/governance.go, api/environments.go, api/storefront_replace.go, api/start_roles.go, api/saved_offer.go, api/chat_publish.go, api/chat_office_do.go, api/remote.go, api/ops_switches.go, engine/switches/switches.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Publish a workflow

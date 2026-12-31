@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Pages.tsx, web/src/pages/PageStarters.tsx, web/src/pages/PageEditor.tsx, web/src/pages/Tables.tsx, web/src/pages/MadeToolSheet.tsx, web/src/lib/pages.ts, web/src/lib/pages_g5.ts, web/src/ui.tsx, mobile/lib/chat/pages_page.dart, mobile/lib/chat/page_starters.dart, mobile/lib/chat/today_tab.dart, api/pages.go, api/pages_starters.go, api/pages_describe.go, api/pages_versions.go, api/limits.go, engine/pages/fromtable.go, engine/pages/starters.go, engine/pages/make.go, engine/pages/pages.go, engine/ai/builder/pages.go, engine/runtime/limits.go, engine/access/access.go, deploy/plans.yaml, engine/pages/starters/tickets-desk.json, engine/pages/starters/expenses-month.json, engine/pages/starters/leave.json, engine/pages/starters/stock-count.json, engine/pages/starters/deliveries-today.json, engine/pages/starters/waiting-list.json, engine/pages/starters/service-log.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Make a page

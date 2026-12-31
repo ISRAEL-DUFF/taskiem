@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Tables.tsx, web/src/pages/TableViewer.tsx, web/src/pages/ChatToolForms.tsx, web/src/lib/tables.ts, mobile/lib/chat/table_tool.dart, api/datatables_rows.go, api/chat_tables_rows.go, api/chat_tables_ask.go, api/chat_tables_files.go, api/whatsapp_tables.go, engine/datatables/datatables.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Rows of a table

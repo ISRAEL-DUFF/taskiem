@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Pages.tsx, web/src/pages/PageG4.tsx, web/src/pages/AreaPageTabs.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/MadeToolSheet.tsx, web/src/lib/pages.ts, web/src/lib/navGroups.ts, web/src/App.tsx, mobile/lib/chat/pages_page.dart, mobile/lib/chat/page_chart.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/tools_tray.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/links_screen.dart, mobile/lib/chat/alerts.dart, api/pages.go, api/pages_actions.go, api/pages_chat.go, api/pages_alerts.go, api/pages_live.go, api/pages_runs.go, api/chat_office_find.go, engine/pages/render.go, engine/pages/records.go, engine/pages/g4.go, engine/pages/saved.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Your business's own pages

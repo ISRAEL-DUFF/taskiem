@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [a workflow with at least one step]
 on: [web, phone, chat]
 sources: [web/src/pages/Readiness.tsx, web/src/lib/readiness.ts, web/src/pages/Editor.tsx, web/src/pages/AIBuild.tsx, web/src/pages/Start.tsx, web/src/pages/Connections.tsx, api/readiness.go, api/chat_publish.go, api/connect_links.go, api/workflows.go, mobile/lib/chat/connect.dart, engine/access/access.go, engine/lang/messages/en.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Before it can run

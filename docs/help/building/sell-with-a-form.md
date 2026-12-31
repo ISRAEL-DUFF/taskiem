@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web]
 sources: [web/src/pages/SellForm.tsx, web/src/pages/FormPage.tsx, web/src/pages/Forms.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/sell.ts, api/forms_sell.go, api/forms.go, engine/storefront/packages.go, engine/publicweb/forms.go, engine/publicweb/templates/clean/form.html, engine/access/access.go]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Sell with a form

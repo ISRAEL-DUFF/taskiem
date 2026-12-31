@@ -33,6 +33,7 @@ const AREAS = [
   ['team', 'Team', 'Your staff, their hours, their tasks and what each may do'],
   ['payroll', 'Payroll', 'Prepare it, check it, approve it with a code, and give each person their payslip'],
   ['schools', 'Schools', 'Students, fees, the gate and report cards, and what each family sees'],
+  ['building', 'Building', 'Jobs Taskiem does by itself, forms, tables, your own pages and the services you connect'],
   ['settings', 'Settings', 'Your account, your plan and how your business is set up'],
 ];
 
@@ -147,7 +148,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'you', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'schools', 'settings'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'you', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'schools', 'building', 'settings'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));

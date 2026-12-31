@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/Catalogue.tsx, web/src/lib/catalogue.ts, web/src/lib/navGroups.ts, web/src/App.tsx, web/src/lib/connections.ts, api/catalogue.go, api/server.go, engine/catalogue/revoke.go, engine/catalogue/diff.go, engine/access/access.go, schemas/capabilities-v1.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Connector catalogue

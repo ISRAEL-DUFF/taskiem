@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web]
 sources: [web/src/pages/PageEditor.tsx, web/src/pages/PageEditorParts.tsx, web/src/pages/Pages.tsx, web/src/pages/MadeToolSheet.tsx, web/src/canvas/StepPanel.tsx, web/src/lib/pages.ts, api/pages_actions.go, api/pages_choices.go, api/pages_runs.go, engine/pages/actions.go, engine/pages/check.go, engine/pages/pages.go, engine/wd/model.go, engine/access/access.go, engine/pages/starters/leave.json, engine/pages/starters/deliveries-today.json, mobile/lib/chat/pages_page.dart]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Buttons on a page

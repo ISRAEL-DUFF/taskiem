@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Connections.tsx, web/src/lib/connections.ts, web/src/pages/Connect.tsx, mobile/lib/chat/connect.dart, api/connect_links.go, api/admin.go, api/oauthconnections.go, engine/access/access.go, engine/lang/messages/en.json, connectors/africastalking/manifest.yaml, connectors/anchor/manifest.yaml, connectors/breet/manifest.yaml, connectors/brevo/manifest.yaml, connectors/dojah/manifest.yaml, connectors/flutterwave/manifest.yaml, connectors/gmail/manifest.yaml, connectors/googlesheets/manifest.yaml, connectors/interswitch/manifest.yaml, connectors/iswallet/manifest.yaml, connectors/lenco/manifest.yaml, connectors/mailchimp/manifest.yaml, connectors/meta/instagram.yaml, connectors/meta/messenger.yaml, connectors/moniepoint/manifest.yaml, connectors/moniepointpos/manifest.yaml, connectors/mono/manifest.yaml, connectors/mpesa/manifest.yaml, connectors/mtnmomo/manifest.yaml, connectors/mysql/manifest.yaml, connectors/opay/manifest.yaml, connectors/opaybusiness/manifest.yaml, connectors/payrolla/manifest.yaml, connectors/paystack/manifest.yaml, connectors/postgres/manifest.yaml, connectors/prembly/manifest.yaml, connectors/quickbooks/manifest.yaml, connectors/remita/manifest.yaml, connectors/resend/manifest.yaml, connectors/s3/manifest.yaml, connectors/sftp/manifest.yaml, connectors/slack/manifest.yaml, connectors/telegram/manifest.yaml, connectors/termii/manifest.yaml, connectors/whatsapp/manifest.yaml, connectors/xenibase/manifest.yaml, connectors/youverify/manifest.yaml, connectors/zohobooks/manifest.yaml, connectors/zohocrm/manifest.yaml, connectors/zohomail/manifest.yaml]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Connect each service

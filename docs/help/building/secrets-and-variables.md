@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [nothing]
 on: [web, chat]
 sources: [web/src/pages/Settings.tsx, web/src/lib/values.ts, web/src/environments.tsx, api/admin.go, api/chat_publish.go, api/readiness.go, api/limits.go, api/server.go, engine/runtime/limits.go, engine/runtime/worker.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Secrets and variables

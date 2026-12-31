@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Tables.tsx, web/src/pages/NewTable.tsx, web/src/lib/tables.ts, web/src/pages/TableViewer.tsx, mobile/lib/chat/table_tool.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, api/datatables.go, api/chat_tables_make.go, api/chat_tables_files.go, api/whatsapp_tables.go, engine/datatables/datatables.go, engine/runtime/limits.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 98fa5d1ab
+verified: 593a35549
 ---
 
 # Tables
