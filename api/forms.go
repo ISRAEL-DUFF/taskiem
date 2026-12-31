@@ -109,13 +109,19 @@ type formOut struct {
 	// SellsAs is the storefront's order form this form became (Sell
 	// something with this form): its address leads there.
 	SellsAs *uuid.UUID `json:"sells_as"`
+	// DeletedAt is when it was deleted: listed only when asked for.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// SuspendedReason is why Taskiem stopped the form (trust_forms.go).
 	SuspendedReason *string `json:"suspended_reason"`
 }
 
+// formAnswers is how many answers a form has taken. Members' answers were
+// not counted on the form before, so what it has kept counts too.
+const formAnswers = `GREATEST(e.submissions, (SELECT count(*) FROM form_submissions s WHERE s.endpoint_id = e.id))::int`
+
 const formCols = `e.id, e.public_id, e.workflow_id, w.name, e.environment, e.version, COALESCE(v.definition->'trigger'->'config'->>'title', ''),
-	COALESCE(v.definition->'trigger'->'config'->>'access', 'public'), e.status, e.opens_at, e.closes_at, e.max_submissions, e.submissions,
-	(SELECT count(*) FROM form_submissions s WHERE s.endpoint_id = e.id AND s.created_at > now() - interval '7 days')::int, e.closed_message, e.action_id,
+	COALESCE(v.definition->'trigger'->'config'->>'access', 'public'), e.status, e.opens_at, e.closes_at, e.max_submissions, ` + formAnswers + `,
+	(SELECT count(*) FROM form_submissions s WHERE s.endpoint_id = e.id AND s.created_at > now() - interval '7 days')::int, e.closed_message, e.action_id, e.deleted_at,
 	e.suspended_reason`
 
 const formFrom = ` FROM form_endpoints e JOIN workflows w ON w.id = e.workflow_id JOIN workflow_versions v ON v.workflow_id = e.workflow_id AND v.version = e.version`
@@ -123,7 +129,7 @@ const formFrom = ` FROM form_endpoints e JOIN workflows w ON w.id = e.workflow_i
 func (s *Server) scanForm(r pgx.Row) (formOut, error) {
 	var f formOut
 	err := r.Scan(&f.ID, &f.PublicID, &f.WorkflowID, &f.Workflow, &f.Environment, &f.Version, &f.Title, &f.Access, &f.Status, &f.OpensAt, &f.ClosesAt,
-		&f.MaxSubmissions, &f.Submissions, &f.Week, &f.ClosedMessage, &f.SellsAs, &f.SuspendedReason)
+		&f.MaxSubmissions, &f.Submissions, &f.Week, &f.ClosedMessage, &f.SellsAs, &f.DeletedAt, &f.SuspendedReason)
 	switch {
 	case err != nil || s.Forms == nil:
 	case f.Access == "members":
@@ -137,10 +143,16 @@ func (s *Server) scanForm(r pgx.Row) (formOut, error) {
 }
 
 func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
+	// A deleted form is left out unless asked for: its answers stay.
+	deleted := r.URL.Query().Get("deleted")
+	if deleted != "" && deleted != "include" {
+		writeErr(w, http.StatusBadRequest, "deleted is include, or left out")
+		return
+	}
 	var list []formOut
 	var sites []string
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT `+formCols+formFrom+` ORDER BY w.name, e.environment`)
+		rows, err := tx.Query(r.Context(), `SELECT `+formCols+formFrom+` WHERE e.deleted_at IS NULL OR $1 ORDER BY w.name, e.environment`, deleted == "include")
 		if err != nil {
 			return err
 		}
@@ -209,6 +221,9 @@ func (s *Server) patchForm(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if cur.DeletedAt != nil {
+			return errFormDeleted
+		}
 		if cur.Status == "suspended" {
 			return fmt.Errorf("%w: this form was suspended by Taskiem's operators", errConflict)
 		}
@@ -240,6 +255,163 @@ func (s *Server) patchForm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+var errFormDeleted = fmt.Errorf("%w: this form was deleted: bring it back first", errConflict)
+
+// deleteForm takes a form away: its link stops working in every
+// environment, its workflow is taken out of use and it leaves the lists.
+// Its answers and its workflow's runs stay, and publishing the workflow
+// again brings the form back at the same address. {id} is the form's, or,
+// for one never published, its workflow's. Deleting it again changes
+// nothing.
+func (s *Server) deleteForm(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	ctx := r.Context()
+	var wf uuid.UUID
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var gone *time.Time
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.form_deleted_at FROM workflows w
+			WHERE w.id = (SELECT workflow_id FROM form_endpoints WHERE id = $1)
+			   OR (w.id = $1 AND w.active_version IS NULL AND (SELECT v.definition->'trigger'->>'type' FROM workflow_versions v
+			        WHERE v.workflow_id = w.id ORDER BY v.version DESC LIMIT 1) = 'form')
+			FOR UPDATE OF w`, id).Scan(&wf, &gone); err != nil {
+			return err
+		}
+		if gone != nil {
+			return nil
+		}
+		if err := s.refuseGitManaged(ctx, tx, wf); err != nil {
+			return err
+		}
+		// One that sells is the storefront's order form while that is on.
+		var selling bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM form_endpoints e JOIN storefront_actions a ON a.id = e.action_id
+			WHERE e.workflow_id = $1 AND a.enabled)`, wf).Scan(&selling); err != nil {
+			return err
+		}
+		if selling {
+			return fmt.Errorf("%w: this form sells on your page now: turn its order form off under Fronts, then delete it", errConflict)
+		}
+		rows, err := tx.Query(ctx, `SELECT environment FROM deployments WHERE workflow_id = $1 ORDER BY environment`, wf)
+		if err != nil {
+			return err
+		}
+		envs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, env := range envs {
+			if err := undeployTx(ctx, tx, wf, env); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE form_endpoints SET deleted_at = now(), updated_at = now(), action_id = NULL,
+			status = CASE WHEN status = 'suspended' THEN status ELSE 'closed' END WHERE workflow_id = $1`, wf); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE workflows SET form_deleted_at = now() WHERE id = $1`, wf); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "form.deleted", "workflow:"+wf.String(), map[string]any{"environments": nonNil(envs)})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.applyRemote(r, wf)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// restoreForm brings a deleted form back as it was: its workflow's
+// published version is deployed again, and the form opens at the same
+// address. An environment that takes promotions gets it by promotion, as
+// any version.
+func (s *Server) restoreForm(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	var wf uuid.UUID
+	var f formOut
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var gone *time.Time
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.form_deleted_at FROM workflows w
+			WHERE w.id = (SELECT workflow_id FROM form_endpoints WHERE id = $1) FOR UPDATE OF w`, id).Scan(&wf, &gone); err != nil {
+			return err
+		}
+		if gone == nil {
+			f, err = s.getForm(ctx, tx, id.String())
+			return err
+		}
+		if err := s.refuseGitManaged(ctx, tx, wf); err != nil {
+			return err
+		}
+		var v int
+		var def []byte
+		if err := tx.QueryRow(ctx, `SELECT version, definition FROM workflow_versions WHERE workflow_id = $1 AND state = 'published' ORDER BY version DESC LIMIT 1`, wf).
+			Scan(&v, &def); err != nil {
+			return err
+		}
+		d, err := wd.Load(def)
+		if err != nil {
+			return err
+		}
+		if d.Trigger.Type != "form" {
+			return fmt.Errorf("%w: this form's workflow no longer starts from a form: open the workflow to change that", errConflict)
+		}
+		if err := s.checkReady(ctx, tx, p.TenantID, wf, v); err != nil {
+			return err
+		}
+		if err := publishMayRead(ctx, tx, p, wf, v); err != nil {
+			return err
+		}
+		g, err := governanceTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if wait, err := publishNeedsApproval(ctx, tx, g, nil); err != nil {
+			return err
+		} else if wait {
+			return fmt.Errorf("%w: with four-eyes publishing, a second person approves: open the form, save it and ask for it to be published", errConflict)
+		}
+		if err := publishingOn(ctx, tx); err != nil {
+			return err
+		}
+		envs, err := deployTargets(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		by := p.id()
+		for _, env := range envs {
+			if err := s.deployTx(ctx, tx, p.TenantID, wf, env, v, d, deployer(&by), ""); err != nil {
+				return err
+			}
+		}
+		if err := auditTx(r, tx, "form.restored", "workflow:"+wf.String(), map[string]any{"version": v, "environments": envs}); err != nil {
+			return err
+		}
+		f, err = s.getForm(ctx, tx, id.String())
+		return err
+	})
+	var notReady *errNotReady
+	if errors.As(err, &notReady) {
+		writeNotReady(w, notReady.needs)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.applyRemote(r, wf)
 	writeJSON(w, http.StatusOK, f)
 }
 
@@ -540,6 +712,8 @@ func (s *Server) memberForm(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+var errFormShut = fmt.Errorf("%w: this form is not taking answers now", errConflict)
+
 func (s *Server) memberFormDef(ctx context.Context, tx pgx.Tx, id string) (formOut, *wd.Definition, error) {
 	f, err := s.getForm(ctx, tx, id)
 	if err != nil {
@@ -548,8 +722,12 @@ func (s *Server) memberFormDef(ctx context.Context, tx pgx.Tx, id string) (formO
 	if f.Access != "members" {
 		return f, nil, pgx.ErrNoRows
 	}
-	if f.Status != "live" {
-		return f, nil, fmt.Errorf("%w: this form is not taking answers now", errConflict)
+	// Open as the form host's doors are (taskiem_public_form_submit): on,
+	// within its times and under its limit.
+	now := time.Now()
+	if f.Status != "live" || (f.OpensAt != nil && f.OpensAt.After(now)) || (f.ClosesAt != nil && !f.ClosesAt.After(now)) ||
+		(f.MaxSubmissions != nil && f.Submissions >= *f.MaxSubmissions) {
+		return f, nil, errFormShut
 	}
 	var raw []byte
 	if err := tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, f.WorkflowID, f.Version).Scan(&raw); err != nil {
@@ -629,6 +807,16 @@ func (s *Server) submitMemberForm(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal(req.Answers)
 		if msgs := d.ValidateInputs(body); len(msgs) > 0 {
 			return fmt.Errorf("%w: %s", errBadRequest, strings.Join(msgs, "; "))
+		}
+		// Counted as it is received, as the form host counts, so two sent at
+		// once cannot both be the last one taken.
+		tag, err := tx.Exec(r.Context(), `UPDATE form_endpoints e SET submissions = `+formAnswers+` + 1, updated_at = now()
+			WHERE e.id = $1 AND (e.max_submissions IS NULL OR `+formAnswers+` < e.max_submissions)`, f.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errFormShut
 		}
 		return nil
 	})

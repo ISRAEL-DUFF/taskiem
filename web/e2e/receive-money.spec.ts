@@ -306,7 +306,7 @@ test("an owner saves @bayo, opens a Taskiem wallet, and the bank's name is check
   await signUp(page);
 
   await page.goto("/settings");
-  await page.getByRole("link", { name: "Open saved accounts" }).click();
+  await page.getByRole("link", { name: "Saved accounts" }).click();
   await expect(page).toHaveURL(/\/settings\/saved$/);
   const connect = page.getByTestId("saved-connect");
   await expect(connect).toContainText("Check names with the bank");

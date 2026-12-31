@@ -230,132 +230,134 @@ export function PayListPage() {
         title="Pay several people"
         description="Pick saved accounts, riders or staff, or paste a list. Each person is checked with the bank; you confirm them all with one passkey."
       />
-      <section
-        className="card"
-        aria-labelledby="list-who-h"
-        data-testid="pay-list"
-      >
-        <h2 id="list-who-h">Who to pay</h2>
-        <div className="toolbar">
-          <button
-            type="button"
-            onClick={() => setAdding("saved")}
-            data-testid="add-saved"
-          >
-            Add saved accounts
-          </button>
-          {can("money.pay") && (
+      <div className="pay-desk">
+        <section
+          className="card"
+          aria-labelledby="list-who-h"
+          data-testid="pay-list"
+        >
+          <h2 id="list-who-h">Who to pay</h2>
+          <div className="toolbar">
             <button
               type="button"
-              onClick={() => setAdding("riders")}
-              data-testid="add-riders"
+              onClick={() => setAdding("saved")}
+              data-testid="add-saved"
             >
-              Add riders
+              Add saved accounts
             </button>
-          )}
-          {can("money.pay") && (
+            {can("money.pay") && (
+              <button
+                type="button"
+                onClick={() => setAdding("riders")}
+                data-testid="add-riders"
+              >
+                Add riders
+              </button>
+            )}
+            {can("money.pay") && (
+              <button
+                type="button"
+                onClick={() => setAdding("staff")}
+                data-testid="add-staff"
+              >
+                Add staff
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setAdding("staff")}
-              data-testid="add-staff"
+              onClick={() => setAdding("paste")}
+              data-testid="add-paste"
             >
-              Add staff
+              Paste a list
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setAdding("paste")}
-            data-testid="add-paste"
-          >
-            Paste a list
-          </button>
-          {collected && collected.count > 0 && (
-            <Link
-              className="button"
-              to="/payments/several/list"
-              data-testid="add-collected"
-            >
-              From your list ({collected.count})
-            </Link>
-          )}
-        </div>
-        <PhotoReadButton
-          label="From a photo of a list"
-          describe="Add people from a photo of a list."
-          busy={photoBusy}
-          onPhoto={(p) => void fromPhoto(p)}
-          testid="add-photo"
-        />
-        {news && (
-          <div className="notice" role="status">
-            {news}
+            {collected && collected.count > 0 && (
+              <Link
+                className="button"
+                to="/payments/several/list"
+                data-testid="add-collected"
+              >
+                From your list ({collected.count})
+              </Link>
+            )}
           </div>
-        )}
-        <ErrorBox error={due.error} />
-        {riders && !due.data && !due.error && !back.rows && (
-          <Skeleton rows={3} label="Loading what is due to riders…" />
-        )}
-        <Field
-          label="Name this list (optional)"
-          hint="Such as Riders, week 45. It helps you find it next time."
-        >
-          <input
-            value={title}
-            maxLength={80}
-            autoComplete="off"
-            onChange={(e) => setTitle(e.target.value)}
-            data-testid="list-title"
+          <PhotoReadButton
+            label="From a photo of a list"
+            describe="Add people from a photo of a list."
+            busy={photoBusy}
+            onPhoto={(p) => void fromPhoto(p)}
+            testid="add-photo"
           />
-        </Field>
-        {rows.length === 0 ? (
-          <EmptyState icon="members">
-            Nobody on the list yet. Add saved accounts, riders or staff, or
-            paste a list, one person a line.
-          </EmptyState>
-        ) : (
-          <Items label="People to pay">
-            {rows.map((r, i) => (
-              <DraftLine
-                key={r.key}
-                r={r}
-                n={i + 1}
-                problem={r.problem ?? (tried ? problems[i] : null) ?? undefined}
-                set={(patch) => change(r.key, patch)}
-                remove={() =>
-                  setRows((cur) => cur.filter((x) => x.key !== r.key))
-                }
-              />
-            ))}
-          </Items>
-        )}
-      </section>
-      <section
-        className="card batch-foot"
-        aria-label="The list's total"
-        data-testid="list-foot"
-      >
-        <p className="batch-foot-sum">
-          <strong data-testid="list-total">
-            {footWords(rows.length, draftTotal(rows))}
-          </strong>
-          <span className="hint">Nothing is paid until you confirm.</span>
-        </p>
-        {tried && !ready && rows.length > 0 && (
-          <p className="error" role="alert">
-            Fix the rows marked, or remove them.
-          </p>
-        )}
-        <ErrorBox error={batch.error} />
-        <button
-          type="button"
-          className="primary"
-          onClick={check}
-          disabled={batch.busy || rows.length === 0}
-          data-testid="list-check"
+          {news && (
+            <div className="notice" role="status">
+              {news}
+            </div>
+          )}
+          <ErrorBox error={due.error} />
+          {riders && !due.data && !due.error && !back.rows && (
+            <Skeleton rows={3} label="Loading what is due to riders…" />
+          )}
+          <Field
+            label="Name this list (optional)"
+            hint="Such as Riders, week 45. It helps you find it next time."
+          >
+            <input
+              value={title}
+              maxLength={80}
+              autoComplete="off"
+              onChange={(e) => setTitle(e.target.value)}
+              data-testid="list-title"
+            />
+          </Field>
+          {rows.length === 0 ? (
+            <EmptyState icon="members">
+              Nobody on the list yet. Add saved accounts, riders or staff, or
+              paste a list, one person a line.
+            </EmptyState>
+          ) : (
+            <Items label="People to pay">
+              {rows.map((r, i) => (
+                <DraftLine
+                  key={r.key}
+                  r={r}
+                  n={i + 1}
+                  problem={r.problem ?? (tried ? problems[i] : null) ?? undefined}
+                  set={(patch) => change(r.key, patch)}
+                  remove={() =>
+                    setRows((cur) => cur.filter((x) => x.key !== r.key))
+                  }
+                />
+              ))}
+            </Items>
+          )}
+        </section>
+        <section
+          className="card batch-foot"
+          aria-label="The list's total"
+          data-testid="list-foot"
         >
-          {batch.busy ? "Checking with the bank…" : "Check the list"}
-        </button>
-      </section>
+          <p className="batch-foot-sum">
+            <strong data-testid="list-total">
+              {footWords(rows.length, draftTotal(rows))}
+            </strong>
+            <span className="hint">Nothing is paid until you confirm.</span>
+          </p>
+          {tried && !ready && rows.length > 0 && (
+            <p className="error" role="alert">
+              Fix the rows marked, or remove them.
+            </p>
+          )}
+          <ErrorBox error={batch.error} />
+          <button
+            type="button"
+            className="primary"
+            onClick={check}
+            disabled={batch.busy || rows.length === 0}
+            data-testid="list-check"
+          >
+            {batch.busy ? "Checking with the bank…" : "Check the list"}
+          </button>
+        </section>
+      </div>
       {adding === "saved" && (
         <PickSaved onClose={() => setAdding(undefined)} onAdd={add} />
       )}
@@ -942,252 +944,257 @@ export function BatchPage() {
     <>
       <BatchCrumbs />
       <PageHeader title={batchName(b)} />
-      <section className="hero" aria-label="The list" data-testid="batch-hero">
-        <div className="hero-top">
-          <span className="hero-label">{prepared ? "To pay" : "Paid"}</span>
-          <span className="hero-tag" data-testid="batch-status">
-            {tag.label}
-          </span>
-        </div>
-        <div className="hero-amount" data-testid="batch-amount">
-          {naira(
-            prepared
-              ? b.payments
-                  .filter((x) => x.status === "prepared")
-                  .reduce((t, x) => t + x.amount_kobo, 0)
-              : b.paid_kobo,
+      <div className="run-desk flip-cols">
+        <div>
+          <section className="hero" aria-label="The list" data-testid="batch-hero">
+            <div className="hero-top">
+              <span className="hero-label">{prepared ? "To pay" : "Paid"}</span>
+              <span className="hero-tag" data-testid="batch-status">
+                {tag.label}
+              </span>
+            </div>
+            <div className="hero-amount" data-testid="batch-amount">
+              {naira(
+                prepared
+                  ? b.payments
+                      .filter((x) => x.status === "prepared")
+                      .reduce((t, x) => t + x.amount_kobo, 0)
+                  : b.paid_kobo,
+              )}
+            </div>
+            <p className="hero-sub" data-testid="batch-sub">
+              {prepared
+                ? `${peopleWords(c.prepared)}, each checked with the bank`
+                : `of ${naira(b.total_kobo)} to ${peopleWords(b.count)}`}
+            </p>
+            {!prepared && b.status !== "cancelled" && (
+              <div className="hero-bar" role="img" aria-label={`${pct}% paid`}>
+                <span style={{ width: `${pct}%` }} />
+              </div>
+            )}
+            <dl className="hero-foot">
+              <div>
+                <dt>{b.confirmed_at ? "Confirmed" : "Made"}</dt>
+                <dd className="hero-foot-words">
+                  {fmtTime(b.confirmed_at ?? b.created_at)}
+                </dd>
+              </div>
+              <div>
+                <dt>How it stands</dt>
+                <dd className="hero-foot-words" data-testid="batch-progress">
+                  {progressWords(b)}
+                </dd>
+              </div>
+              {prepared && (
+                <div>
+                  <dt>Fees</dt>
+                  <dd className="hero-foot-words" data-testid="batch-fees">
+                    {money.fees}
+                  </dd>
+                </div>
+              )}
+              {prepared && money.after && (
+                <div>
+                  <dt>Balance after</dt>
+                  <dd className="hero-foot-words" data-testid="batch-balance-after">
+                    {money.after}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          {prepared && money.short && (
+            <div className="pay-warn warn batch-short" role="alert" data-testid="batch-short">
+              {money.short}
+            </div>
           )}
-        </div>
-        <p className="hero-sub" data-testid="batch-sub">
-          {prepared
-            ? `${peopleWords(c.prepared)}, each checked with the bank`
-            : `of ${naira(b.total_kobo)} to ${peopleWords(b.count)}`}
-        </p>
-        {!prepared && b.status !== "cancelled" && (
-          <div className="hero-bar" role="img" aria-label={`${pct}% paid`}>
-            <span style={{ width: `${pct}%` }} />
-          </div>
-        )}
-        <dl className="hero-foot">
-          <div>
-            <dt>{b.confirmed_at ? "Confirmed" : "Made"}</dt>
-            <dd className="hero-foot-words">
-              {fmtTime(b.confirmed_at ?? b.created_at)}
-            </dd>
-          </div>
-          <div>
-            <dt>How it stands</dt>
-            <dd className="hero-foot-words" data-testid="batch-progress">
-              {progressWords(b)}
-            </dd>
-          </div>
+
           {prepared && (
-            <div>
-              <dt>Fees</dt>
-              <dd className="hero-foot-words" data-testid="batch-fees">
-                {money.fees}
-              </dd>
-            </div>
-          )}
-          {prepared && money.after && (
-            <div>
-              <dt>Balance after</dt>
-              <dd className="hero-foot-words" data-testid="batch-balance-after">
-                {money.after}
-              </dd>
-            </div>
-          )}
-        </dl>
-      </section>
-      {prepared && money.short && (
-        <div className="pay-warn warn batch-short" role="alert" data-testid="batch-short">
-          {money.short}
-        </div>
-      )}
-
-      {prepared && (
-        <div className="toolbar">
-          <button
-            type="button"
-            className="primary"
-            disabled={preparing || pay.busy || act.busy || going.length === 0}
-            onClick={() =>
-              void pay.go({ payments: preparedIds(b), again: [...yes] })
-            }
-            data-testid="batch-confirm"
-          >
-            {preparing
-              ? "Checking each person with the bank…"
-              : pay.busy
-                ? "Confirming…"
-                : going.length === 0
-                  ? "Nobody to pay yet"
-                  : `${confirmWords({ payments: going })} with your passkey`}
-          </button>
-          {(passed.rows || passed.collected) && (
-            <button
-              type="button"
-              disabled={pay.busy || act.busy}
-              onClick={changeList}
-              data-testid="batch-change"
-            >
-              Change the list
-            </button>
-          )}
-          <button
-            type="button"
-            className="danger"
-            disabled={pay.busy || act.busy}
-            onClick={() =>
-              confirm("Cancel this list? Nobody on it is paid.") &&
-              void act.run(
-                async () =>
-                  setNow(
-                    (
-                      await post<{ batch: PaymentBatch }>(
-                        `/v1/payment-batches/${encodeURIComponent(b.id)}/cancel`,
-                      )
-                    ).batch,
-                  ),
-                "List cancelled",
-              )
-            }
-            data-testid="batch-cancel"
-          >
-            Cancel the list
-          </button>
-        </div>
-      )}
-      {prepared && pay.view}
-      {asked.length > 0 && prepared && (
-        <div className="pay-warn warn" role="alert" data-testid="batch-again">
-          {asked.length === 1
-            ? "1 person was paid the same amount in the last day"
-            : `${asked.length} people were paid the same amount in the last day`}
-          , or is on this list twice. Tick "Pay again" on each you mean to
-          pay again, then confirm. The others are left out.
-        </div>
-      )}
-      {!prepared && b.status !== "cancelled" && (
-        <div className="toolbar">
-          {owner && c.waiting > 0 && (
-            <button
-              type="button"
-              className="primary"
-              disabled={ok.busy}
-              onClick={() => void ok.go({ payments: waitingIds(b) })}
-              data-testid="batch-approve"
-            >
-              {ok.busy ? "Giving the OK…" : "Give the OK for all"}
-            </button>
-          )}
-          {unpaidAgain(b).length > 0 && (
-            <button
-              type="button"
-              disabled={make.busy}
-              onClick={() => void againList(b.id)}
-              data-testid="batch-again-failed"
-            >
-              Pay the failed ones again
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={make.busy}
-            onClick={() => void make.make({ copy_of: b.id })}
-            data-testid="batch-copy"
-          >
-            Same as last time
-          </button>
-        </div>
-      )}
-      {b.status === "cancelled" && (
-        <div className="toolbar">
-          <button
-            type="button"
-            disabled={make.busy}
-            onClick={() => void make.make({ copy_of: b.id })}
-            data-testid="batch-copy"
-          >
-            Same as last time
-          </button>
-        </div>
-      )}
-      {!prepared && ok.view}
-      {results?.some((x) => x.code === "changed") && (
-        <p className="hint" data-testid="batch-one-by-one">
-          A payment to a changed account is approved on its own:{" "}
-          <Link to="/approvals">open Approvals</Link>.
-        </p>
-      )}
-      <ErrorBox error={act.error ?? make.error ?? againAct.error} />
-      {!prepared && c.waiting > 0 && !owner && (
-        <p className="hint" data-testid="batch-waiting">
-          {c.waiting === 1 ? "1 payment waits" : `${c.waiting} payments wait`}{" "}
-          for the owner's OK in Approvals.
-        </p>
-      )}
-
-      {held.length > 0 && (
-        <section
-          className="card"
-          aria-labelledby="batch-held-h"
-          data-testid="batch-held"
-        >
-          <h2 id="batch-held-h">Held out: {peopleWords(held.length)}</h2>
-          <p className="hint">
-            These are not paid with the list. Change the list to fix them, or
-            remove them.
-          </p>
-          <Items label="Held out">
-            {held.map((h) => (
-              <Row
-                key={h.row}
-                icon="money"
-                tone="warn"
-                title={h.payee}
-                testid="batch-held-row"
-                sub={<span className="sub batch-held-why">{h.problem}</span>}
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={preparing || pay.busy || act.busy || going.length === 0}
+                onClick={() =>
+                  void pay.go({ payments: preparedIds(b), again: [...yes] })
+                }
+                data-testid="batch-confirm"
               >
+                {preparing
+                  ? "Checking each person with the bank…"
+                  : pay.busy
+                    ? "Confirming…"
+                    : going.length === 0
+                      ? "Nobody to pay yet"
+                      : `${confirmWords({ payments: going })} with your passkey`}
+              </button>
+              {(passed.rows || passed.collected) && (
                 <button
                   type="button"
-                  className="small"
-                  onClick={() => setDismissed((cur) => new Set(cur).add(h.row))}
+                  disabled={pay.busy || act.busy}
+                  onClick={changeList}
+                  data-testid="batch-change"
                 >
-                  Remove<span className="sr-only"> {h.payee}</span>
+                  Change the list
                 </button>
-              </Row>
-            ))}
-          </Items>
-        </section>
-      )}
-
-      <section className="card" aria-labelledby="batch-rows-h">
-        <h2 id="batch-rows-h">
-          {prepared ? "Each person, as the bank named them" : "Each person"}
-        </h2>
-        {shown.length === 0 ? (
-          <EmptyState icon="money">
-            Nobody on this list could be paid. Change the list to fix them.
-          </EmptyState>
-        ) : (
-          <Items label="Each person">
-            {shown.map((x) => (
-              <BatchRow
-                key={x.id}
-                x={x}
-                prepared={prepared}
-                problem={problems.get(x.id)?.problem}
-                again={
-                  prepared && asked.includes(x.id)
-                    ? { yes: yes.has(x.id), set: tick(x.id) }
-                    : undefined
+              )}
+              <button
+                type="button"
+                className="danger"
+                disabled={pay.busy || act.busy}
+                onClick={() =>
+                  confirm("Cancel this list? Nobody on it is paid.") &&
+                  void act.run(
+                    async () =>
+                      setNow(
+                        (
+                          await post<{ batch: PaymentBatch }>(
+                            `/v1/payment-batches/${encodeURIComponent(b.id)}/cancel`,
+                          )
+                        ).batch,
+                      ),
+                    "List cancelled",
+                  )
                 }
-              />
-            ))}
-          </Items>
-        )}
-      </section>
+                data-testid="batch-cancel"
+              >
+                Cancel the list
+              </button>
+            </div>
+          )}
+          {prepared && pay.view}
+          {asked.length > 0 && prepared && (
+            <div className="pay-warn warn" role="alert" data-testid="batch-again">
+              {asked.length === 1
+                ? "1 person was paid the same amount in the last day"
+                : `${asked.length} people were paid the same amount in the last day`}
+              , or is on this list twice. Tick "Pay again" on each you mean to
+              pay again, then confirm. The others are left out.
+            </div>
+          )}
+          {!prepared && b.status !== "cancelled" && (
+            <div className="toolbar">
+              {owner && c.waiting > 0 && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={ok.busy}
+                  onClick={() => void ok.go({ payments: waitingIds(b) })}
+                  data-testid="batch-approve"
+                >
+                  {ok.busy ? "Giving the OK…" : "Give the OK for all"}
+                </button>
+              )}
+              {unpaidAgain(b).length > 0 && (
+                <button
+                  type="button"
+                  disabled={make.busy}
+                  onClick={() => void againList(b.id)}
+                  data-testid="batch-again-failed"
+                >
+                  Pay the failed ones again
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={make.busy}
+                onClick={() => void make.make({ copy_of: b.id })}
+                data-testid="batch-copy"
+              >
+                Same as last time
+              </button>
+            </div>
+          )}
+          {b.status === "cancelled" && (
+            <div className="toolbar">
+              <button
+                type="button"
+                disabled={make.busy}
+                onClick={() => void make.make({ copy_of: b.id })}
+                data-testid="batch-copy"
+              >
+                Same as last time
+              </button>
+            </div>
+          )}
+          {!prepared && ok.view}
+          {results?.some((x) => x.code === "changed") && (
+            <p className="hint" data-testid="batch-one-by-one">
+              A payment to a changed account is approved on its own:{" "}
+              <Link to="/approvals">open Approvals</Link>.
+            </p>
+          )}
+          <ErrorBox error={act.error ?? make.error ?? againAct.error} />
+          {!prepared && c.waiting > 0 && !owner && (
+            <p className="hint" data-testid="batch-waiting">
+              {c.waiting === 1 ? "1 payment waits" : `${c.waiting} payments wait`}{" "}
+              for the owner's OK in Approvals.
+            </p>
+          )}
+        </div>
+        <div>
+          {held.length > 0 && (
+            <section
+              className="card"
+              aria-labelledby="batch-held-h"
+              data-testid="batch-held"
+            >
+              <h2 id="batch-held-h">Held out: {peopleWords(held.length)}</h2>
+              <p className="hint">
+                These are not paid with the list. Change the list to fix them, or
+                remove them.
+              </p>
+              <Items label="Held out">
+                {held.map((h) => (
+                  <Row
+                    key={h.row}
+                    icon="money"
+                    tone="warn"
+                    title={h.payee}
+                    testid="batch-held-row"
+                    sub={<span className="sub batch-held-why">{h.problem}</span>}
+                  >
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setDismissed((cur) => new Set(cur).add(h.row))}
+                    >
+                      Remove<span className="sr-only"> {h.payee}</span>
+                    </button>
+                  </Row>
+                ))}
+              </Items>
+            </section>
+          )}
+
+          <section className="card" aria-labelledby="batch-rows-h">
+            <h2 id="batch-rows-h">
+              {prepared ? "Each person, as the bank named them" : "Each person"}
+            </h2>
+            {shown.length === 0 ? (
+              <EmptyState icon="money">
+                Nobody on this list could be paid. Change the list to fix them.
+              </EmptyState>
+            ) : (
+              <Items label="Each person">
+                {shown.map((x) => (
+                  <BatchRow
+                    key={x.id}
+                    x={x}
+                    prepared={prepared}
+                    problem={problems.get(x.id)?.problem}
+                    again={
+                      prepared && asked.includes(x.id)
+                        ? { yes: yes.has(x.id), set: tick(x.id) }
+                        : undefined
+                    }
+                  />
+                ))}
+              </Items>
+            )}
+          </section>
+        </div>
+      </div>
     </>
   );
 

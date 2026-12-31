@@ -24,7 +24,7 @@ func TestMemberByEmailIsTold(t *testing.T) {
 	a := owner.must(201, "POST", "/v1/members", map[string]any{"email": "tola@kitchen.test", "name": "Tola", "roles": []string{"shift_manager"}})
 	b := owner.must(201, "POST", "/v1/members", map[string]any{"email": "kemi@beta.test", "roles": []string{"cashier"}})
 	c := owner.must(201, "POST", "/v1/members", map[string]any{"email": "femi@kitchen.test", "password": testPassword, "roles": []string{"cashier"}})
-	if a["emailed"] != true || b["emailed"] != true || c["emailed"] != true {
+	if a["delivery"] != "email" || b["delivery"] != "email" || c["delivery"] != "email" {
 		t.Fatalf("answers: %v %v %v", a, b, c)
 	}
 	got := sentTo(t, w, mail, before, "tola@kitchen.test")

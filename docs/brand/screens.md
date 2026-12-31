@@ -1,8 +1,8 @@
 # Building screens in Taskiem's look
 
-This is the guide for anyone, an engineer or a language model, who builds or changes a screen in Taskiem's web app (`web/`). Follow it so every page looks like the same product: the one in the mockups that Home, Approvals and Money were built from.
+This is the guide for anyone, an engineer or a language model, who builds or changes a screen in Taskiem's web app (`web/`). Follow it so every page looks like the same product, and like the phone app.
 
-The [brand guide](README.md) says what the brand is: the mark, the colours, the rules for the files. This page says how the app's screens use it. The source of truth for values is the code: the tokens at the top of `web/src/styles.css` and the components in `web/src/ui.tsx`. If this page and the code disagree, the code is right and this page needs fixing.
+The [brand guide](README.md) says what the brand is: the mark, the colours, the rules for the files. This page says how the app's screens use it. The source of truth for values is the code: the tokens at the top of `web/src/open.css` (laid over `styles.css`), the desktop's frame in `web/src/frame.tsx` and `frame.css`, and the components in `web/src/ui.tsx`. If this page and the code disagree, the code is right and this page needs fixing.
 
 **Before building a new screen, open the closest finished one and copy its shape:**
 
@@ -17,11 +17,24 @@ The [brand guide](README.md) says what the brand is: the mark, the colours, the 
 | A signed-out page | Sign in (`Login.tsx`); the frame is `alone()` in `App.tsx` |
 | A checklist of steps | Get started (`Start.tsx`) |
 
+## The open look
+
+Since 29 December 2026 the dashboard has the phone app's own look ([mobile-app-look.md](../spec/mobile-app-look.md), "The open look"), and is being laid out again for the desktop, phase by phase ([the plan](../spec/web-desktop-redesign.md)):
+
+- **No cards.** A page is white (near-black in the dark theme); large titles, space and thin lines set its parts apart.
+- **Money leads in green.** A page about money opens with the pine hero, lit from its top right.
+- **Rows are flat**, with a line between them. A person or a business is their letters on their own pale colour (`face` on `Item`, `letter` on `Row`; a thing, such as a product, is a square: `thing`). Other rows have a bare line icon.
+- **A status is a coloured word**, not a badge with a ground.
+- **One filled button to a page**; the rest are a pale green pill, and what removes is red words.
+- **Tabs and filters are words over a line**, with a mark under the open one.
+
+`open.css` is laid over `styles.css` by the dashboard alone (`openLook.ts`); the operator console does not load it; the builder partners embed keeps `styles.css` as it is. **On a phone the chat and the signed-out pages do not take it**: the phone app copies them picture by picture (`e2e/parity.spec.ts`). `lib/look.ts` puts `data-look="open"` on the document everywhere but there, so a rule in `open.css` that could reach a chat or a signed-out page starts with `:where([data-look="open"])`.
+
 ## Who the screens are for
 
 Taskiem's people run Nigerian small businesses and schools: traders, shop and salon owners, bursars, office and finance staff. Most are not technical, and many use only a phone. So:
 
-- **Phone first.** Every screen works at 390 px wide (and 360 px), with nothing scrolling sideways. Design the phone layout first, then let it widen.
+- **A phone and a desktop, each designed.** Every screen works at 390 px wide (and 360 px), with nothing scrolling sideways; and on a computer it uses the width it has, not the phone's column stretched ([On a desktop](#on-a-desktop)).
 - **Plain words.** No developer terms on an owner's screen (see [Words](#words)).
 - **The figure first.** A page about money leads with the amount, as large as the mockups make it, before anything else.
 - **One main thing per page.** The page says what it is, shows the one figure or status that matters, then the actions, then the details.
@@ -30,7 +43,7 @@ Taskiem's people run Nigerian small businesses and schools: traders, shop and sa
 
 - **Pine `#0d3b2e`** is the brand. It is the colour of primary buttons, links, and the **hero card** (a page's main figure).
 - **Lime `#c8f169`** appears **only on pine**: the money line on Home's card, a hero's tag and bar, the open tab's icon, the dots on the sign-in panel. Never lime text or lime fills on white or mist; it does not read.
-- **Mist `#f1f4ef`** is the page's ground in the light theme; cards are white on it.
+- **White** is the page's ground in the light theme, near-black `#080e0b` in the dark; the side menu is a shade off it.
 - **In the dark theme lime becomes the accent**: primary buttons are lime with pine text, links are lime. The hero card stays pine.
 - **The mark is never redrawn.** Use the files through `brandFile("mark.svg")` (`web/src/brand.ts`), so the `?brand=seal` and `?brand=signal` experiments still work. No recolouring, outlines or shadows on the mark.
 - **On a business's own public pages Taskiem steps back**: those pages use the business's theme ([decision 0042](../decisions/0042-public-page-themes.md)), not these rules.
@@ -41,23 +54,27 @@ Use the CSS variables, never a hex value in a component. The variables change wi
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#f1f4ef` mist | `#0d0e0c` | The page's ground |
-| `--panel` | `#ffffff` | `#151614` | Cards, lists, sheets |
-| `--panel-2` | `#f6f8f4` | `#1a1b19` | A quieter surface inside a card, hover |
-| `--text` | `#0e1a14` | `#ededea` | Text |
-| `--muted` | `#55615a` | `#9a9d95` | Secondary text, hints, `.sub` lines |
-| `--border`, `--border-strong` | `#e2e7df`, `#d3dbd0` | `#262724`, `#34362f` | Card and field edges |
+| `--bg` | `#ffffff` | `#080e0b` | The page's ground |
+| `--panel` | `#ffffff` | `#080e0b` | Sheets, menus: the same ground |
+| `--panel-2` | `#f6f8f4` | `#111a15` | A quieter surface: the open one beside a list, hover |
+| `--text` | `#0d1e17` | `#eef5ef` | Text |
+| `--muted` | `#5c6b63` | `#96a69d` | Secondary text, hints, `.sub` lines |
+| `--border`, `--border-strong` | `#e8ece6`, `#d3dad3` | `#1b2620`, `#2c3a32` | The line between rows, under tabs |
 | `--brand` | `#0d3b2e` pine | pine | Hero cards, the brand's own shapes |
 | `--brand-dark` | `#c8f169` lime | lime | Lime on pine only (tags, bars, the money line) |
 | `--brand-dark-text` | pine | pine | Text on lime |
-| `--accent` | pine | lime | Links, focus, selected states |
+| `--accent` | `#12704a` | `#bde95f` | Links, focus, selected states |
 | `--primary`, `--primary-text` | pine, white | lime, pine | The page's main button |
-| `--ok` | `#1f7a50` | `#47cd89` | Done, paid, cleared |
-| `--warn` | `#b45309` | `#fdb022` | Waiting, part-paid, needs a look |
-| `--danger` | `#c4321f` | `#f97066` | Failed, overdue, refund due, destructive buttons |
-| `--info` | `#2f5bd3` | `#84adff` | Running, sent |
+| `--ok` | `#12704a` | `#bde95f` | Done, paid, cleared |
+| `--warn` | `#9a4c06` | `#ffb45e` | Waiting, part-paid, needs a look |
+| `--danger` | `#b92c27` | `#ff8a80` | Failed, overdue, refund due, destructive buttons |
+| `--info` | `#2559c9` | `#8db6ff` | Running, sent |
 | `--tint`, `--tint-text` | pine at 9% | lime at 12% | The square behind a row's icon |
-| `--tint-warn`, `--tint-warn-text` | `#fdf0dc`, `#8a3410` | amber at 14% | A row's icon when it needs a look |
+| `--open-soft`, `--open-soft-text` | `#e6f2da`, `#14513a` | `#1a2c23`, `#c4e3d0` | A quiet button, the chosen row, the open page in the menu |
+| `--open-icon` | `#14513a` | `#c4e3d0` | A bare line icon |
+| `--pine` | lit pine | the same | The hero's green |
+| `--face-0` to `--face-5`, `-ink` | six pale tints | six deep ones | A person's or a thing's letters (`lib/face.ts` picks) |
+| `--tint-warn`, `--tint-warn-text` | `#fbebd6`, `#9a4c06` | `#3a2811`, `#ffb45e` | A caution's ground |
 | `--chart-in`, `--chart-out` | `#1f8060`, `#c9822f` | the same | Money in and out in charts (checked for colour-blind readers on both grounds) |
 
 **Tones.** Status everywhere uses five tones, always with the same meaning: `ok` (done, paid), `warn` (waiting, partly done, needs a look), `danger` (failed, overdue, owed back), `info` (in progress, sent) and `muted` (cancelled, void, ended). A row's icon, its badge and a hero's tag use the same tone for the same thing.
@@ -65,15 +82,15 @@ Use the CSS variables, never a hex value in a component. The variables change wi
 ## Type
 
 - **Inter** (`--font`), 14 px body text at 1.55 line height. Hints and `.sub` lines are 13 px in `--muted`.
-- **h1** 26 px bold (22 px on a phone), one per page, from `PageHeader` or the page's own card. **h2** 15 px semibold for card and section titles. **h3** 14 px.
-- **Figures** use tabular numbers (`font-variant-numeric: tabular-nums`). A hero's amount is 40 px bold (48 px on a wide screen); a tile's figure about 28 px.
+- **Titles** are DM Sans (`--title`), 600. **h1** 34 px (28 px on a phone), one per page, from `PageHeader`; the open one beside a list has its own, at 24 px. **h2** 21 px for a section. **h3** 15.5 px, in Inter. DM Sans cannot write ọ, ẹ, ṣ, ɓ, ɗ or ƙ: a title with one is Inter's whole (`titleClass`, `lib/face.ts`). Money is always Inter.
+- **Figures** use tabular numbers (`font-variant-numeric: tabular-nums`). A hero's amount is 44 px bold (36 px on a phone); a tile's figure about 28 px.
 - **Sentence case** everywhere: "Clear by override", not "Clear By Override". No all-capitals except the gate screen's one-word answers, which are read across a school gate.
 
 ## Shape, space and depth
 
-- **Radius:** `--radius` (16 px) for cards and lists; **24 px** for the large cards (hero, run card, approval card, Home's money card, the signed-out card); 12 px for a row's icon square; fully round (999 px) for pills: badges, chips, row buttons, switches.
-- **Space:** 16 px gutters on a phone; cards 18 to 20 px inside; rows 14 px by 18 px (16 px on a phone); 12 px between cards.
-- **Depth:** cards are flat with a border. Only sheets, dialogs and the signed-out card use `--shadow-lg`. No other shadows.
+- **Radius:** **28 px** for the hero, a dialog and the open one beside a list; 16 px for a row under the pointer or chosen; 14 px for a field; 12 px for a thing's square; fully round (999 px) for buttons, chips, searches and people.
+- **Space:** 20 px gutters on a phone, 48 px on a computer; 40 px between the parts of a page; rows 15 px above and below.
+- **Depth:** the page is flat. Only what lies over it (sheets, dialogs, the bell's list, New) uses `--shadow-lg`.
 - **Motion:** short and calm (0.12 to 0.24 s). Everything that moves stops under `prefers-reduced-motion: reduce`.
 
 ## A page's layout
@@ -85,11 +102,46 @@ From top to bottom, leave out what a page does not need:
 3. **Tabs** for a section with several pages (Money, Schools, Invoices): a `<nav className="tabs">` of `NavLink`s. On a phone they stay on one line and scroll sideways inside themselves; the page does not.
 4. **The hero**, when the page has one main figure: a pine card (below).
 5. **The page's actions**, under the hero: the primary one filled, the others plain, a destructive one red.
-6. **Cards and lists** with the rest, most useful first. Each card has an h2.
+6. **Sections and lists** with the rest, most useful first. Each has an h2 (`<section className="card">` still, drawn with no card).
 
-**The side menu** (`App.tsx`, grouped by `lib/navGroups.ts`) is in groups by business area. At the top, with no heading: Get started (while it is not done), Home, To fill in (while there is something), Chat, Tasks and Approvals. Then **Selling** (Orders, Storefront), **E-commerce** (Desk, Agents, Profit), **Schools** (Schools, or a teacher's Results), **Money** (Money or Things we have, Invoices, Transactions, Pay people, Bills, Payroll, My pay), **Team** (Staff, Members & keys), **Your pages** (pages pinned to the menu), **Build** (Workflows, Forms, Activity, Tables, Pages, Connections, Templates, Dashboard, Connector catalogue, Approval policies, Alerts) and, at the foot, **Settings** (What your business uses, Payments, Notifications, Billing, Linked businesses, Secrets & settings, Encryption keys, Audit log, Reports). An item shows only to those who may open it and while its area is on; a group with nothing to show has no heading. Each heading is small and grey, like a section label, and is a button that folds its group; what the person folds or opens is kept in their browser. Build and Settings start folded (Settings open for a business with the technical parts on); the group of the page on screen is open. A new page goes into the group of its area, not at the top.
+### On a desktop
 
-On a phone the side menu opens as a drawer from **Menu**, with the same groups, and the bottom tab bar holds what an owner opens most (Home, Chat, Money, Orders, then Workflows and Activity when those are off, and Menu); leave room under the page for it (the shell does). Breakpoints in use: 860 px (phone layout), 640 px and 480 px for small adjustments, 900 px for the wide signed-out layout.
+From 861 px wide the page has the desktop's frame (`web/src/frame.tsx`): the side menu, and over the page a bar that stays, with **search** (Ctrl K, ⌘K on a Mac), **New** and the **bell**. The page takes the window's width, 1,680 px at most.
+
+- **New** offers what `newThings` (`lib/frame.ts`) lists, only what the person may do. A page whose form opens over it takes `?new=<what>` and opens it with `useNew("sale", open)`, which drops it from the address.
+- **A list keeps its place while one of its rows is open.** From 1,360 px wide the open one shows beside its list (`Split`), on its own address, so a link and Back work; narrower, it is a page of its own. To give a list this: one route with `:id?`, a page that returns `Split` when `useSplit()` holds (copy `TransactionsPage`), its address in `SPLIT_LISTS` (a page of its own under it, as `/invoices/new`, in `OWN_PAGES`), and `current` on the open row's `Item`. `head` holds what stands over both, as Money's tabs; `rest` is what stands on the right while nothing is open, such as who owes beside the invoices: something of use, never a line that says to choose one. Pressed with the keyboard, a row takes the reader to the open one; Esc closes it and goes back to the row.
+- **Home has three parts** (`Home.tsx`, `desk.css`). From 1,360 px: the pine hero, the shortcuts, **Orders now**, the week's money, who owes and what runs in the middle; what needs an answer, setting up and activity in a column of their own on the right, which stays in view. From 861 px the same in two columns. A phone has the morning's one column, without Orders now, the week or who owes: they are read only on a computer (`useMediaQuery`), so a phone asks the server for no more than before.
+- **Orders is a board from 1,360 px** (`OrderBoard.tsx`, its words and rules in `lib/orderBoard.ts`): a column for each open stage, by the business's own names, oldest first. **Its orders are cards**, because an order is a thing that moves; other lists are rows or a table. A card says who, what, how much, how it is paid and how long it has waited, and has one button: its next step. The whole card opens the order beside the board, at `/orders?order=` (a linked business's, `?linked=`); narrower, that address goes to the order's own page. Arrows go from card to card, and the focus goes with an order that is moved. A column shows its oldest 50 with the true count, and **See all in the list**. **List** is the queue, with ticks and keys; the one chosen last is kept in the browser, and an address with a stage (`?stage=ready`) is always the list.
+- **One order** has two columns on a page of its own from 1,100 px (`.order-cols`): what was ordered on the left; the next step, the money and the customer on the right. Beside a list or the board it has one, the next step first.
+- **Money's tabs are in four named groups** (`MoneyTabs`): Your money, Owed and lost, Add by hand, Set up. A phone has them in one line that scrolls. A new tab goes into the group it belongs to.
+- **Money has two columns** from 1,100 px (`.money-desk`): what came in by kind and from where on the left; what to look at on the right.
+- **Figures are a table where there is room.** Transactions is one from 1,100 px (what, account, time, status, amount), its days as headings between rows; the whole row opens it (`.split-row`). The account goes when the list is narrow, by the width of the table, not of the window. Narrower, and on a phone, it is the list of rows.
+- **A form has something of use beside it.** A new invoice has what the customer will see, changing as it is typed (`InvoicePreview`, in the words of the invoice's own page: change both together); cash and expenses has the latest movements, which show what was just added (`.form-desk`).
+- **Cards that each want an answer are two across** from 1,360 px (`.card-pairs`: Leaks, To match); **settings are in two columns** (`.desk-columns`).
+- **A group of tabs has a name** wherever an area has more than a line of them: `TabGroups` (`web/src/frame.tsx`) draws Money's and the Storefront's (Your page, Customers, Goods).
+- **People and things with figures are a table with the open one beside it**: `RowTable`, with `Face` for the letters. Riders, suppliers and price lists have it from 1,360 px, deliveries from 1,100 px. The opened one has its actions first, then its facts, then what belongs to it (`.open-one`). A column that matters less says at what width of the list it goes (`under`). Its address is a query (`?rider=…`), given to `Split` as `at`.
+- **Stock** starts with today's sales and, beside them, what is low. What is counted is a table from 1,100 px that is searched by item, what it is sold as, category or supplier (`searchStock`); a row opens the item with its actions, facts and history.
+- **Bookings are a week** from 1,100 px (`BookingWeek.tsx`, its rules in `lib/bookingWeek.ts`): seven days, each booking at its time, two at one time side by side. The list is one press away and remembered.
+- **An editor keeps its preview and its Save beside it.** The storefront's stay in view beside every part of the page, and from 1,360 px the parts are listed on the left (`SectionIndex`, "On this page"), with the one being read marked.
+- **Tasks are in columns** too (`TaskBoard.tsx`, its rules in `lib/tasks.ts`): Late, Today, Later, Can't, Done. A task is the other thing that moves, so it is the other list drawn as cards. A column that is only for trouble (Late, Can't) shows only when it holds something.
+- **Something to decide is never behind a choice.** When several approvals wait, the first is already open beside the list, with no Close; when one waits, it stands whole with its facts beside what is asked. One payroll has its next step at the top of the right column (`.run-desk`), beside the people, not under them.
+- **A page of many parts lists them on the left** from 1,360 px (`.index-desk` with `SectionIndex`: Members, Templates, the connector catalogue, Account, a person's settings). Each part is a `section` whose first heading has an `id`.
+- **A form that adds to a list stands beside it** (`.form-list`: a school's payments); a list of short rows is two across (`Items two`, `.two-cols`). `RowTable` may have rows of figures that open nothing: leave out `to`.
+- **Settings has a menu of its own** from 1,100 px (`lib/settingsMenu.ts`), beside every page of it, in four groups; the side menu then has one lit row, Settings. A new settings page goes into a group there, with who may see it; add it to `SIDE` only when it should be in the side menu too.
+- **Rows under their days** are a `RowTable` with `days` (Activity). A figure that would push the name out of a narrow table goes with `under`, and a line that says it in the row instead has `then-560` or `then-860`.
+- **What needs the whole width has a page of its own, one press from the panel**: a run beside Activity shows its steps as a list, and **See it on the canvas** opens `?view=canvas`.
+- **A person's own side (You)** has the same frame: its five tabs are a menu at the left from 861 px, and the tabs along the top on a phone. From 1,360 px the chats stay listed beside the open one.
+- **Rows under a label** are the same `RowTable` with `days` (Things we have, with each label's count and cost in its heading).
+- **What was a sheet over a list is the panel beside it** where there is room (a form's answers, an order on the desk), kept in the address (`?answer=`, `?order=`); narrower it stays the sheet, with the same parts in it.
+- **What is done in the panel shows in the list at once** (Voice, Things we have): the page is given `onChanged` and tells the list, whose tab and place stay.
+- **A row may have its own buttons** (Forms): put them in the last cell in `.row-do`, which stands over the link that opens the row; two or three at most, each named with its row for a screen reader, the rest on the row's page.
+- **Several things of one kind made at once are a line each** (a new table's columns, `ColumnLines`), under one heading row, never a card each; Enter starts the next. What is wrong is said once it is sent, by the line it is about.
+- **A new page, in short**: a list → `RowTable`, with `Split` when a row opens something; one thing → `.run-desk`, what to do at the right; settings → `.desk-columns`, or the parts at the left (`SectionIndex`) when there are many; a form → `.form-desk`, with something of use beside it. Look at it at 1440, 1280 and 390 px, in both themes and empty, and give its test a run at 1440 px with axe and by keyboard.
+- The chat and the workflow builder fill the window and have no bar.
+
+**The side menu** (`App.tsx`, grouped by `lib/navGroups.ts`) is in groups by business area. At the top, with no heading: Get started (while it is not done), Home, To fill in (while there is something), Chat, Tasks and Approvals. Then **Selling** (Orders, Storefront), **E-commerce** (Desk, Agents, Profit), **Schools** (Schools, or a teacher's Results), **Money** (Money or Things we have, Invoices, Transactions, Pay people, Bills, Payroll, My pay), **Team** (Staff, Members & keys), **Your pages** (pages pinned to the menu), **Build** (Workflows, Forms, Activity, Tables, Pages, Connections, Templates, Dashboard, Connector catalogue, Approval policies, Alerts) and, at the foot, **Settings** (What your business uses, Payments, Notifications, Billing, Linked businesses, Secrets & settings, Encryption keys, Audit log, Reports; one row, while Settings' own menu shows beside the page). An item shows only to those who may open it and while its area is on; a group with nothing to show has no heading. Each heading is small and grey, like a section label, and is a button that folds its group; what the person folds or opens is kept in their browser. Build and Settings start folded (Settings open for a business with the technical parts on); the group of the page on screen is open. A new page goes into the group of its area, not at the top.
+
+On a phone the side menu opens as a drawer from **Menu**, with the same groups, and the bottom tab bar holds what an owner opens most (Home, Chat, Money, Orders, then Workflows and Activity when those are off, and Menu); leave room under the page for it (the shell does). Breakpoints in use: 860 px (phone layout), 1,100 px (a page in two columns, figures as a table), 1,360 px (a list with the open one beside it), 640 px and 480 px for small adjustments, 900 px for the wide signed-out layout.
 
 **The workflow builder is the one exception** ([the workflow builder](../workflow-builder.md)). It fills the window: the shell's `builder-mode` shrinks the menu to a rail of icons on a computer (a group's heading becomes its icon, under a rule, and still folds the group) and hides the top and tab bars on a phone. The builder has its own bar (back, name, tabs, Save draft, Test workflow, Publish). On its canvas, what starts the workflow is the one pine card, with a lime icon; step cards are white with a tinted icon tile (`.bcard-icon.tone-*`). Don't add another full-window page; a page that needs more room uses `main wide`.
 
@@ -162,7 +214,7 @@ A list of things is rows, not a table. Every row has an icon (or a letter) on a 
 ```
 
 - `Item` for a row that opens something; `Row` for a row with buttons. Never put a button inside an `Item` (the row is already a link).
-- `icon` names one of the icons in `web/src/icons.tsx`; `letter` (a person's or a business's name) shows its first letter instead.
+- `icon` names one of the icons in `web/src/icons.tsx`; `letter` on a `Row`, `face` on an `Item` (a person's or a business's name) shows its letters on its own colour instead; add `thing` on a `Row` for something sold or kept.
 - `tone` tints the icon by the row's status (see [Tones](#colour-tokens)); leave it out for the brand's tint.
 - `side` is the figure or status at the end of the title line (an amount, a badge). Keep it short: long titles are cut on a phone, so put names and details in `sub`.
 - In `Row`, wrap `sub` in `<span className="sub">`; a second line inside it is `<span className="block">`.
@@ -236,7 +288,7 @@ The rules of the [no-technical-steps plan](../spec/no-technical-steps.md) apply 
 
 ## Icons
 
-Use the line icons in `web/src/icons.tsx` by name: `home`, `money`, `invoices`, `orders`, `storefront`, `workflows`, `runs`, `activity`, `approvals`, `forms`, `tables`, `schools`, `members`, `keys`, `lock`, `bell`, `alerts`, `clock`, `start`, `refund`, `connections`, `settings`, `billing`, `reports`, `audit`, `inbox`, `templates`, `search`, `plus`, `close`, `chevron`, `info`, `sparkle`, `bolt`, `back`, `more`, `menu`, `tick`, `tick-double`, `emoji`, `send`, `down`, `pin`, `place`, `mute`, `image`, `star`, `dashboard`, `catalogue`, `policies`, `box`, `grid`, `store`, `tag`. One icon per row; the same thing always has the same icon. Add a new icon to `icons.tsx` in the same 24-unit line style rather than using an emoji or another set.
+Use the line icons in `web/src/icons.tsx` by name: `home`, `money`, `invoices`, `orders`, `storefront`, `workflows`, `runs`, `activity`, `approvals`, `forms`, `tables`, `schools`, `members`, `keys`, `lock`, `bell`, `alerts`, `clock`, `start`, `refund`, `connections`, `settings`, `billing`, `reports`, `audit`, `inbox`, `templates`, `search`, `plus`, `close`, `chevron`, `info`, `sparkle`, `bolt`, `back`, `more`, `menu`, `tick`, `tick-double`, `emoji`, `send`, `down`, `pin`, `place`, `mute`, `image`, `star`, `money-in`, `money-out`, `dashboard`, `catalogue`, `policies`, `box`, `grid`, `store`, `tag`. One icon per row; the same thing always has the same icon. Add a new icon to `icons.tsx` in the same 24-unit line style rather than using an emoji or another set.
 
 ## The new kit
 

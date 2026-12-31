@@ -132,6 +132,14 @@ export function movementSub(m: Movement): string {
   const parts = [whenLabel(m.done_at ?? m.created_at)];
   if (m.before !== null && m.after !== null)
     parts.push(`${m.before} → ${m.after}`);
+  const more = movementMore(m);
+  if (more) parts.push(more);
+  return parts.join(" · ");
+}
+
+/** What else is known of a change: what was short, its order, its note. */
+export function movementMore(m: Movement): string {
+  const parts: string[] = [];
   if (m.short) parts.push(`${m.short} more asked for than there was`);
   if (m.reference)
     parts.push(m.reason === "order" ? `order ${m.reference}` : m.reference);
@@ -736,6 +744,38 @@ export function stockList(items: StockItemRow[]): StockListRow[] {
       low: g.filter((x) => x.low).length,
     });
     for (const x of g) out.push({ kind: "item", row: x, group: name });
+  }
+  return out;
+}
+
+/** The rows a search finds: by the item's name, what it is sold as, its
+ * category or its supplier. A product found by its own name keeps all its
+ * sizes; one found by a size's shows that size under it. */
+export function searchStock(rows: StockListRow[], q: string): StockListRow[] {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return rows;
+  const has = (...texts: string[]) => {
+    const all = texts.join(" ").toLowerCase();
+    return words.every((w) => all.includes(w));
+  };
+  const out: StockListRow[] = [];
+  let group: Extract<StockListRow, { kind: "group" }> | undefined;
+  let whole = false;
+  let shown = false;
+  for (const x of rows) {
+    if (x.kind === "group") {
+      group = x;
+      whole = has(x.name);
+      shown = false;
+      continue;
+    }
+    const r = x.row;
+    if (!(x.group && whole) && !has(r.name, r.category, r.supplier, x.group ?? "", ...r.sold_as.map((s) => s.name))) continue;
+    if (x.group && group && !shown) {
+      out.push(group);
+      shown = true;
+    }
+    out.push(x);
   }
   return out;
 }

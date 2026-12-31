@@ -5,7 +5,8 @@ import { OnIt } from "./OrderQueue";
 import { isOpen } from "../lib/orderQueue";
 import { movePlaceOptions, movedLine, orderPlacePath, worksAt } from "../lib/orderPlaces";
 import { SETTINGS_PATH, type OrderSettingsView } from "../lib/orderSettings";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Split, useSplit } from "../frame";
 import { customerKey } from "../lib/customerchat";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
@@ -50,6 +51,7 @@ import {
   whatsappLink,
   type Customer,
   type Order,
+  deciderWords,
 } from "../lib/orders";
 import { timeSpan, whenLabel } from "../lib/bookings";
 import type { Front, FrontsView } from "../lib/fronts";
@@ -154,9 +156,30 @@ function DecideWhere() {
   );
 }
 
+/** /storefront/orders and /storefront/orders/:reference: the list, and one
+ * of them; on a wide window the one beside the list (frame.tsx, Split). */
+export function StorefrontOrdersPage() {
+  const { reference } = useParams();
+  const { search } = useLocation();
+  const split = useSplit();
+  // A press on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  if (!split) return reference ? <StorefrontOrder /> : <StorefrontOrders />;
+  return (
+    <Split
+      list={<StorefrontOrders openRef={reference} changed={changed} />}
+      open={reference && <StorefrontOrder key={reference} onChanged={() => setChanged((n) => n + 1)} />}
+      label="The open order"
+      closed={`/storefront/orders${search}`}
+    />
+  );
+}
+
 /** The storefront's orders (GET /v1/storefront/orders), customers masked. */
-export function StorefrontOrders() {
+export function StorefrontOrders({ openRef, changed = 0 }: { openRef?: string; changed?: number } = {}) {
   const [params, setParams] = useSearchParams();
+  // Beside the open one the list keeps what it shows.
+  const kept = useSplit() && params.size > 0 ? `?${params}` : "";
   const status = params.get("status") ?? "open";
   const front = params.get("front") ?? "";
   // A 404: this Taskiem takes no storefront orders (no public host key).
@@ -197,6 +220,9 @@ export function StorefrontOrders() {
     [],
   );
   useLiveRefresh(list.reload);
+  useEffect(() => {
+    if (changed) list.reload();
+  }, [changed, list.reload]);
   // Refresh reads Waiting for the customer again too.
   const [refreshed, setRefreshed] = useState(0);
   // Ages count on between refreshes.
@@ -297,7 +323,8 @@ export function StorefrontOrders() {
               key={o.id}
               testid="order"
               className={refundWaits(o) ? "sf-refund" : undefined}
-              to={`/storefront/orders/${encodeURIComponent(o.reference)}`}
+              to={`/storefront/orders/${encodeURIComponent(o.reference)}${kept}`}
+              current={o.reference === openRef}
               icon={
                 o.status === "refund_due"
                   ? "refund"
@@ -396,9 +423,15 @@ function WriteInApp({ reference, booking }: { reference: string; booking: boolea
   );
 }
 
-/** One order (GET /v1/storefront/orders/{reference}), and its customer's details for those who may see them. */
-export function StorefrontOrder() {
-  const { reference = "" } = useParams();
+/** One order (GET /v1/storefront/orders/{reference}), and its customer's details for those who may see them. Beside the orders board
+ * (OrderBoard.tsx): `of` is which, `moved` counts the board's presses, so it
+ * is read again, `onChanged` has the board read again after one here, and
+ * `answer` is what the board asks of it. */
+export function StorefrontOrder({ of, moved = 0, onChanged, answer }: { of?: string; moved?: number; onChanged?: () => void; answer?: ReactNode } = {}) {
+  const params = useParams();
+  const reference = of ?? params.reference ?? "";
+  // Beside a list there is one column: what it needs comes first.
+  const beside = useSplit();
   const { can, me } = useAuth();
   const [revealed, setRevealed] = useState<Order>();
   const [changed, setChanged] = useState("");
@@ -410,7 +443,7 @@ export function StorefrontOrder() {
   const [payBack, setPayBack] = useState(false);
   // Handed to a place the person does not work: no longer theirs to see.
   const [movedAway, setMovedAway] = useState("");
-  const { data, error, reload } = useLoad(
+  const { data, error, reload: read } = useLoad(
     () =>
       get<{
         order: Order;
@@ -427,7 +460,14 @@ export function StorefrontOrder() {
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
     [reference],
   );
-  useLiveRefresh(reload);
+  useLiveRefresh(read);
+  useEffect(() => {
+    if (moved) read();
+  }, [moved, read]);
+  const reload = () => {
+    read();
+    onChanged?.();
+  };
   const o = data?.order;
   // A new customer's first order (saved objects S3): saved for next time
   // with one click, by whoever may manage the business's saved things and
@@ -441,6 +481,7 @@ export function StorefrontOrder() {
       may: can("saved.manage") && can("pii.reveal"),
       name: (revealed?.customer ?? o.customer).name ?? "",
     });
+  const next = o && data?.needs && <OrderNext reference={o.reference} needs={data.needs} onChanged={reload} />;
   return (
     <>
       <p className="crumbs">
@@ -461,6 +502,8 @@ export function StorefrontOrder() {
       {o && !movedAway && (
         <>
           <OrderHero o={o} />
+          {answer}
+          {beside && next}
           {o.stage && isOpen(o.stage) && can("storefront.manage|order.handle") && <OnIt reference={o.reference} taken={o.taken} />}
           {o.stage && isOpen(o.stage) && o.kind !== "booking" && can("storefront.manage|order.handle") && (
             <MoveToPlace reference={o.reference} current={o.place_id} onMoved={(away) => (away ? setMovedAway(away) : reload())} />
@@ -585,232 +628,238 @@ export function StorefrontOrder() {
             </div>
           )}
           {(o.in_app || o.kind === "app") && can("order.handle") && <WriteInApp reference={o.reference} booking={o.kind === "booking"} />}
-          <section className="card" aria-labelledby="order-summary">
-            <h2 id="order-summary">Details</h2>
-            <dl className="kv">
-              <dt>Status</dt>
-              <dd>
-                <StatusBadge status={o.status} />
-              </dd>
-              <dt>Received</dt>
-              <dd>
-                {relativeAge(o.created_at)}{" "}
-                <span className="hint">({fmtTime(o.created_at)})</span>
-              </dd>
-              {o.kind === "booking" && (
-                <>
-                  <dt>Service</dt>
-                  <dd>{o.service_name || <span className="hint">—</span>}</dd>
-                  <dt>When</dt>
+          <div className="order-cols">
+            <div>
+              <section className="card" aria-labelledby="order-summary">
+                <h2 id="order-summary">Details</h2>
+                <dl className="kv">
+                  <dt>Status</dt>
                   <dd>
-                    {o.starts_at ? (
-                      <>
-                        {whenLabel(o.starts_at)}{" "}
-                        <span className="hint">
-                          ({timeSpan(o)}, Lagos time)
-                        </span>
-                      </>
-                    ) : (
-                      <span className="hint">—</span>
-                    )}
+                    <StatusBadge status={o.status} />
                   </dd>
-                  <dt>Price</dt>
-                  <dd className="sf-price">{orderTotal(o)}</dd>
-                </>
-              )}
-              {o.status === "price_changed" && o.price_change && (
-                <>
-                  <dt>New prices</dt>
+                  <dt>Received</dt>
                   <dd>
-                    {priceChangeLine(o.price_change)}
-                    <div className="hint">
-                      The customer is asked to agree to the new total before the
-                      order goes on.
-                    </div>
+                    {relativeAge(o.created_at)}{" "}
+                    <span className="hint">({fmtTime(o.created_at)})</span>
                   </dd>
-                </>
-              )}
-              {o.basket && o.basket.length > 0 && o.kind !== "booking" && (
-                <>
-                  <dt>Items</dt>
-                  <dd>
-                    <ul className="sf-lines">
-                      {o.basket.map((l, i) => (
-                        <li key={l.id ?? i}>
-                          {l.quantity ?? 1} × {l.name}
-                          {lineExtras(l) && <span className="hint"> ({lineExtras(l)})</span>}
-                          {l.package_qty ? <span className="hint"> (package of {l.package_qty} for {formatPrice(l.package_kobo ?? 0)})</span> : null}
-                          {l.line_kobo !== undefined && (
-                            <span className="sf-price">
-                              {" "}
-                              {formatPrice(l.line_kobo)}
+                  {o.kind === "booking" && (
+                    <>
+                      <dt>Service</dt>
+                      <dd>{o.service_name || <span className="hint">—</span>}</dd>
+                      <dt>When</dt>
+                      <dd>
+                        {o.starts_at ? (
+                          <>
+                            {whenLabel(o.starts_at)}{" "}
+                            <span className="hint">
+                              ({timeSpan(o)}, Lagos time)
                             </span>
+                          </>
+                        ) : (
+                          <span className="hint">—</span>
+                        )}
+                      </dd>
+                      <dt>Price</dt>
+                      <dd className="sf-price">{orderTotal(o)}</dd>
+                    </>
+                  )}
+                  {o.status === "price_changed" && o.price_change && (
+                    <>
+                      <dt>New prices</dt>
+                      <dd>
+                        {priceChangeLine(o.price_change)}
+                        <div className="hint">
+                          The customer is asked to agree to the new total before the
+                          order goes on.
+                        </div>
+                      </dd>
+                    </>
+                  )}
+                  {o.basket && o.basket.length > 0 && o.kind !== "booking" && (
+                    <>
+                      <dt>Items</dt>
+                      <dd>
+                        <ul className="sf-lines">
+                          {o.basket.map((l, i) => (
+                            <li key={l.id ?? i}>
+                              {l.quantity ?? 1} × {l.name}
+                              {lineExtras(l) && <span className="hint"> ({lineExtras(l)})</span>}
+                              {l.package_qty ? <span className="hint"> (package of {l.package_qty} for {formatPrice(l.package_kobo ?? 0)})</span> : null}
+                              {l.line_kobo !== undefined && (
+                                <span className="sf-price">
+                                  {" "}
+                                  {formatPrice(l.line_kobo)}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                          {o.zone && (
+                            <li>
+                              Delivery to {o.zone}
+                              <span className="sf-price">
+                                {" "}
+                                {formatPrice(o.delivery_kobo ?? 0)}
+                              </span>
+                            </li>
                           )}
-                        </li>
-                      ))}
-                      {o.zone && (
-                        <li>
-                          Delivery to {o.zone}
-                          <span className="sf-price">
-                            {" "}
-                            {formatPrice(o.delivery_kobo ?? 0)}
-                          </span>
-                        </li>
-                      )}
-                    </ul>
-                  </dd>
-                  <dt>Total</dt>
-                  <dd className="sf-price">{formatPrice(o.total_kobo)}</dd>
-                </>
-              )}
-              {o.fulfilment && (
-                <>
-                  <dt>Fulfilment</dt>
-                  <dd className="capitalize">{o.fulfilment}</dd>
-                </>
-              )}
-              {(isShopOrder(o.kind) || o.kind === "booking") && (
-                <>
-                  <dt>Payment</dt>
+                        </ul>
+                      </dd>
+                      <dt>Total</dt>
+                      <dd className="sf-price">{formatPrice(o.total_kobo)}</dd>
+                    </>
+                  )}
+                  {o.fulfilment && (
+                    <>
+                      <dt>Fulfilment</dt>
+                      <dd className="capitalize">{o.fulfilment}</dd>
+                    </>
+                  )}
+                  {(isShopOrder(o.kind) || o.kind === "booking") && (
+                    <>
+                      <dt>Payment</dt>
+                      <dd>
+                        {paymentSummary(o)}
+                        {o.paid_at && (
+                          <span className="hint"> ({fmtTime(o.paid_at)})</span>
+                        )}
+                      </dd>
+                    </>
+                  )}
+                  {o.status === "awaiting_payment" && o.expires_at && (
+                    <>
+                      <dt>Payment expires</dt>
+                      <dd>{fmtTime(o.expires_at)}</dd>
+                    </>
+                  )}
+                  {o.note && (
+                    <>
+                      <dt>Note</dt>
+                      <dd>{o.note}</dd>
+                    </>
+                  )}
+                  {o.decided_at && (
+                    <>
+                      <dt>Decided</dt>
+                      <dd>
+                        {fmtTime(o.decided_at)}
+                        {o.decided_by && deciderWords(o.decided_by)}
+                      </dd>
+                    </>
+                  )}
+                  <dt>Workflow</dt>
                   <dd>
-                    {paymentSummary(o)}
-                    {o.paid_at && (
-                      <span className="hint"> ({fmtTime(o.paid_at)})</span>
+                    {o.run_id && !can("run.read") ? (
+                      <span className="hint">Started</span>
+                    ) : o.run_id ? (
+                      <Link to={`/runs/${o.run_id}`}>
+                        See where the workflow is
+                      </Link>
+                    ) : (
+                      <span className="hint">Not started yet</span>
                     )}
                   </dd>
-                </>
-              )}
-              {o.status === "awaiting_payment" && o.expires_at && (
-                <>
-                  <dt>Payment expires</dt>
-                  <dd>{fmtTime(o.expires_at)}</dd>
-                </>
-              )}
-              {o.note && (
-                <>
-                  <dt>Note</dt>
-                  <dd>{o.note}</dd>
-                </>
-              )}
-              {o.decided_at && (
-                <>
-                  <dt>Decided</dt>
-                  <dd>
-                    {fmtTime(o.decided_at)}
-                    {o.decided_by && !o.decided_by.includes(":") && ` by ${o.decided_by}`}
-                  </dd>
-                </>
-              )}
-              <dt>Workflow</dt>
-              <dd>
-                {o.run_id && !can("run.read") ? (
-                  <span className="hint">Started</span>
-                ) : o.run_id ? (
-                  <Link to={`/runs/${o.run_id}`}>
-                    See where the workflow is
+                </dl>
+                {!answer && <DecideWhere />}
+                {o.kind === "booking" && (
+                  <>
+                    {changed && (
+                      <div className="notice" role="status">
+                        {changed}
+                      </div>
+                    )}
+                    <BookingActions
+                      booking={o}
+                      onChanged={(msg) => {
+                        setChanged(msg);
+                        reload();
+                      }}
+                    />
+                  </>
+                )}
+              </section>
+              {o.kind === "trade" && (
+                <section className="card" aria-labelledby="order-linked" data-testid="order-linked">
+                  <h2 id="order-linked">From a linked business</h2>
+                  <p className="hint">
+                    {o.customer.name || "A business"} ordered on Taskiem. Its items, a change to them, and what was delivered of each are on the linked order.
+                  </p>
+                  <Link className="button" to={`/trade-orders/${encodeURIComponent(o.reference)}`}>
+                    Open the linked order
                   </Link>
-                ) : (
-                  <span className="hint">Not started yet</span>
-                )}
-              </dd>
-            </dl>
-            <DecideWhere />
-            {o.kind === "booking" && (
-              <>
-                {changed && (
-                  <div className="notice" role="status">
-                    {changed}
-                  </div>
-                )}
-                <BookingActions
-                  booking={o}
-                  onChanged={(msg) => {
-                    setChanged(msg);
-                    reload();
-                  }}
+                </section>
+              )}
+              {ridersCarry(o.kind) && (
+                <OrderDelivery
+                  reference={o.reference}
+                  delivery={o.fulfilment === "delivery"}
+                  orderSaid={data?.said}
+                  self={data?.needs?.self}
+                  mayOffer={data?.needs?.next !== "deliver_self"}
+                  onChanged={reload}
                 />
-              </>
-            )}
-          </section>
-          {o.kind === "trade" && (
-            <section className="card" aria-labelledby="order-linked" data-testid="order-linked">
-              <h2 id="order-linked">From a linked business</h2>
-              <p className="hint">
-                {o.customer.name || "A business"} ordered on Taskiem. Its items, a change to them, and what was delivered of each are on the linked order.
-              </p>
-              <Link className="button" to={`/trade-orders/${encodeURIComponent(o.reference)}`}>
-                Open the linked order
-              </Link>
-            </section>
-          )}
-          {ridersCarry(o.kind) && (
-            <OrderDelivery
-              reference={o.reference}
-              delivery={o.fulfilment === "delivery"}
-              orderSaid={data?.said}
-              self={data?.needs?.self}
-              mayOffer={data?.needs?.next !== "deliver_self"}
-              onChanged={reload}
-            />
-          )}
-          {data?.needs && <OrderNext reference={o.reference} needs={data.needs} onChanged={reload} />}
-          <OrderMoney
-            payments={data?.payments}
-            manage={can("invoice.manage")}
-            onUndone={reload}
-          />
-          <section className="card" aria-labelledby="order-customer">
-            <h2 id="order-customer">Customer</h2>
-            <CustomerDetails c={revealed?.customer ?? o.customer} />
-            {savedAs ? (
-              <SavedDone name={savedAs} what="people" testid="save-customer" />
-            ) : offer && (
-              <SaveAfter
-                onSaved={setSavedAs}
-                title={offer.title}
-                sub={offer.sub}
-                icon="members"
-                name={offer.name}
-                what="people"
-                testid="save-customer"
-                save={async (name) =>
-                  (
-                    await post<{ saved: SavedThing }>(
-                      `/v1/storefront/orders/${encodeURIComponent(o.reference)}/save-customer`,
-                      name ? { name } : {},
-                    )
-                  ).saved
-                }
+              )}
+            </div>
+            <div>
+              {!beside && next}
+              <OrderMoney
+                payments={data?.payments}
+                manage={can("invoice.manage")}
+                onUndone={reload}
               />
-            )}
-            {!revealed && can("pii.reveal") && (
-              <>
-                <ErrorBox error={reveal.error} />
-                <button
-                  disabled={reveal.busy}
-                  onClick={() =>
-                    void reveal.run(async () => {
-                      const r = await get<{ order: Order; revealed: boolean }>(
-                        `/v1/storefront/orders/${encodeURIComponent(reference)}?reveal=true`,
-                      );
-                      setRevealed(r.order);
-                    }, false)
-                  }
-                >
-                  Show customer's details
-                </button>
-                <p className="hint">
-                  Showing them is recorded in the audit log.
-                </p>
-              </>
-            )}
-            {!revealed && !can("pii.reveal") && (
-              <p className="hint">
-                The customer's details are hidden. Someone who may see personal
-                data can show them.
-              </p>
-            )}
-          </section>
+              <section className="card" aria-labelledby="order-customer">
+                <h2 id="order-customer">Customer</h2>
+                <CustomerDetails c={revealed?.customer ?? o.customer} />
+                {savedAs ? (
+                  <SavedDone name={savedAs} what="people" testid="save-customer" />
+                ) : offer && (
+                  <SaveAfter
+                    onSaved={setSavedAs}
+                    title={offer.title}
+                    sub={offer.sub}
+                    icon="members"
+                    name={offer.name}
+                    what="people"
+                    testid="save-customer"
+                    save={async (name) =>
+                      (
+                        await post<{ saved: SavedThing }>(
+                          `/v1/storefront/orders/${encodeURIComponent(o.reference)}/save-customer`,
+                          name ? { name } : {},
+                        )
+                      ).saved
+                    }
+                  />
+                )}
+                {!revealed && can("pii.reveal") && (
+                  <>
+                    <ErrorBox error={reveal.error} />
+                    <button
+                      disabled={reveal.busy}
+                      onClick={() =>
+                        void reveal.run(async () => {
+                          const r = await get<{ order: Order; revealed: boolean }>(
+                            `/v1/storefront/orders/${encodeURIComponent(reference)}?reveal=true`,
+                          );
+                          setRevealed(r.order);
+                        }, false)
+                      }
+                    >
+                      Show customer's details
+                    </button>
+                    <p className="hint">
+                      Showing them is recorded in the audit log.
+                    </p>
+                  </>
+                )}
+                {!revealed && !can("pii.reveal") && (
+                  <p className="hint">
+                    The customer's details are hidden. Someone who may see personal
+                    data can show them.
+                  </p>
+                )}
+              </section>
+            </div>
+          </div>
         </>
       )}
     </>

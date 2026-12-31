@@ -32,6 +32,9 @@ type followupSettings struct {
 	On          bool       `json:"on"`
 	WaitMinutes int        `json:"wait_minutes"`
 	HeldAt      *time.Time `json:"held_at,omitempty"`
+	// Unavailable: this deployment has no message key, so no form keeps
+	// anyone who leaves, whatever the switch says.
+	Unavailable bool `json:"unavailable,omitempty"`
 	// Follow-ups go by text, email or WhatsApp (L4). WhatsAppReady: the
 	// business's own number's account holds the follow-up's template
 	// approved with our words, in a category the form can ask consent for
@@ -52,6 +55,7 @@ type followupSettings struct {
 // WAFollowups sends. Nothing when the deployment runs no WhatsApp at all,
 // where no own number sends.
 func (s *Server) followupChannels(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st *followupSettings) error {
+	st.Unavailable = s.Forms == nil || s.Forms.Messages == nil
 	language := "en"
 	if s.WhatsApp != nil {
 		language = s.WhatsApp.Config.Language

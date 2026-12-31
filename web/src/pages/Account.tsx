@@ -1,5 +1,8 @@
 import { PhoneSetting } from "./ChangeNumber";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { SectionIndex } from "../frame";
+import { useMediaQuery } from "../kit";
+import { SPLIT_FROM } from "../lib/frame";
 
 /** What linking a chat is for, when it is not the owner's: the start of the
  * sentence, before the bot or number, and what follows it. */
@@ -126,7 +129,7 @@ export function Passkeys({ onAdded }: { onAdded?: () => void }) {
   const act = useAction();
   return (
     <section className="card">
-      <h2 style={{ marginTop: 0 }}>Passkeys</h2>
+      <h2 id="acct-passkeys" style={{ marginTop: 0 }}>Passkeys</h2>
       <p className="hint">
         A passkey signs you in with your device's fingerprint, face or PIN, and
         cannot be phished. It also answers step-up on approvals.
@@ -324,7 +327,7 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
   );
   return (
     <section className="card" data-testid="your-pin">
-      <h2 style={{ marginTop: 0 }}>Your PIN</h2>
+      <h2 id="acct-your-pin" style={{ marginTop: 0 }}>Your PIN</h2>
       <p className="hint">
         Four digits for when your passkey is not to hand: it approves on
         WhatsApp, and pays up to ₦100,000 (₦200,000 a day) here, in the app or
@@ -473,7 +476,7 @@ export function Telegram({ about }: { about?: ChatAbout } = {}) {
   const bot = b.data.bot_username;
   return (
     <section className="card" data-testid="telegram">
-      <h2 style={{ marginTop: 0 }}>Telegram</h2>
+      <h2 id="acct-telegram" style={{ marginTop: 0 }}>Telegram</h2>
       <p className="hint">
         {about?.lead ?? "Link your Telegram account to approve requests, check what ran and start workflows by chat"}
         {bot && (
@@ -596,7 +599,7 @@ function Slack() {
   if (!b.data?.enabled) return b.error ? <ErrorBox error={b.error} /> : null;
   return (
     <section className="card" data-testid="slack">
-      <h2 style={{ marginTop: 0 }}>Slack</h2>
+      <h2 id="acct-slack" style={{ marginTop: 0 }}>Slack</h2>
       <p className="hint">
         Get the approvals you decide in this business in Slack, as a direct
         message from your business's Slack app with Approve and Reject buttons.
@@ -673,7 +676,7 @@ export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
   const pending = b.data.pending;
   return (
     <section className="card" data-testid="whatsapp">
-      <h2 style={{ marginTop: 0 }}>WhatsApp</h2>
+      <h2 id="acct-whatsapp" style={{ marginTop: 0 }}>WhatsApp</h2>
       <p className="hint">
         {about?.lead ?? "Link your WhatsApp number to approve requests, check what ran and start workflows by chat"}
         {b.data.platform_number && (
@@ -872,7 +875,7 @@ export function AddEmail() {
     );
   return (
     <section className="card" data-testid="add-email">
-      <h2 style={{ marginTop: 0 }}>Add your email</h2>
+      <h2 id="acct-add-your-email" style={{ marginTop: 0 }}>Add your email</h2>
       <p className="hint">
         Your account was made in a chat, so Taskiem cannot email you yet. Add an
         email to get receipts and invoices, and to sign in here with it.
@@ -925,14 +928,14 @@ export function Invitations({
   if (always && list.data && !list.data.invitations.length) {
     return (
       <section className="card">
-        <h2 style={{ marginTop: 0 }}>Invitations</h2>
+        <h2 id="acct-invitations" style={{ marginTop: 0 }}>Invitations</h2>
         <p>No invitations are waiting for you.</p>
       </section>
     );
   }
   return (
     <section className="card" data-testid="my-invitations">
-      <h2 style={{ marginTop: 0 }}>Invitations</h2>
+      <h2 id="acct-invitations" style={{ marginTop: 0 }}>Invitations</h2>
       <ErrorBox error={act.error} />
       <Items label="Invitations">
         {(list.data?.invitations ?? []).map((i) => (
@@ -996,6 +999,9 @@ export function Account() {
   const [code, setCode] = useState("");
   const [typed, setTyped] = useState("");
   const act = useAction();
+  // Wide enough, the page's parts are listed at the left.
+  const index = useMediaQuery(SPLIT_FROM);
+  const parts = useRef<HTMLDivElement>(null);
   return (
     <>
       <PageHeader
@@ -1003,10 +1009,13 @@ export function Account() {
         description="Your sign-in methods, invitations, and linked WhatsApp number, Telegram account and Slack."
       />
       <SignInWayCallout />
+      <div className={index ? "index-desk" : undefined}>
+        {index && <SectionIndex of={parts} />}
+        <div ref={parts}>
       <Appearance />
       {me?.user && (
         <section className="card">
-          <h2 style={{ marginTop: 0 }}>Phone</h2>
+          <h2 id="acct-phone" style={{ marginTop: 0 }}>Phone</h2>
           <PhoneSetting />
         </section>
       )}
@@ -1026,7 +1035,7 @@ export function Account() {
       <Telegram />
       <Slack />
       <section className="card">
-        <h2 style={{ marginTop: 0 }}>Authenticator app</h2>
+        <h2 id="acct-authenticator-app" style={{ marginTop: 0 }}>Authenticator app</h2>
         <p className="hint">
           Some approvals need a fresh code from an authenticator app (step-up),
           set by the approval policy. Codes work once. Five wrong codes in
@@ -1140,6 +1149,8 @@ export function Account() {
           </>
         )}
       </section>
+        </div>
+      </div>
     </>
   );
 }
@@ -1156,7 +1167,7 @@ function PasskeyOnly() {
   const has = !!me.factors.passkey;
   return (
     <section className="card">
-      <h2 style={{ marginTop: 0 }}>Only sign in with my passkey</h2>
+      <h2 id="acct-only-sign-in-with-my-passkey" style={{ marginTop: 0 }}>Only sign in with my passkey</h2>
       <p className="hint">
         {on
           ? "On: your password and your chat no longer sign you in on the web; only your passkey does. Turning it off needs your passkey."
@@ -1194,7 +1205,7 @@ function ChatSignIn() {
   if (on === undefined) return null;
   return (
     <section className="card">
-      <h2 style={{ marginTop: 0 }}>Sign in with WhatsApp or Telegram</h2>
+      <h2 id="acct-sign-in-with-whatsapp-or-telegram" style={{ marginTop: 0 }}>Sign in with WhatsApp or Telegram</h2>
       <p className="hint">
         {on
           ? "You can sign in here with a code sent to your WhatsApp or Telegram, or by sending sign in to Taskiem in your chat. Each time, your chat is told."
@@ -1226,7 +1237,7 @@ export function Appearance() {
   ];
   return (
     <section className="card">
-      <h2 style={{ marginTop: 0 }}>Appearance</h2>
+      <h2 id="acct-appearance" style={{ marginTop: 0 }}>Appearance</h2>
       <div
         className="tabs"
         role="radiogroup"

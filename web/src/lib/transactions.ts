@@ -316,12 +316,12 @@ export function shownReference(ref?: string | null): string {
 }
 
 /** A row's line: "Paystack (main) · P-1 · invoice INV-0104". */
-export function txSub(m: Movement): string {
+export function txSub(m: Movement, account = true): string {
   const kind = m.paid_for || (m.paid_to || m.description || m.vendor ? kindWords(m.kind) : "");
   const ref = shownReference(m.reference);
   // Matched in part and explained for the rest: the rest's words too.
   const said = m.towards && m.what_it_was ? m.what_it_was : "";
-  const parts = [kind, whereWords(m.channel), ref && ref !== m.description ? ref : "", m.towards ?? "", said].filter(Boolean);
+  const parts = [kind, account ? whereWords(m.channel) : "", ref && ref !== m.description ? ref : "", m.towards ?? "", said].filter(Boolean);
   return [...new Set(parts)].join(" · ");
 }
 

@@ -32178,12 +32178,15 @@ class FormLeft {
 }
 
 class FollowupSettings {
-  const FollowupSettings({this.heldAt, required this.on, required this.waitMinutes, this.whatsapp, required this.whatsappOn, this.whatsappOptIn, this.whatsappReady});
+  const FollowupSettings({this.heldAt, required this.on, this.unavailable, required this.waitMinutes, this.whatsapp, required this.whatsappOn, this.whatsappOptIn, this.whatsappReady});
 
   /// Set while the form's follow-ups are held after a run of keeps;
   /// release_hold sends them
   final DateTime? heldAt;
   final bool on;
+  /// This deployment has no message key (TASKIEM_MESSAGE_HASH_KEY), so no form
+  /// keeps anyone who leaves; absent otherwise
+  final bool? unavailable;
   final int waitMinutes;
   /// A follow-up may go on WhatsApp, by the approved template from the
   /// business's own number (whatsapp_ready and whatsapp_on); absent when it
@@ -32204,6 +32207,7 @@ class FollowupSettings {
   factory FollowupSettings.fromJson(Map<String, dynamic> j) => FollowupSettings(
         heldAt: j['held_at'] == null ? null : DateTime.parse(j['held_at'] as String),
         on: j['on'] as bool,
+        unavailable: j['unavailable'] == null ? null : j['unavailable'] as bool,
         waitMinutes: (j['wait_minutes'] as num).toInt(),
         whatsapp: j['whatsapp'] == null ? null : j['whatsapp'] as bool,
         whatsappOn: j['whatsapp_on'] as bool,
@@ -32214,6 +32218,7 @@ class FollowupSettings {
   Map<String, dynamic> toJson() => {
         'held_at': ?heldAt?.toUtc().toIso8601String(),
         'on': on,
+        'unavailable': ?unavailable,
         'wait_minutes': waitMinutes,
         'whatsapp': ?whatsapp,
         'whatsapp_on': whatsappOn,
@@ -32223,7 +32228,7 @@ class FollowupSettings {
 }
 
 class FormLeftLeftItem {
-  const FormLeftLeftItem({required this.at, this.cameBackAt, this.channel, required this.contact, required this.contactKind, this.followedUpAt, required this.id, this.outcome, this.package, required this.product, this.zone});
+  const FormLeftLeftItem({required this.at, this.cameBackAt, this.channel, required this.contact, required this.contactKind, this.followedUpAt, required this.id, this.outcome, this.package, required this.product, this.waiting, this.zone});
 
   final DateTime at;
   final DateTime? cameBackAt;
@@ -32238,6 +32243,9 @@ class FormLeftLeftItem {
   final String? outcome;
   final int? package;
   final String product;
+  /// Still within the form's wait, so they may yet order; absent once they have
+  /// left
+  final bool? waiting;
   final String? zone;
 
   factory FormLeftLeftItem.fromJson(Map<String, dynamic> j) => FormLeftLeftItem(
@@ -32251,6 +32259,7 @@ class FormLeftLeftItem {
         outcome: j['outcome'] == null ? null : j['outcome'] as String,
         package: j['package'] == null ? null : (j['package'] as num).toInt(),
         product: j['product'] as String,
+        waiting: j['waiting'] == null ? null : j['waiting'] as bool,
         zone: j['zone'] == null ? null : j['zone'] as String,
       );
 
@@ -32265,6 +32274,7 @@ class FormLeftLeftItem {
         'outcome': ?outcome,
         'package': ?package,
         'product': product,
+        'waiting': ?waiting,
         'zone': ?zone,
       };
 }

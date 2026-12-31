@@ -35,6 +35,7 @@ import {
   timeLeft,
   whatsappLink,
   type StorefrontAction,
+  deciderWords,
 } from "./orders";
 
 const order: StorefrontAction = {
@@ -637,5 +638,13 @@ describe("a linked business's order it paid for", () => {
   it("never sends the owner to Paystack", () => {
     for (const p of ["refund_due", "refund_short", "refund_by_hand"] as const) expect(tradeRefundLine(5_600_000, p)).not.toContain("Paystack");
     expect(tradeRefundLine(5_600_000, "refund_due")).toBe("₦56,000 is on its way back to them from your wallet.");
+  });
+});
+
+describe("who decided an order", () => {
+  it("names a person, says the rider, and never shows an id", () => {
+    expect(deciderWords("Ada")).toBe(" by Ada");
+    expect(deciderWords("rider:01a2c1cf-2ba8-7932-9696-4f6831d1b1c1")).toBe(" by the rider");
+    expect(deciderWords("user:01a2c1cf-2ba8-7932-9696-4f6831d1b1c1")).toBe("");
   });
 });

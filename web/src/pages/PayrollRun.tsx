@@ -7,9 +7,11 @@
 // panel, and the payroll's card in the Taskiem chat. The code is sent to
 // Payrolla once and kept nowhere.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, post } from "../api";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { dateLabel, naira } from "../lib/invoices";
 import {
@@ -401,6 +403,32 @@ function PaymentPanel({ payment, onAct }: { payment: RunPayment; onAct: (a: "pay
   );
 }
 
+/** One payroll in its parts: down the page on a phone; on a computer the
+ * people on the left, and what is next and what was changed on the right. */
+function RunLayout({ top, next, people, more }: Record<"top" | "next" | "people" | "more", ReactNode>) {
+  if (!useMediaQuery(COLUMNS_FROM))
+    return (
+      <>
+        {top}
+        {next}
+        {people}
+        {more}
+      </>
+    );
+  return (
+    <div className="run-desk">
+      <div>
+        {top}
+        {people}
+      </div>
+      <div>
+        {next}
+        {more}
+      </div>
+    </div>
+  );
+}
+
 /** /payroll/runs/:run: one payroll, each person's pay and its breakdown,
  * the changes to it, and approving and locking it with Payrolla's code. */
 export function PayrollRunPage() {
@@ -446,248 +474,266 @@ export function PayrollRunPage() {
       {!d && !view.error && <Skeleton rows={4} label="Loading the payroll…" />}
       {d && s && (
         <>
-          <section className="hero" aria-label="Net pay" data-testid="payroll-run-hero">
-            <div className="hero-top">
-              <span className="hero-label">Net pay</span>
-              <span className="hero-tag" data-testid="payroll-hero-status">
-                {runStatus(s.status).label}
-              </span>
-            </div>
-            <div className="hero-amount">{naira(s.total_net_kobo)}</div>
-            <p className="hero-sub">
-              {periodLabel(s)} · {peopleCount(s.employee_count)}
-            </p>
-            <dl className="hero-foot">
-              <div>
-                <dt>Pay day</dt>
-                <dd className="hero-foot-words">{dateLabel(s.pay_date) || "Not set"}</dd>
-              </div>
-              <div>
-                <dt>Before deductions</dt>
-                <dd className="hero-foot-words">{naira(s.total_gross_kobo)}</dd>
-              </div>
-            </dl>
-          </section>
-          {said && (
-            <div className="notice" role="status" data-testid="payroll-said">
-              {said}
-            </div>
-          )}
-          {d.pays_on && !said && (
-            <div className="notice" data-testid="payroll-pays-on">
-              {d.pays_on}. Payrolla pays everyone then.
-            </div>
-          )}
-          {(problem || d.not_worked_out) && (
-            <div className="warning" role="note" data-testid="payroll-not-worked-out">
-              <p style={{ marginTop: 0 }}>{problem || d.not_worked_out}</p>
-              {may?.prepare && (
-                <button
-                  type="button"
-                  disabled={act.busy}
-                  data-testid="payroll-recalculate-now"
-                  onClick={() => void act.run(async () => changed(await post<RunChanged>(path(run, "/compute"), { key: newKey() })), false)}
-                >
-                  Recalculate
-                </button>
-              )}
-            </div>
-          )}
-          {d.no_account && (
-            <div className="warning" role="note" data-testid="payroll-no-account">
-              {d.no_account.words} <Link to="/payroll/team">Open Team</Link>
-            </div>
-          )}
-          {d.payment && d.payment.status !== "NOT_SCHEDULED" && <PaymentPanel payment={d.payment} onAct={(a) => setSheet(a)} />}
-          {d.funding && d.funding.short_by_kobo > 0 && d.funding.words && (!d.payment || d.payment.status === "SCHEDULED") && (
-            <div className="warning" role="note" data-testid="payroll-short">
-              {d.funding.words}
-            </div>
-          )}
-          {may?.approve && next && (
-            <section className="card" aria-labelledby="payroll-decide-h" data-testid="payroll-decide">
-              <h2 id="payroll-decide-h">{next === "approve" ? "Waiting for approval" : "Approved: lock and pay next"}</h2>
-              {next === "lock" && <p className="hint">{lockWarning(dateLabel(s.pay_date) || "pay day")}</p>}
-              {!may.linked && (
-                <p className="hint" data-testid="payroll-not-linked">
-                  Link your Payrolla account first. It takes one code. <Link to="/payroll/settings">Link my Payrolla account</Link>
-                </p>
-              )}
-              <div className="toolbar">
-                <button type="button" className="primary" onClick={() => setSheet(next)} data-testid={`payroll-${next}`}>
-                  {actionWords(next)}
-                </button>
-                {next === "approve" && (
-                  <button type="button" onClick={() => setSheet("reject")} data-testid="payroll-reject">
-                    Reject
-                  </button>
+          <RunLayout
+            top={
+              <>
+                <section className="hero" aria-label="Net pay" data-testid="payroll-run-hero">
+                  <div className="hero-top">
+                    <span className="hero-label">Net pay</span>
+                    <span className="hero-tag" data-testid="payroll-hero-status">
+                      {runStatus(s.status).label}
+                    </span>
+                  </div>
+                  <div className="hero-amount">{naira(s.total_net_kobo)}</div>
+                  <p className="hero-sub">
+                    {periodLabel(s)} · {peopleCount(s.employee_count)}
+                  </p>
+                  <dl className="hero-foot">
+                    <div>
+                      <dt>Pay day</dt>
+                      <dd className="hero-foot-words">{dateLabel(s.pay_date) || "Not set"}</dd>
+                    </div>
+                    <div>
+                      <dt>Before deductions</dt>
+                      <dd className="hero-foot-words">{naira(s.total_gross_kobo)}</dd>
+                    </div>
+                  </dl>
+                </section>
+                {said && (
+                  <div className="notice" role="status" data-testid="payroll-said">
+                    {said}
+                  </div>
                 )}
-              </div>
-            </section>
-          )}
-          {!may?.approve && !d.approval_url && !may?.reconnect && s.status === "COMPUTED" && (
-            <div className="notice" data-testid="payroll-waits">
-              Waiting for approval. Those who approve payroll have been told.
-            </div>
-          )}
-          {!may?.approve && d.approval_url && (
-            <section className="card" aria-labelledby="payroll-approve-h" data-testid="payroll-approve">
-              <h2 id="payroll-approve-h">Waiting for approval</h2>
-              <p className="hint">Approving happens in Payrolla for now. Check the figures there, approve, and Payrolla pays everyone on pay day.</p>
-              <div className="toolbar">
-                <a className="button primary" href={d.approval_url} target="_blank" rel="noopener noreferrer" data-testid="payroll-approve-open">
-                  Review and approve in Payrolla
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              </div>
-            </section>
-          )}
-          {may?.reconnect && (
-            <p className="hint" data-testid="payroll-reconnect-here">
-              Reconnect Payrolla to do this here. <Link to="/payroll/settings">Payroll settings</Link>
-            </p>
-          )}
-          {changesWords(d.changes).length > 0 && (
-            <section className="card" aria-labelledby="payroll-changes-h" data-testid="payroll-changes">
-              <h2 id="payroll-changes-h">Since {d.changes?.since || "last month"}</h2>
-              <ul className="plain">
-                {changesWords(d.changes).map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <ErrorBox error={act.error} />
-          <section className="card" aria-labelledby="payroll-lines-h">
-            <h2 id="payroll-lines-h">Each person</h2>
-            {countsWords(d.counts) && !open && <p className="hint">{countsWords(d.counts)}</p>}
-            {d.lines.length === 0 && <EmptyState icon="members">No one in this payroll yet.</EmptyState>}
-            {d.lines.length > 0 && (
-              <Items label="Each person's pay">
-                {sortLines(d.lines).map((l) => {
-                  const st = lineState(l.state);
-                  const line = l as PayrollLineFull;
-                  return (
-                    <Row
-                      key={l.payslip_id || l.employee_id}
-                      letter={l.name || "?"}
-                      tone={(open && line.items?.length) || st.tone === "ok" ? undefined : st.tone}
-                      title={l.name || "Someone"}
-                      side={<span className="item-figure">{naira(l.net_kobo)}</span>}
-                      testid="payroll-line"
-                      attrs={{ "data-state": l.state }}
-                      sub={
-                        <span className="sub">
-                          {(!open || !line.items?.length) && <Pill label={st.label} tone={st.tone} />}
-                          {(l.state === "failed" || l.state === "returned") && l.reason && (
-                            <span className="block" data-testid="payroll-line-reason">
-                              {l.reason}
-                            </span>
-                          )}
-                          {l.staff && (
-                            <span className="block">
-                              <Link to={`/staff/${encodeURIComponent(l.staff.user_id)}`}>Staff: {l.staff.name}</Link>
-                            </span>
-                          )}
-                          {d.payment?.may_payslips && l.payslip_id && (
-                            <span className="block">
-                              <Link to={`/payroll/payslips/${encodeURIComponent(l.payslip_id)}`} data-testid="payroll-line-payslip">
-                                Payslip<span className="sr-only">: {l.name}</span>
-                              </Link>
-                            </span>
-                          )}
-                        </span>
-                      }
-                    >
-                      <Breakdown line={line} />
-                      {prep && (
-                        <div className="toolbar">
-                          <button type="button" className="small quiet" onClick={() => setSheet({ leave: line })} data-testid="payroll-leave-out">
-                            Leave out this month<span className="sr-only">: {l.name}</span>
-                          </button>
-                        </div>
+                {d.pays_on && !said && (
+                  <div className="notice" data-testid="payroll-pays-on">
+                    {d.pays_on}. Payrolla pays everyone then.
+                  </div>
+                )}
+                {(problem || d.not_worked_out) && (
+                  <div className="warning" role="note" data-testid="payroll-not-worked-out">
+                    <p style={{ marginTop: 0 }}>{problem || d.not_worked_out}</p>
+                    {may?.prepare && (
+                      <button
+                        type="button"
+                        disabled={act.busy}
+                        data-testid="payroll-recalculate-now"
+                        onClick={() => void act.run(async () => changed(await post<RunChanged>(path(run, "/compute"), { key: newKey() })), false)}
+                      >
+                        Recalculate
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            }
+            next={
+              <>
+                {d.no_account && (
+                  <div className="warning" role="note" data-testid="payroll-no-account">
+                    {d.no_account.words} <Link to="/payroll/team">Open Team</Link>
+                  </div>
+                )}
+                {d.payment && d.payment.status !== "NOT_SCHEDULED" && <PaymentPanel payment={d.payment} onAct={(a) => setSheet(a)} />}
+                {d.funding && d.funding.short_by_kobo > 0 && d.funding.words && (!d.payment || d.payment.status === "SCHEDULED") && (
+                  <div className="warning" role="note" data-testid="payroll-short">
+                    {d.funding.words}
+                  </div>
+                )}
+                {may?.approve && next && (
+                  <section className="card" aria-labelledby="payroll-decide-h" data-testid="payroll-decide">
+                    <h2 id="payroll-decide-h">{next === "approve" ? "Waiting for approval" : "Approved: lock and pay next"}</h2>
+                    {next === "lock" && <p className="hint">{lockWarning(dateLabel(s.pay_date) || "pay day")}</p>}
+                    {!may.linked && (
+                      <p className="hint" data-testid="payroll-not-linked">
+                        Link your Payrolla account first. It takes one code. <Link to="/payroll/settings">Link my Payrolla account</Link>
+                      </p>
+                    )}
+                    <div className="toolbar">
+                      <button type="button" className="primary" onClick={() => setSheet(next)} data-testid={`payroll-${next}`}>
+                        {actionWords(next)}
+                      </button>
+                      {next === "approve" && (
+                        <button type="button" onClick={() => setSheet("reject")} data-testid="payroll-reject">
+                          Reject
+                        </button>
                       )}
-                    </Row>
-                  );
-                })}
-              </Items>
-            )}
-          </section>
-          {((d.adjustments ?? []).length > 0 || prep) && (
-            <section className="card" aria-labelledby="payroll-adj-h" data-testid="payroll-adjustments">
-              <h2 id="payroll-adj-h">Bonuses and deductions</h2>
-              {(d.adjustments ?? []).length === 0 && <p className="hint">None this month.</p>}
-              {(d.adjustments ?? []).length > 0 && (
-                <Items label="Bonuses and deductions">
-                  {(d.adjustments ?? []).map((a) => (
-                    <Row key={a.id} icon={a.type === "bonus" ? "plus" : "minus"} title={a.name || "Someone"} sub={<span className="sub">{adjustmentWords(a)}</span>} testid="payroll-adjustment">
-                      {prep && (
-                        <div className="toolbar">
-                          <button
-                            type="button"
-                            className="small quiet"
-                            disabled={act.busy}
-                            data-testid="payroll-adjustment-remove"
-                            onClick={() => void act.run(async () => changed(await del<RunChanged>(path(run, `/adjustments/${encodeURIComponent(a.id)}?key=${encodeURIComponent(newKey())}`))), "Removed")}
+                    </div>
+                  </section>
+                )}
+                {!may?.approve && !d.approval_url && !may?.reconnect && s.status === "COMPUTED" && (
+                  <div className="notice" data-testid="payroll-waits">
+                    Waiting for approval. Those who approve payroll have been told.
+                  </div>
+                )}
+                {!may?.approve && d.approval_url && (
+                  <section className="card" aria-labelledby="payroll-approve-h" data-testid="payroll-approve">
+                    <h2 id="payroll-approve-h">Waiting for approval</h2>
+                    <p className="hint">Approving happens in Payrolla for now. Check the figures there, approve, and Payrolla pays everyone on pay day.</p>
+                    <div className="toolbar">
+                      <a className="button primary" href={d.approval_url} target="_blank" rel="noopener noreferrer" data-testid="payroll-approve-open">
+                        Review and approve in Payrolla
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    </div>
+                  </section>
+                )}
+                {may?.reconnect && (
+                  <p className="hint" data-testid="payroll-reconnect-here">
+                    Reconnect Payrolla to do this here. <Link to="/payroll/settings">Payroll settings</Link>
+                  </p>
+                )}
+                {changesWords(d.changes).length > 0 && (
+                  <section className="card" aria-labelledby="payroll-changes-h" data-testid="payroll-changes">
+                    <h2 id="payroll-changes-h">Since {d.changes?.since || "last month"}</h2>
+                    <ul className="plain">
+                      {changesWords(d.changes).map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            }
+            people={
+              <>
+                <ErrorBox error={act.error} />
+                <section className="card" aria-labelledby="payroll-lines-h">
+                  <h2 id="payroll-lines-h">Each person</h2>
+                  {countsWords(d.counts) && !open && <p className="hint">{countsWords(d.counts)}</p>}
+                  {d.lines.length === 0 && <EmptyState icon="members">No one in this payroll yet.</EmptyState>}
+                  {d.lines.length > 0 && (
+                    <Items label="Each person's pay">
+                      {sortLines(d.lines).map((l) => {
+                        const st = lineState(l.state);
+                        const line = l as PayrollLineFull;
+                        return (
+                          <Row
+                            key={l.payslip_id || l.employee_id}
+                            letter={l.name || "?"}
+                            tone={(open && line.items?.length) || st.tone === "ok" ? undefined : st.tone}
+                            title={l.name || "Someone"}
+                            side={<span className="item-figure">{naira(l.net_kobo)}</span>}
+                            testid="payroll-line"
+                            attrs={{ "data-state": l.state }}
+                            sub={
+                              <span className="sub">
+                                {(!open || !line.items?.length) && <Pill label={st.label} tone={st.tone} />}
+                                {(l.state === "failed" || l.state === "returned") && l.reason && (
+                                  <span className="block" data-testid="payroll-line-reason">
+                                    {l.reason}
+                                  </span>
+                                )}
+                                {l.staff && (
+                                  <span className="block">
+                                    <Link to={`/staff/${encodeURIComponent(l.staff.user_id)}`}>Staff: {l.staff.name}</Link>
+                                  </span>
+                                )}
+                                {d.payment?.may_payslips && l.payslip_id && (
+                                  <span className="block">
+                                    <Link to={`/payroll/payslips/${encodeURIComponent(l.payslip_id)}`} data-testid="payroll-line-payslip">
+                                      Payslip<span className="sr-only">: {l.name}</span>
+                                    </Link>
+                                  </span>
+                                )}
+                              </span>
+                            }
                           >
-                            Remove<span className="sr-only"> {adjustmentWords(a)}</span>
-                          </button>
-                        </div>
-                      )}
-                    </Row>
-                  ))}
-                </Items>
-              )}
-              {prep && (
-                <div className="toolbar">
-                  <button type="button" onClick={() => setSheet("adjust")} data-testid="payroll-adjust">
-                    Add a bonus or deduction
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          {(d.exclusions ?? []).length > 0 && (
-            <section className="card" aria-labelledby="payroll-out-h" data-testid="payroll-left-out">
-              <h2 id="payroll-out-h">Left out this month</h2>
-              <Items label="Left out this month">
-                {(d.exclusions ?? []).map((x) => (
-                  <Row key={x.id} letter={x.name} title={x.name} sub={<span className="sub">{x.reason}</span>} testid="payroll-excluded">
+                            <Breakdown line={line} />
+                            {prep && (
+                              <div className="toolbar">
+                                <button type="button" className="small quiet" onClick={() => setSheet({ leave: line })} data-testid="payroll-leave-out">
+                                  Leave out this month<span className="sr-only">: {l.name}</span>
+                                </button>
+                              </div>
+                            )}
+                          </Row>
+                        );
+                      })}
+                    </Items>
+                  )}
+                </section>
+              </>
+            }
+            more={
+              <>
+                {((d.adjustments ?? []).length > 0 || prep) && (
+                  <section className="card" aria-labelledby="payroll-adj-h" data-testid="payroll-adjustments">
+                    <h2 id="payroll-adj-h">Bonuses and deductions</h2>
+                    {(d.adjustments ?? []).length === 0 && <p className="hint">None this month.</p>}
+                    {(d.adjustments ?? []).length > 0 && (
+                      <Items label="Bonuses and deductions">
+                        {(d.adjustments ?? []).map((a) => (
+                          <Row key={a.id} icon={a.type === "bonus" ? "plus" : "minus"} title={a.name || "Someone"} sub={<span className="sub">{adjustmentWords(a)}</span>} testid="payroll-adjustment">
+                            {prep && (
+                              <div className="toolbar">
+                                <button
+                                  type="button"
+                                  className="small quiet"
+                                  disabled={act.busy}
+                                  data-testid="payroll-adjustment-remove"
+                                  onClick={() => void act.run(async () => changed(await del<RunChanged>(path(run, `/adjustments/${encodeURIComponent(a.id)}?key=${encodeURIComponent(newKey())}`))), "Removed")}
+                                >
+                                  Remove<span className="sr-only"> {adjustmentWords(a)}</span>
+                                </button>
+                              </div>
+                            )}
+                          </Row>
+                        ))}
+                      </Items>
+                    )}
                     {prep && (
                       <div className="toolbar">
-                        <button
-                          type="button"
-                          className="small"
-                          disabled={act.busy}
-                          data-testid="payroll-put-back"
-                          onClick={() =>
-                            void act.run(async () => changed(await del<RunChanged>(path(run, `/exclusions/${encodeURIComponent(x.id)}?key=${encodeURIComponent(newKey())}`))), `${x.name} is back in`)
-                          }
-                        >
-                          Put back<span className="sr-only"> {x.name}</span>
+                        <button type="button" onClick={() => setSheet("adjust")} data-testid="payroll-adjust">
+                          Add a bonus or deduction
                         </button>
                       </div>
                     )}
-                  </Row>
-                ))}
-              </Items>
-            </section>
-          )}
-          {prep && (
-            <div className="toolbar">
-              <button
-                type="button"
-                disabled={act.busy}
-                data-testid="payroll-recalculate"
-                onClick={() => void act.run(async () => changed(await post<RunChanged>(path(run, "/compute"), { key: newKey() })), "Worked out again")}
-              >
-                Recalculate
-              </button>
-              <button type="button" className="quiet danger" onClick={() => setSheet("cancel")} data-testid="payroll-cancel">
-                Cancel this payroll
-              </button>
-            </div>
-          )}
+                  </section>
+                )}
+                {(d.exclusions ?? []).length > 0 && (
+                  <section className="card" aria-labelledby="payroll-out-h" data-testid="payroll-left-out">
+                    <h2 id="payroll-out-h">Left out this month</h2>
+                    <Items label="Left out this month">
+                      {(d.exclusions ?? []).map((x) => (
+                        <Row key={x.id} letter={x.name} title={x.name} sub={<span className="sub">{x.reason}</span>} testid="payroll-excluded">
+                          {prep && (
+                            <div className="toolbar">
+                              <button
+                                type="button"
+                                className="small"
+                                disabled={act.busy}
+                                data-testid="payroll-put-back"
+                                onClick={() =>
+                                  void act.run(async () => changed(await del<RunChanged>(path(run, `/exclusions/${encodeURIComponent(x.id)}?key=${encodeURIComponent(newKey())}`))), `${x.name} is back in`)
+                                }
+                              >
+                                Put back<span className="sr-only"> {x.name}</span>
+                              </button>
+                            </div>
+                          )}
+                        </Row>
+                      ))}
+                    </Items>
+                  </section>
+                )}
+                {prep && (
+                  <div className="toolbar">
+                    <button
+                      type="button"
+                      disabled={act.busy}
+                      data-testid="payroll-recalculate"
+                      onClick={() => void act.run(async () => changed(await post<RunChanged>(path(run, "/compute"), { key: newKey() })), "Worked out again")}
+                    >
+                      Recalculate
+                    </button>
+                    <button type="button" className="quiet danger" onClick={() => setSheet("cancel")} data-testid="payroll-cancel">
+                      Cancel this payroll
+                    </button>
+                  </div>
+                )}
+              </>
+            }
+          />
           {(sheet === "approve" || sheet === "lock" || sheet === "pay_now" || sheet === "retry_failed") && (
             <RunCodeSheet run={s} action={sheet} failed={sheet === "retry_failed" ? failedOf(d.lines) : undefined} onClose={() => setSheet(undefined)} onDone={decided} />
           )}

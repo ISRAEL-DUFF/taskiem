@@ -17,11 +17,11 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { passkeysSupported, assert } from "../passkeys";
 import { toast } from "../toast";
-import { ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { PIN_DIGITS } from "../lib/pin";
 import { periodFor, periodProblem, periodWords, type Period } from "../lib/money";
-import { TX_ALL, WALLET_CHANNEL, txAmount, txExportName, txExportPath, txPath, txStatus, txSub, txTitle, type Movement, type MovementPage } from "../lib/transactions";
+import { TX_ALL, WALLET_CHANNEL, txExportName, txExportPath } from "../lib/transactions";
 import type { Balance, ReceiveMoney } from "../lib/receiveMoney";
 import { receiveHero } from "../lib/receiveMoney";
 import {
@@ -47,6 +47,7 @@ import {
 } from "../lib/youMoney";
 import { BillSheet } from "./BillBuy";
 import { MoneyTabs } from "./Money";
+import { RecentMovements } from "./Movements";
 
 // --- refusals, in plain words ---
 
@@ -307,46 +308,6 @@ export function AddMoney({ number, bank, name }: { number: string; bank?: string
   );
 }
 
-/** The latest movements, with See all (Transactions). */
-export function RecentMovements({ seeAll, count = 8, channel = "" }: { seeAll: string; count?: number; channel?: string }) {
-  const list = useLoad(() => get<MovementPage>(txPath({ ...TX_ALL, channel })), [channel]);
-  const all = channel ? `${seeAll}?period=all&channel=${encodeURIComponent(channel)}` : seeAll;
-  const rows = list.data?.entries.slice(0, count);
-  return (
-    <section className="card" aria-labelledby="recent-h" data-testid="wallet-recent">
-      <div className="card-head">
-        <h2 id="recent-h">Latest movements</h2>
-        <Link to={all} data-testid="wallet-see-all">
-          See all
-        </Link>
-      </div>
-      <ErrorBox error={list.error} />
-      {!list.data && !list.error && <Skeleton rows={3} label="Loading the movements…" />}
-      {rows && rows.length === 0 && <p className="hint">No money has moved yet. Add money, and it shows here.</p>}
-      {rows && rows.length > 0 && (
-        <Items label="Latest movements">
-          {rows.map((m: Movement) => {
-            const s = txStatus(m);
-            return (
-              <Item
-                key={m.movement}
-                testid="wallet-move"
-                to={`${seeAll}/${encodeURIComponent(m.id)}`}
-                icon={m.direction === "in" ? "money" : "send"}
-                tone={s.tone === "ok" ? undefined : s.tone}
-                title={txTitle(m)}
-                side={<span className={m.direction === "in" ? "tx-in" : undefined}>{txAmount(m)}</span>}
-                sub={[txSub(m), fmtTime(m.when)].filter(Boolean).join(" · ")}
-                sideSub={<span className={`badge sf-status ${s.tone}`}>{s.label}</span>}
-              />
-            );
-          })}
-        </Items>
-      )}
-    </section>
-  );
-}
-
 /** The statement: the dates, then a PDF to send or print, or a CSV. */
 export function StatementCard({ channel = "" }: { channel?: string }) {
   const of = { ...TX_ALL, channel };
@@ -434,7 +395,8 @@ export function YouWalletPage() {
       {v && (state === "open_me" || state === "unavailable") && <OpenWallet v={v} onOpened={w.reload} />}
       {v && state === "finish" && <FinishWallet onDone={w.reload} />}
       {v && wallet && state !== "finish" && (
-        <>
+        <div className="run-desk late-cols you-wallet">
+          <div>
           <WalletHero
             label="Your balance"
             tag={state === "on_hold" ? "On hold" : state === "closed" ? "Closed" : "Taskiem wallet"}
@@ -461,6 +423,8 @@ export function YouWalletPage() {
           {state === "open" && adding && wallet.account_number && <AddMoney number={wallet.account_number} bank={wallet.bank_name} name={wallet.account_name} />}
           {/* On hold or closed, the server keeps its movements and statement to itself (423, 409): not offered. */}
           {state === "open" && <RecentMovements seeAll="/you/wallet/transactions" />}
+          </div>
+          <div>
           <section className="card" aria-labelledby="wallet-settings-h" data-testid="wallet-settings">
             <h2 id="wallet-settings-h">Your wallet</h2>
             <div className="setting-line">
@@ -496,7 +460,8 @@ export function YouWalletPage() {
             </div>
           </section>
           {state === "open" && <StatementCard />}
-        </>
+          </div>
+        </div>
       )}
       {bills && <BillSheet rect={bills} onClose={() => setBills(undefined)} onPaid={w.reload} />}
     </>
@@ -890,27 +855,31 @@ export function BusinessWalletPage() {
         </section>
       )}
       {r.data && on && (
-        <>
-          <WalletHero
-            label="Balance"
-            tag={receiveHero(r.data).tag}
-            balance={balance.data?.available_kobo ?? (balance.error ? null : undefined)}
-            balanceProblem={balance.error ? "Not available just now." : undefined}
-            number={acct?.account_number}
-            bank={acct?.bank_name}
-            name={acct?.account_name}
-          />
-          {r.data.payouts_held && <PayoutsHeld whose={r.data.payouts_held} />}
-          <WalletActions send={can("money.pay") ? pageLink("/payments") : undefined} withdraw={can("run.start") ? "/settings/payments#withdraw" : undefined} onBills={can("money.pay") ? setBills : undefined} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
-          {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
-          <RecentMovements seeAll="/money/transactions" channel={WALLET_CHANNEL} />
-          <StatementCard channel={WALLET_CHANNEL} />
-          <p className="hint">
-            <button type="button" className="link" onClick={() => navigate("/settings/payments#withdraw")}>
-              Where withdrawals go, and who approves them
-            </button>
-          </p>
-        </>
+        <div className="wallet-desk">
+          <div>
+            <WalletHero
+              label="Balance"
+              tag={receiveHero(r.data).tag}
+              balance={balance.data?.available_kobo ?? (balance.error ? null : undefined)}
+              balanceProblem={balance.error ? "Not available just now." : undefined}
+              number={acct?.account_number}
+              bank={acct?.bank_name}
+              name={acct?.account_name}
+            />
+            {r.data.payouts_held && <PayoutsHeld whose={r.data.payouts_held} />}
+            <WalletActions send={can("money.pay") ? pageLink("/payments") : undefined} withdraw={can("run.start") ? "/settings/payments#withdraw" : undefined} onBills={can("money.pay") ? setBills : undefined} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
+            {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
+            <RecentMovements seeAll="/money/transactions" channel={WALLET_CHANNEL} />
+          </div>
+          <div>
+            <StatementCard channel={WALLET_CHANNEL} />
+            <p className="hint">
+              <button type="button" className="link" onClick={() => navigate("/settings/payments#withdraw")}>
+                Where withdrawals go, and who approves them
+              </button>
+            </p>
+          </div>
+        </div>
       )}
       {bills && <BillSheet rect={bills} onClose={() => setBills(undefined)} onPaid={balance.reload} />}
     </>

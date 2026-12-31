@@ -13,6 +13,9 @@ import { runLook, stepCounts } from "../lib/lists";
 import { Badge, ErrorBox, Field, Json, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { stepsWords, type RunSavedRead } from "../lib/savedUses";
 import { VoiceTextarea } from "../voiceType";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { useRunAt } from "../lib/runAt";
 
 interface RunDoc {
   run: RunSummary;
@@ -40,7 +43,9 @@ interface SecretRead {
   attempt?: number;
 }
 
-export function RunPage() {
+/** One run: a page, or the panel beside Activity's list (`beside`), where the
+ * steps are read as a list and the canvas is a page away. */
+export function RunPage({ beside }: { beside?: boolean }) {
   const { id = "" } = useParams();
   const { can } = useAuth();
   const [reveal, setReveal] = useState(false);
@@ -49,11 +54,13 @@ export function RunPage() {
   // 15.1, live view).
   const { data, error, reload } = useLoad(() => get<RunDoc>(`/v1/runs/${id}${reveal ? "?reveal=true" : ""}`), [id, reveal]);
   const [streamed, setStreamed] = useState<RunEvent[]>([]);
-  const [view, setView] = useState<"canvas" | "timeline">("canvas");
+  const [view, setView] = useState<"canvas" | "timeline">(beside ? "timeline" : "canvas");
   const [resolving, setResolving] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const act = useAction();
   const advanced = useAdvanced();
+  const columns = useMediaQuery(COLUMNS_FROM);
+  const runAt = useRunAt();
   const { me } = useAuth();
   // Who started it, by name, for whoever may list the members.
   const members = useLoad(() => (can("member.manage") ? get<{ members: { user_id: string; name: string; email: string }[] }>("/v1/members") : Promise.resolve({ members: [] })), []);
@@ -102,21 +109,17 @@ export function RunPage() {
   const form = started?.trigger?.form;
   const look = runLook(shownStatus);
   const steps = stepCounts(rows.map((x) => x.status));
-  return (
-    <>
-      <p className="crumbs">
-        <Link to="/runs" aria-label="Back to Activity">
-          Activity
-        </Link>
-      </p>
-      <section className="run-card" aria-labelledby="run-title">
+  // On a page of its own, wide enough, the steps have the width and what the
+  // run was stands beside them; else one after the other.
+  const cols = columns && !beside;
+  const name = (
         <div className="run-card-head">
           <span className={`list-icon big ${look.tone ?? ""}`}>
             <Icon name={look.icon} />
           </span>
           <div className="run-card-name">
             <div className="run-card-title">
-              <h1 id="run-title">{r.workflow}</h1>
+              {beside ? <h2 id="run-title">{r.workflow}</h2> : <h1 id="run-title">{r.workflow}</h1>}
               <Badge value={shownStatus} />
               {!reveal && !TERMINAL.has(shownStatus) && <span className="hint live-dot">live</span>}
             </div>
@@ -126,6 +129,9 @@ export function RunPage() {
             </p>
           </div>
         </div>
+  );
+  const facts = (
+    <>
         {steps && <p className="run-steps">Steps: {steps}</p>}
         <dl className="kv run-facts">
           {form && (
@@ -166,7 +172,7 @@ export function RunPage() {
               <dt>Started by</dt>
               <dd data-testid="started-by-run">
                 step <code>{data.forks.parent_step}</code> of run{" "}
-                <Link to={`/runs/${data.forks.parent_run_id}`}>
+                <Link to={runAt(data.forks.parent_run_id)}>
                   <code>{data.forks.parent_run_id}</code>
                 </Link>
               </dd>
@@ -177,7 +183,7 @@ export function RunPage() {
               <dt>Started runs</dt>
               <dd data-testid="started-runs">
                 {data.forks?.subflows?.map((c) => (
-                  <Link key={c} to={`/runs/${c}`} style={{ marginRight: 10 }}>
+                  <Link key={c} to={runAt(c)} style={{ marginRight: 10 }}>
                     <code>{c}</code>
                   </Link>
                 ))}
@@ -188,7 +194,7 @@ export function RunPage() {
             <>
               <dt>Resumed from</dt>
               <dd data-testid="resumed-from">
-                <Link to={`/runs/${data.forks.parent_run_id}`}>
+                <Link to={runAt(data.forks.parent_run_id)}>
                   <code>{data.forks.parent_run_id}</code>
                 </Link>
                 {data.forks.resumed_step && <span className="hint"> at step {data.forks.resumed_step}</span>}
@@ -200,7 +206,7 @@ export function RunPage() {
               <dt>Resumed as</dt>
               <dd data-testid="resumed-as">
                 {data.forks?.resumed_by.map((c) => (
-                  <Link key={c} to={`/runs/${c}`} style={{ marginRight: 10 }}>
+                  <Link key={c} to={runAt(c)} style={{ marginRight: 10 }}>
                     <code>{c}</code>
                   </Link>
                 ))}
@@ -208,6 +214,10 @@ export function RunPage() {
             </>
           )}
         </dl>
+    </>
+  );
+  const notices = (
+    <>
         {reversing && !TERMINAL.has(shownStatus) && (
           <div className="notice">
             {r.status === "needs_reconciliation"
@@ -220,7 +230,9 @@ export function RunPage() {
             A step's outcome is unknown and cannot be safely retried. Check with the provider, then resolve the parked step below.
           </div>
         )}
-      </section>
+    </>
+  );
+  const actions = (
       <div className="run-actions">
         <Link className="button" to={`/workflows/${r.workflow_id}?v=${r.version}`}>
           Open the workflow
@@ -244,10 +256,22 @@ export function RunPage() {
           </>
         )}
       </div>
+  );
+  const said = (
+    <>
       <ErrorBox error={act.error} />
       <RepairPanel run={id} status={shownStatus} />
+    </>
+  );
+  const stepsView = (
+    <>
       <div className="toolbar">
         <h2 className="grow">Steps</h2>
+        {beside ? (
+          <Link className="button" to={runAt(r.id, true)}>
+            See it on the canvas
+          </Link>
+        ) : (
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={view === "canvas"} className={view === "canvas" ? "active" : ""} onClick={() => setView("canvas")}>
             Canvas
@@ -256,6 +280,7 @@ export function RunPage() {
             Timeline
           </button>
         </div>
+        )}
       </div>
       {view === "canvas" && <RunCanvas workflow={r.workflow_id} version={r.version} rows={rows} ended={TERMINAL.has(shownStatus)} onSelect={(step) => (setView("timeline"), setTimeout(() => document.querySelector(`[data-testid="step-${CSS.escape(step)}"]`)?.scrollIntoView({ block: "center" }), 0))} />}
       <div className="timeline" hidden={view !== "timeline"}>
@@ -319,6 +344,44 @@ export function RunPage() {
           </tbody>
         </table>
       </details>
+    </>
+  );
+  return (
+    <>
+      <p className="crumbs">
+        <Link to={runAt()} aria-label="Back to Activity">
+          Activity
+        </Link>
+      </p>
+      {cols ? (
+        <>
+          <section className="run-top" aria-labelledby="run-title">
+            {name}
+            {actions}
+          </section>
+          <div className="run-desk run-cols">
+            <div>
+              {notices}
+              {said}
+              {stepsView}
+            </div>
+            <section className="run-side" aria-label="About this run">
+              {facts}
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          <section className="run-card" aria-labelledby="run-title">
+            {name}
+            {facts}
+            {notices}
+          </section>
+          {actions}
+          {said}
+          {stepsView}
+        </>
+      )}
       {resolving && <Resolve run={id} step={resolving} onClose={() => setResolving(null)} onDone={() => (setResolving(null), reload())} />}
       {cancelling && <CancelRun run={id} onClose={() => setCancelling(false)} onDone={() => (setCancelling(false), reload())} />}
     </>

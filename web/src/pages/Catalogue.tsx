@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { del, get, post, type ConnectorInfo } from "../api";
 import { useAuth } from "../auth";
+import { SectionIndex } from "../frame";
+import { useMediaQuery } from "../kit";
+import { SPLIT_FROM } from "../lib/frame";
 import { KINDS, builtInByKind, capabilityLine, diffLines, major, newestPerMajor, writeLines, type CatalogueEntry, type CatalogueVersion, type Diff, type Install } from "../lib/catalogue";
 import { needsConnection } from "../lib/connections";
 import { Badge, ErrorBox, Modal, PageHeader, fmtTime, useAction, useLoad } from "../ui";
@@ -127,6 +130,9 @@ function BuiltIn() {
   const { can } = useAuth();
   const connectors = useLoad(() => get<{ connectors: ConnectorInfo[] }>("/v1/connectors"), []);
   const [search, setSearch] = useState("");
+  // Wide enough, the kinds of service are listed at the left.
+  const index = useMediaQuery(SPLIT_FROM);
+  const kinds = useRef<HTMLDivElement>(null);
   const groups = builtInByKind(connectors.data?.connectors ?? [], search);
   const none = KINDS.every((k) => groups[k.kind].length === 0);
   return (
@@ -138,6 +144,9 @@ function BuiltIn() {
       </label>
       <ErrorBox error={connectors.error} />
       {connectors.data && none && <div className="empty">Nothing matches “{search}”.</div>}
+      <div className={index && !none ? "index-desk" : undefined}>
+        {index && !none && <SectionIndex of={kinds} />}
+        <div ref={kinds}>
       {KINDS.map(
         (k) =>
           groups[k.kind].length > 0 && (
@@ -165,6 +174,8 @@ function BuiltIn() {
             </section>
           ),
       )}
+        </div>
+      </div>
     </section>
   );
 }

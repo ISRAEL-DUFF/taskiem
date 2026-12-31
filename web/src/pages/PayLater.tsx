@@ -104,7 +104,7 @@ export function PayLaterPage() {
       ) : !list.data ? (
         <Skeleton rows={4} label="Loading their terms…" />
       ) : !name ? (
-        <EmptyState icon="links">This business is not linked to you any more.</EmptyState>
+        <EmptyState icon="unlink">This business is not linked to you any more.</EmptyState>
       ) : (
         <BuyerTerms key={link} link={link} name={name} title="Paying later" start={start} onDone={(given) => start && given && nav("/orders/settings")} />
       )}

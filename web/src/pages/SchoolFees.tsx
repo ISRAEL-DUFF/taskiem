@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, useAction, useLoad } from "../ui";
@@ -62,8 +62,8 @@ function useTerm(id: string) {
 function TermLinks({ term }: { term: SchoolTerm }) {
   return (
     <nav className="tabs" aria-label={`${term.name} ${term.session}`}>
-      <Link to={`/schools/terms/${term.id}/fees`}>Fees</Link>
-      <Link to={`/schools/terms/${term.id}/invoices`}>Invoices</Link>
+      <NavLink to={`/schools/terms/${term.id}/fees`}>Fees</NavLink>
+      <NavLink to={`/schools/terms/${term.id}/invoices`}>Invoices</NavLink>
       <Link to="/schools/classes">Classes and terms</Link>
     </nav>
   );
@@ -445,7 +445,7 @@ function InvoiceTheTerm({ term, drafts, onDone }: { term: SchoolTerm; drafts: nu
             </details>
           )}
           {plan.to_invoice > 0 && (
-            <fieldset className="field">
+            <fieldset className="field sf-choices">
               <legend>When they are made</legend>
               <label className="row">
                 <input type="radio" name="send" checked={!send} onChange={() => setSend(false)} /> Keep them as drafts, to check and send later
@@ -570,7 +570,7 @@ export function StudentFeesPanel({ studentID }: { studentID: string }) {
             </p>
           )}
           {optional.length > 0 && (
-            <fieldset className="field">
+            <fieldset className="field sf-choices">
               <legend>Optional items this term</legend>
               {optional.map((it) => (
                 <label key={it.id} className="row">

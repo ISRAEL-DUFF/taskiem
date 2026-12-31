@@ -3,8 +3,9 @@
 // each role may pay without the owner's OK (the owner sets it); and one
 // payment's page, the link the chat sends to confirm with a passkey.
 
-import { useEffect, useState, type MouseEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Split, useNew, useSplit } from "../frame";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
@@ -42,19 +43,48 @@ function StatusPill({ x }: { x: Payment }) {
 type Way = "person" | "account";
 const WAY_TITLE: Record<Way, string> = { person: "Pay someone", account: "Pay an account number" };
 
+/** /payments and /payments/:id for a business: who was paid, and one of the
+ * payments; on a wide window the one beside the list, and what staff may pay
+ * while none is open. On You each is its own page (You.tsx). */
+export function PaymentsRoute() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const { me } = useAuth();
+  const split = useSplit();
+  // A press on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  const onChanged = useCallback(() => setChanged((n) => n + 1), []);
+  if (!split) return id ? <PaymentPage /> : <PaymentsPage />;
+  return (
+    <Split
+      list={<PaymentsPage openId={id} changed={changed} beside />}
+      open={id && <PaymentPage key={id} onChanged={onChanged} />}
+      rest={!!me?.roles.includes("owner") && <LimitsCard />}
+      label="The open payment"
+      closed={`/payments${search}`}
+    />
+  );
+}
+
 /** /payments: the list, Pay someone, and each role's limit. */
-export function PaymentsPage() {
+export function PaymentsPage({ openId, changed = 0, beside }: { openId?: string; changed?: number; beside?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const list = useLoad(() => get<{ payments: Payment[] }>(`/v1/payments${status ? `?status=${encodeURIComponent(status)}` : ""}`), [status]);
   useLiveRefresh(list.reload);
+  useEffect(() => {
+    if (changed) list.reload();
+  }, [changed, list.reload]);
+  // Beside the open one the list keeps what it shows.
+  const kept = beside && status ? `?${params}` : "";
   const { me } = useAuth();
   // On You (personal-money.md §7): the person's own wallet, with nothing
   // of a business's (several at once, each role's limit).
   const you = youMoneyOn();
   const owner = !!me?.roles.includes("owner");
-  const [paying, setPaying] = useState<{ way: Way; from: DOMRect }>();
+  const [paying, setPaying] = useState<{ way: Way; from?: DOMRect }>();
   const [buying, setBuying] = useState<DOMRect>();
+  useNew("payment", () => setPaying({ way: "person" }));
   const payments = list.data?.payments;
   const open = (way: Way) => (e: MouseEvent<HTMLButtonElement>) => setPaying({ way, from: e.currentTarget.getBoundingClientRect() });
   const buttons = (
@@ -121,9 +151,10 @@ export function PaymentsPage() {
           {payments.map((x) => (
             <Item
               key={x.id}
-              to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}
+              to={pageLink(`/payments/${encodeURIComponent(x.id)}`) + kept}
               icon={isBill(x) ? (x.bill?.category === "electricity" ? "bolt" : x.bill?.category === "tv" ? "tv" : "phone") : "money"}
               tone={paymentState(x).tone}
+              current={x.id === openId}
               title={isBill(x) ? billWhat(x) : payeeName(x)}
               side={naira(x.amount_kobo)}
               sub={`${paymentSub(x)} · ${fmtTime(x.created_at)}`}
@@ -134,7 +165,7 @@ export function PaymentsPage() {
         </Items>
       )}
       {!you && <BatchesCard />}
-      {owner && !you && <LimitsCard />}
+      {owner && !you && !beside && <LimitsCard />}
       {buying && <BillSheet rect={buying} onClose={() => setBuying(undefined)} onPaid={list.reload} />}
       {paying && (
         <PaySheet
@@ -261,7 +292,7 @@ function LimitForm({ role, limit, onClose, onSaved }: { role: string; limit?: Pa
 
 /** /payments/:id: one payment. Prepared, it is checked and confirmed here
  * with a passkey (or cancelled); otherwise it says how it went. */
-export function PaymentPage() {
+export function PaymentPage({ onChanged }: { /** Told of a press here: the list beside it reads again. */ onChanged?: () => void } = {}) {
   const { id = "" } = useParams();
   const { data, error, reload } = useLoad(() => get<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(id)}`), [id]);
   useLiveRefresh(reload);
@@ -272,6 +303,7 @@ export function PaymentPage() {
   const done = (p: Payment) => {
     setNow(p);
     reload();
+    onChanged?.();
   };
   const pay = usePayConfirm(x, done);
   const cancel = useAction();

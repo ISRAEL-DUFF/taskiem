@@ -75,6 +75,7 @@ export function CountsCard({
             <Row
               key={c.id}
               letter="#"
+              thing
               title={`${c.reference} · ${c.lines.length === 1 ? "1 item" : `${c.lines.length} items`}${c.full ? ", every item" : ""}`}
               side={
                 c.lost_kobo > 0 ? (

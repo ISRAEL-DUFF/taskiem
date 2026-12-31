@@ -555,7 +555,7 @@ export function formFromInvoice(x: CustomerInvoice): InvoiceForm {
 }
 
 /** A whole number of at least 1, or NaN. */
-function quantityOf(text: string): number {
+export function quantityOf(text: string): number {
   const t = text.trim();
   return /^\d+$/.test(t) && Number(t) >= 1 ? Number(t) : NaN;
 }

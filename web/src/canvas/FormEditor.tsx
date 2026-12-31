@@ -580,7 +580,7 @@ function LiveForms({ workflow }: { workflow: string }) {
           ) : f.access === "members" ? (
             <Link to={`/forms/${f.id}`}>open the form</Link>
           ) : null}{" "}
-          · <Link to="/forms">manage</Link>
+          · <Link to={`/forms/${f.id}/manage`}>manage</Link>
         </li>
       ))}
     </ul>
