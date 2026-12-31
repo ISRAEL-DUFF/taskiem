@@ -24,7 +24,7 @@ It is on **You**, your own side of Taskiem. It deletes you as a person. It does 
 
 Two things stop it:
 
-1. **You own a business, own workflows, or have a role in a business.** That must be handed over first.
+1. **You own a business, own workflows, or have a role in a business.** Give a business you own to somebody else first. If you only work there, ask an owner or an admin to remove you.
 2. **There is money in your Taskiem wallet, or a withdrawal has not finished.** Take the money out first.
 
 ## When to use it
@@ -119,7 +119,7 @@ The phone app has no **Members & keys** page. Do this on the web.
 **On the web**
 
 1. Open the page **Delete your Taskiem account**. **Delete your account** at the foot of Taskiem's website opens it, without signing in.
-2. If it shows an address to write to, write from the phone number or email on your account.
+2. If it shows an address to write to, write from the phone number or email on your account. If it shows none, sign in with a code to your number and delete it in **Settings**, or ask somebody who uses Taskiem to write to a person at Taskiem for you.
 
 **On the phone**
 
@@ -159,8 +159,8 @@ An order you placed is not cancelled. If you do not want it any more, cancel it 
 
 | What you see | What it means, and what to do |
 | --- | --- |
-| "You own businesses on Taskiem", or "You own a business on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account." | You own a business or workflows. No page closes a business, so make another person its owner, then ask them to remove you. If you have nobody to give it to, write to a person at Taskiem, under **Help**. |
-| "You are part of a business on Taskiem. Ask its owner to remove you, then delete your account." | Ask the owner. Then press **I've done this, try again**. |
+| "You own businesses on Taskiem", or "You own a business on Taskiem. Make someone else its owner and ask them to remove you, before you delete your account." | You own a business or workflows. No page closes a business, so make another person its owner, then ask them to remove you. If you have nobody to give it to, write to a person at Taskiem, under **Help**. |
+| "You are part of a business on Taskiem. Ask its owner to remove you, then delete your account." | Ask an owner or an admin of the business. Then press **I've done this, try again**. |
 | "Your Taskiem wallet holds money (some may still be on its way in). Withdraw it to your bank first, then delete your account." | Take the money out from **Wallet** on **You**. |
 | "A withdrawal from your Taskiem wallet has not finished yet. Wait for it to end, then delete your account." | Wait, then try again. |
 | "We could not see what your Taskiem wallet holds just now. Try again in a minute." | Nothing was deleted. Try again. |
@@ -194,7 +194,7 @@ An order you placed is not cancelled. If you do not want it any more, cancel it 
 
 **I wan delete am but e say I own business.** Give the business to another person as its owner, then ask them to remove you.
 
-**How long does it take?** It is at once.
+**How long does it take?** It is at once when you do it in **Settings**. When you ask without signing in, it is three days after Taskiem writes to you, and signing in before then stops it.
 
 ## Related
 

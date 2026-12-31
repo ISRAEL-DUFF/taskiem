@@ -19,7 +19,7 @@ What You is, what its tabs hold, and how it differs from a business.
 | Show more chats when the list is long | Action | Chats, Show more chats | Chats, scroll down | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` `phone:chat/my_chat#ArchivedChatsScreen` |
 | "Your businesses are locked", with Prove it's you, on a phone or browser you have not used before | Message | You, under Chats | You, Chats | No | `settings/proving-its-you.md` | Written | `route:/you` `phone:screens/you#YouHome` |
 | A reminder to add another way to sign in | Message | You, Chats, "Add a way" | No | No | `you/your-side.md` | To do | `route:/you` |
-| An opened link belongs to You while you are in a business: "Open it on You" | Message | The page the link opened | No (the app opens it on You by itself) | No | `you/your-side.md` | To do | `route:/you/chats/:id` `route:/you/wallet/*` `route:/you/pay` `route:/you/payments/:id` `route:/you/taskiem` |
+| An opened link belongs to You while you are in a business: "Open it on You" | Message | The page the link opened | No (the app opens it on You by itself) | No | `you/your-side.md` | To do | `route:/you/*` `route:/you/chats/:id` `route:/you/wallet/*` `route:/you/pay` `route:/you/payments/:id` `route:/you/taskiem` |
 
 ## Start a business or workflows
 
@@ -49,7 +49,6 @@ Your photo, number, email and appearance on You, and signing out.
 | Your email, and whether it is confirmed | Screen | Settings, Your account, Email | No | No | `you/your-account.md` | To do | `route:/you/settings` |
 | Appearance: light, dark or as your device | Setting | Settings, Appearance | No on You (it is in a business's Settings and holds for the whole app) | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/signed_in#_AppearanceSheet` |
 | My pay, for staff paid by a business | Screen | No on You | Settings, Your account, My pay | No | `payroll/my-pay.md` | Written | `phone:screens/you#YouSettingsScreen` |
-| Voice: typing by voice and speaking, on You | Setting | No on You | Settings, Businesses, Voice | No | `you/your-account.md` | To do | `phone:screens/you#YouSettingsScreen` |
 | Sign out | Action | Settings, Sign out | Settings, Sign out | No | `settings/signing-in.md` | Written | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
 
 ## Notifications on You
@@ -441,9 +440,9 @@ Writing to Taskiem's own staff, and what they ask of a person or a business.
 | Read and agree to Taskiem's new terms | Action | The line on top | The line over the bottom bar | No | `you/your-side.md` | To do | `phone:screens/terms#TermsSheet` |
 | "Update Taskiem": the app is too old to work | Message | No | The whole screen | No | `you/your-side.md` | To do | `phone:screens/outdated#OutdatedScreen` |
 | Get a copy of everything Taskiem holds about you | Action | You, Settings, A copy of your data | You, Settings, A copy of your data | No | `you/copy-of-your-data.md` | To do | `route:/you/settings/copy` `web:pages/YouAccount#useProof` `phone:screens/data_copy#DataCopyScreen` `api:POST /v1/me/data-copy/start` `api:POST /v1/me/data-copy/passkey/options` `api:POST /v1/me/data-copy` |
-| Say a phone number you have not used for long is still yours | Action | Sign in | Sign in | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/phone/mine` |
-| Take back an account whose number went to someone else, by the link in the email | Action | The link | The link | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/set-aside/claim` |
-| Agree to, or stop, getting an account back through Taskiem's staff | Action | The link sent | The link sent | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/recovery/look` `api:POST /v1/auth/recovery/confirm` `api:POST /v1/auth/recovery/stop` |
+| Say a phone number you have not used for long is still yours, or is new to you | Action | Sign in, after the code | Sign in, after the code | No | `settings/signing-in.md` | Written | `api:POST /v1/auth/phone/mine` `web/src/pages/Reissued.tsx` |
+| Take back an account whose number went to someone else, by the link in the email | Action | The link in the email | The link, in the phone's browser | No | `settings/signing-in.md` | Written | `api:POST /v1/auth/set-aside/claim` |
+| Agree to, or stop, getting an account back through Taskiem's staff | Action | The link sent | The link, in the phone's browser | The link comes in a linked chat | `settings/signing-in.md` | Written | `api:POST /v1/auth/recovery/look` `api:POST /v1/auth/recovery/confirm` `api:POST /v1/auth/recovery/stop` |
 | A test notification from Taskiem's staff | Message | No | The phone's notifications | No | `you/talk-to-a-person.md` | To do | `push:test` |
 | An electricity token Taskiem's staff sent again | Message | The bell | The bell | A message | `you/talk-to-a-person.md` | To do | `bell:api/ops_bills#tokenAgainTx` |
-| Taskiem tells owners and admins what changed on their business (stopped, checked, back) | Message | The bell | The bell | A message | `shop/checks-by-taskiem.md` | To do | `bell:api/trust#tellOwnersLevel` |
+| Taskiem tells owners and admins what changed on their business (stopped, checked, back) | Message | The bell | The bell | A message on linked WhatsApp or Telegram | `shop/checks-by-taskiem.md` | Written | `bell:api/trust#tellOwnersLevel` |

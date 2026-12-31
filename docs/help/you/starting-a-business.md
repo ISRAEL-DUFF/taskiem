@@ -86,7 +86,7 @@ To stop before the end, type `cancel`. Nothing is made.
 
 **What happens next:** the business is made at once and it opens. On the web, **Get started** shows the first steps. In chat, Taskiem says it is free for 14 days and offers three things to start with, and what you type next goes to the new business. Type `switch` to go back to another. If you signed up with only a phone number, the web first asks you to add an email, a password or a passkey, so that you can sign in on a new phone.
 
-**To undo it:** you cannot. No page deletes a business. You can leave it unused and switch back to **You**.
+**To undo it:** you cannot. No page deletes a business. You can leave it unused and switch back to **You**. After the 14 free days Taskiem still makes a bill for it, but takes nothing by itself unless you saved a card. While you own it you cannot delete your account.
 
 ### Start workflows
 
@@ -160,7 +160,7 @@ Nobody else is told that you started something. If you did it in chat, Taskiem's
 | "you signed in with your organisation's single sign-on: sign in another way to start something" | Sign out, then sign in with your phone number, email or passkey. |
 | "this session has ended: sign in again" | Sign in again. Look in **Your businesses** before you start it a second time. It may have been made. |
 | "You’re offline. Try again when you’re back online." | Turn on your data or Wi-Fi. |
-| **Add a way to sign in on a new phone** fills the page | Your business was made. Add an email, a password or a passkey, and it opens. |
+| **Add a way to sign in on a new phone** fills the page | Your business was made. Add an email, a password or a passkey, and it opens. To do it later, press **Back to your own chats**. |
 | "This number already uses Taskiem." after `new business` in chat | The chat is not linked to your account yet. Start the business on the web or in the app, or link the chat first. |
 | `start` in a linked chat opens a list of topics | In a linked chat, type `new business`. |
 
@@ -180,7 +180,7 @@ Nobody else is told that you started something. If you did it in chat, Taskiem's
 
 **Will my boss know I started my own business?** Taskiem does not tell them.
 
-**I made a mistake in the name. What can I do?** No page changes it. If you have done nothing in it yet, start another with the right name and use that one.
+**I made a mistake in the name. What can I do?** No page changes it. If you have done nothing in it yet, start another with the right name and use that one. The first one stays in your list: no page deletes it.
 
 **I sell and I also run a school. Which one do I choose?** Choose the main one. Then turn on the other parts on the page What your business uses.
 

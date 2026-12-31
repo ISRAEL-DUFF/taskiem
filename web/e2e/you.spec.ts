@@ -193,6 +193,11 @@ test("a new person makes an account with their phone, then starts workflows and 
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/workflows");
   await expect(step).toBeVisible();
+  // Not now: their own side is one press away, and the step waits there.
+  await step.getByTestId("way-step-you").click();
+  await expect(page.getByRole("heading", { name: "Hello, Ngozi" })).toBeVisible();
+  await page.getByRole("button", { name: /Ngozi Eze's workflows/ }).click();
+  await expect(step).toBeVisible();
   await step.getByLabel("New password", { exact: true }).fill("ngozi long password");
   await step.getByLabel("New password again").fill("ngozi long password");
   await step.getByRole("button", { name: "Set password" }).click();
@@ -202,6 +207,16 @@ test("a new person makes an account with their phone, then starts workflows and 
   const me = (await (await page.request.get("/v1/me")).json()) as { tenant_kind: string; areas: Record<string, boolean> };
   expect(me.tenant_kind).toBe("workflows");
   expect(Object.values(me.areas).some(Boolean)).toBe(false);
+
+  // A link to a page of their own, opened in here: offered on You.
+  await page.goto("/you/orders");
+  await expect(page.getByTestId("page-on-you")).toContainText("not in this business");
+  await page.getByTestId("open-on-you").click();
+  await expect(page).toHaveURL(/\/you\/orders$/);
+  await expect(page.getByTestId("page-on-you")).toHaveCount(0);
+  await page.goto("/you");
+  await page.getByRole("button", { name: /Ngozi Eze's workflows/ }).click();
+  await expect(page.getByTestId("switcher-top")).toContainText("Ngozi Eze's workflows");
 
   // Back to You, then a business.
   await page.getByTestId("switcher-top").click();

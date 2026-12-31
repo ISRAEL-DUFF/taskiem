@@ -153,7 +153,7 @@ If the code does not come on WhatsApp, choose **Send by SMS instead**.
 
 **On the phone**
 
-It is not in the settings on **You**. If you are in a business, switch to it, tap **Chats**, the three dots, **Settings**, then **Appearance**. It then holds for **You** too.
+It is not in the settings on **You**. If you are in a business, switch to it, tap **Chats**, the three dots, **Settings**, then **Appearance**. It then holds for **You** too. If you are in no business, the app has no place to choose it.
 
 **What happens next:** the colours change at once, on this browser or phone only.
 

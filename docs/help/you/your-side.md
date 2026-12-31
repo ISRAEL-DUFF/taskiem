@@ -82,7 +82,7 @@ The web has no list of only unread chats or only businesses.
 2. Tap **All**, **Unread**, **Businesses** or **Archived** above the list. They show once you have a chat.
 3. Scroll down for older chats.
 
-**What happens next:** only the list changes. No chat is changed or read. To put a chat away, or bring it back, open the chat and use its menu.
+**What happens next:** only the list changes. No chat is changed or read. To put a chat away, open it, press its three dots and choose **Archive**. To bring it back, choose **Unarchive** there.
 
 **To undo it:** press **Back to chats** on the web, or tap **All** on the phone.
 
@@ -231,9 +231,10 @@ These show on your own screen only:
 | A business in the list has a lock | Press it and prove it is you. Your chats on **You** still work. |
 | "This invitation is no longer there: it was taken back or answered already. Ask the person who invited you for a new one." | Ask the business to invite you again. |
 | I was told I was invited, but I see no invitation | They may have used another number or email. Ask which one. Sign in with it, or give them the one you use. |
-| "There is no page at this address." | You may have opened a link to a part of **You** while inside a business on the web. Switch to **You**, then find the page yourself. |
-| "That link is for a business. Switch to yours, then open it again." on the phone | Tap the three dots, then **Switch to a business**. Then open the link again. |
-| **Add a way to sign in on a new phone** fills the whole page | You are in a business and have no email, password or passkey. Add one and Taskiem opens. The only other choice there is **Sign out**. |
+| "There is no page at this address." | The link is wrong or old. Go to **You** and find the page yourself. |
+| "A page of your own" | You opened a link to a part of **You** while inside a business on the web. Press **Open it on You**. |
+| "That link is for a business. Switch to yours, then open it again." on the phone | Tap the three dots, then the row for switching to a business. Then open the link again. |
+| **Add a way to sign in on a new phone** fills the whole page | You are in a business and have no email, password or passkey. Add one and Taskiem opens. If you want to do it later, press **Back to your own chats** to go to **You**, or **Sign out**. |
 | **Update Taskiem** fills the phone's screen: "This version of the app is older than Taskiem works with." | Update the app from the Play Store or the App Store, then open it. **Try again** says "It still needs the update." until you do. You can use the web meanwhile. |
 | "Taskiem could not be reached. Check your connection and try again." on that same screen | Turn on your data or Wi-Fi and tap **Try again**. |
 | "Nothing unread" | You have read everything. Tap **All** for the other chats. |

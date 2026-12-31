@@ -248,7 +248,7 @@ Phone networks give a number that nobody uses to a new person. So if your accoun
 **On the web**
 
 1. Sign in with your phone number and the code.
-2. At "Is this a new number for you?", press **No, it's still mine**. Do not press **Yes, it's new to me** if the account is yours: that makes a new, empty account, and your number leaves the old one.
+2. At "Is this a new number for you?", press **No, it's still mine**. Do not press **Yes, it's new to me** if the account is yours: that makes a new, empty account, and your number leaves the old one. The page says so under the button.
 3. Prove it's you another way, such as a link to your email.
 
 **On the phone**
@@ -261,7 +261,7 @@ Phone networks give a number that nobody uses to a new person. So if your accoun
 
 You cannot answer this in chat.
 
-**What happens next:** your account opens, with your chats and orders. If it has no other way to prove it's you, you read "We can't open it yet", and it stays shut. That page tells you to add an email or a passkey on your old phone, but only a person who is in a business can add one. Ask somebody to write to a person at Taskiem for you.
+**What happens next:** your account opens, with your chats and orders. If it has no other way to prove it's you, you read "We can't open it yet", and it stays shut. If you are still signed in on your old phone, your chats are there: open **Settings**, then **Help**, and ask a person at Taskiem to help you. If not, ask somebody who uses Taskiem to write there for you, with your number.
 
 **To undo it:** if you pressed **Yes, it's new to me** by mistake, sign in to the old account with its email and password or its passkey. If its email is confirmed, Taskiem also sent a link there: the email is called "Your Taskiem account and its phone number".
 
@@ -396,7 +396,7 @@ A person at Taskiem can give you your old account back with a new number. This i
 ## What it does not do
 
 - It does not keep a browser signed in for more than 12 hours.
-- It does not tell you when somebody signs in with your phone number, your password or a passkey.
+- It does not tell you when somebody signs in with your password or a passkey. It does tell you when your number is used to sign in on a new device.
 - It does not show a list of the browsers you are signed in on. The app shows your phones.
 - There is no button for `sign out everywhere` on the web or in the app.
 - Your company's own sign-in does not work in the app.

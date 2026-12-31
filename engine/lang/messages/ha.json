@@ -7808,7 +7808,7 @@
       "reviewed": false
     },
     "signup.cancelled": {
-      "text": "An tsaya: ba a yi komai ba. Aika *start* don sake farawa.",
+      "text": "An tsaya: ba a yi komai ba. Aika *new business* don sake farawa.",
       "reviewed": false
     },
     "signup.ask_business": {
@@ -10468,6 +10468,14 @@
       "text": "An shirya biyan {amount} ga {to}, {bank} {account}.",
       "reviewed": false,
       "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
+    },
+    "wa.pay.unnamed": {
+      "text": "Bankin bai iya faɗin sunan wannan asusun ba. Tabbatar da lambar da su.",
+      "reviewed": false
+    },
+    "wa.pay.other_name": {
+      "text": "Ka ajiye wannan da sunan {saved}; bankin ya ce {name}. Tabbatar mutumin da ya dace ne kafin ka biya.",
+      "reviewed": false
     },
     "wa.pay.first": {
       "text": "Wannan ne biya na farko zuwa wannan asusun.",

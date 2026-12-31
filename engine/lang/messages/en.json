@@ -9140,7 +9140,7 @@
       "context": "The person said No to the terms: nothing was made"
     },
     "signup.cancelled": {
-      "text": "Stopped: nothing was made. Send *start* to begin again.",
+      "text": "Stopped: nothing was made. Send *new business* to begin again.",
       "reviewed": true,
       "context": "The person cancelled signing up: nothing was made"
     },
@@ -12393,6 +12393,16 @@
       "text": "Ready to pay {amount} to {to}, {bank} {account}.",
       "reviewed": true,
       "context": "A payment prepared, with nothing said about what it is for"
+    },
+    "wa.pay.unnamed": {
+      "text": "The bank could not name this account. Check the number with them.",
+      "reviewed": true,
+      "context": "A prepared payment's warning: the bank could not be asked whose account it is, or does not know it"
+    },
+    "wa.pay.other_name": {
+      "text": "You saved this as {saved}; the bank says {name}. Check it is the right person before you pay.",
+      "reviewed": true,
+      "context": "A prepared payment's warning: the bank's name for a saved account shares no word with the name it was saved under. Args: saved (the person's own name for it), name (the bank's)"
     },
     "wa.pay.first": {
       "text": "This is the first payment to this account.",

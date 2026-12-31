@@ -158,7 +158,7 @@ You cannot confirm this email by typing in chat. Open the link in the email.
 
 **What happens next:** the step is ticked on **Get started**. The link works once, for 24 hours. When you ask for a new one, the old one stops.
 
-**To undo it:** a confirmed email stays confirmed. You can change to another email on your account page.
+**To undo it:** you cannot. A confirmed email stays on your account, and no page changes it to another.
 
 ### Start your business in WhatsApp or Telegram
 
@@ -290,7 +290,8 @@ Answer Taskiem's questions in Slack.
 
 **On the phone**
 
-The app does not show this bar.
+1. A line over the bar at the bottom says "Read and agree to Taskiem's terms". Tap it.
+2. Tap **Read them**, then **I agree** or **Not now**.
 
 **In chat**
 

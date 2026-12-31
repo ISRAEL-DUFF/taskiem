@@ -73,7 +73,7 @@ You can also do it in a chat: press **Tell me when they answer**.
 
 **What happens next:** this phone or browser tells you, even when Taskiem is closed. Do it once on each phone or browser you use.
 
-**To undo it:** on the phone, turn off **Notify me on this phone**. The web has no button to turn it off: block notifications for Taskiem in your browser's own settings.
+**To undo it:** on the phone, turn off **Notify me on this phone**. On the web, press **Stop notifications on this browser** in the same place.
 
 ### Choose what may notify you
 
@@ -104,7 +104,7 @@ You can also do it in a chat: press **Tell me when they answer**.
 2. Tap **What this phone tells you**.
 3. Turn off **Show what the message says**.
 
-**What happens next:** a notification says only that somebody wrote, such as "Someone wrote to you" or "A business wrote to you". No name, words or amount show. Money coming in also says "A business wrote to you", so open **Wallet** too. It is for this phone or browser only.
+**What happens next:** a notification says only what it is about: "Someone wrote to you", "A business wrote to you", "Something about your wallet", "Something about your account" or "Taskiem answered you". No name, words or amount show. It is for this phone or browser only.
 
 **To undo it:** turn it on again.
 
@@ -146,7 +146,7 @@ Turning off **Offers** makes offers quiet. It does not stop a business from send
 - **Starts as:** off, until you tap **Yes** when the app asks.
 - **When you change it:** at once, for this phone only.
 - **Who can change it:** you.
-- **Where:** phone. On the web, the same is **Notify me on this browser**, which can be turned on but not off.
+- **Where:** phone. On the web, the same is **Notify me on this browser**, and **Stop notifications on this browser** to turn it off.
 
 ### Show what the message says
 
@@ -200,7 +200,6 @@ A chat you muted sends nothing.
 - It does not choose a sound, or quiet hours. Use your phone's own settings.
 - It does not send you emails about messages.
 - It does not stop messages from coming into the chat.
-- The web cannot turn itself off once it is on.
 
 ## Questions people ask
 

@@ -7807,7 +7807,7 @@
       "reviewed": false
     },
     "signup.cancelled": {
-      "text": "Akwụsịla: emeghị ihe ọ bụla. Zipu *start* ịmalite ọzọ.",
+      "text": "Akwụsịla: emeghị ihe ọ bụla. Zipu *new business* ịmalite ọzọ.",
       "reviewed": false
     },
     "signup.ask_business": {
@@ -10467,6 +10467,14 @@
       "text": "Ọ dị njikere ịkwụ {amount} nye {to}, {bank} {account}.",
       "reviewed": false,
       "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
+    },
+    "wa.pay.unnamed": {
+      "text": "Ụlọ akụ enweghị ike ịkpọ aha akaụntụ a. Jiri ha lelee nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.pay.other_name": {
+      "text": "I chekwara nke a dị ka {saved}; ụlọ akụ na-ekwu {name}. Lelee na ọ bụ onye ziri ezi tupu ị kwụọ.",
+      "reviewed": false
     },
     "wa.pay.first": {
       "text": "Nke a bụ ịkwụ ụgwọ mbụ n'akaụntụ a.",

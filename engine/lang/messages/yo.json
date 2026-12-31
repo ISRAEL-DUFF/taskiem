@@ -7809,7 +7809,7 @@
       "reviewed": false
     },
     "signup.cancelled": {
-      "text": "A ti dúró: a kò ṣe nǹkan kan. Fi *start* ránṣẹ́ láti tún bẹ̀rẹ̀.",
+      "text": "A ti dúró: a kò ṣe nǹkan kan. Fi *new business* ránṣẹ́ láti tún bẹ̀rẹ̀.",
       "reviewed": false
     },
     "signup.ask_business": {
@@ -10469,6 +10469,14 @@
       "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}.",
       "reviewed": false,
       "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
+    },
+    "wa.pay.unnamed": {
+      "text": "Báńkì kò lè sọ orúkọ àkáǹtì yìí. Ẹ bá wọn yẹ nọ́ńbà náà wò.",
+      "reviewed": false
+    },
+    "wa.pay.other_name": {
+      "text": "Ẹ fi orúkọ {saved} pamọ́; báńkì sọ pé {name} ni. Ẹ rí i dájú pé ẹni tó tọ́ ni kí ẹ tó sanwó.",
+      "reviewed": false
     },
     "wa.pay.first": {
       "text": "Èyí ni ìsanwó àkọ́kọ́ sí àkáǹtì yìí.",

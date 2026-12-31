@@ -111,7 +111,7 @@ What you can do depends on what you still have. You do not need the old phone it
 | A passkey on another phone or computer | There, choose **Sign in with email**, then **Sign in with a passkey**. Then change your number. |
 | WhatsApp or Telegram that you linked, still open | Send `password` to Taskiem there for a link to choose a new password. Your email must be confirmed. |
 | Only an email, and you never set a password | The email does not let you in alone. You need your number back first. |
-| None of these | There is no way in. Ask your network to put your old number on a new SIM, then sign in with a code. |
+| None of these | Ask your network to put your old number on a new SIM, then sign in with a code. If they can't, ask somebody who uses Taskiem to write to a person at Taskiem for you, under **Help** in their **Settings**. |
 
 **On the web**
 
@@ -273,7 +273,7 @@ You cannot delete your account in chat.
 | You change your number | Your new number, and your old one when it is needed | A 6-digit code on WhatsApp, or by SMS when you press **Send by SMS instead** |
 | You add an email | That address | An email, "Confirm your email for Taskiem" |
 | Your password is changed | Your email | An email, "Your Taskiem password was changed" |
-| Your number is changed | Nobody | Nothing is sent |
+| Your number is changed | You | A message in your linked chat and an email. The old number is told too |
 | You delete your account | Businesses you chatted with | A line in the chat, "This customer left Taskiem" |
 
 You cannot turn these off.

@@ -120,7 +120,7 @@ func (s *Server) deleteBlockers(w http.ResponseWriter, r *http.Request, person u
 	}
 	if len(ownedNames) > 0 {
 		writeJSON(w, http.StatusConflict, map[string]any{"owns_business": true, "businesses": ownedNames,
-			"error": "You own a business on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account."})
+			"error": "You own a business on Taskiem. Make someone else its owner and ask them to remove you, before you delete your account."})
 		return true
 	}
 	writeJSON(w, http.StatusConflict, map[string]any{"in_business": true, "businesses": names,

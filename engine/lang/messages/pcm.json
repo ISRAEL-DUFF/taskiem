@@ -8021,7 +8021,7 @@
       "reviewed": false
     },
     "signup.cancelled": {
-      "text": "E don stop: we no make anything. Send *start* to begin again.",
+      "text": "E don stop: we no make anything. Send *new business* to begin again.",
       "reviewed": false
     },
     "signup.ask_business": {
@@ -10781,6 +10781,14 @@
       "text": "E don ready to pay {amount} to {to}, {bank} {account}.",
       "reviewed": false,
       "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
+    },
+    "wa.pay.unnamed": {
+      "text": "The bank no fit tell us the name for this account. Ask dem make you check the number.",
+      "reviewed": false
+    },
+    "wa.pay.other_name": {
+      "text": "You save am as {saved}; the bank talk say na {name}. Check say na the correct person before you pay.",
+      "reviewed": false
     },
     "wa.pay.first": {
       "text": "Na the first payment to this account be this.",

@@ -318,6 +318,6 @@ Messages Taskiem sends on WhatsApp that other pages explain.
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | To you: a 6-digit code, to link your WhatsApp | Message | No | No | WhatsApp | `settings/link-whatsapp.md` | Written | `whatsapp:taskiem_otp` `api/whatsapp.go` |
-| To you: a code to sign in or sign up with WhatsApp | Message | No | No | WhatsApp | `settings/signing-in.md` | To do | `whatsapp:taskiem_otp` `api/chat_signin.go` `api/app_signup.go` |
+| To you: a code to sign in or sign up with WhatsApp | Message | No | No | WhatsApp | `settings/signing-in.md` | Written | `whatsapp:taskiem_otp` `api/chat_signin.go` `api/app_signup.go` |
 | To a customer or anyone outside the business who asked for updates: a workflow's message, when they have not written in the last 24 hours | Message | No | No | WhatsApp | `chat/people-you-message.md` | Written | `whatsapp:taskiem_update` `api/reach.go` |
 | The same update with a Reply in Taskiem button, when the business offers its chat link | Message | No | No | WhatsApp | `chat/people-you-message.md` | Written | `whatsapp:taskiem_update_chat` `api/reach.go` |

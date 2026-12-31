@@ -5,7 +5,7 @@ import { ApiError, del, get, post, put, putForm, type ProofWays } from "../api";
 import { useAuth } from "../auth";
 import { dateLabel } from "../lib/invoices";
 import { sentWords, showPhone, testModeVia } from "../lib/phone";
-import { browserEnv, enableYouPush, findYouDevice, previewWords, pushSupport, serverKey, setYouPreview, type PushDevice } from "../lib/push";
+import { browserEnv, disableYouPush, enableYouPush, findYouDevice, previewWords, pushSupport, serverKey, setYouPreview, type PushDevice } from "../lib/push";
 import {
   accountDeletedPath,
   deleteBlocked,
@@ -174,6 +174,13 @@ export function YouBrowserPush() {
       setSt(device ? { k: "on", device } : { k: "failed" });
     });
   };
+  const turnOff = () => {
+    setProblem(undefined);
+    setSaving(true);
+    void disableYouPush()
+      .then((ok) => (ok ? setSt({ k: "off" }) : setProblem("That did not save. Check your connection and try again.")))
+      .finally(() => setSaving(false));
+  };
   const preview = (on: boolean) => {
     if (st.k !== "on") return;
     const was = st.device;
@@ -210,6 +217,9 @@ export function YouBrowserPush() {
               {problem}
             </p>
           )}
+          <button type="button" disabled={saving} onClick={turnOff} data-testid="you-push-off">
+            Stop notifications on this browser
+          </button>
         </>
       ) : (
         <>

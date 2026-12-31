@@ -270,7 +270,7 @@ export function DeleteAccountPage() {
       <Section title="If you run or work in a business">
         <p>
           An account that owns a business, or has a role in one, cannot be deleted until that is handed over, because the business's records name you
-          for what you did there. Make someone else the owner (the business's Members page), or ask its owner to remove you, then delete your account.
+          for what you did there. Make someone else the owner (the business's Members &amp; keys page) and ask them to remove you, or ask its owner to remove you, then delete your account.
         </p>
       </Section>
 
@@ -281,6 +281,10 @@ export function DeleteAccountPage() {
           <li>Your saved addresses, contacts' matches, settings and notification choices.</li>
           <li>Your sessions: you are signed out on every phone and computer at once.</li>
         </ul>
+        <p>
+          Your Taskiem wallet, if you have one, closes. Take its money out first: an account with money in its wallet is not deleted, and money sent
+          to the wallet's account number afterwards does not reach you.
+        </p>
         <p>It happens at once. Each business you chatted with is told only that this customer left Taskiem.</p>
       </Section>
 

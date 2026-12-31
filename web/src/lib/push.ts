@@ -340,12 +340,29 @@ export async function setYouPreview(id: string, preview: boolean): Promise<PushD
   return view.devices.find((d) => d.id === id);
 }
 
+/** This browser stops being the person's own device (You). Its subscription
+ * is kept: their businesses may use it. False when it could not be told. */
+export async function disableYouPush(): Promise<boolean> {
+  const sub = await thisSubscription();
+  try {
+    if (sub) await del("/v1/me/push?side=you", { endpoint: sub.endpoint });
+  } catch {
+    return false;
+  }
+  try {
+    localStorage.removeItem(YOU_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+  return true;
+}
+
 /** What a notification of a message says, by the preview choice (the
  * server's words when it is off). */
 export function previewWords(preview: boolean): string {
   return preview
     ? "On: a notification shows who wrote and the start of the message."
-    : "Off: a notification says only \u201cSomeone wrote to you\u201d, with no name or words.";
+    : "Off: a notification says only what it is about, such as \u201cSomeone wrote to you\u201d, with no name, words or amount.";
 }
 
 /**

@@ -790,7 +790,7 @@ for (const width of [390, 360])
         return r.fulfill(
           json(
             {
-              error: "You own a business on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account.",
+              error: "You own a business on Taskiem. Make someone else its owner and ask them to remove you, before you delete your account.",
               owns_business: true,
               businesses: ["Ada Kitchen"],
             },

@@ -217,7 +217,7 @@ void main() {
     await settle(t);
     await press(t, find.textContaining('Send a code to'));
     expect(
-      find.text('You own Mama’s Kitchen and Bola Stores on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account.'),
+      find.text('You own Mama’s Kitchen and Bola Stores on Taskiem. Make someone else its owner and ask them to remove you, before you delete your account.'),
       findsOneWidget,
     );
     expect(find.text('Delete my account'), findsNothing);

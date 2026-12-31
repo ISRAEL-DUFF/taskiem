@@ -476,7 +476,7 @@ String deleteProblem(Object e) {
     final names = (e.body['businesses'] as List?)?.whereType<String>().toList() ?? const <String>[];
     final list = names.isEmpty ? '' : names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
     if (e.has('owns_business')) {
-      return 'You own ${list.isEmpty ? 'a business' : list} on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account.';
+      return 'You own ${list.isEmpty ? 'a business' : list} on Taskiem. Make someone else its owner and ask them to remove you, before you delete your account.';
     }
     if (e.has('in_business')) {
       return 'You are part of ${list.isEmpty ? 'a business' : list} on Taskiem. Ask its owner to remove you, then delete your account.';
