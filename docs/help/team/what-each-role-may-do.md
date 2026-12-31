@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [engine/access/access.go, api/auth.go, api/roles.go, api/server.go, api/desk.go, api/staff.go, api/chat_invites.go, web/src/App.tsx, web/src/lib/navGroups.ts, web/src/pages/Members.tsx, web/src/pages/Approvals.tsx, web/src/pages/Desk.tsx, api/chat_briefing.go, mobile/lib/main.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/screens/settings_more.dart, mobile/lib/school/school_clearance.dart, engine/lang/messages/en.json]
-verified: 96f1c2666
+verified: 983da2648
 ---
 
 # What each role may do

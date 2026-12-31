@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontStock.tsx, web/src/lib/stock.ts, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/lib/tools.ts, web/src/pages/Storefront.tsx, web/src/pages/Tables.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/stock_items.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/table_tool.dart, api/stock.go, api/stock_counted.go, api/stock_variants.go, api/whatsapp_stock.go, api/whatsapp_storefront.go, api/chat_tables_files.go, api/server.go, engine/stock/items.go, engine/stock/stock.go, engine/stock/words.go, engine/storefront/store.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Items you count

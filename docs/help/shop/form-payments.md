@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontForms.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, mobile/lib/chat/storefront_orders_page.dart, api/storefront_orders.go, api/moderation.go, api/chat_publish.go, api/chat_order_paid.go, api/you_pays.go, engine/billing/service.go, engine/storefront/actions.go, engine/storefront/orders.go, engine/storefront/matched.go, engine/storefront/refunds.go, engine/storefront/bookings.go, engine/publicweb/status.go, engine/publicweb/ordertransfer.go, engine/publicweb/bag.go, engine/publicweb/changes.go, engine/publicweb/joint.go, engine/db/migrations/00285_storefront_claims.sql, engine/lang/messages/en.json, templates/library/storefront-order.json, templates/library/storefront-booking.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Payment on a form

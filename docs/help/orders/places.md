@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderPlaces.tsx, web/src/lib/orderPlaces.ts, web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/PickupAddress.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/Storefront.tsx, web/src/lib/storefront.ts, web/src/pages/PersonTools.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/pickup_address.dart, mobile/lib/chat/discover_settings.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/basket.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/my_chat_tools.dart, mobile/lib/chat/order_sheet.dart, web/src/pages/StorefrontOrders.tsx, api/order_places.go, api/order_auto_accept.go, api/pickup_from.go, api/order_drafts_places.go, api/order_queue.go, api/order_card.go, api/order_days.go, api/customer_door_tools.go, engine/orderqueue/orderqueue.go, engine/publicweb/pickups.go, engine/publicweb/forms.go, engine/storefront/model.go, engine/storefront/actions.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01521_places_fixes.sql, engine/db/migrations/01840_pickup_from.sql]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Places you sell from

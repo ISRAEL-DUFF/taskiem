@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [stock, links]
 on: [web, phone, chat]
 sources: [web/src/pages/PriceLists.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/ChatDeal.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/pricelists.ts, web/src/lib/deals.ts, web/src/lib/tools.ts, mobile/lib/chat/price_lists_page.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/service_form.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/deal.dart, mobile/lib/chat/tool_sheet.dart, api/price_lists.go, api/trade_deals.go, api/link_orders.go, api/areas.go, engine/links/prices.go, engine/links/deals.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Price lists

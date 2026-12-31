@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money_sale.go, mobile/lib/chat/transactions_page.dart, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Match money to invoices

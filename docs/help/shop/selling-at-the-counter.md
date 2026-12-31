@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatStaff.tsx, web/src/pages/ChatSaleCard.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatComposer.tsx, web/src/lib/staff.ts, web/src/lib/tools.ts, mobile/lib/chat/sell_sheet.dart, mobile/lib/chat/sale_card.dart, mobile/lib/chat/sale_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/products_page.dart, api/stock_sale_card.go, api/stock_sales.go, api/chat_briefing.go, api/chat_actions.go, api/staff_clock.go, engine/access/access.go]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Selling at the counter

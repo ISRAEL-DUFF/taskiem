@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontStock.tsx, web/src/pages/ChatStaff.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatSaleCard.tsx, web/src/lib/stock.ts, web/src/lib/staff.ts, web/src/App.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/sell_sheet.dart, mobile/lib/chat/sale_page.dart, mobile/lib/chat/sale_card.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tool_sheet.dart, api/stock_sales.go, api/stock_sale_card.go, api/stock.go, api/whatsapp_stock.go, api/stock_words.go, api/chat_briefing.go, api/chat_everyday_answers.go, api/chat_debtors.go, api/money_sale.go, api/voice_undo.go, api/stock_undo.go, engine/stock/sales.go, engine/stock/salewords.go, engine/stock/undo.go, engine/stock/evening.go, engine/stock/mirror.go, engine/moneydigest/moneydigest.go, engine/invoicing/match.go, engine/leaks/leaks.go, api/chat_leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Recording sales

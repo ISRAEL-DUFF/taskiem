@@ -9,7 +9,7 @@ who_can_change: [anyone]
 needs: [storefront]
 on: [web, phone]
 sources: [engine/publicweb/storefront.go, engine/publicweb/item.go, engine/publicweb/forms.go, engine/publicweb/bag.go, engine/publicweb/booking.go, engine/publicweb/status.go, engine/publicweb/changes.go, engine/publicweb/heldchange.go, engine/publicweb/ordertransfer.go, engine/publicweb/orderrate.go, engine/publicweb/report.go, engine/publicweb/invoicepay.go, engine/publicweb/look.go, engine/publicweb/publicweb.go, engine/publicweb/templates/shared/shop.html, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/clean/storefront.html, engine/publicweb/templates/clean/form.html, engine/publicweb/templates/clean/booking.html, engine/publicweb/templates/clean/status.html, engine/publicweb/templates/clean/report.html, engine/publicweb/templates/clean/unavailable.html, engine/publicweb/templates/clean/notfound.html, engine/publicweb/templates/clean/setup.html, engine/storefront/bookings.go, engine/storefront/orders.go, engine/storefront/slots.go, engine/storefront/store.go, engine/invoicing/accounts.go, engine/db/migrations/00243_dispatch.sql, engine/db/migrations/00285_storefront_claims.sql]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Ordering from a shop page

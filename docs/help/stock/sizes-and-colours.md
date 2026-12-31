@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/SizesForms.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/ChatTools.tsx, web/src/lib/variants.ts, web/src/lib/tools.ts, mobile/lib/chat/sizes_forms.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/stock_items.dart, mobile/lib/chat/tool_sheet.dart, api/stock_variants.go, api/stock_group.go, api/stock_counted.go, api/whatsapp_sizes.go, api/whatsapp_stock.go, engine/variants/variants.go, engine/productstock/productstock.go, engine/access/access.go]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Sizes and colours

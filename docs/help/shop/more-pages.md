@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontFronts.tsx, web/src/pages/FrontItems.tsx, web/src/pages/FoodHours.tsx, web/src/pages/OneProductFront.tsx, web/src/pages/PhotoStrip.tsx, web/src/lib/fronts.ts, mobile/lib/chat/front_items_page.dart, mobile/lib/chat/products_page.dart, api/storefront_fronts.go, api/storefront_front_items.go, api/storefront_oneproduct.go, api/chat_fronts.go, api/chat_oneproduct.go, engine/storefront/fronts.go, engine/storefront/oneproduct.go, engine/storefront/store.go, engine/storefront/kinds/shop.json, engine/storefront/kinds/one-product.json, engine/storefront/kinds/food.json, engine/storefront/kinds/hire.json, engine/storefront/kinds/spaces.json, engine/storefront/kinds/tickets.json, engine/storefront/kinds/classes.json, engine/storefront/kinds/quotes.json, engine/storefront/kinds/questions.json, engine/storefront/kinds/callbacks.json, engine/storefront/kinds/custom.json, engine/publicweb/storefront.go, engine/publicweb/forms.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # More pages

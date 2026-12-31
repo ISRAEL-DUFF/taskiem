@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Storefront.tsx, web/src/pages/StorefrontPreview.tsx, web/src/pages/Areas.tsx, web/src/lib/storefront.ts, web/src/lib/trust.ts, api/storefront.go, api/areas.go, api/moderation.go, api/trust.go, api/whatsapp_storefront.go, api/chat_actions.go, engine/storefront/model.go, engine/storefront/store.go, engine/storefront/words.go, engine/publicnames/publicnames.go, engine/areas/areas.go, engine/access/access.go, engine/publicweb/storefront.go, engine/publicweb/templates/clean/storefront.html, engine/publicweb/templates/clean/setup.html, engine/publicweb/templates/clean/notfound.html, engine/publicweb/templates/clean/embedsetup.html, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Set up your shop page

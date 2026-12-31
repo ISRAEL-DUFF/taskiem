@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders, stock]
 on: [web, phone]
 sources: [web/src/pages/MadeDaily.tsx, web/src/lib/madeDaily.ts, web/src/pages/ChatToolForms.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/OrderQueue.tsx, mobile/lib/chat/made_daily.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/orders_tab.dart, api/order_made_daily.go, api/order_queue.go, api/order_batch.go, api/storefront_bookings.go, api/areas.go, engine/orderqueue/orderqueue.go, engine/storefront/removed.go, engine/storefront/made_daily.go, engine/db/migrations/01519_places.sql, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Made daily and made to order

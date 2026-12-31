@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [stock]
 on: [web, phone, chat]
 sources: [api/chat_briefing.go, api/chat_actions.go, api/chat_office_find.go, api/staff_clock.go, api/staff_figures.go, api/bills.go, api/server.go, engine/stock/sales.go, engine/access/access.go, web/src/pages/ChatStaff.tsx, web/src/pages/TaskiemChat.tsx, web/src/lib/staff.ts, web/src/lib/tools.ts, web/src/lib/team.ts, mobile/lib/chat/sell_sheet.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/tools.dart]
-verified: feb8ee351
+verified: 983da2648
 ---
 
 # Hand a shift over

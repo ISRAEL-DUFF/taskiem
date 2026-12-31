@@ -9,7 +9,7 @@ who_can_change: []
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/WaitingOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, api/storefront_orders.go, api/chat_fronts.go, api/chat_order_steps.go, api/whatsapp_storefront.go, api/order_places.go, api/auth.go, api/server.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # All customer orders

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatToolForms.tsx, web/src/pages/ChatTools.tsx, web/src/pages/StorefrontBookings.tsx, web/src/lib/tools.ts, web/src/lib/bookings.ts, web/src/lib/storefront.ts, mobile/lib/chat/service_form.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/bookings_page.dart, api/whatsapp_storefront.go, api/chat_publish.go, api/chat_actions.go, engine/access/access.go, engine/publicweb/templates/kitchen/storefront.html, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Services

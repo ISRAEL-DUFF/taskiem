@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/FrontItems.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/Tables.tsx, web/src/pages/Storefront.tsx, web/src/lib/orders.ts, web/src/App.tsx, mobile/lib/chat/table_tool.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/front_items_page.dart, api/chat_fronts.go, api/storefront_front_items.go, api/storefront.go, api/storefront_orders.go, api/order_batch.go, engine/storefront/kinds/hire.json, engine/storefront/kinds/spaces.json, engine/storefront/kinds/tickets.json, engine/storefront/kinds/classes.json, engine/storefront/fronts.go, engine/storefront/actions.go, engine/storefront/tickets.go, engine/storefront/classes.go, engine/storefront/orders.go, engine/storefront/bookings.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/db/migrations/01531_storefront_claim_lines.sql, engine/db/migrations/01533_public_change_held.sql, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-hire.json, templates/library/storefront-space.json, templates/library/storefront-tickets.json, templates/library/storefront-classes.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Events, classes, hire and spaces

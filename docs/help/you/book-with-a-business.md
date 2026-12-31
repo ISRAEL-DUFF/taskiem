@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PersonTools.tsx, web/src/pages/PersonChats.tsx, web/src/pages/YouOrders.tsx, web/src/lib/personchat.ts, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/my_chat_tools.dart, api/customer_door_tools.go, api/link_bookings.go, engine/storefront/slots.go, engine/publicweb/changes.go, engine/lang/messages/en.json]
-verified: 081b02417
+verified: 983da2648
 ---
 
 # Book with a business

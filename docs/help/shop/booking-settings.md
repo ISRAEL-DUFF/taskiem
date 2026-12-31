@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontBookings.tsx, web/src/pages/Tables.tsx, web/src/lib/bookings.ts, web/src/App.tsx, mobile/lib/chat/bookings_page.dart, mobile/lib/chat/service_form.dart, mobile/lib/chat/table_tool.dart, mobile/lib/chat/tools.dart, api/storefront_bookings.go, api/storefront_make.go, api/storefront.go, api/whatsapp_storefront.go, api/whatsapp_bookings.go, engine/storefront/slots.go, engine/storefront/services.go, engine/publicweb/booking.go, engine/publicweb/changes.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-booking.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Booking settings

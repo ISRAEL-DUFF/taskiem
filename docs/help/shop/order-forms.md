@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, chat]
 sources: [web/src/pages/StorefrontForms.tsx, web/src/pages/Storefront.tsx, web/src/pages/StorefrontFronts.tsx, web/src/pages/FrontItems.tsx, web/src/pages/SellForm.tsx, web/src/pages/Dispatch.tsx, web/src/pages/DeskMore.tsx, web/src/lib/orders.ts, web/src/lib/fronts.ts, web/src/lib/orderPlaces.ts, api/storefront_orders.go, api/storefront_fronts.go, api/storefront_quotes.go, api/pickup_from.go, api/moderation.go, api/chat_fronts.go, api/chat_publish.go, api/whatsapp_storefront.go, api/areas.go, api/server.go, api/order_batch.go, engine/storefront/actions.go, engine/storefront/answers.go, engine/storefront/quotes.go, engine/storefront/orders.go, engine/storefront/kinds.go, engine/publicweb/forms.go, engine/publicweb/joint.go, engine/publicweb/publicweb.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, templates/library/storefront-booking.json, templates/library/storefront-quote.json, templates/library/storefront-hire.json, templates/library/storefront-space.json, templates/library/storefront-tickets.json, templates/library/storefront-classes.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Order forms

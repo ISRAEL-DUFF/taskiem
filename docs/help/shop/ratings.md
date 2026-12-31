@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone]
 sources: [api/ratings.go, api/server.go, api/auth.go, engine/discover/ratings.go, engine/db/migrations/01495_ratings.sql, mobile/lib/chat/ratings_page.dart, mobile/lib/chat/rating.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/market.dart, mobile/lib/screens/signed_in.dart, web/src/pages/OrderCard.tsx, web/src/pages/PersonChats.tsx, web/src/lib/orderCard.ts]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Ratings

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, stock]
 on: [web, phone, chat]
 sources: [web/src/pages/Storefront.tsx, web/src/pages/PhotoStrip.tsx, web/src/pages/PhotoAdd.tsx, web/src/pages/ProductPhotos.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/lib/tools.ts, web/src/lib/photos.ts, web/src/lib/storefront.ts, mobile/lib/chat/products_page.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/today_tab.dart, api/storefront.go, api/stock.go, api/whatsapp_storefront.go, api/chat_actions.go, api/areas.go, api/moderation.go, engine/storefront/store.go, engine/storefront/words.go, engine/storefront/price_history.go, engine/access/access.go, engine/publicweb/publicweb.go, engine/publicweb/templates/shared/shop.html, engine/publicweb/templates/kitchen/storefront.html, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Products

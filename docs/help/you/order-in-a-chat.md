@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/PersonChats.tsx, web/src/pages/PersonTools.tsx, web/src/pages/Shop.tsx, web/src/pages/CheckoutWays.tsx, web/src/pages/OrderCard.tsx, web/src/pages/AppCards.tsx, web/src/pages/PayByTransfer.tsx, web/src/lib/personchat.ts, web/src/lib/paybytransfer.ts, web/src/lib/invoicebank.ts, mobile/lib/chat/my_chat.dart, mobile/lib/chat/my_chat_tools.dart, mobile/lib/chat/shop.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/door.dart, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/claims.dart, api/customer_door_tools.go, api/customer_order_transfer.go, api/customer_invoice_transfer.go, api/payment_claims.go, api/order_buttons.go, api/ratings.go, api/receipts.go]
-verified: 081b02417
+verified: 983da2648
 ---
 
 # Order in a chat

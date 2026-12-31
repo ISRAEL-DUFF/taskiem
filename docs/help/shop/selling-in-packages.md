@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, chat]
 sources: [web/src/pages/SellForm.tsx, web/src/pages/OneProductFront.tsx, web/src/pages/StorefrontFronts.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/sell.ts, api/chat_oneproduct.go, api/storefront_oneproduct.go, engine/storefront/packages.go, engine/storefront/oneproduct.go, engine/publicweb/oneproduct.go, engine/publicweb/templates/shared/oneproduct.html, engine/access/access.go, engine/lang/messages/en.json]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Selling in packages

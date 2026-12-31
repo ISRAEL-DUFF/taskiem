@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web, chat]
 sources: [deploy/plans.yaml, engine/billing/plans.go, engine/billing/service.go, engine/billing/change.go, engine/runtime/limits.go, engine/runtime/store.go, engine/runtime/containerstep.go, engine/whatsapp/usage.go, engine/sender/sender.go, engine/forms/followup.go, engine/embedsites/embedsites.go, engine/links/messages.go, engine/datatables/datatables.go, engine/access/access.go, api/limits.go, api/billing.go, api/trust.go, api/moderation.go, api/saved.go, api/pages_starters.go, api/datatables.go, api/order_batch.go, api/voice_allowance.go, api/whatsapp_voice.go, api/ai.go, api/chat_doors.go, web/src/pages/Billing.tsx, web/src/pages/Settings.tsx, web/src/lib/billing.ts, web/src/App.tsx]
-verified: 5f690ee3e
+verified: 983da2648
 ---
 
 # Plans and limits

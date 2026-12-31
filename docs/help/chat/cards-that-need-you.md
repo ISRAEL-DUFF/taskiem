@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone, chat]
 sources: [api/chat_alerts.go, api/chat_briefing.go, api/chat_money_in_card.go, api/chat_money_week.go, api/chat_leaks.go, api/order_days.go, api/order_drafts.go, api/customer_app.go, api/dispatch_confirm.go, api/trade_deals.go, api/pages_alerts.go, api/pickup_from.go, api/storefront_followups.go, api/link_pay_later.go, api/chat_tools.go, api/chat_history.go, api/auth.go, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatStaff.tsx, web/src/pages/ChatStockCard.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Links.tsx, web/src/lib/alerts.ts, web/src/lib/staff.ts, mobile/lib/chat/alerts.dart, mobile/lib/chat/stock_card.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/chats.dart, engine/access/access.go]
-verified: 32c4c5d3b
+verified: 983da2648
 ---
 
 # Cards that need you

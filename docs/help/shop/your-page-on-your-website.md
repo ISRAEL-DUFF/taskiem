@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web]
 sources: [web/src/pages/StorefrontEmbedSites.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/SellForm.tsx, web/src/pages/Storefront.tsx, web/src/lib/embedsites.ts, web/src/lib/registrars.ts, api/embedsites.go, api/storefront_quotes.go, api/web_designer.go, engine/embedsites/embedsites.go, engine/publicnames/publicnames.go, engine/runtime/limits.go, engine/alerts/owners.go, engine/publicweb/publicweb.go, engine/publicweb/embednotice.go, engine/publicweb/forms.go, engine/publicweb/templates/clean/embedsetup.html, engine/access/access.go]
-verified: 498722b4b
+verified: 983da2648
 ---
 
 # Your page on your website
