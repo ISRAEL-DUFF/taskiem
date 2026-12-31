@@ -558,3 +558,31 @@ A person's devices can also be registered with no business, from a personal sess
 ## Chat marks taken off (2026-12-31)
 
 The words of a push are often the ones a chat app is sent too, with WhatsApp's marks (`*bold*`, `_italic_`, `~struck~`, `` `code` ``), and a phone showed the marks as they are ("\*Rivers Foods\* ordered…"). They are taken off where every push is built (`drainPushOf`) and where the bell is read (`notices.ListTx`), so an item kept before this is clean too; the browser's own notification from an open page does the same (`unmarked` in `web/src/lib/chatNotify.ts`). The rule is `plain.Unmarked`: only a pair around words goes, so `2*3*4`, `my_file_name` and `****1234` stay. Chat apps and Taskiem's own chat still get the marks.
+
+## What a phone shows (2026-12-31)
+
+As drawn and agreed with the founder (five boards: a lock screen, chats, iPhone, words hidden, money and security).
+
+**The words.** An order says who and how much, then what ("New order from Rivers Foods", "₦84,000 · 3 Basket of tomatoes, 2 Bag of onions"); a bill its amount and day; an approval its amount, what and who asked. Money says the amount first ("₦45,000 received", "From Chidi Okafor"; "₦12,500 sent"; "₦8,000 was not sent … The money is still in your wallet."). A message says what came with it ("📷 Photo"). Made in `api/push_words.go` and `api/money_words.go`.
+
+**What travels with them** (`engine/push/look.go`, `Look`, kept in `push_outbox.look` and `notifications.look`, migration 02420): whose face it shows, the line icon when it is nobody's, and buttons. Buttons only open a page: nothing is paid, approved or accepted from a notification. What is sealed (a customer's name and words, a payer's name, a person's messages) is never kept there; it is opened as the push is sent (`drawChatTx`, `depositPayers`).
+
+**Android draws it itself** (`mobile/android/.../Notes.kt`). A phone that can says so when it registers (`draws: 1`); it is then sent data only, and `TaskiemMessaging` draws it unless the app is in front. A phone with an older app, every iPhone and every browser get a title and words as before.
+- A chat is one notification: its unread messages (six at most), who wrote each in a group, the person's photo or the business's logo (else initials in the app's own colours), **Reply** and **Mark as read**.
+- Android's own rule: only a conversation (Android 11 and later) puts the round picture first with Taskiem's mark on it. For money, orders, bills, approvals and sign-ins Taskiem's mark is at the left and the picture at the right.
+- Reply and Mark as read go to `POST /v1/push/act` with a token signed for that conversation, person and phone, good for a week. Each use checks again what the page would: still a member, still allowed, the phone still signed in. On Android 12 and later the phone must be unlocked. A reply that did not go is never lost: a notification keeps its words, with Try again when trying can help.
+- A picture is read from `GET /v1/push/face/{token}`, good for a day.
+- Opening a chat, or coming back to it, clears its notification; signing out clears them all, with the chats' names Android kept.
+- Two more channels: "Your money" and "Sign-ins and security".
+
+**Money coming into a business's wallet** (`tellDeposit`) is told to whoever may see its invoices, once a deposit; more the same day, before the first is read, are one notice that adds them up ("6 payments received", "₦214,000 in all since 8:00"). A payment for an order between businesses is told as the order's, not here too.
+
+**A new sign-in** (`tellNewSignin`): when someone already signed in elsewhere signs in from a phone or browser not seen before, their other devices are told, with **It was me** and **Not me**. Not me opens `/you/settings/secure` (Secure your account), where `POST /v1/me/sign-out-others` signs every other session out.
+
+**What a person chooses** (You › Settings › Notifications): Money coming in, and **Show my balance**, off until turned on. Payments that did not go and new sign-ins are always told. Words hidden on a device: the same words as before ("A customer wrote").
+
+**Not built yet: iPhone.** The same words come as plain notifications. Faces, Reply and Mark as read there need a notification service extension and categories, built and tried on a Mac.
+
+**To try on a real Android phone** (nothing here can): a chat with two unread messages on a locked phone; Reply from it, and with no connection; Mark as read; a deposit; a payment that fails; a sign-in from another browser, then Not me.
+
+Tests: `TestPushDrawn`, `TestPushDeposits`, `TestPushNewSignin`, `TestOrderPushWords`, `TestBillPushWords`, `TestMoneyPushWords`; `mobile/test/notify_test.dart`, `applinks_test.dart`, `you_last_pages_test.dart`.

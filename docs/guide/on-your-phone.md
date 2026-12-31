@@ -19,6 +19,19 @@ When a business you are linked with writes to you, your phone can show a notific
 - **Your other devices** are listed under the switch, each with Remove. Signing out takes the device you are on off the list.
 - Only people who write in chats are notified, and not for a chat you muted.
 
+### In the Taskiem app on an Android phone
+
+- **A chat is one notification**, with its unread messages together, the person's photo or the business's logo, and who wrote each message in a group. Press **Reply** to answer from there, or **Mark as read**. Your phone may ask you to unlock it first. A reply that could not be sent is kept in a notification of its own, with **Try again**.
+- **Money says the amount first**: "₦84,000 received", who it is from and what it was for. When many payments come into your business's wallet, they are one notification that adds them up.
+- **Orders, bills and approvals** say who, how much and what. Their buttons (**See order**, **Pay**, **Look at it**) only open the right page: nothing is paid or approved until you do it in Taskiem.
+- **Your balance is not shown** unless you turn it on: **You, Settings, Notifications, Show my balance**.
+
+### If someone else signs in as you
+
+When your account is signed in on a phone or browser you have not used before, your other devices are told. Press **It was me** if it was. If not, press **Not me**: it opens **Secure your account**, where **Sign out everywhere else** signs out every other phone and browser at once. Then change your PIN, and your password if you have one. The same page is under **You, Settings, Secure your account**.
+
+This notification, and one for a payment that did not go, always come: they cannot be turned off.
+
 ## When you are offline
 
 If your phone has no internet when you open Taskiem, or a page of it, you see a page that says **You're offline** instead of your browser's error. It opens what you asked for by itself when you are back online, or press **Try again**. Taskiem does not keep a copy of your business on the phone: what you see always comes fresh from Taskiem, so nothing is left behind on a shared or lost phone.

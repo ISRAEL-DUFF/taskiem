@@ -267,10 +267,12 @@ What the build machine cannot try (a real FCM delivery, a lock screen, a real pa
 3. Install the APK, sign in. **See:** the sheet "Get a notification when a business or customer writes?"; Yes asks Android's permission (Android 13+).
 4. Close the app. From another account, write to this business in a linked chat. **See:** a notification under "Business chats" with the sender's words; tap it: the conversation opens.
 5. Settings, Notifications on this phone: turn off "Show what the message says", write again. **See:** "New message", no words. Turn off Business chats: nothing comes.
-6. A customer writes on the business's WhatsApp. **See:** "Ade wrote" under "Customer chats" (owners and those who handle orders).
-7. Start an approval that waits for this person. **See:** "Approval waiting: …"; tap it: Taskiem's conversation with the card.
+6. A customer writes on the business's WhatsApp. **See:** their name and words under "Customer chats" (owners and those who handle orders).
+7. Start an approval that waits for this person. **See:** "Approve ₦350,000?"; tap it: Taskiem's conversation with the card.
 8. In two businesses: a push from the other one. **See:** tapping it switches business, then opens it.
 9. Sign out. **See:** nothing more comes to that phone.
+
+Then what a phone shows of each, and its Reply: [chat push, "What a phone shows"](chat-push.md#what-a-phone-shows-2026-12-31).
 
 **Links and passkeys (the signing key's SHA-256):**
 10. `keytool -list -v` on the release keystore (or Play Console, App signing) for the SHA-256; set `TASKIEM_ANDROID_APP={"package":"app.taskiem.chat","sha256":["AA:…"]}`. **See:** `https://<server>/.well-known/assetlinks.json` answers it.
