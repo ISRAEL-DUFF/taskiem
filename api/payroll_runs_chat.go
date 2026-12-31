@@ -71,10 +71,13 @@ func payrollButton(what string, r payrolla.Run) string {
 	return payrollPrefix + what + ":" + r.ID + ":" + payrollShown(r)
 }
 
+// pyMonth is a month as said for a payroll; "open payroll" names none.
+const pyMonth = `this|next|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?`
+
 var (
 	payrollShowWords = regexp.MustCompile(`(?i)^\s*(?:this\s+month'?s\s+|show\s+(?:me\s+)?(?:the\s+)?)?payroll\s*[.?!]?\s*$`)
 	// One month's: "payroll for march", "november 2026 payroll".
-	payrollMonthWords   = regexp.MustCompile(`(?i)^\s*(?:(?:show|open|see|view)\s+(?:me\s+)?)?(?:the\s+)?(?:payroll\s+(?:for|of)\s+([a-z]+)(?:\s+(\d{4}))?|([a-z]+)(?:\s+(\d{4}))?\s+payroll)\s*[.?!]?\s*$`)
+	payrollMonthWords   = regexp.MustCompile(`(?i)^\s*(?:(?:show|open|see|view)\s+(?:me\s+)?)?(?:the\s+)?(?:payroll\s+(?:for|of)\s+(` + pyMonth + `)(?:\s+(\d{4}))?|(` + pyMonth + `)(?:\s+(\d{4}))?\s+payroll)\s*[.?!]?\s*$`)
 	payrollApproveWords = regexp.MustCompile(`(?i)^\s*approve\s+(?:the\s+|this\s+month'?s\s+)?payroll\s*[.!]?\s*$`)
 	payrollLockWords    = regexp.MustCompile(`(?i)^\s*lock\s+(?:the\s+)?payroll(?:\s+and\s+pay)?\s*[.!]?\s*$`)
 	payrollRejectWords  = regexp.MustCompile(`(?i)^\s*reject\s+(?:the\s+)?payroll\b\s*[,:;.-]?\s*(.*?)\s*$`)

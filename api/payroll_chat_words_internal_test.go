@@ -194,3 +194,17 @@ func TestPayrollMonthNearest(t *testing.T) {
 		t.Errorf("new pay from march, said in december: %s", got)
 	}
 }
+
+// A month's payroll is one with a month in it: "open payroll" is a page.
+func TestPayrollMonthWords(t *testing.T) {
+	for in, want := range map[string]string{"november 2026 payroll": "november", "payroll for march": "march", "show me the dec payroll": "dec", "sept payroll": "sept"} {
+		if m := payrollMonthWords.FindStringSubmatch(in); m == nil || groupOf(m, 1, 3) != want {
+			t.Errorf("%q: %v, want %s", in, m, want)
+		}
+	}
+	for _, in := range []string{"open payroll", "my payroll", "run payroll", "marketing payroll", "open the payroll"} {
+		if payrollMonthWords.MatchString(in) {
+			t.Errorf("%q read as a month", in)
+		}
+	}
+}
