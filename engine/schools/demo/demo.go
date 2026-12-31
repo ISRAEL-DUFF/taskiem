@@ -121,6 +121,22 @@ func (r Rails) Call(ctx context.Context, tenant uuid.UUID, rail invoicing.Rail, 
 	return out, nil
 }
 
+// CallAgain is Call: the demo rail gives one account per key.
+func (r Rails) CallAgain(ctx context.Context, tenant uuid.UUID, rail invoicing.Rail, capability string, in map[string]any, key effects.KeyInput, first time.Time) (map[string]any, error) {
+	if rail.Connector != fakeRail.Connector && r.Real != nil {
+		return r.Real.CallAgain(ctx, tenant, rail, capability, in, key, first)
+	}
+	return r.Call(ctx, tenant, rail, capability, in, key)
+}
+
+// Look passes a real rail's look on; the demo rail keeps nothing to look at.
+func (r Rails) Look(ctx context.Context, tenant uuid.UUID, rail invoicing.Rail, capability string, in map[string]any, key effects.KeyInput) (map[string]any, error) {
+	if rail.Connector != fakeRail.Connector && r.Real != nil {
+		return r.Real.Look(ctx, tenant, rail, capability, in, key)
+	}
+	return nil, invoicing.ErrNoRail
+}
+
 // Seeder seeds demo schools.
 type Seeder struct {
 	Schools *schools.Schools

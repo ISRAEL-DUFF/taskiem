@@ -69,7 +69,7 @@ func youChatPrincipal(p *Principal) *Principal {
 
 // youActions are the menus' actions on You: paying and the person's own
 // saved things.
-var youActions = []string{"pay.person", "pay.account", "smarto.list", "smarto.new", "smarto.open", "saved.add", "saved.ask", "saved.remind", "saved.reminders"}
+var youActions = []string{"pay.person", "pay.account", "smarto.list", "smarto.new", "smarto.open", "saved.add", "saved.ask", "saved.remind", "saved.reminders", "account.person"}
 
 // converseYou handles a message in the person's Taskiem chat on You, in
 // their money space (p is its owner, asYou): the language, then what the
@@ -114,6 +114,9 @@ func (s *Server) converseYou(ctx context.Context, c *chat, p *Principal) error {
 	// › Voice, on by default; whatsapp_voice.go), then read as typed by
 	// You's own reading (waCommand → waYouCommand).
 	if c.in.Media != nil {
+		if c.data.Support != nil && c.state != stateIdle {
+			return c.say(ctx, s, c.t("support.words_only"))
+		}
 		return s.waVoice(ctx, c)
 	}
 	return s.waYouCommand(ctx, c)
@@ -197,6 +200,9 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return c.say(ctx, s, c.t("you.chat.start_no_link"))
 		}
 		return c.say(ctx, s, c.t("you.chat.start", "link", strings.TrimRight(s.PublicURL, "/")+"/start-something"))
+	}
+	if done, err := s.waSupport(ctx, c); done || err != nil {
+		return err
 	}
 	// A part of a Smarto offered as its main one: its buttons.
 	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
@@ -357,6 +363,9 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	if matched && m.Intent == lang.IntentHelp {
 		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.pick_topic")})
 	}
+	if matched && m.Intent == lang.IntentPerson {
+		return s.supportAsk(ctx, c)
+	}
 	if matched && m.Intent == lang.IntentLanguage {
 		return s.waLanguage(ctx, c, strings.TrimSpace(m.Arg))
 	}
@@ -373,7 +382,7 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	if t, ok := s.topicByWords(ctx, c, text); ok && len(s.actionsOf(ctx, c, t.ID)) > 0 {
 		return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})
 	}
-	if err := c.say(ctx, s, c.t("wa.not_understood")); err != nil {
+	if err := c.say(ctx, s, c.t("wa.not_understood"), supportButton(c)); err != nil {
 		return err
 	}
 	return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.say_another")})

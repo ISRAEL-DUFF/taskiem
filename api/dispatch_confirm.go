@@ -95,7 +95,7 @@ func (s *Server) confirmDelivery(ctx context.Context, p *Principal, reference, h
 	run := ""
 	if out.Batch != uuid.Nil {
 		ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: p.TenantID, WorkflowID: *wf, Version: version, Environment: "prod",
-			Trigger: map[string]any{"type": "manual", "body": map[string]any{"batch_id": out.Batch.String()}}, StartedBy: p.Actor(), TriggerID: "riders/confirm",
+			Trigger: map[string]any{"type": "manual", "body": map[string]any{"batch_id": out.Batch.String()}}, StartedBy: p.Actor(), TriggerID: "riders/confirm", Pays: true,
 			DedupKey: "riders-pay:" + out.Batch.String()})
 		if err != nil {
 			// The payout cannot go out now: it is let go, so the next

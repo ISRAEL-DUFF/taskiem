@@ -38,6 +38,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -301,10 +302,13 @@ func (r *Reconciler) Run(ctx context.Context) error {
 	}
 	t := time.NewTicker(r.Interval)
 	defer t.Stop()
+	jobwatch.Began(ctx, r.Pool, r.logger(), jobwatch.Subscriptions)
 	for {
-		if _, err := r.Tick(ctx); err != nil && ctx.Err() == nil {
+		_, err := r.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			r.logger().Error("remote subscriptions: pass failed", "err", err)
 		}
+		jobwatch.Beat(ctx, r.Pool, r.logger(), jobwatch.Subscriptions, err)
 		select {
 		case <-ctx.Done():
 			return nil

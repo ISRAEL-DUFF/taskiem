@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/israel-duff/taskiem/templates"
@@ -22,7 +23,7 @@ func exploreNames(t *testing.T, c *client, query string) []string {
 // The market for a business (Find a business, taskiem-for-everyone
 // §10.1): the market's items with Explore's rules for the business
 // acting: never its own, never a business that is not findable (until we
-// are linked), a suspended page or one reported and not yet looked at;
+// are linked), a suspended page or one reported by three people;
 // the first rows, Supplies from the wholesale and farm categories only
 // and Services for your business; an item's page with our link with the
 // business and never a chat; a person's session and an unknown business
@@ -164,7 +165,7 @@ func TestExploreMarket(t *testing.T) {
 		t.Fatalf("to a business not linked: %v", got)
 	}
 
-	// A suspended page, and one reported and not yet looked at: gone.
+	// A suspended page, and one three people reported: gone.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefronts SET status = 'suspended', suspended_at = now(), status_before_suspension = status WHERE tenant_id = $1`, tundeID); err != nil {
 		t.Fatal(err)
 	}
@@ -177,12 +178,22 @@ func TestExploreMarket(t *testing.T) {
 	if got := exploreNames(t, kola, "category=farm"); len(got) != 1 {
 		t.Fatalf("back: %v", got)
 	}
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, site_id, kind, reason, status, ip_hash)
-		VALUES (gen_random_uuid(), $1, $1, 'discover', 'scam', 'open', decode(repeat('01', 32), 'hex'))`, tundeID); err != nil {
-		t.Fatal(err)
-	}
-	if got := exploreNames(t, kola, "category=farm"); len(got) != 0 {
-		t.Fatalf("reported: %v", got)
+	for n, person := range []string{"01", "01", "02", "03"} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, site_id, kind, reason, status, ip_hash)
+			VALUES (gen_random_uuid(), $1, $1, 'form', 'scam', 'open', decode(repeat($2, 32), 'hex'))`, tundeID, person); err != nil {
+			t.Fatal(err)
+		}
+		// Three different people's reports take it out, not one's or two's.
+		want := 1
+		if n == 3 {
+			want = 0
+		}
+		if got := exploreNames(t, kola, "category=farm"); len(got) != want {
+			t.Fatalf("reported %d times: %v", n+1, got)
+		}
+		if in := strings.Contains(toJSON(kola.must(200, "POST", "/v1/explore/home", map[string]any{})), tundeID); in != (want == 1) {
+			t.Fatalf("reported %d times, on the first page: %v", n+1, in)
+		}
 	}
 
 	// A person's own session has no business: refused.

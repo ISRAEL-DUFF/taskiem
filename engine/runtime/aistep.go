@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
@@ -48,6 +49,8 @@ type AISteps struct {
 	// Overage reports a plan's AI overage rate: a tenant whose plan bills
 	// tokens beyond the budget is not stopped by it. Nil: no overage.
 	Overage func(ctx context.Context, tenant uuid.UUID) (int64, error)
+	// Costs counts what the calls use; nil counts nothing.
+	Costs *costs.Recorder
 	// MaxTokens bounds each answer; default 8192.
 	MaxTokens int
 	// Timeout bounds each call; default 2 minutes.
@@ -64,12 +67,12 @@ func (a *AISteps) provider(model string) (ai.Provider, string, error) {
 	}
 	if a.For != nil {
 		p, err := a.For(m)
-		return p, m, err
+		return costs.WatchAI(p, a.Costs), m, err
 	}
 	c := a.Config
 	c.Model = m
 	p, err := ai.New(c)
-	return p, m, err
+	return costs.WatchAI(p, a.Costs), m, err
 }
 
 // aiEvent runs an ai step's attempt.

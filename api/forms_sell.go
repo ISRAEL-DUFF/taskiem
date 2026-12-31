@@ -312,12 +312,15 @@ func (s *Server) sellFormTx(r *http.Request, tx pgx.Tx, p *Principal, endpoint u
 		return out, fmt.Errorf("%w: publish your storefront page first: the order form is on it", errConflict)
 	}
 	var wf uuid.UUID
-	var env, publicID string
+	var env, publicID, status string
 	var version int
 	var sold *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT workflow_id, environment, version, public_id, action_id FROM form_endpoints WHERE id = $1`, endpoint).
-		Scan(&wf, &env, &version, &publicID, &sold); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT workflow_id, environment, version, public_id, action_id, status FROM form_endpoints WHERE id = $1`, endpoint).
+		Scan(&wf, &env, &version, &publicID, &sold, &status); err != nil {
 		return out, err
+	}
+	if status == "suspended" {
+		return out, fmt.Errorf("%w: Taskiem stopped this form, so it cannot sell", errConflict)
 	}
 	if sold != nil {
 		return out, fmt.Errorf("%w: this form sells already", errConflict)

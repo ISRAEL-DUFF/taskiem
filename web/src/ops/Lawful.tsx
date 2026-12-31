@@ -11,6 +11,7 @@ import { Link, useParams } from "react-router-dom";
 import { actorLabel } from "../lib/ops";
 import { accountIDProblem, isAccountID, LAWFUL_STATES, lagosDay } from "../lib/peoplesafety";
 import { ErrorBox, Field, Items, Item, fmtTime, useAction, useLoad } from "../ui";
+import { useAlone } from "./can";
 import { opsGet, withStepUp, type OpsLawfulRequest, type OpsMe } from "./client";
 
 /** /ops/lawful: the requests, newest first, and recording a new one. */
@@ -21,8 +22,8 @@ export function LawfulRequests() {
     <>
       <h1>Lawful requests</h1>
       <p className="hint">
-        Only proper legal process is answered, with the least that is asked. Record a request exactly as it came; a second operator approves it before anything
-        is exported. Follow the <a href="https://github.com/israel-duff/taskiem/blob/main/docs/runbooks/lawful-requests.md">lawful requests runbook</a>.
+        Only proper legal process is answered, with the least that is asked. Record a request exactly as it came; a second Owner approves it before anything
+        is exported, or it waits a day when there is only one. Follow the <a href="https://github.com/israel-duff/taskiem/blob/main/docs/runbooks/lawful-requests.md">lawful requests runbook</a>.
       </p>
       <p>
         <button className="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>
@@ -63,6 +64,7 @@ function RecordLawful({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ authority: "", reference: "", legal_basis: "", person_id: "", with_person_id: "", from: "", to: "", received: "", files: false, scope_note: "", groups: "none" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const act = useAction();
+  const alone = useAlone();
   // Account ids are checked here, before the passkey is asked for.
   const personProblem = accountIDProblem(f.person_id);
   const withProblem = accountIDProblem(f.with_person_id);
@@ -98,7 +100,7 @@ function RecordLawful({ onDone }: { onDone: () => void }) {
           if (f.with_person_id.trim()) body.with_person_id = f.with_person_id.trim();
           await withStepUp("ops.lawful.record", f.person_id.trim(), "/lawful-requests", body);
           onDone();
-        }, "Request recorded: a second operator approves it");
+        }, alone ? "Request recorded. It is approved in 24 hours, unless you refuse it" : "Request recorded: a second Owner approves it");
       }}
     >
       <h2>Record a request</h2>
@@ -264,11 +266,17 @@ export function LawfulRequest({ me }: { me: OpsMe }) {
         <section className="card" aria-labelledby="lawful-approve">
           <h2 id="lawful-approve">Approve</h2>
           <p className="hint">
-            {recordedByMe ? "You recorded this request: a second operator approves it." : "Check the order, its reference and that the scope is the least that answers it."}
+            {l.goes_at
+              ? `There is only one Owner, so this waits a day: it is approved by itself ${fmtTime(l.goes_at)}, unless you refuse it before then. Nothing is handed over until you export it.`
+              : recordedByMe
+                ? "You recorded this request: a second Owner approves it."
+                : "Check the order, its reference and that the scope is the least that answers it."}
           </p>
-          <button className="primary" disabled={act.busy || recordedByMe} onClick={() => void step("approve", {}, "Approved")}>
-            Approve with passkey
-          </button>
+          {!l.goes_at && (
+            <button className="primary" disabled={act.busy || recordedByMe} onClick={() => void step("approve", {}, "Approved")}>
+              Approve with passkey
+            </button>
+          )}
         </section>
       )}
       {(l.state === "approved" || l.state === "answered") && (

@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/pages"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
 )
 
@@ -54,6 +55,9 @@ func (s *Server) describePage(w http.ResponseWriter, r *http.Request) {
 	if s.AI == nil || s.AI.Provider == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "ai_disabled",
 			"error": "Describe it is not set up on this deployment: start from a starter or a table instead."})
+		return
+	}
+	if switchedOff(w, s.Switches.AI(r.Context())) {
 		return
 	}
 	p := principalFrom(r.Context())
@@ -240,6 +244,8 @@ func (s *Server) runPageBuild(id uuid.UUID, who aiActor, asker Principal, req bu
 		s.Store.LimitHit(ctx, who.tenant, "ai_monthly_tokens")
 	case errors.Is(err, builder.ErrRefused):
 		status, msg = "failed", "The model declined this request: say it another way, or start from a starter."
+	case errors.As(err, new(*switches.OffError)):
+		status, msg = "failed", switches.PausedAI
 	case err != nil:
 		status, msg = "failed", "Describe it could not draft the page: try again, or start from a starter."
 		s.Logger.Error("page build failed", "build", id, "err", err)

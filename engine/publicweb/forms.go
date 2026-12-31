@@ -490,9 +490,13 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		}
 		s.renderPrivate(w, r, refuse, "formclosed.html", closedData{pageData: pageData{Title: "Closed", Lang: f.Lang, Look: f.Look}, Business: f.Business, Message: msg, Home: f.Home})
 		return
-	case p.OrdersPaused && (kind == "order" || kind == "booking"):
-		// The plan's month, or the unverified daily limit (docs/moderation.md).
-		what := map[string]string{"order": "orders", "booking": "bookings"}[kind]
+	case p.OrdersPaused && (kind == "order" || kind == "booking"), p.Unpaid:
+		// The plan's month, or the unverified daily limit
+		// (docs/moderation.md); or, for every form, a plan unpaid too long.
+		what := map[string]string{"order": "orders", "enquiry": "messages", "callback": "messages", "quote": "requests"}[kind]
+		if what == "" {
+			what = "bookings"
+		}
 		s.renderPrivate(w, r, refuse, "formclosed.html", closedData{pageData: pageData{Title: "Paused", Lang: f.Lang, Look: f.Look}, Business: f.Business,
 			Message: f.Business + " is not taking " + what + " online right now. Please contact them directly.", Home: f.Home})
 		return

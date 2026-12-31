@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
@@ -201,6 +202,7 @@ func (s *Service) processInbox(ctx context.Context, x inboxRow) error {
 	var sub Submission
 	if err := s.Keys.Open(SubmissionAAD(x.reference), x.payload, &sub); err != nil {
 		s.log().Error("forms: an inbox payload that does not open; dropped", "reference", x.reference)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Forms, x.tenant)
 		return nil //nolint:nilerr // dropped on purpose: retrying cannot open it
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT field, data FROM taskiem_form_uploads($1)`, x.id)
@@ -734,7 +736,7 @@ func (s *Service) startRun(ctx context.Context, in Incoming, tg target, id uuid.
 		Trigger: trig, StartedBy: startedBy, TriggerID: "form/" + tg.endpoint.String(), DedupKey: id.String()})
 	note := ""
 	if le, ok := runtime.IsLimit(err); ok {
-		note, err = "Not started: the plan's limit "+le.Limit+" was reached.", nil
+		note, err = le.NotStarted(), nil
 	}
 	if err != nil {
 		return err

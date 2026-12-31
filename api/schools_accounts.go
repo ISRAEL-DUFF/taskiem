@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lookback"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -235,35 +236,52 @@ func (s *Server) getSchoolAccountJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, j)
 }
 
+// looker reads payments back, nil where there is no rail to read.
+func (s *Server) looker() *lookback.Looker {
+	rails := s.accountRails()
+	if rails == nil {
+		return nil
+	}
+	var log *moneylog.Log
+	if s.Invoices != nil {
+		log = s.Invoices.MoneyLog
+	}
+	if log == nil {
+		log = &moneylog.Log{Pool: s.Store.Pool, PII: s.Store.PII}
+	}
+	return &lookback.Looker{Pool: s.Store.Pool, Rails: rails, Log: log, Logger: s.Logger}
+}
+
 // runSchoolAccounts works through the batches issuing students' accounts
 // (every 2 seconds) and reads customers' credits back from the rails that
 // issued their accounts (the look-back: each connection every 15
 // minutes; checked every minute).
 func (s *Server) runSchoolAccounts(ctx context.Context) {
-	rails := s.accountRails()
-	if rails == nil {
+	looker := s.looker()
+	if looker == nil {
 		return
 	}
-	log := s.Invoices.MoneyLog
-	if log == nil {
-		log = &moneylog.Log{Pool: s.Store.Pool, PII: s.Store.PII}
-	}
-	looker := &lookback.Looker{Pool: s.Store.Pool, Rails: rails, Log: log, Logger: s.Logger}
 	jobs, look := time.NewTicker(2*time.Second), time.NewTicker(time.Minute)
 	defer jobs.Stop()
 	defer look.Stop()
+	s.jobBegan(ctx, jobwatch.LookBack)
+	s.jobBegan(ctx, jobwatch.SchoolAccounts)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-jobs.C:
-			if err := s.schoolsSvc().RunJobs(ctx, 20); err != nil && ctx.Err() == nil {
+			err := s.schoolsSvc().RunJobs(ctx, 20)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("schools: issuing accounts", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.SchoolAccounts, err)
 		case <-look.C:
-			if err := looker.Tick(ctx); err != nil && ctx.Err() == nil {
+			err := looker.Tick(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("money: look-back", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.LookBack, err)
 		}
 	}
 }

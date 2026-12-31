@@ -280,9 +280,16 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 	beatAt := time.Now()
 	deadline := time.Now().Add(chatStreamMax)
 	lastWrite := time.Now()
+	checked := time.Now()
 	tick := time.NewTicker(liveEvery)
 	defer tick.Stop()
 	for time.Now().Before(deadline) {
+		if time.Since(checked) >= s.pageLiveRecheck() {
+			if !s.stillIn(r, principalFrom(ctx)) {
+				return
+			}
+			checked = time.Now()
+		}
 		if time.Since(beatAt) >= liveBeatEvery {
 			ok, err := s.liveBeat(ctx, person, conn)
 			if err != nil || !ok {

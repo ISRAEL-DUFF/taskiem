@@ -57,6 +57,8 @@ func linkErr(err error) error {
 		return fmt.Errorf("%w: %s", errConflict, links.NotTaken)
 	case errors.Is(err, links.ErrState):
 		return fmt.Errorf("%w: the link cannot be answered that way now", errConflict)
+	case errors.Is(err, links.ErrStopped):
+		return fmt.Errorf("%w: %s", errConflict, linksStopped)
 	case errors.Is(err, links.ErrNotFound):
 		return pgx.ErrNoRows
 	case errors.Is(err, links.ErrTooMany):
@@ -265,7 +267,7 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 	var before links.Link
 	var other uuid.UUID
 	var name string
-	shown := true
+	shown, stopped := true, false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		// Its name before the answer, for the diary line (a declined or
 		// cancelled one is no longer to be read after).
@@ -274,6 +276,11 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 		}
 		if other, err = links.AnswerTx(r.Context(), tx, id, answer, links.Actor{Type: p.ActorType(), ID: p.Actor()}); err != nil {
 			return err
+		}
+		if answer == links.Decline || answer == links.Block {
+			if stopped, err = links.UnwantedTx(r.Context(), tx, id); err != nil {
+				return err
+			}
 		}
 		if answer == links.End {
 			// Both sides are told which orders and invoices were still open
@@ -296,6 +303,9 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tellLinkAnswered(r.Context(), other, id, answer)
+	if stopped {
+		s.tellLinksStopped(r.Context(), other)
+	}
 	s.claimLinkedRiders(r.Context(), other, answer)
 	if answer == links.Block && before.State == links.Active {
 		// What was open between them is settled now; what is not (a payment

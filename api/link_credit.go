@@ -129,7 +129,7 @@ func (s *Server) waBillPayPress(ctx context.Context, c *chat, reference string) 
 // buyer's people are told, with the bills to pay. It reports whether the
 // order is over; the order is nil when the check could not be made, which
 // is never a pass: the caller accepts nothing by itself.
-func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) (links.Credit, *links.Order) {
+func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) (links.Credit, *links.Order, error) {
 	var o links.Order
 	var c links.Credit
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
@@ -138,13 +138,13 @@ func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) 
 		return err
 	}); err != nil {
 		s.Logger.Warn("links: checking an order's credit", "tenant", seller, "err", err)
-		return links.Credit{}, nil
+		return links.Credit{}, nil, err
 	}
 	if !c.Changed {
-		return c, &o
+		return c, &o, nil
 	}
 	s.creditTold(ctx, seller, o, c)
-	return c, &o
+	return c, &o, nil
 }
 
 // errOverCredit is an order not accepted by itself: with what was
@@ -177,7 +177,7 @@ func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o lin
 	if errors.Is(err, errOverCredit) {
 		// The refused check's flag rolled back with the step: set on its
 		// own now, and both sides told.
-		if _, co := s.creditCheck(ctx, seller, o.ID.String()); co == nil {
+		if _, co, _ := s.creditCheck(ctx, seller, o.ID.String()); co == nil {
 			s.creditUnchecked(ctx, seller, o)
 		}
 	}
@@ -253,8 +253,13 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 // clears, both sides are told, and an order the seller accepts by itself is
 // accepted.
 func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
-	c, o := s.creditCheck(ctx, seller, id.String())
-	if o == nil || c.Over || !links.AsProposed(o.Lines) {
+	c, o, err := s.creditCheck(ctx, seller, id.String())
+	if errors.Is(err, links.ErrNotFound) {
+		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error { return links.Undue(ctx, tx, seller, "credit", id) })
+	} else if err != nil {
+		return err // kept with what is due: staff see why (Stuck work)
+	}
+	if c.Over || !links.AsProposed(o.Lines) {
 		return nil
 	}
 	return s.acceptWaiting(ctx, seller, id)

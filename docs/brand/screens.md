@@ -93,6 +93,18 @@ On a phone the side menu opens as a drawer from **Menu**, with the same groups, 
 
 **The workflow builder is the one exception** ([the workflow builder](../workflow-builder.md)). It fills the window: the shell's `builder-mode` shrinks the menu to a rail of icons on a computer (a group's heading becomes its icon, under a rule, and still folds the group) and hides the top and tab bars on a phone. The builder has its own bar (back, name, tabs, Save draft, Test workflow, Publish). On its canvas, what starts the workflow is the one pine card, with a lime icon; step cards are white with a tinted icon tile (`.bcard-icon.tone-*`). Don't add another full-window page; a page that needs more room uses `main wide`.
 
+## The operator console
+
+What Taskiem's staff use (`web/src/ops`) has its own frame, and the same brand. Its styles are in `web/src/ops/ops.css`, all under `.ops-ui`, so nothing there reaches the business app ([decision 0100](../decisions/0100-the-consoles-own-look.md)).
+
+- **The menu is pine** in both themes, with lime for the page on screen. Its groups fold (`OpsMenu.tsx`), and **Jump to…** (`Jump.tsx`) finds a page by name.
+- **Headings are in Inter Tight**, the website's title face: h1 32 px (27 px on a phone), h2 17 px, and a page's large figures. Everything else is Inter.
+- **Cards have one soft shadow** in the light theme (`--lift`) and none in the dark one.
+- **One pine card at most**, for a page's main figure (`.ops-hero`), with its days as a lime line (`Trend.tsx`). Small lines in tiles are `Spark`.
+- **Key figures** sit in one ruled strip (`.ops-levels`), not in a box each. A change is a pill (`Delta`): green when good, red when not, grey when neither.
+- **Lists** start with their search (`.ops-find`), then a choice of what to show (`.ops-chips`), then the table.
+- **A page about one business** starts with its letter, name and state (`.ops-who`), then what to look at, its key figures, its cards (`.ops-flow`, which leaves no holes), and what stops it, last (`.ops-stop`).
+
 ## Components
 
 All of these exist; use them rather than building new ones. Their code is in `web/src/ui.tsx` and the classes in `web/src/styles.css`.

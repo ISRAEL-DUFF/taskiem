@@ -410,6 +410,57 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain 
 	return out, nil
 }
 
+// Standing is a listing as Taskiem's moderators see it: whether customers
+// find it and, when they do not, why.
+type Standing struct {
+	Shown bool `json:"shown"`
+	// Why it is not shown: workspace, inactive (the business is not
+	// active), off (its owner's choice), default (nothing makes it findable
+	// yet), removed, reported, suspended or soon (not written yet).
+	Why         string     `json:"why,omitempty"`
+	RemovedNote string     `json:"removed_note,omitempty"`
+	RemovedBy   string     `json:"removed_by,omitempty"`
+	RemovedAt   *time.Time `json:"removed_at,omitempty"`
+	// Reporters are the different people whose open reports count.
+	Reporters int `json:"reporters"`
+}
+
+// StandingTx reads it, in the business's scope, and changes nothing.
+func StandingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain string) (Standing, error) {
+	var out Standing
+	st, err := SettingsTx(ctx, tx, tenant, previewDomain)
+	if err != nil {
+		return out, err
+	}
+	var active bool
+	var hidden *string
+	var found bool
+	if err := tx.QueryRow(ctx, `SELECT t.status = 'active', s.removed_at, COALESCE(s.removed_by, ''), COALESCE(s.removed_note, ''), i.tenant_id IS NOT NULL, i.hidden, COALESCE(i.reporters, 0)
+		FROM tenants t LEFT JOIN discover_settings s ON s.tenant_id = t.id LEFT JOIN discover_index i ON i.tenant_id = t.id WHERE t.id = $1`, tenant).
+		Scan(&active, &out.RemovedAt, &out.RemovedBy, &out.RemovedNote, &found, &hidden, &out.Reporters); err != nil {
+		return out, err
+	}
+	switch {
+	case st.Workspace:
+		out.Why = "workspace"
+	case !active:
+		out.Why = "inactive"
+	case st.Hidden != "":
+		out.Why = st.Hidden
+	case !st.Listed && st.Chosen != nil:
+		out.Why = "off"
+	case !st.Listed:
+		out.Why = "default"
+	case !found:
+		out.Why = "soon"
+	case hidden != nil:
+		out.Why = *hidden
+	default:
+		out.Shown = true
+	}
+	return out, nil
+}
+
 // indexed says the listing goes into the index: listed and not hidden,
 // whatever it is missing (00810).
 func (s Settings) indexed() bool { return s.Listed && s.Hidden == "" }

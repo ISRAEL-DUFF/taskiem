@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/connectors/africastalking"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/lang"
@@ -228,8 +229,21 @@ func (s *Server) ussdCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	end, text := s.ussdStep(ctx, tenant, provider, ad, ch, q)
+	var fault error
+	if text == ussdTextBusy {
+		fault = errUSSDFault
+	}
+	// Written after the answer, which waits for nothing.
+	s.ussdBackground(func(ctx context.Context) {
+		s.Channels.Came(ctx, channelwatch.USSD)
+		s.Channels.Sent(ctx, channelwatch.USSD, fault)
+	})
 	ad.Reply(w, end, s.ussdLocalFor(ctx, tenant, q.Phone, text)) // in the caller's language
 }
+
+// errUSSDFault: a caller was told to try again later, as Taskiem could not
+// read the session or the menu.
+var errUSSDFault = errors.New("ussd: a caller could not be answered")
 
 // ussdStep walks the session one step and says what to answer.
 func (s *Server) ussdStep(ctx context.Context, tenant uuid.UUID, provider string, ad ussd.Adapter, ch *ussdChannel, q ussd.Request) (bool, string) {

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 const smsOnlyFlow = `{"schema":"wd/v1","id":"wf_dailyHello","version":1,"name":"Daily hello","trigger":{"type":"schedule","config":{"cron":"0 8 * * *"}},
@@ -237,6 +239,56 @@ func TestWhatsAppAINeedsThePlan(t *testing.T) {
 	if n := len(f.Requests()); n != 0 {
 		t.Errorf("the model was asked to build on a plan without AI: %d", n)
 	}
+}
+
+// A ready workflow taken down while a build from it is under way cannot be
+// finished: not its details, not the yes, not the web's Save.
+func TestABuildFromATemplateTakenDown(t *testing.T) {
+	w := newWAWorld(t)
+	registerSME(t, w.env.Registry)
+	w.srv.AI = &api.AISettings{Provider: waBuildModel(t, nil)}
+	t.Cleanup(func() { templates.Hide(nil) })
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "googlesheets@1",
+		"credentials": map[string]string{"client_id": "app.apps.googleusercontent.com", "client_secret": "s", "refresh_token": "1//r"}})
+	const on, down = "+2348010000026", "down for now"
+	w.bind(t, owner, on)
+	build := func() {
+		t.Helper()
+		templates.Hide(nil)
+		before := len(w.graph.Sent(on))
+		w.say(t, on, "Every Friday at 9am, text the customers on my debtors sheet who owe me")
+		if got := w.lastTo(t, on, before+1); len(got) != 1 || !strings.Contains(got[0].Text, "1/2.") {
+			t.Fatalf("draft: %+v", got)
+		}
+	}
+	build()
+	templates.Hide([]string{"debtor-reminder-sms"})
+	if r := w.say(t, on, "1AbCdEfGhIjKlMnOpQrStUvWxYz012"); !strings.Contains(r, down) {
+		t.Errorf("its details: %q", r)
+	}
+
+	build()
+	w.say(t, on, "1AbCdEfGhIjKlMnOpQrStUvWxYz012")
+	if r := w.say(t, on, "Pay to 0123456789, GTBank"); !strings.Contains(r, "Save this as a draft") {
+		t.Fatalf("confirmation: %q", r)
+	}
+	templates.Hide([]string{"debtor-reminder-sms"})
+	if r := w.say(t, on, "yes"); !strings.Contains(r, down) {
+		t.Errorf("the yes: %q", r)
+	}
+	var id string
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT id FROM ai_builds WHERE status = 'proposed' ORDER BY created_at DESC LIMIT 1`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if out := owner.must(409, "POST", "/v1/ai/builds/"+id+"/save", map[string]any{}); !strings.Contains(fmt.Sprint(out["error"]), down) {
+		t.Errorf("the web's Save: %v", out)
+	}
+	if wfs := owner.must(200, "GET", "/v1/workflows", nil)["workflows"].([]any); len(wfs) != 0 {
+		t.Errorf("saved all the same: %v", wfs)
+	}
+	templates.Hide(nil)
+	owner.must(201, "POST", "/v1/ai/builds/"+id+"/save", map[string]any{})
 }
 
 // Without AI configured, building over WhatsApp says so.

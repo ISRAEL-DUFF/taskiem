@@ -574,6 +574,9 @@ func (s *Server) publishPageTx(ctx context.Context, tx pgx.Tx, p *Principal, nam
 	if err := pagePublishFourEyes(ctx, tx, p, pg.ID); err != nil {
 		return nil, false, nil, err
 	}
+	if err := publishingOn(ctx, tx); err != nil {
+		return nil, false, nil, err
+	}
 	version := 1
 	if pg.Version != nil {
 		version = *pg.Version + 1

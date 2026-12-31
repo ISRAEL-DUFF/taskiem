@@ -39,6 +39,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 )
@@ -230,14 +231,18 @@ func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targe
 // runOrderDays writes the day cards, closes the days that ended and sends
 // the busy summaries (RunInvoices, the api role).
 func (s *Server) runOrderDays(ctx context.Context) {
+	s.jobBegan(ctx, jobwatch.OrderDays)
 	every(ctx, orderDaysEvery, func() {
 		now := time.Now()
-		if _, err := s.OrderDaysTick(ctx, now); err != nil && ctx.Err() == nil {
-			s.Logger.Error("orders: the day cards", "err", err)
+		_, days := s.OrderDaysTick(ctx, now)
+		if days != nil && ctx.Err() == nil {
+			s.Logger.Error("orders: the day cards", "err", days)
 		}
-		if _, err := s.OrderSummariesTick(ctx, now); err != nil && ctx.Err() == nil {
-			s.Logger.Error("orders: the busy summaries", "err", err)
+		_, busy := s.OrderSummariesTick(ctx, now)
+		if busy != nil && ctx.Err() == nil {
+			s.Logger.Error("orders: the busy summaries", "err", busy)
 		}
+		s.jobBeat(ctx, jobwatch.OrderDays, days, busy)
 	})
 }
 

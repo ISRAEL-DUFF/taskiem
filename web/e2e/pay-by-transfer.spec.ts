@@ -226,6 +226,7 @@ test("a customer pays an invoice by transfer from their chat with a business", a
     businesses: [],
   };
   const chat = { id: "c1", business: "b1", name: "Bola Stores", last: "Invoice", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "no", ask_offers: false, hours: { open: true, line: "Open now" }, lines: ["app"] };
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
   await page.route(/\/v1\/me\/chats(\?|$)/, (r) => r.fulfill(json({ chats: [chat], unread: 0 })));

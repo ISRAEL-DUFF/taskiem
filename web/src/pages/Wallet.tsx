@@ -28,6 +28,7 @@ import {
   OPEN_FIELDS,
   apiHref,
   bankLine,
+  heldWords,
   limitCheck,
   mayHaveReached,
   openProblem,
@@ -442,6 +443,7 @@ export function YouWalletPage() {
               Your wallet is on hold: nothing can be sent, withdrawn or bought from it for now. Money can still come in. Write to Taskiem's support to know why.
             </div>
           )}
+          {state === "open" && wallet.payouts_held && <PayoutsHeld whose={wallet.payouts_held} />}
           {state === "closed" && (
             <div className="notice" role="status" data-testid="wallet-closed">
               Your wallet is closed: nothing can be sent, withdrawn or bought from it. Write to Taskiem's support about the money in it.
@@ -649,6 +651,7 @@ export function YouWithdrawPage() {
           <Link to="/you/wallet">Wallet</Link>
         </div>
       )}
+      {v?.wallet?.payouts_held && state === "open" && <PayoutsHeld whose={v.wallet.payouts_held} />}
       {v && state === "open" && (!to || !to.checked) && (
         <section className="card" data-testid="withdraw-bank-first">
           <h2>{to ? "Check your bank account first" : "Add your bank account first"}</h2>
@@ -838,6 +841,14 @@ export function YouPayLimitPage() {
   );
 }
 
+function PayoutsHeld({ whose }: { whose: "one" | "everyone" }) {
+  return (
+    <div className="warning" role="status" data-testid="payouts-held">
+      {heldWords(whose)}
+    </div>
+  );
+}
+
 // --- a business: /money/wallet ---
 
 /** /money/wallet: the business's Taskiem wallet (receive money with
@@ -883,6 +894,7 @@ export function BusinessWalletPage() {
             bank={acct?.bank_name}
             name={acct?.account_name}
           />
+          {r.data.payouts_held && <PayoutsHeld whose={r.data.payouts_held} />}
           <WalletActions send={pageLink("/payments")} withdraw="/settings/payments#withdraw" onBills={setBills} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
           {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
           <RecentMovements seeAll="/money/transactions" />

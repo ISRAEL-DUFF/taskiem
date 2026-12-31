@@ -96,6 +96,20 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemRetentionPurgeBehind` | ticket | A run past retention has waited over 6 h to be purged | [runbook](#runbook-taskiemretentionpurgebehind) |
 | `TaskiemFormUnderAttack` | ticket | A form went over its own submission limit | [runbook](#runbook-taskiemformunderattack) |
 | `TaskiemPeopleStorageLarge` | ticket | People chats and groups take over 150 GiB, or grew over 8 GiB in a day | [runbook](#runbook-taskiempeoplestoragelarge) |
+| `TaskiemBusinessChargedTwice` | ticket | A business paid an invoice already paid or cancelled, until it is dealt with | [runbook](#runbook-taskiembusinesschargedtwice) |
+| `TaskiemMoneyNoOwner` | ticket | Money came in for a wallet nobody holds, until it is dealt with | [runbook](#runbook-taskiemmoneynoowner) |
+| `TaskiemClosedAccountMoney` | ticket | An account was closed with money in its wallet, until it is dealt with | [runbook](#runbook-taskiemclosedaccountmoney) |
+| `TaskiemRecordsDiffer` | ticket | A day of money records does not agree with iswallet's or Paystack's, until it is dealt with | [runbook](#runbook-taskiemrecordsdiffer) |
+| `TaskiemMoneyJobStopped` | page | A job that moves or counts money has finished no round for 15 minutes to an hour | [runbook](#runbook-taskiemmoneyjobstopped) |
+| `TaskiemChannelDown` | page | WhatsApp, a texts provider or email has not answered for some minutes, refuses what we send, or is no longer set up | [runbook](#runbook-taskiemchanneldown) |
+| `TaskiemOtherChannelDown` | ticket | The same of Telegram, Slack, email in or USSD | [runbook](#runbook-taskiemotherchanneldown) |
+| `TaskiemChannelWarns` | ticket | A texts provider's money runs out, Meta warns of the shared WhatsApp number, or message templates wait | [runbook](#runbook-taskiemchannelwarns) |
+| `TaskiemJobStopped` | ticket | Any other background job, or the backup, has finished no round for its time | [runbook](#runbook-taskiemjobstopped) |
+| `TaskiemOrdersStuck` | page | Orders or forms have waited over 10 minutes to be taken in | [runbook](#runbook-taskiemordersstuck) |
+| `TaskiemWorkStuck` | ticket | Emails, copies between businesses, files to delete or table keys wait too long, or something sent could not be read | [runbook](#runbook-taskiemworkstuck) |
+| `TaskiemServiceFailing` | ticket | A service that businesses connect does not answer, for more than one of them | [runbook](#runbook-taskiemservicefailing) |
+| `TaskiemServerKeyFailing` | page | One of the server's own keys does not work, or one ends within a week | [runbook](#runbook-taskiemserverkeyfailing) |
+| `TaskiemServerKeyEnds` | ticket | One of the server's own keys, or the speech model, ends within a month | [runbook](#runbook-taskiemserverkeyends) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
 Every alert carries `severity` and a `runbook_url` to its section below. Route `severity="page"` to the paging tool and `severity="ticket"` to the team's tracker or channel in Alertmanager:
@@ -397,6 +411,62 @@ People chats are kept until the people delete them or their account ([decision 0
 1. Which table: the "People chats' storage" row of the dashboard (its "Groups on disk" panel shows groups' tables and their day's growth). `people_files` and `group_files` are photos and files kept as `bytea`; they are expected to lead. A group's file is one copy for all its members, so one busy group can grow `group_files` fast: `SELECT f.group_id, count(*), sum(f.size) FROM group_files f JOIN group_messages m ON m.group_id = f.group_id AND m.id = f.message_id WHERE m.created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role.
 2. A sudden day's growth: look for one person sending many large files (`SELECT person_id, count(*), sum(size) FROM people_files WHERE created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role); the per-chat limits on messages and the 25 MB file cap apply, and moderators can limit or suspend an account.
 3. Steady growth: plan the database's disk and backups with infra. Past a few hundred GiB, move `people_files` out of Postgres to object storage, as the As built of people chats notes ([people chatting](spec/people-chatting.md)); that is a planned change, not an incident.
+
+### Runbook: TaskiemBusinessChargedTwice
+
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment. Open the payment there and send it back, which closes the alarm ([money alarms](runbooks/money-alarms.md#a-business-is-owed-a-payment-back)).
+
+### Runbook: TaskiemMoneyNoOwner
+
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment with its wallet. Find whose it was with iswallet, then close the alarm there ([money alarms](runbooks/money-alarms.md#money-with-no-owner)).
+
+### Runbook: TaskiemClosedAccountMoney
+
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each wallet, with what it held. Pay the person their money, then close the alarm there ([money alarms](runbooks/money-alarms.md#a-closed-account-holding-money)).
+
+### Runbook: TaskiemRecordsDiffer
+
+**Records check** in the [operator console](operator-console.md#records-check) lists what differs. Put each right, then close the alarm in Money alarms ([money alarms](runbooks/money-alarms.md#a-day-of-records-that-does-not-agree)).
+
+### Runbook: TaskiemMoneyJobStopped
+
+**Background jobs** in the [operator console](operator-console.md#background-jobs) says which job, and why it cannot finish a round if it said. Payments wait, or are not seen, until it runs. The alert goes by itself once a round finishes ([background jobs](runbooks/background-jobs.md#a-job-that-stopped)).
+
+### Runbook: TaskiemChannelDown
+
+Message channels in the staff console says which channel, since when, and what it answers. What to do about each is in [message channels](runbooks/message-channels.md). When it is email that is down, this alarm cannot come by email either.
+
+### Runbook: TaskiemOtherChannelDown
+
+As [TaskiemChannelDown](#runbook-taskiemchanneldown), for a channel that few messages go by. One taken off the server on purpose is said so on the page, and the alert goes ([message channels](runbooks/message-channels.md#no-longer-set-up)).
+
+### Runbook: TaskiemChannelWarns
+
+The page says what is to be done before the channel stops: [message channels](runbooks/message-channels.md#before-it-stops).
+
+### Runbook: TaskiemOrdersStuck
+
+Customers have had no answer, and the business sees nothing. Stuck work in the staff console says whose; most often the job that takes them in has stopped, or the last release broke it ([stuck work](runbooks/stuck-work.md#orders-forms-emails-and-family-requests)).
+
+### Runbook: TaskiemWorkStuck
+
+The `kind` label says what waits, and Stuck work in the staff console whose. What to do about each: [stuck work](runbooks/stuck-work.md).
+
+### Runbook: TaskiemServiceFailing
+
+The `connector` label says which service. Connected services in the staff console says how it fails ([connected services](runbooks/stuck-work.md#connected-services)).
+
+### Runbook: TaskiemServerKeyFailing
+
+The `key` label says which: `root_key`, `data_tables` or `speech_model`. When it is `root_key`, no business's connection opens: start with OpenBao ([the server's own keys](runbooks/stuck-work.md#the-servers-own-keys)).
+
+### Runbook: TaskiemServerKeyEnds
+
+Replace it before the day on the page ([the server's own keys](runbooks/stuck-work.md#the-servers-own-keys)). A week before, it pages.
+
+### Runbook: TaskiemJobStopped
+
+As [TaskiemMoneyJobStopped](#runbook-taskiemmoneyjobstopped), for a job that moves no money. A job someone switched off is said so on the page, and the alert goes ([background jobs](runbooks/background-jobs.md#a-job-switched-off-on-purpose)).
 
 ### Runbook: TaskiemTargetDown
 

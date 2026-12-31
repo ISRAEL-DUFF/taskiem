@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -248,6 +249,35 @@ func TestConcurrentIndexMigrationsAreRecognised(t *testing.T) {
 	}
 	if _, _, ok := concurrentMigration("-- +goose NO TRANSACTION\n-- +goose Up\nCREATE INDEX CONCURRENTLY a ON b (c);\nALTER TABLE b ADD COLUMN d int;\n"); ok {
 		t.Error("a migration with an ALTER TABLE counted as a concurrent index migration")
+	}
+}
+
+// busy are tables that are large, or written to all day.
+var busy = regexp.MustCompile(`(?im)^\s*(CREATE\s+(UNIQUE\s+)?INDEX\s+\w[^;]*?\sON|ALTER\s+TABLE)\s+(audit_log|phone_codes|email_verifications|member_mfa|storefront_orders|order_part_refunds|customer_messages|runs|run_events|payments|bill_payments|money_entries|wallet_transfers_in|receive_money|rider_payouts|storefront_media|ai_interactions|platform_messages|api_keys|workflow_versions|users|sessions)\s[^;]*;`)
+
+// TestBusyTablesAreNotLocked: since 01900 no migration holds up a busy
+// table while it builds an index or copies rows: an index on one is built
+// CONCURRENTLY, and its row security stays as it is.
+func TestBusyTablesAreNotLocked(t *testing.T) {
+	sub := mustSub(migrations, "migrations")
+	paths, err := fs.Glob(sub, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if p < "01900" {
+			continue
+		}
+		b, err := fs.ReadFile(sub, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, _ := strings.Cut(string(b), "-- +goose Down")
+		for _, m := range busy.FindAllString(up, -1) {
+			if !strings.Contains(m, "INDEX CONCURRENTLY") && (strings.Contains(m, "INDEX") || force.MatchString(m)) {
+				t.Errorf("%s: %s", p, strings.TrimSpace(m))
+			}
+		}
 	}
 }
 

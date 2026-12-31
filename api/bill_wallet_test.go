@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/api"
 	billsconn "github.com/israel-duff/taskiem/connectors/bills"
 	"github.com/israel-duff/taskiem/connectors/iswallet"
 	"github.com/israel-duff/taskiem/connectors/iswallet/iswallettest"
@@ -409,6 +411,57 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 		t.Fatalf("two taps paid %d times", n)
 	}
 	settle(id1["id"].(string))
+
+	// A transfer whose answer was lost: it is in the staff's queue, and
+	// iswallet's records settle it; so is one whose run ended first.
+	stuckBill := func(amount int64, key string) (string, api.StuckPayment) {
+		t.Helper()
+		e := billOf(invoice(amount))
+		sv.LoseNextPayment()
+		id := buyer.must(202, "POST", "/v1/bills/"+e["id"].(string)+"/pay-now", map[string]any{"pin": fpPin}, "Idempotency-Key", key)["payment"].(map[string]any)["id"].(string)
+		for range 50 {
+			w.env.Drain(t)
+			if list, err := w.srv.StuckPayments(ctx); err != nil {
+				t.Fatal(err)
+			} else if len(list) > 0 {
+				return id, list[0]
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("not in the queue")
+		return "", api.StuckPayment{}
+	}
+	for i, ended := range []bool{false, true} {
+		id, st := stuckBill(int64(51000+i), fmt.Sprintf("bw-stuck-%d", i))
+		if st.Kind != "bill" || st.To != "a Taskiem wallet" || st.AmountKobo != int64(51000+i) || st.State != "parked" {
+			t.Fatalf("a bill in the queue: %+v", st)
+		}
+		if ended {
+			admin(`UPDATE bill_payments SET sent_at = now() WHERE id = $1`, id)
+			admin(`UPDATE runs SET status = 'cancelled', ended_at = now() WHERE id = $1`, st.Run)
+			if _, err := w.srv.BillPaymentsTick(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if list, err := w.srv.StuckPayments(ctx); err != nil || len(list) != 1 || list[0].State != "unknown" || list[0].Kind != "bill" {
+				t.Fatalf("a bill whose run ended: %+v %v", list, err)
+			}
+		}
+		if c, err := w.srv.SettleStuckPayment(ctx, st.Run, "Ticket 16", "operator:fin@taskiem.test", ""); err != nil || c.Verdict != api.StuckPaid {
+			t.Fatalf("settled: %+v %v", c, err)
+		}
+		if p := settle(id); p["status"] != "paid" {
+			t.Fatalf("the bill's payment: %v", p)
+		}
+		if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND direction = 'out' AND amount_kobo = $2`, buyerID, 51000+i); n != 1 {
+			t.Fatalf("its line in the money log: %d", n)
+		}
+		if n := count(`SELECT count(*) FROM wallet_transfers_in WHERE amount_kobo = $1`, 51000+i); n != 1 {
+			t.Fatalf("the supplier's line: %d", n)
+		}
+		if list, err := w.srv.StuckPayments(ctx); err != nil || len(list) != 0 {
+			t.Fatalf("still stuck: %+v %v", list, err)
+		}
+	}
 }
 
 // billIDOf is the bill a payment pays.

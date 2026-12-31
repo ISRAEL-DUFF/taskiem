@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,6 +29,17 @@ import (
 
 var graphID = regexp.MustCompile(`^[0-9]{5,32}$`)
 
+// errWAStopped: staff switched the business's own number off, or that
+// number (ops_channels.go).
+var errWAStopped = fmt.Errorf("%w: Taskiem has switched off your own WhatsApp number, so none can be connected. Write to support", errForbidden)
+
+func (s *Server) waNumberStopped(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, tenant uuid.UUID, pnid, display string) (stopped bool, err error) {
+	err = q.QueryRow(ctx, `SELECT taskiem_wa_number_stopped($1, $2, $3)`, tenant, pnid, display).Scan(&stopped)
+	return stopped, err
+}
+
 type waNumberView struct {
 	Connected     bool   `json:"connected"`
 	PhoneNumberID string `json:"phone_number_id,omitempty"`
@@ -43,6 +55,11 @@ type waNumberView struct {
 	SharedNumber  string     `json:"shared_number,omitempty"`
 	CreatedAt     *time.Time `json:"created_at,omitempty"`
 	FlowsKeyError string     `json:"flows_key_error,omitempty"`
+	// Stopped: Taskiem's staff switched it off, and none can be connected.
+	Stopped bool `json:"stopped"`
+	// Problem: Meta did not take the number's token, or says that the
+	// number does not work, when last asked.
+	Problem string `json:"problem,omitempty"`
 }
 
 func (s *Server) waNumberView(r *http.Request) (waNumberView, error) {
@@ -52,9 +69,13 @@ func (s *Server) waNumberView(r *http.Request) (waNumberView, error) {
 		v.SharedNumber, v.FlowsEnabled = s.WhatsApp.Config.DisplayNumber, s.WhatsApp.Config.FlowKey != nil
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if v.Stopped, err = s.waNumberStopped(r.Context(), tx, p.TenantID, "", ""); err != nil {
+			return err
+		}
 		var at time.Time
-		err := tx.QueryRow(r.Context(), `SELECT phone_number_id, waba_id, display_number, own_app, source, status, created_at
-			FROM whatsapp_numbers WHERE tenant_id = $1`, p.TenantID).Scan(&v.PhoneNumberID, &v.WABAID, &v.DisplayNumber, &v.OwnApp, &v.Source, &v.Status, &at)
+		err = tx.QueryRow(r.Context(), `SELECT phone_number_id, waba_id, display_number, own_app, source, status, created_at, COALESCE(check_error, '')
+			FROM whatsapp_numbers WHERE tenant_id = $1`, p.TenantID).Scan(&v.PhoneNumberID, &v.WABAID, &v.DisplayNumber, &v.OwnApp, &v.Source, &v.Status, &at, &v.Problem)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -144,6 +165,13 @@ func (s *Server) putWhatsAppNumber(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: that number is connected to another organisation", errConflict))
 		return
 	}
+	if stopped, err := s.waNumberStopped(r.Context(), s.Store.Pool, p.TenantID, req.PhoneNumberID, ""); err != nil || stopped {
+		if err == nil {
+			err = errWAStopped
+		}
+		s.fail(w, r, err)
+		return
+	}
 	// The token must reach that number.
 	c := &whatsapp.Client{BaseURL: s.WhatsApp.Client.BaseURL, PhoneNumberID: req.PhoneNumberID, Token: req.AccessToken,
 		Egress: s.WhatsApp.Client.Egress, HTTP: s.WhatsApp.Client.HTTP}
@@ -195,7 +223,15 @@ func (s *Server) putWhatsAppNumber(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `INSERT INTO whatsapp_numbers (phone_number_id, tenant_id, waba_id, display_number, own_app, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (phone_number_id) DO UPDATE SET waba_id = EXCLUDED.waba_id, display_number = EXCLUDED.display_number, own_app = EXCLUDED.own_app,
-			  status = 'active', updated_at = now()`, req.PhoneNumberID, p.TenantID, req.WABAID, display, ownApp, p.Actor()); err != nil {
+			  status = 'active', updated_at = now(), checked_at = NULL, check_ok_at = NULL, check_error = NULL, quality = NULL, meta_status = NULL`, req.PhoneNumberID, p.TenantID, req.WABAID, display, ownApp, p.Actor()); err != nil {
+			return err
+		}
+		// Asked again now that the row is ours: staff may have switched it off
+		// meanwhile, and the display number is known.
+		if stopped, err := s.waNumberStopped(r.Context(), tx, p.TenantID, req.PhoneNumberID, display); err != nil || stopped {
+			if err == nil {
+				err = errWAStopped
+			}
 			return err
 		}
 		return auditTx(r, tx, "whatsapp.number.connect", req.PhoneNumberID, map[string]any{"waba_id": req.WABAID, "display_number": whatsapp.MaskNumber(display),

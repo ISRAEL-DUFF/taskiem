@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/peoplesafety"
@@ -585,6 +587,18 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		// Support cases answered and untouched for two weeks, and those
+		// closed a year ago (ops_cases.go).
+		if _, err := tx.Exec(ctx, `SELECT taskiem_support_settle(interval '14 days')`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT taskiem_support_purge(interval '1 year')`); err != nil {
+			return err
+		}
+		// What came of sign-ups, over 30 days old (ops_signups.go).
+		if _, err := tx.Exec(ctx, `SELECT taskiem_signup_tries_purge()`); err != nil {
+			return err
+		}
 		rows, err = tx.Query(ctx, `SELECT what, n FROM taskiem_people_safety_purge(make_interval(secs => $1), make_interval(secs => $2))`,
 			peoplesafety.ReportsKept.Seconds(), peoplesafety.HeldKept.Seconds())
 		if err != nil {
@@ -626,16 +640,64 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// closeAccount carries out one closure that came due, all in one
-// transaction: the closure is locked and checked still due
-// (taskiem_people_closure_due: a lift, an appeal or its decision made
-// meanwhile wins), the account deleted as the person would delete it, and
-// the closure recorded done, audited people.account.close. If the
-// deletion fails nothing of it is kept: the closure stays in force (the
-// person stays unable to message anyone), the failure is audited
-// people.account.close.failed, and the next tick tries again.
+// closeAccount carries out one closure that came due. An account that owns
+// a business, or has a role in one, cannot be deleted: its closure waits,
+// said once (people.account.close.waits), shown to moderators with why,
+// and tried again each tick until the role ends. If the deletion fails
+// nothing of it is kept, and that is said once too
+// (people.account.close.failed) and shown. Meanwhile the closure stays in
+// force: the person stays unable to message anyone.
 func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) error {
-	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+	why, err := s.closureWaits(ctx, action, person, nil)
+	if err != nil {
+		return fmt.Errorf("people safety: closing an account: %w", err)
+	}
+	if why != "" {
+		return nil
+	}
+	if err = s.closeAccountNow(ctx, action, person); err == nil {
+		return nil
+	}
+	// A role they were given since it was looked at is a wait, no failure.
+	why, werr := s.closureWaits(ctx, action, person, err)
+	if werr == nil && why != "failed" && why != "" {
+		return nil
+	}
+	return errors.Join(fmt.Errorf("people safety: closing an account: %w", err), werr)
+}
+
+// closureWaits is what a due closure waits for, "" when nothing: a role in
+// a business, or, with cause, that it was tried and failed. It is written
+// down for moderators, and audited when it is new.
+func (s *Server) closureWaits(ctx context.Context, action, person uuid.UUID, cause error) (why string, err error) {
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+		var news bool
+		err := tx.QueryRow(ctx, `SELECT why, news FROM taskiem_people_closure_wait($1, $2)`, action, cause != nil).Scan(&why, &news)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || !news {
+			return err
+		}
+		if why == "failed" {
+			return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.failed", person.String(), map[string]any{"action": action, "error": cause.Error()})
+		}
+		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.waits", person.String(), map[string]any{"action": action, "why": why})
+	})
+	return why, err
+}
+
+// closeAccountNow does it, all in one transaction: the closure is locked
+// and checked still due (taskiem_people_closure_due: a lift, an appeal or
+// its decision made meanwhile wins), the account deleted as the person
+// would delete it, and the closure recorded done, audited
+// people.account.close.
+func (s *Server) closeAccountNow(ctx context.Context, action, person uuid.UUID) error {
+	left, err := s.closedWallet(ctx, person)
+	if err != nil {
+		return fmt.Errorf("its wallet: %w", err)
+	}
+	return db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(ops.PlatformChain)); err != nil {
 			return err
 		}
@@ -655,6 +717,10 @@ func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) err
 			note = "the account was already deleted"
 		} else if _, err := s.deletePersonTx(ctx, tx, person, "closed_by_moderators", ""); err != nil {
 			return err
+		} else if left != nil {
+			if err := moneywatch.Raise(ctx, tx, *left); err != nil {
+				return err
+			}
 		}
 		// deletePersonTx keeps the platform chain in scope.
 		if _, err := tx.Exec(ctx, `SELECT taskiem_people_closure_done($1, $2)`, action, note); err != nil {
@@ -662,15 +728,6 @@ func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) err
 		}
 		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close", person.String(), map[string]any{"action": action, "outcome": note})
 	})
-	if err == nil {
-		return nil
-	}
-	if aerr := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
-		return ops.AuditTx(ctx, tx, "taskiem:safety", "people.account.close.failed", person.String(), map[string]any{"action": action, "error": err.Error()})
-	}); aerr != nil {
-		return errors.Join(err, aerr)
-	}
-	return fmt.Errorf("people safety: closing an account: %w", err)
 }
 
 // sweepPeople prunes what the people chats keep a short while, for
@@ -696,7 +753,9 @@ func (s *Server) sealOldReports(ctx context.Context) error {
 // sealReports seals one kind's plain reports, 100 a tick: list names the
 // definer answering them, seal the one keeping each sealed.
 func (s *Server) sealReports(ctx context.Context, list, seal string, purpose func(uuid.UUID) string) error {
-	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+	var errs []error
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+		errs = nil
 		rows, err := tx.Query(ctx, `SELECT id, messages FROM `+list+`(100)`)
 		if err != nil {
 			return err
@@ -713,28 +772,36 @@ func (s *Server) sealReports(ctx context.Context, list, seal string, purpose fun
 			return err
 		}
 		for _, p := range list {
-			box, err := peoplesafety.NewBox(ctx, s.Vault, purpose(p.id), p.id)
-			if err != nil {
+			// Each apart: one that cannot be sealed leaves the others sealed.
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				box, err := peoplesafety.NewBox(ctx, s.Vault, purpose(p.id), p.id)
+				if err != nil {
+					return err
+				}
+				sealed, err := box.Seal(peoplesafety.MessagesRow, p.raw)
+				if err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, `SELECT `+seal+`($1, $2, $3, $4)`, p.id, sealed, box.Sealed, box.KMSKey)
 				return err
-			}
-			sealed, err := box.Seal(peoplesafety.MessagesRow, p.raw)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `SELECT `+seal+`($1, $2, $3, $4)`, p.id, sealed, box.Sealed, box.KMSKey); err != nil {
-				return err
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("report %s: %w", p.id, err))
 			}
 		}
 		return nil
 	})
+	return errors.Join(append(errs, err)...)
 }
 
 // RunSafety runs SafetyTick every ten minutes until ctx ends.
 func (s *Server) RunSafety(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.PeopleSafety)
 	for {
-		if err := s.SafetyTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.SafetyTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("people safety", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.PeopleSafety, err)
 		select {
 		case <-ctx.Done():
 			return nil

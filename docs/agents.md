@@ -13,7 +13,7 @@ Operators register agents in the [operator console](operator-console.md), after 
 | Email, name, phone, region | The agent's own. A new person is emailed a link to choose their password (good for three days); someone who already has a Taskiem account keeps it |
 | Checks | The ID seen (`id_type`, and `id_checked`, which must be true) and a referee's name and phone |
 
-The agent gets a code such as `AG-7KQ2M`, printed on their card, and a workspace of their own where they land when they sign in (as a viewer, so never an administrator). Every registration, suspension, reactivation and retirement needs the operator's passkey and is in the platform audit chain. Suspending or retiring an agent ends their open sessions at once; a retired agent stays retired.
+The agent gets a code such as `AG-7KQ2M`, printed on their card, and a workspace of their own where they land when they sign in (as a viewer, so never an administrator). Every registration, suspension, reactivation and retirement needs the operator's passkey and is in the platform audit chain. Suspending or retiring an agent ends their open sessions at once; a retired agent stays retired. Neither takes back the visits the agent recorded: an operator takes back the ones that were not true, and a business that nothing else verifies stops being Verified ([undo an agent's check](operator-console.md#undo-an-agents-check)).
 
 The console lists the agents with what they have done: businesses signed up, pages published, businesses visited and verified, and sessions open now, and each agent's businesses.
 
@@ -62,7 +62,7 @@ Everything the agent does is audited in the business's chain as `agent:<code>`, 
 | `POST /v1/agent/sessions/{id}/attest?lat=&lng=&note=` | The visit's photo (the body) and place |
 | `POST /v1/agent/sessions/{id}/end` | Leave the business |
 | `GET /v1/agent-visits`, `POST /v1/agent-visits`, `POST /v1/agent-visits/{id}/end` | The owner: agent sessions, inviting one back, ending one (`member.manage`) |
-| `GET /v1/ops/agents`, `POST /v1/ops/agents`, `GET /v1/ops/agents/{id}/businesses`, `POST /v1/ops/agents/{id}/{suspend,reactivate,retire}` | Operators |
+| `GET /v1/ops/agents`, `POST /v1/ops/agents`, `GET /v1/ops/agents/{id}/businesses`, `POST /v1/ops/agents/{id}/{suspend,reactivate,retire}`, `GET /v1/ops/agents/{id}/visits`, `POST /v1/ops/agents/{id}/undo` | Operators |
 
 A request in a session that has ended, or is not the agent's, is refused with `403` and `agent_session_ended: true`.
 

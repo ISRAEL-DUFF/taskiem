@@ -90,6 +90,8 @@
                 <data android:pathPrefix="/storefront/orders/"/>
                 <data android:pathPrefix="/bills/"/>
                 <data android:pathPrefix="/purchases/"/>
+                <!-- Someone at Taskiem asks to look inside the business. -->
+                <data android:path="/support-access"/>
                 <!-- Payments, a payment and a batch to confirm (the chat's links). -->
                 <data android:path="/payments"/>
                 <data android:pathPrefix="/payments/"/>
@@ -107,6 +109,8 @@
                 <data android:pathPrefix="/you/discover/"/>
                 <data android:pathPrefix="/you/people/"/>
                 <data android:pathPrefix="/you/groups/"/>
+                <data android:path="/you/help"/>
+                <data android:pathPrefix="/you/help/"/>
                 <!-- A business's chat link and its QR code (taskiem-for-everyone §8.2). -->
                 <data android:pathPrefix="/m/"/>
                 <!-- A person's link and its QR code (people-chatting §5.2). -->

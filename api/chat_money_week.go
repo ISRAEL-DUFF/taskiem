@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
@@ -67,10 +68,13 @@ func weekWords(from, to time.Time) string {
 
 // runMoneyWeek sends the weekly cards when they are due (role api).
 func (s *Server) runMoneyWeek(ctx context.Context) {
+	s.jobBegan(ctx, jobwatch.MoneyWeek)
 	every(ctx, 5*time.Minute, func() {
-		if _, err := s.MoneyWeekTick(ctx, time.Now()); err != nil && ctx.Err() == nil {
+		_, err := s.MoneyWeekTick(ctx, time.Now())
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("money: the weekly card", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.MoneyWeek, err)
 	})
 }
 

@@ -193,7 +193,9 @@ func TestVoicePriceIsNoCountAndUmIsNoItem(t *testing.T) {
 		t.Fatalf("the shop's own unit: %v", v)
 	}
 	v = g.say(t, o, "um so I sold like 2 bags of rice this morning for 90 thousand")
-	if v["state"] != "recorded" || strings.Contains(strings.ToLower(v["line"].(string)), "um") || !strings.Contains(v["line"].(string), "2 bags Rice, ₦90,000") {
+	// What was sold, after "Recorded S-…: " (a reference may spell UM itself).
+	_, sold, _ := strings.Cut(v["line"].(string), ": ")
+	if v["state"] != "recorded" || strings.Contains(strings.ToLower(sold), "um") || !strings.Contains(v["line"].(string), "2 bags Rice, ₦90,000") {
 		t.Fatalf("um sold: %v", v)
 	}
 	if v["words"] != "um so I sold like 2 bags of rice this morning for 90 thousand" {

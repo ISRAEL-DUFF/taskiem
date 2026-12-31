@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/workbook"
 )
 
 // Results, step R2 (docs/spec/school-results.md 5): score sheet templates
@@ -872,27 +873,27 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		return Template{Name: base + ".csv", ContentType: "text/csv; charset=utf-8", Body: b.Bytes()}, w.Error()
 	}
 	codeCol := len(heads) + 1
-	rows := [][]xlCell{make([]xlCell, codeCol+1), {{Text: note, Style: xlNote}}, {}}
-	rows[0][0] = xlCell{Text: title, Style: xlTitle}
-	rows[0][codeCol] = xlCell{Text: f.code(), Style: xlNote}
+	rows := [][]workbook.Cell{make([]workbook.Cell, codeCol+1), {{Text: note, Style: workbook.Note}}, {}}
+	rows[0][0] = workbook.Cell{Text: title, Style: workbook.Title}
+	rows[0][codeCol] = workbook.Cell{Text: f.code(), Style: workbook.Note}
 	for _, h := range heads {
-		rows[2] = append(rows[2], xlCell{Text: h, Style: xlHeading})
+		rows[2] = append(rows[2], workbook.Cell{Text: h, Style: workbook.Heading})
 	}
 	for _, st := range f.students {
-		row := []xlCell{{Text: st.Admission, Style: xlLocked}, {Text: st.Name, Style: xlLocked}}
+		row := []workbook.Cell{{Text: st.Admission, Style: workbook.Locked}, {Text: st.Name, Style: workbook.Locked}}
 		for range heads[2:] {
-			row = append(row, xlCell{Style: xlPlain})
+			row = append(row, workbook.Cell{Style: workbook.Plain})
 		}
 		if f.subject == nil {
-			row[2+len(f.subjects())*len(f.setup.Assessments)+1] = xlCell{Num: float64(days), IsNum: true, Style: xlPlain}
+			row[2+len(f.subjects())*len(f.setup.Assessments)+1] = workbook.Cell{Num: float64(days), IsNum: true, Style: workbook.Plain}
 		}
 		rows = append(rows, row)
 	}
 	first, last := 4, 3+len(f.students)
 	widths := []float64{16, 26}
-	var xc []xlCheck
+	var xc []workbook.Check
 	for i, k := range checks {
-		col := colName(2 + i)
+		col := workbook.ColName(2 + i)
 		w := math.Max(12, math.Min(22, float64(len(heads[2+i]))*0.9))
 		if heads[2+i] == colComment {
 			w = 40
@@ -905,15 +906,15 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		if strings.HasSuffix(heads[2+i], ratingsSuffix) {
 			min = 1
 		}
-		xc = append(xc, xlCheck{Ref: fmt.Sprintf("%s%d:%s%d", col, first, col, last), Min: min, Max: k.max, Whole: k.whole, Message: k.what})
+		xc = append(xc, workbook.Check{Ref: fmt.Sprintf("%s%d:%s%d", col, first, col, last), Min: min, Max: k.max, Whole: k.whole, Message: k.what})
 	}
-	scores := xlSheet{Name: "Scores", Rows: rows, Widths: widths, Hidden: []int{codeCol}, Checks: xc, Protect: true, Freeze: 3}
-	grading := xlSheet{Name: "Grading", Rows: [][]xlCell{{{Text: "How totals are graded", Style: xlTitle}}, {{Text: "From", Style: xlHeading}, {Text: "To", Style: xlHeading}, {Text: "Grade", Style: xlHeading}, {Text: "", Style: xlHeading}}}, Widths: []float64{8, 8, 8, 16}}
+	scores := workbook.Sheet{Name: "Scores", Rows: rows, Widths: widths, Hidden: []int{codeCol}, Checks: xc, Protect: true, Freeze: 3}
+	grading := workbook.Sheet{Name: "Grading", Rows: [][]workbook.Cell{{{Text: "How totals are graded", Style: workbook.Title}}, {{Text: "From", Style: workbook.Heading}, {Text: "To", Style: workbook.Heading}, {Text: "Grade", Style: workbook.Heading}, {Text: "", Style: workbook.Heading}}}, Widths: []float64{8, 8, 8, 16}}
 	for _, b := range f.setup.Scale {
-		grading.Rows = append(grading.Rows, []xlCell{{Num: float64(b.From), IsNum: true, Style: xlLocked}, {Num: float64(b.To), IsNum: true, Style: xlLocked}, {Text: b.Grade, Style: xlLocked}, {Text: b.Word, Style: xlLocked}})
+		grading.Rows = append(grading.Rows, []workbook.Cell{{Num: float64(b.From), IsNum: true, Style: workbook.Locked}, {Num: float64(b.To), IsNum: true, Style: workbook.Locked}, {Text: b.Grade, Style: workbook.Locked}, {Text: b.Word, Style: workbook.Locked}})
 	}
-	grading.Rows = append(grading.Rows, []xlCell{}, []xlCell{{Text: fmt.Sprintf("Pass mark: %d", f.setup.PassMark), Style: xlNote}})
-	body, err := xlWorkbook(scores, grading)
+	grading.Rows = append(grading.Rows, []workbook.Cell{}, []workbook.Cell{{Text: fmt.Sprintf("Pass mark: %d", f.setup.PassMark), Style: workbook.Note}})
+	body, err := workbook.Write(scores, grading)
 	return Template{Name: base + ".xlsx", ContentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Body: body}, err
 }
 
@@ -1078,7 +1079,7 @@ func (f sheetFor) readColumns(heads []string, school []schoolSubject, plan *Shee
 	}
 	for i, h := range heads {
 		n := norm(h)
-		col := "Column " + colName(i)
+		col := "Column " + workbook.ColName(i)
 		if n == "" {
 			continue
 		}
@@ -1113,7 +1114,7 @@ func (f sheetFor) readColumns(heads []string, school []schoolSubject, plan *Shee
 			}
 		}
 		if j, dup := seen[key]; dup {
-			problem(SheetProblem{Row: col, Column: strings.TrimSpace(h), Why: fmt.Sprintf("the same as column %s", colName(j))})
+			problem(SheetProblem{Row: col, Column: strings.TrimSpace(h), Why: fmt.Sprintf("the same as column %s", workbook.ColName(j))})
 			continue
 		}
 		seen[key] = i

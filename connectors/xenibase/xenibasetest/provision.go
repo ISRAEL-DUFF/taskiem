@@ -233,6 +233,27 @@ func (f *Fake) serveCreateProject(w http.ResponseWriter, r *http.Request, tok To
 		"connection": map[string]any{"host": "db.xenibase.test", "port": 5432, "database": p.dbName(), "user": "p_owner"}})
 }
 
+// serveDeleteProject is DELETE /api/v1/projects/{id}: an unrestricted token
+// with the admin scope, and the project's name typed as confirm. The fake
+// drops it at once; its operation has no project left to be hidden with.
+func (f *Fake) serveDeleteProject(w http.ResponseWriter, r *http.Request, tok Token, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.projects[id]
+	switch {
+	case p == nil || p.OrgID != tok.OrgID || tok.ProjectIDs != nil && !slices.Contains(tok.ProjectIDs, id):
+		refuse(w, http.StatusNotFound, "not_found", "no such project")
+	case !slices.Contains(tok.Scopes, "admin"):
+		refuse(w, http.StatusForbidden, "insufficient_scope", "deleting a project needs the admin scope")
+	case r.URL.Query().Get("confirm") != p.Name:
+		refuse(w, http.StatusBadRequest, "invalid", "confirm must match the project name exactly")
+	default:
+		delete(f.projects, id)
+		f.projectOrder = slices.DeleteFunc(f.projectOrder, func(x string) bool { return x == id })
+		reply(w, http.StatusAccepted, f.newOperation("delete", "").view(f.Now()))
+	}
+}
+
 // serveOperation is GET /api/v1/operations/{id}: queued on the first
 // poll, finished on the second.
 func (f *Fake) serveOperation(w http.ResponseWriter, tok Token, id string) {

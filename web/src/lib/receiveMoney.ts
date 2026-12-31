@@ -35,6 +35,8 @@ export interface ReceiveMoney {
   withdraw_workflow_id?: string;
   /** What a change to withdrawals still waits for (a second person, a promotion). */
   withdraw_waiting?: string;
+  /** Whose hold stops payments out of it now, when one does. */
+  payouts_held?: "one" | "everyone";
   /** Sending what the wallet holds to the bank automatically, once it is on. */
   sweep?: Sweep;
 }

@@ -71,6 +71,17 @@ var billRefusals = map[string]string{
 // that is not a refusal of the payment.
 func BillRefusal(code string) string { return billRefusals[code] }
 
+// IsBillRefusal reports whether words are BillRefusal's own, so they hold
+// nothing a biller wrote.
+func IsBillRefusal(words string) bool {
+	for _, w := range billRefusals {
+		if w == words {
+			return true
+		}
+	}
+	return false
+}
+
 // billRefusalOf is the refusal a failed bill call is, by iswallet's code;
 // a limit's code is not confirmed yet, so a refusal that says a wallet's
 // limit was reached is one; a 400 that says the biller does not know the

@@ -429,6 +429,130 @@
       "text": "Onye ahịa ahụ",
       "reviewed": false
     },
+    "account.locked": {
+      "text": "Akpọchiela akaụntụ Taskiem gị ka ọ dị nchebe: onye na-ekwesịghị iji ya nwere ike ịna-eji ya. Ọ dịghị onye nwere ike ịbanye, a kwụsịtụkwala ịkwụ ụgwọ na-apụ apụ. Ego ka na-abata.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "Iji nwetaghachi ya, degara {email} akwụkwọ.",
+      "reviewed": false
+    },
+    "ops.account.frozen.title": {
+      "text": "E mechiela akaụntụ ụlọ akụ",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem emechiela akaụntụ ụlọ akụ nke jedebere na {last4}, ọ naghịkwa akwụ ihe ọ bụla na ya. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "Akaụntụ ụlọ akụ na-arụ ọrụ ọzọ",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem nwere ike ịkwụ ụgwọ na akaụntụ ụlọ akụ nke jedebere na {last4} ọzọ. Zigharịa ụgwọ ọ bụla a jụrụ.",
+      "reviewed": false
+    },
+    "ops.payouts.held.title": {
+      "text": "A kwụsịtụla ịkwụ ụgwọ na-apụ apụ",
+      "reviewed": false
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem akwụsịtụla ịkwụ ụgwọ site na wọlet Taskiem. Ego ka na-abata. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem akwụsịtụla ịkwụ ụgwọ niile na-apụ apụ. Ego ka na-abata. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Ịkwụ ụgwọ na-apụ apụ alọghachila",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Ịkwụ ụgwọ site na wọlet Taskiem na-arụ ọrụ ọzọ. Zigharịa nke ọ bụla a jụrụ.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.all": {
+      "text": "Ịkwụ ụgwọ niile na-apụ apụ na-arụ ọrụ ọzọ. Zigharịa nke ọ bụla a jụrụ.",
+      "reviewed": false
+    },
+    "ops.settled.title": {
+      "text": "E doziela ịkwụ ụgwọ a na-elele",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "A kwụrụ {amount} na {to}. Taskiem soro {provider} lelee ya.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "A kwụghị {amount} na {to}: ego ahụ dị n'aka {provider}, ma ọ bụ ọ lọghachiri. Lelee tupu ị kwụọ ọzọ.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "Otu ịkwụ ụgwọ",
+      "reviewed": false
+    },
+    "bill.token_again.title": {
+      "text": "Ọkụ eletrik ị zụrụ, ezigara ya ọzọ",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Ndị enyemaka Taskiem zigaara gị nọmba mita gị ọzọ. Mepee ihe ị zụrụ ka ị hụ ha.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Ndị na-ebugara gị ngwaahịa na-eche gị",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Ụgwọ kwụsịrị tupu ụlọ akụ ekwuo otú ha gara: {count}, {amount} n'ozuzu. Lelee ụlọ akụ gị, wee kaa ndị na-erughị akara na a kwụghị ha.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Ndị na-ebugara gị ngwaahịa ji ego gị karịa oge i nyere: {count}, {amount} n'ozuzu. Jụọ ha ya, ma dee ya mgbe o rutere.",
+      "reviewed": false
+    },
+    "order.refund_remind.title": {
+      "text": "Weghachiri ndị ahịa {paid} ha",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Ego na-eche nweghachi: {count}. Ndị enyemaka Taskiem na-arịọ gị ka i weghachi ha, wee kaa akara n’ọda ọ bụla na e weghachila ya.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Enwere ihe na-eche nkwado gị",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "Otu ọrụ akwụsịla ruo mgbe mmadụ kwadoro ya. Ndị enyemaka Taskiem na-arịọ gị ka i lee ya: kwuo ee ma ọ bụ mba na Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Jikọọ {service} ọzọ",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Ọrụ na-eji {service} nwere ike ịkwụsị, n'ihi na ọ naghịzi ekwe ka Taskiem banye. Ndị enyemaka Taskiem na-arịọ gị ka i jikọọ ya ọzọ. Anyị anaghị ajụ okwuntughe gị.",
+      "reviewed": false
+    },
+    "domain.released.title": {
+      "text": "{domain} anaghịzi egosi ibe gị",
+      "reviewed": false
+    },
+    "domain.released.body": {
+      "text": "Ndekọ na-egosi na ngalaba ahụ bụ nke gị anọghịzi ebe ahụ, ya mere ndị enyemaka Taskiem wepụrụ ya na ibe gị. Ọ bụrụ na ọ ka bụ nke gị, weghachi ndekọ ahụ wee pịa Lelee ugbu a. Ibe gị ka na-arụ ọrụ na adreesị Taskiem ya.",
+      "reviewed": false
+    },
+    "address.released.title": {
+      "text": "Ibe gị nwere adreesị ọhụrụ",
+      "reviewed": false
+    },
+    "address.released.body": {
+      "text": "E bipụtabeghị ibe gị, onye ọ bụla agbanwebeghịkwa ya ruo ụbọchị 90, ya mere ndị enyemaka Taskiem hapụrụ adreesị ya, {address}, ka ndị ọzọ jiri ya. E debere ihe niile dị na ya. Họrọ adreesị ọzọ mgbe ị na-ebipụta.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Mmadụ kwụrụ òkè {paid} mgbe {reference} mechiri, ya mere enweghị ike ịgụ ya. Weghachi ya nye onye kwụrụ ya; akwụkwọ ego nwere ụgwọ ahụ.",
       "reviewed": false
@@ -3464,6 +3588,10 @@
       "text": "Ọ dị mma, a chekwaghị ihe ọ bụla.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem akwụsịtụla AI maka onye ọ bụla ugbu a. Biko nwaa ọzọ ma emechaa.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "Edobeghị iwu site na AI na Taskiem a. Ị nwere ike iwu usoro ọrụ na ngwa weebụ.",
       "reviewed": false
@@ -3956,6 +4084,10 @@
     },
     "button.try_again": {
       "text": "Nwaa ọzọ",
+      "reviewed": false
+    },
+    "wa.build.template_down": {
+      "text": "Taskiem ewepụla “{name}” ugbu a ka e dozie ya, ya mere echekwaghị ihe ọ bụla. Nwaa ọzọ ma emechaa.",
       "reviewed": false
     },
     "wa.build.too_long": {
@@ -7305,6 +7437,14 @@
       "text": "Nọmba a emeela azụmahịa {count} taa, nke kachasị maka otu ụbọchị. Nwaa ọzọ echi.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "Enweghị ike imepe akaụntụ ọhụrụ n'ụzọ a ugbu a. Biko nwaa ọzọ ma emechaa, ma ọ bụ debanye aha na webụsaịtị.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "Enweghị ike imepe akaụntụ ọhụrụ ugbu a. Biko nwaa ọzọ ma emechaa.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "Anyị nọ n'ọrụ ịdebanye ndị mmadụ aha ugbu a. Biko nwaa ọzọ n'otu awa.",
       "reviewed": false
@@ -7531,6 +7671,10 @@
     },
     "terms.button": {
       "text": "Ekwenyere m",
+      "reviewed": false
+    },
+    "terms.changed": {
+      "text": "Usoro ma ọ bụ ọkwa nzuzo agbanweela kemgbe ahụ, ya mere e dekọghị azịza gị.",
       "reviewed": false
     },
     "terms.thanks": {
@@ -8274,6 +8418,10 @@
     },
     "link.denied": {
       "text": "Naanị onye nwe {org} ma ọ bụ onye nchịkwa nwere ike ijikọ na azụmahịa ndị ọzọ.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "Ị nweghị ike ịrịọ azụmahịa ọhụrụ ka gị na ha jikọọ ugbu a, n'ihi na ọtụtụ jụrụ. Ndị gị na ha jikọrọ ka dị. Ka anyị kwurịta ya, degara ndị nkwado Taskiem.",
       "reviewed": false
     },
     "link.too_many": {
@@ -13289,7 +13437,7 @@
       "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
     },
     "wa.own.change_to": {
-      "text": "Gbanwee ka ọ bụrụ {price}",
+      "text": "Gbanwee gaa {price}",
       "reviewed": false,
       "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
     },
@@ -13599,7 +13747,7 @@
       "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
     },
     "wa.office.list_new": {
-      "text": "Ndepụta ọhụrụ: {list}",
+      "text": "Ndepụta ọhụrụ {list}",
       "reviewed": false,
       "context": "Draft, not reviewed: A button: make a new list of that name"
     },
@@ -13852,11 +14000,6 @@
       "text": "Enweghị m ike idegara ndị ahịa gị niile n'otu oge. Kpọọ aha otu onye ahịa, m ga-edegara ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
-    },
-    "wa.office.no_human": {
-      "text": "Enweghị m ike ijikọ gị na mmadụ site ebe a. Gwa m ihe ị chọrọ, ma ọ bụ kwuo “what can you do?” ka ị hụ ihe atụ.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
     },
     "wa.office.task_alone": {
       "text": "Onye aha ya bụ {name} anọbeghị n'otu gị, ya mere enweghị m ike inye ọrụ a: {what}. Buru ụzọ kpọọ ya: kwuo “add {name} as cashier” na nọmba ekwentị ya.",
@@ -14174,6 +14317,118 @@
     },
     "wa.smarto.deleted": {
       "text": "Ewepụla Smarto @{name}. Ndị a ka echekwara: {parts}.",
+      "reviewed": false
+    },
+    "button.talk_person": {
+      "text": "Gwa mmadụ okwu",
+      "reviewed": false
+    },
+    "button.support_add": {
+      "text": "Tinye na ya",
+      "reviewed": false
+    },
+    "button.support_new": {
+      "text": "Ihe ọzọ",
+      "reviewed": false
+    },
+    "support.ask": {
+      "text": "M ga-enyefe ya mmadụ nọ na Taskiem. Kwuo ihe mere, n’otu ozi: ihe i mere, ihe ị hụrụ, na nọmba ọda ma ọ bụrụ na e nwere. Ezila paswọọdụ, PIN ma ọ bụ koodu. Iji kwụsị, sị *cancel*.",
+      "reviewed": false
+    },
+    "support.ask_more": {
+      "text": "Dee ozi gị, m ga-etinye ya n’ajụjụ {number}. Ezila paswọọdụ, PIN ma ọ bụ koodu. Iji kwụsị, sị *cancel*.",
+      "reviewed": false
+    },
+    "support.open_one": {
+      "text": "I nwere ajụjụ {number} n’aka anyị: “{subject}”. Nke a ọ̀ bụ maka ya, ka ọ̀ bụ ihe ọzọ?",
+      "reviewed": false
+    },
+    "support.sent": {
+      "text": "E zigara ya mmadụ nọ na Taskiem. Ọ bụ ajụjụ {number}, ị ga-enweta azịza tupu {when} (oge Legọs), na nkata gị, n’ime app ma ọ bụ site n’email. Gụọ ya ma ọ bụ tinyekwuo:",
+      "reviewed": false
+    },
+    "support.added": {
+      "text": "Etinyere ya n’ajụjụ {number}, zigara ya mmadụ nọ na Taskiem. Gụọ ya ebe a:",
+      "reviewed": false
+    },
+    "support.too_many": {
+      "text": "I nweelarị ajụjụ 5 mepere emepe n’aka anyị. Sị *talk to a person* ma tinye n’otu n’ime ha.",
+      "reviewed": false
+    },
+    "support.too_fast": {
+      "text": "I deela ọtụtụ ozi n’otu awa, ya mere ezigaghị nke a. Ndị ọzọ dị n’aka anyị, anyị ga-aza. Dee ọzọ ma e mechaa.",
+      "reviewed": false
+    },
+    "support.too_long": {
+      "text": "O toro ogologo nke ukwuu iziga. Jiri okwu ole na ole kwuo ya, ma ọ bụ ziga ya na Help na weebụ.",
+      "reviewed": false
+    },
+    "menu.account.person": {
+      "text": "Gwa mmadụ okwu",
+      "reviewed": false
+    },
+    "menu.account.person.line": {
+      "text": "Onye nọ na Taskiem ga-aza gị",
+      "reviewed": false
+    },
+    "support.on_web": {
+      "text": "Iji gwa mmadụ nọ na Taskiem okwu, mepee Help degara anyị: {link}",
+      "reviewed": false
+    },
+    "support.no_sign_in": {
+      "text": "Ọ bụrụ na ị nweghị ike ịbanye, dee ka {email}.",
+      "reviewed": false
+    },
+    "support.voice": {
+      "text": "Degara mmadụ nọ na Taskiem na Help. Jiri okwu nke gị kwuo ya ebe ahụ, ha ga-aza gị.",
+      "reviewed": false
+    },
+    "support.words_only": {
+      "text": "Biko dee ihe mere, n’okwu. Iji kwụsị, sị *cancel*.",
+      "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Kwe maka awa 24",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support na-arịọ ka ha lelee ime {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} nọ na Taskiem support chọrọ ilele {part}, iji nyere gị aka. Ihe kpatara ya: {reason}\n\nHa ga-elele naanị, ruo awa 24. Ha agaghị agbanwe ihe ọ bụla, ha agaghịkwa ahụ okwuntughe, PIN ma ọ bụ nọmba akaụntụ zuru ezu. Ị nwere ike ịhụ ihe ha meghere, kwụsịkwa ya mgbe ọ bụla.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "ihe ndị ahịa gị nyere n’ọda, na aha na adreesị ha",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "mkparịta ụka gị na ndị ahịa gị",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "akwụkwọ ọnụ ahịa gị na ihe akwụrụ na ha",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "ọrụ workflow gị na ihe dị n’ime ha",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "Emechaala. {name} nwere ike ilele ruo {until}. Hụ ihe ha meghere, ma ọ bụ kwụsị ya: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "Ọ dị mma, ha enweghị ike ilele. Agwala Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "Azaala nke a, ma ọ bụ oge ya agafeela.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Biko zaa nke a n’ime Taskiem: {link}",
       "reviewed": false
     }
   }

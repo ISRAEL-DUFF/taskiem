@@ -33,11 +33,12 @@ import (
 // its balance, quotes a payout's fee (₦25), and, as the Taskiem wallet,
 // pays another Taskiem wallet. Never a real provider.
 type standInRails struct {
-	mu      sync.Mutex
-	balance int64
-	quotes  bool
-	wallet  bool
-	names   map[string]string
+	invoicing.CapabilityRails // what the tests do not ask of it
+	mu                        sync.Mutex
+	balance                   int64
+	quotes                    bool
+	wallet                    bool
+	names                     map[string]string
 }
 
 func (s *standInRails) rail() invoicing.Rail {

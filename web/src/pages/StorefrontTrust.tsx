@@ -79,7 +79,14 @@ export function TrustNotices({ state, trust, onChanged }: { state: TrustState; t
           <strong>Taskiem could not put your page live.</strong> {state.review_note} Change it and publish again, or appeal.
         </div>
       )}
-      {state.orders_paused && (
+      {state.orders_paused === "unpaid" && (
+        <div className="error" role="status">
+          <strong>Your shop has stopped taking orders.</strong> You have had no paid Taskiem plan for a month, so the forms say you are not taking orders online
+          right now. Withdrawals still work. Pay for a plan under <Link className="inline-link" to="/settings/billing">Billing</Link> and orders start again
+          within minutes.
+        </div>
+      )}
+      {state.orders_paused && state.orders_paused !== "unpaid" && (
         <div className="warning" role="status">
           <strong>Orders and bookings are paused.</strong> Your page has taken {state.orders_paused}. The forms say you are not taking orders online right now. Change
           plan under <Link className="inline-link" to="/settings/billing">Billing</Link>, or ask Taskiem to verify your business, to take more.

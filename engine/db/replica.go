@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 )
 
@@ -117,10 +118,13 @@ func (r *Replica) Run(ctx context.Context) error {
 	}
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	jobwatch.Began(ctx, r.Primary, r.logger(), jobwatch.ReadReplica)
 	for {
-		if err := r.Check(ctx); err != nil && ctx.Err() == nil {
+		err := r.Check(ctx)
+		if err != nil && ctx.Err() == nil {
 			r.logger().Debug("read replica check failed", "err", err)
 		}
+		jobwatch.Beat(ctx, r.Primary, r.logger(), jobwatch.ReadReplica, err)
 		select {
 		case <-ctx.Done():
 			return nil

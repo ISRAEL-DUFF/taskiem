@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/shadow"
@@ -76,10 +77,13 @@ func (s *Server) RunRepairs(ctx context.Context, every time.Duration) {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	s.jobBegan(ctx, jobwatch.Repairs)
 	for {
-		if _, err := s.RepairOnce(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.RepairOnce(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("repair queue", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Repairs, err)
 		select {
 		case <-ctx.Done():
 			return
@@ -100,6 +104,7 @@ type repairJob struct {
 // up (an analysis can take minutes); it returns once a round finds none.
 func (s *Server) RepairOnce(ctx context.Context) (int, error) {
 	n := 0
+	var errs []error // one tenant's must not hold the others' repairs up
 	for ctx.Err() == nil {
 		rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_repair_due_tenants(50)`)
 		if err != nil {
@@ -116,14 +121,16 @@ func (s *Server) RepairOnce(ctx context.Context) (int, error) {
 			}
 			job, ok, err := s.claimRepairJob(ctx, tenant)
 			if err != nil {
-				return n, err
+				errs = append(errs, fmt.Errorf("tenant %s: %w", tenant, err))
+				continue
 			}
 			if !ok {
 				continue
 			}
 			status, detail := s.processRepairJob(ctx, job)
 			if err := s.finishRepairJob(ctx, job, status, detail); err != nil {
-				return n, err
+				errs = append(errs, fmt.Errorf("tenant %s: %w", tenant, err))
+				continue
 			}
 			round++
 		}
@@ -132,7 +139,7 @@ func (s *Server) RepairOnce(ctx context.Context) (int, error) {
 		}
 		n += round
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }
 
 func (s *Server) claimRepairJob(ctx context.Context, tenant uuid.UUID) (repairJob, bool, error) {
@@ -185,6 +192,9 @@ func (s *Server) processRepairJob(ctx context.Context, j repairJob) (string, str
 	defer cancel()
 	if s.AI == nil || s.AI.Provider == nil {
 		return "skipped", "no model provider is configured"
+	}
+	if s.Switches.AI(ctx) != nil {
+		return "skipped", "AI is switched off for everyone"
 	}
 	// Repair is an AI feature of the plan, as building is (/v1/ai).
 	if err := s.Billing.Require(ctx, j.tenant, billing.FeatureAI); err != nil {

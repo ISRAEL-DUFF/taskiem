@@ -70,6 +70,35 @@ type Client struct {
 	// Hosts are the deployment's addresses the templates' url buttons
 	// were submitted with (Template.Payload).
 	Hosts Hosts
+	// Refused, when set, is told of a message WhatsApp refused for a reason
+	// of its own or of the number's (Fault), as engine/channelwatch keeps.
+	Refused func(ctx context.Context, err error)
+}
+
+// Fault reports whether an error of the Cloud API is its own or the
+// sending number's: an outage, a token that ended, an account that is
+// locked or not paid for. Not one about the message or the person it is
+// for, which says nothing of the next.
+func Fault(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var ge *GraphError
+	if !errors.As(err, &ge) {
+		return true // it did not answer
+	}
+	return ge.Status >= 500 || FaultCode(ge.Code)
+}
+
+// FaultCode is Fault of an error code alone, as a message's status has it
+// (Meta's Cloud API error codes).
+func FaultCode(code int) bool {
+	switch code {
+	case 0, 1, 2, 3, 4, 10, 33, 190, 368, 80007, 130429,
+		131000, 131005, 131016, 131031, 131037, 131042, 131045, 131048, 131057, 133004, 133005, 133010, 134011:
+		return true
+	}
+	return code >= 200 && code <= 299 // a right the token no longer has
 }
 
 func (c *Client) base() string {
@@ -116,6 +145,10 @@ func (c *Client) SendTextReply(ctx context.Context, to, body, replyTo string) (s
 	return c.sendIn(ctx, to, "text", map[string]any{"body": body, "preview_url": linkify.First(body) != ""}, replyTo)
 }
 
+// MaxButtonText is how long a message with buttons may be, in letters: a
+// longer one is cut.
+const MaxButtonText = 1024
+
 // SendButtons sends text with up to three reply buttons (inside the window
 // only).
 func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []Button) (string, error) {
@@ -126,7 +159,7 @@ func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []But
 	for i, b := range buttons {
 		bs[i] = map[string]any{"type": "reply", "reply": map[string]any{"id": b.ID, "title": clip(b.Title, 20)}}
 	}
-	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, 1024)}, "action": map[string]any{"buttons": bs}})
+	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, MaxButtonText)}, "action": map[string]any{"buttons": bs}})
 }
 
 // SendLink sends text with one button that opens a page (inside the window
@@ -200,6 +233,14 @@ func (c *Client) send(ctx context.Context, to, kind string, content any) (string
 
 // sendIn is send, quoting the message replyTo when it is not empty.
 func (c *Client) sendIn(ctx context.Context, to, kind string, content any, replyTo string) (string, error) {
+	id, err := c.post(ctx, to, kind, content, replyTo)
+	if c.Refused != nil && ctx.Err() == nil && Fault(err) {
+		c.Refused(ctx, err)
+	}
+	return id, err
+}
+
+func (c *Client) post(ctx context.Context, to, kind string, content any, replyTo string) (string, error) {
 	if c.PhoneNumberID == "" || c.Token == "" {
 		return "", errors.New("whatsapp: the platform number is not configured")
 	}

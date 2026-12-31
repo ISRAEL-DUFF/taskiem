@@ -176,5 +176,6 @@ var voiceActs = []voiceAct{
 	{id: "language", does: "account.lang", what: "have Taskiem speak another language", say: "change language to {what}",
 		vals: []voiceActValue{vOne("what", "Pidgin", "Pidgin", "English", "Yoruba", "Hausa", "Igbo")}},
 	{id: "page", what: "open one of the app's pages", say: "open the {what} page", vals: []voiceActValue{{key: "what", kind: "page", what: "the page's name", eg: "staff"}}},
+	{id: "person", does: "account.person", what: "talk to a person at Taskiem, for help", say: "I want to talk to a person"},
 	{id: "help", what: "ask what Taskiem can do", say: "what can you do"},
 }

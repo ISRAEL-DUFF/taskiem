@@ -4,6 +4,7 @@ import {
   attachmentOf,
   newClientId,
   sendError,
+  sendIds,
   type Outgoing,
 } from "./outbox";
 
@@ -95,4 +96,14 @@ describe("sendError", () => {
       "you are no longer linked with Dangote",
     );
   });
+});
+
+it("a form's send keeps its id until it is sent or its words change", () => {
+  const ids = sendIds();
+  const first = ids.of("Hello");
+  expect(ids.of("Hello")).toBe(first);
+  const changed = ids.of("Hello there");
+  expect(changed).not.toBe(first);
+  ids.sent();
+  expect(ids.of("Hello there")).not.toBe(changed);
 });

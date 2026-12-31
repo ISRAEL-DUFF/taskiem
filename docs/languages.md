@@ -75,7 +75,7 @@ The audio is held in memory only and wiped after the call. The transcript is per
 | `TASKIEM_TRANSCRIBE_PROVIDER` | `openai`: the OpenAI-compatible transcription API; `elevenlabs`; `intron` (Sahara, made for African speech). Unset: voice notes are off |
 | `TASKIEM_TRANSCRIBE_API_KEY` | The provider's key, from the deployment's Secret |
 | `TASKIEM_TRANSCRIBE_BASE_URL` | The service's own by default. For `openai`, `https://api.openai.com`, or any https server speaking the same API, such as a self-hosted speech server |
-| `TASKIEM_TRANSCRIBE_MODEL` | `openai`: `whisper-1` by default. **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027**: with OpenAI itself, set `gpt-transcribe` before then (the server warns in its log). `elevenlabs`: `scribe_v2` by default. `intron`: none to set |
+| `TASKIEM_TRANSCRIBE_MODEL` | `openai`: `gpt-transcribe` by default at OpenAI itself, `whisper-1` at any other base URL. **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027**: if one of them is set here for OpenAI, or for a gateway that passes on to it, change it before then (for OpenAI itself the server warns in its log). `elevenlabs`: `scribe_v2` by default. `intron`: none to set |
 | `TASKIEM_TRANSCRIBE_MAX_SECONDS` | Longest voice note taken, default 60, at most 300 |
 | `TASKIEM_TRANSCRIBE_MAX_BYTES` | Largest file taken, default 1 MiB, at most 16 MiB |
 | `TASKIEM_TRANSCRIBE_RETENTION` | How long sealed transcripts are kept, default `168h`, between `1h` and `2160h` |
@@ -98,7 +98,9 @@ It has the sentences voice is tested on, the numbers, every word and what Taskie
 
 ## Reviewing a language
 
-A native speaker of the language, ideally two who check each other, reviews it.
+A native speaker of the language, ideally two who check each other, reviews it. They need no code: in the operator console, Content downloads a sheet of the language, they fill it in Excel or Google Sheets, and Content loads it back ([translations](operator-console.md#translations), [decision 0097](decisions/0097-content-set-in-the-console.md)). It is used within a minute, over what is in the files.
+
+What was loaded in the console holds only where it was loaded. To keep it for every installation, or to review in the files instead:
 
 1. Open `engine/lang/messages/<language>.json` beside `en.json`. For each entry, read the English `context` (where it is sent) and the draft. Fix the text. Keep every `{placeholder}` and every `*command*` word exactly as in English: commands are matched in English as well. Keep it short: buttons hold 20 characters, and USSD and SMS texts are folded to ASCII and must fit 160 characters (the tests check both).
 2. Set `"reviewed": true` on each entry you checked.

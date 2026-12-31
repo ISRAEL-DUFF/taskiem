@@ -205,7 +205,31 @@ func TestStorefrontTrust(t *testing.T) {
 	// Operators suspend and restore by hand; everything is in both chains.
 	op.must(422, "POST", "/v1/ops/storefronts/"+tenant+"/suspend", map[string]any{"step_up": op.stepUp(a, "ops.storefront.suspend", tenant)})
 	op.must(200, "POST", "/v1/ops/storefronts/"+tenant+"/suspend", map[string]any{"reason": "Checking a complaint", "step_up": op.stepUp(a, "ops.storefront.suspend", tenant)})
+	// Restored by hand, its open reports are dismissed, so the automatic
+	// check does not suspend it again, and the review waiting on the
+	// suspension is decided with it.
+	for i := range 3 {
+		h := sha256.Sum256([]byte{byte(i + 10)})
+		var ok bool
+		if err := pub.QueryRow(ctx, `SELECT taskiem_public_report('storefront', $1, 'scam', 'again', NULL, $2)`, sfID, h[:]).Scan(&ok); err != nil || !ok {
+			t.Fatalf("report %d: %v %v", i, ok, err)
+		}
+	}
+	owner.must(202, "POST", "/v1/storefront/appeal", map[string]any{"message": "Please look again."})
+	review("appeal")
 	op.must(200, "POST", "/v1/ops/storefronts/"+tenant+"/restore", map[string]any{"step_up": op.stepUp(a, "ops.storefront.restore", tenant)})
+	if err := w.srv.TrustTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := live(); got != "published" {
+		t.Fatalf("restored by hand, then the check ran: the page is %s", got)
+	}
+	if n := len(op.must(200, "GET", "/v1/ops/reports", nil)["reports"].([]any)); n != 0 {
+		t.Fatalf("restored by hand, %d reports still open", n)
+	}
+	if x := toJSON(op.must(200, "GET", "/v1/ops/storefront-reviews", nil)); strings.Contains(x, `"appeal"`) {
+		t.Fatalf("restored by hand, the appeal still waits: %s", x)
+	}
 	op.must(409, "POST", "/v1/ops/storefronts/"+tenant+"/restore", map[string]any{"step_up": op.stepUp(a, "ops.storefront.restore", tenant)})
 	platform := toJSON(op.must(200, "GET", "/v1/ops/audit", nil))
 	for _, x := range []string{"ops.storefront.review_approved", "ops.storefront.review_rejected", "ops.storefront.suspend", "ops.storefront.restore"} {

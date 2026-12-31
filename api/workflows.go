@@ -635,7 +635,7 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	// Made from a template another now replaces: offer the new one.
 	if t, ok := templates.Default().Get(from); ok && t.SupersededBy != "" {
-		if next, ok := templates.Default().Get(t.SupersededBy); ok {
+		if next, ok := templates.Default().Get(t.SupersededBy); ok && !next.Hidden() {
 			out["upgrade"] = map[string]string{"template": next.ID, "title": next.Title}
 		}
 	}
@@ -899,10 +899,16 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 		if err != nil {
 			return nil, "", false, err
 		}
+		if err := publishingOn(ctx, tx); err != nil {
+			return nil, "", false, err
+		}
 		return nil, digest, true, s.deployTx(ctx, tx, tenant, wf, gitEnv, v, d, deployer(by), "")
 	}
 	if state != "draft" {
 		return nil, "", false, fmt.Errorf("%w: version %d is %s", errConflict, v, state)
+	}
+	if err := publishingOn(ctx, tx); err != nil {
+		return nil, "", false, err
 	}
 	if probs = s.checkVersion(ctx, tx, tenant, wf, v, def); len(probs) > 0 {
 		return probs, "", false, errInvalid

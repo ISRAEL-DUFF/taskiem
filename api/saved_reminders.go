@@ -604,19 +604,25 @@ func (s *Server) tellSavedReminder(ctx context.Context, tenant, user uuid.UUID, 
 	}
 }
 
-// tellOwnReminder sends one's own reminder to one's own chats: the
-// WhatsApp number and Telegram account they linked, on Taskiem's own
-// number and bot, tied to no business.
+// tellOwnReminder sends one's own reminder to one's own chats.
 func (s *Server) tellOwnReminder(ctx context.Context, user uuid.UUID, title, body string) {
-	msg := linkPhoneMessage(uuid.Nil, "", whatsapp.SafeText(title), whatsapp.SafeText(body), nil)
+	s.sendOwnChats(ctx, user, linkPhoneMessage(uuid.Nil, "", whatsapp.SafeText(title), whatsapp.SafeText(body), nil))
+}
+
+// sendOwnChats sends msg to a person's own chats: the WhatsApp number and
+// Telegram account they linked, on Taskiem's own number and bot, tied to no
+// business. It returns those that took it.
+func (s *Server) sendOwnChats(ctx context.Context, user uuid.UUID, msg whatsapp.Message) (sent []string) {
 	if s.WhatsApp != nil {
 		var number *string
 		var verified *time.Time
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT number, verified_at FROM taskiem_wa_binding($1)`, user).Scan(&number, &verified); err != nil {
-			s.Logger.Warn("saved: one's own number", "err", err)
+			s.Logger.Warn("a person's own number", "err", err)
 		} else if number != nil && verified != nil {
 			if _, err := s.WhatsApp.Send(ctx, *number, msg); err != nil {
-				s.Logger.Warn("saved: one's own reminder on WhatsApp", "err", err)
+				s.Logger.Warn("a person's own message on WhatsApp", "err", err)
+			} else {
+				sent = append(sent, "whatsapp")
 			}
 		}
 	}
@@ -624,13 +630,16 @@ func (s *Server) tellOwnReminder(ctx context.Context, user uuid.UUID, title, bod
 		var id *int64
 		var verified *time.Time
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT telegram_id, verified_at FROM taskiem_tg_binding($1)`, user).Scan(&id, &verified); err != nil {
-			s.Logger.Warn("saved: one's own Telegram", "err", err)
+			s.Logger.Warn("a person's own Telegram", "err", err)
 		} else if id != nil && verified != nil {
 			if _, err := s.Telegram.Send(ctx, "tg:"+strconv.FormatInt(*id, 10), msg); err != nil {
-				s.Logger.Warn("saved: one's own reminder on Telegram", "err", err)
+				s.Logger.Warn("a person's own message on Telegram", "err", err)
+			} else {
+				sent = append(sent, "telegram")
 			}
 		}
 	}
+	return sent
 }
 
 // dateWordsAny are words a date's label shares with many others: they name

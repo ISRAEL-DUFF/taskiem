@@ -46,7 +46,7 @@ TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add ops@taskiem.t
 # Two moderators for ops-people.spec.ts: a lawful request is approved by a
 # second operator, never the one who recorded it.
 for m in mod1 mod2; do
-  TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add "$m@taskiem.test" --name "$m" | grep -o 'http://.*/ops/enrol#.*' >"$root/bin/e2e-ops-$m-enrol.txt"
+  TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add "$m@taskiem.test" --role owner --name "$m" | grep -o 'http://.*/ops/enrol#.*' >"$root/bin/e2e-ops-$m-enrol.txt"
 done
 # Visits to order forms are written every second, so desk.spec.ts sees one on Profit.
 export TASKIEM_PUBLIC_VISIT_FLUSH=1s
@@ -72,6 +72,9 @@ export TASKIEM_LOGIN_BURST=1000
 # Self-serve signup, and Termii pointed at the fake onboarding.spec.ts runs
 # (loopback is allowed only because the URL names it).
 export TASKIEM_ALLOW_SIGNUP=true TASKIEM_TERMII_URL=http://127.0.0.1:12727
+# Taskiem's own texts, for the links of an account being recovered: the same
+# stand-in, when a spec starts it.
+export TASKIEM_SMS_TERMII_API_KEY=madeup-key-e2e TASKIEM_SMS_TERMII_SENDER_ID=Taskiem TASKIEM_SMS_TERMII_URL=http://127.0.0.1:12727
 # Every spec that wants a business of its own signs one up from this
 # address (cash, family, accessibility, the chat specs, two each): more than the daily limit allows.
 export TASKIEM_SIGNUP_PER_ADDRESS=1000

@@ -304,6 +304,15 @@ func (s *Server) pageLiveEvery() time.Duration {
 	return pageLiveEvery
 }
 
+// stillIn reports whether who opened a stream is signed in yet, from the
+// request's own session or key: a stream outlives neither a sign-out nor a
+// locked account by more than pageLiveRecheck.
+func (s *Server) stillIn(r *http.Request, p *Principal) bool {
+	np, err := s.resolve(r)
+	return err == nil && np != nil && np.TenantID == p.TenantID && np.UserID == p.UserID && np.KeyID == p.KeyID
+}
+
+// pageLiveRecheck is how often a stream asks whether its reader is in yet.
 func (s *Server) pageLiveRecheck() time.Duration {
 	if s.PageLiveRecheck > 0 {
 		return s.PageLiveRecheck

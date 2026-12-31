@@ -19,14 +19,14 @@ This page covers sub-tenants, the partner admin API, embed apps, end-user tokens
 
 ## 1. Become a partner
 
-An operator makes a tenant a partner and sets its partner-wide caps (0: no cap):
+Taskiem's Owners make a business a partner, change its caps and switch it off in the [operator console](operator-console.md#partners). The same can be done on the server, where 0 is no cap:
 
 ```sh
 taskiem tenants partner 0190f0c2-... --max-subtenants 500 --subtenant-runs-per-day 100000 --subtenant-runs-per-month 2000000
 taskiem tenants partner 0190f0c2-... --disable   # stops the partner API and every end-user token; sub-tenants are kept
 ```
 
-A sub-tenant cannot itself be a partner. Every change is audited (`partner.enable`, `partner.disable`).
+A sub-tenant cannot itself be a partner. Every change is audited (`partner.enable`, `partner.disable`). Taskiem can also switch off a single app: it answers with `stopped`, the reason, and stays `disabled` whatever the partner sets, until Taskiem lifts that; then it has the status the partner last asked for.
 
 The operator also sets what the partner's plan includes, replacing the list (`""` for none): `white_label` ([white-label](#11-white-label) apps) and `custom_domains` ([custom domains](#10-custom-domains)):
 
@@ -310,7 +310,7 @@ The app's `branding` tokens (validated when you register the app, and again by t
 
 ## 10. Custom domains
 
-Serve the builder from your own host name, for example `automations.wagely.example`. It needs the `custom_domains` capability on your plan (an operator sets it: `taskiem tenants partner <id> --capabilities custom_domains,white_label`).
+Serve the builder from your own host name, for example `automations.wagely.example`. It needs the `custom_domains` capability on your plan (Taskiem sets it, in its [console](operator-console.md#partners)).
 
 1. Claim the domain for an app; the answer is the DNS record that proves you control it:
 
