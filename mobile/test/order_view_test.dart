@@ -264,7 +264,7 @@ void main() {
     await t.tap(find.text('The customer had no money'));
     await t.pumpAndSettle();
     await settle(t);
-    expect(r.sent.single, 'POST /v1/trade-orders/d1/could_not {reason: no_money}');
+    expect(r.sent.single, 'POST /v1/trade-orders/d1/could_not {"reason":"no_money"}');
     expect(r.lines.single, 'Ada Stores is told DL-1 could not be delivered');
   });
 

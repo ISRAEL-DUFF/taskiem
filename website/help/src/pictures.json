@@ -142,5 +142,20 @@
 "team/members-and-roles": ["team", {}],
 "team/accept-an-invitation": ["team-invited", {}],
 "team/make-your-own-role": ["team-add", {}],
-"team/audit-log": ["business-settings", {}]
+"team/audit-log": ["business-settings", {}],
+"desk/order-desk": ["sales-desk", {"Open an order": "sales-desk-order"}],
+"desk/answering-orders": ["sales-desk-order", {"Cancel it": "sales-desk-why"}],
+"desk/failed-deliveries": ["sales-desk-order-failed", {}],
+"desk/blocked-numbers": ["sales-desk-order", {}],
+"desk/order-forms": ["sales-desk", {}],
+"desk/agents": ["riders", {}],
+"desk/profit": ["sales-desk", {}],
+"desk/adverts-and-marketers": ["sales-desk", {}],
+"desk/discount-codes": ["sales-desk-order", {}],
+"desk/orders-from-other-tools": ["sales-desk", {}],
+"desk/riders": ["riders", {"Add a rider": "rider-add", "Send the link again": "rider-menu", "Change a rider": "rider-menu", "Retire a rider": "rider-menu"}],
+"desk/giving-orders-to-riders": ["page-order-riders", {"Choose the rider yourself": "choose-rider", "See who has an order": "page-order-rider", "See all deliveries": "deliveries", "Let Taskiem offer": "deliveries"}],
+"desk/for-riders": ["deliveries-rider", {"Accept or refuse": "delivery-accept-sure", "Collect money": "delivery-rider", "not home": "delivery-not-home", "could not deliver": "delivery-rider"}],
+"desk/paying-riders": ["riders-pay", {"Set up weekly pay": "riders-weekly-pay", "bank account": "rider-bank"}],
+"desk/cash-with-riders": ["riders-pay", {"Record cash": "rider-cash"}]
 }
