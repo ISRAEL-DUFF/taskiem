@@ -91,7 +91,7 @@ class _GuardianSheetState extends State<GuardianSheet> with TkSending {
 
   Future<void> _remove() async {
     final name = str(widget.was!['name']);
-    if (!await askSure(context, title: 'Remove $name?', body: removeGuardianWords(widget.family!), ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
+    if (!await askSure(context, title: 'Remove $name?', face: name, body: removeGuardianWords(widget.family!), ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
     await sending(() async {
       await widget.auth.transport.send('DELETE', '$_base/${Uri.encodeComponent(str(widget.was!['id']))}');
       return 'Guardian removed';

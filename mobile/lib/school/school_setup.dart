@@ -448,7 +448,7 @@ class _AddSheetState extends State<_AddSheet> with TkSending {
   /// A class no student was ever in, taken off the list.
   Future<void> _remove() async {
     final label = str(widget.klass!['label']);
-    if (!await askSure(context, title: 'Remove $label?', body: 'It goes from the list of classes, with its place in the order.', ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
+    if (!await askSure(context, title: 'Remove $label?', icon: 'b-trash', body: 'It goes from the list of classes, with its place in the order.', ok: 'Remove', cancel: 'Keep', danger: true) || !mounted) return;
     await sending(() async {
       await widget.auth.transport.send('DELETE', _class);
       return '$label removed';
@@ -1713,6 +1713,7 @@ class _SchoolSettingsPageState extends State<_SchoolSettingsPageOpen> {
     final ok = await askSure(
       context,
       title: used == null ? 'Turn off Schools?' : 'Turn off Schools anyway?',
+      icon: 'b-school',
       body: used == null
           ? 'The school’s pages go for everyone in the business. The daily close stops, no more fee reminders go to families, and the gate page stops working. Nothing is deleted. Turn it on again on the web.'
           : 'These workflows of yours use it, and will stop at that step: ${used.join(', ')}.',

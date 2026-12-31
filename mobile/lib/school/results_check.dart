@@ -596,7 +596,7 @@ class _HeadCommentsPageState extends State<_HeadCommentsPageOpen> {
     );
   }
 
-  Future<bool> _leave(int n) => askSure(context, title: 'Leave without saving?', body: '${count(n, 'comment')} you typed ${n == 1 ? 'is' : 'are'} not saved yet, and will be lost.', ok: 'Leave without saving', cancel: 'Keep typing', danger: true);
+  Future<bool> _leave(int n) => askSure(context, title: 'Leave without saving?', icon: 'b-note', body: '${count(n, 'comment')} you typed ${n == 1 ? 'is' : 'are'} not saved yet, and will be lost.', ok: 'Leave without saving', cancel: 'Keep typing', danger: true);
 
   @override
   Widget build(BuildContext context) {

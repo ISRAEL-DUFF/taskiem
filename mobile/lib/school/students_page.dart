@@ -1211,7 +1211,7 @@ class _DiscountsSheetState extends State<_DiscountsSheet> with TkSending {
 
   Future<void> _end(Map<String, dynamic> d) async {
     if (busy) return;
-    final yes = await askSure(context, title: 'End this discount?', body: 'Invoices already sent keep it. This term’s draft and later invoices are made without it. To give it back, add it again.', ok: 'End it', cancel: 'Keep it', danger: true);
+    final yes = await askSure(context, title: 'End this discount?', icon: 'b-receipt', body: 'Invoices already sent keep it. This term’s draft and later invoices are made without it. To give it back, add it again.', ok: 'End it', cancel: 'Keep it', danger: true);
     if (!yes || !mounted) return;
     setState(() => (busy = true, error = null));
     final route = ModalRoute.of(context);
