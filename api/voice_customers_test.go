@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -185,10 +186,27 @@ func TestCustomerVoiceNotes(t *testing.T) {
 	if m := w.last(t, cashier, chat); m["voice"].(map[string]any)["state"] != "answered" || !strings.Contains(m["voice"].(map[string]any)["answered"].(string), ref) {
 		t.Fatalf("answered on the message: %s", toJSON(m))
 	}
-	// In Pidgin, what they owe: nothing.
-	if got := w.note(t, customer, 7, "how much I owe una?"); len(got) != 1 || !strings.Contains(got[0].Text, "You no owe Mama Put Kitchen anything now.") {
+	// In Pidgin, what they owe: no invoice, and the order not paid yet.
+	if got := w.note(t, customer, 7, "how much I owe una?"); len(got) != 1 || strings.Contains(got[0].Text, "You no owe") || !strings.Contains(got[0].Text, "Order "+ref+": ₦3,000 never pay.") {
 		t.Fatalf("owe: %+v", got)
 	}
+	// Done with no payment recorded: not told nothing, nor that they owe.
+	set := func(q string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET `+q+` WHERE reference = $1`, ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(`status = 'completed'`)
+	if got := w.note(t, customer, 8, "how much do I owe you?"); len(got) != 0 {
+		t.Fatalf("owe, done and not paid: %+v", got)
+	}
+	// Paid: nothing.
+	set(`paid_kobo = due_kobo, paid_at = now()`)
+	if got := w.note(t, customer, 9, "how much do I owe you?"); len(got) != 1 || !strings.Contains(got[0].Text, "You owe Mama Put Kitchen nothing now.") {
+		t.Fatalf("owe, paid: %+v", got)
+	}
+	set(`status = 'accepted', paid_kobo = 0, paid_at = NULL`)
 	// Typed, the same.
 	if got := w.sendTo(t, "/channels/whatsapp", pnA, waSecret, customer, whatsapptest.Text("where is my order")); len(got) != 1 || !strings.Contains(got[0].Text, ref) {
 		t.Fatalf("typed: %+v", got)
@@ -227,6 +245,45 @@ func TestCustomerVoiceNotes(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_answers_heard WHERE tenant_id = $1 AND user_id IS NULL`, w.biz).Scan(&heard); err != nil || heard < 6 {
 		t.Fatalf("counted: %d %v", heard, err)
 	}
+	// Over a minute long: kept, not put in words, and says that is why.
+	if got := w.note(t, customer, 75, "a long one"); len(got) != 1 || !strings.Contains(got[0].Text, "over a minute long, so it was not put in words. Mama Put Kitchen can play it.") {
+		t.Fatalf("one too long: %+v", got)
+	}
+	if v := w.last(t, cashier, chat)["voice"].(map[string]any); v["state"] != "to_business" && v["state"] != "not_worded" || v["too_long"] != true {
+		t.Fatalf("too long: %s", toJSON(v))
+	}
+	// The customer is asked once, not each time.
+	if got := w.note(t, customer, 80, "another long one"); len(got) != 0 {
+		t.Fatalf("asked to say it shorter twice: %+v", got)
+	}
+	// The speech service failed: it comes to the business to be played,
+	// never said to have nothing in it.
+	was := w.srv.Voice.Provider
+	w.srv.Voice.Provider = &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) { return voice.Transcript{}, errors.New("no answer") }}
+	if got := w.note(t, customer, 13, "is my order ready"); len(got) != 0 {
+		t.Fatalf("not put in words, answered: %+v", got)
+	}
+	if v := w.last(t, cashier, chat)["voice"].(map[string]any); v["state"] != "to_business" || v["words"] != "" || v["playable"] != true || v["too_long"] == true {
+		t.Fatalf("not put in words: %s", toJSON(v))
+	}
+	w.srv.Voice.Provider = was
+	// Voice off: it reaches the business as a message, and the customer is
+	// asked to type it, once.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false})
+	if got := w.note(t, customer, 11, "is my order ready"); len(got) != 1 || !strings.Contains(got[0].Text, "Mama Put Kitchen can't play voice notes here. Please type your message.") {
+		t.Fatalf("voice off: %+v", got)
+	}
+	found := false
+	for _, x := range cashier.must(200, "GET", "/v1/customer-chats/"+chat+"/messages", nil)["messages"].([]any) {
+		found = found || strings.Contains(toJSON(x), "Sent a voice note.")
+	}
+	if !found {
+		t.Fatal("the business is not told a voice note was sent")
+	}
+	if got := w.note(t, customer, 12, "is my order ready"); len(got) != 0 {
+		t.Fatalf("asked to type it twice: %+v", got)
+	}
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true})
 	// Over the month's minutes: kept, not put in words.
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_answers_heard (tenant_id, seconds) SELECT $1, 600 FROM generate_series(1, 2000)`, w.biz); err != nil {
 		t.Fatal(err)
@@ -328,12 +385,21 @@ func TestCustomerVoiceInTheApp(t *testing.T) {
 	if code, _, _ := tolu.rawGet(t, "/v1/me/chats/"+id+"/messages/"+msg+"/voice"); code != 200 {
 		t.Fatalf("they play it: %d", code)
 	}
-	// The business keeps customers' notes longer: their copy says so.
+	// The business keeps customers' notes longer: not this one, whose
+	// sender was told 30 days.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"customers": map[string]any{"keep_days": 90}})
 	mine = tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any)
 	until, _ := time.Parse(time.RFC3339Nano, mine[len(mine)-1].(map[string]any)["voice"].(map[string]any)["kept_until"].(string))
-	if d := time.Until(until); d < 89*24*time.Hour || d > 91*24*time.Hour {
-		t.Fatalf("their copy kept until %v", until)
+	if d := time.Until(until); d < 29*24*time.Hour || d > 31*24*time.Hour {
+		t.Fatalf("kept longer than they were told: until %v", until)
+	}
+	// Told the new time with their next one.
+	heard[2] = "thank you"
+	if code, _ := tolu.postFile(t, "/v1/me/chats/"+id+"/files", "note.ogg", voice.TestOgg(2, 101), nil); code != 201 {
+		t.Fatalf("sent: %d", code)
+	}
+	if v := tolu.must(200, "GET", "/v1/me/chats/"+id, nil); !strings.Contains(toJSON(v), "are kept 90 days") {
+		t.Fatalf("not told the longer time: %s", toJSON(v))
 	}
 
 	// An order of theirs, asked about by voice: answered as a card.
@@ -430,4 +496,36 @@ func doorItem(t *testing.T, owner *client, name string) string {
 	}
 	t.Fatalf("no %s", name)
 	return ""
+}
+
+// To cancel, to complain, or that they paid: a customer's words are never
+// answered as if only a question, said or typed; they wait for the
+// business's people. A plain question still is, in Pidgin too.
+func TestCustomerVoiceForStaff(t *testing.T) {
+	w := newCustomerVoiceWorld(t)
+	const customer = "+2348031112222"
+	w.note(t, customer, 4, "2 chapman please")
+	chat := w.cashier.must(200, "GET", "/v1/customer-chats", nil)["chats"].([]any)[0].(map[string]any)["id"].(string)
+	msg := w.last(t, w.cashier, chat)["id"].(string)
+	ref := w.cashier.must(200, "POST", "/v1/customer-chats/"+chat+"/messages/"+msg+"/make_order", map[string]any{"version": 1})["order"].(map[string]any)["reference"].(string)
+	for i, words := range []string{"please cancel my order, it is not coming on time", "I have paid you, how much remain?", "I do not owe you anything"} {
+		if got := w.note(t, customer, 40+i, words); len(got) != 0 {
+			t.Fatalf("%q answered: %+v", words, got)
+		}
+		if v := w.last(t, w.cashier, chat)["voice"].(map[string]any); v["state"] != "to_business" || v["answered"] != "" {
+			t.Fatalf("%q: %s", words, toJSON(v))
+		}
+		if got := w.sendTo(t, "/channels/whatsapp", pnA, waSecret, customer, whatsapptest.Text(words)); len(got) != 0 {
+			t.Fatalf("%q typed, answered: %+v", words, got)
+		}
+		if m := w.last(t, w.cashier, chat); m["answered"] != nil && m["answered"] != "" {
+			t.Fatalf("%q typed: %s", words, toJSON(m))
+		}
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE storefront_orders SET status = 'arrived' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.note(t, customer, 9, "abeg my food dey come?"); len(got) != 1 || !strings.Contains(got[0].Text, "Your order "+ref+" for Mama Put Kitchen: e don reach your door.") {
+		t.Fatalf("in Pidgin: %+v", got)
+	}
 }

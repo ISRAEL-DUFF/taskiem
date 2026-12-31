@@ -317,7 +317,7 @@ func TestVoiceReceived(t *testing.T) {
 	g.wants(t, []saidWants{
 		{"Dangote delivered 30 bags of rice", "answered", "", []string{"Only 20 bags of Rice", ref}},
 		{"received 5 bags of rice from Dangote at 50,000 each", "waiting", "buying.got", []string{ref, "The order says ₦40,000 each, not ₦50,000"}},
-		{"received 2 cartons of rice from Dangote", "answered", "", []string{"How many bags is 1 carton?"}},
+		{"received 2 cartons of rice from Dangote", "unsorted", "stock.add", []string{"How many bags is 1 carton?"}},
 		{"received 5 bags of rice from Musa at 50,000 each", "waiting", "", []string{"Add 5 bags to Rice"}},
 	})
 	// Chosen of two, it is still from the supplier said.

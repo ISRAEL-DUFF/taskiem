@@ -191,11 +191,14 @@ void main() {
   testWidgets('over the month’s minutes: kept, not put in words; a typed question answered; one gone has no Play; deleted when asked', (t) async {
     final api = await _staff(t, chat: _customerChat('Ngozi', '+2348035550101'), messages: [
       {..._voiceNote('m1', '', state: 'not_worded'), 'body': 'Voice note'},
+      _voiceNote('m4', '', state: 'to_business', seconds: 3, at: '2026-12-07T10:19:00Z'),
       _voiceNote('m2', 'Abeg call me', seconds: 2, at: '2026-12-07T10:20:00Z', playable: false),
       {'id': 'm3', 'mine': false, 'kind': 'text', 'body': 'Where is my order?', 'answered': 'Your order R-1042 is on its way', 'read_at': null, 'created_at': '2026-12-07T10:25:00Z'},
     ]);
     expect(find.text('Voice note · kept to 6 Jan · not put in words: this month’s voice minutes are used up'), findsOneWidget);
-    expect(find.byType(VoicePlayer), findsOneWidget);
+    expect(find.text('Voice note · kept to 6 Jan · it could not be put in words, so play it'), findsOneWidget);
+    expect(VoiceNote.of({'seconds': 75, 'words': '', 'state': 'not_worded', 'too_long': true})!.tooLong, isTrue);
+    expect(find.byType(VoicePlayer), findsNWidgets(2));
     expect(find.text('Voice note · 0:02'), findsOneWidget);
     expect(find.text('Voice note · not kept'), findsOneWidget);
     expect(find.text('Answered at once: Your order R-1042 is on its way'), findsOneWidget);

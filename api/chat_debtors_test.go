@@ -46,7 +46,7 @@ func TestChatDebtorBook(t *testing.T) {
 		return owner.must(200, "GET", "/v1/invoices/"+number, nil)["invoice"].(map[string]any)
 	}
 
-	if r := w.say(t, vn, "Ada owes 5,000"); !strings.Contains(r, "invoice.manage") {
+	if r := w.say(t, vn, "Ada owes 5,000"); !strings.Contains(r, "cannot record debts") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, on, "who owes me?"); !strings.Contains(r, "Nobody owes you") {
@@ -195,7 +195,7 @@ func TestChatDebtorBook(t *testing.T) {
 
 	// Her balance in one message: read back, sent once, her lines sent
 	// with it, her payment link in it.
-	if r := w.say(t, vn, "send Ada Obi her balance"); !strings.Contains(r, "invoice.manage") {
+	if r := w.say(t, vn, "send Ada Obi her balance"); !strings.Contains(r, "cannot record debts") {
 		t.Errorf("viewer sends: %q", r)
 	}
 	if r := w.say(t, on, "send Ada her balance"); !strings.Contains(r, "Ada owes nothing") {

@@ -2,6 +2,7 @@ package stock
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -43,6 +44,36 @@ var segmentSplit = regexp.MustCompile(`(?i)\s*(?:,|;|\s+and\s+|\s+&\s+|\s+plus\s
 // thousandsRe is a comma between a number's thousands ("1,000"), which
 // does not split a sale's items.
 var thousandsRe = regexp.MustCompile(`(\d),(\d{3})\b`)
+
+// nameMark stands for a space inside one thing's own name, while a sale's
+// words are split.
+const nameMark = "\u2064"
+
+// WholeNames is a sale's words with each thing called with one of the words
+// that part a list ("Fried rice and turkey") marked as one thing, for
+// ParseSale, whose names are as said. names are the catalogue's.
+func WholeNames(text string, names []string) string {
+	names = slices.Clone(names)
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // the longest first
+	for _, n := range names {
+		w := strings.Fields(n)
+		if len(segmentSplit.Split(n, -1)) < 2 {
+			continue
+		}
+		for i := range w {
+			w[i] = regexp.QuoteMeta(w[i])
+		}
+		re, err := regexp.Compile(`(?i)(^|\s)(` + strings.Join(w, `\s+`) + `)(\s|[,.;!]|$)`)
+		if err != nil {
+			continue
+		}
+		text = re.ReplaceAllStringFunc(text, func(s string) string {
+			m := re.FindStringSubmatch(s)
+			return m[1] + strings.Join(strings.Fields(m[2]), nameMark) + m[3]
+		})
+	}
+	return text
+}
 
 // groupMark stands for a thousands comma while a sale's words are split.
 const groupMark = "\u2063"
@@ -226,7 +257,7 @@ func ParseSale(text string) (Sold, bool) {
 // unit, the name ("3 bags of rice", "1,000 sachets of pure water").
 func soldItem(seg string) (SoldItem, bool) {
 	it := SoldItem{Quantity: 1}
-	w := strings.Fields(seg)
+	w := strings.Fields(strings.ReplaceAll(seg, nameMark, " "))
 	if len(w) == 0 {
 		return SoldItem{}, false
 	}

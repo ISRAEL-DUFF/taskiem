@@ -201,6 +201,6 @@ Parts of chatting with a person or a group that belong to the people pages.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Send where you are now to a person or group, with a name for it if you like | Action | A chat, "Share a card", "A place" | A chat, "Send", "A place" | No | `people/share-in-a-chat.md` | To do | `phone:chat/people_place#_PlaceSheet` `web:pages/PeopleChat#PlaceSheet` |
-| Turn a group's invite link on, replace it or turn it off | Action | Group info, "Invite link" | Group info, "Invite link" | No | `people/run-a-group.md` | To do | `api:POST /v1/me/groups/{id}/link` `api:DELETE /v1/me/groups/{id}/link` `phone:chat/group_info#GroupLinkScreen` |
-| Make a new link of your own, which stops the old one | Action | Your link, "Replace link" | Your link, "Replace the link" | No | `people/your-link.md` | To do | `api:POST /v1/me/link` `web/src/pages/People.tsx` |
+| Send where you are now to a person or group, with a name for it if you like | Action | A chat, "Share a card", "A place" | A chat, "Send", "A place" | No | `people/share-in-a-chat.md` | Written | `phone:chat/people_place#_PlaceSheet` `web:pages/PeopleChat#PlaceSheet` |
+| Turn a group's invite link on, replace it or turn it off | Action | Group info, "Invite link" | Group info, "Invite link" | No | `people/run-a-group.md` | Written | `api:POST /v1/me/groups/{id}/link` `api:DELETE /v1/me/groups/{id}/link` `phone:chat/group_info#GroupLinkScreen` |
+| Make a new link of your own, which stops the old one | Action | Your link, "Replace link" | Your link, "Replace the link" | No | `people/your-link.md` | Written | `api:POST /v1/me/link` `web/src/pages/People.tsx` |

@@ -9,6 +9,7 @@ import { listTime } from "../lib/linkchat";
 import {
   AUDIENCE_WORDS,
   canSendTo,
+  CONTACT_NAME_MOST,
   CONTACTS_ON_PHONE,
   KEPT_WORDS,
   lastSeenWords,
@@ -126,7 +127,7 @@ function FoundPerson({ f, from, linkCode: code }: { f: PersonFound; from: "numbe
               }}
             >
               <KitField label="Their name in your contacts" hint="Optional">
-                <input value={name} maxLength={120} placeholder={p.name} onChange={(e) => setName(e.target.value)} data-testid="people-found-name-input" />
+                <input value={name} maxLength={CONTACT_NAME_MOST} placeholder={p.name} onChange={(e) => setName(e.target.value)} data-testid="people-found-name-input" />
               </KitField>
               <button type="submit" className="primary" disabled={act.busy} data-testid="people-found-save">
                 Add
@@ -145,12 +146,17 @@ function FoundPerson({ f, from, linkCode: code }: { f: PersonFound; from: "numbe
   );
 }
 
-/** Not on Taskiem: the words to invite them, sent from this device. */
+/** Nobody they can find has the number: no account, or one that does not let
+ * them (never which). Ask for their link, or the words to invite them, sent
+ * from this device. */
 function InviteThem({ invite }: { invite: NonNullable<PersonFound["invite"]> }) {
   return (
     <div className="people-found" data-testid="people-not-found">
-      <strong>Not on Taskiem yet</strong>
-      <p className="hint">Invite them: the message goes from your own phone. Taskiem sends nothing.</p>
+      <strong>Nobody you can find by that number</strong>
+      <p className="hint">
+        They may not be on Taskiem, or may not let people find them by their number. Ask them for their Taskiem link, or invite them: the message goes from your own
+        phone. Taskiem sends nothing.
+      </p>
       <div className="row-actions">
         <a className="button" href={`https://wa.me/?text=${encodeURIComponent(invite.words)}`} target="_blank" rel="noopener noreferrer" data-testid="people-invite-whatsapp">
           Invite on WhatsApp
@@ -445,7 +451,7 @@ export function ContactsPage() {
             }}
           >
             <KitField label="Their name in your contacts" hint={`Empty: their own name, ${naming.name}`}>
-              <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-testid="people-contact-name" autoFocus />
+              <input value={name} maxLength={CONTACT_NAME_MOST} onChange={(e) => setName(e.target.value)} data-testid="people-contact-name" autoFocus />
             </KitField>
             <div className="row-actions">
               <button type="button" onClick={() => setNaming(undefined)}>

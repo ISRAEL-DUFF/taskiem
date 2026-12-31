@@ -938,15 +938,10 @@ class DoorTicks extends StatelessWidget {
   }
 }
 
-/// A file for a customer's chat in the app: a photo up to 10 MB, a voice
-/// note, or a PDF up to 25 MB (§8.5; the server checks again).
-const doorFiles = FileRules(
-  max: 25 * 1024 * 1024,
-  maxWords: '25 MB',
-  types: r'^(image/(jpeg|png|webp)|application/pdf|audio/)',
-  typesMessage: 'Send a photo (JPEG, PNG or WebP), a PDF or a voice note.',
-  documents: true,
-);
+/// A file for a chat with a person, a group or a customer: what every other
+/// conversation takes, as the web and the server do (§8.5; the server checks
+/// again).
+const doorFiles = businessFiles;
 
 /// A business's photo's address for about [width] pixels: the smallest
 /// size at least that wide (else the largest), a web address only.

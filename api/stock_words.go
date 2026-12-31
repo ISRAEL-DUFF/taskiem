@@ -106,6 +106,10 @@ func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, arg
 		if ok, err := has(m[1]); err != nil || !ok {
 			return "", "", err
 		}
+		if unit := m[3]; unit != "" && !strings.EqualFold(unit, "now") {
+			args, _ := stockCountArgs(unit+" of "+m[1], strconv.FormatInt(n, 10))
+			return "count", args, nil // in the unit said, which its own may not be
+		}
 		return "count", m[1] + " " + strconv.FormatInt(n, 10), nil
 	}
 	if m := pricedRe.FindStringSubmatch(t); m != nil {
@@ -120,8 +124,7 @@ func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, arg
 
 // stockCountFits is a count said of something the business stocks.
 func (s *Server) stockCountFits(ctx context.Context, c *chat, what, n string) (string, string, error) {
-	args := stockCountArgs(what, n)
-	name := strings.TrimSpace(strings.TrimSuffix(args, " "+strings.ReplaceAll(n, ",", "")))
+	args, name := stockCountArgs(what, n)
 	if ok, err := s.stockHas(ctx, c, name); err != nil || !ok {
 		return "", "", err
 	}
@@ -151,14 +154,28 @@ func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, 
 	return true, s.waStockPrice(ctx, c, args)
 }
 
-// stockCountArgs are "count"'s words for how many of what was said:
-// "bags of rice", 18: "rice 18".
-func stockCountArgs(what, n string) string {
+// stockCountArgs are "count"'s words for how many of what was said, and
+// the thing's name: "bags of rice", 18: "18 bags of rice". The unit is
+// kept, as it may not be the thing's own ("4 crates" of a thing counted in
+// bottles is not 4).
+func stockCountArgs(what, n string) (args, name string) {
 	f := strings.Fields(what)
-	if len(f) > 2 && strings.EqualFold(f[1], "of") {
-		f = f[2:] // "bags of rice": rice, in its own unit
+	n = strings.ReplaceAll(n, ",", "")
+	unit := ""
+	switch {
+	case len(f) > 2 && strings.EqualFold(f[1], "of"):
+		unit, f = f[0], f[2:]
+	case len(f) > 1 && understanding.UnitOne(f[0]) != "":
+		unit, f = f[0], f[1:]
 	}
-	return strings.Join(f, " ") + " " + strings.ReplaceAll(n, ",", "")
+	name = strings.Join(f, " ")
+	switch _, err := strconv.Atoi(f[len(f)-1]); {
+	case unit == "":
+		return name + " " + n, name
+	case err == nil: // "iPhone 13": its number is not how many
+		return name + " " + n + " " + unit, name
+	}
+	return n + " " + unit + " of " + name, name
 }
 
 // stockHas reports whether the stock has something by that name.

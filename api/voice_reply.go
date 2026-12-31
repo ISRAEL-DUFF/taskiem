@@ -97,6 +97,56 @@ func voiceReplySaid(l voiceLast, words string, knows func(string) bool) (value, 
 	return "", "", false
 }
 
+// voiceHit is a question some words answer: its tap (value), or its words
+// (said); neither for a no.
+type voiceHit struct {
+	l           voiceLast
+	value, said string
+}
+
+func (h voiceHit) no() bool { return h.value == "" && h.said == "" }
+
+// takesWords reports whether its question is one any words may answer.
+func (l voiceLast) takesWords() bool {
+	return l.follow == nil && slices.Contains([]string{"words", "chat", "pick", "customer"}, l.ask)
+}
+
+// voiceHits are the questions waiting that words said alone fit.
+func (s *Server) voiceHits(ctx context.Context, j voiceJob, waits []voiceLast) []voiceHit {
+	var hits []voiceHit
+	no := voiceNoWords.MatchString(strings.TrimSpace(j.words))
+	for _, l := range waits {
+		if no && l.ask == "confirm" {
+			hits = append(hits, voiceHit{l: l})
+		} else if v, said, ok := voiceReplySaid(l, j.words, func(n string) bool { return s.voiceKnowsWho(ctx, j, n) }); ok {
+			hits = append(hits, voiceHit{l, v, said})
+		}
+	}
+	return hits
+}
+
+// voiceReplyTo is what words typed straight after question asked, or one
+// said with it, answer: the one they fit; else asked itself, when it waits
+// alone and they are nothing of their own. n is how many they fit.
+func (s *Server) voiceReplyTo(ctx context.Context, j voiceJob, asked uuid.UUID, ch chatChannel, addr string) (h voiceHit, n int, err error) {
+	var waits []voiceLast
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
+		var err error
+		waits, err = s.voiceLastAllTx(ctx, tx, j, asked)
+		return err
+	}); err != nil {
+		return h, 0, err
+	}
+	waits = slices.DeleteFunc(waits, func(l voiceLast) bool { return !l.pending() || l.ask == "" })
+	if hits := s.voiceHits(ctx, j, waits); len(hits) > 0 {
+		return hits[0], len(hits), nil
+	}
+	if len(waits) == 1 && waits[0].takesWords() && !s.voiceOwnWords(ctx, j, ch, addr) {
+		return voiceHit{l: waits[0], said: j.words}, 1, nil
+	}
+	return h, 0, nil
+}
+
 // voiceReplies takes words said alone as the answer to the newest thing
 // that waits for one. done false when nothing waits, or they answer
 // nothing.
@@ -127,17 +177,13 @@ func (s *Server) voiceReplies(ctx context.Context, j voiceJob) (end voiceEnd, do
 			waits = append(waits, l)
 		}
 	}
-	no := voiceNoWords.MatchString(strings.TrimSpace(j.words))
-	type hit struct {
-		l           voiceLast
-		value, said string
-	}
-	var hits []hit
-	for _, l := range waits {
-		if no && l.ask == "confirm" {
-			hits = append(hits, hit{l: l})
-		} else if v, said, ok := voiceReplySaid(l, j.words, func(n string) bool { return s.voiceKnowsWho(ctx, j, n) }); ok {
-			hits = append(hits, hit{l, v, said})
+	hits := s.voiceHits(ctx, j, waits)
+	if len(hits) == 0 && len(waits) == 1 {
+		// Said straight after its question in a chat (waVoiceNext).
+		if ch, addr, _, ok := s.voiceFromChat(ctx, j.tenant, j.id); ok {
+			if id, _, err := s.voiceAskedLast(ctx, []uuid.UUID{j.tenant}, j.user, ch.Name(), addr); err == nil && id == waits[0].id && waits[0].takesWords() && !s.voiceOwnWords(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id)) {
+				hits = []voiceHit{{l: waits[0], said: strings.TrimSpace(j.words)}}
+			}
 		}
 	}
 	if len(hits) == 0 {
@@ -167,7 +213,7 @@ func (s *Server) voiceReplies(ctx context.Context, j voiceJob) (end voiceEnd, do
 	if h.l.follow != nil && h.l.follow.Before != "" {
 		about = h.l.follow.Before
 	}
-	if no && h.value == "" && h.said == "" {
+	if h.no() {
 		if _, err := s.voiceCall(ctx, p, s.voiceNothing, h.l.id, "application/json", nil); err != nil {
 			end.line = voiceReplyWhy(err)
 			return end, true

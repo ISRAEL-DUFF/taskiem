@@ -152,7 +152,9 @@ This cannot be undone. The sale and its words stay.
 
 **On the web**
 
-This is not on the web. Do it on the phone.
+1. Press the small tray beside **Say it** in the side menu. **Voice** opens.
+2. Press **Everything**, then the sale.
+3. Beside **Delete the recording**, press **Delete**, then **Delete** again.
 
 **On the phone**
 
@@ -161,7 +163,7 @@ This is not on the web. Do it on the phone.
 
 **In chat**
 
-You cannot do this by typing. Do it on the phone.
+You cannot do this by typing. Do it on the web or the phone.
 
 **What happens next:** nobody can play the voice again. The words are kept.
 

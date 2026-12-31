@@ -1579,6 +1579,12 @@ class TaskiemApi {
     return JoinGroupByLinkResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Whether you wait to join by a group's link (`GET /v1/me/group-links/{code}/join`)
+  Future<MyGroupJoinResponse> myGroupJoin({required String code}) async {
+    final j = await _t.send('GET', '/v1/me/group-links/${Uri.encodeComponent(code)}/join');
+    return MyGroupJoinResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Take back a request to join (`DELETE /v1/me/group-links/{code}/join`)
   Future<void> withdrawGroupJoin({required String code}) async {
     await _t.send('DELETE', '/v1/me/group-links/${Uri.encodeComponent(code)}/join');
@@ -7940,12 +7946,13 @@ class PersonMessageConfirmPlacesItem {
 
 /// A customer's voice note (docs/spec/voice.md §36): kept to play until
 /// kept_until (null once deleted or past it), its words ("" while read, when
-/// over the month's voice, or nothing heard), and the answer sent at once. In
-/// the customer's own copy, kept_until is always the business's current time
-/// (it moves when the business changes its keeping time) and playable turns
-/// false once the business's copy is deleted or swept.
+/// over the month's voice, nothing heard, or, with state to_business, when the
+/// speech service failed), and the answer sent at once. In the customer's own
+/// copy, kept_until is always the business's current time (it moves when the
+/// business changes its keeping time) and playable turns false once the
+/// business's copy is deleted or swept.
 class CustomerVoice {
-  const CustomerVoice({required this.answered, this.deletedBy, this.keptUntil, required this.playable, this.quiet, required this.seconds, required this.state, required this.words});
+  const CustomerVoice({required this.answered, this.deletedBy, this.keptUntil, required this.playable, this.quiet, required this.seconds, required this.state, this.tooLong, required this.words});
 
   final String answered;
   /// Who deleted the recording before its time, on both the staff thread and
@@ -7960,6 +7967,9 @@ class CustomerVoice {
   final String? quiet;
   final int seconds;
   final String state;
+  /// Not put in words because it is longer than is read (a minute), not because
+  /// the month's voice is used up.
+  final bool? tooLong;
   final String words;
 
   factory CustomerVoice.fromJson(Map<String, dynamic> j) => CustomerVoice(
@@ -7970,6 +7980,7 @@ class CustomerVoice {
         quiet: j['quiet'] == null ? null : j['quiet'] as String,
         seconds: (j['seconds'] as num).toInt(),
         state: j['state'] as String,
+        tooLong: j['too_long'] == null ? null : j['too_long'] as bool,
         words: j['words'] as String,
       );
 
@@ -7981,6 +7992,7 @@ class CustomerVoice {
         'quiet': ?quiet,
         'seconds': seconds,
         'state': state,
+        'too_long': ?tooLong,
         'words': words,
       };
 }
@@ -19658,6 +19670,20 @@ class JoinGroupByLinkResponse {
   Map<String, dynamic> toJson() => {
         'group': ?group?.toJson(),
         'state': state,
+      };
+}
+
+class MyGroupJoinResponse {
+  const MyGroupJoinResponse({required this.waiting});
+
+  final bool waiting;
+
+  factory MyGroupJoinResponse.fromJson(Map<String, dynamic> j) => MyGroupJoinResponse(
+        waiting: j['waiting'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'waiting': waiting,
       };
 }
 

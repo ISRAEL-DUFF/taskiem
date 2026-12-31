@@ -117,7 +117,7 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 		s.chatVoiceGiveBack(ctx, c, heard)
 		return refuse("failed", "provider_error", c.t("voice.failed"), dur, len(audio.Data))
 	}
-	text := got.Text
+	text, _ := voiceNoPin(got.Text)
 	if utf8.RuneCountInString(text) > voiceMaxTranscript {
 		text = string([]rune(text)[:voiceMaxTranscript])
 	}

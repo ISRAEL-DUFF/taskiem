@@ -89,7 +89,11 @@ func voiceNamedAsks(j voiceJob, n namedOut, end voiceEnd) voiceEnd {
 			end.q.choices = append(end.q.choices, VoiceChoice{Label: x.Label, Value: x.Say})
 		}
 	}
-	end.q.choices = append(end.q.choices, VoiceChoice{Label: "Continue in chat", Value: voiceContinue})
+	if len(n.Choices) > 0 || n.More && n.Values != nil {
+		// Else the chat only tells what is missing and waits for
+		// nothing: it is answered here.
+		end.q.choices = append(end.q.choices, VoiceChoice{Label: "Continue in chat", Value: voiceContinue})
+	}
 	end.as = j.words
 	return end
 }

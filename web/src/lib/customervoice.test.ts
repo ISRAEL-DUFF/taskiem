@@ -41,6 +41,8 @@ describe("customers' voice notes (voice V7)", () => {
     expect(voiceSub({ ...v, answered: "on its way with Bayo" })).toBe("Answered at once: on its way with Bayo");
     // Over the month's minutes: kept, not put in words.
     expect(voiceSub({ ...v, words: "" })).toBe("Voice note · kept to 6 Jan · not put in words: this month's voice minutes are used up");
+    expect(voiceSub({ ...v, words: "", too_long: true })).toBe("Voice note · kept to 6 Jan · not put in words: it is over a minute long, so play it");
+    expect(voiceSub({ ...v, words: "", state: "to_business" })).toBe("Voice note · kept to 6 Jan · it could not be put in words, so play it");
     expect(voiceSub({ ...v, playable: false, kept_until: null })).toBe("Voice note · not kept");
     expect(voiceSub({ ...v, words: "", state: "reading" })).toBe("Voice note · kept to 6 Jan · being put in words");
     expect(voiceSub({ ...v, words: "", state: "nothing_heard" })).toBe("Voice note · kept to 6 Jan · nothing was heard in it");

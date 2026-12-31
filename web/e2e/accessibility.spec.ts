@@ -2468,7 +2468,7 @@ for (const scheme of ["light", "dark"] as const)
     );
     await page.goto("/settings/voice/names");
     await expect(page.getByTestId("voice-names-school")).toContainText("SS 1 Science");
-    await expect(page.getByTestId("voice-names-students")).toContainText("Never sent");
+    await expect(page.getByTestId("voice-names-students")).toContainText("No list of them is sent");
     await check("Names I listen for at a school");
   });
 

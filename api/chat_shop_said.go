@@ -324,7 +324,8 @@ var shopShapes = []shopShape{
 	shNew(`(?:add|put|upload|include)\s+(.+?)`+shAt+shMoney+`\s+(?:to|on|in|for)\s+`+shMy+shPage+`()`, saidAdd, true),
 	shNew(`(?:add|put|upload|include)\s+(.+?)\s+(?:to|on|in|for)\s+`+shMy+shPage+`(?:`+shAt+shMoney+`|\s+`+shMoney+`)?`, saidAdd, true).money2(),
 	shNew(`(?:add|upload)\s+(\p{L}.*?)\s+(?:at|for)\s+`+shMoney+`()`, saidAdd, false),
-	shNew(`(?:i|we)\s+(?:(?:now|also|have|just|don|started|start)\s+)+(?:to\s+)?(?:sell|selling)\s+(.+?)(?:\s+(?:at|for|na)\s+|\s*,\s*)`+shMoney+`()`, saidSells, false),
+	// Never "I don sell 3 garri 2,400", which is a sale.
+	shNew(`(?:i|we)\s+(?:(?:now|also|have|just|don|started|start)\s+)*(?:now|also|have|just|started|start)\s+(?:to\s+)?(?:sell|selling)\s+(.+?)(?:\s+(?:at|for|na)\s+|\s*,\s*)`+shMoney+`()`, saidSells, false),
 
 	// --- the price list ---
 	shSay(`(?:`+shShow+`)?(?:my|our)\s+(?:(?:products?\s+)?price\s?list|products?(?:\s+list)?(?:\s+and\s+(?:their\s+)?prices?)?|(?:selling\s+)?prices|catalogue)`, "my prices", "read", "products.list"),

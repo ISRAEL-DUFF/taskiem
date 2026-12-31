@@ -1199,7 +1199,8 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       reply: write && live ? () => setState(() => _reply = m) : null,
       words: live && m.card == null ? m.body : '',
       edit: edit ? () => _startEdit(m) : null,
-      forward: live && m.card?.type != 'split',
+      // Not a share or an Order together card: the server forwards neither.
+      forward: live && m.card?.type != 'split' && m.card?.type != 'basket',
       star: live ? () => d.star(m) : null,
       starred: m.starred == true,
       delete: true,
@@ -1353,6 +1354,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                                     first: first,
                                     last: last,
                                     other: name,
+                                    person: name,
                                     files: d.files,
                                     previewPath: '${d.base}/previews/${Uri.encodeComponent(m.id)}',
                                     quote: quoted,
@@ -1468,6 +1470,7 @@ class PeopleBubble extends StatelessWidget {
     this.quoteName,
     this.spans,
     this.previewPath,
+    this.person,
   });
   final PeopleLine line;
 
@@ -1485,6 +1488,10 @@ class PeopleBubble extends StatelessWidget {
   final bool first;
   final bool last;
   final String other;
+
+  /// The chat's one other person, who marked a share paid if not the reader;
+  /// null in a group, where any member may.
+  final String? person;
   final ChatFiles files;
   final PeopleMessage? quote;
 
@@ -1549,7 +1556,7 @@ class PeopleBubble extends StatelessWidget {
             else if (c.type == 'saved' && c.saved != null)
               SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard, time: stamp, over: over, words: words)
             else
-              PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy, time: stamp, over: over, words: words),
+              PeopleCardView(card: c, mine: mine, person: person, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy, time: stamp, over: over, words: words),
           ],
         ),
       );
@@ -1686,7 +1693,7 @@ class _RequestBar extends StatelessWidget {
         children: [
           Text('Accept a chat with $name?', style: tkDisplay(size: 16, lineHeight: 1.3, color: t.text)),
           const SizedBox(height: 2),
-          Text('Once you accept, they can see you read their messages.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+          Text(peopleAcceptWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
           const SizedBox(height: 12),
           Row(
             children: [

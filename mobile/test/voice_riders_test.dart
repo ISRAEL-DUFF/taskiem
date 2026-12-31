@@ -414,7 +414,7 @@ void main() {
     expect(find.text('Sent with each voice note.'), findsOneWidget);
     expect(find.text('Mama Put'), findsOneWidget);
     expect(find.text('Customers’ names'), findsOneWidget);
-    expect(find.text('Never sent'), findsOneWidget);
+    expect(find.text('No list of them is sent'), findsOneWidget);
     expect(find.text('References said as you say them'), findsOneWidget);
     await looks(t, 'voice-names-rider');
     await expectPressable(t);
@@ -468,6 +468,21 @@ void main() {
     await t.tap(find.text('Take the photo').last);
     await _go(t);
     expect(rider.sent.single, (method: 'POST', path: '/v1/trade-orders/o2/delivered', body: 'photo'));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('cash said to be short: the page says so and offers no photo, never all of it taken', (t) async {
+    final o = {..._l4, 'status': 'arrived', 'needs_photo': true, 'delivery': {...(_l4['delivery'] as Map<String, dynamic>), 'proof_required': true, 'cash_kobo': 1100000, 'short_kobo': 900000}};
+    final rider = _Rider(orders: [o], commands: const []);
+    await open(t, (a) => DeliveriesTab(auth: a, now: () => _now, pickers: const _Camera()), rider: rider);
+    await t.tap(find.bySemanticsLabel('Take the photo for TK-L4M5'));
+    await _go(t, 10);
+    expect(find.text('The cash was short'), findsOneWidget);
+    expect(find.textContaining('You said ₦9,000 of ₦11,000.'), findsOneWidget);
+    expect(find.text('Cash received'), findsNothing);
+    expect(find.text('Take the photo'), findsNothing);
+    expect(find.text('Customer not home'), findsOneWidget);
+    expect(rider.sent, isEmpty);
     await t.pump(const Duration(seconds: 6));
   });
 }

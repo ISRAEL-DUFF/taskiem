@@ -284,6 +284,9 @@ type chat struct {
 	shops map[string]uuid.UUID
 	// refused: what was confirmed could not be done, and the chat said why.
 	refused bool
+	// notSent: what was confirmed was to go to someone, and nothing went:
+	// the chat said why. It can be sent again.
+	notSent bool
 	// guessed: nothing read what was said, and a topic its words point to
 	// was shown instead (topicByWords).
 	guessed bool
@@ -707,6 +710,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		return err
 	}
 	if err := s.loadSession(ctx, c); err != nil {
+		return err
+	}
+	// The next words after one of voice's questions are its answer.
+	if done, err := s.waVoiceNext(ctx, c); done || err != nil {
 		return err
 	}
 	// A tapped Yes names the summary it was shown under: one from under
@@ -1548,6 +1555,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// own form is read by the commands below (chat_understand.go).
 		// Said, the model comes last, and shows what it read (voice_ai.go);
 		// but what it read of a number to pay or buy for is done here.
+		// A payment typed that is never made ready (voice_pay_words.go).
+		if done, err := s.waPayStops(ctx, c, text); done || err != nil {
+			return err
+		}
 		if v, _ := c.ch.(*voiceChannel); !c.said || v != nil && v.meant {
 			if done, err := s.waUnderstandFirst(ctx, c, typed); done || err != nil {
 				return err

@@ -383,7 +383,13 @@ func voiceAskDraft(e *voiceEnd, d voiceDraft) {
 	case "owe.paid":
 		e.q.text = d.names[0] + " paid you " + much + ": is that right?"
 	default:
-		return
+		// What Yes records, as the chat asks it, never the words' figure
+		// for something else ("₦1,500 for ice" of a supplier's payment).
+		asks := voiceFirstLine(e.line)
+		if !strings.HasSuffix(asks, "?") {
+			return
+		}
+		e.q.text = asks
 	}
 	for i, c := range e.q.choices {
 		if strings.HasPrefix(c.Label, "It was ") {

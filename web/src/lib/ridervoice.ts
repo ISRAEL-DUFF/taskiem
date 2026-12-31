@@ -47,6 +47,8 @@ export interface VoiceDelivery {
   told?: string;
   /** Cash said with Delivered, recorded once the photo is sent. */
   cash_kobo?: number;
+  /** Cash said to be short: the photo waits until the business records it. */
+  short_kobo?: number;
   /** Wrong one? was sent. */
   wrong_at?: string;
 }
@@ -123,6 +125,14 @@ export function riderStepAt(status: string): number {
       return 3;
   }
   return -1;
+}
+
+/** What a rider is told once they said the cash was short and the photo
+ * still waits: never that all of it was taken. "" when it was not. */
+export function shortCashWords(o: TradeOrder): string {
+  const d = o.delivery;
+  if (!d?.short_kobo || !d.cash_kobo) return "";
+  return `You said you got ${formatPrice(d.short_kobo)} of the ${formatPrice(d.cash_kobo)} due. Nothing is recorded: ${o.buyer_name} records the cash first, then you take the photo. If you have it all now, say “collected ${formatPrice(d.cash_kobo)}”.`;
 }
 
 /** Something on the delivery was said by voice. */

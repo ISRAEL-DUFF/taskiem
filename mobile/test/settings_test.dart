@@ -139,6 +139,8 @@ void main() {
   testWidgets('the account\'s phone, saved: shown with Change number', (t) async {
     await open(t, user: {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@kitchen.ng', 'phone': '+2348031239001'});
     await looks(t, 'business-settings');
+    // The way back to voice when it is off and the bar has no microphone.
+    expect(find.text('Talking to Taskiem'), findsOneWidget);
     final change = find.text('Change number');
     await t.ensureVisible(change);
     expect(change, findsOneWidget);

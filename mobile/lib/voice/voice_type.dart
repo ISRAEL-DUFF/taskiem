@@ -150,10 +150,14 @@ class VoiceTyping {
 /// The words a failure is said in, under the box.
 typedef VoiceTypeProblem = ({String icon, String title, String sub});
 
+/// Whether the recording is whole and only its sending failed (no network,
+/// no answer, the server failing), so the same one can be sent again.
+bool voiceTypeAgain(Object e) => e is Offline || (e is ApiError && e.status >= 500 && e.status != 503 && e.body['code'] != 'unavailable');
+
 /// The words for what went wrong sending a recording to be typed.
 VoiceTypeProblem voiceTypeProblem(Object e) {
   if (e is Offline) {
-    return (icon: 'b-cloud-off', title: 'No network', sub: 'Typing by voice needs the network. Your keyboard’s own microphone works without it, in English.');
+    return (icon: 'b-cloud-off', title: 'No network', sub: 'What you said is kept here. Try again when you are back online.');
   }
   if (e is ApiError) {
     final code = e.body['code'] ?? e.body['error'];
@@ -168,7 +172,7 @@ VoiceTypeProblem voiceTypeProblem(Object e) {
     if (code == 'too_long') return (icon: 'b-clock', title: 'Too long', sub: said('Up to five minutes at a time.'));
     if (e.status == 413 || code == 'too_large') return (icon: 'b-clock', title: 'Too big', sub: said('The recording is too big to send. Try a shorter one.'));
     if (e.status == 415 || code == 'not_audio') return (icon: 'b-mic', title: 'Not a recording', sub: said('The phone’s recording could not be read. Try again.'));
-    if (e.status == 502 || code == 'no_answer') return (icon: 'b-mic', title: 'Not heard', sub: 'Couldn’t hear it this time: try again.');
+    if (e.status == 502 || code == 'no_answer') return (icon: 'b-mic', title: 'Not written down yet', sub: 'What you said is kept here: try again.');
     if (m is String && m.trim().isNotEmpty) return (icon: 'b-alert', title: 'Not typed', sub: m);
   }
   return (icon: 'b-alert', title: 'Not typed', sub: errorWords(e));
@@ -228,6 +232,11 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
   /// What went wrong, said under the box until the next try or edit.
   VoiceTypeProblem? problem;
 
+  /// Said, but its sending failed ([voiceTypeAgain]): kept in this box only,
+  /// to send [again] or throw away.
+  ({Uint8List bytes, int seconds})? _kept;
+  bool get kept => _kept != null;
+
   /// The words last typed by voice, while the box still holds them as
   /// they went in: what Take it out puts back.
   ({TextEditingValue before, String after})? _typed;
@@ -255,7 +264,7 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
       _typed = null;
       _mark = null;
     }
-    if (_typed == null) problem = null;
+    if (_typed == null && _kept == null) problem = null;
     _changed();
   }
 
@@ -266,6 +275,7 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     final other = VoiceTyping.active.value;
     if (other != null && !identical(other, this)) unawaited(other.finish());
     problem = null;
+    _kept = null;
     _at = _controller.selection;
     final rec = _rec = VoiceTyping.recorder();
     phase = VoiceTypePhase.listening;
@@ -372,6 +382,36 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
       _changed();
       return;
     }
+    await _write(transport, bytes, secs);
+  }
+
+  /// The recording kept, sent again: its words go in where the cursor is
+  /// now. One box at a time, as [start].
+  Future<void> again() async {
+    final k = _kept, transport = VoiceTyping.transport;
+    if (k == null || transport == null || phase != VoiceTypePhase.idle) return;
+    final other = VoiceTyping.active.value;
+    if (other != null && !identical(other, this)) unawaited(other.finish());
+    _kept = null;
+    problem = null;
+    _at = _controller.selection;
+    phase = VoiceTypePhase.writing;
+    _changed();
+    final f = _finishing = _write(transport, k.bytes, k.seconds);
+    await f.whenComplete(() {
+      if (identical(_finishing, f)) _finishing = null;
+    });
+  }
+
+  /// The recording kept, thrown away.
+  void throwAway() {
+    _kept = null;
+    problem = null;
+    _changed();
+  }
+
+  /// Sends the recording and puts its words in.
+  Future<void> _write(Transport transport, Uint8List bytes, int secs) async {
     try {
       final res = await transport.sendFile(voiceTypeApi, bytes: bytes, type: 'audio/mp4', limit: Duration(seconds: 90 + secs));
       final words = res is Map ? (res['text'] as String? ?? '') : '';
@@ -396,6 +436,7 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
       }
       phase = VoiceTypePhase.idle;
       problem = voiceTypeProblem(e);
+      if (voiceTypeAgain(e)) _kept = (bytes: bytes, seconds: secs);
       // Voice off, or no speech service: no microphone until the settings
       // say otherwise.
       if (e is ApiError && (e.status == 409 || e.status == 503)) VoiceTyping.business.value = false;
@@ -441,7 +482,7 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
-  /// Leaving the box (or Cancel): nothing sent, nothing kept.
+  /// Cancel while it listens: nothing sent, nothing kept.
   Future<void> cancel() async {
     if (phase != VoiceTypePhase.listening) return;
     _ending = true;
@@ -513,6 +554,22 @@ class VoiceTypeListening extends StatelessWidget {
   final VoiceTyper typer;
   final double size;
 
+  /// Throws away what was said (the web's Cancel). The box's own action to
+  /// a screen reader, as Done.
+  Widget _cancel(Color ink) => ExcludeSemantics(
+    child: TapArea(
+      child: GestureDetector(
+        key: const ValueKey('voice-type-cancel'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => unawaited(typer.cancel()),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Text('Cancel', style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: ink)),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -554,9 +611,16 @@ class VoiceTypeListening extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 11),
-            Semantics(
-              liveRegion: true,
-              child: Text(writing ? 'Writing it down…' : 'Listening… the words go in when you finish.', style: tkText(size: 15, lineHeight: 1.4, color: TkPine.white.withValues(alpha: 0.9))),
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(writing ? 'Writing it down…' : 'Listening… the words go in when you finish.', style: tkText(size: 15, lineHeight: 1.4, color: TkPine.white.withValues(alpha: 0.9))),
+                  ),
+                ),
+                if (!writing) _cancel(TkPine.white),
+              ],
             ),
           ],
         ),
@@ -590,6 +654,7 @@ class VoiceTypeListening extends StatelessWidget {
             const SizedBox(width: 10),
             Text('${voiceClock(typer.seconds)} / ${voiceClock(voiceTypeMaxSeconds)}', style: tkText(size: 13.5, color: t.muted)),
             const SizedBox(width: 10),
+            if (!writing) _cancel(t.muted),
             if (!writing)
               ExcludeSemantics(
                 child: TapArea(
@@ -652,16 +717,6 @@ class VoiceTypeLines extends StatelessWidget {
             child: Text('$over over: shorten it to save, as you would a typed one.', style: tkText(size: 13, lineHeight: 1.35, color: t.danger)),
           ),
         if (v != null && v.phase == VoiceTypePhase.listening) quiet('Up to five minutes. Nothing is kept but the words.')
-        else if (v != null && v.typed)
-          Row(
-            children: [
-              Expanded(child: Text('Typed by voice', style: tkText(size: open ? 14.5 : 13, color: t.muted))),
-              // The box's own action to a screen reader (one node with it).
-              ExcludeSemantics(
-                child: open ? TkInWords(label: 'Take it out', size: 15.5, room: const EdgeInsets.fromLTRB(12, 11, 0, 11), onTap: v.takeOut) : TkTextButton(label: 'Take it out', onTap: v.takeOut),
-              ),
-            ],
-          )
         else if (problem != null && open)
           Semantics(
             liveRegion: true,
@@ -681,8 +736,29 @@ class VoiceTypeLines extends StatelessWidget {
               color: look.soft,
             ),
           )
-        else if (how && v != null)
+        else if (how && v != null && !v.typed)
           quiet('Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks.'),
+        // Its sending failed: the same recording sent again, or thrown away.
+        if (v != null && v.kept && v.phase == VoiceTypePhase.idle)
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                if (open) TkInWords(label: 'Try again', size: 15.5, room: const EdgeInsets.fromLTRB(0, 11, 16, 11), onTap: () => unawaited(v.again())) else TkTextButton(label: 'Try again', onTap: () => unawaited(v.again())),
+                const Spacer(),
+                if (open) TkInWords(label: 'Throw it away', size: 15.5, room: const EdgeInsets.fromLTRB(12, 11, 0, 11), onTap: v.throwAway) else TkTextButton(label: 'Throw it away', onTap: v.throwAway),
+              ],
+            ),
+          ),
+        if (v != null && v.typed && v.phase == VoiceTypePhase.idle)
+          Row(
+            children: [
+              Expanded(child: Text('Typed by voice', style: tkText(size: open ? 14.5 : 13, color: t.muted))),
+              // The box's own action to a screen reader (one node with it).
+              ExcludeSemantics(
+                child: open ? TkInWords(label: 'Take it out', size: 15.5, room: const EdgeInsets.fromLTRB(12, 11, 0, 11), onTap: v.takeOut) : TkTextButton(label: 'Take it out', onTap: v.takeOut),
+              ),
+            ],
+          ),
       ],
     );
   }

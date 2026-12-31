@@ -227,7 +227,8 @@ line, the voice list and the record itself. A record once checked, paid
 against or sent on is changed as any record is, not undone.
 
 **The same thing said twice** is recorded twice: in a rush a trader sells
-three Indomie twice. Two records the same within a minute are marked
+three Indomie twice. Two records the same within a minute (whatever
+number each was given, as a sale is) are marked
 "said twice?" in the voice list for a look, never left out.
 
 ## 7. The voice list
@@ -526,10 +527,10 @@ Rush hour in a market is often where the network is worst (D7):
   service is sure of the words; otherwise it is not sorted yet.
 - **Names**: Nigerian names are the hardest part to hear. The business's
   **products and its staff's and riders' first names** are passed to the
-  speech service as a prompt where it takes one (D16); **customers' and
-  students' names never leave Taskiem** (one who may pay also has the
-  banks most paid listened for: OPay, PalmPay, GTBank and the like, no
-  one's name): the engine matches what was heard
+  speech service as a prompt where it takes one (D16); **no list of
+  customers' or students' names is sent** (one said aloud is in the
+  recording; one who may pay also has the banks most paid listened for:
+  OPay, PalmPay, GTBank and the like, no one's name): the engine matches what was heard
   to them on Taskiem's own servers, one letter off as it does for typing. A
   name never matched is not sure (§6).
 - **Numbers are never guessed.** An account number heard with nine or eleven
@@ -545,13 +546,15 @@ Recording at once (D3) is safe only with these:
 
 - **Money out never moves by voice alone.** Paying someone waits for a tap
   and the PIN or passkey, as typed. The PIN is **never** spoken: no
-  microphone on the PIN pad, and a PIN said in a recording is not read.
+  microphone on the PIN pad, and a PIN said in a recording is not read:
+  it is left out of the words kept, the recording is deleted, and the
+  person is told never to say it (`api/voice_pin.go`).
 - **No one is told until it is checked** (D12): a customer, a rider or a
   supplier hears nothing from a record made by voice until someone checks
   it. The one exception is the rider's own update of their delivery.
 - **Only what is sure is recorded** (§6): every value read, names the
   business has, no big figure, nothing in doubt. Everything else waits.
-- **Every voice record can be undone**, and carries its recording, so what
+- **Every voice record but a school payment can be undone**, and carries its recording, so what
   was said can always be heard again when a figure looks wrong.
 - **Someone else's voice.** Voice gives no more than the person's phone
   already gives: the person signed in, their role and their permissions.
@@ -572,16 +575,17 @@ Recording at once (D3) is safe only with these:
   time, and in what a person's data export gives and what erasure removes.
 - **The speech service** is sent the recording, the language hint and the
   business's product names and staff's and riders' first names (D16); never
-  the person's name or phone, the business's name, or any customer's or
-  student's name. Each provider's terms are checked
+  the person's name or phone, the business's name, or a list of customers
+  or students (a name said aloud is in the recording). Each provider's terms are checked
   before it is used: it must not train on the audio, and where it offers
   keeping nothing at all (zero retention), that is asked for. (OpenAI's API
   does not train on it by default, but may hold it for a short time for
   abuse checks unless zero retention is agreed.)
 - **The first time** a person uses the microphone, one line says their
   recording is kept for the business's keeping time so they can play it
-  back, can be deleted, and is sent to a speech service to be put in
-  words. The phone's own permission is asked then, not at sign-in.
+  back, can be deleted, and is sent to a speech service outside Taskiem
+  to be put in words. It promises nothing of what that service does with
+  it, and says a customer recorded as paying may get their receipt at once. The phone's own permission is asked then, not at sign-in.
 - **Staff are told** the same when they first speak: the business's owner
   and managers can play what they record.
 - **Recordings waiting on the phone** (§13) sit in the app's own storage,
@@ -799,7 +803,8 @@ Then (5 December 2026, the rest of V1; migration 01190,
   sale, money in or out, a debt, a payment of debts, a stock change, an
   invoice, a payment to make) and says whether it can still be undone
   (`can_undo`); `POST …/{id}/undo` puts it back and the command is
-  *Undone*, its recording kept. A sale is marked undone
+  *Undone*, its line too (*Undone: 2 bags Rice, ₦90,000 in cash*), its
+  recording kept. A sale is marked undone
   (`stock_sales.undone_at`): its stock goes back by movements of their
   own, a cash sale's money is reversed, a credit sale's debt is voided,
   and it leaves the day's figures, matching and staff figures. Money
@@ -860,7 +865,7 @@ phone screens in the app's calm look, light and dark
 3. **Results arrive as quiet lines** over the page, above the bar: *Sale
    recorded… Undo*, *Ada's payment… Undo*, *Not sorted yet… Sort*, and *1
    being read* under them.
-4. **The first time**: what voice does, that everything can be undone and
+4. **The first time**: what voice does, that most of it can be undone and
    paying asks for the PIN, the keeping time, and the speech service; Start
    talking or Not now.
 
@@ -998,8 +1003,10 @@ would:
   §25.2) beside it. Nothing is ever only "not understood".
 - **On WhatsApp**: the question is a message with buttons; replying to it,
   in words or a voice note, answers it (a reply to the question is the
-  answer; a voice note that replies to nothing is a new one). This
-  replaces the last sentence of §12's first point.
+  answer). So are the next words, typed or said, when the question is the
+  last thing Taskiem said there, not ten minutes old and still waiting,
+  and they are no command of their own; else a voice note that replies to
+  nothing is a new one. This replaces the last sentence of §12's first point.
 - **Where**: the questions wait in the voice page's **Questions**, and
   Today says how many in one quiet row (*Taskiem has 2 questions*).
   The moment's line says it too: *One question about the Indomie ·
@@ -1057,7 +1064,8 @@ talk over the shop.
 The server keeps `voice_commands`; what changes:
 
 - **A new outcome, `note`**, with its links (`voice_note_links`: customer,
-  product, supplier, staff, by id) and the day it is about (`about_on`).
+  product, supplier, staff, by id) and the day it is about (`about_on`:
+  a weekday, tomorrow, or a date such as "the 24th", the next one).
   The reader learns notes as an intent (`note.keep`): said with "note",
   "remember", "keep this", or about the business and asking nothing. Talk
   not about the business stays `nothing`, shown as *Kept, nothing to do*
@@ -1196,7 +1204,8 @@ The phases (§22) take it in this order, each drawn first:
   An answer from the notes shows **From your notes**, each opening the
   note to play. A note's page has **Do something with it**: *Make it into
   something* (a debt, a task or a reminder, its words begun for you:
-  "Ada Obi owes ", "Task: …", "Remind me on Friday 11 December to …"),
+  "Ada Obi owes ", "Tell Sam to …", "Remind me on 11 December: …"; with
+  no name known, its place is left open and Make it waits for one),
   *Change the words*, *Delete the note*; and **Made from this note**.
   Settings › Voice: **Bring notes back on their day**.
 - **The web**: the same on the voice pages; the notes back today and the
@@ -1225,8 +1234,10 @@ The phases (§22) take it in this order, each drawn first:
   Taskiem and **Nothing to do**. A tap answers it, Undo undoes it.
 - **Replies as answers**: a reply to the question (WhatsApp's quoted
   message), typed or a voice note, is its answer, read as an answer is in
-  the app; a voice note replying to nothing is a new one. The reply says
-  what was done.
+  the app; so are the next words within ten minutes, when nothing was said
+  since and they are no command of their own (`waVoiceNext`); any other
+  voice note replying to nothing is a new one. The reply says what was
+  done.
 - **Who and when**: only for the person who said it (another's button
   says *That one is not here any more*); a tap on something already sorted
   says so. It is on when the business turned on voice notes in Languages
@@ -1310,7 +1321,10 @@ buddy's words: what it hears better, and more of what is said is done.
 
 - **Several things**: the words are split where each side reads as a
   thing of its own ("and", "then", a comma), never inside one sale's
-  list of items ("two rice and one beans" is one sale). Each thing is a
+  list of items ("two rice and one beans" is one sale). A sale or money
+  spent said after a note is its own thing, after a comma too; it waits
+  for a tap when it may be the note's ("note the driver came, sold 2 rice
+  7000"). Each thing is a
   voice command of its own sharing the recording (`part_of`, `part`), so
   Undo, questions, answers, WhatsApp's buttons and the keeping time work
   for each as they do now. On WhatsApp, one reply lists them all, each
@@ -1344,7 +1358,10 @@ buddy's words: what it hears better, and more of what is said is done.
   the first, said a microsecond after it, and are read straight after, in
   order. Playing, *Delete the recording* and the keeping time are the
   first's, for all. The month's allowance and *voice notes this month*
-  count the recording once. Up to 10 things. A note deleted that was
+  count the recording once. Up to 10 things: what is said after them is
+  not read, and one question more says so and asks for them again. After
+  an expense or a sale, *note, …*, a call to make or someone coming is its
+  own thing, never the end of the record's words. A note deleted that was
   said with other things takes the recording with it, as *Delete* says;
   the others stay, the next one now first and counted in its place.
 - **Questions answered**: a question the chat answers keeps its figure,
@@ -1450,7 +1467,8 @@ the end.
 - Each part of a recording with several things carries the whole
   recording's words (`all_words`), shown as "All that was said".
 - `POST …/seen` needs `can_sort`. `POST …/links` joins a note to a
-  customer or product by hand, or unjoins it. Lists page back with
+  customer or product by hand, or unjoins it; one joined by hand stays
+  when the words are changed. Lists page back with
   `before=` and show "Show older". `?ids=` also serves a command the
   person may only hear (a record they may see), with no buttons.
 
@@ -1882,8 +1900,9 @@ suggestions:
 - Words boxes only. Digits, money, secrets and phone numbers never get
   the microphone. Neither do chat composers, the code scanner's box,
   credentials and technical boxes, or lists of identifiers.
-- Listening happens in the box, up to 5:00, with Done (and Cancel on the
-  web).
+- Listening happens in the box, up to 5:00, with Done and Cancel. When
+  the network or the speech service fails, the recording is kept in the
+  box, with Try again and Throw it away.
 - The words go in at the cursor, briefly marked, with *Typed by voice ·
   Take it out* under the box. That line sits under the box, not at the
   foot of the screen, where the keyboard would hide it.
@@ -2017,10 +2036,16 @@ cash recorded only when it matches what is due, and WhatsApp riders.
   - Said as what is due: recorded at once.
   - Any other figure: asked (`ask` `cash`) with *all of it*, *short* and
     *Type it*.
-  - Short cash is never recorded. The business is told.
+  - Short cash is never recorded. The business is told. Until it records
+    the cash, a photo or a tapped Cash received is refused (409), so the
+    whole is never recorded for what was short; the whole amount said, or
+    Wrong one?, lifts that.
+- **A step said not to have happened** ("I have not picked up", "not at
+  the door yet", "I no fit deliver am") moves nothing and tells nobody.
 - **Customer not home** tells the customer and the business, and the
   delivery stays at the door. It is also a tap: `POST
-  /v1/trade-orders/{id}/not_home`.
+  /v1/trade-orders/{id}/not_home`. Said again within the
+  ten minutes, the answer says they were told already and nothing was sent.
 - **No Undo.** `POST /v1/voice/commands/{id}/wrong` (within 24 hours in
   the app), or WRONG on WhatsApp (within 30 minutes), tells the business.
   Nothing is reversed.
@@ -2203,8 +2228,13 @@ phone and web parts are built against the same shapes.
    recordings past their time, and those whose message is gone (STOP,
    erasure): `taskiem_customer_voice_due()`, a sibling of the reading and
    recording sweeps. Over the month's voice minutes a note is kept and not
-   put in words (`not_worded`), so staff still play it. Voice off: as
-   before, neither kept nor put in words. Staff play it at
+   put in words (`not_worded`), so staff still play it; one over a minute
+   long the same, and says so (`too_long`); the customer is asked once an
+   hour at most to say it in shorter parts or type it
+   (`customer.voice.too_long`). When the speech service fails it comes to
+   the business with no words, to be played. Voice off: neither kept nor put
+   in words; on WhatsApp the thread says a voice note was sent, and the
+   customer is asked to type it. Staff play it at
    `GET /v1/customer-chats/{id}/messages/{message}/voice` (the thread's
    access; another business 404); the customer plays their own at
    `GET /v1/me/chats/{id}/messages/{message}/voice`. `DELETE` on either
@@ -2228,7 +2258,10 @@ phone and web parts are built against the same shapes.
    state, where it goes, total and paid, and its page; or what they owe,
    each invoice and its pay page. On WhatsApp as a message; in the app as
    an `answer` card (title, lines, url, label). Pidgin is answered in
-   Pidgin. Nothing found, or anything else: it comes to the business, and
+   Pidgin. Words that want to cancel, complain, ask for money back, or say
+   they paid or do not owe are never answered so, a parent's the same: they
+   come to the business (`customerForStaff`). Nothing found, or anything
+   else: it comes to the business, and
    the app shows the quiet line "Sent to <business>: they answer this one
    themselves." (never a WhatsApp message). `customers.answer_at_once` in
    GET/PUT /v1/voice/settings, on by default.
@@ -2292,8 +2325,9 @@ phone and web parts are built against the same shapes.
   The migration's header says so; 00411 itself is not edited.
 - **A separate keeping time for customers.** The business's own
   recordings default to 90 days; customers' default to 30, as agreed, in
-  their own setting (`customers.keep_days`, 30, 90 or 365). Changing it
-  moves the time of those still kept.
+  their own setting (`customers.keep_days`, 30, 90 or 365). Made shorter,
+  it moves the time of those still kept; made longer, those keep the time
+  their sender was told, and each thread is given the notice again.
 - **The notice only when kept.** It is said when a recording is actually
   kept (storage set up), so a business that only puts notes in words is
   not said to keep them.
@@ -2301,6 +2335,8 @@ phone and web parts are built against the same shapes.
   or invoice with the business is not told they owe nothing; the question
   comes to staff, so a stranger (or a parent the school has not matched)
   is never answered from an empty record.
+  Orders not paid yet and on no invoice are named with what is left on
+  each; one done with no payment recorded leaves the question to staff.
 - **A promise needs one child.** A promise names a child, or the family
   has one child owing; otherwise it comes to staff with no card.
 - **Words.** The answers and lines speak of the customer without gender
@@ -2482,9 +2518,16 @@ more than you usually send. Check the amount."
 waits in To sort. After the hour every way to confirm it is refused (409
 `ran_out`) and it leaves To sort. Its page and sheet say "This payment ran
 out" with **Prepare it again** (`POST /v1/payments/{id}/again`): a new
-payment with an hour of its own, the account checked again.
+payment with an hour of its own, the account checked again. The bell says
+once that it ran out.
 
-**Who.** Staff who may not pay never see the sheet. On You there is no
+**Never made ready** (`api/voice_pay_words.go`, typed in the chat too): one
+said to be sent already (offered as money spent, on Yes), dollars, pounds or
+euros, a day to come, two payments that cannot be told apart, or by a role
+that may not pay. Each is said in words. On WhatsApp and Telegram a payment
+said carries a typed one's warnings, and until when it waits.
+
+**Who.** Staff who may not pay are told that their role cannot. On You there is no
 microphone for voice commands: a voice note to the Taskiem chat gives the
 chat's Ready to pay card, confirmed there.
 
@@ -2621,6 +2664,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The word
 - **"Undo that", "cancel that sale", "delete the last one", "undo both".** Shown first (*Undo "2 bags Rice, ₦90,000 in cash"?*) and done on the tap, or on "yes" said. A kind said ("that sale", "that debt") finds the last of that kind. The tap undoes the record shown, whatever was said since. Said of something still waiting, it is left as it was.
 - **"No, it was 3", "change that to 6,000", "it was transfer, not cash", "it was on credit to Bisi".** The question shows before and after. On the tap the old record is undone and the new one made, and its line ends *Before: 2 bags Rice, ₦90,000 in cash*. When the number of things changes, the total said is kept and the total at the same price each is offered beside it. The day it was put under and a part already paid are kept. A change to a change that still waits is of the same record. An invoice made and not sent is voided and made again, and still waits for Send.
 - **If the new one is not made** after the old one was undone (a question still to answer, a right taken away), the question says the old one was undone and the new one is not recorded yet. *Continue in chat* is not offered for a change, as the old record would stay.
+- **What was not done is never *Answered* or *Recorded*.** A send that reached no one stays held, with why; a record the chat refused waits with why; a role that may not do it is told so at once, and nothing is asked. *Continue in chat* is offered only where the chat waits for an answer, and only to who said it.
 - **"Same for Indomie, 2 cartons"** makes the last record again for something else, shown first. When a number of things or a product is said it follows the last sale or stock change, not the last expense.
 - **"What did I just record?"** tells the last two, and how many still wait.
 - **Which one.** When several things were said in one recording, a change goes to the one it fits; when it fits more than one, or for "undo that", which is asked (`ask: follow`).

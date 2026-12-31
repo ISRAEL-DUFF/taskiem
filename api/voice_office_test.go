@@ -539,4 +539,12 @@ func TestVoicePaidAndMinutes(t *testing.T) {
 	if v = g.say(t, o, "how many voice minutes do I have left"); !strings.Contains(answerLines(v), "299") {
 		t.Errorf("minutes: %s", answerLines(v))
 	}
+	// The month's minutes gone: the day has none to offer.
+	if _, err := g.w.env.DB.Admin.Exec(context.Background(), `INSERT INTO voice_deleted_use (tenant_id, user_id, received_at, seconds, commands)
+		SELECT $1, $2, now() - interval '1 minute' * n, 600, 0 FROM generate_series(1, 30) n`, tenant, user); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := chatSay(t, o, "/v1/taskiem-chat", "voice minutes"); !strings.Contains(text, "0 voice minutes left") || strings.Contains(text, "Today") {
+		t.Errorf("minutes used up: %s", text)
+	}
 }

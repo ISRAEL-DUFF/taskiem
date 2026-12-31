@@ -538,9 +538,10 @@ Future<bool?> showVoiceIntro(BuildContext context, {bool holding = false}) => _p
                       for (final (icon, what, how) in const [
                         ('b-mic', 'Hold while you talk', 'Let go to send. Slide left to throw it away.'),
                         ('b-note', 'Say “note”, or just say it', 'What isn’t a sale or a payment, I keep as a note for you.'),
-                        ('b-refund', 'It can be undone', 'Paying and messages always wait for you.'),
+                        ('b-refund', 'Most of it can be undone', 'Not a school payment.'),
+                        ('b-check', 'Paying and messages wait', 'Until you tap. But a customer you say paid you may get their receipt at once.'),
                         ('b-clock', 'Kept to play back', 'For your business’s keeping time; you can delete it.'),
-                        ('b-lock', 'Put in words by a speech service', 'It is not used to train it.'),
+                        ('b-lock', 'Put in words outside Taskiem', 'Your recording is sent to a speech service for it.'),
                       ])
                         TkListRow(title: what, titleLines: 2, sub: how, subLines: 3, icon: icon, under: const SizedBox.shrink(), underGap: 0),
                     ],

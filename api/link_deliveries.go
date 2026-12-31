@@ -93,9 +93,9 @@ func (s *Server) deliveryStep(w http.ResponseWriter, r *http.Request, ref links.
 	var tap dispatch.Tap
 	var err error
 	said := false
-	if action == dispatch.Delivered && s.Store != nil {
+	if (action == dispatch.Delivered || action == dispatch.Cash) && s.Store != nil {
 		var out dispatch.SayOut
-		out, said, err = s.voiceRiderPhoto(ctx, p, ref.OrderID)
+		out, said, err = s.voiceRiderPhoto(ctx, p, ref.OrderID, action == dispatch.Cash)
 		tap = out.Tap
 	}
 	switch {

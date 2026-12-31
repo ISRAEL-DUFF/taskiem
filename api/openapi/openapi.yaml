@@ -42372,6 +42372,36 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /v1/me/group-links/{code}/join:
+    get:
+      operationId: myGroupJoin
+      tags:
+      - People
+      summary: Whether you wait to join by a group's link
+      description: 'Whether your own request to join by this link is waiting for an admin (take it back with DELETE), also once the link was replaced or turned off. It says nothing of why it waits. 404 for no such link; 503 where group links are not set up.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Waiting or not
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [waiting]
+                properties:
+                  waiting:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
     post:
       operationId: joinGroupByLink
       tags:
@@ -50150,7 +50180,7 @@ paths:
       description: 'The person whose verified phone a typed number is (read as the phone way in reads one), when their
         "find me by my number" lets the caller find them: `{found: true, person, add_token}` (`self` for the caller''s
         own number). Otherwise, the same answer for a number that is nobody''s and one whose person hides from the
-        caller: `{found: false, invite: {words, link}}`, "Not on Taskiem yet" and the words (with the caller''s own
+        caller: `{found: false, invite: {words, link}}`, nobody they can find (never which) and the words (with the caller''s own
         link) to send from their phone by SMS or WhatsApp; Taskiem sends nothing. 400 `phone_invalid`; 429 past 50 a
         day per person (`limit: day`) or too many at once or from one address (`limit: rate`).'
       security:
@@ -74891,6 +74921,10 @@ components:
               type: integer
               format: int64
               description: Cash said with delivered, recorded with it once the photo is sent.
+            short_kobo:
+              type: integer
+              format: int64
+              description: Cash said to be short of what is due while the photo waits. It is never recorded, and the photo waits until the business records the cash.
             wrong_at:
               type: string
               format: date-time
@@ -74993,7 +75027,7 @@ components:
       type: object
       additionalProperties: false
       required: [seconds, words, state, kept_until, playable, answered]
-      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, or nothing heard), and the answer sent at once. In the customer''s own copy, kept_until is always the business''s current time (it moves when the business changes its keeping time) and playable turns false once the business''s copy is deleted or swept.'
+      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, nothing heard, or, with state to_business, when the speech service failed), and the answer sent at once. In the customer''s own copy, kept_until is always the business''s current time (it moves when the business changes its keeping time) and playable turns false once the business''s copy is deleted or swept.'
       properties:
         seconds:
           type: integer
@@ -75002,6 +75036,9 @@ components:
         state:
           type: string
           enum: [reading, answered, to_business, not_worded, nothing_heard]
+        too_long:
+          type: boolean
+          description: Not put in words because it is longer than is read (a minute), not because the month's voice is used up.
         kept_until:
           type: [string, 'null']
           format: date-time
@@ -80396,6 +80433,10 @@ components:
           type: integer
           format: int64
           description: The cash to collect at the door, while it is on offer and while the rider holds it (the list and one).
+        short_kobo:
+          type: integer
+          format: int64
+          description: The cash the rider said they got, short of cash_kobo, while the photo still waits. The photo and cash steps are refused (409) until the business records the cash, the rider says the whole amount, or says short was wrong.
         not_home_at:
           type: string
           format: date-time

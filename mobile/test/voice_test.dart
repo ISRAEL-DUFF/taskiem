@@ -867,6 +867,31 @@ void main() {
     q.dispose();
   });
 
+  test('a note made into something starts with words the server makes one of', () {
+    final now = DateTime(2026, 12, 31, 10);
+    VoiceCommand note([Map<String, dynamic> more = const {}]) => VoiceCommand({'words': 'note the caterer wants the big cooler', ...more});
+    Map<String, dynamic> link(String kind, String name) => {
+      'links': [
+        {'kind': kind, 'id': '1', 'name': name},
+      ],
+    };
+    expect(voiceMakeStart('debt', note(link('customer', 'Ada Obi')), now), 'Ada Obi owes ');
+    expect(voiceMakeStart('task', note(link('staff', 'Sam')), now), 'Tell Sam to the caterer wants the big cooler');
+    expect(voiceMakeStart('reminder', note(), now), 'Remind me to the caterer wants the big cooler');
+    expect(voiceMakeStart('reminder', note({'about_on': '2027-01-05'}), now), 'Remind me on 5 January: the caterer wants the big cooler');
+    expect(voiceMakeStart('reminder', note({'about_on': '2026-12-30'}), now), 'Remind me to the caterer wants the big cooler');
+    expect(voiceMakeLacks(voiceMakeStart('debt', note(), now))?.at, 0);
+    expect(voiceMakeLacks(voiceMakeStart('task', note(), now))?.at, 5);
+    expect(voiceMakeLacks('Bisi owes 3,000'), isNull);
+  });
+
+  test('a note is by who said it', () {
+    final n = VoiceCommand({'said_at': '2026-12-31T09:00:00Z', 'by': {'id': 'u2', 'name': 'Sam'}});
+    final now = DateTime.utc(2026, 12, 31, 12);
+    expect(voiceNoteOnWords(n, now, me: 'u1'), 'Sam’s note today');
+    expect(voiceNoteOnWords(n, now, me: 'u2'), 'Your note today');
+  });
+
   test('a recording saved: named by when it was said, its ending by its own bytes', () {
     final said = DateTime(2026, 12, 26, 9, 5);
     expect(voiceFileName(said, voiceFileType([0x1a, 0x45, 0xdf, 0xa3, 0])), 'voice-2026-12-26-0905.webm');

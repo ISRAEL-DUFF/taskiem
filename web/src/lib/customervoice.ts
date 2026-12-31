@@ -30,9 +30,12 @@ export interface MessageVoice {
   /** The answer sent at once ("on its way with Bayo"), or empty. */
   answered?: string;
   /** What became of it: being put in words, answered at once, for the
-   * business's staff, kept but not put in words (over the month's voice
-   * minutes), or nothing heard in it. */
+   * business's staff (with no words, the speech service failed), kept but
+   * not put in words (over the month's voice minutes), or nothing heard in
+   * it. */
   state?: "reading" | "answered" | "to_business" | "not_worded" | "nothing_heard";
+  /** Not put in words because it is over a minute long. */
+  too_long?: boolean;
   /** The person's side: the quiet line when it went to the business's
    * staff ("Sent to Bola Stores: they answer this one themselves."), only
    * when state is to_business. */
@@ -153,6 +156,7 @@ export function voiceSub(v: MessageVoice): string {
   // Kept as the server says now (it moves with the keeping time and is
   // null once the recording is gone).
   const kept = deleted ? "recording deleted by the customer" : v.playable && v.kept_until ? `kept to ${keptDay(v.kept_until)}` : "not kept";
+  const play = kept.startsWith("kept") ? ", so play it" : "";
   const unworded =
     v.state === "reading"
       ? "being put in words"
@@ -160,7 +164,11 @@ export function voiceSub(v: MessageVoice): string {
         ? "nothing was heard in it"
         : v.words.trim()
           ? ""
-          : "not put in words: this month's voice minutes are used up";
+          : v.too_long
+            ? `not put in words: it is over a minute long${play}`
+            : v.state === "to_business"
+              ? `it could not be put in words${play}`
+              : "not put in words: this month's voice minutes are used up";
   return ["Voice note", kept, unworded]
     .filter(Boolean)
     .join(" · ");

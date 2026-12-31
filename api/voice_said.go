@@ -452,8 +452,9 @@ var (
 var voiceDaysOwn = regexp.MustCompile(`^['’]s\b`)
 
 // voicePayDay is what the weekday after it is for: when the rest will be
-// paid ("she will pay the balance on Friday"), not when it was sold.
-var voicePayDay = regexp.MustCompile(`(?i)(?:\b(?:will|go|going\s+to|to|must|should|promised)|'ll)\s+(?:come\s+(?:and\s+)?)?(?:pay|bring|balance|settle|drop|give|send|return|collect|clear)\b[^.;]*$|\b(?:balance|the\s+rest|remaining)\s+(?:is\s+|na\s+|by\s+)?$`)
+// paid ("she will pay the balance on Friday"), or someone comes ("the
+// freezer man is coming on Friday"), not when it was sold.
+var voicePayDay = regexp.MustCompile(`(?i)(?:\b(?:will|go|going\s+to|to|must|should|promised)|'ll)\s+(?:come\s+(?:and\s+)?)?(?:pay|bring|balance|settle|drop|give|send|return|collect|clear|arrive|reach|start|open)\b[^.;]*$|\b(?:will|go|going\s+to|is|are)\s+com(?:e|ing)\b[^.;]*$|\b(?:balance|the\s+rest|remaining)\s+(?:is\s+|na\s+|by\s+)?$`)
 
 // voiceDay is the day a record was said to be of ("yesterday", "on
 // Monday", "3 days ago"), at the time of day it was said, and the words

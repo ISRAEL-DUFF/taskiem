@@ -49,6 +49,7 @@ class VoiceCommand {
 
   /// Why it waits, when it does ("No amount heard").
   String get reason => j['reason'] as String? ?? '';
+  String get byId => (j['by'] as Map?)?['id'] as String? ?? '';
   String get byName => (j['by'] as Map?)?['name'] as String? ?? '';
   int get seconds => (j['seconds'] as num?)?.toInt() ?? 0;
   bool get canUndo => j['can_undo'] == true;

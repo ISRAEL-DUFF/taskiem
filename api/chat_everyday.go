@@ -146,6 +146,9 @@ func evFigure(kobo int64) string { return strings.TrimPrefix(invoicing.Naira(kob
 func evSpent(money, what string, tap bool) (everydayRead, bool) {
 	k := evKobo(money)
 	what = strings.Trim(evToday.ReplaceAllString(" "+what, ""), " ,.")
+	if len(what) > 4 && strings.EqualFold(what[:4], "for ") {
+		what = strings.TrimSpace(what[4:]) // "paid 1,500 for transport": on transport
+	}
 	if k < 5000 || what == "" || evStillIs.MatchString(what) {
 		return everydayRead{}, false
 	}
@@ -310,13 +313,16 @@ var everydayShapes = []everydayShape{
 
 	// --- stock gone ---
 	// "indomie don finish, only one carton remain": what is left is counted.
-	{re: evRe(`(.{2,40}?)\s+(?:is|are|has|have|don|dey)?\s*(?:almost\s+|nearly\s+)?(?:finished|finish|sold\s+out|exhausted)(?:\s+o+)?[\s,.;]+(?:but\s+|e\s+)?(?:remain\s+|(?:it's|na)\s+)?(?:only|just)\s+(\d{1,4}|an?|one)\s+(?:(?:\p{L}+)\s+)?(?:(?:is|are|dey|don)\s+)?(?:remain(?:s|ing)?|left)`), to: func(m []string, w everydayWorld) (everydayRead, bool) {
+	{re: evRe(`(.{2,40}?)\s+(?:is|are|has|have|don|dey)?\s*(?:almost\s+|nearly\s+)?(?:finished|finish|sold\s+out|exhausted)(?:\s+o+)?[\s,.;]+(?:but\s+|e\s+)?(?:remain\s+|(?:it's|na)\s+)?(?:only|just)\s+(\d{1,4}|an?|one)\s+(?:(\p{L}+)\s+)?(?:(?:is|are|dey|don)\s+)?(?:remain(?:s|ing)?|left)`), to: func(m []string, w everydayWorld) (everydayRead, bool) {
 		name, n := evThing(m[1]), m[2]
 		if name == "" || w.has == nil || !w.has(name) {
 			return everydayRead{}, false
 		}
 		if n[0] > '9' {
 			n = "1"
+		}
+		if evIsUnit(m[3]) {
+			n += " " + m[3]
 		}
 		return everydayRead{Say: "count " + name + " " + n, Kind: "at_once", Action: "stock.count", Tap: true}, true
 	}},

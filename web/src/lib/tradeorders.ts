@@ -26,6 +26,9 @@ export interface TradeDelivery {
   customer?: { name?: string; phone?: string; address?: string; landmark?: string; pin?: string };
   /** Cash the rider collects at the door (voice V6, §33). */
   cash_kobo?: number;
+  /** Cash the rider said was short of it, while the photo waits: the
+   * photo cannot record the whole of it. */
+  short_kobo?: number;
   /** When the rider said the customer was not home (V6): the delivery
    * stays at the door. */
   not_home_at?: string;

@@ -12,7 +12,7 @@ import { networkKey } from "../lib/billbuy";
 import { naira } from "../lib/invoices";
 import { payeeName, type Payment } from "../lib/payments";
 import { cleanName, nameProblem, type SavedThing } from "../lib/saved";
-import { VOICE_MAX_SECONDS, buyNumberName, groupedNumber, nameWritten, numberProblem, payAskWords, type PayAsk, type VoiceCommand } from "../lib/voice";
+import { VOICE_MAX_SECONDS, accountProblem, buyNumberName, groupedNumber, nameWritten, numberProblem, payAskWords, type PayAsk, type VoiceCommand } from "../lib/voice";
 import { ErrorBox, Items, errorText } from "../ui";
 import { NetworkMark } from "./NetworkMark";
 import { BankPicker } from "./PaySheet";
@@ -159,6 +159,56 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
       {body}
       <ErrorBox error={micError ?? (inField ? undefined : error)} />
     </div>
+  );
+}
+
+/** Someone not saved ("Who is Tunde?"): their account typed, or said. */
+export function PayWhoAnswer({ busy, onAnswer }: { busy: boolean; onAnswer: (a: PayAnswer) => void }) {
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<string>();
+  const [micError, setMicError] = useState<unknown>();
+  const note = useVoiceNote((file) => onAnswer({ file }), setMicError, { maxSecs: VOICE_MAX_SECONDS });
+  if (note.secs !== undefined) return <RecordingBar voice={note} />;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const wrong = accountProblem(typed);
+    if (wrong) return setProblem(wrong);
+    onAnswer({ words: typed.trim() });
+  };
+  return (
+    <form className="voice-pay-form" onSubmit={submit} noValidate>
+      <KitField label="Account number and bank" error={problem} hint="Like 0123456789 GTBank">
+        <input
+          autoComplete="off"
+          maxLength={80}
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setProblem(undefined);
+          }}
+          data-testid="voice-pay-account"
+        />
+      </KitField>
+      <div className="toolbar">
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? "Checking…" : "Continue"}
+        </button>
+        {note.can && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setMicError(undefined);
+              void note.start();
+            }}
+          >
+            Say it
+          </button>
+        )}
+      </div>
+      <ErrorBox error={micError} />
+    </form>
   );
 }
 

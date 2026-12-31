@@ -57,7 +57,10 @@ type Delivery struct {
 	// CashKobo is the cash to collect at the door while on offer and while
 	// held, NotHomeAt when the customer was last said not to be home (filled by the API on
 	// one order: docs/spec/voice.md §33).
-	CashKobo  int64      `json:"cash_kobo,omitempty"`
+	CashKobo int64 `json:"cash_kobo,omitempty"`
+	// ShortKobo is the cash the rider said they got, short of that, while a
+	// photo still waits: it is never recorded as all of it.
+	ShortKobo int64      `json:"short_kobo,omitempty"`
 	NotHomeAt *time.Time `json:"not_home_at,omitempty"`
 }
 

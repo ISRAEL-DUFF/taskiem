@@ -92,6 +92,9 @@ type SayOut struct {
 	SaidID   uuid.UUID
 	// CashKobo is the cash said.
 	CashKobo int64
+	// Again: NotHome said again within the ten minutes: Told was told
+	// already, and nothing new was sent.
+	Again bool
 }
 
 // CashDiffers is cash said that is not what is due (SaidKobo 0: none was
@@ -426,15 +429,19 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		if customerTold != "" {
 			toldWho = customerTold + " and " + out.Business
 		}
-		if err := keep(NotHome, toldWho); err != nil {
-			return out, nil, err
-		}
 		// Once every ten minutes at most, to the customer and the owner.
 		seq := fmt.Sprint(d.now().Unix() / 600)
-		if _, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: AlertNotHome, Dedup: x.ID.String() + ":" + seq,
+		fresh, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: AlertNotHome, Dedup: x.ID.String() + ":" + seq,
 			Title: fmt.Sprintf("%s is at the door with %s and can't reach the customer", x.Rider, x.Reference),
 			Body:  "The customer was told to call them on " + phone + ". Call the customer, or take the order back: release " + x.Reference,
-			Link:  "/storefront/orders/" + x.Reference, Detail: map[string]any{"reference": x.Reference}}); err != nil {
+			Link:  "/storefront/orders/" + x.Reference, Detail: map[string]any{"reference": x.Reference}})
+		if err != nil {
+			return out, nil, err
+		}
+		if out.Again = !fresh; out.Again {
+			toldWho = ""
+		}
+		if err := keep(NotHome, toldWho); err != nil {
 			return out, nil, err
 		}
 		if err := d.wordCards(ctx, tx, tenant, x, NotHome, opt); err != nil {
@@ -621,13 +628,25 @@ func (d *Dispatch) LastSaid(ctx context.Context, tenant uuid.UUID, deliveries []
 	var at time.Time
 	err := d.tx(ctx, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT id, said_at FROM delivery_said WHERE tenant_id = $1 AND delivery_id = ANY ($2) AND wrong_at IS NULL
-			AND step NOT IN ('heard', 'short') AND said_at > now() - make_interval(secs => $3) ORDER BY said_at DESC, id DESC LIMIT 1`,
+			AND step <> 'heard' AND said_at > now() - make_interval(secs => $3) ORDER BY said_at DESC, id DESC LIMIT 1`,
 			tenant, deliveries, within.Seconds()).Scan(&id, &at)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return id, at, false, nil
 	}
 	return id, at, err == nil, err
+}
+
+// saidShortTx reports whether the last a rider said of a delivery is that
+// the cash was short, and they have not said that was wrong.
+func (d *Dispatch) saidShortTx(ctx context.Context, tx pgx.Tx, tenant, delivery uuid.UUID) (bool, error) {
+	var step string
+	err := tx.QueryRow(ctx, `SELECT step FROM delivery_said WHERE tenant_id = $1 AND delivery_id = $2 AND step IN ('short', 'cash') AND wrong_at IS NULL
+		ORDER BY said_at DESC, id DESC LIMIT 1`, tenant, delivery).Scan(&step)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return step == Short, err
 }
 
 // WrongOut is the step a rider said was the wrong one: the order, the

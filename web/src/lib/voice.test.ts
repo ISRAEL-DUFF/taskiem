@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFileName, voiceFirstOf, type VoiceCommand } from "./voice";
+import { voiceNoteOnWords, voiceDoneWords, voiceJoinCustomers, voiceMakeLacks, voiceMakeStart, groupedNumber, accountProblem, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFileName, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -27,6 +27,7 @@ describe("voice words", () => {
     expect(voiceTitle(cmd({ state: "unsorted", reason: "Nothing was heard" }))).toBe("I didn't catch that one");
     expect(voiceTitle(cmd({ state: "unsorted", reason: "No item called Brd" }))).toBe("I have a question");
     expect(voiceTitle(cmd({ state: "held" }))).toBe("Message to check");
+    expect(voiceTitle(cmd({ state: "held", action: "auto.run" }))).toBe("Run to check");
     expect(voiceTitle(cmd({ twice: true }))).toBe("Said twice?");
     expect(voiceTitle(cmd({ twice: true, twice_seen: true }))).toBe("Recorded");
   });
@@ -161,6 +162,12 @@ describe("paying by voice (§38)", () => {
     expect(numberProblem("08031234567", "airtime")).toBeUndefined();
     expect(numberProblem("012345678")).toBe("That is 9 digits. Account numbers have 10.");
     expect(numberProblem("45012345678", "electricity")).toBeUndefined();
+    expect(accountProblem("0123 456 789 GTBank")).toBeUndefined();
+    expect(accountProblem("0123456789 9PSB")).toBeUndefined();
+    expect(accountProblem("@tunde")).toBeUndefined();
+    expect(accountProblem("012345678 GTBank")).toBe("That is 9 digits. Account numbers have 10.");
+    expect(accountProblem("0123456789")).toBe("Add the bank after the number, like 0123456789 GTBank.");
+    expect(accountProblem("Tunde")).toBe("Type the account number and the bank, like 0123456789 GTBank.");
   });
   it("writes a number and a name as people do", () => {
     expect(groupedNumber("08031234567")).toBe("0803 123 4567");
@@ -181,5 +188,42 @@ describe("voiceFileName", () => {
     expect(voiceFileName(said, "audio/webm;codecs=opus")).toBe("voice-2026-12-26-0905.webm");
     expect(voiceFileName(said, "audio/mp4")).toBe("voice-2026-12-26-0905.m4a");
     expect(voiceFileName(said, "")).toBe("voice-2026-12-26-0905.m4a");
+  });
+});
+
+describe("a note made into something", () => {
+  const now = new Date(2026, 11, 31, 10);
+  const note = (o = {}) => ({ words: "note the caterer wants the big cooler", links: [], ...o }) as Parameters<typeof voiceMakeStart>[1];
+  it("starts with words the server makes one of", () => {
+    expect(voiceMakeStart("debt", note({ links: [{ kind: "customer", id: "1", name: "Ada Obi" }] }), now)).toBe("Ada Obi owes ");
+    expect(voiceMakeStart("task", note({ links: [{ kind: "staff", id: "2", name: "Sam" }] }), now)).toBe("Tell Sam to the caterer wants the big cooler");
+    expect(voiceMakeStart("reminder", note(), now)).toBe("Remind me to the caterer wants the big cooler");
+    expect(voiceMakeStart("reminder", note({ about_on: "2027-01-05" }), now)).toBe("Remind me on 5 January: the caterer wants the big cooler");
+    expect(voiceMakeStart("reminder", note({ about_on: "2026-12-30" }), now)).toBe("Remind me to the caterer wants the big cooler");
+    expect(voiceMakeStart("reminder", note({ words: "noted that the gas is low" }), now)).toBe("Remind me to noted that the gas is low");
+  });
+  it("asks for the name they lack", () => {
+    expect(voiceMakeLacks(voiceMakeStart("debt", note(), now))?.at).toBe(0);
+    expect(voiceMakeLacks(voiceMakeStart("task", note(), now))?.at).toBe(5);
+    expect(voiceMakeLacks("Bisi owes 3,000")).toBeNull();
+    expect(voiceMakeLacks("Tell Sam to buy ice")).toBeNull();
+  });
+  it("finds those who owe too, each name once", () => {
+    const chats = [{ id: "c1", name: "Zainab Musa", sub: "" }];
+    const owing = [{ customer_id: "k1", name: "Zainab Musa" }, { customer_id: "k2", name: "Musa Bello" }, { customer_id: "k3", name: "Halima" }];
+    expect(voiceJoinCustomers(chats, owing, "musa").map((c) => c.id)).toEqual(["c1", "k2"]);
+  });
+});
+
+describe("what was done, in words", () => {
+  it("one undone never reads as recorded", () => {
+    expect(voiceDoneWords({ state: "undone", line: "Recorded S-1: 1 asun, ₦5,000 in cash." })).toBe("Undone: Recorded S-1: 1 asun, ₦5,000 in cash.");
+    expect(voiceDoneWords({ state: "undone", line: "Undone: 1 asun" })).toBe("Undone: 1 asun");
+    expect(voiceDoneWords({ state: "undone", line: "" })).toBe("Undone");
+  });
+  it("a note is by who said it", () => {
+    const n = { said_at: new Date(2026, 11, 31, 9).toISOString(), links: [], by: { id: "u2", name: "Sam" } };
+    expect(voiceNoteOnWords(n, new Date(2026, 11, 31, 10), "u1")).toBe("Sam’s note today");
+    expect(voiceNoteOnWords(n, new Date(2026, 11, 31, 10), "u2")).toBe("Your note today");
   });
 });

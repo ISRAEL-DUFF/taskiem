@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   addedWords,
   canShareInto,
+  CLEAR_GROUP_WORDS,
+  forEditing,
+  LEAVE_GROUP_WORDS,
   GROUP_KEPT_WORDS,
   GROUP_REPORT_CONSENT,
   groupAsRow,
@@ -72,6 +75,8 @@ const msg = (over: Partial<GroupMessage> = {}): GroupMessage => ({
 });
 
 const member = (over: Partial<GroupMember>): GroupMember => ({ person_id: "p", name: "X", role: "member", joined_at: "2026-11-01T10:00:00Z", you: false, ...over });
+
+import { canEdit, lastEditable, setEditor } from "./edits";
 
 describe("the words", () => {
   it("never says end-to-end encrypted", () => {
@@ -202,5 +207,24 @@ describe("canShareInto", () => {
     expect(canShareInto({ can_post: false, left: false })).toBe(false);
     expect(canShareInto({ can_post: true, left: true })).toBe(false);
     expect(canShareInto({ can_post: true, left: false, closed: { at: "2026-11-18T09:00:00Z", until: null, words: "Closed", can_appeal: false } })).toBe(false);
+  });
+});
+
+describe("a group's own rules", () => {
+  it("offers Edit on the person's own message, its sender being a name", () => {
+    setEditor("u-ada");
+    try {
+      const m = { id: "m1", mine: true, sender: "You", kind: "text", body: "Bus at 6", created_at: new Date().toISOString(), edits: 0 } as unknown as GroupMessage;
+      const theirs = { ...m, id: "m2", mine: false, sender: "Bola Ade" } as GroupMessage;
+      expect(canEdit(forEditing(m))).toBe(true);
+      expect(canEdit(forEditing(theirs))).toBe(false);
+      expect(lastEditable([m, theirs].map(forEditing))?.id).toBe("m1");
+    } finally {
+      setEditor("");
+    }
+  });
+  it("says what leaving and clearing do", () => {
+    expect(LEAVE_GROUP_WORDS).toMatch(/told you left/);
+    expect(CLEAR_GROUP_WORDS).toMatch(/leaves your chats/);
   });
 });

@@ -131,6 +131,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     await showGroupAdded(context, d.auth, added, picked);
   }
 
+  /// Your own row, for an admin: Stop being an admin, asked first (only
+  /// another admin can give it back).
+  Future<void> _me(GroupMember m) async {
+    final pick = await showTkActs(
+      context,
+      title: 'You',
+      sub: _under(m),
+      lead: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 56),
+      rows: const [(key: 'unadmin', words: 'Stop being an admin', sub: '', icon: 'b-person', danger: true)],
+    );
+    if (pick == null || !mounted) return;
+    final yes = await askSure(context, title: 'Stop being an admin?', body: 'You stay in the group. Only another admin can make you an admin again.', ok: 'Stop being an admin', danger: true, icon: 'b-person');
+    if (yes) _say(await d.setAdmin(m.personId, false), 'You are no longer an admin');
+  }
+
   Future<void> _member(GroupMember m) async {
     if (m.you) return;
     final g = d.group!;
@@ -332,7 +347,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       face: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 46),
                       trailing: m.role == 'admin' ? const TkEndWords('Admin') : null,
                       semanticsLabel: ['${m.you ? 'You' : m.name}${m.role == 'admin' ? ', admin' : ''}', if ((m.phone ?? '').isNotEmpty) m.phone!].join(', '),
-                      onTap: m.you ? null : () => _member(m),
+                      onTap: m.you ? (admin && open && m.role == 'admin' ? () => _me(m) : null) : () => _member(m),
                     ),
                 ],
               ),
@@ -588,7 +603,7 @@ Future<void> deleteGroupFlow(BuildContext context, GroupChatData d, {VoidCallbac
     title: 'Delete ${d.name}?',
     body: left
         ? 'It goes for good, from every phone you use.'
-        : 'Your copy of its messages up to now goes, from every phone you use. You stay in the group: a new message brings it back.',
+        : 'Your copy of its messages up to now goes, from every phone you use. You stay in the group, but it leaves your chats, and you won’t find it there until someone writes in it. To keep it, archive it instead.',
     ok: left ? 'Delete group' : 'Delete my copy',
     danger: true,
     icon: 'b-trash',

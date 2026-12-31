@@ -644,20 +644,25 @@ String voiceDayWords(DateTime d) {
 }
 
 /// When a note was said, as Today brings it back: "Your note on Tuesday ·
-/// Ada Obi" (this week), "Your note on 3 March", "Your note yesterday".
-String voiceNoteOnWords(VoiceCommand c, DateTime now) {
+/// Ada Obi" (this week), "Your note on 3 March", "Your note yesterday";
+/// "Sam's note today" for one somebody else said ([me] is who reads it).
+String voiceNoteOnWords(VoiceCommand c, DateTime now, {String? me}) {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   final d = c.saidAt;
   final ago = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+  final note = voiceNoteWhose(c, me);
   final when = switch (ago) {
-    <= 0 => 'Your note today',
-    1 => 'Your note yesterday',
-    < 7 => 'Your note on ${days[d.weekday - 1]}',
-    _ => 'Your note on ${d.day} ${months[d.month - 1]}',
+    <= 0 => '$note today',
+    1 => '$note yesterday',
+    < 7 => '$note on ${days[d.weekday - 1]}',
+    _ => '$note on ${d.day} ${months[d.month - 1]}',
   };
   return [when, for (final l in c.links) l.name].join(' · ');
 }
+
+/// Whose note it is: "Your note", or "Sam's note" when somebody else said it.
+String voiceNoteWhose(VoiceCommand c, String? me) => me == null || c.byId.isEmpty || c.byId == me ? 'Your note' : '${c.byName.isEmpty ? 'Someone else' : c.byName}’s note';
 
 /// What last week's notes were about, for Monday's line on Today: "3 about
 /// customers · 2 about products".

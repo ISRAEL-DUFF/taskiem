@@ -2711,6 +2711,10 @@
       "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
       "reviewed": false
     },
+    "rider.voice.not_home_again": {
+      "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business} 'yan mintuna da suka wuce. Ba a aika sabon saƙo ba.",
+      "reviewed": false
+    },
     "rider.voice.not_open": {
       "text": "{ref} ba ya buɗe a gare ka kuma: ba a canza komai ba",
       "reviewed": false,
@@ -2718,6 +2722,14 @@
     },
     "rider.voice.not_understood": {
       "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
+      "reviewed": false
+    },
+    "rider.voice.not_yet": {
+      "text": "Ba a canza komai ba, kuma ba a gaya wa kowa ba: faɗi matakin bayan ka yi shi. Idan ba za ka iya ba, kira shagon.",
+      "reviewed": false
+    },
+    "rider.voice.off": {
+      "text": "{business} ba sa karɓar saƙon murya, don haka ba a canza komai ba. Da fatan za ka rubuta matakin: picked up, on my way, at the door, delivered.",
       "reviewed": false
     },
     "rider.voice.on_way_already": {
@@ -2730,6 +2742,10 @@
     },
     "rider.voice.photo": {
       "text": "{reference} yana bukatar hoto: ɗauka sai a kai",
+      "reviewed": false
+    },
+    "rider.voice.photo_short": {
+      "text": "{reference}: ka ce {amount} daga cikin {due}. An gaya wa {business}, kuma ba a rubuta komai ba. Idan sun rubuta kuɗin, ɗauki hoto sai a kai.",
       "reviewed": false
     },
     "rider.voice.picked_up": {
@@ -3242,6 +3258,30 @@
     },
     "time.tomorrow": {
       "text": "{time} gobe",
+      "reviewed": false
+    },
+    "wa.pay.stop.later": {
+      "text": "Ba zan iya ajiye biya don gaba ba, don haka ba a shirya komai ba. Cire ranar don ka biya yanzu, ko ka ce “remind me to pay Bayo tomorrow”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.naira": {
+      "text": "Da naira kaɗai nake iya biya, don haka ba a shirya komai ba. Faɗi kuɗin da naira, kamar “send 5,000 to Bayo”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.none": {
+      "text": "Ba a shirya biya ba",
+      "reviewed": false
+    },
+    "wa.pay.stop.role": {
+      "text": "Matsayinka a nan ba zai iya biya ko sayen katin waya ko biyan bil ba: tambayi {owner}. Ba a shirya komai ba.",
+      "reviewed": false
+    },
+    "wa.pay.stop.sent": {
+      "text": "Kamar an riga an aika, don haka ba a shirya biya ba. Don saka shi a littafinka, ka ce “I paid Bayo 5,000”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.two": {
+      "text": "Kamar biya biyu ne a ɗaya, don haka ba a shirya komai ba. Faɗe su ɗaya bayan ɗaya.",
       "reviewed": false
     },
     "wa.reorder.title": {
@@ -4456,6 +4496,26 @@
     "wa.dispatch.offered": {
       "text": "An ba {rider} tayin {ref}. Zan gaya maka idan ba zai iya ba.",
       "reviewed": false
+    },
+    "wa.dispatch.accept_first": {
+      "text": "Ka karɓi oda {ref} tukuna. Sannan za ka iya ba mai kai kaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before the business accepted it"
+    },
+    "wa.dispatch.pay_first": {
+      "text": "Ba a biya oda {ref} ba tukuna. Za a iya ba mai kai kaya idan an biya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before it is paid"
+    },
+    "wa.dispatch.no_delivery": {
+      "text": "Oda {ref} ba ta kaiwa ba ce, don haka ba a buƙatar mai kai kaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order for pickup offered to a rider"
+    },
+    "wa.dispatch.not_open": {
+      "text": "Oda {ref} ba za ta iya zuwa mai kai kaya yanzu ba: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider in a state it cannot go out in; {status} is the order's state"
     },
     "wa.dispatch.refused": {
       "text": "Ba yanzu ba: {reason}",
@@ -6084,11 +6144,11 @@
       "reviewed": false
     },
     "wa.stock.denied": {
-      "text": "Canza kayan {org} yana bukatar table.edit, wanda matsayinka ba shi da shi.",
+      "text": "Matsayinka a {org} ba zai iya canza kaya ba. Ka tambayi mai shi ko admin.",
       "reviewed": false
     },
     "wa.stock.denied_read": {
-      "text": "Ganin kayan {org} yana bukatar table.read, wanda matsayinka ba shi da shi.",
+      "text": "Matsayinka a {org} ba zai iya ganin kaya ba. Ka tambayi mai shi ko admin.",
       "reviewed": false
     },
     "wa.stock.no_count": {
@@ -6387,6 +6447,11 @@
     "wa.sale.add_unlisted_price": {
       "text": "Don ƙara *{name}* cikin kayayyakinka a {price}, aika *add product {name} {price}*.",
       "reviewed": false
+    },
+    "wa.sale.not_lowered": {
+      "text": "Ba a rage *{name}* a kayanka ba. Don cirewa, ce *used {off}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale recorded of a thing that is in the stock but not sold as a product; {off} is how many of it, like 2 cartons of Coke"
     },
     "wa.sale.add_unlisted": {
       "text": "Don ƙara *{name}* cikin kayayyakinka, aika *add product {name}* da farashinsa, kamar *add product {name} 1,500*.",
@@ -7198,7 +7263,7 @@
       "reviewed": false
     },
     "wa.debt.denied": {
-      "text": "Ba za ka iya rubuta bashi ko biyan kuɗi a {org} ba (yana buƙatar invoice.manage).",
+      "text": "Ba za ka iya rubuta bashi ko biyan kuɗi a {org} ba. Ka tambayi mai shi ko admin.",
       "reviewed": false
     },
     "wa.debt.denied_read": {
@@ -11842,7 +11907,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
     },
     "school.words.remind_sent": {
-      "text": "Reminders sent to {families} families, for {students} students.",
+      "text": "Reminders sent. Families: {families}. Students: {students}.",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
@@ -12077,6 +12142,14 @@
       "text": "An aika wa {business}: su da kansu za su amsa wannan.",
       "reviewed": false
     },
+    "customer.voice.off": {
+      "text": "{business} ba za su iya kunna saƙon murya a nan ba. Da fatan za a rubuta saƙon.",
+      "reviewed": false
+    },
+    "customer.voice.too_long": {
+      "text": "Wannan saƙon muryar ya wuce minti ɗaya, don haka ba a mayar da shi rubutu ba. {business} za su iya kunna shi. Don samun amsa da sauri, a sake faɗa gajere-gajere, ko a rubuta.",
+      "reviewed": false
+    },
     "customer.answer.order": {
       "text": "Odar ku {reference} a {business}: {status}.",
       "reviewed": false
@@ -12099,6 +12172,14 @@
     },
     "customer.answer.owe_none": {
       "text": "{business} ba ya bin ku komai yanzu.",
+      "reviewed": false
+    },
+    "customer.answer.owe_no_invoice": {
+      "text": "Ba ka da takardar kuɗi da ba a biya ba a {business}.",
+      "reviewed": false
+    },
+    "customer.answer.order_due": {
+      "text": "Oda {reference}: ba a biya {due} ba tukuna.",
       "reviewed": false
     },
     "customer.answer.invoice": {

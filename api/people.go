@@ -29,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
+	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -77,6 +78,10 @@ func (s *Server) peopleFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, people.ErrBatch):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Send at most " + strconv.Itoa(people.MatchBatch) + " hashes, each 64 hex digits.", "max_batch": people.MatchBatch})
+	case errors.Is(err, people.ErrName):
+		writeErr(w, http.StatusBadRequest, "That name is too long. Use at most 80 letters, on one line.")
+	case errors.Is(err, people.ErrFull):
+		writeErr(w, http.StatusBadRequest, "Your contacts are full: you can keep 5,000. Remove someone you don't need, then try again.")
 	case errors.Is(err, people.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, "That is not a setting or a name Taskiem can keep.")
 	case errors.Is(err, people.ErrNotFound):
@@ -438,8 +443,9 @@ type inviteOut struct {
 // verified phone it is, when their "find me by my number" lets the viewer
 // find them ({found: true, person, add_token}); else, the same for a
 // number that is nobody's and one whose person hides from the viewer,
-// {found: false, invite: {words, link}}: "Not on Taskiem yet" and the
-// words to send from the phone. Fifty a day per person, and limits per
+// {found: false, invite: {words, link}}: the app says that nobody they can
+// find has the number (never which of the two), with the words to send
+// from the phone. Fifty a day per person, and limits per
 // address (429).
 func (s *Server) lookupPerson(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
@@ -457,8 +463,10 @@ func (s *Server) lookupPerson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	number, ok := phoneNumber(w, req.Phone)
-	if !ok {
+	number, err := phonenum.Normalise(req.Phone)
+	if err != nil {
+		// Their number, not the viewer's own (phoneNumber's words).
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "That is not a full phone number. Check their number, with its country code if it is not Nigerian.", "phone_invalid": true})
 		return
 	}
 	ip := limitIP(r)

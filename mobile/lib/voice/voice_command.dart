@@ -242,7 +242,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final words = await showTkOpenSheet<String>(
       context,
       (_) => VoiceWordsSheet(
-        words: voiceMakeStart(what, c),
+        words: voiceMakeStart(what, c, widget.now()),
+        lacks: voiceMakeLacks,
         title: switch (what) {
           'debt' => 'Make it a debt',
           'task' => 'Make it a task',
@@ -412,9 +413,17 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     await _post('undo');
   }
 
+  /// What goes with its words: the one recording of several things said is
+  /// its first's, and goes for all of them.
+  String get _goesWith => _c.parts < 2 || !_c.hasRecording
+      ? 'Its words and its recording go, for everyone.'
+      : _c.part == 1
+      ? 'Its words go, for everyone. The recording goes for all ${_c.parts} things said in it.'
+      : 'Its words go, for everyone. The recording stays, for the other things said in it.';
+
   Future<void> _deleteNote() async {
     final what = _c.state == 'note' ? 'the note' : 'it';
-    if (!await askSure(context, title: 'Delete $what?', body: 'Its words and its recording go, for everyone.', ok: 'Delete', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
+    if (!await askSure(context, title: 'Delete $what?', body: _goesWith, ok: 'Delete', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await widget.auth.transport.send('DELETE', '$voiceApi/${_c.id}');
       if (!mounted) return;
@@ -459,7 +468,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   }
 
   Future<void> _deleteRecording() async {
-    if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: _c.parts > 1 ? 'The recording goes for all ${_c.parts} things said in it. Their words stay, and what they recorded.' : 'Its words stay, and what it recorded.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await widget.auth.transport.send('DELETE', '$voiceApi/${_c.id}/recording');
       if (!mounted) return;
@@ -617,7 +626,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         TkListRow(
           title: '“${n.words}”',
           titleLines: 3,
-          sub: voiceNoteOnWords(n, widget.now()),
+          sub: voiceNoteOnWords(n, widget.now(), me: widget.auth.me?.user?.id),
           subLines: 2,
           icon: 'b-note',
           semanticsLabel: 'Your note: ${n.words}. Open it to play',
@@ -1063,20 +1072,35 @@ String voiceSeeWords(String see) => switch (see) {
 };
 
 /// The words a note is made into something with (§25.2), to be put as
-/// they should be read: "Ada Obi owes ", "Task: …", "Remind me to …".
-String voiceMakeStart(String what, VoiceCommand note) {
-  final who = note.links.where((l) => l.kind == 'customer').map((l) => l.name).firstOrNull;
-  final day = note.aboutOn == null ? '' : ' on ${voiceDayWords(note.aboutOn!)}';
-  return switch (what) {
-    'debt' => who == null ? 'Owes me ' : '$who owes ',
-    'task' => 'Task: ${note.words}',
-    _ => 'Remind me$day to ${note.words}',
-  };
+/// they should be read: "Ada Obi owes ", "Tell Sam to …", "Remind me on
+/// 1 January: …". With no name known, the place for one is left open
+/// ([voiceMakeLacks] says so). Each is words the server makes one of.
+String voiceMakeStart(String what, VoiceCommand note, DateTime now) {
+  String named(String kind) => note.links.where((l) => l.kind == kind).map((l) => l.name).firstOrNull ?? '';
+  // "note" itself is not part of what to do.
+  final rest = note.words.replaceFirst(RegExp(r'^\s*(?:please\s+)?(?:make\s+a\s+note|take\s+note|note\s+am|note|remember|keep\s+this)\b(?:\s+(?:that|to\s+self))?[\s,.:-]*', caseSensitive: false), '').trim();
+  final words = rest.isEmpty ? note.words : rest;
+  if (what == 'debt') return '${named('customer')} owes ';
+  if (what == 'task') return 'Tell ${named('staff')} to $words';
+  // The day it is about, unless that has gone. No weekday: it would be read
+  // as the day, and the date left in the words.
+  final d = note.aboutOn;
+  return d != null && DateTime(d.year, d.month, d.day).isAfter(DateTime(now.year, now.month, now.day))
+      ? 'Remind me on ${voiceDayWords(d).split(' ').skip(1).join(' ')}: $words'
+      : 'Remind me to $words';
+}
+
+/// What the words still lack to make one: whose name, and where in them it
+/// goes.
+({int at, String hint})? voiceMakeLacks(String words) {
+  if (RegExp(r'^\s*owes\b', caseSensitive: false).hasMatch(words)) return (at: 0, hint: 'Put who owes you first: “Bisi owes 3,000”.');
+  if (RegExp(r'^\s*tell\s+to\b', caseSensitive: false).hasMatch(words)) return (at: 5, hint: 'Put who does it after “Tell”: “Tell Sam to …”.');
+  return null;
 }
 
 /// Change the words: typed as they should have been heard, read again.
 class VoiceWordsSheet extends StatefulWidget {
-  const VoiceWordsSheet({super.key, required this.words, this.title = 'Change the words', this.crumb = 'Read again as you put them', this.action = 'Read it', this.label = 'What was said', this.quote = '', this.type = false});
+  const VoiceWordsSheet({super.key, required this.words, this.title = 'Change the words', this.crumb = 'Read again as you put them', this.action = 'Read it', this.label = 'What was said', this.quote = '', this.type = false, this.lacks});
 
   /// Opened to type in: the box has the keyboard at once.
   final bool type;
@@ -1086,16 +1110,23 @@ class VoiceWordsSheet extends StatefulWidget {
   final String quote;
   final String title, crumb, action, label;
 
+  /// What the words still lack, said under them; nothing goes until they
+  /// have it.
+  final ({int at, String hint})? Function(String words)? lacks;
+
   @override
   State<VoiceWordsSheet> createState() => _VoiceWordsSheetState();
 }
 
 class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
   late final _words = TextEditingController(text: widget.words);
+  ({int at, String hint})? get _lacks => widget.lacks?.call(_words.text);
 
   @override
   void initState() {
     super.initState();
+    // The cursor where the words are still to go.
+    if (widget.lacks?.call(widget.words) case final l?) _words.selection = TextSelection.collapsed(offset: l.at);
     _words.addListener(() => setState(() {}));
   }
 
@@ -1111,7 +1142,7 @@ class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
     crumb: widget.crumb,
     fit: true,
     action: widget.action,
-    onAction: _words.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_words.text.trim()),
+    onAction: _words.text.trim().isEmpty || _lacks != null ? null : () => Navigator.of(context).pop(_words.text.trim()),
     second: 'Cancel',
     secondUnder: true,
     onSecond: () => Navigator.of(context).pop(),
@@ -1126,6 +1157,7 @@ class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
           ),
         ],
       ),
+      if (_lacks case final l?) Padding(padding: const EdgeInsets.only(top: 12), child: TkQuiet(l.hint)),
       if (widget.quote.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: TkQuiet('You said: “${widget.quote}”')),
     ],
   );

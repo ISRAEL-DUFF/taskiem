@@ -26,6 +26,7 @@ import { AlertCards, useChatAlerts } from "./ChatAlerts";
 import { BriefingCard, ChartCard } from "./ChatStaff";
 import { MenuCard, parseMenu } from "./ChatMenu";
 import { useAuth } from "../auth";
+import { useVoice } from "../voice";
 import { asksBriefing, showBriefing, type SalesChart } from "../lib/staff";
 import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
@@ -306,9 +307,12 @@ export function TaskiemPane({
     business: !you,
     onSaved: () => savedPicks.reload(),
   });
+  // Voice off for the business: a voice note would only be refused.
+  const voiceOff = !!useVoice()?.off;
   const c = useComposer<never>({
     draftKey: "taskiem",
     rules: TASKIEM_FILES,
+    mic: !voiceOff,
     tools: chatTools,
     // Your tools (made tools M1): whether or not the built-in tools are on.
     madeTools: !you,

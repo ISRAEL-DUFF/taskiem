@@ -212,7 +212,7 @@ func TestStockByChat(t *testing.T) {
 	if r := w.say(t, on, "stock"); !strings.Contains(r, "keeps no stock in Taskiem yet") {
 		t.Fatalf("nothing yet: %q", r)
 	}
-	if r := w.say(t, vn, "add 50 cartons of Indomie at 8,500"); !strings.Contains(r, "table.edit") {
+	if r := w.say(t, vn, "add 50 cartons of Indomie at 8,500"); !strings.Contains(r, "can't change the stock") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, on, "add 50 cartons of Indomie at 8,500"); !strings.Contains(r, "Start keeping stock with *Indomie*: 50 cartons at ₦8,500 each. Do you sell it?") {

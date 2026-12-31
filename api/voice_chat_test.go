@@ -205,7 +205,7 @@ func TestVoiceOnWhatsApp(t *testing.T) {
 	// asked to type, nothing kept or read.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 	n = commands()
-	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "Voice notes are not available here yet") || commands() != n {
+	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "Voice is off for this business") || commands() != n {
 		t.Fatalf("voice off: %+v", out)
 	}
 }

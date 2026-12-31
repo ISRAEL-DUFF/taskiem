@@ -210,7 +210,7 @@ export interface LiveGroupTyping {
 export const GROUP_KEPT_WORDS =
   "Groups are kept by Taskiem, sealed on its servers, so they show on every phone you sign in on. " +
   "Taskiem’s servers can open them: they are not end-to-end encrypted. " +
-  "No one at Taskiem reads them, except a moderator when a group or a member is reported, or when the law requires it.";
+  "No one at Taskiem reads them, except a moderator when someone reports the group or a member or when our safety checks stop a message, or when the law requires it.";
 
 /** What reporting a group or a member asks consent for (§8.3). */
 export const GROUP_REPORT_CONSENT = "The last 20 messages you can see, with their photos and files, go to Taskiem's moderators, so they can see what happened.";
@@ -375,6 +375,21 @@ export function joinWords(state: JoinState, name: string): string {
   if (state === "member") return `You are already in ${name}.`;
   return `You joined ${name}.`;
 }
+
+/** A group's message as the rules for editing read it (lib/edits.ts): its
+ * sender here is a name ("You" for the person), not who of a business
+ * sent it, so mine alone says whose it is. */
+export const forEditing = (m: GroupMessage) => ({ ...m, sender: undefined });
+
+/** What clearing a group you are in does, before it is done: it leaves the
+ * chats until someone writes in it (docs/spec/people-chatting.md). */
+export const CLEAR_GROUP_WORDS =
+  "Its messages up to now go from your copy. The others keep theirs. You stay in the group, but it leaves your chats, " +
+  "and you won't find it there until someone writes in it. To keep it, archive it instead.";
+
+/** What leaving a group does, before it is done. */
+export const LEAVE_GROUP_WORDS =
+  "The others are told you left. You keep your copy up to now, until you delete it. You won't get new messages or be able to write.";
 
 /** The code in a group's link, typed or pasted as a link or bare; "" when it is not one. */
 export function groupLinkCode(text: string): string {

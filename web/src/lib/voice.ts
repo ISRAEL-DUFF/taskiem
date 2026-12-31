@@ -382,9 +382,21 @@ export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {
   }
 }
 
+/** What came of a command, said once something was done with it: its line,
+ * and one undone says so first, so it never reads as recorded again. */
+export function voiceDoneWords(
+  c: Pick<VoiceCommand, "state" | "line">,
+): string {
+  if (c.state === "undone" && c.line && !/undone/i.test(c.line))
+    return `Undone: ${c.line}`;
+  return c.line || voiceStateWords(c);
+}
+
 /** A command's page title: what it waits for, or what became of it. */
 export function voiceTitle(
-  c: Pick<VoiceCommand, "state" | "reason" | "twice" | "twice_seen">,
+  c: Pick<VoiceCommand, "state" | "reason" | "twice" | "twice_seen"> & {
+    action?: string;
+  },
 ): string {
   if (saidTwice(c) && !TO_SORT.has(c.state)) return "Said twice?";
   switch (c.state) {
@@ -395,7 +407,7 @@ export function voiceTitle(
     case "note":
       return "Note";
     case "held":
-      return "Message to check";
+      return c.action === "auto.run" ? "Run to check" : "Message to check";
     case "ready_to_pay":
       return "Ready to pay";
     case "waiting":
@@ -452,6 +464,18 @@ export function numberProblem(d: string, category?: string): string | undefined 
   if (!what) return d.length === 10 ? undefined : `That is ${d.length} digits. Account numbers have 10.`;
   if (what === "phone number") return d.length === 11 ? undefined : `That is ${d.length} digits. Phone numbers have 11.`;
   return d.length >= 8 ? undefined : `That is ${d.length} digits. Type the whole ${what}.`;
+}
+
+/** What is wrong with an account typed for someone not saved ("0123456789
+ * GTBank"), before it is sent; undefined when nothing is. A saved name
+ * (@tunde) is one too. */
+export function accountProblem(typed: string): string | undefined {
+  const t = typed.trim();
+  if (/^@\S/.test(t)) return undefined;
+  const d = t.replace(/\b9\s?(?=psb|payment)/i, "").replace(/\D/g, "");
+  if (!d) return "Type the account number and the bank, like 0123456789 GTBank.";
+  if (d.length !== 10) return `That is ${d.length} digits. Account numbers have 10.`;
+  return /\p{L}{2}/u.test(t) ? undefined : "Add the bank after the number, like 0123456789 GTBank.";
 }
 
 /** The question's title, the line under it and why, in words. */
@@ -524,7 +548,7 @@ export function voiceNotice(c: VoiceCommand): {
       linkText: "See it",
     };
   return {
-    text: c.line || voiceStateWords(c),
+    text: voiceDoneWords(c),
     kind: "success",
     linkText: "See it",
   };
@@ -698,21 +722,27 @@ const MONTHS = [
 /** When a note was said, as it comes back: "Your note on Tuesday · Ada
  * Obi", "Your note on 3 March", "Your note yesterday". */
 export function voiceNoteOnWords(
-  c: Pick<VoiceCommand, "said_at" | "links">,
+  c: Pick<VoiceCommand, "said_at" | "links"> & {
+    by?: VoiceCommand["by"];
+  },
   now: Date = new Date(),
+  /** Who reads it: a note somebody else said is by their name. */
+  me?: string,
 ): string {
+  const note =
+    me && c.by && c.by.id !== me ? `${c.by.name || "Someone else"}’s note` : "Your note";
   const d = new Date(c.said_at);
   const day = (x: Date) =>
     new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((day(now) - day(d)) / 86400000);
   const when =
     ago <= 0
-      ? "Your note today"
+      ? `${note} today`
       : ago === 1
-        ? "Your note yesterday"
+        ? `${note} yesterday`
         : ago < 7
-          ? `Your note on ${DAYS[d.getDay()]}`
-          : `Your note on ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+          ? `${note} on ${DAYS[d.getDay()]}`
+          : `${note} on ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   return [when, ...(c.links ?? []).map((l) => l.name)].join(" · ");
 }
 
@@ -733,15 +763,67 @@ export function voiceWeekWords(
 }
 
 /** The words a note is made into something with, to be put as they
- * should be read: "Ada Obi owes ", "Task: …", "Remind me to …". */
+ * should be read: "Ada Obi owes ", "Tell Sam to …", "Remind me on
+ * 1 January: …". With no name known, the place for one is left open
+ * (voiceMakeLacks says so). Each is words the server makes one of. */
 export function voiceMakeStart(
   what: "debt" | "task" | "reminder",
   note: Pick<VoiceCommand, "words" | "links" | "about_on">,
+  now: Date = new Date(),
 ): string {
-  const who = (note.links ?? []).find((l) => l.kind === "customer")?.name;
-  if (what === "debt") return who ? `${who} owes ` : "Owes me ";
-  if (what === "task") return `Task: ${note.words}`;
-  return `Remind me${note.about_on ? ` on ${voiceDayWords(note.about_on)}` : ""} to ${note.words}`;
+  const named = (kind: VoiceLink["kind"]) =>
+    (note.links ?? []).find((l) => l.kind === kind)?.name ?? "";
+  // "note" itself is not part of what to do.
+  const words =
+    note.words
+      .replace(
+        /^\s*(?:please\s+)?(?:make\s+a\s+note|take\s+note|note\s+am|note|remember|keep\s+this)\b(?:\s+(?:that|to\s+self))?[\s,.:-]*/i,
+        "",
+      )
+      .trim() || note.words;
+  if (what === "debt") return `${named("customer")} owes `;
+  if (what === "task") return `Tell ${named("staff")} to ${words}`;
+  // The day it is about, unless that has gone. No weekday: it would be
+  // read as the day, and the date left in the words.
+  const d = note.about_on ? new Date(`${note.about_on}T00:00:00`) : null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return d && d > today
+    ? `Remind me on ${d.getDate()} ${MONTHS[d.getMonth()]}: ${words}`
+    : `Remind me to ${words}`;
+}
+
+/** The customers a note may be joined to: those found in the chats, then
+ * those who owe whose name has the words, each name once. */
+export function voiceJoinCustomers(
+  chats: { id: string; name: string; sub: string }[],
+  owing: { customer_id: string; name: string }[],
+  words: string,
+): { id: string; name: string; sub: string }[] {
+  const q = words.trim().toLowerCase();
+  if (!q) return [];
+  const seen = new Set(chats.map((c) => c.name.trim().toLowerCase()));
+  return [
+    ...chats,
+    ...owing
+      .filter((d) => {
+        const n = d.name.trim().toLowerCase();
+        return d.customer_id && n.includes(q) && !seen.has(n);
+      })
+      .slice(0, 20)
+      .map((d) => ({ id: d.customer_id, name: d.name, sub: "Owes you" })),
+  ];
+}
+
+/** What the words still lack to make one: whose name, and where in them
+ * it goes. */
+export function voiceMakeLacks(
+  words: string,
+): { at: number; hint: string } | null {
+  if (/^\s*owes\b/i.test(words))
+    return { at: 0, hint: "Put who owes you first: “Bisi owes 3,000”." };
+  if (/^\s*tell\s+to\b/i.test(words))
+    return { at: 5, hint: "Put who does it after “Tell”: “Tell Sam to …”." };
+  return null;
 }
 
 /** A quiet line after a recording was read (§8): what became of it, where
@@ -833,7 +915,9 @@ export function riderLine(c: VoiceCommand): Omit<VoiceLine, "at"> | null {
     return {
       id: c.id,
       text: c.question || `${d?.ref ?? c.delivery_ref ?? "Delivered"} needs a photo: take it and it is done`,
-      link: { to: riderDeliveryPath(c, true), text: "Take the photo" },
+      link: d?.short_kobo
+        ? { to: riderDeliveryPath(c), text: "See it" }
+        : { to: riderDeliveryPath(c, true), text: "Take the photo" },
     };
   if (!d || c.made_kind !== "delivery_step" || c.state !== "recorded") return null;
   return {

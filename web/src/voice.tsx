@@ -8,7 +8,7 @@
 
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { get, post, upload } from "./api";
+import { ApiError, get, post, upload } from "./api";
 import { addLeaveCheck, useAuth } from "./auth";
 import { Icon } from "./icons";
 import {
@@ -19,7 +19,7 @@ import {
   voiceLinesFor,
   voiceMicShown,
   voicePayOpens,
-  voiceStateWords,
+  voiceDoneWords,
   voiceUndoBody,
   voiceUndoWords,
   withVoiceLines,
@@ -41,6 +41,9 @@ interface Voice {
   /** The microphone shows: voice is on and heard here, this browser can
    * record, and no PIN is asked on this page. */
   on: boolean;
+  /** The business has voice off: nothing said is taken, in the chat
+   * either. */
+  off: boolean;
   note: VoiceNote;
   /** What waits to be sorted, for the side bar's count. */
   toSort: number;
@@ -373,9 +376,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       if (!(await confirm({ title: `${voiceUndoWords(u)}?`, body: voiceUndoBody(u), ok: "Undo", danger: true }))) return;
       try {
         const res = await post<VoiceCommand>(`${VOICE_API}/${u.id}/undo`, {});
-        addLines([{ id: l.id, text: res.line || voiceStateWords(res), link: { to: `/voice/${res.id}`, text: "See it" }, at: Date.now() }]);
+        addLines([{ id: l.id, text: voiceDoneWords(res), link: { to: `/voice/${res.id}`, text: "See it" }, at: Date.now() }]);
         countToSort();
       } catch (e) {
+        // Pressed twice, or undone somewhere else: it is undone.
+        const c = e instanceof ApiError && e.status === 409 ? await get<VoiceList>(`${VOICE_API}?ids=${u.id}`).then((r) => r.commands[0], () => undefined) : undefined;
+        if (c?.state === "undone") {
+          addLines([{ id: l.id, text: "Already undone", link: { to: `/voice/${u.id}`, text: "See it" }, at: Date.now() }]);
+          return;
+        }
         addLines([{ id: l.id, text: `Not undone: ${errorText(e)}`, link: { to: `/voice/${u.id}`, text: "See it" }, error: true, at: Date.now() }]);
       }
     })();
@@ -403,6 +412,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const waiting = queue.waiting.length;
   const value: Voice = {
     on: inBusiness && settingsOn && note.can && hiders === 0 && !PIN_PAGE.test(pathname),
+    off: inBusiness && !!settings && !settingsOn,
     note,
     toSort,
     waiting,
@@ -460,9 +470,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 function VoiceIntro({ onClose }: { onClose: (go: boolean) => void }) {
   const said: [Parameters<typeof Icon>[0]["name"], string][] = [
     ["note", "Say “note” or just say it: what isn’t a sale or a payment, I keep as a note for you."],
-    ["undo", "What I record can be undone. Paying and messages always wait for you."],
+    ["undo", "Most of what I record can be undone. A school payment can’t be undone here."],
+    ["reply", "Paying, and a message you ask me to send, wait for your tap. But say a customer paid you, and they may get their receipt at once."],
     ["clock", "Your recording is kept for your business’s keeping time so you can play it back; you can delete it."],
-    ["lock", "It is sent to a speech service to be put in words, and not used to train it."],
+    ["lock", "It is sent to a speech service outside Taskiem to be put in words."],
   ];
   return (
     <Modal title="I’m listening" onClose={() => onClose(false)}>

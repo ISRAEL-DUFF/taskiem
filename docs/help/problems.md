@@ -893,6 +893,113 @@ On 31 December 2026 the web and chat steps on the 15 Payroll pages were tried in
 | WhatsApp and web chat do not understand "my pay" alone, though the menu item is called My pay; only "open my pay" works | `api/chat_office_find.go:71` | Yes |
 | Somebody whose only role is the gate role cannot see My pay anywhere: the gate's phone is shared by whoever is at the gate, so their pay is kept off it on purpose. They need another way to see it. **The user must decide** | `api/desk.go` (ownPayAllowed), `api/schools.go` (gateAllowed) | Yes |
 
+## Found while writing the Voice pages
+
+On 30 and 31 December 2026 the web and chat steps on the 12 Voice pages were tried in demo businesses, with a stand-in for the speech company. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+
+### Money, a private word or a recording is not where it should be
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Money, needs a decision.** Cash that is short cannot be written down as what it was. Taskiem now refuses to record the full amount after "short" and the business is told, but an order is either paid or not: the ₦9,000 the rider holds is on nobody's record until the business records the order as paid, and then it is all of it. | `engine/dispatch/dispatch.go` (Cash), `engine/storefront` | Yes |
+| A PIN said in a voice note in the Taskiem chat itself is left out of the words, but the recording stays on that note until its keeping time. (In Voice, and on WhatsApp and Telegram, the recording is deleted or never kept.) | `api/whatsapp_voice.go`, `api/chat_voice_note.go` | Read only |
+| Say "Femi paid me 1,000 cash" and the customer gets an SMS receipt at once ("Ada's Kitchen: We received N1,000 for invoice INV-0004…"). Undo sends a second SMS ("Receipt RCT-2026-0002 was voided: the payment was undone."). The first-time note now warns of it. A name or an amount heard wrong reaches the wrong customer before anybody can look. | `api/voice_commands.go` (owe.paid is done at once), `web/src/voice.tsx` VoiceIntro, `mobile/lib/voice/voice_mic.dart` showVoiceIntro | Yes |
+| A school payment said by voice is recorded at once with a receipt ("Cash ₦5,000 from Tunde Bello (JSS 1 A) recorded… Receipt RCT-2026T1-0003.") and has no Undo at all. The first-time note now says so. | `api/voice_undo.go` | Yes |
+| With voice off, the settings page shows **Answer their own questions at once** as off ("Off while voice is off for the business") and it cannot be moved, but a customer who types "where is my order" on WhatsApp is still answered at once. An owner who thinks it is off is wrong, and must turn voice on to turn it off. | `api/voice_customers.go:424` (`set.on` is not looked at), `mobile/lib/voice/voice_customers.dart:693`, `web/src/pages/Voice.tsx` | Yes |
+| On WhatsApp the question about cash has no **Type it** or other amount, only "all of it" and the amount said as short. | `api/voice_riders.go` (`riderWords`) | Yes |
+
+### Something said is lost, or nobody is told
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| Goods from a saved supplier lose the supplier: "received 3 bags of onions from Mama Risi at 30,000" says "I did not follow "Mama Risi"", then only adds to the stock. "what am I owing Mama Risi" then answers "You owe Mama Risi nothing that I know of." With "for 90,000" in place of "at 30,000" it offers a new product called "onions from Mama Risi". | the goods words, `api/voice_commands.go` | Yes |
+| A voice note saying "note …" in the Taskiem chat on the web is not kept as a note. "note the plate supplier go come on Saturday" was answered "About Suppliers. What would you like to do?". The microphone keeps the same words | `api/whatsapp_voice.go`, `api/chat_voice_note.go` | Yes |
+| "Tell someone to call the caterer" asks "Who is it for?"; the answer "Sam" is then kept as a note, "@Sam call the caterer", and no task is made | `api/voice_ask.go` (the answer is joined to the words) | Yes, before the fixes |
+| "Coke remain 30 bottles" and "Kemi's order is on the way" are quietly kept as notes. Nothing asks whether to count the stock or move the order. | `api/voice_everyday.go` | Yes |
+| An order said in a voice note in the Taskiem app ("I want 2 jollof rice, I will pick it up") makes no card for staff, though the same words on WhatsApp do. The settings page says "An order or a promise to pay waits for your tap", and does not say that this is only on WhatsApp. The customer sees "Not a question about your orders or invoices". | `api/voice_customers.go:1251` (`doorVoice` reads no order) | Yes |
+| An order and a question in one voice note: "is my order ready? I want 2 jollof rice" is answered about the old order and no order card is made (with no AI reader here), so the new order can be missed. | `api/voice_customers.go:478` | Yes |
+| "Emeka is not picking his phone", "the customer refused it" and "could not deliver, customer has no money" are kept as notes or not understood. A rider cannot say that a delivery failed. | `api/voice_riders.go:109` | Yes |
+| "AD-T7HDWF delivered, ₦10,500 cash recorded · Tola told", but no "is delivered" message went to Tola's number. She had had five messages that day for two orders. Two other customers got theirs. The rider and the business are told that she was told. | `engine/dispatch/dispatch.go:1644` (a refused message is only written in the log) | Yes; the reason is read only |
+| A rider on WhatsApp may send about 10 voice notes, then one every 30 seconds. After that each is answered "You have sent several voice notes just now. Please type your message.", and the step said is lost. A rider with three deliveries can reach it. | `api/voice_riders.go:1150` | Yes |
+| The business's order shows the whole of what was read again after an answer: "delivered tola's, ad-t7hdwf AD-T7HDWF collected 9000 short", which the rider never said. | `api/voice_riders.go` (`voiceRiderAnswered`) | Yes |
+| A parent who asked in the school's WhatsApp chat is told of their recorded promise by SMS, not in the chat, and with "2 instalment(s)" and the admission number in place of the child's name. | `engine/schools` (`PlanDecidedAfter`) | Yes |
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A first debt said for a new customer can never be finished with the buttons. "Chidi Okafor owes 20,000": press Someone new, it asks how long customers get to pay; press 14 days, and it answers "That is not a phone number I can use" and asks who Chidi is again, round and round (a business that has not yet set how long customers get to pay) | `api/voice_ask.go` voiceAnswer (the pay-time answer is given to the phone question) | Yes |
+| "invoice Femi 2 cakes at 5,000 and delivery 1,500", with Femi new, asks "How much?" though both amounts were said. What Taskiem lacks is Femi's phone number, and only the smaller words say so. | `api/voice_ask.go` | Yes |
+| "run Orders", with an automation called Orders, answers about another one: "Orders from the desk needs inputs that cannot be entered here yet." | `api/chat_office_find.go` | Yes |
+| Two customers called Kunle: "accept Kunle's order" asks "Which order do you mean?" with four answers that read "AD-78HN2Q · Kunle · 1 × Parfait", "AD-SU94NK · Kunle · 1 × Parfait"… Nothing tells them apart: no family name, time or amount. | `api/voice_named.go` | Yes |
+| "remove 2 crates of coke" is not understood, typed or said ("used", "lost" and "spoilt" are). Nothing is changed. | `api/stock_words.go` | Yes |
+| A payment's amount cannot be changed by voice ("no, 2,400"). It now says so and what to do. Whether a new payment should take the old one's place needs a decision. | `api/voice_follow.go` | Yes |
+| "give Bayo 5k", "send 15 hundred to Mum" and "did I send 5k to Bayo?" are not understood. | the payment words | Yes |
+| The bank offered for an account number can be one the wallet does not pay to: "Signature Bank" was the only likely bank for 0123456783, and choosing it is answered "your Taskiem wallet does not pay to Signature Bank by that name: choose the bank from its list." | `api/pay_ask.go` (`payLikelyBanks`) | Yes, with the demo's short list of banks |
+| On WhatsApp and Telegram a question shows two answers at most, and nothing says there are more: airtime shows ₦100 and ₦200, of five amounts. | `api/voice_chat.go` (`voiceChatWordsOf`) | Yes |
+| "pay Bayo 5k and Mum 2k" is asked "Who is bayo?", though Bayo is saved. Two whole sentences ("send 5k to Bayo and send 2k to Chidi") work. | the payment words | Yes |
+| "transfer 5000 to Bayo's account" asks "Who is Bayo's account?", though Bayo is saved. | the payment words | Yes |
+| "Which DStv bouquet?" answered in words ("compact") is refused: "tap one of the choices". WhatsApp tells people to answer in words or a voice note, and shows only two of the bouquets. | `api/voice_commands.go` (`voiceAnswer`) | Yes, from the app; WhatsApp's words seen for other questions |
+| A rider's question that was never answered ("Which one did you deliver?") stays on top of Deliveries and of every single delivery, also for orders delivered since. After an hour of work there were seven. | `web/src/pages/RiderDeliveries.tsx`, `mobile/lib/chat/deliveries_tab.dart:263` | Yes on the web |
+| On Telegram "Which one did you pick up?" lists the deliveries with no buttons and does not say how to answer. The rider must say or type the whole thing again with the number. | `api/voice_riders_buttons.go:109` | Yes |
+| After accepting, a rider on WhatsApp can say "I can't take it" and give the delivery back. The same words in the app are refused with "Not now: the offer for AD-8XT9GF has passed", which is not the reason, and nothing says to call the business. | `api/voice_riders.go`, `engine/dispatch/linked.go` | Yes |
+| Questions in people's own words miss and give a menu: "what is low in stock", "who is free among my riders", "what did you record last". | the everyday words, `api/voice_everyday.go` | Yes |
+| "open voice" on WhatsApp replies "Here is Voice." with no link or button. | the chat's reply for a voice "open" | Yes |
+| **Change it** on a school reminder looks as if it changes the message, but opens the words that were said ("remind the Ezes"). The message itself can't be changed. Putting "remind Ebube Eze" there, a child on the roll, gave "Nobody owes in Ebube Eze, so there's no one to remind.", with the held reminder gone. | `web/src/pages/Voice.tsx` (reminder), `mobile/lib/voice/voice_school.dart` | Yes (web); read (phone) |
+| An invoice's "Notes about …" link shows only for some customers (a linked business; not for an ordinary customer or a debt), and it says "Notes about the customer" with no name | `web/src/pages/Invoices.tsx:1826`; `mobile/lib/chat/invoices_page.dart:919` | Yes (web) |
+| The phone does not offer About or Join on something kept with nothing to do; the web does | `mobile/lib/voice/voice_command.dart` | Read only |
+| A business with no wallet that says "buy 500 MTN airtime …" is told "Airtime and data aren't available on Taskiem yet: nothing was bought." It is available, once they turn on Receive money with Taskiem. | `api/bills_buy.go:901` | Yes |
+| On the web's payment box, the button says only **Pay ₦700**; a person with no passkey and no PIN learns it after pressing: "Paying needs a passkey: add one under Account first." | `web/src/pages/VoicePay.tsx` | Yes |
+| **Change** is on a purchase (airtime, light) on the phone but not on the web. On the phone it opens an empty form: the number and amount heard are not carried over. | `web/src/pages/VoicePay.tsx:263`, `mobile/lib/voice/voice_pay.dart:396` | Web yes, phone read only |
+| A customer who types `DELETE` with no voice note kept gets no answer; the word goes to the business as a message. | `api/voice_customers.go:1448` | Yes |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| "open orders" by voice shows a big figure ₦9,500: the first order's price, taken from the list, not a total. A person may read it as all the open orders. | `api/voice_v2.go` voiceAnswerFrom | Yes |
+| A sale said by voice links to the whole Stock page under **See what it recorded**, not to that sale. | `web/src/pages/Voice.tsx` | Yes |
+| A run is asked about as a message: the web's title is **Message to check**, with "Send this?" and "Will be made when you send" over **Run** and "Nothing runs until you tap Run." It also says "Reply yes to start it or cancel." and "in prod". The phone has the title **Run to check**. | `web/src/pages/Voice.tsx`, the line in `api/automation_words.go` | Yes |
+| After **Send** on "remind everyone who owes me", saying it again the next minute offers the same people again and does not say they were just reminded. | the debtors' reminder words | Yes (offered; not sent a second time) |
+| Refusals typed in chat about tables and products still show words from inside the program: "it takes table.edit", "needs table.edit". Those met by voice for stock and debts are reworded. | `engine/lang/messages/en.json` (`wa.tables.*`, `wa.shop.*`) | Read only |
+| The switch Remind me in the evening is worded for one person ("me") but turns the reminder on or off for everybody in the business | `web/src/pages/Voice.tsx` voice settings; `mobile/lib/voice/voice_settings.dart` | Read only |
+| Names I listen for shows staff first names to a cashier as none, only riders, with a count that is not the business's (3 of 8), so it does not show what is really sent | `api/voice_v2.go` voiceNames | Yes |
+| Voice settings says "Use your voice … for everyone in the business", but a sales person who works only the order desk has no microphone and no Voice page | `web/src/pages/Voice.tsx` voice settings; `api/areas.go` | Yes |
+| Languages says of Pidgin "Beta: more waits for you to check", but a sale said in Pidgin is recorded at once like English | `web/src/pages/Voice.tsx` languages page; `mobile/lib/voice/voice_settings.dart:622` | Yes |
+| A sale said in Yoruba, Hausa or Igbo with "moi moi" is read right, then asks "I took that as “sold 2 moi for ₦3,000 cash”. I don't know the word “moi”." over the right item, which makes a person doubt it | `api/voice_tongues.go`; `engine/understanding/tongues` | Yes |
+| Somebody who may not see customers (a viewer) is offered Join it, A customer, and only told "Nothing found." for everyone, not that their role cannot | `web/src/pages/Voice.tsx:1412` JoinModal | Yes |
+| Typing by voice: "full stop new line please…" said without a pause writes the words "New line please…". The hint under the box says only to say “new line”, not to pause | `engine/voice/marks.go`; hint in `web/src/voiceType.tsx` | Yes (with words given by the demo, not a real voice) |
+| What is made from a note by typing says "The recording is no longer kept.", though it never had one and the note's own recording is still there | `web/src/pages/Voice.tsx` player | Yes |
+| A weekday said together with a date ("remind me on Friday 1 January to…") still gives a reminder with the date left inside its words | the chat's reader of reminders | Yes, before the fixes |
+| Voice off, said in chat to an owner: "Turn it on in Settings › Voice, on the web". The phone has it now too: Settings, Voice, Talking to Taskiem | `api/voice_commands.go` voiceOffFor | Read only |
+| After **Nothing to do** cancels a payment said, its voice note still reads "Ready to pay ₦1,100 to Bayo" under What I did. | `web/src/pages/Voice.tsx`, `mobile/lib/voice/voice_command.dart` | Yes on the web |
+| The rider sees two numbers for one delivery: AD-GXHMD7-D on the web's pages, AD-GXHMD7 in what Taskiem answers. | `engine/links/deliveries.go:129` | Yes |
+| The line under an answered voice note repeats the whole answer, with the customer's private tracking link in full, though the answer is the next message in the chat. | `web/src/lib/customervoice.ts:149` | Yes |
+| Asking staff to choose a shop is worded in two ways: **Pick up from** on the web, "Where will they pick it up?" on the phone. The coverage row said the phone has no such choice; it has. | `mobile/lib/chat/customer.dart:1211` | Read only |
+| Deleting a recording is worded in two ways: "Delete this recording?" and **Delete the recording** on the web, "Delete the recording?" and **Delete recording** on the phone. | `web/src/lib/customervoice.ts:222`, `mobile/lib/chat/customer.dart:1099` | Read only |
+
+## Found while writing the People pages
+
+On 30 and 31 December 2026 the web steps on the 14 People pages were tried in demo accounts. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| People who have each other's number still cannot find each other by it: **Who can find me by my number** starts as **My contacts**, which means people the other person already added on Taskiem. The words are now true and say to ask for the link; whether the setting should start as something else is a decision. | `engine/people/people.go` Defaults | Yes on the web; phone read only |
+| A person whose only role is **Sales person** (or the gate) and who signs in with an email cannot get to **You** at all, so cannot chat with people, although it is their own account. The desk has no switch, and the server answers "a sales person sees the order desk only". Signing in with a phone number works. | `api/desk.go` confined; `web/src/App.tsx:457`; `mobile/lib/main.dart:913` | Yes on the web; phone read only |
+| **From your contacts** asks for all a person's numbers, then finds nobody for the same reason: it needs both **Find me from contacts** and **Who can find me by my number**, and the second starts closed. The words now say why. | SQL function `taskiem_people_match`; `mobile/lib/chat/people_contacts.dart` | Read only |
+| **Contact info** for somebody you chat with but did not add has no way to add them, on web or phone. The server has none: `POST /v1/me/contacts` needs an `add_token` that only a search by number, a link or contact matching gives, and **Accept** is the only thing that adds a chat partner. It could send an `add_token` with an accepted chat; that is a new way to add, so it was left. | `api/people.go` addContact; `web/src/pages/PeopleChat.tsx` InfoSheet; `mobile/lib/chat/people_chat.dart` PersonInfoScreen | Web yes, phone read only |
+| After **Clear chat** (**Delete this group** on the phone) the group leaves your chats, and no list shows it until somebody writes. An admin who clears it cannot be the first to write, or reach **Group info**, unless they still have its link or address. Hiding is meant (`docs/spec/people-chatting.md`, `TestGroupsHistoryLeaveAndRemove`), so only the words were mended: both questions now say it, and to archive the group instead. Needs a decision: keep a cleared group in the list, or list it somewhere | `api/people_groups.go` (deleteGroupForMe); `web/src/lib/groups.ts` CLEAR_GROUP_WORDS; `mobile/lib/chat/group_info.dart` (deleteGroupFlow) | Yes on the web, before the new words |
+| After you block a member in **Group info** on the web, nothing beside them says so: the row still offers **Block**, and no **Unblock**. You must look in **Blocked people** | `web/src/pages/Groups.tsx` (MemberRow) | Yes |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A share marked **Paid** and then set back to **Not paid yet** does not say who set it back: nothing is kept of it. In a group, a member sees "Marked paid by someone else", not the name: the server sends only `paid_by_me`. | `api/people_cards.go` splitPaidTx; `api/people_group_messages.go:268` | Read only |
+| With a device's preview turned off, the new notifications (added, let in, someone waiting) read as a new message in a group, which they are not | the push's preview-off words for kind `group` | Read only |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

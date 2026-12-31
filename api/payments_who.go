@@ -109,13 +109,30 @@ func (s *Server) waAskPayWho(ctx context.Context, c *chat, name string, amountKo
 			return err
 		}
 	}
-	var buttons []whatsapp.Button
-	for _, x := range like[:min(len(like), 3)] {
-		title := x.Title
-		if title == "" {
-			title = "@" + x.Name
+	like = like[:min(len(like), 3)]
+	titles := map[string]int{}
+	title := func(x savedRow) string {
+		if x.Title == "" {
+			return "@" + x.Name
 		}
-		buttons = append(buttons, whatsapp.Button{ID: payWhoPrefix + x.Name, Title: clipRunes(title, 20)})
+		return clipRunes(x.Title, 20)
+	}
+	for _, x := range like {
+		titles[strings.ToLower(title(x))]++
+	}
+	var buttons []whatsapp.Button
+	for _, x := range like {
+		label := title(x)
+		if titles[strings.ToLower(label)] > 1 {
+			// The same name twice: told apart by the account's last digits,
+			// or the name it is saved by.
+			if last4, _ := x.Details["last4"].(string); last4 != "" {
+				label = clipRunes(label, 13) + " ••" + last4
+			} else {
+				label = clipRunes("@"+x.Name, 20)
+			}
+		}
+		buttons = append(buttons, whatsapp.Button{ID: payWhoPrefix + x.Name, Title: label})
 	}
 	return c.say(ctx, s, c.t("wa.pay.who", "name", whatsapp.SafeText(name)), buttons...)
 }

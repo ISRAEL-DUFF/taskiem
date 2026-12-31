@@ -556,6 +556,23 @@ void main() {
   });
 
   group('group info', () {
+    testWidgets('your own row, as an admin: Stop being an admin, asked first', (t) async {
+      phone(t, 2400);
+      final api = groupApi();
+      api.routes['PUT /v1/me/groups/g1/members/me'] = (_) => {'person_id': 'me', 'admin': false};
+      final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at);
+      await t.runAsync(d.open);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d)));
+      await settle(t);
+      await press(t, find.text('You').first);
+      await press(t, find.text('Stop being an admin'));
+      expect(find.text('You stay in the group. Only another admin can make you an admin again.'), findsOneWidget);
+      expect(api.sent('PUT', '/v1/me/groups/g1/members/me'), isEmpty);
+      await press(t, find.text('Stop being an admin').last);
+      expect(api.body(api.sent('PUT', '/v1/me/groups/g1/members/me').single), {'admin': false});
+      await drain(t);
+    });
+
     testWidgets('members with admins first; people waiting let in; settings; a member made admin', (t) async {
       phone(t, 2400);
       final api = groupApi();
@@ -865,6 +882,31 @@ void main() {
       await press(t, find.text('Take back my request'));
       expect(api.sent('DELETE', '/v1/me/group-links/k7m2/join'), hasLength(1));
       expect(find.text('Join the group'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('a link you already wait by says so when opened again, also once it is replaced', (t) async {
+      phone(t);
+      final api = Api();
+      var waiting = true;
+      api.routes['GET /v1/group-links/k7m2'] = (_) => {'code': 'k7m2', 'link': 'https://taskiem.app/g/k7m2', 'name': 'Book club', 'photo': null, 'members': 12, 'full': false};
+      api.routes['GET /v1/me/group-links/k7m2/join'] = (_) => {'waiting': waiting};
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupJoinScreen(auth: api.auth(), code: 'k7m2', openGroup: (id, {focus}) async {})));
+      await settle(t);
+      expect(find.text('Waiting for an admin to let you in'), findsOneWidget);
+      expect(find.text('Join the group'), findsNothing);
+      await drain(t);
+      api.routes['GET /v1/group-links/k7m2'] = (_) => answer({'error': 'gone'}, 410);
+      api.routes['DELETE /v1/me/group-links/k7m2/join'] = (_) {
+        waiting = false;
+        return answer({}, 204);
+      };
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupJoinScreen(key: const ValueKey('again'), auth: api.auth(), code: 'k7m2', openGroup: (id, {focus}) async {})));
+      await settle(t);
+      expect(find.text('This link was replaced or turned off. Ask someone in the group for the new one.'), findsOneWidget);
+      await press(t, find.text('Take back my request'));
+      expect(api.sent('DELETE', '/v1/me/group-links/k7m2/join'), hasLength(1));
+      expect(find.text('Waiting for an admin to let you in'), findsNothing);
       await drain(t);
     });
 

@@ -717,7 +717,7 @@ void main() {
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
     expect(find.text('Students’ and families’ names'), findsOneWidget);
-    expect(find.text('Never sent'), findsOneWidget);
+    expect(find.text('No list of them is sent'), findsOneWidget);
     expect(find.text('One I can’t place is asked'), findsOneWidget);
     expect(find.text('Over the column’s top mark is asked'), findsOneWidget);
     expect(find.text('Customers’ and suppliers’ names'), findsNothing);

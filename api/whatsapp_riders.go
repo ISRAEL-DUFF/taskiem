@@ -209,6 +209,36 @@ func (s *Server) riderWord(ctx context.Context, ch chatChannel, channel, addr, t
 	return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.on"))
 }
 
+// offerNotYet is why an order can't be offered to a rider now, in whole
+// words with what to do first; "" when it can, or it is not known here (a
+// business's delivery is offered on before it is accepted).
+func (s *Server) offerNotYet(ctx context.Context, c *chat, ref string) string {
+	var o storefront.Order
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref)
+		return err
+	}); err != nil {
+		return ""
+	}
+	return offerWaits(c, o)
+}
+
+// offerWaits is offerNotYet of an order already read.
+func offerWaits(c *chat, o storefront.Order) string {
+	switch {
+	case o.Kind == "trade" || dispatch.ReadyReason(o) == "":
+		return ""
+	case o.Fulfilment != "delivery":
+		return c.t("wa.dispatch.no_delivery", "ref", o.Reference)
+	case o.Status == "received":
+		return c.t("wa.dispatch.accept_first", "ref", o.Reference)
+	case o.Status == "accepted":
+		return c.t("wa.dispatch.pay_first", "ref", o.Reference)
+	}
+	return c.t("wa.dispatch.not_open", "ref", o.Reference, "status", c.t("wa.shop.status."+o.Status))
+}
+
 // waOfferOrder offers an order to the rider named (the start of a
 // rider's name, whatever the case), or by rotation to any rider.
 func (s *Server) waOfferOrder(ctx context.Context, c *chat, ref, who string) error {
@@ -249,6 +279,10 @@ func (s *Server) waOfferOrder(ctx context.Context, c *chat, ref, who string) err
 	case errors.Is(err, storefront.ErrNoOrder):
 		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	case errors.Is(err, dispatch.ErrNotReady), errors.Is(err, dispatch.ErrInvalid):
+		c.refused = true
+		if why := s.offerNotYet(ctx, c, ref); why != "" {
+			return c.say(ctx, s, why)
+		}
 		return c.say(ctx, s, c.t("wa.dispatch.refused", "reason", strings.TrimPrefix(strings.TrimPrefix(err.Error(), "dispatch: the order is not ready to dispatch: "), "dispatch: invalid: ")))
 	case err != nil:
 		return err
@@ -269,6 +303,7 @@ func (s *Server) waReleaseOrder(ctx context.Context, c *chat, ref string) error 
 	case errors.Is(err, storefront.ErrNoOrder), errors.Is(err, dispatch.ErrNoDelivery):
 		return c.say(ctx, s, c.t("wa.dispatch.nothing_to_release", "ref", ref))
 	case errors.Is(err, dispatch.ErrMove):
+		c.refused = true
 		return c.say(ctx, s, c.t("wa.dispatch.refused", "reason", strings.TrimPrefix(err.Error(), "dispatch: that does not fit the delivery now: ")))
 	case err != nil:
 		return err

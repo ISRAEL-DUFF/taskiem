@@ -42,7 +42,7 @@ typedef OpenGroup = Future<void> Function(String groupId, {String? focus});
 const groupKeptWords =
     'Groups are kept by Taskiem, sealed on its servers, so they show on every phone you sign in on. '
     'Taskiem’s servers can open them: they are not end-to-end encrypted. '
-    'No one at Taskiem reads them, except a moderator when someone reports the group or a member, or when the law requires it. '
+    'No one at Taskiem reads them, except a moderator when someone reports the group or a member or when our safety checks stop a message, or when the law requires it. '
     'Automated checks look for scams in new groups. Groups are never used for ads or to train AI.';
 
 /// The most a group holds (§17 Q7).

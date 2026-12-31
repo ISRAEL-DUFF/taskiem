@@ -974,6 +974,15 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		if !unpaid {
 			return t, nil, fmt.Errorf("%w: %s is paid already; hand it over and tap Delivered", ErrMove, ord.Reference)
 		}
+		if opt == nil || opt.said == nil && opt.member == "" {
+			// A tap never records in full what the rider last said was short.
+			if short, err := d.saidShortTx(ctx, tx, tenant, x.ID); err != nil {
+				return t, nil, err
+			} else if short {
+				return t, nil, fmt.Errorf("%w: you said the cash for %s was short of the %s due. The business records it first; if you have it all now, say so with the amount",
+					ErrMove, ord.Reference, storefront.FormatNaira(ord.DoorKobo()))
+			}
+		}
 		c, err := d.cashTx(ctx, tx, tenant, x, ord)
 		if err != nil {
 			return t, nil, err

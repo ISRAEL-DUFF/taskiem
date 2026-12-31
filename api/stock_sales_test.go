@@ -259,7 +259,7 @@ func TestCreditSaleByChat(t *testing.T) {
 	}
 	w.say(t, on, "cancel")
 	// Stock, but not invoices: refused.
-	if r := w.say(t, sn, "sold 1 carton indomie credit to Ada"); !strings.Contains(r, "invoice.manage") {
+	if r := w.say(t, sn, "sold 1 carton indomie credit to Ada"); !strings.Contains(r, "cannot record debts") {
 		t.Errorf("no invoices: %q", r)
 	}
 }

@@ -2806,6 +2806,10 @@
       "text": "{reference}: customer no dey house · we don tell {told} and {business}",
       "reviewed": false
     },
+    "rider.voice.not_home_again": {
+      "text": "{reference}: customer no dey house · we don tell {told} and {business} some minutes ago. We no send new message.",
+      "reviewed": false
+    },
     "rider.voice.not_open": {
       "text": "{ref} no dey open for you again: we no change anything",
       "reviewed": false,
@@ -2813,6 +2817,14 @@
     },
     "rider.voice.not_understood": {
       "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
+      "reviewed": false
+    },
+    "rider.voice.not_yet": {
+      "text": "Nothing change, and we no tell anybody: talk am when you don do am. If you no fit do am, call the business.",
+      "reviewed": false
+    },
+    "rider.voice.off": {
+      "text": "{business} no dey take voice note, so nothing change. Abeg type am: picked up, on my way, at the door, delivered.",
       "reviewed": false
     },
     "rider.voice.on_way_already": {
@@ -2825,6 +2837,10 @@
     },
     "rider.voice.photo": {
       "text": "{reference} need photo: snap am and e go show say e don deliver",
+      "reviewed": false
+    },
+    "rider.voice.photo_short": {
+      "text": "{reference}: you talk {amount} out of {due}. We don tell {business}, and nothing dey recorded. Once dem record the cash, snap the photo and e don deliver.",
       "reviewed": false
     },
     "rider.voice.picked_up": {
@@ -3352,6 +3368,30 @@
       "text": "{time} tomorrow",
       "reviewed": false,
       "same": true
+    },
+    "wa.pay.stop.later": {
+      "text": "I no fit set payment for later, so nothing dey ready. Comot the day make you pay now, or talk “remind me to pay Bayo tomorrow”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.naira": {
+      "text": "Na only naira I fit pay, so nothing dey ready. Talk the money for naira, like “send 5,000 to Bayo”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.none": {
+      "text": "No payment dey ready",
+      "reviewed": false
+    },
+    "wa.pay.stop.role": {
+      "text": "Your role for here no fit pay or buy airtime and bills: ask {owner}. Nothing dey ready.",
+      "reviewed": false
+    },
+    "wa.pay.stop.sent": {
+      "text": "E be like say you don send am before, so no payment dey ready. To put am for your record, talk “I paid Bayo 5,000”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.two": {
+      "text": "E be like two payment inside one, so nothing dey ready. Talk am one by one.",
+      "reviewed": false
     },
     "wa.reorder.title": {
       "text": "*Approve these orders?* {total}",
@@ -4600,6 +4640,26 @@
     "wa.dispatch.offered": {
       "text": "{ref} don go {rider}. I go tell you if dem no fit carry am.",
       "reviewed": false
+    },
+    "wa.dispatch.accept_first": {
+      "text": "Accept order {ref} first. After dat you fit give am to rider.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before the business accepted it"
+    },
+    "wa.dispatch.pay_first": {
+      "text": "Dem never pay for order {ref}. E fit go meet rider once dem pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before it is paid"
+    },
+    "wa.dispatch.no_delivery": {
+      "text": "Order {ref} no be for delivery, so e no need rider.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order for pickup offered to a rider"
+    },
+    "wa.dispatch.not_open": {
+      "text": "Order {ref} no fit go meet rider now: e be {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider in a state it cannot go out in; {status} is the order's state"
     },
     "wa.dispatch.refused": {
       "text": "No be now: {reason}",
@@ -6266,11 +6326,11 @@
       "reviewed": false
     },
     "wa.stock.denied": {
-      "text": "To change {org} stock need table.edit, wey your role no get.",
+      "text": "Your role for {org} no fit change stock. Ask di owner or admin.",
       "reviewed": false
     },
     "wa.stock.denied_read": {
-      "text": "To see {org} stock need table.read, wey your role no get.",
+      "text": "Your role for {org} no fit see stock. Ask di owner or admin.",
       "reviewed": false
     },
     "wa.stock.no_count": {
@@ -6574,6 +6634,11 @@
     "wa.sale.add_unlisted_price": {
       "text": "To put *{name}* for your products for {price}, send *add product {name} {price}*.",
       "reviewed": false
+    },
+    "wa.sale.not_lowered": {
+      "text": "Your *{name}* stock no go down. To comot am, talk *used {off}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale recorded of a thing that is in the stock but not sold as a product; {off} is how many of it, like 2 cartons of Coke"
     },
     "wa.sale.add_unlisted": {
       "text": "To put *{name}* for your products, send *add product {name}* with im price, like *add product {name} 1,500*.",
@@ -7401,7 +7466,7 @@
       "reviewed": false
     },
     "wa.debt.denied": {
-      "text": "You no fit write debt or payment for {org} (e need invoice.manage).",
+      "text": "You no fit write debt or payment for {org}. Ask di owner or admin.",
       "reviewed": false
     },
     "wa.debt.denied_read": {
@@ -12133,7 +12198,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
     },
     "school.words.remind_sent": {
-      "text": "Reminder don go to {families} families, for {students} students.",
+      "text": "Reminder don go. Families: {families}. Students: {students}.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
     },
@@ -12343,8 +12408,16 @@
       "text": "E don reach {business}: na dem go answer this one by demself.",
       "reviewed": false
     },
+    "customer.voice.off": {
+      "text": "{business} no fit play voice note here. Abeg type your message.",
+      "reviewed": false
+    },
+    "customer.voice.too_long": {
+      "text": "That voice note pass one minute, so dem no put am for words. {business} fit play am. To get quick answer, talk am again small small, or type am.",
+      "reviewed": false
+    },
     "customer.answer.order": {
-      "text": "Your order {reference} for {business}: e {status}.",
+      "text": "Your order {reference} for {business}: {status}.",
       "reviewed": false
     },
     "customer.answer.order_to": {
@@ -12365,6 +12438,14 @@
     },
     "customer.answer.owe_none": {
       "text": "You no owe {business} anything now.",
+      "reviewed": false
+    },
+    "customer.answer.owe_no_invoice": {
+      "text": "You no get any invoice wey you never pay for {business}.",
+      "reviewed": false
+    },
+    "customer.answer.order_due": {
+      "text": "Order {reference}: {due} never pay.",
       "reviewed": false
     },
     "customer.answer.invoice": {

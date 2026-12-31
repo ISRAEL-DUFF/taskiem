@@ -54,6 +54,15 @@ bool deliveryHeld(Map<String, dynamic> o) => const {'accepted', 'dispatched', 'a
 bool deliveryNeedsPhoto(Map<String, dynamic> o, List<VoiceCommand> said) =>
     o['needs_photo'] == true || (o['status'] == 'arrived' && said.any(voiceNeedsPhoto));
 
+/// What a rider is told once they said the cash was short and the photo
+/// still waits: never that all of it was taken. '' when it was not.
+String shortCashWords(Map<String, dynamic> o) {
+  final d = _map(o['delivery']);
+  final (short, due) = (_int(d['short_kobo']), _int(d['cash_kobo']));
+  if (short <= 0 || due <= 0) return '';
+  return 'You said ${naira(short)} of ${naira(due)}. ${_str(o['buyer_name'])} records the cash first, then you take the photo. All of it now? Say “collected ${naira(due)}”.';
+}
+
 /// Its reference ("TK-Q7R8").
 String deliveryRef(Map<String, dynamic> o) => _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
 
@@ -460,7 +469,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// Cash still due is what delivers it, asked first.
   Future<void> _delivered() async {
     final o = _o;
-    if (o == null) return;
+    if (o == null || shortCashWords(o).isNotEmpty) return;
     final cash = _int(_map(o['delivery'])['cash_kobo']) > 0;
     final step = cash ? 'cash' : 'delivered';
     if (cash && !await askCashTaken(context, o)) return;
@@ -559,6 +568,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       (label: 'At the door', when: at(d['arrived_at']), done: rank >= 3),
       (label: 'Delivered', when: at(o['delivered_at']), done: rank >= 4),
     ];
+    final short = shortCashWords(o);
     final next = switch (status) {
       'received' => ('accept', 'Accept'),
       'accepted' => ('picked_up', 'Picked up'),
@@ -603,7 +613,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
             color: look.orange,
           ),
         // "delivered" said, the photo still to take (drawing 3).
-        if (deliveryHeld(o) && deliveryNeedsPhoto(o, _said))
+        // Said short: nothing is recorded, and the photo waits for the cash.
+        if (deliveryHeld(o) && short.isNotEmpty)
+          TkCallout(leading: TkIcon('b-cash', size: 20, color: look.orangeInk), title: 'The cash was short', sub: short, subLines: 5, color: look.orange)
+        else if (deliveryHeld(o) && deliveryNeedsPhoto(o, _said))
           TkCallout(
             leading: TkIcon('b-camera', size: 20, color: look.orangeInk),
             title: 'Waiting for the photo',
@@ -715,7 +728,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
+              if (short.isEmpty) TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
                 'delivered' || 'cash' => _delivered(),
                 'accept' => _accept(),
                 _ => _step(next.$1),

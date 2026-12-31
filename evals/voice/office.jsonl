@@ -215,7 +215,7 @@
 {"id": "office-1-other-5", "area": "office-other", "world": "office", "say": "This customer dey remind me of my late uncle, true", "want": {"state": ["note"]}}
 {"id": "office-1-other-6", "area": "office-other", "world": "office", "say": "We open late today because of rain", "want": {"state": ["note"]}}
 {"id": "office-1-other-7", "area": "office-other", "world": "office", "say": "Give am one paint of garri, na five thousand", "want": {"state": ["unsorted", "waiting"]}}
-{"id": "office-1-other-8", "area": "office-other", "world": "office", "say": "Ngozi has cleared everything she was owing, finally", "want": {"state": ["answered"], "action": ["owe.paid"], "has": ["Ngozi"]}}
+{"id": "office-1-other-8", "area": "office-other", "world": "office", "say": "Ngozi has cleared everything she was owing, finally", "want": {"state": ["unsorted"], "action": ["owe.paid"], "has": ["Ngozi"]}}
 {"id": "office-1-other-9", "area": "office-other", "world": "office", "say": "That generator no gree stop to dey smoke since morning", "want": {"state": ["note"]}}
 {"id": "office-1-other-10", "area": "office-other", "world": "office", "say": "We run out of small change again, customers dey vex", "want": {"state": ["note"]}}
 {"id": "office-1-other-11", "area": "office-other", "world": "office", "say": "I gave the okada man seven hundred to run one errand", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦700"]}}
@@ -245,7 +245,7 @@
 {"id": "office-3-other-5", "area": "office-other", "world": "office", "say": "Start her with three cartons of Indomie, she's paying cash.", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["3 cartons"]}}
 {"id": "office-3-other-6", "area": "office-other", "world": "office", "say": "This work no easy at all today, my leg dey pain me.", "want": {"state": ["note"]}}
 {"id": "office-3-other-7", "area": "office-other", "world": "office", "say": "The number of bags wey enter today na fifteen.", "want": {"state": ["unsorted", "waiting"], "has": ["15"]}, "open": "VT9"}
-{"id": "office-3-other-8", "area": "office-other", "world": "office", "say": "Ngozi has finally cleared everything she was owing.", "want": {"state": ["answered"], "action": ["owe.paid"], "has": ["Ngozi"]}}
+{"id": "office-3-other-8", "area": "office-other", "world": "office", "say": "Ngozi has finally cleared everything she was owing.", "want": {"state": ["unsorted"], "action": ["owe.paid"], "has": ["Ngozi"]}}
 {"id": "office-3-other-9", "area": "office-other", "world": "office", "say": "Open one bag of rice and sell am in cups.", "want": {"state": ["note", "unsorted"]}, "open": "VT9"}
 {"id": "office-3-other-10", "area": "office-other", "world": "office", "say": "Note that the Indomie man said he'll join us for church Sunday.", "want": {"state": ["note"]}}
 {"id": "office-3-other-11", "area": "office-other", "world": "office", "say": "Sold one half bag garri to one woman, transfer.", "want": {"state": ["unsorted"], "has": ["sell"]}}

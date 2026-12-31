@@ -17,7 +17,7 @@ import type { SavedThing } from "../lib/saved";
 import { VOICE_API, groupedNumber, nameWritten, payAskOf, payAskWords, reading, voicePayChoices, type VoiceCommand, type VoiceList } from "../lib/voice";
 import { ErrorBox, fmtTime, Items, Modal, Skeleton } from "../ui";
 import { PaySheet, payWords, Sent, usePayConfirm } from "./PaySheet";
-import { SaveAccountAsk, VoicePayAsk, walletWords, type PayAnswer } from "./VoicePayAsk";
+import { PayWhoAnswer, SaveAccountAsk, VoicePayAsk, walletWords, type PayAnswer } from "./VoicePayAsk";
 
 const paymentPath = (id: string) => `/v1/payments/${encodeURIComponent(id)}`;
 
@@ -178,6 +178,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
             })}
           </Items>
           {!!c.amount_kobo && <p className="hint">Sending {naira(c.amount_kobo)}.</p>}
+          {c.ask === "chat" && <PayWhoAnswer key={asked} busy={busy} onAnswer={answer} />}
           <ErrorBox error={error} />
         </div>
       </Modal>

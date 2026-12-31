@@ -6,7 +6,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { del, get, getBlob, post, put, upload } from "../api";
+import { ApiError, del, get, getBlob, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { naira } from "../lib/invoices";
 import {
@@ -40,6 +40,9 @@ import {
   voiceSortWords,
   voiceStateWords,
   voiceTitle,
+  voiceDoneWords,
+  voiceJoinCustomers,
+  voiceMakeLacks,
   voiceUndoBody,
   voiceUndoWords,
   type VoiceCommand,
@@ -120,6 +123,7 @@ function VoiceRow({ c }: { c: VoiceCommand }) {
 
 /** Voice: Questions, Notes (with a search), or Everything. */
 export function VoiceCommands() {
+  const me = useAuth().me?.user?.id;
   const [tab, setTab] = useState<"to_sort" | "notes" | "all">("to_sort");
   const [q, setQ] = useState("");
   const voice = useVoice();
@@ -195,7 +199,7 @@ export function VoiceCommands() {
                 to={`/voice/${n.id}`}
                 icon="note"
                 title={`“${n.words}”`}
-                sub={voiceNoteOnWords(n)}
+                sub={voiceNoteOnWords(n, undefined, me)}
                 testid="voice-back"
               />
             ))}
@@ -332,6 +336,7 @@ export function VoiceCommands() {
 /** One voice command: its recording, what was heard, why it waits, what
  * Taskiem did, and the one thing to do next. */
 export function VoiceCommandPage() {
+  const me = useAuth().me?.user?.id;
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const voice = useVoice();
@@ -401,7 +406,7 @@ export function VoiceCommandPage() {
       setRetry(null);
       setNow(res);
       voice?.refresh();
-      toast(res.line || voiceStateWords(res));
+      toast(voiceDoneWords(res));
     }, false);
   const answerNote = useVoiceNote(
     (file) => sendAnswer(answerFor.current, file),
@@ -444,16 +449,34 @@ export function VoiceCommandPage() {
   const doIt = (what: string, body?: unknown) =>
     void act
       .run(async () => {
-        const res = await post<VoiceCommand>(
-          `${VOICE_API}/${id}/${what}`,
-          body ?? {},
-        );
+        let res: VoiceCommand;
+        try {
+          res = await post<VoiceCommand>(
+            `${VOICE_API}/${id}/${what}`,
+            body ?? {},
+          );
+        } catch (e) {
+          // Pressed twice, or sorted somewhere else meanwhile: how it
+          // stands now, not a refusal.
+          const fresh =
+            e instanceof ApiError && e.status === 409
+              ? await get<VoiceList>(`${VOICE_API}?ids=${id}`).then(
+                  (r) => r.commands[0],
+                  () => undefined,
+                )
+              : undefined;
+          if (!fresh || !c || fresh.state === c.state) throw e;
+          setNow(fresh);
+          voice?.refresh();
+          toast(`Already done. ${voiceDoneWords(fresh)}`);
+          return;
+        }
         setNow(res);
         voice?.refresh();
-        toast(res.line || voiceStateWords(res));
+        toast(voiceDoneWords(res));
         // Continue in chat (option B): what was said went on in the
         // Taskiem chat, its question waiting there.
-        if (res.continued === "web") navigate("/chat");
+        if (res.continued === "web") navigate("/chat?with=taskiem");
       }, false)
       .then((ok) => {
         // Refused (someone else sorted it first): read again, so what can
@@ -526,8 +549,10 @@ export function VoiceCommandPage() {
       !(await confirm({
         title: c.state === "note" ? "Delete the note?" : "Delete it?",
         body:
-          (c.parts ?? 1) > 1 && (c.part ?? 1) === 1 && c.has_recording
-            ? `Its words go, for everyone. The recording goes for all ${c.parts} things said in it.`
+          (c.parts ?? 1) > 1 && c.has_recording
+            ? (c.part ?? 1) === 1
+              ? `Its words go, for everyone. The recording goes for all ${c.parts} things said in it.`
+              : "Its words go, for everyone. The recording stays, for the other things said in it."
             : "Its words and its recording go, for everyone.",
         ok: "Delete",
         danger: true,
@@ -660,7 +685,7 @@ export function VoiceCommandPage() {
         </p>
         {c.continued === "web" && (
           <p data-testid="voice-continued">
-            <Link to="/chat">Open the chat</Link>
+            <Link to="/chat?with=taskiem">Open the chat</Link>
           </p>
         )}
         {waits && c.question && (
@@ -809,19 +834,22 @@ export function VoiceCommandPage() {
                     ? "Ready, for you to pay"
                     : "What I did"}
             </h2>
-            <p data-testid="voice-line-done">{c.line}</p>
+            <p data-testid="voice-line-done">{voiceDoneWords(c)}</p>
           </>
         )}
         {c.state === "needs_photo" && (
           <div className="notice" role="status" data-testid="voice-needs-photo">
-            <strong>Delivered needs a photo</strong>
+            <strong>
+              {c.delivery?.short_kobo ? "The cash was short" : "Delivered needs a photo"}
+            </strong>
             <div className="hint">
-              {c.delivery?.business ?? "The business"} asks for one on every
-              delivery. Take the photo and it is done.
+              {c.delivery?.short_kobo
+                ? c.question
+                : `${c.delivery?.business ?? "The business"} asks for one on every delivery. Take the photo and it is done.`}
             </div>
             <p>
-              <Link className="button primary" to={riderDeliveryPath(c, true)}>
-                Take the photo
+              <Link className="button primary" to={riderDeliveryPath(c, !c.delivery?.short_kobo)}>
+                {c.delivery?.short_kobo ? "See the delivery" : "Take the photo"}
               </Link>
             </p>
           </div>
@@ -1080,7 +1108,7 @@ export function VoiceCommandPage() {
                 to={`/voice/${n.id}`}
                 icon="note"
                 title={`“${n.words}”`}
-                sub={voiceNoteOnWords(n)}
+                sub={voiceNoteOnWords(n, undefined, me)}
               />
             ))}
           </Items>
@@ -1180,7 +1208,7 @@ export function VoiceCommandPage() {
                 words,
               });
               setMadeNow((m) => [res, ...m]);
-              toast(res.line || voiceStateWords(res));
+              toast(voiceDoneWords(res));
             }, false);
           }}
         />
@@ -1419,6 +1447,20 @@ function JoinModal({
   const [kind, setKind] = useState<"customer" | "product">("customer");
   const [q, setQ] = useState("");
   const words = q.trim();
+  // Those who owe, for one who keeps the debts: they may never have written.
+  const { can } = useAuth();
+  const books = can("invoice.manage");
+  const owing = useLoad(
+    () =>
+      books
+        ? get<{ debtors: { customer_id: string; name: string }[] }>(
+            "/v1/debtors",
+          )
+            .then((r) => r.debtors ?? [])
+            .catch(() => [])
+        : Promise.resolve([]),
+    [books],
+  );
   const customers = useLoad(
     () =>
       kind === "customer" && words
@@ -1443,7 +1485,7 @@ function JoinModal({
   );
   const found =
     kind === "customer"
-      ? (customers.data ?? [])
+      ? voiceJoinCustomers(customers.data ?? [], owing.data ?? [], words)
       : (stock.data ?? [])
           .filter((p) => p.name.toLowerCase().includes(words.toLowerCase()))
           .slice(0, 20)
@@ -1522,16 +1564,26 @@ function MakeModal({
 }) {
   const [what, setWhat] = useState<"debt" | "task" | "reminder">("debt");
   const [w, setW] = useState(voiceMakeStart("debt", note));
+  const lacks = voiceMakeLacks(w);
+  const box = useRef<HTMLTextAreaElement>(null);
   const pick = (x: typeof what) => {
     setWhat(x);
     setW(voiceMakeStart(x, note));
   };
+  // The cursor where the words are still to go.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const at = voiceMakeLacks(el.value)?.at ?? el.value.length;
+    el.focus();
+    el.setSelectionRange(at, at);
+  }, [what]);
   return (
     <Modal title="Make it into something" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (w.trim()) onMake(w.trim());
+          if (w.trim() && !lacks) onMake(w.trim());
         }}
       >
         <p className="hint">“{note.words}”</p>
@@ -1555,9 +1607,10 @@ function MakeModal({
         </div>
         <Field
           label="Say it as I should read it"
-          hint="The note stays, joined to what it makes."
+          hint={lacks?.hint ?? "The note stays, joined to what it makes."}
         >
           <VoiceTextarea
+            ref={box}
             rows={3}
             value={w}
             onChange={(e) => setW(e.target.value)}
@@ -1568,7 +1621,11 @@ function MakeModal({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={!w.trim()}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!w.trim() || !!lacks}
+          >
             Make it
           </button>
         </div>
@@ -2051,7 +2108,7 @@ function MonthSection({ month }: { month: VoiceMonth }) {
       {voiceMonthOver(month) && (
         <div className="notice warn" data-testid="voice-month-over">
           This month's voice is used up. What is said is still kept: play it and
-          fill it in from Voice commands.
+          fill it in under Voice.
         </div>
       )}
     </section>
@@ -2101,8 +2158,9 @@ export function VoiceAbout() {
 }
 
 /** Settings › Voice › Names I listen for (D16, §27): the names sent with
- * each recording so the speech service hears them right. Customers' and
- * suppliers' names are never sent. */
+ * each recording so the speech service hears them right. No list of
+ * customers' or suppliers' names is sent; a name said aloud is in the
+ * recording. */
 export function VoiceNamesPage() {
   const load = useLoad(() => get<VoiceNames>("/v1/voice/names"), []);
   const n = load.data;
@@ -2125,7 +2183,7 @@ export function VoiceNamesPage() {
       </p>
       <PageHeader
         title="Names I listen for"
-        description="Sent with each recording, so your products and your team are heard right."
+        description="Sent with each recording, so your products and your team are heard right. When there are many, only as many as fit are sent."
       />
       <ErrorBox error={load.error} />
       {!n && !load.error && <Skeleton rows={3} />}
@@ -2152,6 +2210,13 @@ export function VoiceNamesPage() {
             ) : (
               chips(n.people, n.people_count)
             )}
+          </section>
+          <section aria-label="Banks">
+            <h2>Banks</h2>
+            <p className="hint">
+              For those who may pay from the business, the names of the banks
+              people pay most are sent too, such as OPay, Moniepoint and GTBank.
+            </p>
           </section>
           {n.school_words && (
             <section
@@ -2189,11 +2254,12 @@ export function VoiceNamesPage() {
               <Items label="Customers’ names">
                 <Row
                   icon="lock"
-                  title="Never sent"
+                  title="No list of them is sent"
                   sub={
                     <span className="sub">
                       Matched here, after the words come back, to the
-                      deliveries you hold
+                      deliveries you hold. A name you say aloud is in the
+                      recording, which is sent
                     </span>
                   }
                 />
@@ -2218,11 +2284,12 @@ export function VoiceNamesPage() {
               <Items label="Students’ and families’ names">
                 <Row
                   icon="lock"
-                  title="Never sent"
+                  title="No list of them is sent"
                   sub={
                     <span className="sub">
                       Matched here, after the words come back: to the class
-                      register for scores, to the school’s students for fees
+                      register for scores, to the school’s students for fees.
+                      A name you say aloud is in the recording, which is sent
                     </span>
                   }
                 />
@@ -2268,11 +2335,12 @@ export function VoiceNamesPage() {
             <Items label="What is not sent">
               <Row
                 icon="lock"
-                title="Never sent"
+                title="No list of them is sent"
                 sub={
                   <span className="sub">
-                    Customers' and suppliers' names: they are matched here,
-                    after the words come back
+                    Customers' and suppliers' names are matched here, after
+                    the words come back. A name you say aloud is in the
+                    recording, which is sent
                   </span>
                 }
               />

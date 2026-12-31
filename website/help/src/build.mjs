@@ -20,6 +20,8 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 const AREAS = [
   ['orders', 'Orders', 'From the first message to the door'],
   ['chat', 'Chat', 'Ask Taskiem, find anything, and do the work without leaving the chat'],
+  ['voice', 'Voice', 'Say a sale, a payment or a note, and Taskiem writes it down or asks'],
+  ['people', 'People', 'Chat with friends and groups, and choose what others see of you'],
   ['shop', 'Shop', 'Your page, your products and your bookings'],
   ['invoices', 'Invoices', 'Send them, get paid, and follow up'],
   ['money', 'Money', 'What came in, what went out, what is missing'],
@@ -143,7 +145,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'settings'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'settings'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));

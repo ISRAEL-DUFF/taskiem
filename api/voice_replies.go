@@ -32,6 +32,11 @@ type voiceReply struct {
 	Label string `json:"label,omitempty"`
 }
 
+// someoneNew reports whether it is Someone new, to who a customer is.
+func (x voiceReply) someoneNew() bool {
+	return x.Asked == voiceSomeoneNew && x.Reply == voiceSomeoneNew
+}
+
 // answers reports whether the chat now asks what this was the answer to:
 // the same question, whatever was said before it, with the same button.
 func (x voiceReply) answers(v *voiceChannel) bool {

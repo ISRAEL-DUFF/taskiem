@@ -251,6 +251,9 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   const [mode, setMode] = useState<Mode>({ at: "idle" });
   const [levels, setLevels] = useState<number[]>([]);
   const [problem, setProblem] = useState("");
+  /** Said, but the network or the speech service failed: kept in this box
+   * only, to send again or throw away. */
+  const [kept, setKept] = useState<File | null>(null);
   const [ins, setIns] = useState<Inserted | null>(null);
   const [flash, setFlash] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -366,6 +369,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
         return;
       }
       setMode({ at: "writing" });
+      setKept(null);
       try {
         const r = await uploadFile<VoiceTyped>(VOICE_TYPE_API, file);
         if (!live.current) return;
@@ -377,6 +381,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
         const p = voiceTypeProblem(e);
         setMode({ at: "idle" });
         setProblem(p.text);
+        if (p.again) setKept(file);
         if (p.off) v?.refresh();
         requestAnimationFrame(() => box.current?.focus());
       }
@@ -389,6 +394,16 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   // into this box, never thrown away (VF5 vf-type-two).
   stopHere.current = () => rec.current?.stop(true);
 
+  /** The recording kept, sent again: its words go in where the cursor is
+   * now. */
+  const again = () => {
+    if (!kept) return;
+    const el = box.current;
+    cursor.current = el && touched.current ? [el.selectionStart, el.selectionEnd] : null;
+    setProblem("");
+    void heard(kept);
+  };
+
   const start = async () => {
     setProblem("");
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -398,6 +413,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
     const el = box.current;
     cursor.current = el && touched.current ? [el.selectionStart, el.selectionEnd] : null;
     listening?.();
+    setKept(null);
     const r = new TypeRecorder((f) => {
       rec.current = null;
       void heard(f);
@@ -458,7 +474,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
           }}
           onChange={(e) => {
             touched.current = true;
-            if (problem) setProblem("");
+            if (problem && !kept) setProblem("");
             props.onChange?.(e);
           }}
         />
@@ -533,6 +549,23 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
       {problem && (
         <span className="vt-note vt-problem" role="alert" data-testid="voice-type-problem">
           {problem}
+        </span>
+      )}
+      {kept && !busy && (
+        <span className="vt-typed" data-testid="voice-type-kept">
+          <button type="button" className="link" onClick={again}>
+            Try again
+          </button>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setKept(null);
+              setProblem("");
+            }}
+          >
+            Throw it away
+          </button>
         </span>
       )}
       {canTakeOut && !busy && (

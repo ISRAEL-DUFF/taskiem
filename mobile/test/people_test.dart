@@ -281,7 +281,7 @@ void main() {
   test('the words: kept by Taskiem, read only on a report or a lawful request; never claimed end-to-end encrypted', () {
     expect(peopleKeptWords, contains('kept by Taskiem'));
     expect(peopleKeptWords, contains('not end-to-end encrypted'));
-    expect(peopleKeptWords, contains('when you report a chat'));
+    expect(peopleKeptWords, contains('when you or the other person reports the chat or when our safety checks stop a message'));
     expect(peopleKeptWords, contains('when the law requires it'));
     expect(contactsAskPoints.map((p) => p.$3).join(' '), contains('Taskiem holds the key'));
     // Every mention of encryption in the people chats' code says it is not.
@@ -438,6 +438,25 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('forward: a shared business may go on; an Order together card may not (the server refuses it)', (t) async {
+    phone(t);
+    Map<String, dynamic> msg(String id, Map<String, dynamic> card) => {...thread()[1]..remove('reply_to'), 'id': id, 'kind': 'card', 'body': '', 'card': card};
+    final api = adaChat(messages: [
+      msg('b1', {'type': 'business', 'title': 'Mama’s Kitchen', 'business': 'Mama’s Kitchen', 'business_id': 'b'}),
+      msg('b2', {'type': 'basket', 'title': 'Order together', 'business': 'Zobo House', 'basket_id': 'k'}),
+    ]);
+    await openPeople(t, api);
+    await t.longPress(find.text('Zobo House').first);
+    await settle(t);
+    expect(heldActions(t), allOf(isNotEmpty, isNot(contains('Forward'))));
+    await t.tap(find.text('Zobo House').first, warnIfMissed: false);
+    await settle(t);
+    await t.longPress(find.text('Mama’s Kitchen').first);
+    await settle(t);
+    expect(heldActions(t), contains('Forward'));
+    await drain(t);
+  });
+
   testWidgets('a deleted account: "Deleted account", read only', (t) async {
     phone(t);
     final api = adaChat(c: peopleChat(name: 'Deleted account', gone: true));
@@ -455,6 +474,7 @@ void main() {
     await openPeople(t, api);
     expect(find.text('Message request'), findsOneWidget);
     expect(find.textContaining('not told you read this'), findsOneWidget);
+    expect(find.text(peopleAcceptWords), findsOneWidget, reason: 'said before Accept: it adds them to your contacts');
     // Marked read as any chat: the server tells the sender nothing of a
     // request until it is accepted (TestPeopleReadTicksEverywhere).
     expect(api.sent('POST', '/v1/me/people/pc1/read'), hasLength(1), reason: 'an opened request is no longer unread');
@@ -598,7 +618,9 @@ void main() {
 
     await typeIn(t, find.byKey(const ValueKey('find-phone')), '0809 000 0000');
     await press(t, find.text('Find'));
-    expect(find.text('Not on Taskiem yet'), findsOneWidget);
+    // Never which it is: no account, or one that does not let them.
+    expect(find.text('Nobody you can find by that number'), findsOneWidget);
+    expect(find.textContaining('may not be on Taskiem, or may not let people find them'), findsOneWidget);
     expect(find.text('Invite'), findsOneWidget);
     await drain(t);
   });
@@ -798,6 +820,7 @@ void main() {
     await press(t, find.text('Mark as paid'));
     expect(api.body(api.sent('POST', '/v1/me/people/pc1/messages/s1/paid').single), {'paid': true});
     expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Marked paid by you'), findsOneWidget);
 
     await press(t, find.text('Open'));
     expect(find.text('₦2,800'), findsOneWidget);

@@ -354,6 +354,7 @@ searchGroups
 starredGroups
 forwardMessage
 joinGroupByLink
+myGroupJoin
 withdrawGroupJoin
 getGroup
 putGroup

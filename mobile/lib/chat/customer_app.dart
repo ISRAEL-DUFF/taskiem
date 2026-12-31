@@ -139,7 +139,7 @@ class _RichMenu extends StatelessWidget {
             inset: 56,
             children: [
               row(RichKind.photo, 'b-camera', 'A photo', 'Up to 10 MB'),
-              row(RichKind.file, 'b-file', 'A PDF', 'Up to 25 MB'),
+              row(RichKind.file, 'b-file', 'A document', 'PDF, Word, Excel, PowerPoint or text, up to 25 MB'),
               if (offers) row(RichKind.offer, 'b-bolt', 'Send as an offer', 'The words in the box, marked Offer. At most 2 a week.'),
             ],
           ),

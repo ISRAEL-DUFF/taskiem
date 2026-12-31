@@ -132,3 +132,39 @@ func TestRiderPickFixedPageOnly(t *testing.T) {
 		t.Fatalf("page TK-AAAA1 open: got %q", job.ref)
 	}
 }
+
+// A step said not to have happened never moves a delivery; a no that is of
+// something else, or a step of its own ("not home", "can't take it"),
+// is read as before.
+func TestRiderNotYet(t *testing.T) {
+	for _, w := range []string{"I have not picked up the Ikeja one", "I'm not at the door in Ikeja yet", "I no fit deliver am", "I haven't delivered it", "I could not deliver",
+		"not delivered yet", "I never pick up, I don pick am? no, not yet delivered", "I will be at the door in 5 minutes", "I'm about to pick it up", "I never reached, not at the gate",
+		"I go deliver am soon", "almost at the door", "I didn't get it, I have not collected 5,000", "delivered not yet", "I can't deliver it", "I wan deliver am"} {
+		if rs, ok := readRiderWords(understanding.SpokenNumbers(w)); ok && !rs.not {
+			t.Errorf("%q moves it: %+v", w, rs)
+		}
+	}
+	for w, action := range map[string]string{"delivered, collected 6,500": dispatch.Cash, "I have delivered it": dispatch.Delivered, "I don deliver am": dispatch.Delivered,
+		"delivered but he did not pay": dispatch.Delivered, "customer is not home": dispatch.NotHome, "customer not home, I could not deliver": dispatch.NotHome,
+		"I'm at the door": dispatch.Arrived, "picked it up": dispatch.PickedUp, "collected 5,000 not complete": dispatch.Cash, "I'll take it": dispatch.Accept,
+		"I'll take AD-NUA3Y2": dispatch.Accept, "I will take the Yaba one": dispatch.Accept, "I can't take the Yaba one": dispatch.Cant, "I can't take AD-NUA3Y2": dispatch.Cant,
+		"not wasting time, delivered": dispatch.Delivered} {
+		if rs, ok := readRiderWords(understanding.SpokenNumbers(w)); !ok || rs.not || rs.action != action {
+			t.Errorf("%q: %+v, want %s", w, rs, action)
+		}
+	}
+	if rs, ok := readRiderWords("i'll take a photo"); ok && rs.action == dispatch.Accept {
+		t.Error("a photo taken is no offer accepted")
+	}
+	// The page sends the rider's own number for it.
+	jobs := []riderJob{riderJobOf("AD-GXHMD7", "Ada Stores", "Yaba", "", "picked_up", false)}
+	rs, _ := readRiderWords("at the door")
+	for _, page := range []string{"AD-GXHMD7-D", "ad-gxhmd7-d7k", "AD-GXHMD7"} {
+		if job, _ := riderPick(jobs, rs, page); job.ref != "AD-GXHMD7" {
+			t.Errorf("page %s: got %q", page, job.ref)
+		}
+	}
+	if job, _ := riderPick(jobs, rs, "AD-GXHMD8-D"); job.order != uuid.Nil {
+		t.Error("another delivery's page picked it")
+	}
+}

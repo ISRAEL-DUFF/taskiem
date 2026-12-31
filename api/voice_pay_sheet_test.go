@@ -91,6 +91,20 @@ func TestVoicePaymentWaitsAnHour(t *testing.T) {
 		t.Fatalf("the command says so: %v", p)
 	}
 
+	// Tidied: told in the bell once, and it can still be prepared again.
+	for range 2 {
+		if err := g.w.srv.WhatsAppTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := command(v["id"].(string)); c["state"] != "ready_to_pay" {
+		t.Fatalf("one that ran out is closed at once: %v", c)
+	}
+	var told, count int
+	if err := g.w.env.DB.Admin.QueryRow(ctx, `SELECT count(*), coalesce(max(count), 0) FROM notifications WHERE kind = 'voice_pay_ran_out' AND link = $1`, "/payments/"+id).Scan(&told, &count); err != nil || told != 1 || count != 1 {
+		t.Fatalf("told once that it ran out: %d, %d times, %v", told, count, err)
+	}
+
 	// Prepared again: a new payment with an hour of its own, once only.
 	next := g.owner.must(201, "POST", "/v1/payments/"+id+"/again", nil)["payment"].(map[string]any)
 	if next["id"] == id || next["expires_at"] == nil || next["ran_out"] != nil || next["amount_kobo"] != float64(200000) || next["voice"].(map[string]any)["heard"] != "send 2k to @mum" {

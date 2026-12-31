@@ -315,10 +315,12 @@ func cutPrefixFold(s, prefix string) (string, bool) {
 	return s, false
 }
 
-// Counted is one item a count names: "rice 12".
+// Counted is one item a count names: "rice 12", with its unit when one is
+// said ("12 bags of rice", "rice 12 bags").
 type Counted struct {
 	Name  string
 	Count int64
+	Unit  string `json:",omitempty"`
 }
 
 // ParseCount reads what follows "count": items and how many are on the
@@ -340,13 +342,15 @@ func ParseCount(text string) (list []Counted, reason string, ok bool) {
 		if len(f) < 2 {
 			return nil, "", false
 		}
-		var name string
+		var name, unit string
 		var n int64
 		if v, isNum := wholeNumber(f[len(f)-1]); isNum {
 			n, name = v, strings.Join(f[:len(f)-1], " ")
 		} else if v, isNum := wholeNumber(f[0]); isNum {
-			_, rest := unitAndName(strings.Join(f[1:], " "))
-			n, name = v, rest
+			n = v
+			unit, name = unitAndName(strings.Join(f[1:], " "))
+		} else if v, isNum := wholeNumber(f[len(f)-2]); isNum && len(f) > 2 && isUnit(f[len(f)-1]) {
+			n, name, unit = v, strings.Join(f[:len(f)-2], " "), Singular(f[len(f)-1])
 		} else {
 			return nil, "", false
 		}
@@ -354,7 +358,7 @@ func ParseCount(text string) (list []Counted, reason string, ok bool) {
 		if name == "" || n < 0 || n > MaxDelta {
 			return nil, "", false
 		}
-		list = append(list, Counted{Name: name, Count: n})
+		list = append(list, Counted{Name: name, Count: n, Unit: unit})
 	}
 	return list, cut(reason, 200), len(list) > 0
 }

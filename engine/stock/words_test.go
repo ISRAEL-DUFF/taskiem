@@ -176,9 +176,10 @@ func TestParseCount(t *testing.T) {
 		want   []stock.Counted
 		reason string
 	}{
-		{"rice 12, indomie 40", []stock.Counted{{"rice", 12}, {"indomie", 40}}, ""},
-		{"12 bags of rice and 40 indomie: rats in the store", []stock.Counted{{"rice", 12}, {"indomie", 40}}, "rats in the store"},
-		{"Indomie Chicken 0", []stock.Counted{{"Indomie Chicken", 0}}, ""},
+		{"rice 12, indomie 40", []stock.Counted{{"rice", 12, ""}, {"indomie", 40, ""}}, ""},
+		{"12 bags of rice and 40 indomie: rats in the store", []stock.Counted{{"rice", 12, "bag"}, {"indomie", 40, ""}}, "rats in the store"},
+		{"coke 4 crates", []stock.Counted{{"coke", 4, "crate"}}, ""},
+		{"Indomie Chicken 0", []stock.Counted{{"Indomie Chicken", 0, ""}}, ""},
 	} {
 		got, reason, ok := stock.ParseCount(c.in)
 		if !ok || reason != c.reason || len(got) != len(c.want) {

@@ -299,9 +299,10 @@ class _NewPeopleChatScreenState extends State<NewPeopleChatScreen> {
             liveRegion: true,
             child: TkCallout(
               leading: TkSquare('b-send', color: look.blue),
-              title: 'Not on Taskiem yet',
-              sub: 'Invite them with your link. It goes from your phone, as your own message: Taskiem sends nothing.',
-              subLines: 4,
+              // Never which of the two it is.
+              title: 'Nobody you can find by that number',
+              sub: 'They may not be on Taskiem, or may not let people find them by their number. Ask them for their link, or invite them with yours. It goes from your phone, as your own message: Taskiem sends nothing.',
+              subLines: 8,
               color: look.blue,
             ),
           ),

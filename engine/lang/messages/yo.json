@@ -2711,6 +2711,10 @@
       "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
       "reviewed": false
     },
+    "rider.voice.not_home_again": {
+      "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business} ní ìṣẹ́jú díẹ̀ sẹ́yìn. A kò fi ìránṣẹ́ tuntun ránṣẹ́.",
+      "reviewed": false
+    },
     "rider.voice.not_open": {
       "text": "{ref} kò sí ní ọwọ́ rẹ mọ́: a kò yí nǹkan kan padà",
       "reviewed": false,
@@ -2718,6 +2722,14 @@
     },
     "rider.voice.not_understood": {
       "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
+      "reviewed": false
+    },
+    "rider.voice.not_yet": {
+      "text": "A kò yí ohunkóhun padà, a kò sì sọ fún ẹnikẹ́ni: sọ ọ́ nígbà tí o bá ti ṣe é. Bí o kò bá lè ṣe é, pe ilé-iṣẹ́ náà.",
+      "reviewed": false
+    },
+    "rider.voice.off": {
+      "text": "{business} kì í gba ohùn, nítorí náà ohunkóhun kò yí padà. Jọ̀wọ́ tẹ̀ ẹ́: picked up, on my way, at the door, delivered.",
       "reviewed": false
     },
     "rider.voice.on_way_already": {
@@ -2730,6 +2742,10 @@
     },
     "rider.voice.photo": {
       "text": "{reference} nílò fọ́tò: yà á, yóò sì di jíjíṣẹ́",
+      "reviewed": false
+    },
+    "rider.voice.photo_short": {
+      "text": "{reference}: o sọ {amount} nínú {due}. A ti sọ fún {business}, a kò sì kọ ohunkóhun sílẹ̀. Bí wọ́n bá ti kọ owó náà sílẹ̀, ya fọ́tò, yóò sì di jíjíṣẹ́.",
       "reviewed": false
     },
     "rider.voice.picked_up": {
@@ -3242,6 +3258,30 @@
     },
     "time.tomorrow": {
       "text": "{time} lọ́la",
+      "reviewed": false
+    },
+    "wa.pay.stop.later": {
+      "text": "Mi ò lè ṣètò ìsanwó fún ọjọ́ iwájú, nítorí náà a kò pèsè ohunkóhun. Yọ ọjọ́ náà kúrò láti san nísisìyí, tàbí sọ pé “remind me to pay Bayo tomorrow”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.naira": {
+      "text": "Naira nìkan ni mo lè san, nítorí náà a kò pèsè ohunkóhun. Sọ iye owó ní naira, bíi “send 5,000 to Bayo”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.none": {
+      "text": "A kò pèsè ìsanwó kankan",
+      "reviewed": false
+    },
+    "wa.pay.stop.role": {
+      "text": "Ipò rẹ níbí kò lè san owó tàbí ra airtime àti owó iná: béèrè lọ́wọ́ {owner}. A kò pèsè ohunkóhun.",
+      "reviewed": false
+    },
+    "wa.pay.stop.sent": {
+      "text": "Ó dà bí ẹni pé o ti fi ránṣẹ́, nítorí náà a kò pèsè ìsanwó kankan. Láti kọ ọ́ sínú àkọsílẹ̀ rẹ, sọ pé “I paid Bayo 5,000”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.two": {
+      "text": "Ó dà bí ìsanwó méjì nínú ẹyọ kan, nítorí náà a kò pèsè ohunkóhun. Sọ wọ́n ní ọ̀kọ̀ọ̀kan.",
       "reviewed": false
     },
     "wa.reorder.title": {
@@ -4456,6 +4496,26 @@
     "wa.dispatch.offered": {
       "text": "A ti fi {ref} lọ {rider}. Màá sọ fún ọ bí wọn kò bá lè gbé e.",
       "reviewed": false
+    },
+    "wa.dispatch.accept_first": {
+      "text": "Gba ọ̀dà {ref} ná. Lẹ́yìn náà o lè fún agbérù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before the business accepted it"
+    },
+    "wa.dispatch.pay_first": {
+      "text": "A kò tíì san owó ọ̀dà {ref}. Ó lè lọ sọ́dọ̀ agbérù tí wọ́n bá ti san án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before it is paid"
+    },
+    "wa.dispatch.no_delivery": {
+      "text": "Ọ̀dà {ref} kì í ṣe fún gbígbé, nítorí náà kò nílò agbérù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order for pickup offered to a rider"
+    },
+    "wa.dispatch.not_open": {
+      "text": "Ọ̀dà {ref} kò lè lọ sọ́dọ̀ agbérù báyìí: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider in a state it cannot go out in; {status} is the order's state"
     },
     "wa.dispatch.refused": {
       "text": "Kì í ṣe báyìí: {reason}",
@@ -6084,11 +6144,11 @@
       "reviewed": false
     },
     "wa.stock.denied": {
-      "text": "Yíyí ọjà {org} padà nílò table.edit, èyí tí ipa rẹ kò ní.",
+      "text": "Ipò rẹ ní {org} kò lè yí ọjà padà. Béèrè lọ́wọ́ olówó iṣẹ́ tàbí admin.",
       "reviewed": false
     },
     "wa.stock.denied_read": {
-      "text": "Rírí ọjà {org} nílò table.read, èyí tí ipa rẹ kò ní.",
+      "text": "Ipò rẹ ní {org} kò lè rí ọjà. Béèrè lọ́wọ́ olówó iṣẹ́ tàbí admin.",
       "reviewed": false
     },
     "wa.stock.no_count": {
@@ -6388,6 +6448,11 @@
     "wa.sale.add_unlisted_price": {
       "text": "Láti fi *{name}* kún àwọn ọjà rẹ ní {price}, fi *add product {name} {price}* ránṣẹ́.",
       "reviewed": false
+    },
+    "wa.sale.not_lowered": {
+      "text": "A kò dín *{name}* kù nínú ọjà rẹ. Láti yọ ọ́, sọ *used {off}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale recorded of a thing that is in the stock but not sold as a product; {off} is how many of it, like 2 cartons of Coke"
     },
     "wa.sale.add_unlisted": {
       "text": "Láti fi *{name}* kún àwọn ọjà rẹ, fi *add product {name}* àti iye owó rẹ̀ ránṣẹ́, bíi *add product {name} 1,500*.",
@@ -7199,7 +7264,7 @@
       "reviewed": false
     },
     "wa.debt.denied": {
-      "text": "Ẹ kò lè kọ gbèsè tàbí ìsanwó nínú {org} (ó nílò invoice.manage).",
+      "text": "Ẹ kò lè kọ gbèsè tàbí ìsanwó nínú {org}. Ẹ béèrè lọ́wọ́ olówó iṣẹ́ tàbí admin.",
       "reviewed": false
     },
     "wa.debt.denied_read": {
@@ -11843,7 +11908,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
     },
     "school.words.remind_sent": {
-      "text": "Reminders sent to {families} families, for {students} students.",
+      "text": "Reminders sent. Families: {families}. Students: {students}.",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
@@ -12078,6 +12143,14 @@
       "text": "A ti fi ránṣẹ́ sí {business}: àwọn fúnra wọn ni yóò dá èyí lóhùn.",
       "reviewed": false
     },
+    "customer.voice.off": {
+      "text": "{business} kò lè gbọ́ ohùn tí ẹ fi ránṣẹ́ níbí. Ẹ jọ̀wọ́ tẹ ọ̀rọ̀ yín.",
+      "reviewed": false
+    },
+    "customer.voice.too_long": {
+      "text": "Ohùn tí ẹ fi ránṣẹ́ yẹn ju ìṣẹ́jú kan lọ, nítorí náà a kò sọ ọ́ di ọ̀rọ̀. {business} lè gbọ́ ọ. Fún ìdáhùn kíákíá, ẹ tún un sọ ní kúkúrú kúkúrú, tàbí kí ẹ tẹ̀ ẹ́.",
+      "reviewed": false
+    },
     "customer.answer.order": {
       "text": "Àṣẹ yín {reference} lọ́dọ̀ {business}: {status}.",
       "reviewed": false
@@ -12100,6 +12173,14 @@
     },
     "customer.answer.owe_none": {
       "text": "Ẹ kò jẹ {business} ní nǹkankan báyìí.",
+      "reviewed": false
+    },
+    "customer.answer.owe_no_invoice": {
+      "text": "Ẹ kò ní ìwé owó kankan tí ẹ kò tíì san ní {business}.",
+      "reviewed": false
+    },
+    "customer.answer.order_due": {
+      "text": "Ọ́dà {reference}: a kò tíì san {due}.",
       "reviewed": false
     },
     "customer.answer.invoice": {

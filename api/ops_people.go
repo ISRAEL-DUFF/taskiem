@@ -28,7 +28,8 @@ import (
 // how much the kept chats take.
 //
 // No one at Taskiem reads a people chat except a moderator handling a
-// report of it, or under a lawful request (lawful.go). Every opening of a
+// report of it or a message the checks held, or under a lawful request
+// (lawful.go). Every opening of a
 // report, a held message or a file in them says why (?why=) and is
 // written to the platform audit chain in the same transaction that reads
 // it, with who, what, why and when; nothing is shown if it cannot be

@@ -708,6 +708,8 @@ void main() {
       // Each decision a row (why under it); its whole story a tap away.
       expect(find.textContaining('Many people reported scam messages from you.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/seen'), hasLength(1), reason: 'opened: seen');
+      expect(find.text('Ended'), findsOneWidget, reason: 'a decision that ran out was not lifted');
+      expect(find.text('Lifted'), findsNothing);
       await looks(t, 'your-standing');
       await press(t, find.text('Warning'));
       expect(find.text('A moderator kept the decision'), findsOneWidget);

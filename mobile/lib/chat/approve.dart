@@ -515,7 +515,10 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         mainAxisSize: MainAxisSize.min,
         children: [
           Semantics(
-            customSemanticsActions: {if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish())},
+            customSemanticsActions: {
+              if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish()),
+              if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Cancel'): () => unawaited(v.cancel()),
+            },
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -620,6 +623,9 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                 if (open && acts) CustomSemanticsAction(label: at.semantics ?? at.label): at.onTap!,
                 if (v != null && mic) const CustomSemanticsAction(label: 'Type by voice'): () => unawaited(_speak()),
                 if (v != null && v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish()),
+                if (v != null && v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Cancel'): () => unawaited(v.cancel()),
+                if (v != null && v.kept) const CustomSemanticsAction(label: 'Try again'): () => unawaited(v.again()),
+                if (v != null && v.kept) const CustomSemanticsAction(label: 'Throw it away'): v.throwAway,
                 if (v != null && v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
               },
         child: Container(

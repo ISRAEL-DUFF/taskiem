@@ -1660,6 +1660,7 @@ func (s *Server) waSendNow(ctx context.Context, c *chat, d *chatDebt) error {
 	})
 	if errors.Is(err, invoicing.ErrInvalid) || errors.Is(err, invoicing.ErrState) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
+		c.notSent = true
 		return c.say(ctx, s, c.t("wa.debt.send_refused", "reason", whatsapp.SafeText(strings.TrimPrefix(strings.TrimPrefix(err.Error(), "invoicing: invalid: "), "invoicing: "))))
 	}
 	if err != nil {
@@ -1670,6 +1671,7 @@ func (s *Server) waSendNow(ctx context.Context, c *chat, d *chatDebt) error {
 	}
 	name := whatsapp.SafeText(d.Name)
 	if len(out.Queued) == 0 {
+		c.notSent = true
 		return c.say(ctx, s, c.t("wa.debt.sent_nothing", "name", name))
 	}
 	channels := make([]string, len(out.Queued))

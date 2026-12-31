@@ -186,7 +186,7 @@ When the waiting line is full too, new work is refused.
 | Text messages to customers in a month (`sms_monthly`) | 1,000 | 1,000 | No limit | No more texts go, except codes. Email and WhatsApp still go. |
 | WhatsApp templates in a month (`whatsapp_templates_monthly`) | 500 | 2,000 | 100,000 | Marketing messages are held back. The rest still go, and each costs ₦11, before VAT, on the next bill that renews your plan. |
 | AI in a month (`ai_monthly_tokens`) | 500,000 tokens | 2,000,000 | 50,000,000 | AI stops until next month. You can still do everything by hand. On Enterprise it goes on, and each extra million tokens is billed at ₦15,000, before VAT. |
-| Voice minutes in a month (`voice_minutes_monthly`) | 600 | 1,500 | No limit | What staff say to the app is kept, to play and fill in by hand. A voice note to Taskiem in chat is not read: type it. |
+| Voice minutes in a month (`voice_minutes_monthly`) | 600 | 1,500 | No limit | What staff say with the microphone, or to Taskiem on WhatsApp or Telegram, is kept but not read: play it and fill it in by hand. In the **Taskiem** chat in the app, type instead. Typing by voice stops too. |
 | Messages to forms left half-filled in a month (`form_followups`) | 1,000 | 1,000 | No limit | No more of them are sent. |
 | Messages to linked businesses in a day (`link_messages_daily`) | 1,000 | 2,000 | No limit | The next message is refused until tomorrow. |
 | Shop orders, and bookings, in a month (`storefront_orders_monthly`, `storefront_bookings_monthly`) | No limit | No limit | No limit | Where Taskiem set a number for you, your forms stop taking orders until next month, and every owner is told. |

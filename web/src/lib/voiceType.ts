@@ -65,10 +65,12 @@ export const overBy = (value: string, max: number | undefined) => (max && max > 
 export const overWords = (n: number) => `${n} over: shorten it to save, as you would a typed one.`;
 
 /** What a box says when typing by voice did not work; off: voice is off
- * here, or nothing can hear it (the microphone goes). */
-export function voiceTypeProblem(e: unknown): { text: string; off?: boolean } {
+ * here, or nothing can hear it (the microphone goes); again: nothing is
+ * wrong with the recording (no network, no answer), so it can be sent
+ * again as it is. */
+export function voiceTypeProblem(e: unknown): { text: string; off?: boolean; again?: boolean } {
   if (e instanceof ApiError) {
-    if (e.status === 0 || e.message === OFFLINE) return { text: NO_NETWORK };
+    if (e.status === 0 || e.message === OFFLINE) return { text: NO_NETWORK_AFTER, again: true };
     const code = String(e.body.code ?? e.body.error ?? e.message);
     // The server's own words where it has them.
     const said = typeof e.body.message === "string" && e.body.message.trim() ? e.body.message.trim() : "";
@@ -80,12 +82,17 @@ export function voiceTypeProblem(e: unknown): { text: string; off?: boolean } {
     if (code === "too_long") return { text: words("That was longer than five minutes: say it in parts.") };
     if (code === "too_large" || e.status === 413) return { text: words("That recording is too big: say it in parts.") };
     if (code === "length_unknown" || code === "not_audio" || e.status === 415) return { text: words("This browser's recording could not be read: type it instead.") };
-    if (code === "no_answer" || e.status === 502) return { text: words("Couldn't hear it this time: try again.") };
-    return { text: words("The words could not be written down. Try again.") };
+    if (code === "no_answer" || e.status === 502) return { text: NO_ANSWER, again: true };
+    return { text: words("The words could not be written down. Try again."), again: e.status >= 500 };
   }
   if (e instanceof Error && e.message) return { text: e.message };
   return { text: "The words could not be written down. Try again." };
 }
+
+/** Said and not written down, though the recording is whole: it is kept in
+ * the box until Try again or Throw it away. */
+export const NO_NETWORK_AFTER = "No network, so what you said is not written down yet. It is kept here: try again when you are back online.";
+const NO_ANSWER = "What you said could not be written down just now. It is kept here: try again.";
 
 export const NO_NETWORK = "Typing by voice needs the network. Your keyboard's own microphone works without it.";
 

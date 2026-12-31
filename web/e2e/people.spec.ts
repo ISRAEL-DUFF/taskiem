@@ -163,7 +163,7 @@ test("two people find each other by number, a request is accepted, and they chat
   await expect(kept).toContainText("Taskiem’s servers can open them: they are not end-to-end encrypted.");
   await expect(kept).toContainText("Automated checks look for scams in messages from people you don’t know");
   await expect(kept).toContainText("never used for ads or to train AI");
-  await expect(kept).toContainText("except a moderator when you report a chat, or when the law requires it");
+  await expect(kept).toContainText("when our safety checks stop a message, or when the law requires it");
   expect(((await bola.page.locator("body").textContent()) ?? "").replace(/they are not end-to-end encrypted/g, "")).not.toMatch(/end-to-end|encrypt/i);
   await check(bola.page, "/you/settings/people", 360);
   const saved = bola.page.waitForResponse((r) => r.url().endsWith("/v1/me/privacy/people") && r.request().method() === "PUT");
@@ -177,10 +177,10 @@ test("two people find each other by number, a request is accepted, and they chat
   await expect(sheet.getByTestId("people-contacts-phone")).toHaveText(
     'Finding friends from your phone\'s contacts works in the Taskiem app on your phone, for people whose "Who can find me by my number" lets you find them.',
   );
-  // A number nobody has: Not on Taskiem yet, with Invite.
+  // A number nobody they can find has: said so, with Invite.
   await sheet.getByTestId("people-phone").fill("0809 999 0001");
   await sheet.getByTestId("people-find").click();
-  await expect(sheet.getByTestId("people-not-found")).toContainText("Not on Taskiem yet");
+  await expect(sheet.getByTestId("people-not-found")).toContainText("Nobody you can find by that number");
   await expect(sheet.getByTestId("people-invite-whatsapp")).toHaveAttribute("href", /wa\.me/);
   await sheet.getByTestId("people-phone").fill(bola.typed);
   await sheet.getByTestId("people-find").click();
@@ -345,7 +345,7 @@ test("a scam is held, a warned message is marked, block and report, and Nobody r
   await ada.page.getByTestId("request-block").click();
   const rep = ada.page.getByTestId("people-report-sheet");
   await expect(rep).toContainText("Send the last 20 messages of this chat to Taskiem's moderators");
-  await rep.getByLabel("They are trying to cheat me").check();
+  await rep.getByLabel("A scam or fraud").check();
   await check(ada.page, "block and report", 390);
   await expect(rep.getByTestId("people-report-send")).toBeDisabled();
   await rep.getByTestId("people-report-consent").check();

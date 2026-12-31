@@ -1336,11 +1336,16 @@ func (s *Server) waVoiceMinutes(ctx context.Context, c *chat) error {
 		return err
 	}
 	used := (u.monthSeconds + 59) / 60
-	line := c.t("wa.office.minutes_free", "used", strconv.Itoa(used))
+	line, today := c.t("wa.office.minutes_free", "used", strconv.Itoa(used)), max(0, (voiceDaySeconds-u.todaySeconds)/60)
 	if limit > 0 {
-		line = c.t("wa.office.minutes", "used", strconv.Itoa(used), "limit", strconv.Itoa(limit), "left", strconv.Itoa(max(0, (limit*60-u.monthSeconds)/60)))
+		left := max(0, (limit*60-u.monthSeconds)/60)
+		line = c.t("wa.office.minutes", "used", strconv.Itoa(used), "limit", strconv.Itoa(limit), "left", strconv.Itoa(left))
+		// The day has no more than the month has left.
+		today = min(today, left)
 	}
-	day := c.t("wa.office.minutes_day", "left", strconv.Itoa(max(0, (voiceDaySeconds-u.todaySeconds)/60)))
+	if today > 0 || limit <= 0 || limit*60 > u.monthSeconds {
+		line += "\n" + c.t("wa.office.minutes_day", "left", strconv.Itoa(today))
+	}
 	schoolSee(c, "page", pageQuery(pageByKey("voicesettings")))
-	return c.say(ctx, s, line+"\n"+day)
+	return c.say(ctx, s, line)
 }

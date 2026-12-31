@@ -124,7 +124,7 @@ func TestSchoolWordsTyped(t *testing.T) {
 
 	// A family reminded: read back with the message, sent once.
 	wantSaid(t, bursar, "remind the Okafors", "Send reminder 1 to Chika Okafor, about Ike Okafor (JSS 2 A, ₦150,000); Tolu Okafor (JSS 2 B, ₦140,000)?", "The message:", "Reply yes or cancel.")
-	wantSaid(t, bursar, "yes", "Reminders sent to 1 families, for 2 students.")
+	wantSaid(t, bursar, "yes", "Reminders sent. Families: 1. Students: 2.")
 	tenant := tenantID(t, owner)
 	if n := g.count(t, `SELECT count(*) FROM school_reminders WHERE tenant_id = $1`, tenant); n != 2 {
 		t.Fatalf("%d reminders", n)
@@ -255,7 +255,7 @@ func TestSchoolWordsByVoice(t *testing.T) {
 		t.Fatalf("sent before Send")
 	}
 	sent := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/send", nil)
-	if sent["state"] != "sent" || !strings.Contains(sent["line"].(string), "Reminders sent to 2 families") {
+	if sent["state"] != "sent" || !strings.Contains(sent["line"].(string), "Reminders sent. Families: 2.") {
 		t.Fatalf("sent: %v", sent)
 	}
 	owner.do("POST", "/v1/voice/commands/"+v["id"].(string)+"/send", nil)

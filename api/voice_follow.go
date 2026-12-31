@@ -372,6 +372,11 @@ func (s *Server) voiceLetGoTx(ctx context.Context, tx pgx.Tx, j voiceJob, id uui
 		j.tenant, l.id, to, by.UserID); err != nil {
 		return "", err
 	}
+	if to == "undone" {
+		if err := s.voiceSayUndoneTx(ctx, tx, j.tenant, l.id); err != nil {
+			return "", err
+		}
+	}
 	if j.follow != nil && j.follow.Op == followCorrect {
 		if err := voicePutRightTx(ctx, tx, j.tenant, l.id); err != nil {
 			return "", err
@@ -825,6 +830,10 @@ func (s *Server) voiceCorrect(ctx context.Context, j voiceJob, end voiceEnd, fix
 		if len(hits) == 0 {
 			if !plain {
 				return j, end, false
+			}
+			if lasts[0].kind == "payment" {
+				end.state, end.line = "answered", voicePayFixWords(lasts[0].state)
+				return j, end, true
 			}
 			end.state, end.reason = "unsorted", "Not clear what should change"
 			end.q = voiceQuestion{ask: "words", text: "I'm not sure what to change in “" + lasts[0].told() + "”. Say it in full, like “sold 3 bags of rice for 90,000 cash”, and undo the old one."}

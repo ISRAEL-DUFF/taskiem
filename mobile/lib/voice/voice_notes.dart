@@ -10,7 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ChatRef, StockItem;
+import '../api/api.g.dart' show ChatRef, Debtor, StockItem;
 import '../app/auth.dart';
 import '../chat/words.dart' show dayWords;
 import '../kit/forms.dart' show errorWords;
@@ -157,6 +157,10 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
   Timer? _typing;
   List<StockItem>? _products;
   List<ChatRef>? _customers;
+
+  /// Those who owe, for one who keeps the debts: they may never have
+  /// written, so the chats do not know them.
+  List<Debtor> _owing = const [];
   String? _error;
 
   /// The newest ask: an older answer coming after it is not shown.
@@ -173,6 +177,11 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
       }));
     } else {
       _products = const [];
+    }
+    if (widget.auth.can('invoice.manage')) {
+      unawaited(widget.auth.api.listDebtors().then((r) {
+        if (mounted) setState(() => _owing = r.debtors);
+      }, onError: (Object _) {}));
     }
     unawaited(_find());
   }
@@ -210,6 +219,11 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
       for (final c in _customers ?? const <ChatRef>[])
         if (!_isJoined('customer', c.id)) c,
     ];
+    final named = {for (final c in customers) c.name.trim().toLowerCase()};
+    final owing = [
+      for (final d in _owing)
+        if (words.isNotEmpty && d.name.toLowerCase().contains(words) && !named.contains(d.name.trim().toLowerCase()) && !_isJoined('customer', d.customerId)) d,
+    ].take(20).toList();
     final loading = _customers == null || _products == null;
     return TkPageScreen(
       title: 'Join it to',
@@ -230,10 +244,10 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
         if (_error != null) TkErrorBox(_error!),
         if (loading)
           const TkLoading(label: 'Loading…')
-        else if (customers.isEmpty && products.isEmpty)
+        else if (customers.isEmpty && owing.isEmpty && products.isEmpty)
           TkEmpty(title: words.isEmpty ? 'No customers or products yet' : 'Nothing called that')
         else ...[
-          if (customers.isNotEmpty)
+          if (customers.isNotEmpty || owing.isNotEmpty)
             TkSection(
               title: 'Customers',
               children: [
@@ -243,6 +257,13 @@ class _VoiceJoinPageState extends State<VoiceJoinPage> {
                     sub: c.party ?? '',
                     trailing: const TkGoes(),
                     onTap: () => Navigator.of(context).pop<VoiceLink>((kind: 'customer', id: c.id, name: c.name)),
+                  ),
+                for (final d in owing)
+                  TkListRow(
+                    title: d.name,
+                    sub: 'Owes you',
+                    trailing: const TkGoes(),
+                    onTap: () => Navigator.of(context).pop<VoiceLink>((kind: 'customer', id: d.customerId, name: d.name)),
                   ),
               ],
             ),

@@ -82,6 +82,7 @@ func (s *Server) groupRoutes(r chi.Router) {
 	r.Get("/me/groups/search", s.searchGroups)
 	r.Get("/me/groups/starred", s.starredGroups)
 	r.Post("/me/forward", s.forwardMessage)
+	r.Get("/me/group-links/{code}/join", s.myGroupJoin)
 	r.Post("/me/group-links/{code}/join", s.joinGroupByLink)
 	r.Delete("/me/group-links/{code}/join", s.withdrawGroupJoin)
 	r.Get("/me/groups/{id}", s.getGroup)
@@ -133,7 +134,7 @@ func (s *Server) groupPublicRoutes(r chi.Router) {
 // groupPersonRoutes are the group routes a personal session reaches
 // (personalAllowed).
 var groupPersonRoutes = regexp.MustCompile(`^((GET|POST) /v1/me/groups|GET /v1/me/groups/(invites|search|starred)|POST /v1/me/groups/invites/[^/]+/(accept|decline)|` +
-	`POST /v1/me/forward|(POST|DELETE) /v1/me/group-links/[^/]+/join|(GET|PUT|DELETE) /v1/me/groups/[^/]+|PUT /v1/me/groups/[^/]+/me|POST /v1/me/groups/[^/]+/(leave|read|typing|messages|files|members|link|report|appeal)|` +
+	`POST /v1/me/forward|(GET|POST|DELETE) /v1/me/group-links/[^/]+/join|(GET|PUT|DELETE) /v1/me/groups/[^/]+|PUT /v1/me/groups/[^/]+/me|POST /v1/me/groups/[^/]+/(leave|read|typing|messages|files|members|link|report|appeal)|` +
 	`(GET|PUT|DELETE) /v1/me/groups/[^/]+/photo|GET /v1/me/groups/[^/]+/(members|link|link/qr|joins|messages|media|files/[^/]+|previews/[^/]+)|(PUT|DELETE) /v1/me/groups/[^/]+/members/[^/]+|` +
 	`POST /v1/me/groups/[^/]+/members/[^/]+/block|DELETE /v1/me/groups/[^/]+/(invites/[^/]+|link)|POST /v1/me/groups/[^/]+/joins/[^/]+/(approve|decline)|` +
 	`(PUT|PATCH|DELETE) /v1/me/groups/[^/]+/messages/[^/]+|GET /v1/me/groups/[^/]+/messages/[^/]+/(info|reactions|card)|POST /v1/me/groups/[^/]+/messages/[^/]+/paid)$`)
@@ -385,12 +386,20 @@ func eventWords(ev groupEvent, names map[uuid.UUID]string) string {
 	if a == "" {
 		a = peopleGoneName
 	}
-	t := ""
+	t, self := "", false
 	if ev.Target != nil {
+		self = *ev.Target == ev.Actor
 		t = names[*ev.Target]
-		if t == "" {
+		switch t {
+		case "":
 			t = peopleGoneName
+		case "You":
+			t = "you"
 		}
+	}
+	is := a + " is"
+	if a == "You" {
+		is = "You are"
 	}
 	switch ev.Type {
 	case "created":
@@ -404,11 +413,15 @@ func eventWords(ev groupEvent, names map[uuid.UUID]string) string {
 	case "removed":
 		return a + " removed " + t
 	case "admin":
-		if ev.Target != nil && *ev.Target == ev.Actor {
-			return a + " is now an admin"
+		if self {
+			return is + " now an admin"
 		}
 		return a + " made " + t + " an admin"
 	case "unadmin":
+		if self {
+			// Stepped down by themselves.
+			return is + " no longer an admin"
+		}
 		return a + " made " + t + " no longer an admin"
 	case "info":
 		return a + " changed the group's info"
@@ -673,14 +686,18 @@ func deliveredUptoTx(ctx context.Context, tx pgx.Tx, person, group uuid.UUID, at
 
 // --- making a group ---
 
-// cleanGroupText trims a name or description and checks its length.
+// cleanGroupText trims a name or description and checks its length; what
+// it refuses is said in plain words.
 func cleanGroupText(v string, max int, what string, required bool) (string, error) {
 	v = strings.TrimSpace(v)
 	if !utf8.ValidString(v) || utf8.RuneCountInString(v) > max || (required && v == "") || strings.ContainsAny(v, "\x00") {
-		if required {
-			return "", customerSendErr{http.StatusBadRequest, fmt.Sprintf("%s is required, up to %d characters", what, max)}
+		if v == "" {
+			return "", customerSendErr{http.StatusBadRequest, "Give the group a " + what + "."}
 		}
-		return "", customerSendErr{http.StatusBadRequest, fmt.Sprintf("%s is up to %d characters", what, max)}
+		if utf8.ValidString(v) && utf8.RuneCountInString(v) > max {
+			return "", customerSendErr{http.StatusBadRequest, fmt.Sprintf("The group's %s is too long. Use up to %d characters.", what, max)}
+		}
+		return "", customerSendErr{http.StatusBadRequest, fmt.Sprintf("The group's %s has a character that can't be used. Type it again.", what)}
 	}
 	return v, nil
 }
@@ -1364,9 +1381,11 @@ type addResult struct {
 	State    string    `json:"state"`
 }
 
-// groupInvitePush is a push owed for an invite.
+// groupInvitePush is a push owed for an invite, or to someone added at
+// once.
 type groupInvitePush struct {
 	to, group, by uuid.UUID
+	added         bool
 }
 
 // addPeopleTx adds people to a group as admin (g, its row locked).
@@ -1520,6 +1539,7 @@ func (s *Server) addPeopleTx(ctx context.Context, tx pgx.Tx, admin uuid.UUID, g 
 		}
 		count++
 		added = append(added, id)
+		owed = append(owed, groupInvitePush{to: id, group: g.ID, by: admin, added: true})
 		out = append(out, addResult{id, "added"})
 	}
 	if err := groupLedgerAddTx(ctx, tx, admin, "invite", g.ID, newStrangers); err != nil {
@@ -1980,12 +2000,17 @@ func (s *Server) cancelGroupInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // pushGroupInvites tells each person invited, on their own devices (kind
-// group_invite, under their Requests switch).
+// group_invite, under their Requests switch), and each person added at
+// once (pushGroupIn).
 func (s *Server) pushGroupInvites(ctx context.Context, owed []groupInvitePush) {
 	if !s.Push.Enabled() || len(owed) == 0 {
 		return
 	}
 	for _, p := range owed {
+		if p.added {
+			s.pushGroupIn(ctx, p.to, p.group, p.by)
+			continue
+		}
 		var by, group string
 		_ = db.InPersonTx(ctx, s.Store.Pool, p.to, func(tx pgx.Tx) error {
 			list, err := s.groupInvitesTx(ctx, tx, p.to, &p.group)
@@ -2013,6 +2038,69 @@ func (s *Server) pushGroupInvites(ctx context.Context, owed []groupInvitePush) {
 		if err != nil {
 			s.Logger.Warn("groups: invite push", "err", err)
 		}
+	}
+}
+
+// pushGroupIn tells a person, on their own devices, that they are in a
+// group now: added by an admin (by), or let in after waiting (by uuid.Nil,
+// no name said). Kind group, as a message there: under their Groups switch,
+// not while they mute the group (someone back in it), and with its tag, so
+// the group's next message takes its place.
+func (s *Server) pushGroupIn(ctx context.Context, to, group, by uuid.UUID) {
+	if !s.Push.Enabled() {
+		return
+	}
+	err := db.InPersonTx(ctx, s.Store.Pool, to, func(tx pgx.Tx) error {
+		n, err := notifyTx(ctx, tx, to)
+		if err != nil || !n.Groups {
+			return err
+		}
+		live, err := push.LiveYouTx(ctx, tx, to, s.Push.WebPushOn(), s.Push.FCMOn())
+		if err != nil || !live {
+			return err
+		}
+		v, err := s.groupOneTx(ctx, tx, to, group)
+		if err != nil || v.Left || v.Muted {
+			return err
+		}
+		body := "You are in the group now. An admin let you in."
+		if by != uuid.Nil {
+			names, _, err := s.groupNamesTx(ctx, tx, to, []uuid.UUID{by})
+			if err != nil {
+				return err
+			}
+			body = names[by] + " added you to the group"
+		}
+		return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{to}, push.Queued{Kind: push.KindGroup, Title: v.Name,
+			Body: body, Link: "/you/groups/" + group.String(), Tag: "group:" + group.String()})
+	})
+	if err != nil {
+		s.Logger.Warn("groups: push of being in", "err", err)
+	}
+}
+
+// pushGroupWaiting tells the group's admins that asker, whose own request
+// is waiting, waits to join: once while anyone is waiting, not once each
+// (taskiem_group_waiting_push picks who, as taskiem_group_push does); and
+// the same person asking again within the hour tells no one.
+func (s *Server) pushGroupWaiting(ctx context.Context, asker, group uuid.UUID, name string) {
+	var kinds []string
+	if s.Push.WebPushOn() {
+		kinds = append(kinds, push.Browser)
+	}
+	if s.Push.FCMOn() {
+		kinds = append(kinds, push.App)
+	}
+	if len(kinds) == 0 || !s.limiter("group-waiting-push:"+group.String()+":"+asker.String(), time.Hour, 1).Allow() {
+		return
+	}
+	err := db.InPersonTx(ctx, s.Store.Pool, asker, func(tx pgx.Tx) error {
+		var n int
+		return tx.QueryRow(ctx, `SELECT taskiem_group_waiting_push($1, $2, $3, $4)`, group, kinds, name,
+			"Someone is waiting to join. Open Group info to let them in.").Scan(&n)
+	})
+	if err != nil {
+		s.Logger.Warn("groups: waiting push", "err", err)
 	}
 }
 
@@ -2368,8 +2456,9 @@ func (s *Server) joinGroupByLink(w http.ResponseWriter, r *http.Request) {
 	code := chi.URLParam(r, "code")
 	var state string
 	var out *groupView
+	var waits uuid.UUID
 	err = s.peopleTx(ctx, person, func(tx pgx.Tx) error {
-		out = nil
+		out, waits = nil, uuid.Nil
 		if err := notSuspendedTx(ctx, tx, person); err != nil {
 			return err
 		}
@@ -2401,6 +2490,7 @@ func (s *Server) joinGroupByLink(w http.ResponseWriter, r *http.Request) {
 		}
 		switch state {
 		case "waiting":
+			waits = *group
 			return nil
 		case "joined":
 			if err := groupEventTx(ctx, tx, *group, person, "joined", nil); err != nil {
@@ -2415,12 +2505,57 @@ func (s *Server) joinGroupByLink(w http.ResponseWriter, r *http.Request) {
 		s.groupLinkFail(w, r, err)
 		return
 	}
+	if waits != uuid.Nil {
+		// The group's name, as the link shows it.
+		if f, err := s.findGroupLink(ctx, code); err == nil {
+			s.pushGroupWaiting(ctx, person, waits, f.name)
+		}
+	}
 	body := map[string]any{"state": state}
 	if out != nil {
 		out.Kept = peopleKeptWords
 		body["group"] = out
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// myGroupJoin is GET /v1/me/group-links/{code}/join: whether the person's
+// own request to join by this link is waiting for an admin, {waiting},
+// also once the link was replaced or turned off; 404 for no such link.
+// Nothing is said of why it waits, nor of the group's settings.
+func (s *Server) myGroupJoin(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if !s.limiter("group-link-ip:"+clientIP(r), time.Second, 30).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "Too many links opened. Wait a moment.")
+		return
+	}
+	p := s.people()
+	if !p.Keyed() {
+		s.personFail(w, r, errGroupNoLinks)
+		return
+	}
+	var waiting bool
+	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		var group uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT group_id FROM taskiem_group_link_find($1)`, p.GroupLinkHash(chi.URLParam(r, "code"))).Scan(&group)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errDoorNone
+		}
+		if err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM group_join_requests WHERE group_id = $1 AND person_id = $2)`, group, person).Scan(&waiting)
+	})
+	if err != nil {
+		s.groupLinkFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiting": waiting})
 }
 
 // withdrawGroupJoin is DELETE /v1/me/group-links/{code}/join: the person
@@ -2525,8 +2660,9 @@ func (s *Server) approveGroupJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wasStale := false
+	var letIn uuid.UUID
 	err = s.peopleTx(ctx, person, func(tx pgx.Tx) error {
-		wasStale = false
+		wasStale, letIn = false, uuid.Nil
 		g, err := adminGroupTx(ctx, tx, person, chi.URLParam(r, "id"), true)
 		if err != nil {
 			return err
@@ -2583,6 +2719,7 @@ func (s *Server) approveGroupJoin(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `DELETE FROM group_removed WHERE group_id = $1 AND person_id = $2`, g.ID, target); err != nil {
 			return err
 		}
+		letIn = g.ID
 		return groupEventTx(ctx, tx, g.ID, person, "added", &target)
 	})
 	if err != nil {
@@ -2592,6 +2729,9 @@ func (s *Server) approveGroupJoin(w http.ResponseWriter, r *http.Request) {
 	if wasStale {
 		writeErr(w, http.StatusConflict, "This request is no longer waiting: they joined or left the group since asking.")
 		return
+	}
+	if letIn != uuid.Nil {
+		s.pushGroupIn(ctx, target, letIn, uuid.Nil)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

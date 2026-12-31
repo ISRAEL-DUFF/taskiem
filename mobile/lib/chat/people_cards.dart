@@ -65,9 +65,13 @@ String accountLine(PayoutAccount a) => [a.bank, a.accountNumber, a.accountName].
 /// business, its price or state, a delivery's progress, a share's amount
 /// and who to pay; and under the seam what can be done (Open, Mark as paid).
 class PeopleCardView extends StatelessWidget {
-  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.onWallet, this.busy = false, this.time, this.over = const [], this.words = ''});
+  const PeopleCardView({super.key, required this.card, required this.mine, this.person, this.onOpen, this.onPaid, this.onWallet, this.busy = false, this.time, this.over = const [], this.words = ''});
   final PeopleCard card;
   final bool mine;
+
+  /// The chat's other person, by the name shown: who marked a share paid, if
+  /// not the reader. Null in a group, where any member may.
+  final String? person;
 
   /// The time (and ticks), at the top's end.
   final Widget? time;
@@ -192,6 +196,7 @@ class PeopleCardView extends StatelessWidget {
               ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
               : 'Pay by your bank app. Taskiem does not check bank app payments.',
         ),
+        if (paid && c.paidByMe != null) TkSlipSmall('Marked paid by ${c.paidByMe! ? 'you' : person ?? 'someone else'}'),
       ],
       [
         if (onPaid != null) slipAnswer(paid ? 'Not paid yet' : 'Mark as paid', busy ? null : () => onPaid!(!paid), quiet: paid),
@@ -620,7 +625,7 @@ class _ShareMenu extends StatelessWidget {
               inset: 56,
               children: [
                 row(PeopleShare.photo, 'b-camera', 'A photo', 'Up to 10 MB'),
-                row(PeopleShare.file, 'b-file', 'A PDF', 'Up to 25 MB'),
+                row(PeopleShare.file, 'b-file', 'A document', 'PDF, Word, Excel or text, up to 25 MB'),
                 row(PeopleShare.place, 'b-pin', 'A place', 'Where you are now, sent once'),
               ],
             ),

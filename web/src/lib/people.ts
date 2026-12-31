@@ -286,7 +286,7 @@ export interface BlockedPerson {
 export const KEPT_WORDS =
   "Your chats with people are kept by Taskiem, sealed on its servers, so they show on every phone you sign in on. " +
   "Taskiem’s servers can open them: they are not end-to-end encrypted. " +
-  "No one at Taskiem reads them, except a moderator when you report a chat, or when the law requires it. " +
+  "No one at Taskiem reads them, except a moderator when you or the other person reports the chat or when our safety checks stop a message, or when the law requires it. " +
   "Automated checks look for scams in messages from people you don’t know. Your chats are never used for ads or to train AI.";
 
 /** Under a stranger's message or share card asking for a transfer to an
@@ -294,8 +294,23 @@ export const KEPT_WORDS =
  * chats' words, which are about pay links. */
 export const PEOPLE_TRANSFER_WARNING = "Be careful with requests to send money to an account. Taskiem never asks you to. Only pay people you know.";
 
+/** Over a request's Accept: what accepting lets them see and do (the app's
+ * `peopleAcceptWords`, word for word). */
+export const ACCEPT_WORDS =
+  "Accepting also adds them to your contacts. They can then see and do what you let your contacts, such as see your photo, when you were last here and that you read their messages, or add you to groups. You choose this in Privacy with people.";
+
+/** The longest name kept for a contact (engine/people cleanName). */
+export const CONTACT_NAME_MOST = 80;
+
+/** Who marked a share paid, on its card; [other] is the chat's other person,
+ * by the name shown (none in a group, where any member may). */
+export function paidByWords(card: Pick<PeopleCard, "paid" | "paid_by_me">, other?: string): string {
+  if (!card.paid || card.paid_by_me === undefined) return "";
+  return `Marked paid by ${card.paid_by_me ? "you" : other || "someone else"}`;
+}
+
 /** What the report sheet asks consent for (§8.3). */
-export const REPORT_CONSENT = "Send the last 20 messages of this chat to Taskiem's moderators, so they can see what happened.";
+export const REPORT_CONSENT = "Send the last 20 messages of this chat, with their photos and files, to Taskiem's moderators, so they can see what happened.";
 
 /** Under a warned message, on the side that received it (§8.4). */
 export const SCAM_WARNING = "Be careful: this message looks like a scam. Never send a code, a PIN or money to someone you don't know.";
@@ -489,7 +504,7 @@ export const PRIVACY_ROWS: PrivacyRow[] = [
 /** The two switches, in the words the page shows. */
 export const PRIVACY_SWITCHES: { key: "read_ticks" | "show_number" | "find_from_contacts"; label: string; hint: string }[] = [
   { key: "read_ticks", label: "Read ticks", hint: "Off: people don't see when you read their messages, and you don't see when they read yours." },
-  { key: "show_number", label: "Show my number", hint: "To people you chat with or added. Off: they see your name only." },
+  { key: "show_number", label: "Show my number", hint: "To people you chat with or added, and everyone in groups you are in. Off: they see your name only." },
   {
     key: "find_from_contacts",
     label: "Find me from contacts",

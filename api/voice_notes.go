@@ -54,6 +54,10 @@ var voiceNoteKinds = []string{"customer", "product", "supplier", "staff"}
 // voiceNoteLead is how a person says "keep this": a note, whatever follows.
 var voiceNoteLead = regexp.MustCompile(`(?i)^\s*(?:please\s+|abeg\s+|okay\s+|ok\s+)?(?:make\s+a\s+note|take\s+note|note\s+am|note|remember|keep\s+this|for\s+the\s+record)\b`)
 
+// voiceNoteBare is a note asked for and no more ("note", "remember."):
+// what to note is asked, never an empty note kept.
+var voiceNoteBare = regexp.MustCompile(voiceNoteLead.String() + `[\s\pP]*$`)
+
 // voiceAsks: the first words of a question, which the chat answers.
 var voiceAsks = map[string]bool{"how": true, "what": true, "who": true, "whose": true, "when": true, "where": true, "which": true, "why": true,
 	"is": true, "are": true, "do": true, "does": true, "did": true, "can": true, "could": true, "will": true, "should": true, "wetin": true, "show": true}
@@ -138,8 +142,8 @@ func voiceIsQuestion(words string) bool {
 }
 
 // voiceAboutOn is the day a note is about, when it says one, from the day
-// it was said (in Lagos): today, tomorrow, a weekday (the next one), next
-// week, next month, the end of the month.
+// it was said (in Lagos): a date (voiceDateSaid), today, tomorrow, a
+// weekday (the next one), next week, next month, the end of the month.
 func voiceAboutOn(words string, said time.Time) *time.Time {
 	t := voiceTokens(words)
 	day := said.In(storefront.Lagos)
@@ -153,6 +157,9 @@ func voiceAboutOn(words string, said time.Time) *time.Time {
 		return false
 	}
 	at := func(d time.Time) *time.Time { return &d }
+	if d, ok := voiceDateSaid(t, day); ok {
+		return at(d)
+	}
 	switch {
 	case has("end", "of", "the", "month"), has("end", "of", "month"), has("month", "end"):
 		return at(time.Date(day.Year(), day.Month()+1, 0, 0, 0, 0, 0, storefront.Lagos))
@@ -175,6 +182,74 @@ func voiceAboutOn(words string, said time.Time) *time.Time {
 		}
 	}
 	return nil
+}
+
+// voiceMonths are the months as said or written short.
+var voiceMonths = map[string]time.Month{"january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3, "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6,
+	"july": 7, "jul": 7, "august": 8, "aug": 8, "september": 9, "sept": 9, "sep": 9, "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12}
+
+// voiceDayNumber is a day of the month: "24th" (nth), or "24".
+var voiceDayNumber = regexp.MustCompile(`^([12]?[0-9]|3[01])(st|nd|rd|th)?$`)
+
+// voiceDateSaid is a date said in the words, from the day it was said:
+// "24 December", "the 24th of December", "December 24", the next one (or
+// the one just gone, within two months); "on the 24th", the next 24th.
+// "the 2nd freezer" and "3 may come" are no dates.
+func voiceDateSaid(t []string, day time.Time) (time.Time, bool) {
+	at := func(i int) string {
+		if i < 0 || i >= len(t) {
+			return ""
+		}
+		return t[i]
+	}
+	// The day of a month that has it.
+	in := func(y int, m time.Month, d int) (time.Time, bool) {
+		x := time.Date(y, m, d, 0, 0, 0, 0, storefront.Lagos)
+		return x, x.Day() == d
+	}
+	for i := range t {
+		n := voiceDayNumber.FindStringSubmatch(t[i])
+		if n == nil || n[1] == "0" {
+			continue
+		}
+		d, _ := strconv.Atoi(n[1])
+		before := at(i - 1)
+		if before == "the" {
+			before = at(i - 2)
+		}
+		on := slices.Contains([]string{"on", "by", "from", "until", "till", "before", "after", "since"}, before)
+		month, name := at(i+1), ""
+		if month == "of" {
+			month = at(i + 2)
+		}
+		if voiceMonths[month] == 0 {
+			month = at(i - 1)
+		}
+		if voiceMonths[month] != 0 {
+			name = month
+		}
+		if name == "may" && n[2] == "" && !on {
+			name = ""
+		}
+		if name != "" {
+			for y := day.Year() - 1; y <= day.Year()+4; y++ {
+				if x, ok := in(y, voiceMonths[name], d); ok && !x.Before(day.AddDate(0, -2, 0)) {
+					return x, true
+				}
+			}
+			continue
+		}
+		if !on || n[2] == "" {
+			continue
+		}
+		for m := 0; m < 3; m++ {
+			first := time.Date(day.Year(), day.Month()+time.Month(m), 1, 0, 0, 0, 0, storefront.Lagos)
+			if x, ok := in(first.Year(), first.Month(), d); ok && !x.Before(day) {
+				return x, true
+			}
+		}
+	}
+	return time.Time{}, false
 }
 
 // voiceNoteFind is what a note is about: the names it says that the
@@ -309,8 +384,18 @@ func voiceNoteSays(links []VoiceLink, about *time.Time) string {
 }
 
 // voiceKeep keeps what was said with no action read: a note, or talk not
-// meant for Taskiem.
+// meant for Taskiem. "Note" and no more is asked what to note.
 func (s *Server) voiceKeep(ctx context.Context, j voiceJob, end voiceEnd, note bool) voiceEnd {
+	if voiceNoteBare.MatchString(j.words) && !j.forwarded {
+		end.state, end.line, end.reason = "unsorted", "", "Nothing was said after it"
+		end.q = voiceQuestion{ask: "words", text: "What should I note?"}
+		return end
+	}
+	return s.voiceKeepAs(ctx, j, end, note)
+}
+
+// voiceKeepAs is voiceKeep of the words as they are (Just keep it).
+func (s *Server) voiceKeepAs(ctx context.Context, j voiceJob, end voiceEnd, note bool) voiceEnd {
 	links, about := s.voiceNoteFind(ctx, j)
 	if note || voiceIsNote(j.words, len(links), about) {
 		end.state, end.line, end.reason = "note", voiceNoteSays(links, about), ""
@@ -322,9 +407,12 @@ func (s *Server) voiceKeep(ctx context.Context, j voiceJob, end voiceEnd, note b
 }
 
 // voiceNoteTx keeps a note's links and its day, sealed names, in tx: a
-// command read again loses the ones it had.
+// command read again loses the ones it had, but a note keeps those joined
+// by hand (the audit log says which).
 func (s *Server) voiceNoteTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, e voiceEnd) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM voice_note_links WHERE tenant_id = $1 AND command_id = $2`, tenant, id); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM voice_note_links l WHERE l.tenant_id = $1 AND l.command_id = $2 AND NOT ($3 AND EXISTS (
+		SELECT 1 FROM audit_log a WHERE a.tenant_id = $1 AND a.action = 'voice.note.link' AND a.target = $4 AND a.detail->>'kind' = l.kind AND a.detail->>'ref' = l.ref))`,
+		tenant, id, e.note, id.String()); err != nil {
 		return err
 	}
 	var about any
@@ -337,7 +425,11 @@ func (s *Server) voiceNoteTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	if !e.note {
 		return nil
 	}
-	for _, l := range e.links {
+	var had int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM voice_note_links WHERE tenant_id = $1 AND command_id = $2`, tenant, id).Scan(&had); err != nil {
+		return err
+	}
+	for _, l := range e.links[:min(len(e.links), max(voiceNoteLinksMax-had, 0))] {
 		name, err := s.Store.PII.SealTx(ctx, tx, tenant, "name", l.Name)
 		if err != nil {
 			return err
@@ -420,7 +512,7 @@ func (s *Server) voiceKeepNote(w http.ResponseWriter, r *http.Request) {
 	}
 	j.by = p.UserID
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), voiceReadTimeout)
-	end := s.voiceKeep(ctx, j, voiceEnd{words: j.words}, true)
+	end := s.voiceKeepAs(ctx, j, voiceEnd{words: j.words}, true)
 	s.voiceFinish(ctx, j, end)
 	cancel()
 	got, err := s.voiceGet(r, id)
@@ -577,6 +669,18 @@ func (s *Server) voiceLinks(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if in.Remove {
+			// Off as the note has it, whether or not the book (or the
+			// catalogue) still has them.
+			tag, err := tx.Exec(r.Context(), `DELETE FROM voice_note_links WHERE tenant_id = $1 AND command_id = $2 AND kind = $3 AND ref = $4`,
+				p.TenantID, id, in.Kind, in.ID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				return auditTx(r, tx, "voice.note.unlink", id.String(), map[string]any{"kind": in.Kind, "ref": in.ID})
+			}
+		}
 		var ref, name string
 		switch in.Kind {
 		case "customer":
@@ -656,7 +760,7 @@ func (s *Server) voiceLinkCustomer(ctx context.Context, tx pgx.Tx, p *Principal,
 		case err != nil:
 			return "", "", err
 		case !p.Can(PermOrders):
-			return "", "", fmt.Errorf("%w: joining a note to a customer's conversation needs %s", errForbidden, PermOrders)
+			return "", "", fmt.Errorf("%w: your role does not include customers' chats, so it can't join a note to one of them", errForbidden)
 		default:
 			var subjects []string
 			for _, row := range []*customerRow{t.wa, t.app} {
@@ -683,7 +787,7 @@ func (s *Server) voiceLinkCustomer(ctx context.Context, tx pgx.Tx, p *Principal,
 		}
 	}
 	if s.Invoices == nil || !p.Can(PermInvoiceManage) {
-		return "", "", fmt.Errorf("%w: joining a note to a customer in the book needs %s", errForbidden, PermInvoiceManage)
+		return "", "", fmt.Errorf("%w: your role does not include invoices and debts, so it can't join a note to a customer from there", errForbidden)
 	}
 	var ref, name string
 	err := tx.QueryRow(ctx, `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND (id::text = $2 OR customer_id = $2)

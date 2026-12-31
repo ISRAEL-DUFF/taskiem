@@ -501,6 +501,9 @@ func (s *Server) namedFind(ctx context.Context, c *chat, n namedSaid, said bool)
 		}
 		switch n.Do {
 		case namedGive:
+			if why := offerWaits(c, x.o); why != "" {
+				return namedOut{Action: out.Action, Ask: why}, true, nil // at once, not after a Yes
+			}
 			out.Cmd = "order " + x.o.Reference + " to " + strings.ToLower(n.Rider)
 			out.Values = map[string]string{"ref": x.o.Reference, "rider": n.Rider}
 		case namedBack:

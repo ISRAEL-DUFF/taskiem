@@ -88,7 +88,7 @@ func TestCountingInByWordsOnWhatsApp(t *testing.T) {
 	w.bind(t, owner, on)
 	w.bind(t, w.member(t, owner, "vic@fabrics.test", "viewer"), vn)
 
-	if r := w.say(t, vn, "add 20 yards of ankara fabric"); !strings.Contains(r, "table.edit") {
+	if r := w.say(t, vn, "add 20 yards of ankara fabric"); !strings.Contains(r, "can't change the stock") {
 		t.Errorf("viewer: %q", r)
 	}
 	// The first: it starts keeping stock, and asks the same.

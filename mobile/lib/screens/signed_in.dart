@@ -42,6 +42,7 @@ import 'switcher.dart' show lockWords, showSwitcher;
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you.dart' show ChangeNumberScreen;
 import 'you_pin.dart' show PinScreen;
+import '../voice/voice_settings.dart' show VoiceSettingsPage;
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
 class SignedInScreen extends StatefulWidget {
@@ -341,6 +342,17 @@ class _SignedInScreenState extends State<SignedInScreen> {
                 trailing: const TkGoes(),
                 onTap: () => _open(SavedAccountsPage(auth: widget.auth, mine: false)),
               ),
+            ],
+          ),
+        // The business's voice (docs/spec/voice.md §17): the way back to its
+        // switch when it is off and the bar has no microphone. You has none:
+        // the settings are a business's.
+        if (!widget.auth.personal)
+          TkSection(
+            title: 'Voice',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Talking to Taskiem', sub: 'On or off, and its recordings', icon: 'b-mic', trailing: const TkGoes(), onTap: () => _open(VoiceSettingsPage(auth: widget.auth))),
             ],
           ),
         // Customers chatting in the app (taskiem-for-everyone §8.2): the chat

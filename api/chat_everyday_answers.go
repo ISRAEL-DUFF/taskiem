@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -650,6 +651,7 @@ func (s *Server) waRemindAllReply(ctx context.Context, c *chat, cmd string) erro
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
+	c.notSent = sent == 0
 	words := c.t("wa.everyday.reminded", "count", strconv.Itoa(sent))
 	if len(not) > 0 {
 		words += "\n" + c.t("wa.everyday.reminded_not", "names", strings.Join(not, ", "))
@@ -707,7 +709,11 @@ func (s *Server) waMine(ctx context.Context, c *chat, text string) (bool, error)
 	}
 	switch kind {
 	case "airtime":
-		phone, _ := s.phoneOf(ctx, c.p.UserID).(string)
+		phone := ""
+		if !airtimeForOther(t) {
+			// Never the speaker's own phone for someone else's airtime.
+			phone, _ = s.phoneOf(ctx, c.p.UserID).(string)
+		}
 		if phone == "" {
 			if what = strings.ToUpper(mineSize.FindString(t)); what != "" {
 				what += " data"
@@ -773,13 +779,36 @@ func mineSaid(t string) string {
 		return "tv"
 	case (billLightWords.MatchString(t) || evLight.MatchString(t)) && mineBill.MatchString(t):
 		return "light"
-	case mineAirtime.MatchString(t) && evToSomeone.FindString(t) == "" && (airtimeWords.MatchString(t) || evOwnPhone.MatchString(t)):
+	case mineAirtime.MatchString(t) && evToSomeone.FindString(t) == "" && (airtimeWords.MatchString(t) || evOwnPhone.MatchString(t)), airtimeForOther(t):
 		return "airtime"
 	}
 	if m := payNoSum.FindStringSubmatch(t); m != nil && !payNotNames[strings.ToLower(strings.TrimPrefix(m[1], "my "))] && !evMoneyThings.MatchString(m[1]) {
 		return "pay"
 	}
 	return ""
+}
+
+var (
+	// airtimeOtherAt is who airtime is bought for, after it ("buy 1,000 MTN
+	// airtime for Mum") or before how much ("buy Mum 1,000 airtime").
+	airtimeOtherAt  = regexp.MustCompile(`(?i)\b(?:airtime|data|recharge\s+card)(?:\s+(?:of\s+)?₦?\d[\d,.]*\s?k?(?:\s+naira)?)?\s+(?:to|for)\s+(.+)$`)
+	airtimeOtherOne = regexp.MustCompile(`(?i)^(?:buy|get|send|give|load)\s+((?:my\s+)?\p{L}[\p{L}'’-]*)\s+₦?\d[\d,.]*\s?(?:k|gb|mb)?\b.*\b(?:airtime|data|recharge\s+card)\b`)
+	// airtimeNoOne are the words there that are no one else.
+	airtimeNoOne = regexp.MustCompile(`(?i)[\d,.₦]+\s?(?:k|gb|mb)?|\b(?:my|me|myself|our|us|the|this|that|own|phone|line|number|sim|please|abeg|now|today|naira|worth|of|some|for|to|airtime|data|mtn|airtel|glo|9mobile|etisalat|a|an|one|two|three|days?|weeks?|months?|hours?)\b`)
+)
+
+// airtimeForOther reports whether the words buy airtime or data for
+// someone else and give no number: it is asked for, never guessed.
+func airtimeForOther(t string) bool {
+	t = strings.TrimSpace(airtimePlease.ReplaceAllString(strings.TrimRight(strings.TrimSpace(t), "?!."), ""))
+	if !mineAirtime.MatchString(t) || !strings.ContainsAny(t, "0123456789") && !strings.Contains(strings.ToLower(t), "airtime") {
+		return false
+	}
+	m := airtimeOtherAt.FindStringSubmatch(t)
+	if m == nil {
+		m = airtimeOtherOne.FindStringSubmatch(t)
+	}
+	return m != nil && strings.ContainsFunc(airtimeNoOne.ReplaceAllString(m[1], " "), unicode.IsLetter)
 }
 
 var (

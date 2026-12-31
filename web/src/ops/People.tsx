@@ -82,7 +82,7 @@ export function closureWaitWords(w: Pick<ClosureWait, "why" | "businesses">): st
 }
 
 const RECORDED =
-  "No one at Taskiem reads a people chat except to handle a report of it, or under a lawful request. Opening a report, a held message or a file asks why, and your name, your reason and the time are written to the platform audit.";
+  "No one at Taskiem reads a people chat except to handle a report of it or a message our checks held, or under a lawful request. Opening a report, a held message or a file asks why, and your name, your reason and the time are written to the platform audit.";
 
 /** /ops/people: what waits, and how much the kept chats take. */
 export function PeopleSafety() {

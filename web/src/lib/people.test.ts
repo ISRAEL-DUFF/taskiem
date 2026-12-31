@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
+  ACCEPT_WORDS,
   accountDigits,
   appendPage,
   canSendTo,
@@ -23,6 +24,7 @@ import {
   mayDeleteForEveryone,
   mergePeople,
   messageLine,
+  paidByWords,
   phoneWords,
   PRIVACY_ROWS,
   PRIVACY_SWITCHES,
@@ -51,7 +53,7 @@ describe("people chats", () => {
     // The app's peopleKeptWords and the server's `kept`, in substance.
     expect(KEPT_WORDS).toMatch(/kept by Taskiem/);
     expect(KEPT_WORDS).toMatch(/servers can open them: they are not end-to-end encrypted/);
-    expect(KEPT_WORDS).toMatch(/moderator when you report a chat/);
+    expect(KEPT_WORDS).toMatch(/moderator when you or the other person reports the chat or when our safety checks stop a message/);
     expect(KEPT_WORDS).toMatch(/law requires it/);
     expect(KEPT_WORDS).toMatch(/Automated checks look for scams in messages from people you don’t know/);
     expect(KEPT_WORDS).toMatch(/never used for ads or to train AI/);
@@ -60,6 +62,16 @@ describe("people chats", () => {
     expect(PEOPLE_TRANSFER_WARNING).toMatch(/Only pay people you know/);
     // Contacts matching works within "Find me by my number".
     expect(CONTACTS_ON_PHONE).toMatch(/Who can find me by my number/);
+  });
+
+  it("says before Accept that it adds them to your contacts, and who marked a share paid", () => {
+    expect(ACCEPT_WORDS).toMatch(/adds them to your contacts/);
+    expect(ACCEPT_WORDS).toMatch(/photo.*last here.*read their messages.*add you to groups/);
+    expect(paidByWords({ paid: true, paid_by_me: true }, "Bayo")).toBe("Marked paid by you");
+    expect(paidByWords({ paid: true, paid_by_me: false }, "Bayo")).toBe("Marked paid by Bayo");
+    expect(paidByWords({ paid: true, paid_by_me: false })).toBe("Marked paid by someone else");
+    expect(paidByWords({ paid: true }, "Bayo")).toBe("");
+    expect(paidByWords({ paid: false, paid_by_me: true }, "Bayo")).toBe("");
   });
 
   it("shows the name the viewer gave someone, and a deleted account as such", () => {

@@ -17,6 +17,7 @@ import 'package:taskiem/chat/attachments.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
 import 'package:taskiem/chat/conversation.dart';
+import 'package:taskiem/chat/door.dart' show doorFiles;
 import 'package:taskiem/chat/file_card.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -271,6 +272,9 @@ void main() {
     expect(fileProblem(p('Order.docx', documentTypeOf('Order.docx'))), isNull);
     expect(fileProblem(p('Stock.xls', documentTypeOf('Stock.xls'))), isNull);
     expect(fileProblem(p('notes.txt', documentTypeOf('notes.txt'))), isNull);
+    // A chat with a person, a group or a customer takes the same.
+    expect(fileProblem(p('Order.docx', documentTypeOf('Order.docx')), doorFiles), isNull);
+    expect(fileProblem(p('budget.xlsm', 'application/vnd.ms-excel'), doorFiles), contains('Taskiem can send'));
     expect(fileProblem(p('setup.exe', 'application/x-msdownload')), contains('Taskiem can send photos, voice notes, PDFs'));
     expect(fileProblem(p('invoice.pdf.exe', 'application/pdf')), contains('Taskiem can send'));
     expect(fileProblem(p('budget.xlsm', 'application/vnd.ms-excel')), contains('Taskiem can send'));

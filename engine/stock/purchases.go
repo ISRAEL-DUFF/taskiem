@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -234,7 +236,8 @@ func (p *Purchases) SupplierTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 }
 
 // FindSupplier is the current supplier a name names: the exact name, else
-// the one it starts, else the one containing it, case aside. Several, or
+// the one it starts, else the one containing it as whole words ("rice" is
+// in "Mama Rice", "ice" is not), case aside. Several, or
 // none: ErrNoSupplier, with the names that matched.
 func FindSupplier(list []Supplier, name string) (Supplier, []string, error) {
 	n := strings.ToLower(strings.Join(strings.Fields(name), " "))
@@ -244,7 +247,7 @@ func FindSupplier(list []Supplier, name string) (Supplier, []string, error) {
 	for _, test := range []func(string) bool{
 		func(s string) bool { return s == n },
 		func(s string) bool { return strings.HasPrefix(s, n) },
-		func(s string) bool { return strings.Contains(s, n) },
+		func(s string) bool { return nameHolds(s, n) },
 	} {
 		var hits []Supplier
 		for _, x := range list {
@@ -266,6 +269,25 @@ func FindSupplier(list []Supplier, name string) (Supplier, []string, error) {
 		}
 	}
 	return Supplier{}, nil, ErrNoSupplier
+}
+
+// nameHolds reports whether said, in lower case, is in name as whole words.
+func nameHolds(name, said string) bool {
+	letter := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for from := 0; ; {
+		i := strings.Index(name[from:], said)
+		if i < 0 {
+			return false
+		}
+		i += from
+		before, _ := utf8.DecodeLastRuneInString(name[:i])
+		after, _ := utf8.DecodeRuneInString(name[i+len(said):])
+		if !letter(before) && !letter(after) {
+			return true
+		}
+		_, w := utf8.DecodeRuneInString(name[i:])
+		from = i + w
+	}
 }
 
 // AddSupplierTx adds a supplier by name and phone and sends them the

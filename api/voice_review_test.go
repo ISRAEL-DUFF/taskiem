@@ -131,7 +131,7 @@ func TestVoiceReviewUpload(t *testing.T) {
 	}
 	// Over a minute, whatever the hint says: 400 too_long.
 	code, got = owner.voiceForm(t, "/v1/voice/commands", voice.TestWebM(75, 0), map[string]string{"id": uuid.NewString(), "seconds": "5"})
-	if code != 400 || got["code"] != "too_long" {
+	if code != 400 || got["code"] != "too_long" || !strings.Contains(toJSON(got), "Nothing was recorded") {
 		t.Fatalf("too long: %d %v", code, got)
 	}
 	// Its length unreadable (a WebM with no blocks): 400 length_unknown.

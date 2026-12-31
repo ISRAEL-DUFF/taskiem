@@ -121,6 +121,7 @@ func (s *Server) shopOrderStep(ctx context.Context, c *chat, step, ref string) e
 			return err
 		}
 		if !held {
+			c.refused = true
 			return c.say(ctx, s, c.t("wa.named.no_rider", "ref", ref))
 		}
 		if why, err = s.pressFor(ctx, c, x, dispatch.PickedUp); err != nil {
@@ -132,6 +133,7 @@ func (s *Server) shopOrderStep(ctx context.Context, c *chat, step, ref string) e
 		}
 	}
 	if why != "" {
+		c.refused = true
 		return c.say(ctx, s, c.t("wa.named.not_done", "ref", ref, "why", why))
 	}
 	if step == "cancel" {
@@ -206,6 +208,7 @@ func (s *Server) notDelivered(c *chat, o storefront.Order, x dispatch.Delivery) 
 // business: the rider's own step, taken for them.
 func (s *Server) shopDelivered(ctx context.Context, c *chat, o storefront.Order, x dispatch.Delivery) error {
 	if why := s.notDelivered(c, o, x); why != "" {
+		c.refused = true
 		return c.say(ctx, s, why)
 	}
 	why, err := s.pressFor(ctx, c, x, dispatch.Delivered)
@@ -213,6 +216,7 @@ func (s *Server) shopDelivered(ctx context.Context, c *chat, o storefront.Order,
 		return err
 	}
 	if why != "" {
+		c.refused = true
 		return c.say(ctx, s, c.t("wa.named.not_done", "ref", o.Reference, "why", why))
 	}
 	return c.say(ctx, s, c.t("wa.shop.completed", "ref", o.Reference))

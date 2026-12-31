@@ -25,6 +25,9 @@ import {
   type CardAsk,
 } from "../lib/people";
 import {
+  CLEAR_GROUP_WORDS,
+  forEditing,
+  LEAVE_GROUP_WORDS,
   fromTaskiem,
   groupFileURL,
   groupHeadWords,
@@ -372,7 +375,7 @@ export function GroupChatPage() {
     // Editing a sent message (chat-previews-and-editing.md §3.2).
     onEdit: (t, text) =>
       void saveEdit({ url: `${base}/messages/${t.id}`, t, text, set: setMessages, keepWords: (w) => composer.keepWords(w) }),
-    lastEditable: () => (g?.left ? undefined : lastEditable(messages)),
+    lastEditable: () => (g?.left ? undefined : lastEditable(messages?.map(forEditing))),
     draftKey: draftKey(id),
     rules: BUSINESS_FILES,
     sources: {
@@ -405,7 +408,7 @@ export function GroupChatPage() {
   const leave = async () => {
     const yes = await sure.confirm({
       title: `Leave ${name}?`,
-      body: "You keep your copy up to now, until you delete it. You won't get new messages or be able to write.",
+      body: LEAVE_GROUP_WORDS,
       ok: "Leave",
       danger: true,
     });
@@ -418,15 +421,15 @@ export function GroupChatPage() {
   const deleteForMe = async () => {
     const yes = await sure.confirm({
       title: g?.left ? "Delete this group?" : "Clear this group?",
-      body: g?.left ? "Its messages go from your chats for good." : "Its messages up to now go from your copy. The others keep theirs.",
-      ok: "Delete",
+      body: g?.left ? "Its messages go from your chats for good." : CLEAR_GROUP_WORDS,
+      ok: g?.left ? "Delete" : "Clear",
       danger: true,
     });
     if (!yes) return;
     await act.run(async () => {
       await del(base);
       nav("/you", { replace: true });
-    }, "Deleted");
+    }, g?.left ? "Deleted" : "Cleared");
   };
   const react = (m: GroupMessage, emoji: string) =>
     act.run(async () => {
@@ -596,7 +599,7 @@ export function GroupChatPage() {
                   ) : undefined
                 }
                 onSheet={(k) => setSheet({ k, m })}
-                onEdit={!g?.left && canEdit(m) ? () => composer.startEdit(editTarget(m)) : undefined}
+                onEdit={!g?.left && canEdit(forEditing(m)) ? () => composer.startEdit(editTarget(m)) : undefined}
                 fileURL={groupFileURL(id, m.id)}
                 previewURL={`/v1/me/groups/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`}
               />

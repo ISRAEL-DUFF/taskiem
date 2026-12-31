@@ -189,7 +189,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
                   titleLines: 2,
                   sub: _when(a.at, now),
                   leading: const SizedBox(width: 0),
-                  status: a.inForce ? 'In force' : 'Lifted',
+                  status: a.inForce ? 'In force' : (a.liftedAt != null ? 'Lifted' : 'Ended'),
                   statusTone: a.inForce ? CardTone.danger : CardTone.plain,
                   stateUp: true,
                   under: Text(a.reason, maxLines: 4, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),

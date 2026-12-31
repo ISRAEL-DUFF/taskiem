@@ -14,6 +14,7 @@ import {
   inviteGone,
   invitesWithInvite,
   joinWords,
+  LEAVE_GROUP_WORDS,
   membersInOrder,
   membersWords,
   newGroupOpensAtOnce,
@@ -371,7 +372,7 @@ export function GroupInfoPage() {
     if (!g) return;
     const yes = await sure.confirm({
       title: `Leave ${g.name}?`,
-      body: "You keep your copy up to now, until you delete it. You won't get new messages or be able to write.",
+      body: LEAVE_GROUP_WORDS,
       ok: "Leave",
       danger: true,
     });
@@ -381,6 +382,15 @@ export function GroupInfoPage() {
       if (r.closed) nav("/you", { replace: true });
       else reload();
     }, `You left ${g.name}`);
+  };
+  const setAdmin = async (m: GroupMember, on: boolean) => {
+    // Your own role is asked first: only another admin can give it back.
+    if (m.you && !(await sure.confirm({ title: "Stop being an admin?", body: "You stay in the group. Only another admin can make you an admin again.", ok: "Stop being an admin", danger: true }))) return;
+    await act.run(async () => {
+      await put(`${base}/members/${encodeURIComponent(m.person_id)}`, { admin: on });
+      reloadMembers();
+      if (m.you) reloadGroup();
+    }, m.you ? "You are no longer an admin" : on ? `${m.name} is an admin` : `${m.name} is no longer an admin`);
   };
   const deleteForMe = async () => {
     const yes = await sure.confirm({ title: "Delete this group?", body: "Its messages go from your chats for good.", ok: "Delete", danger: true });
@@ -510,12 +520,7 @@ export function GroupInfoPage() {
                       m={m}
                       admin={admin && !g.closed}
                       busy={act.busy}
-                      onAdmin={(on) =>
-                        void act.run(async () => {
-                          await put(`${base}/members/${encodeURIComponent(m.person_id)}`, { admin: on });
-                          reloadMembers();
-                        }, on ? `${m.name} is an admin` : `${m.name} is no longer an admin`)
-                      }
+                      onAdmin={(on) => void setAdmin(m, on)}
                       onRemove={() =>
                         void sure.confirm({ title: `Remove ${m.name}?`, body: "They keep their copy up to now, and see nothing new.", ok: "Remove", danger: true }).then(
                           (yes) =>
@@ -1089,15 +1094,51 @@ export function GroupLinkPage() {
   const sw = useSwitch(here);
   const card = useLoad(() => get<GroupLinkPreview>(`/v1/group-links/${encodeURIComponent(code)}`), [code]);
   const [state, setState] = useState<{ s: JoinState; group?: Group }>();
+  // Asked to join before, and still waiting: said again, with Take back,
+  // also once the link was replaced or turned off.
+  useEffect(() => {
+    if (!personal || !code) return;
+    let on = true;
+    get<{ waiting: boolean }>(`/v1/me/group-links/${encodeURIComponent(code)}/join`).then(
+      (r) => on && r.waiting && setState((cur) => cur ?? { s: "waiting" }),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+      setState(undefined);
+    };
+  }, [personal, code]);
   const act = useAction();
   const err = card.error;
   const gone = err instanceof ApiError && err.status === 410;
   const unknown = err instanceof ApiError && err.status === 404;
+  const withdraw = () =>
+    act.run(async () => {
+      await del(`/v1/me/group-links/${encodeURIComponent(code)}/join`);
+      setState(undefined);
+    }, "Request taken back");
+  const waits = (name: string) => (
+    <>
+      <p role="status" data-testid="group-link-waiting">
+        {joinWords("waiting", name)}
+      </p>
+      <button type="button" disabled={act.busy} onClick={() => void withdraw()} data-testid="group-link-withdraw">
+        Take back my request
+      </button>
+    </>
+  );
   if (gone || unknown)
     return (
       <div className="login card way-in chat-link-page" data-testid="group-link-gone">
         <h1>{gone ? "This link no longer works" : "Link not found"}</h1>
-        <p className="way-in-line">{gone ? "The group's admins replaced it or turned it off. Ask them for the new one." : "Check the link, or ask for it again."}</p>
+        {gone && state?.s === "waiting" ? (
+          <>
+            {waits("the group")}
+            <ErrorBox error={act.error} />
+          </>
+        ) : (
+          <p className="way-in-line">{gone ? "The group's admins replaced it or turned it off. Ask them for the new one." : "Check the link, or ask for it again."}</p>
+        )}
         <p className="hint way-in-other">
           <Link to={me ? "/" : "/login"}>{me ? "Go to Taskiem" : "Sign in to Taskiem"}</Link>
         </p>
@@ -1110,11 +1151,6 @@ export function GroupLinkPage() {
       setState({ s: r.state, group: r.group });
       if (r.state !== "waiting" && r.group) nav(groupPath(r.group.id));
     }, false);
-  const withdraw = () =>
-    act.run(async () => {
-      await del(`/v1/me/group-links/${encodeURIComponent(code)}/join`);
-      setState(undefined);
-    }, "Request taken back");
   return (
     <div className="login card way-in chat-link-page" data-testid="group-link-page">
       {!c ? (
@@ -1134,14 +1170,7 @@ export function GroupLinkPage() {
             </div>
           </div>
           {state?.s === "waiting" ? (
-            <>
-              <p role="status" data-testid="group-link-waiting">
-                {joinWords("waiting", c.name)}
-              </p>
-              <button type="button" disabled={act.busy} onClick={() => void withdraw()} data-testid="group-link-withdraw">
-                Take back my request
-              </button>
-            </>
+            waits(c.name)
           ) : c.full ? (
             <p role="status">This group is full.</p>
           ) : personal ? (

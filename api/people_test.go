@@ -103,7 +103,7 @@ func TestPeopleLookupAndContacts(t *testing.T) {
 	if nobody["found"] != false || nobody["invite"].(map[string]any)["link"] != inv["link"] {
 		t.Fatalf("no one, the same answer: %v", nobody)
 	}
-	if e := tolu.must(400, "POST", "/v1/people/lookup", map[string]any{"phone": "hello"}); e["phone_invalid"] != true {
+	if e := tolu.must(400, "POST", "/v1/people/lookup", map[string]any{"phone": "hello"}); e["phone_invalid"] != true || !strings.Contains(e["error"].(string), "their number") {
 		t.Fatalf("not a number: %v", e)
 	}
 	if me := tolu.must(200, "POST", "/v1/people/lookup", map[string]any{"phone": "+2348032000011"}); me["found"] != true || me["self"] != true || me["add_token"] != nil {
@@ -119,6 +119,21 @@ func TestPeopleLookupAndContacts(t *testing.T) {
 	tolu.must(403, "POST", "/v1/me/contacts", map[string]any{"person_id": p["id"], "add_token": "nonsense", "from": "number"})
 	ada.must(403, "POST", "/v1/me/contacts", map[string]any{"person_id": idOf(t, tolu), "add_token": f["add_token"], "from": "number"})
 	tolu.must(400, "POST", "/v1/me/contacts", map[string]any{"person_id": p["id"], "add_token": f["add_token"], "from": "guess"})
+	// A name too long, and a list that is full, each in its own words.
+	long := strings.Repeat("a", 81)
+	if e := tolu.must(400, "POST", "/v1/me/contacts", map[string]any{"person_id": p["id"], "add_token": f["add_token"], "from": "number", "name": long}); !strings.Contains(e["error"].(string), "80 letters") {
+		t.Fatalf("a name too long: %v", e)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `WITH u AS (INSERT INTO users (id, email, name) SELECT gen_random_uuid(), 'full' || n || '@example.test', 'Full'
+		FROM generate_series(1, $2::int) n RETURNING id) INSERT INTO person_contacts (person_id, contact_id, source) SELECT $1::uuid, id, 'number' FROM u`, idOf(t, tolu), people.MaxContacts); err != nil {
+		t.Fatal(err)
+	}
+	if e := tolu.must(400, "POST", "/v1/me/contacts", map[string]any{"person_id": p["id"], "add_token": f["add_token"], "from": "number"}); !strings.Contains(e["error"].(string), "contacts are full") {
+		t.Fatalf("a full list: %v", e)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `DELETE FROM person_contacts WHERE person_id = $1::uuid`, idOf(t, tolu)); err != nil {
+		t.Fatal(err)
+	}
 	c := tolu.must(201, "POST", "/v1/me/contacts", map[string]any{"person_id": p["id"], "add_token": f["add_token"], "from": "number", "name": "Ada (work)"})
 	if c["contact_name"] != "Ada (work)" || c["in_contacts"] != true || c["they_added_you"] != false || c["source"] != "number" {
 		t.Fatalf("added: %v", c)
@@ -129,6 +144,9 @@ func TestPeopleLookupAndContacts(t *testing.T) {
 	}
 	if c = tolu.must(200, "PUT", "/v1/me/contacts/"+idOf(t, ada), map[string]any{"name": nil}); c["contact_name"] != nil {
 		t.Fatalf("renamed to none: %v", c)
+	}
+	if e := tolu.must(400, "PUT", "/v1/me/contacts/"+idOf(t, ada), map[string]any{"name": long}); !strings.Contains(e["error"].(string), "80 letters") {
+		t.Fatalf("renamed too long: %v", e)
 	}
 	ada.must(404, "PUT", "/v1/me/contacts/"+idOf(t, tolu), map[string]any{"name": "x"})
 	ada.must(404, "DELETE", "/v1/me/contacts/"+idOf(t, tolu), nil)

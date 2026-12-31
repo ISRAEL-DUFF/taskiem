@@ -1692,7 +1692,13 @@ func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, s
 	ctx, cancel := context.WithTimeout(context.Background(), voiceTranscribeTimeout+30*time.Second)
 	defer cancel()
 	tc, err := s.tenantChannel(ctx, wa.Tenant)
-	if err != nil || !s.voiceOn(tc) {
+	if err != nil {
+		return "", uuid.Nil
+	}
+	if on, err := s.riderVoiceOf(ctx, wa.Tenant); err != nil || !on {
+		if err == nil {
+			s.customerVoiceOff(ctx, wa.Tenant, chat, message, subject, tc.Default)
+		}
 		return "", uuid.Nil
 	}
 	// Transcription costs money and time: a pace per business.

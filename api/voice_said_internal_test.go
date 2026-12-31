@@ -239,3 +239,17 @@ func TestSmallPriceIsKept(t *testing.T) {
 		}
 	}
 }
+
+// The figure an answer shows ends at its number, not at the sentence's
+// comma.
+func TestVoiceFigureNoComma(t *testing.T) {
+	for in, want := range map[string]string{
+		"Sales today: ₦351,500, up 12% on last Thursday": "₦351,500",
+		"You made ₦900, all of it cash":                  "₦900",
+		"₦1,234,567.50.":                                 "₦1,234,567.50",
+	} {
+		if got := voiceFigure.FindString(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

@@ -483,6 +483,9 @@ func voiceDistance(a, b string) int {
 // voiceFiller is what trails half-said words: "for", "uh", a comma.
 var voiceFiller = regexp.MustCompile(`(?i)(?:[\s,.]+|\b(?:for|at|to|uh|um|er|and)\b)+$`)
 
+// voiceMoneyWord is the money's own word after an amount.
+var voiceMoneyWord = regexp.MustCompile(`(?i)\s*\bnaira\b[\s.]*(?:only)?[\s.]*$`)
+
 // voiceAnswered is the words read again once a question is answered: the
 // answer in the place of what was missing. yes: a Yes, for the person.
 func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, words string) (string, bool, error) {
@@ -572,6 +575,10 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 		if k, ok := parseKobo(answer); ok && k > 0 {
 			return k, true
 		}
+		// "one thousand naira" is ₦1,000.
+		if k, ok := parseKobo(voiceMoneyWord.ReplaceAllString(voiceToRead(answer), "")); ok && k > 0 {
+			return k, true
+		}
 		return 0, false
 	}
 	switch ask {
@@ -584,7 +591,15 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 			if out, ok := set(voiceMoneyField(rd.a), naira); ok {
 				return out, ask == "confirm", nil
 			}
+			if m := payNoAmount.FindStringSubmatch(j.words); m != nil {
+				// "Pay Bayo", asked how much (voice_pay_words.go).
+				return "pay " + m[1] + " " + naira, false, nil
+			}
 			return voiceFiller.ReplaceAllString(j.words, "") + " for " + naira, false, nil
+		}
+		if ask == "amount" && !strings.ContainsAny(voiceToRead(answer), "0123456789") && !creditWordRe.MatchString(" "+answer) {
+			// No amount in it: asked again, never put with what was said.
+			return "", false, fmt.Errorf("%w: that has no amount in it: answer with how much, like 2,000", errBadRequest)
 		}
 	case "customer":
 		if out := s.voiceCreditTo(ctx, j, answer); out != "" {
@@ -697,7 +712,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			return err
 		case !set.On:
-			return fmt.Errorf("%w: voice commands are off for this business (Settings, Voice): type your answer", errConflict)
+			return fmt.Errorf("%w: voice is off for this business: type your answer", errConflict)
 		case over == voiceOverDay:
 			return fmt.Errorf("%w: no more voice can be read today: type your answer", errConflict)
 		case over != "":
@@ -739,6 +754,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:]))
 			return
 		}
+		words, _ = voiceNoPin(words)
 		in.Words = words
 		notSure = voiceUnsureOf("- "+words, unsure, voiceReading{}) != ""
 		r = r.WithContext(context.WithValue(r.Context(), voiceUnsureKey{}, append(voiceSettled(j.unsure, ask, words), unsure...)))

@@ -63,9 +63,12 @@ func customerVoiceSetTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (custo
 
 // customerVoiceView is a customer's voice note as each side shows it.
 type customerVoiceView struct {
-	Seconds   int        `json:"seconds"`
-	Words     string     `json:"words"`
-	State     string     `json:"state"`
+	Seconds int    `json:"seconds"`
+	Words   string `json:"words"`
+	State   string `json:"state"`
+	// TooLong is why it was not put in words: longer than is read, not
+	// the month's minutes.
+	TooLong   bool       `json:"too_long,omitempty"`
 	KeptUntil *time.Time `json:"kept_until"`
 	Playable  bool       `json:"playable"`
 	Answered  string     `json:"answered"`
@@ -229,16 +232,22 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 	}
 	if over {
 		s.personVoice(ctx, n.tenant, n.person, n.message)
+		if errors.Is(checkErr, voice.ErrTooLong) {
+			s.sayVoiceTooLong(ctx, n)
+		}
 		return "", said, nil
 	}
 	audio.Prompt = s.customerVoicePrompt(ctx, n.tenant, n.records, n.person)
 	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
 	got, err := s.Voice.Provider.Transcribe(tctx, audio)
 	cancel()
-	text := ""
+	// No words heard, or the speech service failed: then it comes to the
+	// business with no words, to be played.
+	text, none := "", "nothing_heard"
 	if err == nil {
 		text = strings.TrimSpace(got.Text)
 	} else if !errors.Is(err, voice.ErrEmpty) {
+		none = "to_business"
 		s.Logger.Warn("customer voice: transcribing", "provider", s.Voice.Provider.Name(), "err", err)
 	}
 	if utf8.RuneCountInString(text) > voiceMaxTranscript {
@@ -246,7 +255,7 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 	}
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{n.tenant}, func(tx pgx.Tx) error {
 		if text == "" {
-			_, err := tx.Exec(ctx, `UPDATE customer_said SET state = 'nothing_heard' WHERE tenant_id = $1 AND id = $2`, n.tenant, said)
+			_, err := tx.Exec(ctx, `UPDATE customer_said SET state = $3 WHERE tenant_id = $1 AND id = $2`, n.tenant, said, none)
 			return err
 		}
 		words, err := pii.SealText(ctx, s.Store.PII, tx, n.tenant, n.subject, "other", text)
@@ -270,6 +279,55 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 	return text, said, nil
 }
 
+// sayVoiceTooLong asks a customer whose voice note is longer than is put
+// in words to say it in shorter parts or type it: in its thread, on
+// WhatsApp or in the app, once an hour at most. The business has the
+// recording to play.
+func (s *Server) sayVoiceTooLong(ctx context.Context, n customerNote) {
+	if !s.limiter("customer-voice-long:"+n.chat.String(), time.Hour, 1).Allow() {
+		return
+	}
+	var business string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{n.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, n.tenant).Scan(&business)
+	}); err != nil {
+		return
+	}
+	l := lang.EN
+	if tc, err := s.tenantChannel(ctx, n.tenant); err == nil {
+		l = tc.Default
+	}
+	if _, _, err := s.sendCustomer(ctx, n.tenant, n.chat.String(), customerSend{Text: tr(l, "customer.voice.too_long", "business", business), SenderID: "system:voice", SenderName: business, Line: n.channel}); err != nil {
+		s.Logger.Warn("customer voice: asking to say it shorter", "tenant", n.tenant, "err", err)
+	}
+}
+
+// customerVoiceOff is a voice note sent on WhatsApp to a business with
+// voice off: it still reaches the business, as a message that says one
+// was sent, and the customer is asked to type it (once an hour at most).
+func (s *Server) customerVoiceOff(ctx context.Context, tenant, chat, message uuid.UUID, subject string, l lang.Tag) {
+	var business string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		body, err := pii.SealText(ctx, s.Store.PII, tx, tenant, subject, "other", "Sent a voice note. Voice is off, so it can't be played here.")
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE customer_messages SET body = $3 WHERE tenant_id = $1 AND id = $2 AND conversation_id = $4`, tenant, message, body, chat); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business)
+	}); err != nil {
+		s.Logger.Warn("customer voice: one sent with voice off", "tenant", tenant, "err", err)
+		return
+	}
+	if !s.limiter("customer-voice-off:"+chat.String(), time.Hour, 1).Allow() {
+		return
+	}
+	if _, _, err := s.sendCustomer(ctx, tenant, chat.String(), customerSend{Text: tr(l, "customer.voice.off", "business", business), SenderID: "system:voice", SenderName: business, Line: lineWhatsApp}); err != nil {
+		s.Logger.Warn("customer voice: asking to type it", "tenant", tenant, "err", err)
+	}
+}
+
 // sayVoiceNotice says, once in a thread, that voice notes are kept: on
 // WhatsApp a message from the business; in the app, a line the person's
 // copy of the chat shows (voice_notice).
@@ -290,7 +348,7 @@ func (s *Server) sayVoiceNotice(ctx context.Context, n customerNote, days int) {
 			return
 		}
 		if err := db.InPersonTx(ctx, s.Store.Pool, *n.person, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `UPDATE person_conversations SET voice_notice = $3 WHERE person_id = $1 AND tenant_id = $2 AND voice_notice IS NULL`, *n.person, n.tenant, text)
+			_, err := tx.Exec(ctx, `UPDATE person_conversations SET voice_notice = $3 WHERE person_id = $1 AND tenant_id = $2`, *n.person, n.tenant, text)
 			return err
 		}); err != nil {
 			s.Logger.Warn("customer voice: the notice in the app", "err", err)
@@ -387,13 +445,19 @@ var (
 	askPidgin          = []string{"una", "abeg", "dey", "wetin", "don", "abi", "oga", "sef", "na", "i go", "no be", "make i", "how far", "wey"}
 )
 
+// askPlain is a customer's words in small letters, a space between them
+// and at each end.
+func askPlain(words string) string {
+	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(words, "’", "'")), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '\''
+	}), " ") + " "
+}
+
 // readCustomerAsk is what a customer's words ask about their own records:
 // "order" (is it ready, where is it), "owe" (what they owe, their
 // invoices), or "" for anything else; and whether it is in Pidgin.
 func readCustomerAsk(words string) (string, bool) {
-	t := " " + strings.Join(strings.FieldsFunc(strings.ToLower(words), func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '\''
-	}), " ") + " "
+	t := askPlain(words)
 	pidgin := has(t, askPidgin)
 	switch {
 	case has(t, askCustomerOwe):
@@ -402,6 +466,44 @@ func readCustomerAsk(words string) (string, bool) {
 		return "order", pidgin
 	}
 	return "", pidgin
+}
+
+var (
+	// customerPaidRe is a customer saying they paid, or do not owe;
+	// customerPaidFor, what they paid for named in a plain question ("is
+	// the one I paid for ready").
+	customerPaidRe = regexp.MustCompile(`\b(?:i|we|i've|we've)\s+(?:(?:have|had|has|just|already|even|don|did)\s+)*(?:paid|settled|transferred)\b|` +
+		`\b(?:don|already|did)\s+(?:pay|settle|transfer)\b|\b(?:sent|made|don\s+send|don\s+make)\s+(?:(?:una|you|the|my|your)\s+)*(?:money|payment|transfer)\b|` +
+		`\bpaid\s+already\b|\b(?:is|was|it's)\s+already\s+paid\b|\b(?:has|have)\s+been\s+paid\b|\bdebit\s+alert\b|` +
+		`\b(?:not|no|never|don't|dont|doesn't|didn't)\s+(?:dey\s+)?(?:owe|owing)\b`)
+	customerPaidFor = regexp.MustCompile(`\b(?:order|orders|one|ones|item|items|thing|things|food|goods|package|what)\s+(?:that\s+)?(?:i|we)\s+(?:(?:have|just|already|don)\s+)*(?:paid|pay)\s+for\b`)
+	// customerUndoRe is wanting to cancel, or their money back.
+	customerUndoRe = regexp.MustCompile(`\b(?:cancel|cancellation|cancelling|refund|refunded|refunds)\b|\bmoney\s+back\b|\b(?:return|give\s+me(?:\s+back)?|bring\s+back)\s+(?:me\s+)?my\s+money\b|` +
+		`\b(?:no|not|don't|dont)\s+(?:longer\s+)?(?:want|need)\b|\bno\s+(?:dey\s+)?want\b|\bchanged?\s+my\s+mind\b`)
+	// customerWrongRe is a complaint, of a shop's or a school's.
+	customerWrongRe = regexp.MustCompile(`\bcomplain(?:t|ts|ing)?\b|\b(?:not|un|no\s+dey)\s*happy\b|\b(?:disappointed|disappointing|angry|annoyed|vex|vexing|nonsense|rubbish|terrible|horrible|worst|useless|mistake|error|wrong|incorrect|scam|scammed|cheat|cheated|cheating|fraud|thief|thieves)\b|\b(?:too|very|so)\s+bad\b`)
+	// customerLateRe is a complaint about an order: late, spoilt, short.
+	customerLateRe = regexp.MustCompile(`\b(?:late|delay|delayed|delaying|spoilt|spoiled|spoil|damaged|broken|missing|incomplete|leaking|stale|fake)\b|\bnot\s+(?:complete|on\s+time|coming\s+on\s+time|what\s+(?:i|we)\s+(?:ordered|asked|wanted|bought))\b|\btoo\s+long\b|` +
+		`\b(?:tired\s+of|been|still|dey|keep)\s+wait(?:ing)?\b|\bsince\s+(?:morning|afternoon|yesterday|last|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b`)
+	// customerNotCome is an order said never to have come; with a question
+	// beside it, it is asking where it is.
+	customerNotCome = regexp.MustCompile(`\b(?:not|never|hasn't|haven't|didn't)\s+(?:yet\s+)?(?:arrived?|come|came|reach|reached|receive|received|get|gotten|got|see|seen|delivered)\b`)
+	customerAsksRe  = regexp.MustCompile(`\b(?:where|when|how\s+far|status|track|ready)\b`)
+)
+
+// customerForStaff reports whether a customer's words want to cancel or
+// complain, ask for money back, or say they paid or do not owe: left to
+// the business's people, never answered as if only a question.
+func customerForStaff(words string) bool {
+	t := askPlain(words)
+	return parentForStaff(words) || customerLateRe.MatchString(t) || customerNotCome.MatchString(t) && !customerAsksRe.MatchString(t)
+}
+
+// parentForStaff is customerForStaff for a parent: "late" and "missing"
+// are a school's own words.
+func parentForStaff(words string) bool {
+	t := askPlain(words)
+	return customerPaidRe.MatchString(customerPaidFor.ReplaceAllString(t, " ")) || customerUndoRe.MatchString(t) || customerWrongRe.MatchString(t)
 }
 
 func has(text string, words []string) bool {
@@ -455,6 +557,9 @@ func (s *Server) answerCustomer(ctx context.Context, a customerAsk) bool {
 		return false
 	}
 	kind, pidgin := readCustomerAsk(a.words)
+	if customerForStaff(a.words) {
+		kind = "" // to cancel, complain, or about money paid: a person answers
+	}
 	orderRead := false
 	if kind != "" && a.orders && s.readsAsOrder(ctx, a.tenant, a.words) {
 		// "Is my order ready? And 2 chapman": the order first; answered
@@ -619,6 +724,41 @@ func (s *Server) customerAnswerText(ctx context.Context, a customerAsk, kind, bu
 			for _, x := range invs {
 				due += x.due
 			}
+			// Orders not paid yet and on no invoice: never "nothing" with
+			// one of them open. One done with no payment recorded may have
+			// been paid by hand: the business answers.
+			rows, err := tx.Query(ctx, `SELECT o.reference, o.due_kobo - o.paid_kobo, o.status = 'completed' FROM storefront_orders o
+				WHERE o.tenant_id = $1 AND (o.subject_id = ANY ($2) OR ($3::uuid IS NOT NULL AND o.person_id = $3)) AND o.kind <> 'trade'
+				  AND o.due_kobo > o.paid_kobo AND (o.paid_at IS NULL OR o.paid_kobo > 0) AND o.part_refunded_kobo = 0
+				  AND (o.status = ANY ($4) OR o.status = 'completed' AND o.created_at > now() - interval '60 days')
+				  AND NOT EXISTS (SELECT 1 FROM customer_invoices i WHERE i.tenant_id = o.tenant_id AND i.order_id = o.id AND i.voided_at IS NULL AND i.status <> 'draft')
+				ORDER BY o.status = 'completed', o.created_at DESC LIMIT 5`, a.tenant, subjects, person, storefront.PayableStatuses)
+			if err != nil {
+				return err
+			}
+			unsure := false
+			var orders []string
+			var ref string
+			var left int64
+			var done bool
+			if _, err := pgx.ForEachRow(rows, []any{&ref, &left, &done}, func() error {
+				if done {
+					unsure = true
+					return nil
+				}
+				orders = append(orders, tr(l, "customer.answer.order_due", "reference", ref, "due", naira(left)))
+				return nil
+			}); err != nil {
+				return err
+			}
+			if due == 0 && len(orders) > 0 {
+				lines = append(append(lines, tr(l, "customer.answer.owe_no_invoice", "business", business)), orders...)
+				card.Title, card.Status = lines[0], "owed"
+				return nil
+			}
+			if due == 0 && unsure {
+				return nil
+			}
 			if due == 0 {
 				// Nothing owed is said only to a customer the business
 				// knows (an order or an invoice of theirs); anyone else's
@@ -651,6 +791,7 @@ func (s *Server) customerAnswerText(ctx context.Context, a customerAsk, kind, bu
 					}
 				}
 			}
+			lines = append(lines, orders...)
 		}
 		return nil
 	})
@@ -678,6 +819,9 @@ func (s *Server) answerParent(ctx context.Context, a customerAsk, business strin
 		return
 	}
 	fa := schools.ReadFamilyAsk(a.words, children, now)
+	if parentForStaff(a.words) {
+		fa.Kind = schools.AskNone
+	}
 	if fa.Kind == schools.AskNone || len(fa.Lines) == 0 {
 		s.markSaid(ctx, a, "to_business", "", nil)
 		return
@@ -871,6 +1015,9 @@ func (s *Server) saidViewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 				return nil, err
 			}
 			v.voice = &customerVoiceView{Seconds: x.seconds, Words: words, State: x.state, KeptUntil: x.until, Playable: x.kept, Answered: v.answered}
+			if s.Voice != nil && x.state == "not_worded" {
+				v.voice.TooLong = x.seconds > int(s.Voice.Limits.WithDefaults().MaxDuration/time.Second)
+			}
 			switch x.deletedBy {
 			case "customer":
 				v.voice.DeletedBy = "customer"

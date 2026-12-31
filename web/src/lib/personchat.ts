@@ -753,9 +753,9 @@ export function startProblem(status: number, body: Record<string, unknown>, fall
 
 /** The report's reasons, in words. */
 export const REPORT_REASONS: { key: "spam" | "scam" | "abuse" | "other"; words: string }[] = [
-  { key: "scam", words: "They are trying to cheat me" },
-  { key: "spam", words: "Messages I don't want" },
-  { key: "abuse", words: "Rude or threatening" },
+  { key: "spam", words: "Spam" },
+  { key: "scam", words: "A scam or fraud" },
+  { key: "abuse", words: "Abuse or threats" },
   { key: "other", words: "Something else" },
 ];
 

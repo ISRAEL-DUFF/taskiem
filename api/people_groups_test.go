@@ -518,6 +518,14 @@ func TestGroupsLinks(t *testing.T) {
 	if j := chidi.must(200, "POST", "/v1/me/group-links/"+code+"/join", nil); j["state"] != "waiting" || j["group"] != nil {
 		t.Fatalf("waiting: %v", j)
 	}
+	// Whether the person's own request waits: theirs alone to know.
+	waits := func(c *client, code string) any {
+		return c.must(200, "GET", "/v1/me/group-links/"+code+"/join", nil)["waiting"]
+	}
+	if waits(chidi, code) != true || waits(dayo, code) != false || waits(ada, code) != false {
+		t.Fatal("who waits")
+	}
+	chidi.must(404, "GET", "/v1/me/group-links/abcdefghjk/join", nil)
 	chidi.must(404, "GET", "/v1/me/groups/"+gid+"/messages", nil)
 	reqs := listOf(t, ada, "/v1/me/groups/"+gid+"/joins", "requests")
 	if len(reqs) != 1 || reqs[0]["person_id"] != chidiID.String() || reqs[0]["name"] != "Chidi Eze" {
@@ -527,6 +535,9 @@ func TestGroupsLinks(t *testing.T) {
 		t.Fatalf("counted: %v", g)
 	}
 	ada.must(204, "POST", "/v1/me/groups/"+gid+"/joins/"+chidiID.String()+"/approve", nil)
+	if waits(chidi, code) != false {
+		t.Fatal("let in, still waiting")
+	}
 	gsend(t, ada, gid, "Welcome Chidi")
 	if b := gbodies(t, chidi, gid); !slices.Equal(b, []string{"Welcome Chidi"}) {
 		t.Fatalf("Chidi in: %v", b)
@@ -541,9 +552,16 @@ func TestGroupsLinks(t *testing.T) {
 	if j := bola.must(200, "POST", "/v1/me/group-links/"+code+"/join", nil); j["state"] != "waiting" {
 		t.Fatalf("removed rejoining: %v", j)
 	}
-	// Turned off: 410.
+	// Turned off: 410; the request still waits, and can be taken back.
 	ada.must(204, "DELETE", "/v1/me/groups/"+gid+"/link", nil)
 	anon.must(410, "GET", "/v1/group-links/"+code, nil)
+	if waits(bola, code) != true {
+		t.Fatal("waiting by a link turned off")
+	}
+	bola.must(204, "DELETE", "/v1/me/group-links/"+code+"/join", nil)
+	if waits(bola, code) != false {
+		t.Fatal("taken back")
+	}
 	if l := ada.must(200, "GET", "/v1/me/groups/"+gid+"/link", nil); l["on"] != false {
 		t.Fatalf("off: %v", l)
 	}
@@ -818,6 +836,15 @@ func TestGroupsPush(t *testing.T) {
 	if p := br.decrypt(t, svc.bodies["/chidi"][0]); p.Kind != push.KindGroupInvite || p.Title != "Lagos trip" || p.Body != "Ada Obi invited you to the group" {
 		t.Fatalf("invite push: %+v", p)
 	}
+	// Added at once: told too.
+	if svc.count("/bola") != 1 {
+		t.Fatalf("added pushes: %d", svc.count("/bola"))
+	}
+	if p := br.decrypt(t, svc.bodies["/bola"][0]); p.Kind != push.KindGroup || p.Title != "Lagos trip" || p.Body != "Ada Obi added you to the group" || p.Link != "/you/groups/"+gid {
+		t.Fatalf("added push: %+v", p)
+	}
+	delete(svc.got, "/bola")
+	delete(svc.bodies, "/bola")
 	gsend(t, ada, gid, "Bus leaves at 6")
 	pushSettle(t, w.srv)
 	if svc.count("/bola") != 1 {
@@ -1329,5 +1356,116 @@ func TestGroupsInTheOneList(t *testing.T) {
 	bola.must(204, "POST", "/v1/me/groups/"+g1+"/read", nil)
 	if _, out := page(bola, ""); out["unread"] != float64(1) {
 		t.Fatalf("after reading: %v", out)
+	}
+}
+
+// Someone waiting to join by the link: the admins are told once while
+// anyone is waiting (not a member, not an admin muting the group, not an
+// admin with a block between them), the same person asking again tells no
+// one, and someone let in is told, with no admin named.
+func TestGroupsWaitingPush(t *testing.T) {
+	w := newJoinedWorld(t)
+	w.srv.Push = pushSender(t)
+	w.srv.Push.Validate = func(string) error { return nil }
+	svc := newPushService(t)
+	br := newPushBrowser(t)
+	ada, _ := w.many(t, "+2348031140701", "Ada Obi")
+	bola, bolaID := w.many(t, "+2348031140702", "Bola Ade")
+	chidi, chidiID := w.many(t, "+2348031140703", "Chidi Eze")
+	dayo, dayoID := w.many(t, "+2348031140704", "Dayo Bello")
+	efe, efeID := w.many(t, "+2348031140705", "Efe Ojo")
+	gbenga, gbengaID := w.many(t, "+2348031140706", "Gbenga Musa")
+	for _, c := range []*client{bola, efe} {
+		adds(t, ada, c)
+		adds(t, c, ada)
+	}
+	gid, _ := newGroup(t, ada, "Estate", bolaID, efeID)
+	ada.must(200, "PUT", "/v1/me/groups/"+gid+"/members/"+efeID.String(), map[string]any{"admin": true})
+	for name, c := range map[string]*client{"/ada": ada, "/bola": bola, "/chidi": chidi, "/dayo": dayo, "/efe": efe, "/gbenga": gbenga} {
+		c.must(200, "PUT", "/v1/me/push", map[string]any{"endpoint": svc.srv.URL + name, "keys": map[string]any{"p256dh": br.p256dh, "auth": br.au}})
+	}
+	ada.must(200, "PUT", "/v1/me/groups/"+gid, map[string]any{"approve_joins": true})
+	code := ada.must(201, "POST", "/v1/me/groups/"+gid+"/link", nil)["code"].(string)
+	join := func(c *client) {
+		t.Helper()
+		if j := c.must(200, "POST", "/v1/me/group-links/"+code+"/join", nil); j["state"] != "waiting" {
+			t.Fatalf("join: %v", j)
+		}
+		pushSettle(t, w.srv)
+	}
+	counts := func(what string, ada, efe int) {
+		t.Helper()
+		if svc.count("/ada") != ada || svc.count("/efe") != efe || svc.count("/bola") != 0 {
+			t.Fatalf("%s: Ada %d, Efe %d, Bola %d", what, svc.count("/ada"), svc.count("/efe"), svc.count("/bola"))
+		}
+	}
+	join(chidi)
+	counts("the first waiting", 1, 1)
+	if p := br.decrypt(t, svc.bodies["/ada"][0]); p.Kind != push.KindGroup || p.Title != "Estate" || p.Link != "/you/groups/"+gid ||
+		p.Body != "Someone is waiting to join. Open Group info to let them in." {
+		t.Fatalf("waiting push: %+v", p)
+	}
+	join(dayo)
+	counts("another while one waits", 1, 1)
+	// Taken back and asked again: no one is told again.
+	ada.must(204, "POST", "/v1/me/groups/"+gid+"/joins/"+dayoID.String()+"/decline", nil)
+	chidi.must(204, "DELETE", "/v1/me/group-links/"+code+"/join", nil)
+	join(chidi)
+	counts("asked again", 1, 1)
+	// Let in: Chidi is told, by no name; Dayo, turned away, is not.
+	ada.must(204, "POST", "/v1/me/groups/"+gid+"/joins/"+chidiID.String()+"/approve", nil)
+	pushSettle(t, w.srv)
+	if svc.count("/chidi") != 1 || svc.count("/dayo") != 0 {
+		t.Fatalf("let in: Chidi %d, Dayo %d", svc.count("/chidi"), svc.count("/dayo"))
+	}
+	if p := br.decrypt(t, svc.bodies["/chidi"][0]); p.Kind != push.KindGroup || p.Title != "Estate" || p.Body != "You are in the group now. An admin let you in." || p.Link != "/you/groups/"+gid {
+		t.Fatalf("let in push: %+v", p)
+	}
+	// No one waits now, so the next is told of: not to Ada, who mutes the
+	// group, nor to an admin who blocked them.
+	ada.must(200, "PUT", "/v1/me/groups/"+gid+"/me", map[string]any{"muted": true})
+	join(gbenga)
+	counts("Ada mutes", 1, 2)
+	efe.must(204, "POST", "/v1/me/groups/"+gid+"/joins/"+gbengaID.String()+"/decline", nil)
+	ada.must(200, "PUT", "/v1/me/groups/"+gid+"/me", map[string]any{"muted": false})
+	efe.must(200, "POST", "/v1/me/people/"+chatWith(t, efe, dayoID)+"/block", nil)
+	w.srv.ResetLimiters()
+	join(dayo)
+	counts("Efe blocked Dayo", 2, 2)
+}
+
+// What a group's small lines say to each reader, and what a refused name
+// says.
+func TestGroupsPlainWords(t *testing.T) {
+	w := newJoinedWorld(t)
+	ada, _ := w.many(t, "+2348031140801", "Ada Obi")
+	bola, bolaID := w.many(t, "+2348031140802", "Bola Ade")
+	adds(t, ada, bola)
+	adds(t, bola, ada)
+	for name, want := range map[string]string{"": "Give the group a name.", strings.Repeat("a", 81): "The group's name is too long. Use up to 80 characters."} {
+		if out := ada.must(400, "POST", "/v1/me/groups", map[string]any{"name": name}); out["error"] != want {
+			t.Fatalf("name refused: %v", out)
+		}
+	}
+	gid, _ := newGroup(t, ada, "Choir", bolaID)
+	ada.must(200, "PUT", "/v1/me/groups/"+gid+"/members/"+bolaID.String(), map[string]any{"admin": true})
+	bola.must(200, "PUT", "/v1/me/groups/"+gid+"/members/"+bolaID.String(), map[string]any{"admin": false})
+	ada.must(204, "DELETE", "/v1/me/groups/"+gid+"/members/"+bolaID.String(), nil)
+	for _, c := range []struct {
+		who  *client
+		want []string
+	}{
+		{ada, []string{"You created the group", "You added Bola Ade", "You made Bola Ade an admin", "Bola Ade is no longer an admin", "You removed Bola Ade"}},
+		{bola, []string{"Ada Obi added you", "Ada Obi made you an admin", "You are no longer an admin", "Ada Obi removed you"}},
+	} {
+		var got []string
+		for _, m := range gmessages(t, c.who, gid) {
+			if m["kind"] == "event" {
+				got = append(got, fmt.Sprint(m["body"]))
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Fatalf("lines: %q", got)
+		}
 	}
 }

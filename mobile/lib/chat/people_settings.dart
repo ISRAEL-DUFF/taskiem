@@ -244,7 +244,7 @@ class _PeoplePrivacyPageState extends State<PeoplePrivacyPage> {
               turn(
                 'b-hash',
                 'Show my number',
-                'To people you chat with or added. Off: they see only your name',
+                'To people you chat with or added, and everyone in groups you are in. Off: they see only your name',
                 p.showNumber,
                 _busy ? null : (v) => _put(PutMyPeoplePrivacyRequest(showNumber: v), _with(showNumber: v)),
               ),

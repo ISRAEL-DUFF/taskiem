@@ -232,11 +232,23 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
   }
 
   Future<void> _load() async {
+    unawaited(_asked());
     try {
       final g = await widget.auth.api.groupLinkPreview(code: widget.code);
       if (mounted) setState(() => (_g = g, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = groupLinkProblem(e));
+    }
+  }
+
+  /// Asked to join before, and still waiting: said again, with Take back,
+  /// also once the link was replaced or turned off.
+  Future<void> _asked() async {
+    try {
+      final r = await widget.auth.api.myGroupJoin(code: widget.code);
+      if (mounted && !_busy) setState(() => _waiting = r.waiting);
+    } on Object {
+      // The page shows without it: Join answers the same.
     }
   }
 
@@ -278,13 +290,13 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
     return TkPageScreen(
       title: 'Join a group',
       onRefresh: _load,
-      foot: g == null
+      foot: g == null && !_waiting
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
+                if (_error != null && g != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: TkErrorBox(_error!)),
                 if (_waiting) ...[
                   Semantics(
                     liveRegion: true,
@@ -297,7 +309,7 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
                   ),
                   const SizedBox(height: 8),
                   Center(child: TkInWords(label: 'Take back my request', size: 15.5, danger: true, room: const EdgeInsets.fromLTRB(16, 12, 20, 12), onTap: _busy ? null : _withdraw)),
-                ] else if (g.full)
+                ] else if (g!.full)
                   TkCallout(leading: TkSquare('b-people', color: look.orange), title: 'This group is full', sub: 'A group holds $groupMost people.', color: look.orange)
                 else
                   TkCta(label: _busy ? 'Joining…' : 'Join the group', icon: 'b-people', onTap: _busy ? null : _join),

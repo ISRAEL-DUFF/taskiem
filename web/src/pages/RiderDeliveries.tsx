@@ -19,6 +19,7 @@ import {
   riderStepWord,
   saidQuote,
   saidSub,
+  shortCashWords,
   wrongAsk,
   type SaidLine,
 } from "../lib/ridervoice";
@@ -479,7 +480,8 @@ export function RiderDeliveryPage({
   // on the way (needs_photo): Take the photo is offered either way.
   const waitsPhoto = !!o.needs_photo && held;
   const proof = (!!d?.proof_required && o.status === "arrived") || waitsPhoto;
-  const showPhoto = proof && (photo || photoAsked);
+  const short = held ? shortCashWords(o) : "";
+  const showPhoto = proof && !short && (photo || photoAsked);
   const closePhoto = () => {
     setPhoto(false);
     if (photoAsked) {
@@ -498,7 +500,9 @@ export function RiderDeliveryPage({
   // Not paid yet: the cash is what delivers it. Paid by transfer, the
   // order says so and it is Delivered again.
   const takeCash = cash > 0 && (o.status === "arrived" || waitsPhoto);
-  const next = waitsPhoto
+  const next = short
+    ? undefined
+    : waitsPhoto
     ? { s: "delivered", word: "Take the photo", line: `Delivered ${o.order_reference}` }
     : o.status === "received"
       ? { s: "accept", word: "Accept", line: `Taking ${o.order_reference}` }
@@ -587,6 +591,12 @@ export function RiderDeliveryPage({
       <ErrorBox error={act.error} />
       <RiderQuestions of={o.order_reference} onAnswered={reload} />
       <NotHome o={o} />
+      {short && (
+        <div className="warning" role="note" data-testid="rider-short">
+          <strong>The cash was short</strong>
+          <div className="hint">{short}</div>
+        </div>
+      )}
       {d?.pickup && o.status !== "delivered" && (
         <section aria-labelledby="rider-pickup">
           <h2 id="rider-pickup" className="rider-head">
@@ -662,23 +672,25 @@ export function RiderDeliveryPage({
         reference={o.order_reference}
         onWrong={reload}
       />
-      {next && (
+      {(next || short) && (
         <div className="rider-acts">
-          <button
-            type="button"
-            className="primary"
-            disabled={act.busy}
-            onClick={() =>
-              next.s === "cash"
-                ? void tookCash()
-                : next.s === "delivered" && proof
-                  ? setPhoto(true)
-                  : step(next.s, next.line)
-            }
-            data-testid="rider-next"
-          >
-            {next.word}
-          </button>
+          {next && (
+            <button
+              type="button"
+              className="primary"
+              disabled={act.busy}
+              onClick={() =>
+                next.s === "cash"
+                  ? void tookCash()
+                  : next.s === "delivered" && proof
+                    ? setPhoto(true)
+                    : step(next.s, next.line)
+              }
+              data-testid="rider-next"
+            >
+              {next.word}
+            </button>
+          )}
           {takeCash && !waitsPhoto && (
             <p className="hint" data-testid="rider-cash-hint">
               Paid by transfer? This becomes Delivered once the money arrives.

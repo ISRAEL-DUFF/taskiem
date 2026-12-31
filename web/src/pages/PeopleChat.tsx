@@ -17,8 +17,10 @@ import { clock, REACTIONS } from "../lib/linkchat";
 import {
   accountDigits,
   canSendTo,
+  ACCEPT_WORDS,
   cardKind,
   closedWords,
+  CONTACT_NAME_MOST,
   forwardCap,
   forwardSaid,
   forwardWords,
@@ -28,6 +30,7 @@ import {
   mayDeleteForEveryone,
   mergePeople,
   messageLine,
+  paidByWords,
   peopleFileURL,
   peoplePreviewURL,
   PEOPLE_TRANSFER_WARNING,
@@ -747,6 +750,7 @@ export function PeopleChatPage() {
                   card={card}
                   onOpen={card.type !== "split" ? () => setSheet({ k: "card", m }) : undefined}
                   mine={m.mine}
+                  other={c?.name}
                   onPaid={card.type === "split" && live && !c?.gone && !c?.request ? (paid) => void markPaid(m, paid) : undefined}
                   busy={act.busy}
                   wallet={
@@ -796,6 +800,9 @@ export function PeopleChatPage() {
         <div className="people-request-bar" role="group" aria-label="Message request" data-testid="request-bar">
           <p>
             <strong>{c.name}</strong> wants to chat with you. They are not told you read this unless you accept.
+          </p>
+          <p className="hint" data-testid="request-accept-words">
+            {ACCEPT_WORDS}
           </p>
           <div className="row-actions">
             <button type="button" className="primary" disabled={act.busy} onClick={() => void accept()} data-testid="request-accept">
@@ -881,6 +888,7 @@ export function PeopleChatPage() {
 export function PeopleCardView({
   card,
   mine = false,
+  other,
   onOpen,
   onPaid,
   busy,
@@ -889,6 +897,9 @@ export function PeopleCardView({
   card: PeopleCard;
   /** Ours: a share we asked for (no Copy number). */
   mine?: boolean;
+  /** The chat's other person, by the name shown: who marked a share paid (a
+   * group has none). */
+  other?: string;
   onOpen?: () => void;
   onPaid?: (paid: boolean) => void;
   busy?: boolean;
@@ -900,6 +911,7 @@ export function PeopleCardView({
   if (card.type === "saved" && card.saved) return <SavedCardView card={card.saved} mine={mine} />;
   const split = card.type === "split";
   const title = split ? splitTitle(card, naira) : card.title;
+  const paidBy = paidByWords(card, other);
   if (card.type === "basket" && card.basket_id) {
     return (
       <article className="tk-ref app-card" aria-label={`Order together: ${card.title}`} data-testid="people-card" data-type="basket">
@@ -932,7 +944,16 @@ export function PeopleCardView({
       </span>
       {split && (
         <span className="tk-ref-sub people-split-note">
-          {wallet ? "Pay from your Taskiem wallet, or with your bank app and then mark it paid." : "Taskiem moves no money: pay with your bank app, then mark it paid."}
+          {mine
+            ? "They pay you by their bank app or their Taskiem wallet."
+            : wallet
+              ? "Pay from your Taskiem wallet, or with your bank app and then mark it paid."
+              : "Taskiem moves no money: pay with your bank app, then mark it paid."}
+        </span>
+      )}
+      {split && paidBy && (
+        <span className="tk-ref-sub people-split-note" data-testid="split-paid-by">
+          {paidBy}
         </span>
       )}
       {(onOpen || onPaid || wallet || (split && !mine && card.pay_to)) && (
@@ -1056,7 +1077,7 @@ function InfoSheet({ c, onClose, onChanged }: { c: PeopleChat; onClose: () => vo
                   }}
                 >
                   <KitField label="Their name in your contacts" hint="Empty: their own name">
-                    <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+                    <input value={name} maxLength={CONTACT_NAME_MOST} onChange={(e) => setName(e.target.value)} />
                   </KitField>
                   <button type="submit" className="primary" disabled={act.busy}>
                     Save

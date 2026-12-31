@@ -24,8 +24,47 @@ import (
 // recording so the speech service hears them right. Numbers said in words
 // are read by the engine (understanding.SpokenNumbers).
 
-// voiceMaxParts is the most things one recording is taken apart into.
+// voiceMaxParts is the most things one recording is taken apart into; the
+// rest, left whole, is asked for again (voiceTooMany).
 const voiceMaxParts = 10
+
+// voiceTooMany is asked of what was said after the first ten things.
+const voiceTooMany = "I took only the first 10 things. Say these again, by themselves?"
+
+var (
+	// voiceAfterNote is another thing done, said after a note's own
+	// sentence ("note the generator needs oil. sold 2 jollof rice, 7,000").
+	voiceAfterNote = regexp.MustCompile(`(?i)^\W*(?:(?:and|then|also)\s+)*(?:(?:i|we)(?:'ve)?\s+)?(?:(?:have|don|just|also)\s+)*(?:sold|spent)\s+\S.*\d`)
+	// voiceToDo is something to do, said as a sentence of its own ("Call
+	// the fridge man on Friday"): a note, never more of the one before.
+	voiceToDo = regexp.MustCompile(`(?i)^\W*(?:(?:and|then|also|please|abeg)\s+)*(?:(?:i|we)\s+(?:must|should|need\s+to|have\s+to|want\s+to|will)\s+)?(?:call|phone|ring|remind|meet|visit|see|check|fix|repair|buy|order|find|go)\s+\S`)
+)
+
+// voiceNoteNext reports whether nxt begins a note, with what to note.
+func voiceNoteNext(nxt string) bool {
+	return voiceNoteLead.MatchString(nxt) && len(strings.Fields(voiceNoteLead.ReplaceAllString(nxt, ""))) > 1
+}
+
+// voiceNoteDoubt reports whether what follows a note with no full stop
+// between may be the note's own ("note the driver came, sold 2 rice 7000"):
+// it is asked about, never recorded at once. After something to do ("note
+// buy oil, sold 2 rice 7000"), or said of oneself, it is not.
+func voiceNoteDoubt(whole, note, nxt string) bool {
+	if !voiceNoteLead.MatchString(note) || !voiceAfterNote.MatchString(voiceToRead(nxt)) {
+		return false
+	}
+	if at := strings.Index(whole, note); at >= 0 {
+		if between, _, ok := strings.Cut(whole[at+len(note):], nxt); ok && strings.Contains(between, ".") {
+			return false
+		}
+	}
+	return !voiceSelf.MatchString(nxt) && !voiceToDo.MatchString(strings.Trim(voiceNoteThat.ReplaceAllString(voiceNoteLead.ReplaceAllString(note, ""), ""), " ,:;"))
+}
+
+var (
+	voiceSelf     = regexp.MustCompile(`(?i)^\W*(?:(?:and|then|also)\s+)*(?:i|we)\b`)
+	voiceNoteThat = regexp.MustCompile(`(?i)^\W*(?:that|to|down|say)\s+`)
+)
 
 // voiceSplitAt are where one thing may end and the next begin: "and",
 // "then", "also", a comma, a full stop.
@@ -49,10 +88,11 @@ func voiceItsBank(cur, nxt string) bool {
 // says nothing by itself ("one beans 6,500") stays with the one before,
 // so one sale's list of things is never taken apart. One piece: nil.
 func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
-	if two := voiceTwice(j.words); two != nil {
+	noted := voiceNoteLead.MatchString(j.words)
+	if two := voiceTwice(j.words); two != nil && !noted {
 		return two
 	}
-	if each := voiceEach(j.words); each != nil {
+	if each := voiceEach(j.words); each != nil && !noted {
 		return each
 	}
 	// Never inside a number said in words ("two hundred and fifty
@@ -121,9 +161,28 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	pieces = append(pieces, j.words[last:])
 	var out []string
 	cur := pieces[0]
+	// apart: a note, or something to do, said beside another thing.
+	apart := false
 	for k := 1; k < len(pieces); k++ {
 		nxt := pieces[k]
-		if room := len(out) < voiceMaxParts-1; room && voiceCounted(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && !voiceItsBank(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
+		room, stop := len(out) < voiceMaxParts, strings.Contains(seps[k-1], ".")
+		rest, _, _ := strings.Cut(j.words[locs[k-1][1]:], ". ") // to its sentence's end
+		if voiceNoteLead.MatchString(cur) {
+			// A note goes on until another thing done: in a sentence of its
+			// own, or after a comma (asked about when it may be the note's:
+			// voiceNoteDoubt).
+			if room && voiceAfterNote.MatchString(voiceToRead(rest)) && (stop || voiceNoteNext(cur)) {
+				out, cur, apart = append(out, strings.TrimSpace(cur)), nxt, true
+				continue
+			}
+			cur += seps[k-1] + nxt
+			continue
+		}
+		if room && (voiceNoteNext(rest) || stop && voiceToDo.MatchString(nxt)) && says(cur) {
+			out, cur, apart = append(out, strings.TrimSpace(cur)), nxt, true
+			continue
+		}
+		if room && voiceCounted(cur, nxt) || room && !voiceItsBank(cur, nxt) && voiceTwoPayments(cur, nxt) || room && strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && !voiceTheirPart(cur, nxt) && !voiceItsBank(cur, nxt) && says(cur) && says(nxt) && (!whole || voiceOwnThing(cur, nxt)) && !voiceOnePlan(cur, nxt) {
 			out = append(out, strings.TrimSpace(cur))
 			cur = nxt
 			continue
@@ -133,6 +192,9 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	out = append(out, strings.Trim(strings.TrimSpace(cur), ",;."))
 	if len(out) < 2 {
 		return nil
+	}
+	if apart {
+		return out
 	}
 	// One thing asked of a school, whose pieces only sound like others
 	// ("before we close today, JSS 1 A, the ones owing, let their parents
@@ -286,7 +348,7 @@ var voiceSee = map[string]string{
 	"school.results.check": "school_results", "school.results.publish": "school_results", "school.results.how": "school_results",
 }
 
-var voiceFigure = regexp.MustCompile(`₦\s?\d[\d,]*(?:\.\d{1,2})?`)
+var voiceFigure = regexp.MustCompile(`₦\s?\d+(?:,\d+)*(?:\.\d{1,2})?`)
 
 // voiceAnswerFrom is what the chat answered, as the answer's page shows it:
 // the first figure it gives, its lines (eight at most), and its page.
@@ -396,6 +458,70 @@ func (s *Server) voiceNotYours(ctx context.Context, c *chat, words string) strin
 		return "You can't see " + lowerFirst(a.Title) + " here: ask " + owner
 	}
 	return ""
+}
+
+// voiceCannot is what a role may not do, as its refusal says it.
+var voiceCannot = map[string]string{
+	"sales.sell": "record sales", "money.spent": "record money spent", "money.cash": "record cash in or out", "money.invoice": "make invoices",
+	"owe.add": "record what someone owes", "owe.paid": "record a customer's payment", "owe.send": "send customers what they owe",
+	"buying.pay": "record what a supplier was paid",
+	"stock.add":  "change the stock", "stock.new": "change the stock", "stock.adjust": "change the stock", "stock.count": "change the stock",
+	"products.add": "add products", "products.price": "change prices", "products.hide": "change products",
+	"school.pay": "record school fees", "school.remind": "send school fee reminders",
+}
+
+// voiceRoleCannot is the answer to something said that the person's role
+// may not do, of what the business has: told at once and plainly, with
+// nothing asked first and no note kept of it. "" when they may, when it is
+// a question (voiceNotYours), a note, or has not happened. action is what
+// the words were read as, "" when nothing they may do was read.
+func (s *Server) voiceRoleCannot(ctx context.Context, j voiceJob, ch chatChannel, addr, action string) string {
+	if j.forwarded || voiceIsQuestion(j.words) || voiceNoteLead.MatchString(j.words) {
+		return ""
+	}
+	c, ok := s.voiceChatOf(ctx, j, ch, addr, j.words)
+	if !ok {
+		return ""
+	}
+	on := s.chatAreas(ctx, c)
+	whole := wholeChat(c)
+	may := func(id string) bool {
+		a, ok := chatActionByID(id)
+		return !ok || s.mayAct(c, on, a) || !s.mayAct(whole, on, a)
+	}
+	own := s.everydayWorldOf(ctx, c)
+	if r, ok := everyday(j.words, own); ok && (action == "" || r.Action == "money.spent") {
+		action = r.Action
+	} else if r, loose := everydayLoose(j.words, own); !ok && action == "" && loose && r.Action == "money.spent" {
+		action = r.Action // "paid 5,000 for transport" names no supplier
+	}
+	if action == "" {
+		plain := understanding.Read(voiceToRead(j.words), understanding.Options{})
+		said := engineSaid(plain, chatActions)
+		if len(said) == 0 || len(engineSaid(plain, s.chatActionsFor(ctx, c))) > 0 || said[0].Does == doesShow {
+			return ""
+		}
+		action = said[0].ID
+		theirs := s.chatActionsFor(ctx, whole)
+		if er := engineRead(voiceToRead(j.words), theirs, understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(engineSaid(plain, theirs)))}); er.Action != "" {
+			action = er.Action
+		}
+	}
+	what := ""
+	a, known := chatActionByID(action)
+	switch {
+	case voiceNotDone(j.words, action):
+		return ""
+	case known && a.Does == doesShow:
+		return "" // a question, which says itself it is not theirs to see
+	case !may(action):
+		what = voiceOr(voiceCannot[action], "do that")
+	case action == "sales.sell" && voiceOnCreditTo.MatchString(j.words) && !may("owe.add"):
+		what = "record a sale on credit"
+	default:
+		return ""
+	}
+	return "Your role here can't " + what + ": ask " + s.ownerFirstName(ctx, c) + ". Nothing was recorded."
 }
 
 // wholeChat is the chat as one who may do everything in the business: what

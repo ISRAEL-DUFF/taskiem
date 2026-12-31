@@ -359,7 +359,7 @@ class _AmountSheetState extends State<_AmountSheet> {
 
 /// Names I listen for (docs/spec/voice.md D16, §27; drawing 7): the names
 /// sent with each recording so the speech service hears them right, and
-/// what is never sent.
+/// that no list of customers is (a name said aloud is in the recording).
 class VoiceNamesPage extends StatefulWidget {
   const VoiceNamesPage({super.key, required this.auth});
   final Auth auth;
@@ -405,7 +405,7 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
     return TkPageScreen(
       title: 'Names I listen for',
       backLabel: 'Back to voice',
-      description: 'Sent with each recording so I hear them right. Customers\' and suppliers\' names never leave Taskiem.',
+      description: 'Sent with each recording so I hear them right; when there are many, only as many as fit. No list of your customers or suppliers is sent. A name you say aloud is in the recording, which is sent to a speech service outside Taskiem.',
       hero: n == null
           ? null
           : TkPineSays(
@@ -422,10 +422,11 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
         else if (n != null) ...[
           _Words('Your products', products, count: _int(n['products_count']), empty: 'No products yet'),
           _Words('Staff and riders', people, count: _int(n['people_count']), lead: 'First names only.', empty: 'Nobody yet'),
+          _banks,
           const TkSection(
-            title: 'Never sent',
+            title: 'Customers’ and suppliers’ names',
             inset: 56,
-            children: [TkListRow(title: 'Customers’ and suppliers’ names', titleLines: 2, sub: 'Matched here, after the words come back, one letter off as when you type', subLines: 4, icon: 'b-lock')],
+            children: [TkListRow(title: 'No list of them is sent', titleLines: 2, sub: 'Matched here, after the words come back. A name you say aloud is in the recording, which is sent', subLines: 5, icon: 'b-lock')],
           ),
           const TkSection(
             title: 'Numbers',
@@ -440,6 +441,14 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
     );
   }
 }
+
+/// The banks people pay most, sent too for one who may pay (the server's
+/// voicePrompt).
+const _banks = TkSection(
+  title: 'Banks',
+  inset: 56,
+  children: [TkListRow(title: 'Sent for those who may pay', titleLines: 2, sub: 'The banks people pay most, such as OPay, Moniepoint and GTBank', subLines: 4, icon: 'b-bank')],
+);
 
 /// Some of the words sent, how many there are by the heading, and how many
 /// more after them.
@@ -474,11 +483,12 @@ List<Widget> _riderNames(List<String> words, List<String> products, List<String>
   _Words('For a rider', words, lead: 'Sent with each voice note.', shown: 12),
   if (products.isNotEmpty) _Words('Your products', products, count: _int(n['products_count'])),
   if (people.isNotEmpty) _Words('Staff', people, count: _int(n['people_count']), lead: 'First names only.'),
+  _banks,
   const TkSection(
     title: 'Customers’ names',
     inset: 56,
     children: [
-      TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back, to the deliveries you hold', subLines: 4, icon: 'b-lock'),
+      TkListRow(title: 'No list of them is sent', titleLines: 2, sub: 'Matched here, after the words come back, to the deliveries you hold. A name you say aloud is in the recording, which is sent', subLines: 6, icon: 'b-lock'),
       TkListRow(title: 'References said as you say them', titleLines: 2, sub: '“Q7R8”, “Q-seven-R-eight”, “the Yaba one”', subLines: 4, icon: 'b-hash'),
     ],
   ),
@@ -491,11 +501,12 @@ List<Widget> _schoolNames(Map<String, dynamic> n, List<String> words, List<Strin
   _Words('School words', words, lead: 'Sent with each voice note.', shown: 9),
   if (products.isNotEmpty) _Words('Your products', products, count: _int(n['products_count'])),
   if (people.isNotEmpty) _Words('Staff', people, count: _int(n['people_count']), lead: 'First names only.'),
+  _banks,
   const TkSection(
     title: 'Students’ and families’ names',
     inset: 56,
     children: [
-      TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back: to the class register for scores, to the school’s students for fees', subLines: 5, icon: 'b-lock'),
+      TkListRow(title: 'No list of them is sent', titleLines: 2, sub: 'Matched here, after the words come back: to the class register for scores, to the school’s students for fees. A name you say aloud is in the recording, which is sent', subLines: 7, icon: 'b-lock'),
       TkListRow(title: 'One I can’t place is asked', titleLines: 2, sub: '“Chinedu”: not in SS 1 Science · Who is it?', subLines: 4, icon: 'b-query'),
     ],
   ),

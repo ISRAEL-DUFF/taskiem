@@ -193,6 +193,8 @@ export type ComposerOptions<R> = {
   /** The chat a typed link's card is made for (link:…, people:…,
    * group:…, door:…, customer:…); none without it. */
   linkChat?: string;
+  /** No microphone (false): voice notes are not taken here now. */
+  mic?: boolean;
 };
 
 export function useComposer<R>(o: ComposerOptions<R>) {
@@ -555,6 +557,7 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     action.run(reply, text);
   };
   return {
+    mic: o.mic !== false,
     runAction,
     answerSheet: action.sheet,
     o,
@@ -1020,7 +1023,7 @@ export function ComposerView<R>({
               <Icon name="check" />
               <span className="sr-only">Save the edit</span>
             </button>
-          ) : !text.trim() && !file && voice.can ? (
+          ) : !text.trim() && !file && voice.can && c.mic ? (
             <MicButton
               voice={voice}
               onStart={() => c.setFileError(undefined)}

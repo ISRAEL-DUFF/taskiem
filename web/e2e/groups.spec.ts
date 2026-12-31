@@ -298,7 +298,7 @@ test("a member removed sees nothing new; a member is reported; a moderator close
   await chidi.page.goto(`/you/groups/${st.group}/info`);
   await chidi.page.getByTestId("group-member").filter({ hasText: "Dayo Ola" }).getByTestId("group-member-report").click();
   const report = chidi.page.getByTestId("group-report-sheet");
-  await report.getByLabel("Messages I don't want").check();
+  await report.getByLabel("Spam").check();
   await expect(report.getByTestId("group-report-send")).toBeDisabled();
   await expect(report).toContainText("The last 20 messages you can see, with their photos and files, go to Taskiem's moderators");
   await report.getByTestId("group-report-consent").check();

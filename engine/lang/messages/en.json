@@ -2979,6 +2979,11 @@
       "reviewed": true,
       "context": "A rider said the customer is not home: the customer and the business told"
     },
+    "rider.voice.not_home_again": {
+      "text": "{reference}: customer not home · {told} and {business} were told a few minutes ago. No new message was sent.",
+      "reviewed": true,
+      "context": "A rider said again, within ten minutes, that the customer is not home: both were told already, and nothing new was sent"
+    },
     "rider.voice.not_open": {
       "text": "{ref} is no longer open with you: nothing was changed",
       "reviewed": true,
@@ -2988,6 +2993,16 @@
       "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
       "reviewed": true,
       "context": "A rider's voice note with no step in it"
+    },
+    "rider.voice.not_yet": {
+      "text": "Nothing was changed, and nobody was told: say the step once it is done. If you can't do it, call the business.",
+      "reviewed": true,
+      "context": "A rider said a step has not happened (\"I have not picked up\", \"I can't deliver it\"): nothing is moved and nobody is told"
+    },
+    "rider.voice.off": {
+      "text": "{business} does not take voice notes, so nothing was changed. Please type your step: picked up, on my way, at the door, delivered.",
+      "reviewed": true,
+      "context": "To a rider who sent a voice note to a business that has voice off: no step was taken, type it"
     },
     "rider.voice.on_way_already": {
       "text": "Already on its way · {told} was told at {time}",
@@ -3003,6 +3018,11 @@
       "text": "{reference} needs a photo: take it and it is delivered",
       "reviewed": true,
       "context": "A rider said delivered where the business asks for a photo: the step waits for it"
+    },
+    "rider.voice.photo_short": {
+      "text": "{reference}: you said {amount} of the {due} due. {business} was told, and nothing was recorded. Once they record the cash, take the photo and it is delivered.",
+      "reviewed": true,
+      "context": "A rider said the cash was short where the business asks for a photo: the photo waits until the business has recorded the cash"
     },
     "rider.voice.picked_up": {
       "text": "{reference} picked up · {told} told",
@@ -3638,6 +3658,36 @@
       "text": "{time} tomorrow",
       "reviewed": true,
       "context": "A clock time tomorrow, inside a sentence: Pay by 13:24 tomorrow."
+    },
+    "wa.pay.stop.later": {
+      "text": "I can't set a payment for later, so nothing was made ready. Leave out the day to pay now, or say “remind me to pay Bayo tomorrow”.",
+      "reviewed": true,
+      "context": "A payment for another day was asked: none is set for later"
+    },
+    "wa.pay.stop.naira": {
+      "text": "I can only make payments in naira, so nothing was made ready. Give the amount in naira, like “send 5,000 to Bayo”.",
+      "reviewed": true,
+      "context": "A payment in dollars, pounds or euros was asked: only naira is paid"
+    },
+    "wa.pay.stop.none": {
+      "text": "No payment was made ready",
+      "reviewed": true,
+      "context": "Said after a payment the person said not to make was kept as a note"
+    },
+    "wa.pay.stop.role": {
+      "text": "Your role here can't make payments or buy airtime and bills: ask {owner}. Nothing was made ready.",
+      "reviewed": true,
+      "context": "Someone whose role may not pay asked to pay, or buy airtime or bills; {owner} is the owner's first name"
+    },
+    "wa.pay.stop.sent": {
+      "text": "It sounds sent already, so no payment was made ready. To put it in your records, say “I paid Bayo 5,000”.",
+      "reviewed": true,
+      "context": "Money was said to be sent already: it is not sent again"
+    },
+    "wa.pay.stop.two": {
+      "text": "That sounds like two payments in one, so nothing was made ready. Give them one at a time.",
+      "reviewed": true,
+      "context": "Two payments, or a payment and a purchase, came as one"
     },
     "wa.reorder.title": {
       "text": "*Approve these orders?* {total}",
@@ -5123,6 +5173,26 @@
       "text": "{ref} is offered to {rider}. I'll tell you if they can't take it.",
       "reviewed": true,
       "context": "The order was offered to a rider"
+    },
+    "wa.dispatch.accept_first": {
+      "text": "Accept order {ref} first. Then you can give it to a rider.",
+      "reviewed": true,
+      "context": "An order offered to a rider before the business accepted it"
+    },
+    "wa.dispatch.pay_first": {
+      "text": "Order {ref} is not paid yet. It can go to a rider once it is paid.",
+      "reviewed": true,
+      "context": "An order offered to a rider before it is paid"
+    },
+    "wa.dispatch.no_delivery": {
+      "text": "Order {ref} is not for delivery, so no rider is needed.",
+      "reviewed": true,
+      "context": "An order for pickup offered to a rider"
+    },
+    "wa.dispatch.not_open": {
+      "text": "Order {ref} can't go to a rider now: it is {status}.",
+      "reviewed": true,
+      "context": "An order offered to a rider in a state it cannot go out in; {status} is the order's state"
     },
     "wa.dispatch.refused": {
       "text": "Not now: {reason}",
@@ -7065,12 +7135,12 @@
       "context": "Starting to keep stock needs storefront.manage"
     },
     "wa.stock.denied": {
-      "text": "Changing {org}'s stock needs table.edit, which your role does not include.",
+      "text": "Your role in {org} can't change the stock. Ask an owner or an admin.",
       "reviewed": true,
       "context": "Changing stock needs table.edit"
     },
     "wa.stock.denied_read": {
-      "text": "Seeing {org}'s stock needs table.read, which your role does not include.",
+      "text": "Your role in {org} can't see the stock. Ask an owner or an admin.",
       "reviewed": true,
       "context": "Seeing stock needs table.read"
     },
@@ -7433,6 +7503,11 @@
       "text": "To add *{name}* to your products at {price}, send *add product {name} {price}*.",
       "reviewed": true,
       "context": "After a sale of something not in the catalogue: how to add it, at the price the sale says"
+    },
+    "wa.sale.not_lowered": {
+      "text": "Your stock of *{name}* was not lowered. To take it off, say *used {off}*.",
+      "reviewed": true,
+      "context": "A sale recorded of a thing that is in the stock but not sold as a product; {off} is how many of it, like 2 cartons of Coke"
     },
     "wa.sale.add_unlisted": {
       "text": "To add *{name}* to your products, send *add product {name}* and its price, like *add product {name} 1,500*.",
@@ -8435,7 +8510,7 @@
       "context": "a notebook debt recorded"
     },
     "wa.debt.denied": {
-      "text": "You cannot record debts or payments in {org} (it takes invoice.manage).",
+      "text": "You cannot record debts or payments in {org}. Ask an owner or an admin.",
       "reviewed": true,
       "context": "debtor book words without invoice.manage"
     },
@@ -13720,7 +13795,7 @@
       "context": "School words in the chat (api/chat_school_words.go): no to a read-back"
     },
     "school.words.remind_sent": {
-      "text": "Reminders sent to {families} families, for {students} students.",
+      "text": "Reminders sent. Families: {families}. Students: {students}.",
       "reviewed": true,
       "context": "School words in the chat (api/chat_school_words.go): remind: sent"
     },
@@ -13919,6 +13994,16 @@
       "reviewed": true,
       "context": "A quiet line under a customer's voice note in their own app: it was not answered at once, the business's people answer it"
     },
+    "customer.voice.off": {
+      "text": "{business} can't play voice notes here. Please type your message.",
+      "reviewed": true,
+      "context": "To a customer who sent a voice note on WhatsApp to a business that has voice off: it could not be played, type it"
+    },
+    "customer.voice.too_long": {
+      "text": "That voice note is over a minute long, so it was not put in words. {business} can play it. For a quicker answer, say it again in shorter parts, or type it.",
+      "reviewed": true,
+      "context": "To a customer whose voice note is over a minute long: it was kept for the business to play, not put in words; say it in shorter parts or type it"
+    },
     "customer.answer.order": {
       "text": "Your order {reference} with {business}: {status}.",
       "reviewed": true,
@@ -13948,6 +14033,16 @@
       "text": "You owe {business} nothing now.",
       "reviewed": true,
       "context": "Answer at once to a customer asking what they owe: nothing"
+    },
+    "customer.answer.owe_no_invoice": {
+      "text": "You have no unpaid invoice with {business}.",
+      "reviewed": true,
+      "context": "Answer at once to a customer asking what they owe: no invoice is unpaid, and the lines after it name their orders that are not paid yet"
+    },
+    "customer.answer.order_due": {
+      "text": "Order {reference}: {due} not paid yet.",
+      "reviewed": true,
+      "context": "Answer about what a customer owes: one order of theirs not paid yet (it has no invoice), and what is left to pay on it"
     },
     "customer.answer.invoice": {
       "text": "Invoice {number}: {due} to pay.",

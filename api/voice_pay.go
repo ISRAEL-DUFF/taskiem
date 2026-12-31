@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/saved"
 )
 
@@ -50,6 +53,38 @@ type voicePayment struct {
 	AmountKobo int64      `json:"amount_kobo"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	RanOut     bool       `json:"ran_out"`
+	// warnings are those of a typed payment, said in the chat it came from
+	// (voiceLoad).
+	warnings []string
+}
+
+// voicePayChatNotes are what a chat says under a payment ready by voice:
+// its warnings, and until when it waits.
+func voicePayChatNotes(v VoiceCommand) []string {
+	if v.Payment == nil || v.Payment.Status != "prepared" || v.Payment.RanOut {
+		return nil
+	}
+	notes := slices.Clone(v.Payment.warnings)
+	if v.Payment.ExpiresAt != nil {
+		notes = append(notes, "It waits until "+v.Payment.ExpiresAt.In(lagos()).Format("15:04")+", then it runs out.")
+	}
+	return notes
+}
+
+// voicePayWarnTx sets the warnings of v's payment, while it waits.
+func voicePayWarnTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *VoiceCommand) error {
+	if v.State != "ready_to_pay" || v.Payment == nil || v.Payment.Status != "prepared" || v.MadeID == nil {
+		return nil
+	}
+	x, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE tenant_id = $1 AND id = $2`, tenant, *v.MadeID))
+	if err != nil {
+		return err
+	}
+	if x.Again, err = paidAgainTx(ctx, tx, tenant, x); err != nil {
+		return err
+	}
+	v.Payment.warnings = payWarnings(lang.EN, x)
+	return nil
 }
 
 // voicePaymentWaitsTx starts a payment's hour.
@@ -106,21 +141,56 @@ func voicePaymentReplacedTx(ctx context.Context, tx pgx.Tx, was uuid.UUID, x *pa
 	if x.ExpiresAt == nil {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `UPDATE voice_commands SET made_id = $2, state = 'ready_to_pay', updated_at = now()
+	_, err := tx.Exec(ctx, `UPDATE voice_commands SET made_id = $2, state = 'ready_to_pay', warned_at = NULL, updated_at = now()
 		WHERE made_kind = 'payment' AND made_id = $1 AND state IN ('ready_to_pay', 'nothing')`, was, x.ID)
 	return err
 }
 
+// voicePayAgainFor is how long after it ran out a payment said can be
+// prepared again from its voice note.
+const voicePayAgainFor = 24 * time.Hour
+
 // voicePaymentsSettledTx closes a person's commands whose payment is done
-// with: sent when it was paid or tried, nothing to do when it was cancelled
-// or ran out. Their recordings are then kept only as long as any other's.
+// with: sent when it was paid or tried, nothing to do when it was cancelled,
+// or a day after it ran out. Their recordings are then kept only as long as
+// any other's. One that has just run out is told in the bell, once.
 func voicePaymentsSettledTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) error {
-	_, err := tx.Exec(ctx, `UPDATE voice_commands v SET state = CASE WHEN p.status IN ('prepared', 'cancelled') THEN 'nothing' ELSE 'sent' END,
+	if _, err := tx.Exec(ctx, `UPDATE voice_commands v SET state = CASE WHEN p.status IN ('prepared', 'cancelled') THEN 'nothing' ELSE 'sent' END,
 		sorted_at = now(), updated_at = now()
 		FROM payments p WHERE v.tenant_id = $1 AND v.user_id = $2 AND v.state = 'ready_to_pay' AND v.made_kind = 'payment'
 		  AND p.tenant_id = v.tenant_id AND p.id = v.made_id
-		  AND (p.status IN ('paid', 'failed', 'rejected', 'cancelled', 'reversed') OR p.status = 'prepared' AND p.expires_at <= now())`, tenant, user)
-	return err
+		  AND (p.status IN ('paid', 'failed', 'rejected', 'cancelled', 'reversed') OR p.status = 'prepared' AND p.expires_at <= now() - $3::interval)`,
+		tenant, user, voicePayAgainFor.String()); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `UPDATE voice_commands v SET warned_at = now()
+		FROM payments p WHERE v.tenant_id = $1 AND v.user_id = $2 AND v.state = 'ready_to_pay' AND v.made_kind = 'payment' AND v.warned_at IS NULL
+		  AND p.tenant_id = v.tenant_id AND p.id = v.made_id AND p.status = 'prepared' AND p.expires_at <= now()
+		RETURNING p.id, p.payee_title, p.amount_kobo`, tenant, user)
+	if err != nil {
+		return err
+	}
+	type gone struct {
+		id    uuid.UUID
+		payee string
+		kobo  int64
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (gone, error) {
+		var g gone
+		return g, r.Scan(&g.id, &g.payee, &g.kobo)
+	})
+	if err != nil {
+		return err
+	}
+	for _, g := range out {
+		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{user}, notices.Notice{Kind: "voice_pay_ran_out",
+			Title: "Your payment of " + naira(g.kobo) + " to " + g.payee + " ran out",
+			Body:  "A payment you say waits 1 hour. Nothing was sent. Open it to prepare it again.",
+			Link:  "/payments/" + g.id.String(), Group: "voice_pay_ran_out:" + g.id.String()}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // voiceWithPaymentsTx sets how each command's payment stands now.

@@ -7,7 +7,7 @@
 // runs and forms are the web's pages: they open in the browser (§3.5).
 
 import '../voice/voice_command.dart' show VoiceCommandPage;
-import '../voice/voice_list.dart' show VoiceTab, voiceNoteOnWords, voiceWeekWords;
+import '../voice/voice_list.dart' show VoiceTab, voiceNoteOnWords, voiceNoteWhose, voiceWeekWords;
 import '../voice/voice_queue.dart' show VoiceCommand, VoiceQueue, voiceApi;
 import '../screens/sign_in_way.dart' show SignInWayCallout, needsSignInWay;
 
@@ -931,10 +931,10 @@ class _TodayTabState extends State<_Today> with Polling {
             for (final n in back)
               TkListRow(
                 title: '“${n.words}”',
-                sub: voiceNoteOnWords(n, now),
+                sub: voiceNoteOnWords(n, now, me: _auth.me?.user?.id),
                 icon: 'b-note',
                 square: look.lime,
-                semanticsLabel: 'Your note: ${n.words}. Open it',
+                semanticsLabel: '${voiceNoteWhose(n, _auth.me?.user?.id)}: ${n.words}. Open it',
                 onTap: () => _go(VoiceCommandPage(auth: _auth, command: n, now: _tab.now ?? DateTime.now)),
               ),
             if (unread != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(unread)),

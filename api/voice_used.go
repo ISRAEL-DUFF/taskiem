@@ -220,14 +220,30 @@ func (s *Server) voiceFromNotes(ctx context.Context, j voiceJob, end voiceEnd) v
 	case len(notes) == 0:
 		end.line = "I have no notes that say that."
 	case len(notes) == 1:
-		end.line = fmt.Sprintf("You noted %s: “%s”", voiceNoteWhen(notes[0].SaidAt, j.saidAt), notes[0].Words)
+		end.line = fmt.Sprintf("%s noted %s: “%s”", voiceNoteWho(notes[0], j.user), voiceNoteWhen(notes[0].SaidAt, j.saidAt), notes[0].Words)
 	default:
-		end.line = fmt.Sprintf("%d notes%s, the newest: “%s” (%s)", len(notes), about, notes[0].Words, voiceNoteWhen(notes[0].SaidAt, j.saidAt))
+		when := voiceNoteWhen(notes[0].SaidAt, j.saidAt)
+		if who := voiceNoteWho(notes[0], j.user); who != "You" {
+			when = who + ", " + when
+		}
+		end.line = fmt.Sprintf("%d notes%s, the newest: “%s” (%s)", len(notes), about, notes[0].Words, when)
 	}
 	for _, v := range notes[:min(len(notes), voiceFromNotesMax)] {
 		end.fromNotes = append(end.fromNotes, v.ID)
 	}
 	return end
+}
+
+// voiceNoteWho is who said a note, to the one asking: "You", or their
+// name (a manager's answers are from everyone's notes).
+func voiceNoteWho(v VoiceCommand, asks uuid.UUID) string {
+	if v.By.ID == asks {
+		return "You"
+	}
+	if v.By.Name == "" {
+		return "Someone else"
+	}
+	return v.By.Name
 }
 
 // voiceNoteWhen is when a note was said, as an answer says it: "today",

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ApiError, OFFLINE } from "../api";
-import { NO_NETWORK, insertWords, overBy, overWords, setVoiceTypeOn, takeOut, voiceTypeBox, voiceTypeOn, voiceTypeProblem } from "./voiceType";
+import { NO_NETWORK_AFTER, insertWords, overBy, overWords, setVoiceTypeOn, takeOut, voiceTypeBox, voiceTypeOn, voiceTypeProblem } from "./voiceType";
 
 describe("which boxes get the microphone", () => {
   it("3 lines or more, or a limit of 200 or more", () => {
@@ -96,15 +96,23 @@ describe("over the limit", () => {
 
 describe("problems in words", () => {
   it("no network, voice off, over the allowance, nothing heard", () => {
-    expect(voiceTypeProblem(new ApiError(0, OFFLINE)).text).toBe(NO_NETWORK);
+    expect(voiceTypeProblem(new ApiError(0, OFFLINE)).text).toBe(NO_NETWORK_AFTER);
     expect(voiceTypeProblem(new ApiError(409, "voice_off", [], { error: "voice_off" })).off).toBe(true);
     expect(voiceTypeProblem(new ApiError(503, "unavailable", [], { error: "unavailable" })).off).toBe(true);
     expect(voiceTypeProblem(new ApiError(429, "over_day", [], { error: "over_day", message: "Over today's voice minutes." })).text).toBe("Over today's voice minutes.");
     expect(voiceTypeProblem(new ApiError(422, "nothing_heard", [], { error: "nothing_heard" })).text).toBe("Nothing heard: try again closer to the microphone.");
   });
+  it("the same recording can be sent again only when nothing was wrong with it", () => {
+    const again = (status: number, code: string) => !!voiceTypeProblem(new ApiError(status, code, [], { error: code, code })).again;
+    expect(again(0, OFFLINE)).toBe(true);
+    expect(again(502, "no_answer")).toBe(true);
+    expect(again(500, "internal")).toBe(true);
+    for (const [status, code] of [[409, "voice_off"], [503, "unavailable"], [429, "over_month"], [422, "nothing_heard"], [413, "too_large"], [415, "not_audio"]] as const) expect(again(status, code)).toBe(false);
+  });
+
   it("the server's own words where it has them, ours otherwise", () => {
     expect(voiceTypeProblem(new ApiError(409, "voice_off", [], { error: "voice_off", code: "voice_off", message: "Voice is off here." })).text).toBe("Voice is off here.");
-    expect(voiceTypeProblem(new ApiError(502, "no_answer", [], { error: "no_answer", code: "no_answer" })).text).toBe("Couldn't hear it this time: try again.");
+    expect(voiceTypeProblem(new ApiError(502, "no_answer", [], { error: "no_answer", code: "no_answer" })).text).toBe("What you said could not be written down just now. It is kept here: try again.");
     expect(voiceTypeProblem(new ApiError(400, "too_long", [], { error: "too_long", code: "too_long" })).text).toBe("That was longer than five minutes: say it in parts.");
     expect(voiceTypeProblem(new ApiError(413, "too_large", [], { error: "too_large" })).text).toBe("That recording is too big: say it in parts.");
     expect(voiceTypeProblem(new ApiError(415, "not_audio", [], { error: "not_audio" })).text).toBe("This browser's recording could not be read: type it instead.");

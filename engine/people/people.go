@@ -30,6 +30,7 @@ package people
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -55,6 +56,10 @@ func (a Audience) valid() bool { return a == Everyone || a == Contacts || a == N
 var (
 	// ErrInvalid is a setting, name or request the rules refuse.
 	ErrInvalid = errors.New("people: not valid")
+	// ErrName is a name for a contact that is too long (or not one line).
+	ErrName = fmt.Errorf("%w: a contact's name is one line of at most 80 letters", ErrInvalid)
+	// ErrFull is a contact added past MaxContacts.
+	ErrFull = fmt.Errorf("%w: at most %d contacts", ErrInvalid, MaxContacts)
 	// ErrNotFound: no such person (or not one this viewer may reach).
 	ErrNotFound = errors.New("people: no such person")
 	// ErrLimit: a limit against looking people up many at a time.
@@ -443,12 +448,15 @@ func cleanName(name string) (string, bool) {
 
 // AddContact adds contact to person's contacts (again: the name and
 // source change), with a name they give it ("" for none). ErrInvalid for
-// themself, a bad name, a source that is not one or more than
-// MaxContacts; ErrNotFound for no active account. The caller has checked
+// themself or a source that is not one, ErrName for a bad name, ErrFull
+// past MaxContacts; ErrNotFound for no active account. The caller has checked
 // that person may reach contact (an add token, or their chat).
 func (p *People) AddContact(ctx context.Context, person, contact uuid.UUID, name, source string) error {
 	name, ok := cleanName(name)
-	if !ok || person == contact || (source != FromNumber && source != FromLink && source != FromContacts && source != FromChat) {
+	if !ok {
+		return ErrName
+	}
+	if person == contact || (source != FromNumber && source != FromLink && source != FromContacts && source != FromChat) {
 		return ErrInvalid
 	}
 	return db.InPersonTx(ctx, p.Pool, person, func(tx pgx.Tx) error {
@@ -472,7 +480,7 @@ func (p *People) AddContact(ctx context.Context, person, contact uuid.UUID, name
 			ON CONFLICT (person_id, contact_id) DO UPDATE SET name = COALESCE(EXCLUDED.name, person_contacts.name)`,
 			person, contact, named, source, n < MaxContacts)
 		if err == nil && tag.RowsAffected() == 0 {
-			return ErrInvalid
+			return ErrFull
 		}
 		return err
 	})
@@ -483,7 +491,7 @@ func (p *People) AddContact(ctx context.Context, person, contact uuid.UUID, name
 func (p *People) RenameContact(ctx context.Context, person, contact uuid.UUID, name string) error {
 	name, ok := cleanName(name)
 	if !ok {
-		return ErrInvalid
+		return ErrName
 	}
 	var named *string
 	if name != "" {

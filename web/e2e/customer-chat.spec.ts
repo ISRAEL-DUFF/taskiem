@@ -231,7 +231,7 @@ test("a customer opens a chat link, signs in by phone in the browser, and chats 
   await person.getByRole("button", { name: "More about this conversation" }).click();
   await person.getByRole("menuitem", { name: "Report" }).click();
   const report = person.getByTestId("report-sheet");
-  await report.getByLabel("Messages I don't want").check();
+  await report.getByLabel("Spam").check();
   await expect(report.getByTestId("report-send")).toBeDisabled();
   await report.getByRole("checkbox").check();
   await check(person, "the report sheet", 390);

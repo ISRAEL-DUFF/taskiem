@@ -13,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -404,16 +405,29 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 	if x.BalanceKobo != nil {
 		lines = append(lines, c.t("wa.pay.balance_after", "amount", invoicing.Naira(*x.BalanceKobo-x.AmountKobo-fee)))
 	}
+	return strings.Join(append(append(lines, payWarnings(c.lang.Tag, x)...), s.payConfirmLine(c, x)), "\n")
+}
+
+// payWarnings are what the person confirming a payment is warned of, typed
+// or said by voice.
+func payWarnings(l lang.Tag, x payment) []string {
+	var lines []string
+	if x.Kind == "bill" {
+		if x.Again {
+			lines = append(lines, tr(l, "wa.bill.again"))
+		}
+		return lines
+	}
 	if x.FirstPayment {
-		lines = append(lines, c.t("wa.pay.first"))
+		lines = append(lines, tr(l, "wa.pay.first"))
 	}
 	if x.ChangedAccount {
-		lines = append(lines, c.t("wa.pay.changed"))
+		lines = append(lines, tr(l, "wa.pay.changed"))
 	}
 	if x.Again {
-		lines = append(lines, c.t("wa.pay.again"))
+		lines = append(lines, tr(l, "wa.pay.again"))
 	}
-	return strings.Join(append(lines, s.payConfirmLine(c, x)), "\n")
+	return lines
 }
 
 // payConfirmLine says where a prepared payment is confirmed: the last line

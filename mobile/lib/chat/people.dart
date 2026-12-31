@@ -55,8 +55,13 @@ class ChatsKeptRow extends StatelessWidget {
 const peopleKeptWords =
     'Your chats with people are kept by Taskiem, sealed on its servers, so they show on every phone you sign in on. '
     'Taskiem’s servers can open them: they are not end-to-end encrypted. '
-    'No one at Taskiem reads them, except a moderator when you report a chat, or when the law requires it. '
+    'No one at Taskiem reads them, except a moderator when you or the other person reports the chat or when our safety checks stop a message, or when the law requires it. '
     'Automated checks look for scams in messages from people you don’t know. Your chats are never used for ads or to train AI.';
+
+/// Over a request's Accept: what accepting lets them see and do (the web's
+/// ACCEPT_WORDS, word for word).
+const peopleAcceptWords =
+    'Accepting also adds them to your contacts. They can then see and do what you let your contacts, such as see your photo, when you were last here and that you read their messages, or add you to groups. You choose this in Privacy with people.';
 
 /// The answer of a chat that is not a person's (a deleted account).
 const deletedAccount = 'Deleted account';

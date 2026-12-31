@@ -20,6 +20,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 )
 
 // voiceHeldLine says what a held command made: "Invoice INV-0012, Ada,
@@ -60,7 +61,7 @@ func (s *Server) voiceSendMade(r *http.Request, id uuid.UUID) (ok bool, err erro
 		}
 		invoice, ok = *j.madeID, true
 		if !p.Can(PermInvoiceManage) {
-			return errForbidden
+			return fmt.Errorf("%w: your role can't send invoices: ask the owner", errForbidden)
 		}
 		speaker, err := s.voiceSpeaker(r.Context(), j)
 		if err != nil {
@@ -81,8 +82,19 @@ func (s *Server) voiceSendMade(r *http.Request, id uuid.UUID) (ok bool, err erro
 	}
 	// Finished even when the one who tapped goes.
 	ctx := context.WithoutCancel(r.Context())
-	back := func() {
+	back := func(why string) {
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+			if why != "" {
+				// Said where Send is, so it is seen it did not go.
+				said, err := s.voiceSaidTx(ctx, tx, p.TenantID, id)
+				if err != nil {
+					return err
+				}
+				said.Question, said.Reason = why, why
+				if err := s.voiceSetSaidTx(ctx, tx, p.TenantID, id, said); err != nil {
+					return err
+				}
+			}
 			_, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'held', claim = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2 AND state = 'sending' AND claim = $3`,
 				p.TenantID, id, claim)
 			return err
@@ -93,16 +105,26 @@ func (s *Server) voiceSendMade(r *http.Request, id uuid.UUID) (ok bool, err erro
 	sent, err := s.Invoices.Send(ctx, p.TenantID, invoice.String(), p.Actor(), "voice:"+id.String())
 	switch {
 	case errors.Is(err, invoicing.ErrState):
-		back()
+		back("")
 		return true, fmt.Errorf("%w: the invoice can't be sent as it is now; open it", errConflict)
 	case err != nil:
-		back()
+		back("")
 		return true, err
 	}
-	line := fmt.Sprintf("Invoice %s sent to %s", sent.Invoice.Number, sent.Invoice.Customer.Name)
-	if len(sent.Queued) == 0 && sent.Invoice.Status != "sent" {
-		line = fmt.Sprintf("Invoice %s saved: messages to customers are not set up", sent.Invoice.Number)
+	if went, err := s.voiceInvoiceWent(ctx, p.TenantID, id, sent); err != nil {
+		back("")
+		return true, err
+	} else if !went {
+		why := tr(lang.EN, "wa.debt.sent_nothing", "name", sent.Invoice.Customer.Name)
+		if s.Invoices.Messages == nil {
+			why = "Nothing went: messages to customers are not set up. Open the invoice and share its link."
+		} else if sent.Invoice.Customer.Phone == "" && sent.Invoice.Customer.Email == "" {
+			why = "Nothing went: Taskiem has no phone number or email for " + sent.Invoice.Customer.Name + ". Add one, then Send."
+		}
+		back(why)
+		return true, nil
 	}
+	line := fmt.Sprintf("Invoice %s sent to %s", sent.Invoice.Number, sent.Invoice.Customer.Name)
 	return true, db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'sent', claim = NULL, sorted_by = $3, sorted_at = now(), updated_at = now()
 			WHERE tenant_id = $1 AND id = $2 AND state = 'sending' AND claim = $4`, p.TenantID, id, p.UserID, claim)
@@ -118,6 +140,22 @@ func (s *Server) voiceSendMade(r *http.Request, id uuid.UUID) (ok bool, err erro
 		}
 		return auditTx(r.WithContext(ctx), tx, "voice.send", id.String(), map[string]any{"invoice": invoice.String()})
 	})
+}
+
+// voiceInvoiceWent reports whether an invoice's Send reached anything: a
+// message queued now, or by an earlier Send of this command that did not
+// finish; a linked business sees it in its own Taskiem.
+func (s *Server) voiceInvoiceWent(ctx context.Context, tenant, command uuid.UUID, sent invoicing.Sent) (bool, error) {
+	if len(sent.Queued) > 0 || strings.HasPrefix(sent.Invoice.Customer.Key, "link:") {
+		return true, nil
+	}
+	key := "invoice:" + sent.Invoice.ID.String() + ":voice:" + command.String()
+	var went bool
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM platform_messages WHERE tenant_id = $1 AND dedup_key IN ($2 || ':sms', $2 || ':email'))
+			OR EXISTS (SELECT 1 FROM whatsapp_outbox WHERE tenant_id = $1 AND dedup_key = $2 || ':chat')`, tenant, key).Scan(&went)
+	})
+	return went, err
 }
 
 // voiceSend is POST …/send: a held command's message sent; one that
@@ -190,6 +228,9 @@ func (s *Server) voiceSendAll(w http.ResponseWriter, r *http.Request) {
 		if got, gerr := s.voiceGet(r, id); gerr == nil {
 			res.Now = &got
 			res.Sent = got.State == "sent" || got.State == "recorded"
+			if !res.Sent && res.Error == "" {
+				res.Error = voiceOr(got.Reason, got.Question)
+			}
 		}
 		if res.Sent {
 			out.Sent++

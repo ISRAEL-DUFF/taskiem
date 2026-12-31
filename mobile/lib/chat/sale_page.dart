@@ -70,7 +70,7 @@ class _SalePageState extends State<_SalePageOpen> {
   }
 
   Future<void> _deleteRecording(VoiceCommand v) async {
-    if (!await askSure(context, title: 'Delete the recording?', body: 'The sale and its words stay.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: v.parts > 1 ? 'The recording goes for all ${v.parts} things said in it. The sale stays, and the words.' : 'The sale and its words stay.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await _page.auth.transport.send('DELETE', '$voiceApi/${v.id}/recording');
       if (!mounted) return;
@@ -171,7 +171,8 @@ class _SalePageState extends State<_SalePageOpen> {
               ),
           ],
         ),
-        if (v != null && v.hasRecording)
+        // Who said it, or who manages the business: nobody else may.
+        if (v != null && v.hasRecording && v.canSort)
           Column(
             children: [
               TkTextButton(label: 'Delete the recording', danger: true, lines: 2, onTap: () => _deleteRecording(v)),

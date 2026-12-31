@@ -1386,6 +1386,7 @@ func (s *Server) schoolRemindSend(ctx context.Context, c *chat, cs *chatSchool) 
 		out, err := s.schoolsSvc().SendReminders(ctx, c.tenant.ID, schools.RemindIn{Students: ids, Rung: rung, Key: k}, c.p.Actor())
 		if errors.Is(err, schools.ErrInvalid) || errors.Is(err, schools.ErrState) {
 			schoolSee(c, "", "")
+			c.notSent = sent == 0
 			return c.say(ctx, s, c.t("school.words.refused", "reason", whatsapp.SafeText(schools.Plain(err))))
 		}
 		if err != nil {
@@ -1412,6 +1413,7 @@ func (s *Server) schoolRemindSend(ctx context.Context, c *chat, cs *chatSchool) 
 	}
 	schoolSee(c, "school_debtors", "")
 	if sent == 0 {
+		c.notSent = true
 		msg := c.t("school.words.remind_sent_none")
 		if len(reasons) > 0 {
 			msg += " " + whatsapp.SafeText(strings.Join(reasons, "; "))

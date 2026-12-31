@@ -12,6 +12,7 @@ import {
   riderStepWord,
   saidStepWords,
   saidSub,
+  shortCashWords,
   stepSaid,
   wrongAsk,
   type SaidLine,
@@ -111,6 +112,9 @@ describe("a rider's Deliveries", () => {
 
   it("says each row as drawn", () => {
     expect(riderRowSub(order({}))).toBe("to Yaba · at the door 11:40 · cash ₦18,500");
+    expect(shortCashWords(order({}))).toBe("");
+    const short = shortCashWords(order({ delivery: { ...DROP, cash_kobo: 1_850_000, short_kobo: 1_500_000 } }));
+    expect(short).toContain("₦15,000 of the ₦18,500 due. Nothing is recorded");
     expect(riderRowSub(order({ status: "dispatched", delivery: { ...DROP, cash_kobo: 0 } }))).toBe("to Yaba · picked up 11:20");
     expect(
       riderRowSub(

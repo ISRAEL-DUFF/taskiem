@@ -797,7 +797,8 @@ class GroupChatData extends ChangeNotifier {
 
   Future<bool> setAdmin(String person, bool admin) => _act(() async {
     await api.setGroupAdmin(id: id, person: person, body: SetGroupAdminRequest(admin: admin));
-    await readMembers();
+    // The group too: your own role may be what changed.
+    await Future.wait([readMembers(), _group()]);
   });
 
   Future<bool> remove(String person) => _act(() async {
@@ -1202,7 +1203,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
       reply: write && live ? () => setState(() => _reply = m) : null,
       words: live && m.card == null ? m.body : '',
       edit: edit ? () => _startEdit(m) : null,
-      forward: live && m.card?.type != 'split',
+      forward: live && !const {'split', 'basket'}.contains(m.card?.type),
       star: live ? () => d.star(m) : null,
       starred: m.starred == true,
       info: m.mine && live ? () => showReadBy(context, d, m) : null,

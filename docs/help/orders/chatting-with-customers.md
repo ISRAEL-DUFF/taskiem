@@ -167,7 +167,7 @@ This works only for a customer in the app. It goes at once, without asking, and 
 
 1. Open the customer's chat.
 2. Tap **+** beside the box.
-3. Tap **A photo** to choose one from your gallery, or **A PDF** to choose a file. It is sent as soon as you choose it.
+3. Tap **A photo** to choose one from your gallery, or **A document** to choose a file: PDF, Word, Excel, PowerPoint or text. It is sent as soon as you choose it.
 
 **What happens next:** the customer sees the photo or file in the chat.
 

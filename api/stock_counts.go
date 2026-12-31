@@ -178,7 +178,9 @@ type countChat struct {
 	Lines  []stock.CountLine `json:"lines"`
 	Next   int               `json:"next"`
 	Asking bool              `json:"asking,omitempty"`
-	Reason string            `json:"reason,omitempty"`
+	// Converted say the lines said in another unit than their item's.
+	Converted []string `json:"converted,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
 }
 
 // waStockCount answers "count rice 12, indomie 40: rats", and "count" to
@@ -227,6 +229,7 @@ func (s *Server) countFrom(ctx context.Context, c *chat, ask *countSizeAsk) erro
 		byID[it.ID] = it
 	}
 	got := map[string]int64{}
+	var converted []string
 	for i, x := range ask.Said {
 		var match []stock.Item
 		if id, chosen := ask.Chosen[i]; chosen {
@@ -256,13 +259,35 @@ func (s *Server) countFrom(ctx context.Context, c *chat, ask *countSizeAsk) erro
 			}
 			return c.say(ctx, s, c.t("wa.shop.no_item", "name", whatsapp.SafeText(x.Name)))
 		}
+		if it := match[0]; x.Unit != "" && it.Uses <= 1 && x.Count > 0 {
+			// "4 crates" of a thing counted in bottles: converted by what the
+			// business told, else asked, never counted as 4.
+			qty, did, known, err := s.unitsIn(ctx, c, it, x.Unit, x.Count)
+			if err != nil {
+				return err
+			}
+			if !known {
+				if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+					return err
+				}
+				c.refused = true
+				return c.say(ctx, s, unitUnknown(c, "wa.unit.unknown", it.Name, x.Unit, it.Unit))
+			}
+			if did {
+				if qty > stock.MaxDelta {
+					return c.say(ctx, s, c.t("wa.count.how"))
+				}
+				converted = append(converted, countedAs(x.Count, x.Unit, qty, it.Unit))
+				x.Count = qty
+			}
+		}
 		got[match[0].ID] = x.Count
 	}
 	lines, _, err := countLines(items, got)
 	if err != nil {
 		return err
 	}
-	return s.countConfirm(ctx, c, &countChat{Lines: lines, Reason: ask.Reason})
+	return s.countConfirm(ctx, c, &countChat{Lines: lines, Reason: ask.Reason, Converted: converted})
 }
 
 // countAsk asks for one item's count.
@@ -335,6 +360,9 @@ func (s *Server) countConfirm(ctx context.Context, c *chat, cc *countChat) error
 	}
 	if same > 0 {
 		text += "\n" + c.t("wa.count.same", "count", strconv.Itoa(same))
+	}
+	if len(cc.Converted) > 0 {
+		text += "\n" + c.t("wa.sale.converted", "list", strings.Join(cc.Converted, ", "))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "stock_count", StockChat: &stockChat{Count: cc}}, text)
 }

@@ -344,7 +344,13 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: nothing it made can be undone here; change it where it is kept", errConflict)
 		}
 		if !p.Can(voiceUndoPerm[*kind]) {
-			return fmt.Errorf("%w: undoing this needs %s", errForbidden, voiceUndoPerm[*kind])
+			return fmt.Errorf("%w: your role can't undo this: ask someone who manages the business", errForbidden)
+		}
+		// Why it can't be, said as it is, not every reason there may be.
+		if why, err := s.voiceWhyNotTx(r.Context(), tx, p.TenantID, voiceLast{id: id, state: "recorded", kind: *kind, made: made}, false); err != nil {
+			return err
+		} else if why != "" {
+			return fmt.Errorf("%w: %s", errConflict, strings.ReplaceAll(why, " by voice", ""))
 		}
 		if err := voiceUndoErr(s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor(), saidByMistake)); err != nil {
 			return err
@@ -356,6 +362,9 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 		}
 		if tag.RowsAffected() != 1 {
 			return fmt.Errorf("%w: it changed meanwhile: look at it again", errConflict)
+		}
+		if err := s.voiceSayUndoneTx(r.Context(), tx, p.TenantID, id); err != nil {
+			return err
 		}
 		return auditTx(r, tx, "voice.undo", id.String(), map[string]any{"made_kind": *kind, "made_id": made.String()})
 	})
@@ -369,6 +378,21 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, got)
+}
+
+// voiceSayUndoneTx has an undone command's line say so: "Undone: 2 bags
+// Rice, ₦90,000 in cash", not "Recorded" as it was.
+func (s *Server) voiceSayUndoneTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) error {
+	said, err := s.voiceSaidTx(ctx, tx, tenant, id)
+	if err != nil {
+		return err
+	}
+	line := voiceLineLead.ReplaceAllString(said.Line, "")
+	if line == "" {
+		line = "what this made is taken back"
+	}
+	said.Line, said.Reason, said.Question, said.Choices = "Undone: "+line, "", "", nil
+	return s.voiceSetSaidTx(ctx, tx, tenant, id, said)
 }
 
 // voiceWithUndo sets can_undo on the commands that made a record still

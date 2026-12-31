@@ -2710,6 +2710,10 @@
       "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
       "reviewed": false
     },
+    "rider.voice.not_home_again": {
+      "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwara {told} na {business} nkeji ole na ole gara aga. E zighị ozi ọhụrụ.",
+      "reviewed": false
+    },
     "rider.voice.not_open": {
       "text": "{ref} anọghịzi n'aka gị: ọ dịghị ihe agbanwere",
       "reviewed": false,
@@ -2717,6 +2721,14 @@
     },
     "rider.voice.not_understood": {
       "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
+      "reviewed": false
+    },
+    "rider.voice.not_yet": {
+      "text": "Ọ dịghị ihe gbanwere, a gwaghịkwa onye ọ bụla: kwuo ya mgbe i mechara ya. Ọ bụrụ na ị gaghị emeli ya, kpọọ ụlọ ahịa ahụ.",
+      "reviewed": false
+    },
+    "rider.voice.off": {
+      "text": "{business} anaghị anara ozi olu, ya mere ọ dịghị ihe gbanwere. Biko dee ya: picked up, on my way, at the door, delivered.",
       "reviewed": false
     },
     "rider.voice.on_way_already": {
@@ -2729,6 +2741,10 @@
     },
     "rider.voice.photo": {
       "text": "{reference} chọrọ foto: see ya, a ga-ezi ya",
+      "reviewed": false
+    },
+    "rider.voice.photo_short": {
+      "text": "{reference}: i kwuru {amount} n'ime {due}. A gwala {business}, e dekọghịkwa ihe ọ bụla. Ozugbo ha dekọrọ ego ahụ, see foto ka e wee nyefee ya.",
       "reviewed": false
     },
     "rider.voice.picked_up": {
@@ -3241,6 +3257,30 @@
     },
     "time.tomorrow": {
       "text": "{time} echi",
+      "reviewed": false
+    },
+    "wa.pay.stop.later": {
+      "text": "Enweghị m ike ịtọ ịkwụ ụgwọ maka oge ọzọ, ya mere e jikereghị ihe ọ bụla. Wepụ ụbọchị ahụ ka ị kwụọ ugbu a, ma ọ bụ sị “remind me to pay Bayo tomorrow”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.naira": {
+      "text": "Naanị naira ka m nwere ike ịkwụ, ya mere e jikereghị ihe ọ bụla. Kwuo ego na naira, dịka “send 5,000 to Bayo”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.none": {
+      "text": "E jikereghị ịkwụ ụgwọ ọ bụla",
+      "reviewed": false
+    },
+    "wa.pay.stop.role": {
+      "text": "Ọrụ gị ebe a enweghị ike ịkwụ ụgwọ ma ọ bụ zụta airtime na bill: jụọ {owner}. E jikereghị ihe ọ bụla.",
+      "reviewed": false
+    },
+    "wa.pay.stop.sent": {
+      "text": "Ọ dị ka e zigala ya, ya mere e jikereghị ịkwụ ụgwọ ọ bụla. Iji tinye ya na ndekọ gị, sị “I paid Bayo 5,000”.",
+      "reviewed": false
+    },
+    "wa.pay.stop.two": {
+      "text": "Ọ dị ka ịkwụ ụgwọ abụọ n'otu, ya mere e jikereghị ihe ọ bụla. Kwuo ha otu otu.",
       "reviewed": false
     },
     "wa.reorder.title": {
@@ -4455,6 +4495,26 @@
     "wa.dispatch.offered": {
       "text": "E nyela {rider} {ref}. M ga-agwa gị ma ha enweghị ike iburu ya.",
       "reviewed": false
+    },
+    "wa.dispatch.accept_first": {
+      "text": "Buru ụzọ nabata ọda {ref}. Mgbe ahụ ị ga-enye ya onye na-ebu ngwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before the business accepted it"
+    },
+    "wa.dispatch.pay_first": {
+      "text": "A kwụbeghị ụgwọ ọda {ref}. Ọ ga-aga n'aka onye na-ebu ngwa mgbe a kwụrụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider before it is paid"
+    },
+    "wa.dispatch.no_delivery": {
+      "text": "Ọda {ref} abụghị nke a na-ebuga, ya mere onye na-ebu ngwa adịghị mkpa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order for pickup offered to a rider"
+    },
+    "wa.dispatch.not_open": {
+      "text": "Ọda {ref} enweghị ike ịga n'aka onye na-ebu ngwa ugbu a: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order offered to a rider in a state it cannot go out in; {status} is the order's state"
     },
     "wa.dispatch.refused": {
       "text": "Ọ bụghị ugbu a: {reason}",
@@ -6083,11 +6143,11 @@
       "reviewed": false
     },
     "wa.stock.denied": {
-      "text": "Ịgbanwe ngwa ahịa {org} chọrọ table.edit, nke ọrụ gị enweghị.",
+      "text": "Ọrụ gị na {org} enweghị ike ịgbanwe ngwa ahịa. Jụọ onye nwe ya ma ọ bụ admin.",
       "reviewed": false
     },
     "wa.stock.denied_read": {
-      "text": "Ịhụ ngwa ahịa {org} chọrọ table.read, nke ọrụ gị enweghị.",
+      "text": "Ọrụ gị na {org} enweghị ike ịhụ ngwa ahịa. Jụọ onye nwe ya ma ọ bụ admin.",
       "reviewed": false
     },
     "wa.stock.no_count": {
@@ -6386,6 +6446,11 @@
     "wa.sale.add_unlisted_price": {
       "text": "Iji tinye *{name}* n'ngwaahịa gị na {price}, ziga *add product {name} {price}*.",
       "reviewed": false
+    },
+    "wa.sale.not_lowered": {
+      "text": "E belataghị *{name}* n'ime ngwa ahịa gị. Iji wepụ ya, kwuo *used {off}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale recorded of a thing that is in the stock but not sold as a product; {off} is how many of it, like 2 cartons of Coke"
     },
     "wa.sale.add_unlisted": {
       "text": "Iji tinye *{name}* n'ngwaahịa gị, ziga *add product {name}* na ọnụahịa ya, dịka *add product {name} 1,500*.",
@@ -7197,7 +7262,7 @@
       "reviewed": false
     },
     "wa.debt.denied": {
-      "text": "Ị nweghị ike ide ụgwọ ma ọ bụ ịkwụ ụgwọ na {org} (ọ chọrọ invoice.manage).",
+      "text": "Ị nweghị ike ide ụgwọ ma ọ bụ ịkwụ ụgwọ na {org}. Jụọ onye nwe ya ma ọ bụ admin.",
       "reviewed": false
     },
     "wa.debt.denied_read": {
@@ -11841,7 +11906,7 @@
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
     },
     "school.words.remind_sent": {
-      "text": "Reminders sent to {families} families, for {students} students.",
+      "text": "Reminders sent. Families: {families}. Students: {students}.",
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
@@ -12076,6 +12141,14 @@
       "text": "Ezigara ya {business}: ha ga-aza nke a n'onwe ha.",
       "reviewed": false
     },
+    "customer.voice.off": {
+      "text": "{business} enweghị ike ịgbanye ozi olu ebe a. Biko dee ozi gị.",
+      "reviewed": false
+    },
+    "customer.voice.too_long": {
+      "text": "Ozi olu ahụ karịrị otu nkeji, ya mere e degharịghị ya n'okwu. {business} nwere ike ịgbanye ya. Maka azịza ngwa ngwa, kwuo ya ọzọ n'obere n'obere, maọbụ dee ya.",
+      "reviewed": false
+    },
     "customer.answer.order": {
       "text": "Iwu gị {reference} n'aka {business}: {status}.",
       "reviewed": false
@@ -12098,6 +12171,14 @@
     },
     "customer.answer.owe_none": {
       "text": "Ị jighị {business} ụgwọ ọ bụla ugbu a.",
+      "reviewed": false
+    },
+    "customer.answer.owe_no_invoice": {
+      "text": "Ị nweghị akwụkwọ ụgwọ ị na-akwụbeghị na {business}.",
+      "reviewed": false
+    },
+    "customer.answer.order_due": {
+      "text": "Ọda {reference}: akwụbeghị {due}.",
       "reviewed": false
     },
     "customer.answer.invoice": {

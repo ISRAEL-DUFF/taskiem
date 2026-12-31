@@ -333,7 +333,7 @@ void main() {
     server.down = true;
     await say(t);
     expect(find.text('No network'), findsOneWidget);
-    expect(find.text('Typing by voice needs the network. Your keyboard’s own microphone works without it, in English.'), findsOneWidget);
+    expect(find.text('What you said is kept here. Try again when you are back online.'), findsOneWidget);
     server.down = false;
     server.refuse = (429, {'error': 'over_day', 'code': 'over_day', 'message': 'Over today’s voice: 30 minutes a person. More tomorrow.'});
     await say(t);
@@ -346,7 +346,8 @@ void main() {
     expect(find.text('Try again closer to the phone.'), findsOneWidget);
     server.refuse = (502, {'error': 'no_answer', 'code': 'no_answer', 'message': 'The speech service did not answer.'});
     await say(t);
-    expect(find.text('Couldn’t hear it this time: try again.'), findsOneWidget);
+    expect(find.text('What you said is kept here: try again.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
     server.refuse = (400, {'error': 'too_long', 'code': 'too_long', 'message': 'Up to five minutes at a time.'});
     await say(t);
     expect(find.text('Too long'), findsOneWidget);
@@ -356,6 +357,47 @@ void main() {
     expect(find.text('Voice is off for this business.'), findsOneWidget);
     expect(_micKey, findsNothing, reason: 'no microphone once voice is off');
     expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, '', reason: 'nothing typed');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('no network, then the service away: what was said is kept, and typed on Try again', (t) async {
+    final (_, server, _) = await open(t, (c) => _Opener(c: c, x: _student('')));
+    server.down = true;
+    await say(t);
+    expect(find.text('No network'), findsOneWidget);
+    server.down = false;
+    server.refuse = (502, {'error': 'no_answer', 'code': 'no_answer', 'message': 'The speech service did not answer.'});
+    await t.tap(find.text('Try again'));
+    await _settle(t);
+    expect(find.text('Not written down yet'), findsOneWidget);
+    server.refuse = null;
+    server.words = 'A good term.';
+    await t.tap(find.text('Try again'));
+    await _settle(t);
+    expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, 'A good term.');
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Typed by voice'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    // Thrown away: gone, and nothing typed.
+    server.down = true;
+    await say(t);
+    await t.tap(find.text('Throw it away'));
+    await _settle(t);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('No network'), findsNothing);
+    expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, 'A good term.');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('Cancel while it listens: nothing sent, nothing typed', (t) async {
+    final (_, server, mic) = await open(t, (c) => _Opener(c: c, x: _student('')));
+    await t.tap(_micKey);
+    await t.pump(const Duration(seconds: 2));
+    await t.tap(find.byKey(const Key('voice-type-cancel')));
+    await _settle(t);
+    expect(mic.kept, isFalse);
+    expect(server.typed, isEmpty);
+    expect(_micKey, findsOneWidget, reason: 'back to the box');
     await t.pump(const Duration(seconds: 6));
   });
 

@@ -356,7 +356,7 @@ What a business sees of you, which businesses have your number, and asking them 
 | Privacy: what a business sees of you | Screen | Settings, Privacy, See privacy | Settings, Privacy | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` |
 | Businesses that have your number | Screen | Privacy | Privacy | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` |
 | Ask a business to erase your details | Action | Privacy, Ask in the chat, or Start a chat | Privacy, Ask to erase (it writes the message for you) | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` `api:POST /v1/me/chats` |
-| How many requests from the authorities Taskiem received | Screen | Privacy, the link | Privacy with people, and Your standing | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:chat/people_settings#PeoplePrivacyPage` |
+| How many requests from the authorities Taskiem received | Action | Your standing, requests from the authorities | Your standing, How many Taskiem received | No | `people/your-standing.md` | Written | `web/src/pages/YouStanding.tsx` `phone:chat/people_standing#YourStandingScreen` |
 
 ## Delete your account
 
@@ -378,11 +378,14 @@ What Taskiem's moderators decided about your account, and how to appeal.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your standing: good, a warning, limited, suspended or closing | Screen | Settings, Your standing | Settings, Your standing | No | `people/your-standing.md` | To do | `route:/you/settings/standing` `phone:chat/people_standing#YourStandingScreen` `api:POST /v1/me/standing/seen` |
-| "Read what Taskiem's moderators decided" | Message | You, Chats | You, Chats; and a notification | No | `people/your-standing.md` | To do | `route:/you` `phone:screens/you#YouHome` `push:you` |
-| A decision, its reason, and whether it is in force | Screen | Your standing, Decisions | Your standing, Decisions | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#YourStandingScreen` |
-| Appeal a decision, once | Action | Your standing, Appeal | Your standing, Appeal | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
-| An appeal is at most 2,000 letters | Limit | Appeal | Appeal | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
+| Your standing: good, a warning, limited, suspended or closing | Screen | Settings, Your standing | Settings, Your standing | No | `people/your-standing.md` | Written | `route:/you/settings/standing` `phone:chat/people_standing#YourStandingScreen` `api:POST /v1/me/standing/seen` |
+| "Read what Taskiem's moderators decided" | Message | You, Chats | You, Chats; and a notification | No | `people/your-standing.md` | Written | `route:/you` `phone:screens/you#YouHome` `push:you` |
+| A decision, its reason, and whether it is in force | Screen | Your standing, Decisions | Your standing, Decisions | No | `people/your-standing.md` | Written | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#YourStandingScreen` |
+| Appeal a decision, once | Action | Your standing, Appeal | Your standing, Appeal | No | `people/your-standing.md` | Written | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
+| An appeal is at most 2,000 letters | Limit | Appeal | Appeal | No | `people/your-standing.md` | Written | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
+| Told when the moderators decide, lift a decision or answer an appeal | Message | A notification, and the notice on You | A notification, and the notice on You | No | `people/your-standing.md` | Written | `api/people_safety.go` `api/ops_people.go` `push:you` |
+| The answer to an appeal: kept or lifted, with what they said | Message | Your standing, Decisions | Your standing, Decisions | No | `people/your-standing.md` | Written | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#YourStandingScreen` |
+| "This account can't get messages right now." | Message | A chat with somebody who is suspended | A chat with somebody who is suspended | No | `people/your-standing.md` | Written | `route:/you/people/:id` `phone:chat/people_chat#PeopleChatScreen` |
 
 ## Find a business for your own business
 

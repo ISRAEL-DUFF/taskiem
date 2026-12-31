@@ -20,7 +20,8 @@ export function TransparencyPage() {
       </p>
       <p className="hint">
         Chats between people are kept by Taskiem and can be opened by its servers; they are not end-to-end encrypted. No one at Taskiem reads them except a
-        moderator handling a report of them, or to answer a request counted here, and each time is recorded.
+        moderator handling a report of them or reviewing a message our automated checks held as a likely scam, or to answer a request counted here. Each
+        time is recorded.
       </p>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton rows={2} label="Loading the figures…" />}

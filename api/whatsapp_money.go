@@ -459,6 +459,9 @@ func (s *Server) waMoneyOwed(ctx context.Context, c *chat, m chatMoney) (bool, e
 			if ferr != nil {
 				continue
 			}
+			if n != strings.TrimSpace(m.Vendor) && !evCapital.MatchString(n) && !strings.HasPrefix(strings.ToLower(sup.Name), strings.ToLower(n)) {
+				continue // "5,000 on rice" is the rice, not Bayo Rice Mills
+			}
 			var orders []stock.Purchase
 			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 				var err error

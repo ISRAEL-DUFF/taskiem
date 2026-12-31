@@ -79,8 +79,14 @@ func (s *Server) voiceChatOn(ctx context.Context, c *chat) (bool, error) {
 // waVoiceCommand keeps a voice note as a voice command; false when voice
 // commands are not on for it (the older reading as typed then answers).
 func (s *Server) waVoiceCommand(ctx context.Context, c *chat) (bool, error) {
-	if on, err := s.voiceChatOn(ctx, c); err != nil || !on {
+	if on, err := s.voiceChatOn(ctx, c); err != nil {
 		return false, err
+	} else if !on {
+		// Off for the business: said so, and who turns it on.
+		if n := c.ch.Name(); c.p != nil && c.p.UserID != uuid.Nil && s.Voice != nil && s.Voice.Provider != nil && (n == "whatsapp" || n == "telegram") {
+			return true, c.say(ctx, s, voiceOffFor(c.p)+".")
+		}
+		return false, nil
 	}
 	if !s.limiter("wa-voice:"+c.addr, 30*time.Second, 10).Allow() {
 		return true, c.say(ctx, s, c.t("voice.too_many"))
@@ -308,6 +314,86 @@ func (s *Server) waVoiceQuoted(ctx context.Context, c *chat) (bool, error) {
 	return true, s.voiceSay(ctx, c, v)
 }
 
+// voiceAskedLast is the question that is the last thing Taskiem said to a
+// person in a chat, of their voice commands there: still waiting, asked in
+// the last ten minutes. uuid.Nil when something else was said since, or
+// the history does not show it.
+func (s *Server) voiceAskedLast(ctx context.Context, tenants []uuid.UUID, user uuid.UUID, channel, addr string) (id, tenant uuid.UUID, err error) {
+	err = db.InTenantTx(ctx, s.Store.Pool, tenants, func(tx pgx.Tx) error {
+		// asked_msg is kept just after its message, in the history, was
+		// sent (voiceAsked), which sets updated_at.
+		return tx.QueryRow(ctx, `SELECT v.id, v.tenant_id FROM voice_commands v
+			WHERE v.tenant_id = ANY ($1) AND v.user_id = $2 AND v.chat_channel = $3 AND v.chat_addr = $4 AND v.asked_msg IS NOT NULL
+			  AND v.state IN ('unsorted', 'waiting') AND v.updated_at > now() - $5::interval
+			  AND (SELECT max(h.created_at) FROM chat_history h WHERE h.tenant_id = ANY ($1) AND h.user_id = $2 AND h.channel = $3 AND NOT h.inbound)
+			      BETWEEN v.updated_at - interval '10 seconds' AND v.updated_at
+			ORDER BY v.updated_at DESC LIMIT 1`, tenants, user, channel, addr, voiceRemembers.String()).Scan(&id, &tenant)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, nil
+	}
+	return id, tenant, err
+}
+
+// voiceOwnWords are words with something of their own to say to the chat:
+// a command, a question, a greeting. Never taken for the answer to one of
+// voice's questions unless they quote it.
+func (s *Server) voiceOwnWords(ctx context.Context, j voiceJob, ch chatChannel, addr string) bool {
+	f := strings.Fields(j.words)
+	if len(f) == 0 || len(f) > 7 || strings.ContainsAny(j.words, "@\n") || strings.HasPrefix(j.words, "..") || voiceIsQuestion(j.words) || voiceNoteLead.MatchString(j.words) || voiceChatWord(j.words) {
+		return true
+	}
+	if w := strings.ToLower(strings.Trim(j.words, " .,!")); voiceNoName[w] && !voiceHowOnly.MatchString(j.words) && w != "credit" || w == "cancel" || w == "menu" || w == "start" {
+		return true
+	}
+	kind, _, _, rd := s.voiceKind(ctx, j, ch, addr)
+	return kind != "" || rd.ok
+}
+
+// waVoiceNext answers a voice command's question with the next thing
+// typed, not quoting it: only when that question is the last thing
+// Taskiem said in the chat, a few minutes ago at most, and the words fit
+// it or are nothing of their own. The next voice note is read so too
+// (voiceReplies). false otherwise: read as any other message.
+func (s *Server) waVoiceNext(ctx context.Context, c *chat) (bool, error) {
+	in := c.in
+	words := strings.TrimSpace(in.Text)
+	if words == "" || in.Quoted != "" || in.Reply != "" || in.Flow != "" || in.Media != nil || in.Image != nil || in.Document != nil || in.Location != "" || in.Forwarded ||
+		c.state != stateIdle || c.data.Direct != nil || c.p == nil || c.p.UserID == uuid.Nil || c.tenant.ID == uuid.Nil || c.ch.Name() != "whatsapp" && c.ch.Name() != "telegram" {
+		return false, nil
+	}
+	id, tenant, err := s.voiceAskedLast(ctx, voiceChatTenants(c), c.p.UserID, c.ch.Name(), c.addr)
+	if err != nil || id == uuid.Nil {
+		return false, err
+	}
+	in2, err := s.voiceChatIn(ctx, c, tenant)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	c = in2
+	j := voiceJob{tenant: tenant, user: c.p.UserID, words: words, saidAt: time.Now(), ownApp: c.wa != nil && c.wa.OwnApp || c.ownApp}
+	h, n, err := s.voiceReplyTo(ctx, j, id, c.ch, c.addr)
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if n > 1 {
+		return true, c.say(ctx, s, "More than one thing waits for an answer, so I can't tell which you mean. Reply to the question itself, or use its buttons.")
+	}
+	handler, body := s.voiceAnswer, []byte("{}")
+	if h.no() {
+		handler = s.voiceNothing
+	} else {
+		body, _ = json.Marshal(map[string]string{"value": h.value, "words": h.said})
+	}
+	v, err := s.voiceCall(voiceChatCtx(ctx, c), c.p, handler, h.l.id, "application/json", body)
+	if err != nil {
+		return true, s.voiceSayRefused(ctx, c, err)
+	}
+	return true, s.voiceSay(ctx, c, v)
+}
+
 const (
 	voiceGoneWords   = "That one is not here any more. Open Voice in Taskiem to see it."
 	voiceSortedWords = "That one is already sorted. Open Voice in Taskiem to see it."
@@ -326,9 +412,11 @@ func (s *Server) voiceSayRefused(ctx context.Context, c *chat, err error) error 
 	case http.StatusNotFound:
 		return c.say(ctx, s, voiceGoneWords)
 	case http.StatusConflict:
-		return c.say(ctx, s, voiceSortedWords)
+		if strings.HasPrefix(ce.msg, "it ") {
+			return c.say(ctx, s, voiceSortedWords) // voiceIsNow
+		}
 	}
-	return c.say(ctx, s, ce.msg)
+	return c.say(ctx, s, upperFirst(ce.msg))
 }
 
 // voiceSay says what a command came to in c's chat; a question remembers
@@ -344,7 +432,7 @@ func (s *Server) voiceSay(ctx context.Context, c *chat, v VoiceCommand) error {
 
 func (s *Server) voiceAsked(ctx context.Context, tenant, id uuid.UUID, msg string) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE voice_commands SET asked_msg = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, msg)
+		_, err := tx.Exec(ctx, `UPDATE voice_commands SET asked_msg = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, id, msg)
 		return err
 	})
 }
@@ -521,8 +609,12 @@ func (s *Server) voicePartsWords(parts []VoiceCommand, most int) (string, *whats
 			row("s", "Send")
 			row("n", "Don't send")
 		case "ready_to_pay":
+			// Not left out to fit: with many things said, said on its page.
+			if notes := voicePayChatNotes(v); len(parts) <= 4 && len(notes) > 0 {
+				l.link = " " + strings.Join(notes, " ")
+			}
 			if v.MadeID != nil {
-				l.link = " Pay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
+				l.link += " Pay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
 			}
 			row("x", "Nothing to do")
 		case "unsorted", "waiting":
@@ -596,6 +688,9 @@ func (s *Server) voiceLoad(ctx context.Context, tenant, id uuid.UUID) (VoiceComm
 		if err := s.voiceWithUndo(ctx, tx, tenant, one); err != nil {
 			return err
 		}
+		if err := voicePayWarnTx(ctx, tx, tenant, &one[0]); err != nil {
+			return err
+		}
 		out = one[0]
 		return nil
 	})
@@ -648,9 +743,11 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 	case "dont_send":
 		return "Not sent. It is kept in Taskiem.", nil, false
 	case "held":
-		return voiceOr(v.Question, voiceOr(v.Line, "Send it?")), []whatsapp.Button{b("s", "Send"), b("n", "Don't send")}, false
+		// Whom to, how many and how much, then the question ("Send this?").
+		text := strings.TrimSpace(voiceReplyYes.ReplaceAllString(v.Line, "") + "\n" + v.Question)
+		return voiceOr(text, "Send it?"), []whatsapp.Button{b("s", "Send"), b("n", "Don't send")}, false
 	case "ready_to_pay":
-		text := voiceOr(v.Question, voiceOr(v.Line, "Ready to pay"))
+		text := strings.Join(append([]string{voiceOr(v.Question, voiceOr(v.Line, "Ready to pay"))}, voicePayChatNotes(v)...), "\n")
 		if v.MadeID != nil {
 			text += "\nPay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
 		}
@@ -675,6 +772,9 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 	}
 	return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
 }
+
+// voiceReplyYes is how the typed chat asks for its Yes; voice has buttons.
+var voiceReplyYes = regexp.MustCompile(`(?i)[\s·]*\bReply \W*yes\b.*$`)
 
 func voiceStateWord(state string) string {
 	switch state {

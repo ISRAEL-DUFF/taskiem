@@ -1069,6 +1069,9 @@ type saleChat struct {
 	// Unlisted are the things sold that are not in the catalogue yet, as
 	// written: their money is recorded, nothing counted (phase 4).
 	Unlisted []string `json:"unlisted,omitempty"`
+	// NotLowered are those of them in the stock but not sold as products,
+	// by the words that take them off: "2 cartons of Coke".
+	NotLowered map[string]string `json:"not_lowered,omitempty"`
 	// Converted say the lines sold in another unit than their item's, as
 	// converted ("2 cartons = 80 pieces").
 	Converted []string `json:"converted,omitempty"`
@@ -1273,6 +1276,11 @@ func saleBuyer(args string) string {
 // values is that value ("sold 2 air max 90 42"), not the amount.
 func saleSaid(args string, items []stock.Item) (stock.Sold, bool) {
 	args = countsLast(args, items)
+	names := make([]string, len(items))
+	for i, it := range items {
+		names[i] = it.Name
+	}
+	args = stock.WholeNames(args, names)
 	said, ok := stock.ParseSale(args)
 	// Each item of it names exactly one of the catalogue's.
 	exact := func(sd stock.Sold) bool {
@@ -1399,6 +1407,7 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 	if !ok || err != nil {
 		return err
 	}
+	all := items
 	items = sold(items)
 	byID := map[string]stock.Item{}
 	for _, it := range items {
@@ -1456,6 +1465,18 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 			}
 			sale.Lines = append(sale.Lines, line)
 			sale.Unlisted = append(sale.Unlisted, name)
+			if m := matchStock(all, name); len(m) == 1 {
+				// Counted in the stock, but not sold as a product: said, as
+				// its count stays.
+				off := strconv.FormatInt(x.Quantity, 10) + " " + m[0].Name
+				if x.Unit != "" {
+					off = strconv.FormatInt(x.Quantity, 10) + " " + unitWords(x.Quantity, x.Unit) + " of " + m[0].Name
+				}
+				if sale.NotLowered == nil {
+					sale.NotLowered = map[string]string{}
+				}
+				sale.NotLowered[name] = off
+			}
 			soldItems = append(soldItems, stock.Item{})
 			continue
 		case len(match) > 1:
@@ -1698,7 +1719,14 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 	}
 	// What was not in the catalogue: adding it is one message away, with
 	// its price for one when the sale says it.
+	_, byVoice := c.ch.(*voiceChannel)
 	for _, name := range sale.Unlisted {
+		if off := sale.NotLowered[name]; off != "" {
+			lines = append(lines, c.t("wa.sale.not_lowered", "name", whatsapp.SafeText(name), "off", whatsapp.SafeText(off)))
+		}
+		if byVoice {
+			continue // words to type are no use to who speaks
+		}
 		price := ""
 		for _, l := range x.Lines {
 			if l.Item == name && l.PriceKobo > 0 {

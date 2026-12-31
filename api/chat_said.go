@@ -107,6 +107,16 @@ func (s *Server) saidWaits(ctx context.Context, c *chat, text, cmd string) bool 
 	if ask == "" {
 		return false
 	}
+	if m := offerCmd.FindStringSubmatch(cmd); m != nil && !c.tapped {
+		// An order no rider can be offered yet: said now, not after the Yes.
+		if why := s.offerNotYet(ctx, c, strings.ToUpper(m[1])); why != "" {
+			c.refused = true
+			if err := c.say(ctx, s, why); err != nil {
+				s.Logger.Warn("chat: saying an order can't be offered", "err", err)
+			}
+			return true
+		}
+	}
 	return c.waitsTap(ask)
 }
 

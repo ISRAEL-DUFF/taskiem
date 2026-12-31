@@ -162,7 +162,7 @@ func TestWhatsAppVoiceNotes(t *testing.T) {
 	// Voice off for the business (Settings › Voice, the one switch): asked
 	// to type, nothing fetched or sent.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
-	if got := audio("m-ok"); got != "[Acme] Voice notes are not available here yet. Please type your message." {
+	if got := audio("m-ok"); got != "[Acme] Voice is off for this business, so nothing was recorded. Turn it on in Settings › Voice." {
 		t.Fatalf("off: %q", got)
 	}
 	if len(tr.Calls()) != 0 || w.graph.Downloads() != 0 {

@@ -59,7 +59,7 @@ DateTime? _date(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v)
 /// whether the one reading may play it, the answer sent at once, and on
 /// the customer's side the quiet line when it went to the business.
 class VoiceNote {
-  const VoiceNote({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = '', this.deletedByCustomer = false});
+  const VoiceNote({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = '', this.deletedByCustomer = false, this.tooLong = false});
   final int seconds;
   final String words;
   final String state;
@@ -73,6 +73,9 @@ class VoiceNote {
   /// The customer deleted the recording (DELETE on WhatsApp, or Delete in
   /// the app: `deleted_by: customer`); the words stay.
   final bool deletedByCustomer;
+
+  /// Not put in words because it is over a minute long.
+  final bool tooLong;
 
   /// "Sent to Bola Stores: they answer this one themselves." (the
   /// customer's side, only when it went to the business).
@@ -90,6 +93,7 @@ class VoiceNote {
       answered: _s(m['answered']).trim(),
       quiet: _s(m['quiet']).trim(),
       deletedByCustomer: _s(m['deleted_by']) == 'customer',
+      tooLong: m['too_long'] == true,
     );
   }
 
@@ -347,6 +351,7 @@ class VoiceNoteBubble extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final meta = mine ? t.chatOutMeta : t.muted;
     final kept = 'Voice note · ${voice.keptWords}';
+    final play = voice.playable ? ', so play it' : '';
     final foot = !staff
         ? (voice.reading ? 'Putting it in words…' : (voice.state == 'nothing_heard' ? 'Nothing heard' : ''))
         : voice.answered.isNotEmpty
@@ -355,6 +360,10 @@ class VoiceNoteBubble extends StatelessWidget {
         ? '$kept · putting it in words…'
         : voice.state == 'nothing_heard'
         ? '$kept · nothing heard'
+        : voice.unworded && voice.tooLong
+        ? '$kept · not put in words: it is over a minute long$play'
+        : voice.words.isEmpty && voice.state == 'to_business'
+        ? '$kept · it could not be put in words$play'
         : voice.unworded
         ? '$kept · not put in words: this month’s voice minutes are used up'
         : kept;

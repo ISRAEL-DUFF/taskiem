@@ -339,7 +339,7 @@ class _ContactsMatchScreenState extends State<ContactsMatchScreen> {
             ),
           ),
         if (_found.isEmpty)
-          const TkEmpty(mark: 'b-people', ring: true, title: 'No one found yet', line: 'None of your contacts can be found on Taskiem now. Share your link to invite them.')
+          const TkEmpty(mark: 'b-people', ring: true, title: 'Nobody you can find yet', line: 'Your contacts may not be on Taskiem, or may not let people find them by their number. Ask them for their link, or share yours.')
         else
           TkSection(
             title: 'On Taskiem',
