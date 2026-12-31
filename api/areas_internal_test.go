@@ -96,7 +96,7 @@ func init() {
 		alwaysOn[r] = "receiving money with Taskiem is a payment rail any business may use; whether it belongs to Money is open (docs/spec/business-areas.md, phase 3)"
 	}
 	for _, r := range []string{
-		"GET /v1/schools/terms/{id}/invoices", "POST /v1/schools/terms/{id}/invoice", "POST /v1/schools/families/{id}/link",
+		"GET /v1/schools/terms/{id}/invoices", "POST /v1/schools/terms/{id}/invoice", "POST /v1/schools/families/{id}/link", "POST /v1/schools/families/{id}/links/stop",
 	} {
 		alwaysOn[r] = "the Schools area, which the schools package refuses itself when off"
 	}
