@@ -20,6 +20,7 @@ import 'package:taskiem/app/config.dart' show taskiemUrl;
 import 'package:taskiem/app/route.dart' show RouteScreen, routeOf;
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/invoices_page.dart' show shortDayNow;
 import 'package:taskiem/chat/pay_many.dart';
 import 'package:taskiem/chat/payments_page.dart';
 import 'package:taskiem/chat/riders_page.dart' show RidersPage;
@@ -140,6 +141,9 @@ class _HostState extends State<_Host> {
 void main() {
   setUpAll(loadFonts);
   setUp(() => TkField.debugHideCaret = true);
+  // The dates' year is said only when it is not this one.
+  setUp(() => shortDayNow = () => DateTime.utc(2026, 11, 25));
+  tearDown(() => shortDayNow = DateTime.now);
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {
