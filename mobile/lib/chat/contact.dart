@@ -162,7 +162,6 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 22),
               child: TkSoftActions(
-                even: true,
                 items: [
                   TkRoundAction(
                     label: 'Search',

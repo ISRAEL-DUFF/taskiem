@@ -18,12 +18,11 @@ import 'sure.dart' show TkEvenText;
 import 'tap_area.dart';
 
 /// What can be done with what the page is about, under its name: rounds in a
-/// row with their words under them, the first filled (Add people, Invite
-/// link, Edit); [even]: none filled, as none is the one to do (Search, Pin).
+/// row with their words under them, all on the soft grey, none filled (Add
+/// people, Invite link, Edit; Search, Pin).
 class TkSoftActions extends StatelessWidget {
-  const TkSoftActions({super.key, required this.items, this.even = false});
+  const TkSoftActions({super.key, required this.items});
   final List<TkRoundAction> items;
-  final bool even;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +46,7 @@ class TkSoftActions extends StatelessWidget {
       alignment: WrapAlignment.center,
       runSpacing: 12,
       children: [
-        for (final (i, a) in items.indexed)
+        for (final a in items)
           SizedBox(
             width: wide,
             child: TapArea(
@@ -67,8 +66,8 @@ class TkSoftActions extends StatelessWidget {
                           width: 54,
                           height: 54,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: i == 0 && !even ? t.primary : look.soft),
-                          child: TkIcon(a.icon, size: 24, stroke: 1.8, color: i == 0 && !even ? t.primaryText : look.icon),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: look.soft),
+                          child: TkIcon(a.icon, size: 24, stroke: 1.8, color: look.icon),
                         ),
                         const SizedBox(height: 8),
                         Text(a.label, textAlign: TextAlign.center, style: tkText(size: 14, weight: 550, lineHeight: 1.3, color: t.text)),
