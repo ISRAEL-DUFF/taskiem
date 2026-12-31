@@ -139,7 +139,7 @@ func TestOpsWalletWithdrawals(t *testing.T) {
 	id := tenantOf(t, owner)
 	w.pin(t, userID(t, owner))
 	owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "ada@obi.test", "bvn": "22212345678"})
-	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "bank_name": "GTBank", "account_number": "0123456789"})
+	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "bank_name": "GTBank", "account_number": "0123456789", "pin": fpPin})
 	var wallet string
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT wallet_id FROM receive_money WHERE tenant_id = $1`, id).Scan(&wallet); err != nil {
 		t.Fatal(err)

@@ -295,6 +295,10 @@ func (p *projectPorts) ok(host string) (string, bool) {
 	if err != nil || h != p.ip {
 		return "", false
 	}
+	// What Taskiem reaches only by a public address (the fake Payrolla).
+	if local := "127.0.0.1:" + ps; slices.Contains(p.pass, local) {
+		return local, true
+	}
 	n, err := strconv.Atoi(ps)
 	if err != nil {
 		return "", false

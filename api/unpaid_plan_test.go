@@ -36,11 +36,9 @@ func TestUnpaidPlanShopAndWithdrawals(t *testing.T) {
 	owner.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "ada-obi", "draft": map[string]any{"name": "Ada Obi Stores", "phone": "0803 123 4567", "template": "bold", "accent": "orange"}})
 	owner.must(200, "POST", "/v1/storefront/publish", nil)
 	owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "ada@obi.test", "bvn": "22212345678"})
-	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456789"})
+	setPIN(t, w, owner, "4829")
+	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456789", "pin": "4829"})
 	sw := owner.must(200, "PUT", "/v1/settings/receive-money/sweep", map[string]any{"mode": "weekly", "day": "friday", "time": "17:00"})["sweep"].(map[string]any)
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
-		t.Fatal(err)
-	}
 	auto := publishFlow(t, owner, `{"schema":"wd/v1","id":"wf_t","version":1,"name":"t","trigger":{"type":"schedule","config":{"cron":"0 9 * * *"}},"steps":[{"id":"t","type":"transform","config":{"output":{"x":1}}}]}`)
 	owner.must(200, "GET", "/v1/billing/status", nil) // its trial starts
 

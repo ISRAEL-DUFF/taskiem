@@ -241,7 +241,7 @@ Starting a chat with a business, what you can send, and how to quiet or stop it.
 | At most 2 offers a week from one business | Limit | The question in the chat | The question in the chat | No | `you/chat-with-a-business.md` | To do | `api:PUT /v1/me/chats/{id}` `api/customer_app.go` |
 | Share a business with someone | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `web:pages/People#ShareToPerson` |
 | Block or unblock a business | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/block` `api:DELETE /v1/me/chats/{id}/block` |
-| Report a business to Taskiem's moderators, with the last 20 messages | Action | The chat's menu, Report | The chat's menu, Report | No | `you/chat-with-a-business.md` | To do | `web:pages/PersonChats#ReportSheet` `phone:chat/my_chat#_ReportSheet` `api:POST /v1/me/chats/{id}/report` |
+| Report a business to Taskiem's moderators, with the last 20 messages | Action | The chat's menu, Report | The chat's menu, Report | No | `you/chat-with-a-business.md` | To do | `web:pages/ReportSheet#ReportSheet` `phone:chat/my_chat#_ReportSheet` `api:POST /v1/me/chats/{id}/report` |
 | Sales with a business: your orders, invoices, receipts and credit notes in one place | Screen | No | The chat's menu, Sales | No | `you/chat-with-a-business.md` | To do | `phone:chat/my_chat#MyChatScreen` |
 | A warning about paying by transfer to an account sent in a chat | Message | In the chat | In the chat | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` |
 | Tell me when they answer | Setting | The chat, on top of the box | No (the phone asks on Chats) | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` |
@@ -422,3 +422,25 @@ A business's link that lets people outside Taskiem take its updates on WhatsApp 
 | Stop a business's updates, or start them again | Action | No | No | Send "STOP" or "START" on WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/reach.go` |
 | A message from the "Get updates" page works once, and for 7 days | Limit | No | No | WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/reach.go` `engine/reach/reach.go` |
 | "my orders" from someone who takes updates: a link to their orders with each business | Action | No | No | Send "my orders" on WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/orders_link.go` |
+
+## Help from a person at Taskiem
+
+Writing to Taskiem's own staff, and what they ask of a person or a business.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ask a person at Taskiem for help | Action | Help (You, or Settings) | Help (Settings) | Type "talk to a person" | `you/talk-to-a-person.md` | To do | `route:/you/help` `web:pages/Help#HelpPage` `phone:chat/help#HelpScreen` `phone:chat/help#_AskSheet` `api:POST /v1/me/support` `chat:account.person` |
+| Read the answer, and write again on the same question | Action | Help, the question | Help, the question | Type "talk to a person", Add to it | `you/talk-to-a-person.md` | To do | `route:/you/help/:id` `web:pages/Help#OneHelp` `phone:chat/help#HelpCaseScreen` `api:POST /v1/me/support/{id}` |
+| When Taskiem answers: Monday to Saturday, 8am to 6pm; at most 5 questions open | Limit | Help | Help | The answer after sending | `you/talk-to-a-person.md` | To do | `route:/you/help` `phone:chat/help#HelpScreen` |
+| Taskiem's staff ask to look at one part of a business, for 24 hours | Message | Settings, and the bell | Settings, and the bell | A message with Allow for 24 hours and No, to owners | `you/support-access.md` | To do | `route:/support-access` `phone:chat/support_access#SupportAccessScreen` `phone:chat/support_access#_RequestScreen` `bell:api/ops_inside#askOwners` |
+| Let Taskiem's staff look, refuse, or stop it | Action | Support access | Support access | Press the button | `you/support-access.md` | To do | `route:/support-access` `phone:chat/support_access#_RequestScreen` `api:POST /v1/support-access/{id}/allow` `api:POST /v1/support-access/{id}/refuse` `api:POST /v1/support-access/{id}/end` |
+| News from Taskiem over the page, closed for good | Message | The line on top | The line over the bottom bar | No | `you/your-side.md` | To do | `phone:screens/announcement#AnnouncementLine` `api:POST /v1/me/announcement/{id}` |
+| Read and agree to Taskiem's new terms | Action | The line on top | The line over the bottom bar | No | `you/your-side.md` | To do | `phone:screens/terms#TermsSheet` |
+| "Update Taskiem": the app is too old to work | Message | No | The whole screen | No | `you/your-side.md` | To do | `phone:screens/outdated#OutdatedScreen` |
+| Get a copy of everything Taskiem holds about you | Action | You, Settings, A copy of your data | You, Settings, A copy of your data | No | `you/copy-of-your-data.md` | To do | `route:/you/settings/copy` `web:pages/YouAccount#useProof` `phone:screens/data_copy#DataCopyScreen` `api:POST /v1/me/data-copy/start` `api:POST /v1/me/data-copy/passkey/options` `api:POST /v1/me/data-copy` |
+| Say a phone number you have not used for long is still yours | Action | Sign in | Sign in | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/phone/mine` |
+| Take back an account whose number went to someone else, by the link in the email | Action | The link | The link | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/set-aside/claim` |
+| Agree to, or stop, getting an account back through Taskiem's staff | Action | The link sent | The link sent | No | `settings/signing-in.md` | To do | `api:POST /v1/auth/recovery/look` `api:POST /v1/auth/recovery/confirm` `api:POST /v1/auth/recovery/stop` |
+| A test notification from Taskiem's staff | Message | No | The phone's notifications | No | `you/talk-to-a-person.md` | To do | `push:test` |
+| An electricity token Taskiem's staff sent again | Message | The bell | The bell | A message | `you/talk-to-a-person.md` | To do | `bell:api/ops_bills#tokenAgainTx` |
+| Taskiem tells owners and admins what changed on their business (stopped, checked, back) | Message | The bell | The bell | A message | `shop/checks-by-taskiem.md` | To do | `bell:api/trust#tellOwnersLevel` |

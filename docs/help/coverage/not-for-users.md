@@ -8,7 +8,7 @@ The operator console, which only Taskiem's own staff can sign in to.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The operator console: every page | Screen | The console, `/ops` | No | No | None | Not for users: only Taskiem's own staff can sign in to it | `route:/ops*` |
+| The operator console: every page | Screen | The console, `/ops` | No | No | None | Not for users: only Taskiem's own staff can sign in to it | `web:ops/*` |
 | The operator console: its forms and decisions | Action | The console, `/ops` | No | No | None | Not for users: only Taskiem's own staff can sign in to it | `web:ops/*` |
 
 ## Taskiem's field agents
