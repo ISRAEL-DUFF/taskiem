@@ -19,9 +19,10 @@ import (
 // holds the bank's name for each account number it knows; any other is
 // refused as the bank refuses an account it does not have.
 type savedRails struct {
-	names map[string]string
-	asked []map[string]any
-	down  bool
+	invoicing.CapabilityRails // what the tests do not ask of it
+	names                     map[string]string
+	asked                     []map[string]any
+	down                      bool
 	// listing, when set, is the wallet's own list_banks capability (with
 	// the world's BillBanks taken away), as a rail that maps it answers.
 	listing []any

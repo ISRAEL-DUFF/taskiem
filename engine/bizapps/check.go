@@ -36,7 +36,7 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		return nil
 	}
 	url := cmp.Or(d.Connection.TestURL, d.Connection.URL)
-	stranger := Customer{ID: "cus_" + uuid.NewString()[:8] + "nobodyyouknow", Name: "Test Person", Phone: "+2348000000000", Language: "en"}
+	stranger := Customer{ID: "cus_" + uuid.NewString()[:7] + "nobodyyouknow", Name: "Test Person", Phone: "+2348000000000", Language: "en"}
 	call := func(cm Command) Call {
 		q := Call{Tenant: tenant, URL: url, Keys: keys, ID: RequestID(uuid.Must(uuid.NewV7()), !cm.AnswersAtOnce), Doc: d, Links: links, Timeout: CommandTimeout,
 			Request: Request{Kind: KindCommand, Command: cm.Name, Input: cm.sample(), Preview: !cm.AnswersAtOnce, Customer: stranger, Channel: "app", Mode: ModeTest}}
@@ -164,6 +164,14 @@ func (c Command) sample() map[string]any {
 			}
 		case p.Format == "date":
 			out[name] = time.Now().AddDate(0, 0, 1).Format(time.DateOnly)
+		case p.Format == "date-time":
+			out[name] = time.Now().AddDate(0, 0, 1).UTC().Format(time.RFC3339)
+		case p.Format == "time":
+			out[name] = "09:00:00Z"
+		case p.Format == "email":
+			out[name] = "test@example.com"
+		case p.Format == "uri":
+			out[name] = "https://example.com/"
 		default:
 			w := "Test"
 			for len(w) < p.MinLength {

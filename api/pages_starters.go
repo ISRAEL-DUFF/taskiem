@@ -246,6 +246,8 @@ func (s *Server) makeBundle(r *http.Request, b pages.Bundle, from map[string]any
 			lib = templates.Default()
 			if tpl, ok := lib.Get(t.Recipe); !ok || !tpl.IsRecipe() {
 				return made, errBundle{http.StatusBadRequest, "The tool /" + t.Command + " names a ready-made tool Taskiem does not have."}
+			} else if tpl.Hidden() {
+				return made, errBundle{http.StatusConflict, "Taskiem has taken a tool this uses down for now, “" + tpl.Title + "”. Try again later."}
 			}
 		}
 	}

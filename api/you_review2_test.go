@@ -197,6 +197,24 @@ func TestYouWalletToWalletLineKept(t *testing.T) {
 	if w.count(t, `SELECT count(*) FROM wallet_transfers_in WHERE tenant_id = $1 AND outcome = 'dropped'`, toluSpace) != 1 {
 		t.Fatal("the dropped transfer is not done")
 	}
+	// Test money raises no alarm; real money does, once.
+	alarms := func() int {
+		t.Helper()
+		return w.count(t, `SELECT count(*) FROM money_alarms WHERE kind = 'no_owner' AND ref LIKE 'transfer:%' AND amount_kobo = 300000 AND detail->>'from_tenant' = $1`, toluSpace.String())
+	}
+	if n := alarms(); n != 0 {
+		t.Fatalf("alarms on test money: %d", n)
+	}
+	admin(`UPDATE receive_money SET mode = 'live' WHERE tenant_id = $1`, toluSpace)
+	for range 2 {
+		admin(`UPDATE wallet_transfers_in SET done_at = NULL, outcome = NULL WHERE tenant_id = $1 AND outcome = 'dropped'`, toluSpace)
+		if _, err := w.srv.WriteWalletTransfersIn(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := alarms(); n != 1 {
+		t.Fatalf("alarms on a transfer to a closed wallet: %d", n)
+	}
 }
 
 // pushesOn turns on pushes for a person on You and answers what they were

@@ -30,6 +30,14 @@ Deploy publishes to every environment not gated on another; `promote` carries a 
 
 `taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]` manages the webhook subscription of Taskiem's own iswallet client, for businesses that receive money with Taskiem: `subscribe` makes it and prints its signing secret once, `status` reads its health and iswallet's last delivery to us, `unsubscribe` removes it ([runbook](runbooks/iswallet-platform.md)).
 
+`taskiem payments stuck|check|settle` is for payments, people's and businesses', that nobody knows the end of: `stuck` lists them, `check RUN` asks the payment company and changes nothing, `settle RUN --note WHY` settles one with its answer and tells them (audited; [runbook](runbooks/stuck-withdrawals.md)).
+
+`taskiem alarms` lists the money alarms nobody has dealt with (a business owed a payment back, money for a wallet with no owner, a closed account holding money) and the [background jobs](runbooks/background-jobs.md), with those that stopped, the queues behind, the [message channels](runbooks/message-channels.md) and connected services that fail, the [work that waits too long](runbooks/stuck-work.md) and the server's own keys that fail or end soon; `alarms close ID --note HOW` says one was dealt with (audited), and `alarms check` prints a line for each kind up now, each job that stopped, each queue behind, channel or service that fails, kind of stuck work and key that fails or ends soon, old runs not deleted in time, and one for data requests due within a week, for the server's own check ([runbook](runbooks/money-alarms.md)). `taskiem ran backup|server_check [--failed WHY]` is how the server says that its own job ran.
+
+`taskiem people requests [add | close]` is the log of what people asked about their data, each due in 30 days. `taskiem people find|warn|delete PHONE|EMAIL|ID` deletes an account for a person who cannot sign in: look at it, write to its owner, delete it three days later (audited; [runbook](runbooks/data-requests.md)).
+
+`taskiem people keep-number PHONE --note WHY` says a number unused for 180 days is still its owner's, once support is sure of the person: they sign in with a code without being asked "Is this a new number for you?" (audited; [runbook](runbooks/reissued-numbers.md)).
+
 ## Local development
 
 `taskiem dev` runs every engine role in one process with the web app (when `web/dist` is built) and watches a directory:

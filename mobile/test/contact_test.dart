@@ -14,6 +14,7 @@ import 'package:taskiem/chat/thread.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _link = '828e255f-dc0f-4dd3-bb19-0ba2764778d3';
@@ -41,6 +42,7 @@ void main() {
         if (req.method == 'GET') return null;
         if (req.url.path.endsWith('/read')) return _answer({'read': 0});
         sent.add((req.method, req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
+        if (req.url.path.endsWith('/report')) return _answer({'id': 'r1', 'messages_sent': true, 'said': 'Thank you.'});
         return _answer(<String, Object>{});
       }),
       now: () => f.at,
@@ -98,6 +100,32 @@ void main() {
     expect((sent.single.$1, sent.single.$2), ('POST', '/v1/links/$_link/end'));
     expect(find.text('Link ended'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Report: why and consent, then sent, and End link a tap away', (t) async {
+    final (_, sent) = await open(t);
+    await contact(t);
+    await t.scrollUntilVisible(find.text("End link with Mama Tunde's Market"), 200);
+    await looks(t, 'contact-report-row');
+    await t.tap(find.text("Report Mama Tunde's Market"));
+    await t.pumpAndSettle();
+    await t.tap(find.text('A scam or fraud'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send report'));
+    await t.pumpAndSettle();
+    expect(sent, isEmpty, reason: 'nothing sent without consent');
+    await t.tap(find.textContaining('Send the last 20 messages of this chat'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send report'));
+    await _settle(t);
+    await t.pumpAndSettle();
+    expect((sent.single.$1, sent.single.$2), ('POST', '/v1/link-chats/$_link/report'));
+    expect(sent.single.$3, {'reason': 'scam', 'consent': true});
+    expect(find.text('Report sent'), findsOneWidget);
+    await looks(t, 'contact-reported');
+    await t.tap(find.text("End link with Mama Tunde's Market").last);
+    await t.pumpAndSettle();
+    expect(find.text("End the link with Mama Tunde's Market?"), findsOneWidget);
   });
 
   testWidgets('a starred message: the thread at it, flashed', (t) async {

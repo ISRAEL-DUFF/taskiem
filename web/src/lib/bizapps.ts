@@ -91,7 +91,11 @@ export interface AppCard {
   form?: JSONSchema;
   values?: Record<string, unknown>;
   pairs?: { label: string; value: string }[];
-  /** Of a question or one on its way: asking, working, done, sorry, trouble, unknown, cancelled, expired. */
+  /** When it was answered. */
+  at?: string;
+  /** It changes nothing, so it may be asked again as it was. */
+  reads?: boolean;
+  /** Of a question or one on its way: asking, working, done, sorry, trouble, unknown, lost (too long ago to ask about), cancelled, expired. */
   state?: string;
   trouble?: string;
   note?: string;
@@ -155,7 +159,9 @@ export const appTryAgain = (c: Pick<AppCard, "trouble" | "command">) => !!c.comm
 export const appStands = (a: PersonApp) => ({ paused: `Paused by ${a.name}`, closed: `Closed by ${a.name}`, stopped: "Paused by Taskiem" })[a.status] ?? "";
 
 /** What became of something asked. */
-export function appSentWords(state: string): string {
+export function appSentWords(state: string, trouble = ""): string {
+  if (state === "trouble" && (trouble === "refused" || trouble === "nonsense")) return "It answered something we could not show";
+  if (state === "trouble" && trouble === "unfinished") return "It did not finish";
   return (
     {
       done: "Answered",
@@ -165,8 +171,24 @@ export function appSentWords(state: string): string {
       working: "Being done",
       asking: "Waiting for your yes",
       cancelled: "You said no",
+      expired: "It waited too long",
     }[state] ?? "Not done"
   );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Its buttons are kept for 7 days, as what was sent and answered is. */
+export const appOld = (c: Pick<AppCard, "at">, now = Date.now()) => !!c.at && now - Date.parse(c.at) > 7 * DAY;
+/** An answer over an hour old that can be asked for again: a balance moves. */
+export const appStale = (c: Pick<AppCard, "at" | "reads" | "command">, now = Date.now()) => !!c.reads && !!c.command && !!c.at && now - Date.parse(c.at) > 60 * 60 * 1000;
+
+/** Where a link goes, written on its button. */
+export function linkHost(link: string): string {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
 }
 
 /** A short title with a figure in it is what the card is about. */
@@ -195,6 +217,9 @@ export function appCommands(a: PersonApp, rest: string): SuggestionGroup[] {
   const items: Suggestion[] = rest ? [] : [{ kind: "app-home", id: a.handle, name: `Your ${a.name}`, colour: a.colour, sub: "Open it", body: `/${a.handle}` }];
   for (const c of a.commands ?? [])
     if (c.name.startsWith(rest) || c.title.toLowerCase().startsWith(rest)) items.push({ kind: "app-command", id: `${a.handle} ${c.name}`, name: c.title, sub: c.about, body: `/${a.handle} ${c.name}` });
+  // The one typed in full is the one Enter says.
+  const whole = items.findIndex((x) => x.id === `${a.handle} ${rest}`);
+  if (whole > 0) items.unshift(...items.splice(whole, 1));
   return items.length > 0 ? [{ label: a.name, items }] : [];
 }
 

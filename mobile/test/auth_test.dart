@@ -178,6 +178,53 @@ void main() {
     expect(b.state, AuthState.signedIn);
   });
 
+  test('come back to, the app asks again: after ten minutes, always when too old', () async {
+    void lowest(String v) => server.answers['GET /v1/app/config'] = () => json({'min_version': v, 'passkeys': false, 'signup': true});
+    int asked() => server.calls.where((c) => c.path == '/v1/app/config').length;
+    for (final token in [null, 'kept']) {
+      server.calls.clear();
+      server.offline = false;
+      if (token != null) keys.values['token'] = token;
+      lowest('0.1.0');
+      final a = auth();
+      final open = token == null ? AuthState.signedOut : AuthState.signedIn;
+      var at = DateTime(2027, 1, 15, 9);
+      a.now = () => at;
+      await a.start();
+      expect(a.state, open);
+      lowest('0.2.0');
+      at = at.add(const Duration(minutes: 9));
+      await a.again();
+      expect(asked(), 1, reason: 'not at every look');
+      at = at.add(const Duration(minutes: 2));
+      await a.again();
+      expect(a.state, AuthState.outdated);
+
+      // Still too old, then not reached: it stays, and says which.
+      expect(await a.tryAgain(), isTrue);
+      server.offline = true;
+      expect(await a.tryAgain(), isFalse);
+      expect(a.state, AuthState.outdated);
+      server.offline = false;
+      lowest('0.1.0');
+      await a.again();
+      expect(a.state, open, reason: 'the server serves it again');
+      if (token != null) expect(a.restored, isTrue, reason: 'the phone\'s lock is asked for');
+    }
+  });
+
+  test('too old from the start: goes on once the server serves it', () async {
+    keys.values['token'] = 'kept';
+    server.answers['GET /v1/app/config'] = () => json({'min_version': '0.2.0', 'passkeys': false, 'signup': true});
+    final a = auth();
+    await a.start();
+    expect(a.state, AuthState.outdated);
+    server.answers['GET /v1/app/config'] = () => json({'min_version': '0.1.0', 'passkeys': false, 'signup': true});
+    await a.again();
+    expect(a.state, AuthState.signedIn);
+    expect(server.calls.last.auth, 'Bearer kept');
+  });
+
   test('a session ended while the app is open signs this phone out', () async {
     keys.values['token'] = 'kept';
     final a = auth();

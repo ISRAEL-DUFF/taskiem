@@ -1,9 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +47,9 @@ type appCard struct {
 	// Title is the command, in words.
 	Title string `json:"title,omitempty"`
 	// Request is the request's number, for yes, no and asking again.
-	Request *uuid.UUID       `json:"request,omitempty"`
+	Request *uuid.UUID `json:"request,omitempty"`
+	// Reads: it changes nothing, so it may be asked again as it was.
+	Reads   bool             `json:"reads,omitempty"`
 	Answer  *bizapps.Answer  `json:"answer,omitempty"`
 	Sorry   string           `json:"sorry,omitempty"`
 	Buttons []bizapps.Button `json:"buttons,omitempty"`
@@ -53,10 +57,12 @@ type appCard struct {
 	Values  map[string]any   `json:"values,omitempty"`
 	Pairs   []bizapps.Pair   `json:"pairs,omitempty"`
 	// State, of confirm, waiting and unknown: asking, working, done, sorry,
-	// trouble, unknown, cancelled or expired.
+	// trouble, unknown, lost (unknown for so long that it cannot be asked
+	// about here again), cancelled or expired.
 	State string `json:"state,omitempty"`
 	// Trouble: down, slow, refused, nonsense, gone (the command), paused,
-	// closed or stopped (by Taskiem, with why in Note).
+	// closed or stopped (by Taskiem, with why in Note). A form's Note is
+	// what did not fit in it.
 	Trouble string          `json:"trouble,omitempty"`
 	Note    string          `json:"note,omitempty"`
 	Last    *bizapps.Answer `json:"last,omitempty"`
@@ -182,6 +188,8 @@ func (c *appCard) inWords() string {
 		default:
 			out = append(out, c.Name+" is not answering now.")
 		}
+	case "form":
+		out = append(out, cmp.Or(c.Note, "It needs a few details first."), "Update Taskiem to fill them in.")
 	case "unknown":
 		out = append(out, "We do not know yet whether "+c.Name+" did this.")
 	case "waiting":
@@ -267,7 +275,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		return err
 	}
 	for _, h := range cards {
-		c := h.card
+		c, ended := h.card, false
 		x, ok := now[*c.Request]
 		switch {
 		case !ok:
@@ -279,7 +287,10 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		default:
 			c.State = x.state
 		}
-		if ok && x.state == "working" && c.State == "unknown" {
+		if ok && c.State == "unknown" && time.Since(x.at) > appInputKept {
+			c.State = "lost"
+		}
+		if ok && x.state == "working" && (c.State == "unknown" || c.State == "lost") {
 			// Cut off after the yes, before any card said how it ended: this
 			// one says so, and asks again under the same number.
 			c.View, c.Answer, c.Pairs = "unknown", nil, nil
@@ -288,6 +299,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			if err := s.fillAppRun(ctx, x.tenant, *x.run, x.state, strOr(x.cust), x.reads, &c); err != nil {
 				s.Logger.Warn("apps: reading a workflow's answer", "err", err)
 			}
+			ended = c.View != "waiting"
 		}
 		c.Words = c.inWords()
 		raw, err := json.Marshal(c)
@@ -295,8 +307,27 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			return err
 		}
 		msgs[h.at].Text = string(raw)
+		if ended {
+			// Kept as it ended: the run and what was sealed go before the
+			// chat does.
+			if err := s.rekeepAppCard(ctx, p, msgs[h.at].ID, string(raw)); err != nil {
+				s.Logger.Warn("apps: keeping a workflow's answer", "err", err)
+			}
+		}
 	}
 	return nil
+}
+
+// rekeepAppCard keeps a card again, as it is now.
+func (s *Server) rekeepAppCard(ctx context.Context, p *Principal, id uuid.UUID, text string) error {
+	return s.tenantTx(context.WithoutCancel(ctx), p.TenantID, func(tx pgx.Tx) error {
+		sealed, err := s.sealMemberText(ctx, tx, p.TenantID, p.UserID, text)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE chat_history SET body = $2 WHERE id = $1 AND tenant_id = $3 AND user_id = $4 AND kind = 'app'`, id, sealed, p.TenantID, p.UserID)
+		return err
+	})
 }
 
 // fillAppRun fills in a card that waited for a workflow, once it ended.
@@ -316,6 +347,9 @@ func (s *Server) fillAppRun(ctx context.Context, tenant, run uuid.UUID, state, c
 		}
 	}
 	c.State = ""
+	if t == nil || t.Kind != appUnfinished {
+		c.Help = nil
+	}
 	if t != nil {
 		c.View, c.Trouble = "trouble", t.Kind
 		return nil //nolint:nilerr // told on the card, not to the caller
@@ -373,8 +407,11 @@ func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error)
 		}
 		handle, rest = first, strings.TrimSpace(after)
 	}
-	a, err := s.findApp(ctx, c.p.UserID, handle)
+	a, err := s.lookForApp(ctx, c.p.UserID, handle)
 	var se customerSendErr
+	if errors.As(err, &se) && se.code == http.StatusTooManyRequests {
+		return true, c.say(ctx, s, se.msg)
+	}
 	if errors.As(err, &se) {
 		return true, c.say(ctx, s, c.t("you.app.none", "handle", handle))
 	}

@@ -221,6 +221,10 @@ func (s *Server) getTemplate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	if t.Hidden() {
+		s.fail(w, r, errTemplateDown(t))
+		return
+	}
 	reg, err := s.Registry.For(r.Context(), principalFrom(r.Context()).TenantID.String())
 	if err != nil {
 		s.fail(w, r, err)
@@ -301,6 +305,9 @@ type companionMade struct {
 // one, and its companion is saved beside it as its own draft.
 func (s *Server) installTemplateTx(ctx context.Context, tx pgx.Tx, p *Principal, t *templates.Template, params map[string]any, name string,
 	audit func(action, target string, detail map[string]any) error) (uuid.UUID, []byte, *recipeInstall, error) {
+	if t.Hidden() {
+		return uuid.Nil, nil, nil, errTemplateDown(t)
+	}
 	var rec *recipeInstall
 	if t.IsRecipe() {
 		var err error
@@ -501,7 +508,7 @@ func (s *Server) embedTemplates(w http.ResponseWriter, r *http.Request) {
 	out := []templateView{}
 	for _, id := range p.EndUser.AllowedTemplates {
 		t, ok := templates.Default().Get(id)
-		if !ok {
+		if !ok || t.Hidden() {
 			continue
 		}
 		v := viewTemplate(t, reg, false)

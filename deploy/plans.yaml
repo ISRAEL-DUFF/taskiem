@@ -23,7 +23,7 @@ vat_percent: 7.5          # Nigerian VAT, shown separately on invoices (finance 
 invoice_prefix: TKM       # invoice numbers: TKM-2026-000001, no gaps per year
 trial_days: 14
 trial_plan: growth
-grace_days: 7             # past due this long, then degraded: new runs refused
+grace_days: 7             # past due this long, then degraded: only the essentials start
 dunning_days: [0, 3, 5]   # card retries and reminders, days after falling past due
 due_days: 7
 # Meta's charge per WhatsApp template beyond a plan's allowance, passed

@@ -26,9 +26,6 @@ import 'groups.dart' show askSure;
 import 'my_chat.dart' show sayFailure;
 import 'words.dart' show calendarDayLabel, whenWords;
 
-/// What an app is now, when it is not simply live.
-String _stands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.name}', 'closed' => 'Closed by ${a.name}', 'stopped' => 'Paused by Taskiem', _ => '' };
-
 /// Your apps: each with what it is and the word it answers to.
 class AppsPage extends StatefulWidget {
   const AppsPage({super.key, required this.auth, this.now = DateTime.now});
@@ -79,7 +76,7 @@ class _AppsPageState extends State<AppsPage> {
               for (final a in apps)
                 TkListRow(
                   title: a.name,
-                  sub: _stands(a).isNotEmpty ? _stands(a) : '${a.about} · /${a.handle}',
+                  sub: appStands(a).isNotEmpty ? appStands(a) : '${a.about} · /${a.handle}',
                   subLines: 2,
                   leading: AppMark(name: a.name, colour: a.colour, size: 40),
                   chevron: false,
@@ -96,6 +93,14 @@ class _AppsPageState extends State<AppsPage> {
     );
   }
 }
+
+/// What an app may see of a person: its words here, and its picture.
+const _seen = {
+  'name': ('Your name', 'b-person'),
+  'phone': ('Your phone number', 'b-phone'),
+  'email': ('Your email', 'b-mail'),
+  'wallet_account': ('Your wallet’s account number', 'b-bank'),
+};
 
 /// One app a person has.
 class AppPage extends StatefulWidget {
@@ -128,17 +133,22 @@ class _AppPageState extends State<AppPage> {
       final got = await _api.get(widget.handle);
       if (mounted) setState(() => (_app = got, _error = null));
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.status == 404 ? 'You have not added ${widget.name}, or it was removed.' : e.message);
+      if (mounted) setState(() => _error = e.status == 404 || e.status == 409 ? 'You have not added ${widget.name}, or it was removed.' : e.message);
     } on Object catch (e) {
       if (mounted) setState(() => _error = sayFailure(e));
     }
   }
 
-  Future<void> _reminders(bool on) async {
+  Future<void> _reminders(bool on) => _set(() => _api.setReminders(widget.handle, on));
+
+  /// One detail given or taken back: only what it asks for now is sent.
+  Future<void> _sees(PersonApp a, String what, bool on) => _set(() => _api.setSees(widget.handle, [for (final k in a.asks) if (k == what ? on : a.sees.contains(k)) k]));
+
+  Future<void> _set(Future<PersonApp> Function() change) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final got = await _api.setReminders(widget.handle, on);
+      final got = await change();
       if (mounted) setState(() => _app = got);
     } on Object catch (e) {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
@@ -195,7 +205,7 @@ class _AppPageState extends State<AppPage> {
                     children: [
                       AppName(a.company, checked: a.checked, style: tkText(size: 16.5, weight: 600, lineHeight: 1.3, color: t.text)),
                       Text(
-                        _stands(a).isNotEmpty ? _stands(a) : (a.addedAt == null ? a.about : 'Added ${calendarDayLabel(a.addedAt!.toLocal()).split(' ').skip(1).join(' ')}'),
+                        appStands(a).isNotEmpty ? appStands(a) : (a.addedAt == null ? a.about : 'Added ${calendarDayLabel(a.addedAt!.toLocal()).split(' ').skip(1).join(' ')}'),
                         style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
                       ),
                     ],
@@ -207,7 +217,19 @@ class _AppPageState extends State<AppPage> {
           if (a.note.isNotEmpty) TkQuiet(a.note),
           TkSection(
             children: [
-              TkListRow(title: 'What it sees', sub: appSeesWords(a.sees), subLines: 3, icon: 'b-person', chevron: false),
+              if (a.asks.isEmpty) const TkListRow(title: 'What it sees', sub: 'None of your details', icon: 'b-person', chevron: false),
+              for (final k in a.asks)
+                if (_seen[k] case final x?)
+                  TkListRow(
+                    title: x.$1,
+                    titleLines: 2,
+                    sub: a.sees.contains(k) ? '${a.name} sees it' : '${a.name} does not see it. Some of what it does may need it.',
+                    subLines: 3,
+                    icon: x.$2,
+                    chevron: false,
+                    merge: false,
+                    trailing: TkSwitch(label: '${a.name} sees: ${x.$1}', on: a.sees.contains(k), onChanged: _busy ? null : (on) => _sees(a, k, on)),
+                  ),
               TkListRow(
                 title: 'Reminders',
                 sub: 'When something is due',
@@ -219,7 +241,7 @@ class _AppPageState extends State<AppPage> {
               TkListRow(
                 title: 'What went to ${a.name}',
                 titleLines: 2,
-                sub: 'Everything asked, and when',
+                sub: 'The last things asked, and when',
                 icon: 'b-file',
                 chevron: false,
                 onTap: () => tkPush<void>(context, AppSentPage(auth: widget.auth, handle: a.handle, name: a.name, now: widget.now)),
@@ -292,9 +314,12 @@ class _AppSentPageState extends State<AppSentPage> {
     }
   }
 
-  static const _marks = {'Your name': 'b-person', 'Your phone number': 'b-phone', 'Your email': 'b-mail', 'Your wallet’s account number': 'b-bank'};
+  static final _marks = {for (final (label, icon) in _seen.values) label: icon};
 
-  static String _state(String s) => switch (s) {
+  static String _state(AppSent x) => switch (x.state) {
+    'trouble' when x.trouble == 'refused' || x.trouble == 'nonsense' => 'It answered something we could not show',
+    'trouble' when x.trouble == 'unfinished' => 'It did not finish',
+    'expired' => 'It waited too long',
     'done' => 'Answered',
     'sorry' => 'It said it could not',
     'trouble' => 'It did not answer',
@@ -320,7 +345,7 @@ class _AppSentPageState extends State<AppSentPage> {
         if (g != null) ...[
           TkSection(title: 'Who you are to it', children: [for (final (label, value) in g.person) TkListRow(title: value, titleLines: 2, sub: label, icon: _marks[label] ?? 'b-lock', chevron: false)]),
           TkSection(
-            title: 'What you asked',
+            title: 'What went, and when',
             children: [
               if (g.sent.isEmpty) const TkListRow(title: 'Nothing yet', sub: 'What you ask it shows here.', icon: 'b-clock', chevron: false),
               for (final x in g.sent)
@@ -328,7 +353,7 @@ class _AppSentPageState extends State<AppSentPage> {
                   title: x.title,
                   titleLines: 2,
                   sub: [
-                    [if (x.at != null) whenWords(x.at!, now), _state(x.state)].join(' · '),
+                    [if (x.at != null) whenWords(x.at!, now), _state(x)].join(' · '),
                     for (final (label, value) in x.values) '$label: $value',
                   ].join('\n'),
                   subLines: 14,

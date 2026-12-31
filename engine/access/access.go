@@ -118,7 +118,7 @@ const (
 	// in people's own Taskiem chat, as a draft, tries it and sees what was
 	// asked of it; AppPublish shows it to people, pauses and closes it, and
 	// keeps the key its requests are signed with, each new key with a
-	// passkey (decision 0078; docs/spec/business-apps.md §17.3).
+	// passkey (decision 0101; docs/spec/business-apps.md §17.3).
 	AppEdit    = "app.edit"
 	AppPublish = "app.publish"
 	// DeskWork answers the orders the desk gave to the person, and opens
@@ -195,6 +195,15 @@ const Gate = "gate"
 // Sales is the built-in role of a sales person: the orders the desk gave
 // them and nothing else (docs/spec/ecommerce.md §12.3).
 const Sales = "sales"
+
+// DeskManager is the role E-commerce offers to add: every order on the
+// desk, giving them out, and the orders themselves. It is stored as a
+// custom role but comes with the area, so it needs no plan with custom
+// roles and does not count as one while its permissions are these.
+const DeskManager = "desk_manager"
+
+// DeskManagerPermissions are what DeskManager holds as it is added.
+var DeskManagerPermissions = []string{DeskManage, DeskWork, OrderHandle}
 
 // Roles are the built-in roles and their permissions. The owner holds
 // every permission.

@@ -517,6 +517,13 @@ export function TaskiemPane({
     );
     // Once, as the chat opens.
   }, []);
+  // What an app does is offered once the person's apps are read: a link to
+  // one they have writes its word before that.
+  const boxNow = useRef(c.text);
+  boxNow.current = c.text;
+  useEffect(() => {
+    if (apps.mine.length > 0 && /^\/\S+ $/.test(boxNow.current)) c.mentions.update(boxNow.current, null);
+  }, [apps.mine]);
   // A message the last page left on its way, read as this page is first
   // drawn: before anything is sent from it. Read when the history comes
   // instead, a message sent quickly from this page (before the history

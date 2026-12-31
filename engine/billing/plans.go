@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,7 +47,7 @@ const (
 	// (decision 0052), for a business with no payments account of its own.
 	FeatureReceiveMoney = "receive_money"
 	// FeatureBusinessApp: the business's own /name in people's Taskiem chat
-	// (business apps; decision 0078).
+	// (business apps; decision 0101).
 	FeatureBusinessApp = "business_app"
 )
 
@@ -397,7 +398,14 @@ const planCols = `id, name, tier, monthly_kobo, annual_kobo, limits, features, p
 // Catalogue reads the plans tenants may choose (public, active), cheapest
 // first.
 func Catalogue(ctx context.Context, tx pgx.Tx) ([]Plan, error) {
-	rows, err := tx.Query(ctx, `SELECT `+planCols+` FROM plans WHERE public AND active`)
+	plans, err := ActivePlans(ctx, tx)
+	return slices.DeleteFunc(plans, func(p Plan) bool { return !p.Public }), err
+}
+
+// ActivePlans reads the plans staff may put a tenant on: those tenants may
+// choose, and those that are not on the website.
+func ActivePlans(ctx context.Context, tx pgx.Tx) ([]Plan, error) {
+	rows, err := tx.Query(ctx, `SELECT `+planCols+` FROM plans WHERE active AND id <> $1`, InternalPlanID)
 	if err != nil {
 		return nil, err
 	}

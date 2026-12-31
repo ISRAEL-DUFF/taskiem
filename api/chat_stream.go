@@ -198,9 +198,16 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 	var typing []uuid.UUID
 	deadline := time.Now().Add(chatStreamMax)
 	lastWrite := time.Now()
+	checked := time.Now()
 	tick := time.NewTicker(chatStreamEvery)
 	defer tick.Stop()
 	for time.Now().Before(deadline) {
+		if time.Since(checked) >= s.pageLiveRecheck() {
+			if !s.stillIn(r, p) {
+				return
+			}
+			checked = time.Now()
+		}
 		var sends []func() error
 		more := false
 		polled := time.Now()

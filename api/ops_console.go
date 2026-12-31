@@ -1,11 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,6 +57,12 @@ func (s *Server) opsDBFail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		case "55000":
 			writeErr(w, http.StatusConflict, pe.Message)
+			return
+		case "40P01":
+			writeErr(w, http.StatusConflict, "someone else was changing this at the same moment: try again")
+			return
+		case "22021", "22P05":
+			writeErr(w, http.StatusBadRequest, "the text has a character that cannot be kept")
 			return
 		}
 	}
@@ -491,37 +497,6 @@ type opsTenantRow struct {
 	Kind string `json:"kind"`
 }
 
-func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {
-	// The list pages: limit defaults to 50 (up to 200), offset to 0. One row
-	// more than the limit is read to know whether "load more" has anything.
-	// A limit of 0 must not reach the database: it clamps up to 1, which once
-	// showed only the newest tenant.
-	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
-	if err != nil || limit < 1 {
-		limit = 50
-	}
-	limit = min(limit, 200)
-	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
-	if err != nil || offset < 0 {
-		offset = 0
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_tenants($1, $2, $3)`, strings.TrimSpace(r.URL.Query().Get("q")), limit+1, offset)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	more := len(out) > limit
-	if more {
-		out = out[:limit]
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenants": nonNil(out), "has_more": more})
-}
-
 // opsTenantAction suspends or resumes a tenant (decision 0027; Atlas part D
 // findings): what a partner does for its own sub-tenants, for any tenant,
 // with a passkey for that tenant and a reason, recorded in the platform
@@ -550,56 +525,101 @@ func (s *Server) opsTenantAction(w http.ResponseWriter, r *http.Request) {
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.tenant."+action, tenant.String()) {
 		return
 	}
-	status := map[string]string{"suspend": "suspended", "resume": "active"}[action]
-	o := operatorFrom(r.Context())
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		ctx := r.Context()
-		if err := widen(tenant); err != nil {
-			return err
-		}
-		var was string
-		var by *string
-		if err := tx.QueryRow(ctx, `SELECT status, suspended_by FROM tenants WHERE id = $1 FOR UPDATE`, tenant).Scan(&was, &by); errors.Is(err, pgx.ErrNoRows) {
-			return errNotFoundTenant
-		} else if err != nil {
-			return err
-		}
-		// A suspension the partner made can be taken over: it then holds
-		// against the partner too (migration 00322).
-		if was == status && (status != "suspended" || by != nil && *by == "operator") || was != "active" && was != "suspended" {
-			return fmt.Errorf("%w: the organisation is %s", errConflict, was)
-		}
-		if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $2, suspended_by = CASE WHEN $2 = 'suspended' THEN 'operator' END WHERE id = $1`, tenant, status); err != nil {
-			return err
-		}
-		if status == "suspended" {
-			if _, err := tx.Exec(ctx, `UPDATE end_user_tokens SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
-				return err
-			}
-		}
-		if err := tenantAudit(r, tx, tenant, o.Actor(), "tenant."+action, tenant.String(), map[string]any{"reason": req.Reason}); err != nil {
-			return err
-		}
-		return ops.AuditTx(ctx, tx, o.Actor(), "ops.tenant."+action, tenant.String(), map[string]any{"reason": req.Reason})
+		return opsSuspendTx(r, tx, widen, tenant, action, map[string]any{"reason": req.Reason})
 	})
 	switch {
 	case errors.Is(err, errNotFoundTenant):
 		writeErr(w, http.StatusNotFound, "no such organisation")
 	case err != nil:
-		s.fail(w, r, err)
+		s.opsDBFail(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": status})
+		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": opsTenantStatus[action]})
 	}
+}
+
+// opsTenantStatus is a tenant's status after each action.
+var opsTenantStatus = map[string]string{"suspend": "suspended", "resume": "active"}
+
+// opsSuspendTx suspends or resumes a tenant in the platform chain's
+// transaction, for the operator of the request, recording detail (why, and
+// who asked) in both chains.
+func opsSuspendTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, tenant uuid.UUID, action string, detail map[string]any) error {
+	status, o := opsTenantStatus[action], operatorFrom(r.Context())
+	ctx := r.Context()
+	// What else waits about this business is settled by this.
+	if _, err := tx.Exec(ctx, `SELECT taskiem_ops_requests_settle($1)`, tenant); err != nil {
+		return err
+	}
+	if action == "resume" {
+		var closed bool
+		if err := tx.QueryRow(ctx, `SELECT taskiem_closing_stands($1)`, tenant).Scan(&closed); err != nil {
+			return err
+		}
+		if closed {
+			return fmt.Errorf("%w: the organisation is closed: it is opened again instead", errConflict)
+		}
+	}
+	if err := widen(tenant); err != nil {
+		return err
+	}
+	var was string
+	var by *string
+	if err := tx.QueryRow(ctx, `SELECT status, suspended_by FROM tenants WHERE id = $1 FOR UPDATE`, tenant).Scan(&was, &by); errors.Is(err, pgx.ErrNoRows) {
+		return errNotFoundTenant
+	} else if err != nil {
+		return err
+	}
+	// A suspension the partner made can be taken over: it then holds
+	// against the partner too (migration 00322).
+	if was == status && (status != "suspended" || by != nil && *by == "operator") || was != "active" && was != "suspended" {
+		return fmt.Errorf("%w: the organisation is %s", errConflict, was)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $2, suspended_by = CASE WHEN $2 = 'suspended' THEN 'operator' END WHERE id = $1`, tenant, status); err != nil {
+		return err
+	}
+	if status == "suspended" {
+		if _, err := tx.Exec(ctx, `UPDATE end_user_tokens SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL`, tenant); err != nil {
+			return err
+		}
+	}
+	if err := tenantAudit(r, tx, tenant, o.Actor(), "tenant."+action, tenant.String(), detail); err != nil {
+		return err
+	}
+	return ops.AuditTx(ctx, tx, o.Actor(), "ops.tenant."+action, tenant.String(), detail)
 }
 
 var errNotFoundTenant = errors.New("no such organisation")
 
-// opsTenant is one tenant's plan, subscription state, limits, usage and
-// pool: what `taskiem tenants limits` and `taskiem pools` show, and no
-// more. Each view is recorded in the platform chain.
+// opsTenantRow is one tenant as the list shows it, or errNotFoundTenant.
+func (s *Server) opsTenantRow(ctx context.Context, id uuid.UUID) (opsTenantRow, error) {
+	list, err := s.opsFindBusinesses(ctx, id.String(), "", 1, 0)
+	if err != nil {
+		return opsTenantRow{}, err
+	}
+	if len(list) == 0 || list[0].ID != id {
+		return opsTenantRow{}, errNotFoundTenant
+	}
+	return list[0].opsTenantRow, nil
+}
+
+// opsBusinessRow is opsTenantRow of a business: a person's own money space
+// is none.
+func (s *Server) opsBusinessRow(ctx context.Context, id uuid.UUID) (opsTenantRow, error) {
+	t, err := s.opsTenantRow(ctx, id)
+	if err == nil && t.Kind == "personal" {
+		err = errNotFoundTenant
+	}
+	return t, err
+}
+
+// opsTenant is a business's page: its plan, subscription, limits, usage and
+// pool, and a card for each part of it (opsBusinessCards). A person's own
+// money space has none of that: only what is needed to hold it (suspend).
+// Each view is recorded in the platform chain.
 func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -607,18 +627,22 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1, 0)`, id.String())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if len(list) == 0 || list[0].ID != id {
+	row, err := s.opsTenantRow(ctx, id)
+	if errors.Is(err, errNotFoundTenant) {
 		writeErr(w, http.StatusNotFound, "no such tenant")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	o := operatorFrom(ctx)
+	if row.Kind == areas.TenantPersonal {
+		if err := ops.Audit(ctx, s.Store.Pool, o.Actor(), "tenant.view", id.String(), nil); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tenant": row})
 		return
 	}
 	type subscription struct {
@@ -635,10 +659,22 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	}
 	var sub *subscription
 	var parts areas.State
+	var checked opsVerification
+	var cards *opsCards
+	var plans *opsPlanSide
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
 		// Which parts of Taskiem the business uses (docs/spec/business-areas.md).
 		var err error
 		if parts, err = areas.Load(ctx, tx, id); err != nil {
+			return err
+		}
+		if checked, err = opsVerificationTx(r, tx, id); err != nil {
+			return err
+		}
+		if cards, err = opsBusinessCards(ctx, tx, id, parts, o.Roles, s.previewDomain(), time.Now()); err != nil {
+			return err
+		}
+		if plans, err = s.opsPlanSideTx(ctx, tx, id, o.Roles); err != nil {
 			return err
 		}
 		var x subscription
@@ -660,50 +696,18 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	o := operatorFrom(ctx)
 	if err := ops.Audit(ctx, s.Store.Pool, o.Actor(), "tenant.view", id.String(), nil); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": list[0], "subscription": sub, "limits": limits, "areas": areaRows(parts)})
+	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "cards": cards, "verified": checked.Business, "plans": plans}
+	if ops.Can(o.Roles, ops.Trust) { // who gave a badge, who took it away and why
+		out["verification"] = checked
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- the platform audit chain ---
-
-func (s *Server) opsAudit(w http.ResponseWriter, r *http.Request) {
-	type entry struct {
-		Seq       int64           `json:"seq"`
-		ActorType string          `json:"actor_type"`
-		ActorID   string          `json:"actor_id"`
-		Action    string          `json:"action"`
-		Target    string          `json:"target"`
-		Detail    json.RawMessage `json:"detail"`
-		At        time.Time       `json:"at"`
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	if before <= 0 {
-		before = 1 << 62
-	}
-	var out []entry
-	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT chain_seq, actor_type, actor_id, action, target, detail, at FROM audit_log
-			WHERE tenant_id = $1 AND chain_seq < $2 ORDER BY chain_seq DESC LIMIT $3`, ops.PlatformChain, before, limit)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[entry])
-		return err
-	})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"chain": ops.PlatformChain, "entries": nonNil(out)})
-}
 
 func (s *Server) opsAuditVerify(w http.ResponseWriter, r *http.Request) {
 	var broken *int64

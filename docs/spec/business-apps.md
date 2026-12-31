@@ -8,7 +8,7 @@ The founder's idea, in the founder's words: workflow builders should be able to 
 
 Builds on: [made tools](made-tools.md) ([0073](../decisions/0073-made-tools.md)), [Taskiem for everyone](taskiem-for-everyone.md) ([0068](../decisions/0068-taskiem-for-everyone.md): the customer door), [money on You](personal-money.md) (a person's wallet, the PIN), [Smartos](saved-smart-objects.md) §16 (the pattern `/gorro` follows), [people chatting](people-chatting.md) (groups), [wd/v1](../contracts/wd-v1.md) (workflows, `http` and `callback` steps), [moderation](../moderation.md).
 
-Decided in [0078, business apps](../decisions/0078-business-apps.md). What the founder has to choose is in [§20](#20-for-the-founder-to-decide).
+Decided in [0101, business apps](../decisions/0101-business-apps.md). What the founder has to choose is in [§20](#20-for-the-founder-to-decide).
 
 Gorro, SwiftGo, Mama Clinic, Greenfield School, FitZone and every person and number here are made up. Gorro is **an example** of a company with many services; its loan is there to show how Taskiem behaves when a lender brings its service, not a plan to offer loans.
 
@@ -289,6 +289,8 @@ Nothing in the rest of this plan mentions savings, loans, parcels or results. Th
 
 One document, `app/v1`, versioned and published like a workflow. The editor writes it; nobody has to see it.
 
+This one shows the whole plan. What is accepted today is [app/v1](../contracts/app-v1.md#the-document): `choices` from the company's system and `x-field` come in A2, and `workflow` is a workflow's id.
+
 ```json
 {
   "app": "app/v1",
@@ -508,7 +510,7 @@ If it is satisfied, it answers with `account`, and Taskiem sends that with every
 - `^[a-z][a-z0-9]{2,19}$`: letters and digits, 3 to 20.
 - **One owner on all of Taskiem**, compared after folding: lower case, tone marks gone, look-alikes the same (`g0rro` is `gorro`).
 - It must match the company's registered or trading name, or a trade mark it can show.
-- When an app closes, its word is kept free for **12 months**, so nobody can take `/gorro` and meet its customers. It never passes to another company without a person looking.
+- When an app closes, or its business is [removed](../operator-console.md#close-a-business), its word is kept free for **12 months**, so nobody can take `/gorro` and meet its customers. It never passes to another company without a person looking.
 - One app for each business. It can change its word once a year; the old one points to the new for 12 months.
 
 ### 11.2 Words nobody can take
@@ -743,12 +745,26 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 
 | Phase | What | Done when | Size |
 | --- | --- | --- | --- |
-| **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0078, two companies willing to try | One has its own system, one has none | S |
+| **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0101, two companies willing to try | One has its own system, one has none | S |
 | **A1. The socket** (built) | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
 | **A2. A two-way line** | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
 | **A5. Further** | WhatsApp and Telegram in words; apps in Discover; yes in advance for repeated payments; apps inside a business | | M |
+
+**What A1 leaves for later,** found when it was reviewed:
+
+| Part of the plan | Now | Comes with |
+| --- | --- | --- |
+| Going back to an earlier version with one press ([§9.7](#97-publishing)) | Publish the earlier words again | A4, with giving a version to some people first |
+| A closing date people are told ([§9.7](#97-publishing)) | An app closes at once, and says so to who opens it | A2, with messages |
+| **Ask your system** in a workflow (`app@1/call`) | A command goes to the company's system or to a workflow; a workflow uses `http` | A2 |
+| The developer page, the checks in common languages, a sample service | [app/v1](../contracts/app-v1.md), with Node and Python, and **Try a request** | A4 |
+| A photo in a card, a card opened full | Words and figures only | A2 |
+| A QR code, **Add to your chat** from a chat with the business, a tile in the tools tray, the link's page for someone signed out | The word, and the link `/a/gorro` for someone signed in | A2 |
+| `removed` sent again for days | Told once, with one quick try | A2 |
+| A workflow's late end told to the person | Settled when they look again | A2, with later answers |
+| Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.
 

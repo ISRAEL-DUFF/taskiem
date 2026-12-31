@@ -58,6 +58,7 @@ async function personChat(page: Page, place: Record<string, unknown>, delivery: 
   // Whatever else You reads is not there (never signed out by it).
   await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
   await page.route("**/v1/me/chats/c1/tools", (r) => r.fulfill(json({ tools: [] })));
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) =>
     r.fulfill(
       json({

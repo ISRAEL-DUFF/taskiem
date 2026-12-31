@@ -484,6 +484,161 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "account.locked": {
+      "text": "Your Taskiem account is locked to keep it safe: someone may be using it who should not. Nobody can sign in, and payments out are paused. Money still comes in.",
+      "reviewed": true,
+      "context": "Answer to someone whose account Taskiem's staff locked, when they sign in or write in a chat"
+    },
+    "account.locked.write": {
+      "text": "To get it back, write to {email}.",
+      "reviewed": true,
+      "context": "After account.locked: {email} is Taskiem's support address"
+    },
+    "ops.account.frozen.title": {
+      "text": "A bank account is frozen",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to a person: Taskiem's staff froze the bank account their money goes to"
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem has frozen the bank account ending {last4} and pays nothing to it. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.account.frozen.title; last4 is the account's last four digits"
+    },
+    "ops.account.unfrozen.title": {
+      "text": "A bank account works again",
+      "reviewed": true,
+      "context": "Notice to the same people once the account can be paid again"
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem can pay the bank account ending {last4} again. Send again any payment that was refused.",
+      "reviewed": true,
+      "context": "Under ops.account.unfrozen.title; last4 is the account's last four digits"
+    },
+    "ops.payouts.held.title": {
+      "text": "Payments out are paused",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to the person whose wallet it is: Taskiem's staff stopped payments out"
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem has paused payments from the Taskiem wallet. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: only payments from a Taskiem wallet"
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem has paused all payments out. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: every payment out, whichever payment company it goes through"
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Payments out are back on",
+      "reviewed": true,
+      "context": "Notice to the same people once payments out work again"
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Payments from the Taskiem wallet work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: those from a Taskiem wallet"
+    },
+    "ops.payouts.lifted.all": {
+      "text": "All payments out work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: every payment out"
+    },
+    "ops.settled.title": {
+      "text": "A payment being checked is settled",
+      "reviewed": true,
+      "context": "Notice to a business's owners: Taskiem's staff found out how a payment of theirs that was stuck ended"
+    },
+    "ops.settled.paid": {
+      "text": "{amount} to {to} was paid. Taskiem checked with {provider}.",
+      "reviewed": true,
+      "context": "{amount} is a sum, or ops.settled.some; {to} a bank and its last digits; {provider} the payment company"
+    },
+    "ops.settled.not_paid": {
+      "text": "{amount} to {to} was not paid: {provider} has the money, or it came back. Check before you pay again.",
+      "reviewed": true,
+      "context": "As ops.settled.paid, when it was not paid"
+    },
+    "ops.settled.some": {
+      "text": "A payment",
+      "reviewed": true,
+      "context": "Stands for the amount in ops.settled.paid and ops.settled.not_paid when it is not known"
+    },
+    "bill.token_again.title": {
+      "text": "Your prepaid electricity, sent again",
+      "reviewed": true,
+      "context": "Notice to who bought prepaid electricity: Taskiem's staff sent its token again"
+    },
+    "bill.token_again.body": {
+      "text": "Taskiem support sent you the numbers for your meter again. Open the purchase to see them.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
+    "riders.remind.title": {
+      "text": "Your riders wait for you",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it of riders' pay or cash that stands still"
+    },
+    "riders.remind.pay": {
+      "text": "Payouts that stopped before the bank said how they went: {count}, {amount} in all. Check your bank, then mark those that did not arrive as not paid.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} payouts, {amount} their sum. 'not paid' is the button on Riders' pay"
+    },
+    "riders.remind.cash": {
+      "text": "Riders holding your cash past your limit: {count}, {amount} in all. Ask for it, and record it when it comes.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} riders, {amount} the cash they collected at the door"
+    },
+    "order.refund_remind.title": {
+      "text": "Send customers their {paid} back",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it that customers wait for refunds; {paid} is the sum"
+    },
+    "order.refund_remind.body": {
+      "text": "Refunds waiting: {count}. Taskiem support asks you to send them, then mark each order refunded.",
+      "reviewed": true,
+      "context": "Notice body; {count} is how many refunds wait"
+    },
+    "approval.remind.title": {
+      "text": "Something waits for your yes",
+      "reviewed": true,
+      "context": "Notice to people in a business who may approve something"
+    },
+    "approval.remind.body": {
+      "text": "A workflow has stopped until someone approves it. Taskiem support asks you to look: say yes or no in Approvals.",
+      "reviewed": true,
+      "context": "Notice body: Taskiem's staff reminded them"
+    },
+    "connection.remind.title": {
+      "text": "Connect {service} again",
+      "reviewed": true,
+      "context": "Notice to a business: a connection may need connecting again; {service} is the service"
+    },
+    "connection.remind.body": {
+      "text": "Work that uses {service} may be stopping, because it no longer lets Taskiem in. Taskiem support asks you to connect it again. We never ask for your password.",
+      "reviewed": true,
+      "context": "Notice body; {service} is the service"
+    },
+    "domain.released.title": {
+      "text": "{domain} no longer shows your page",
+      "reviewed": true,
+      "context": "Notice title; {domain} is the domain"
+    },
+    "domain.released.body": {
+      "text": "The record that shows the domain is yours is no longer there, so Taskiem support took it off your page. If it is still yours, put the record back and press Check now. Your page still works at its Taskiem address.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
+    "address.released.title": {
+      "text": "Your page has a new address",
+      "reviewed": true,
+      "context": "Notice title"
+    },
+    "address.released.body": {
+      "text": "Your page was never published and nobody changed it for 90 days, so Taskiem support gave its address, {address}, back for others to use. Everything on it is kept. Choose another address when you publish.",
+      "reviewed": true,
+      "context": "Notice body; {address} is the page's old address"
+    },
     "order.late_share.body": {
       "text": "A share of {paid} was paid after {reference} closed, so it could not count. Send it back to whoever paid it; the money log has the payment.",
       "reviewed": true,
@@ -3924,6 +4079,11 @@
       "reviewed": true,
       "context": "no to saving"
     },
+    "ai.paused": {
+      "text": "Taskiem has paused AI for everyone for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff switched AI off for everyone; asked to build something by chat"
+    },
     "wa.build.off": {
       "text": "Building with AI is not set up on this Taskiem. You can build workflows in the web app.",
       "reviewed": true,
@@ -4528,6 +4688,11 @@
       "text": "Try again",
       "reviewed": true,
       "context": "Button: try making the table again"
+    },
+    "wa.build.template_down": {
+      "text": "Taskiem has taken “{name}” down for now, to put it right, so nothing was saved. Try again later.",
+      "reviewed": true,
+      "context": "The ready workflow a draft was started from, {name}, was taken down by Taskiem before it was saved"
     },
     "wa.build.too_long": {
       "text": "That is too long for me; describe it in under {max} characters.",
@@ -8564,6 +8729,16 @@
       "reviewed": true,
       "context": "Daily limit of businesses per number; {count} is the limit"
     },
+    "signup.paused": {
+      "text": "New accounts can't be made this way for now. Please try again later, or sign up on the website.",
+      "reviewed": true,
+      "context": "Staff paused making accounts by this chat app"
+    },
+    "signup.paused_all": {
+      "text": "New accounts can't be made for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff paused making accounts, by every way"
+    },
     "signup.busy": {
       "text": "We are busy signing people up right now. Please try again in an hour.",
       "reviewed": true,
@@ -8843,6 +9018,11 @@
       "text": "I agree",
       "reviewed": true,
       "context": "Button, at most 20 characters: agree to the terms"
+    },
+    "terms.changed": {
+      "text": "The terms or the privacy notice changed since then, so your answer was not recorded.",
+      "reviewed": true,
+      "context": "Said before asking again: the person agreed to a version of the terms that is no longer in force. What is in force follows, with its button"
     },
     "terms.thanks": {
       "text": "Thank you: your agreement is recorded.",
@@ -9723,6 +9903,11 @@
       "text": "Only an owner or admin of {org} can link with other businesses.",
       "reviewed": true,
       "context": "The person may not ask or answer for links"
+    },
+    "link.stopped": {
+      "text": "You can't ask new businesses to link for now, because many said no. The ones you are linked to stay. To talk about it, write to Taskiem's support.",
+      "reviewed": true,
+      "context": "Asking another business to link, when many said no to this one's requests, or Taskiem's staff stopped them"
     },
     "link.too_many": {
       "text": "That is enough link requests for today. Try again tomorrow.",
@@ -15844,11 +16029,6 @@
       "reviewed": true,
       "context": "Asked to write to all customers at once, which is not done here"
     },
-    "wa.office.no_human": {
-      "text": "I can't pass you to a person from here. Tell me what you need, or say “what can you do?” for examples.",
-      "reviewed": true,
-      "context": "Asked to speak to a person. The quoted words are said in English"
-    },
     "wa.office.task_alone": {
       "text": "No one called {name} is on your team yet, so I can't give out: {what}. Invite them first: say “add {name} as cashier” with their phone number.",
       "reviewed": true,
@@ -16208,6 +16388,146 @@
       "text": "The Smarto @{name} is removed. Still saved: {parts}.",
       "reviewed": true,
       "context": "A Smarto removed; its parts named"
+    },
+    "button.talk_person": {
+      "text": "Talk to a person",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: ask a person at Taskiem for help"
+    },
+    "button.support_add": {
+      "text": "Add to it",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: write more on the question already with Taskiem"
+    },
+    "button.support_new": {
+      "text": "Something else",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: ask Taskiem's staff a new question"
+    },
+    "support.ask": {
+      "text": "I will pass it to a person at Taskiem. Say what happened, in one message: what you did, what you saw, and the order number if there is one. Never send a password, a PIN or a code. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "Asked to talk to a person at Taskiem; their next message is sent to one. Keep *cancel* in English"
+    },
+    "support.ask_more": {
+      "text": "Write your message, and I add it to question {number}. Never send a password, a PIN or a code. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "Writing more on a question already with Taskiem's staff. Keep *cancel* in English"
+    },
+    "support.open_one": {
+      "text": "You have question {number} with us: “{subject}”. Is this about it, or something else?",
+      "reviewed": true,
+      "context": "Asked to talk to a person, with a question open already; two buttons follow"
+    },
+    "support.sent": {
+      "text": "Sent to a person at Taskiem. It is question {number}, and you have an answer by {when} (Lagos time), here in your chats, in the app or by email. Read it or add to it:",
+      "reviewed": true,
+      "context": "A question went to Taskiem's staff; a link to it follows on its own line"
+    },
+    "support.added": {
+      "text": "Added to question {number}, and sent to a person at Taskiem. Read it here:",
+      "reviewed": true,
+      "context": "More was added to a question with Taskiem's staff; a link to it follows on its own line"
+    },
+    "support.too_many": {
+      "text": "You have 5 questions open with us already. Say *talk to a person* and add to one of them.",
+      "reviewed": true,
+      "context": "At most 5 open questions with Taskiem's staff. Keep *talk to a person* in English"
+    },
+    "support.too_fast": {
+      "text": "You wrote many messages in an hour, so this one was not sent. We have the others, and will answer. Write again later.",
+      "reviewed": true,
+      "context": "After 20 messages in an hour in one question with Taskiem's staff"
+    },
+    "support.too_long": {
+      "text": "That is too long to send. Say it in fewer words, or send it in Help on the web.",
+      "reviewed": true,
+      "context": "A message for Taskiem's staff over the most letters; Help is the page's name"
+    },
+    "menu.account.person": {
+      "text": "Talk to a person",
+      "reviewed": true,
+      "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.account.person.line": {
+      "text": "Someone at Taskiem answers you",
+      "reviewed": true,
+      "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "support.on_web": {
+      "text": "To talk to a person at Taskiem, open Help and write to us: {link}",
+      "reviewed": true,
+      "context": "Asked to talk to a person where the chat cannot take it; Help is the page's name"
+    },
+    "support.no_sign_in": {
+      "text": "If you can't sign in, write to {email}.",
+      "reviewed": true,
+      "context": "Follows support.on_web"
+    },
+    "support.voice": {
+      "text": "Write to a person at Taskiem in Help. Say it there in your own words, and they answer you.",
+      "reviewed": true,
+      "context": "Said aloud when asked to talk to a person; the Help page is shown to open"
+    },
+    "support.words_only": {
+      "text": "Please type what happened, in words. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "A photo, file or voice note came while waiting for a question to Taskiem's staff. Keep *cancel* in English"
+    },
+    "button.access_yes": {
+      "text": "Allow for 24 hours",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: an owner lets Taskiem staff look at one part of their business for 24 hours"
+    },
+    "access.title": {
+      "text": "Taskiem support asks to look inside {business}",
+      "reviewed": true,
+      "context": "Heading of a message to a business owner"
+    },
+    "access.ask": {
+      "text": "{name} at Taskiem support would like to look at {part}, to help you. Why: {reason}\n\nThey can only look, for 24 hours. They change nothing, and never see passwords, PINs or full account numbers. You can see what they opened, and stop it at any time.",
+      "reviewed": true,
+      "context": "{part} is one of the access.part texts, {reason} what staff wrote"
+    },
+    "access.part.orders": {
+      "text": "your orders, with your customers’ names and addresses",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.messages": {
+      "text": "your chats with your customers",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.money": {
+      "text": "your invoices and what was paid on them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.workflows": {
+      "text": "your workflows’ runs and what was in them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.allowed": {
+      "text": "Done. {name} can look until {until}. See what they open, or stop it: {link}",
+      "reviewed": true,
+      "context": "The owner said yes"
+    },
+    "access.refused": {
+      "text": "OK, they cannot look. Taskiem support has been told.",
+      "reviewed": true,
+      "context": "The owner said no"
+    },
+    "access.over": {
+      "text": "This was answered already, or its time has passed.",
+      "reviewed": true,
+      "context": "The owner pressed a button that no longer works"
+    },
+    "access.on_web": {
+      "text": "Please answer this in Taskiem: {link}",
+      "reviewed": true,
+      "context": "Pressed where an answer cannot be taken"
     }
   }
 }

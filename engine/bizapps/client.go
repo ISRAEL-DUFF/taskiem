@@ -90,7 +90,7 @@ type Result struct {
 // context ending.
 func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 	var res Result
-	q.Request.V = 1
+	q.Request.V, q.Request.Request = 1, q.ID
 	if q.Request.Input == nil {
 		q.Request.Input = map[string]any{}
 	}

@@ -43,7 +43,10 @@ const Window = 5 * time.Minute
 // Request is the body a company's system is sent. Additions only: a system
 // reads what it knows and lets the rest be.
 type Request struct {
-	V       int            `json:"v"`
+	V int `json:"v"`
+	// Request is the request's number again, as in the header, so that it
+	// is under the signature too.
+	Request string         `json:"request"`
 	Kind    string         `json:"kind"`
 	Command string         `json:"command,omitempty"`
 	Input   map[string]any `json:"input"`

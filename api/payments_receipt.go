@@ -104,7 +104,13 @@ func receiptOf(business string, x payment) receiptView {
 		route = "Taskiem wallet"
 	}
 	return receiptView{Business: business, Payee: payeeWords(x), Bank: x.BankName, Account: x.Account, Amount: x.AmountKobo, For: what,
-		PaidAt: at, Reference: strings.ToUpper(strings.ReplaceAll(x.ID.String(), "-", "")[:12]), Route: route}
+		PaidAt: at, Reference: receiptReference(x.ID), Route: route}
+}
+
+// receiptReference is what a receipt calls the payment; staff find a
+// purchase by it (ops_bills.go).
+func receiptReference(id uuid.UUID) string {
+	return strings.ToUpper(strings.ReplaceAll(id.String(), "-", "")[:12])
 }
 
 // receiptToken is the link's token for a payment's receipt: the business

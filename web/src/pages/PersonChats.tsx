@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
+import { ReportSheet } from "./ReportSheet";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import type { Suggestion } from "../lib/mentions";
@@ -8,7 +9,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, get, post, put, upload, del } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
-import { KitField, Pill, Sheet } from "../kit";
+import { Pill } from "../kit";
 import { getDraft, setDraft } from "../lib/drafts";
 import { clock, listTime } from "../lib/linkchat";
 import {
@@ -28,7 +29,6 @@ import {
   personCreditPDF,
   personReceiptPDF,
   photoURL,
-  REPORT_REASONS,
   startProblem,
   stopOffersWords,
   TRANSFER_WARNING,
@@ -78,7 +78,6 @@ import { groupPreview, invitesWords, rowsWithGroup } from "../lib/groups";
 import { groupDraft } from "./GroupChat";
 import { NewGroupSheet } from "./Groups";
 import { MoreRows } from "./MoreRows";
-import { VoiceTextarea } from "../voiceType";
 import { ThreadLine, VoiceNoteView } from "./CustomerVoice";
 import { deleteVoiceWords, doorVoiceURL, firstOwnVoice, isNotice, TO_STAFF_WHY, toStaffLine, voiceQuote, wentToStaff } from "../lib/customervoice";
 
@@ -1182,14 +1181,20 @@ export function PersonChatPage() {
       )}
       {c && reporting && (
         <ReportSheet
-          chat={id}
+          path={`/v1/me/chats/${encodeURIComponent(id)}/report`}
           business={c.name}
-          blocked={c.blocked}
           onClose={() => setReporting(false)}
-          onBlock={() => {
-            setReporting(false);
-            void block();
-          }}
+          next={
+            c.blocked
+              ? undefined
+              : {
+                  words: `Block ${c.name}`,
+                  go: () => {
+                    setReporting(false);
+                    void block();
+                  },
+                }
+          }
         />
       )}
       {sure.node}
@@ -1247,69 +1252,5 @@ export function TellMe({ people = false }: { people?: boolean }) {
         "We'll text you when they answer."
       )}
     </p>
-  );
-}
-
-/** Report: why, a note, and consent to send the last 20 messages. */
-function ReportSheet({ chat, business, blocked, onClose, onBlock }: { chat: string; business: string; blocked: boolean; onClose: () => void; onBlock: () => void }) {
-  const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]["key"]>();
-  const [note, setNote] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [said, setSaid] = useState<string>();
-  const act = useAction();
-  return (
-    <Sheet
-      title={said ? "Reported" : `Report ${business}`}
-      onClose={onClose}
-      testid="report-sheet"
-      footer={
-        said ? undefined : (
-          <button
-            type="button"
-            className="tk-cta"
-            disabled={!reason || !consent || act.busy}
-            data-testid="report-send"
-            onClick={() =>
-              void act.run(async () => {
-                const r = await post<{ said: string }>(`/v1/me/chats/${encodeURIComponent(chat)}/report`, { reason, note: note.trim(), consent });
-                setSaid(r.said);
-              }, false)
-            }
-          >
-            {act.busy ? "Sending…" : "Send report"}
-          </button>
-        )
-      }
-    >
-      {said ? (
-        <div className="pc-done">
-          <p role="status">{said}</p>
-          {!blocked && (
-            <button type="button" className="tk-btn soft" onClick={onBlock}>
-              Block {business}
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="pc-check">
-          <fieldset className="pc-choice">
-            <legend>What is wrong?</legend>
-            {REPORT_REASONS.map((r) => (
-              <label key={r.key} className="switch-line">
-                <input type="radio" name="report-reason" checked={reason === r.key} onChange={() => setReason(r.key)} /> <span>{r.words}</span>
-              </label>
-            ))}
-          </fieldset>
-          <KitField label="Tell us more" hint="Optional">
-            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-          </KitField>
-          <label className="switch-line pc-consent">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{" "}
-            <span>Send the last 20 messages of this chat to Taskiem's moderators, so they can see what happened.</span>
-          </label>
-          <ErrorBox error={act.error} />
-        </div>
-      )}
-    </Sheet>
   );
 }

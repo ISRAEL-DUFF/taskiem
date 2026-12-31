@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // clock is a settable clock shared by vaults in a test.
@@ -373,4 +374,40 @@ func TestKeyJob(t *testing.T) {
 	if len(resumed) != 2 {
 		t.Errorf("not resumed on recovery: %v", resumed)
 	}
+}
+
+// The key that opens every secret is looked at each minute, for staff.
+func TestTheRootKeyIsWatched(t *testing.T) {
+	d := dbtest.New(t)
+	v := byokVault(t, d, byoktest.Factory(byoktest.NewTransit(t).Server), newClock())
+	v.Pool = d.AppPool(t, 4)
+	see := func(what string, is func(stuckwatch.Key) bool) {
+		t.Helper()
+		run, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = (&secrets.KeyJob{Vault: v, Interval: 10 * time.Millisecond}).Run(run)
+		}()
+		defer func() { stop(); <-done }()
+		for range 200 {
+			if k, err := stuckwatch.Keys(ctx, d.App); err != nil {
+				t.Fatal(err)
+			} else if len(k) == 1 && k[0].Name == stuckwatch.RootKey && is(k[0]) {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Error(what)
+	}
+	see("it works", func(k stuckwatch.Key) bool { return k.OKAt != nil && !k.Bad })
+	v.KMS = deadKMS{v.KMS}
+	see("it does not", func(k stuckwatch.Key) bool { return k.Down })
+}
+
+// deadKMS is the platform's key service gone.
+type deadKMS struct{ secrets.KMS }
+
+func (deadKMS) Decrypt(context.Context, string, string) ([]byte, error) {
+	return nil, errors.New("permission denied")
 }

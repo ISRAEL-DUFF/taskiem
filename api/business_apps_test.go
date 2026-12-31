@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/bizapps/bizappstest"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/webauthn/webauthntest"
 )
@@ -63,6 +65,22 @@ func (w *appWorld) prove(t *testing.T, tenant uuid.UUID, site string) {
 	}
 }
 
+func (w *appWorld) count(t *testing.T, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := w.env.DB.Admin.QueryRow(context.Background(), q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (w *appWorld) exec(t *testing.T, q string, args ...any) {
+	t.Helper()
+	if _, err := w.env.DB.Admin.Exec(context.Background(), q, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (w *appWorld) newKey(t *testing.T, action string) string {
 	t.Helper()
 	out := w.owner.must(200, "PUT", "/v1/app/connection", map[string]any{"action": action, "totp": w.code()})
@@ -90,6 +108,9 @@ func (w *appWorld) approve(t *testing.T) {
 	i := slices.IndexFunc(apps, func(x any) bool { return x.(map[string]any)["tenant"] == w.tenant.String() })
 	if i < 0 {
 		t.Fatalf("not waiting: %v", apps)
+	}
+	if n := toJSON(w.ops.must(200, "GET", "/v1/ops/home/needs", nil)["needs"]); !strings.Contains(n, `"key":"business_apps"`) {
+		t.Fatalf("Home does not say one waits: %s", n)
 	}
 	target := w.tenant.String() + "/approve"
 	body := map[string]any{"version": apps[i].(map[string]any)["version"], "words": "Gorro Savings Limited"}
@@ -414,6 +435,10 @@ func TestBusinessAppDown(t *testing.T) {
 	if calls != at {
 		t.Fatalf("asked %d times more inside the minute", calls-at)
 	}
+	w.srv.WaitBackground()
+	if n := w.count(t, `SELECT count(*) FROM notifications WHERE title LIKE '%system is not answering%'`); n != 1 {
+		t.Fatalf("the owner told %d times of one outage", n)
+	}
 	if st := w.owner.must(200, "GET", "/v1/app", nil)["connection"].(map[string]any); st["failing_since"] == nil {
 		t.Fatalf("its health: %v", st)
 	}
@@ -496,10 +521,11 @@ func TestBusinessAppVersions(t *testing.T) {
 	}
 	tolu.must(409, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": []string{}})
 	w.owner.must(409, "POST", "/v1/app/close", map[string]any{"handle": "gorroo"})
-	w.owner.must(200, "POST", "/v1/app/close", map[string]any{"handle": "gorro"})
+	w.owner.must(403, "POST", "/v1/app/close", map[string]any{"handle": "gorro"})
+	w.owner.must(200, "POST", "/v1/app/close", map[string]any{"handle": "gorro", "totp": w.code()})
 	tolu.must(204, "DELETE", "/v1/me/apps/gorro", nil)
-	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM app_handles WHERE handle = 'gorro' AND free_at > now() + interval '11 months'`).Scan(new(int)); err != nil {
-		t.Fatal(err)
+	if n := w.count(t, `SELECT count(*) FROM app_handles WHERE handle = 'gorro' AND free_at > now() + interval '11 months'`); n != 1 {
+		t.Fatalf("the word is not kept for 12 months: %d", n)
 	}
 }
 
@@ -615,6 +641,10 @@ func TestBusinessAppPersonGone(t *testing.T) {
 		(SELECT count(*) FROM app_customers WHERE removed_at IS NULL OR home IS NOT NULL)`).Scan(&apps, &kept, &here); err != nil || apps+kept+here != 0 {
 		t.Fatalf("kept: %d apps, %d requests, %d customers: %v", apps, kept, here, err)
 	}
+	w.srv.WaitBackground()
+	if seen, _ := w.gorro.Seen(); seen[len(seen)-1].Kind != bizapps.KindRemoved {
+		t.Fatalf("the company was not told they left: %+v", seen[len(seen)-1])
+	}
 	if r := w.owner.must(200, "GET", "/v1/app/requests", nil)["requests"].([]any); len(r) < 2 {
 		t.Fatalf("that it was asked stays: %v", r)
 	}
@@ -638,7 +668,8 @@ func TestBusinessAppReviewed(t *testing.T) {
 	d := w.gorro.Document()
 	d["handle"] = "gorr0"
 	w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": d, "rev": w.owner.must(200, "GET", "/v1/app", nil)["rev"]})
-	if out := w.owner.must(200, "POST", "/v1/app/publish", nil); !strings.Contains(toJSON(out["waiting"]), "handle") {
+	w.owner.must(403, "POST", "/v1/app/publish", nil)
+	if out := w.owner.must(200, "POST", "/v1/app/publish", map[string]any{"totp": w.code()}); !strings.Contains(toJSON(out["waiting"]), "handle") {
 		t.Fatalf("another spelling: %v", out)
 	}
 	saysApp(t, tolu, "/gorro balance", "answer")
@@ -700,7 +731,7 @@ func TestBusinessAppReviewed(t *testing.T) {
 	w.gorro.Behave(func(http.ResponseWriter, *http.Request, bizapps.Request) bool {
 		if !closed {
 			closed = true
-			w.owner.must(200, "POST", "/v1/app/close", map[string]any{"handle": "gorr0"})
+			w.owner.must(200, "POST", "/v1/app/close", map[string]any{"handle": "gorr0", "totp": w.code()})
 		}
 		return false
 	})
@@ -770,5 +801,219 @@ func TestBusinessAppWorkflowOnce(t *testing.T) {
 	}
 	if s := toJSON(w.owner.must(200, "GET", "/v1/runs", nil)); strings.Contains(s, toluID.String()) {
 		t.Fatalf("Taskiem's own id of a person: %s", s)
+	}
+}
+
+// A business removed for good takes its app with it, and its word stays
+// nobody's for 12 months: whoever took it would meet its customers.
+func TestBusinessAppBusinessRemoved(t *testing.T) {
+	w := newAppWorld(t)
+	w.live(t)
+	ctx := context.Background()
+	tolu, _, _, _ := w.person(t, "+2348031119072")
+	w.gorro.Save("+2348031119072", 900)
+	tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": allSees})
+	saysApp(t, tolu, "/gorro balance", "answer")
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claim := func() (out string) {
+		t.Helper()
+		other := uuid.New()
+		exec(`INSERT INTO tenants (id, name, plan_id) SELECT $1, 'Another', plan_id FROM tenants WHERE id = $2`, other, w.tenant)
+		if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT taskiem_app_handle_claim($1, 'gorro', $2)`, other, bizapps.FoldHandle("gorro")).Scan(&out)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	exec(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, w.tenant)
+	exec(`INSERT INTO tenant_closings (tenant_id, reason, closed_by, reminded_at, remove_at, try_at) VALUES ($1, 'They stopped trading', 'boss@taskiem.test', now(), now() - interval '1 minute', now() - interval '1 minute')`, w.tenant)
+	if err := w.srv.ClosingSweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.WaitBackground()
+	for _, table := range []string{"business_apps", "business_app_versions", "app_connections", "person_apps", "app_customers", "app_requests"} {
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE tenant_id = $1`, w.tenant).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d left (%v)", table, n, err)
+		}
+	}
+	if a := tolu.must(200, "GET", "/v1/me/apps", nil)["apps"].([]any); len(a) != 0 {
+		t.Errorf("still on their list: %v", a)
+	}
+	if got := claim(); got != "taken" {
+		t.Errorf("its word the next day: %s", got)
+	}
+	exec(`UPDATE tenant_closings SET removed_at = now() - interval '13 months' WHERE tenant_id = $1`, w.tenant)
+	if got := claim(); got != "ok" {
+		t.Errorf("its word a year on: %s", got)
+	}
+}
+
+// What the review of the first phase found: each was wrong once.
+func TestBusinessAppReviewFound(t *testing.T) {
+	w := newAppWorld(t)
+	w.live(t)
+	ctx := context.Background()
+	const number = "+2348031119074"
+	tolu, _, _, _ := w.person(t, number)
+	w.gorro.Save(number, 9000)
+	tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": " /Gorro ", "sees": allSees})
+	w.srv.WaitBackground()
+	move := func(amount any, more ...string) map[string]any {
+		in := map[string]any{"input": map[string]any{"amount": amount, "to": "Rent"}}
+		for _, k := range more {
+			in[k] = true
+		}
+		return in
+	}
+	const ask = "/v1/me/apps/gorro/commands/move"
+
+	// A value past its limit is said, field by field; on an open form, there.
+	if c := oneCard(t, tolu.must(200, "POST", ask, move(0)), "form"); c["note"] != "How much: it must be 1 or more." {
+		t.Fatalf("a form over its limit: %v", c["note"])
+	}
+	if out := tolu.must(422, "POST", ask, move(0, "form")); !strings.Contains(toJSON(out), "1 or more") {
+		t.Fatalf("on the open form: %v", out)
+	}
+
+	// What was filled in is kept on the card, so trying again asks the same.
+	w.gorro.Behave(func(rw http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		http.Error(rw, "down", http.StatusInternalServerError)
+		return true
+	})
+	if c := oneCard(t, tolu.must(200, "POST", ask, move(500)), "trouble"); !strings.Contains(toJSON(c["values"]), "500") {
+		t.Fatalf("trying again would send nothing: %v", c)
+	}
+	// One that cannot be shown is kept for the company, as it came.
+	w.gorro.Behave(func(rw http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		_, _ = rw.Write([]byte(`{"answer":{"type":"party"}}`))
+		return true
+	})
+	saysApp(t, tolu, "/gorro balance", "trouble")
+	w.gorro.Behave(nil)
+	first := w.owner.must(200, "GET", "/v1/app/requests", nil)["requests"].([]any)[0].(map[string]any)["id"].(string)
+	if one := toJSON(w.owner.must(200, "GET", "/v1/app/requests/"+first, nil)["answer"]); !strings.Contains(one, "party") || !strings.Contains(one, "200") {
+		t.Fatalf("what came back: %s", one)
+	}
+	if s := toJSON(tolu.must(200, "GET", "/v1/me/apps/gorro/sent", nil)["sent"]); !strings.Contains(s, `"trouble":"nonsense"`) || !strings.Contains(s, "You added it") {
+		t.Fatalf("what the person sees went: %s", s)
+	}
+
+	// A detail taken back is no longer sent.
+	tolu.must(200, "PATCH", "/v1/me/apps/gorro", map[string]any{"sees": []string{"name"}})
+	saysApp(t, tolu, "/gorro balance", "sorry") // it no longer knows who asks
+	seen, _ := w.gorro.Seen()
+	if last := seen[len(seen)-1].Customer; last.Phone != "" || last.PhoneVerifiedAt != nil {
+		t.Fatalf("sent after it was taken back: %+v", last)
+	}
+	tolu.must(200, "PATCH", "/v1/me/apps/gorro", map[string]any{"sees": allSees})
+
+	// A yes nobody gave in time is over everywhere; the 7 days take what
+	// was filled in, and one never known cannot be asked about after.
+	old := oneCard(t, tolu.must(200, "POST", ask, move(700)), "confirm")["request"].(string)
+	w.exec(t, `UPDATE app_requests SET created_at = now() - interval '31 minutes' WHERE id = $1`, old)
+	for _, at := range []struct {
+		c    *client
+		path string
+	}{{tolu, "/v1/me/apps/gorro/sent"}, {w.owner, "/v1/app/requests"}} {
+		if s := toJSON(at.c.must(200, "GET", at.path, nil)); !strings.Contains(s, `"state":"expired"`) {
+			t.Fatalf("%s: %s", at.path, s)
+		}
+	}
+	lost := oneCard(t, tolu.must(200, "POST", ask, move(800)), "confirm")["request"].(string)
+	w.gorro.Behave(func(rw http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		http.Error(rw, "down", http.StatusInternalServerError)
+		return true
+	})
+	oneCard(t, tolu.must(200, "POST", "/v1/me/app-requests/"+lost+"/confirm", nil), "unknown")
+	w.gorro.Behave(nil)
+	w.exec(t, `UPDATE app_requests SET created_at = now() - interval '8 days', ended_at = now() - interval '8 days' WHERE id = $1`, lost)
+	if _, err := w.env.DB.App.Exec(ctx, `SELECT taskiem_app_sealed_purge()`); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM app_requests WHERE id = $1 AND input IS NULL AND answer IS NULL`, lost); n != 1 {
+		t.Fatal("kept past 7 days")
+	}
+	if s := toJSON(tolu.must(200, "GET", "/v1/me/taskiem-chat", nil)); !strings.Contains(s, `\"state\":\"lost\"`) {
+		t.Fatal("a card 8 days old still offers to ask again")
+	}
+	tolu.must(409, "POST", "/v1/me/app-requests/"+lost+"/confirm", nil)
+
+	// Removed while it waited for a yes: the yes does nothing.
+	waits := oneCard(t, tolu.must(200, "POST", ask, move(900)), "confirm")["request"].(string)
+	tolu.must(204, "DELETE", "/v1/me/apps/gorro", nil)
+	w.srv.WaitBackground()
+	w.gorro.Forget()
+	if code, _ := tolu.do("POST", "/v1/me/app-requests/"+waits+"/confirm", nil); code < 400 {
+		t.Fatalf("a yes after it was removed: %d", code)
+	}
+	if got, _ := w.gorro.Seen(); len(got) != 0 {
+		t.Fatalf("done after it was removed: %+v", got)
+	}
+
+	// An address that is no longer the business's is sent nothing.
+	tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": allSees})
+	w.srv.WaitBackground()
+	w.gorro.Forget()
+	w.exec(t, `UPDATE embed_sites SET verified_at = NULL WHERE tenant_id = $1`, w.tenant)
+	if c := saysApp(t, tolu, "/gorro balance", "trouble"); c["trouble"] != "down" {
+		t.Fatalf("an address not proved: %v", c)
+	}
+	if got, _ := w.gorro.Seen(); len(got) != 0 {
+		t.Fatalf("sent to an address not proved: %+v", got)
+	}
+	w.exec(t, `UPDATE embed_sites SET verified_at = now() WHERE tenant_id = $1`, w.tenant)
+
+	// Its business suspended: said so to who has it, who may still report it.
+	w.exec(t, `UPDATE tenants SET status = 'suspended' WHERE id = $1`, w.tenant)
+	if c := saysApp(t, tolu, "/gorro balance", "trouble"); c["trouble"] != "stopped" {
+		t.Fatalf("suspended: %v", c)
+	}
+	tolu.must(202, "POST", "/v1/me/apps/gorro/report", map[string]any{"reason": "scam"})
+	w.exec(t, `UPDATE tenants SET status = 'active' WHERE id = $1`, w.tenant)
+
+	// The person is known by another id at another company.
+	var here, there string
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT customer_id FROM app_customers LIMIT 1`).Scan(&here)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.world.tenant(t, "Bola Bakes", "bola@bola.test")
+	bola := w.id(t, "Bola Bakes")
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{bola}, func(tx pgx.Tx) error {
+		var err error
+		there, err = w.env.Vault.CustomerID(ctx, tx, bola, userID(t, tolu))
+		return err
+	}); err != nil || there == here {
+		t.Fatalf("the same id at two companies: %v", err)
+	}
+}
+
+// A form behind a workflow may not ask for a secret either, and what an app
+// says is read before people see it.
+func TestBusinessAppWordsChecked(t *testing.T) {
+	w := newAppWorld(t)
+	const pin = `{"schema":"wd/v1","id":"wf_pin","version":1,"name":"My card","trigger":{"type":"manual"},
+		"inputs":{"schema":{"type":"object","required":["code"],"properties":{"code":{"type":"string","title":"Your PIN"}}}},
+		"outputs":[{"name":"who","type":"string","title":"Who","description":"Who","value":"=steps.look.output.who","public":true}],
+		"tool":{"name":"My card","command":"my-card","about":"Where your card is","for":"customers","answer":{"type":"text","text":"=outputs.who"}},
+		"steps":[{"id":"look","type":"transform","config":{"output":{"who":"you"}}}]}`
+	d := w.gorro.Document()
+	own := d["commands"].([]any)
+	d["commands"] = append(slices.Clone(own), map[string]any{"name": "card", "about": "Where your card is", "workflow": publishFlow(t, w.owner, pin)})
+	if s := toJSON(w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": d, "rev": 1})["problems"]); !strings.Contains(s, "No app may ask for a PIN") {
+		t.Fatalf("a workflow that asks for a PIN: %s", s)
+	}
+	d["commands"], d["about"] = own, "Double your money here"
+	w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": d, "rev": 2})
+	if out := w.owner.must(422, "POST", "/v1/app/publish", nil); out["code"] != "app_not_ready" || !strings.Contains(toJSON(out["problems"]), "Taskiem does not allow") {
+		t.Fatalf("words Taskiem does not allow: %v", out)
 	}
 }

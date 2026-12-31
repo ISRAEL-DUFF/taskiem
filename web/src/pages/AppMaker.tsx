@@ -33,6 +33,7 @@ import {
   type FieldKind,
 } from "../lib/appmaker";
 import type { AppButton } from "../lib/bizapps";
+import { useLeaveWarning } from "../lib/leave";
 import { useStepUp } from "../stepup";
 import { toast } from "../toast";
 import { ErrorBox, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -47,6 +48,8 @@ import { Copy } from "./Forms";
 // sees comes from the business's own system each time.
 
 type Save = (d: AppDoc) => Promise<boolean>;
+
+const UNSAVED = "Leave without saving? Your unsaved changes will be lost.";
 
 export function AppMakerPage() {
   const app = useLoad(() => get<BizApp>("/v1/app"), []);
@@ -110,18 +113,39 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const [params, setParams] = useSearchParams();
   const tab = appTabOf(params.get("tab"));
   const act = useAction();
+  const step = useStepUp();
   const [checked, setChecked] = useState<Checked>();
+  // A form of this tab holds what is not saved yet.
+  const [dirty, setDirty] = useState(false);
+  // Someone else changed the app since: what is here cannot be saved on it.
+  const [behind, setBehind] = useState(false);
+  // A new key is shown this once: kept over the tabs and a save.
+  const [key, setKey] = useState("");
+  useLeaveWarning(dirty || !!key, key && !dirty ? "Leave this page? Your new key is not shown again." : UNSAVED);
   const closed = a.status === "closed";
-  const save: Save = (doc) => act.run(async () => onNow(await put<BizApp>("/v1/app", { document: doc, rev: a.rev })), "Saved");
-  const refresh = () => get<BizApp>("/v1/app").then(onNow);
+  const may = a.can_publish && a.plan_ok;
+  const save: Save = (doc) =>
+    act.run(async () => {
+      try {
+        onNow(await put<BizApp>("/v1/app", { document: doc, rev: a.rev }));
+        setDirty(false);
+        setBehind(false);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) setBehind(true);
+        throw e;
+      }
+    }, "Saved");
+  // Read again, but never over what is being written here.
+  const refresh = () => get<BizApp>("/v1/app").then((n) => (dirty && n.rev !== a.rev ? undefined : onNow(n)));
   const publish = () =>
     act.run(async () => {
-      if (!a.can_publish) {
+      if (dirty) throw new Error("Save what you changed first, or it is left out.");
+      if (!may) {
         setChecked(await post<Checked>("/v1/app/check"));
         return;
       }
       try {
-        const next = await post<BizApp>("/v1/app/publish");
+        const next = await step.request("change your app’s word or its address", (p) => post<BizApp>("/v1/app/publish", p));
         onNow(next);
         toast(next.waiting ? "Sent to Taskiem to look at" : "Published");
       } catch (e) {
@@ -130,26 +154,33 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
         await refresh();
       }
     }, false);
-  const go = (t: string) => setParams({ tab: t }, { replace: true });
+  const go = (t: string) => {
+    setDirty(false);
+    setParams({ tab: t }, { replace: true });
+  };
+  const touched = () => setDirty(true);
+  const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
   const wide = tab !== "people" && tab !== "activity" && !closed;
   return (
     <>
+      {step.modal}
       <div className="am-top">
         <PageHeader
           title="Your app"
           description="Your service, in people’s Taskiem chat. Your system answers and Taskiem draws it."
           actions={
             !closed && (
-              <button className="primary" disabled={act.busy || (a.can_publish && (!a.changed || !a.plan_ok))} onClick={() => void publish()} data-testid="app-publish">
-                {act.busy ? "One moment…" : a.can_publish ? "Check and publish" : "Check it"}
+              <button className="primary" disabled={act.busy || (may && !a.changed && !dirty)} onClick={() => void publish()} data-testid="app-publish">
+                {act.busy ? "One moment…" : may ? "Check and publish" : "Check it"}
               </button>
             )
           }
         />
         <p className="am-word">
           {a.status === "live" || a.status === "paused" ? "People use it in their Taskiem chat by typing " : "People will use it in their Taskiem chat by typing "}
-          <strong>/{d.handle}</strong>
+          <strong>/{live}</strong>
+          {a.live && live !== d.handle && <>. It becomes /{d.handle} once you publish and Taskiem has looked.</>}
         </p>
       </div>
       <Stands a={a} />
@@ -157,7 +188,16 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
         {APP_TABS.map((t) => {
           const n = a.problems.filter((p) => problemTab(p.path) === t).length;
           return (
-            <Link key={t} to={`?tab=${t}`} replace className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
+            <Link
+              key={t}
+              to={`?tab=${t}`}
+              replace
+              onClick={(e) => {
+                if (t === tab) return;
+                if (dirty && !window.confirm(UNSAVED)) return e.preventDefault();
+                setDirty(false);
+              }}
+              className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
               {APP_TAB_WORDS[t]}
               {n > 0 && !closed && (
                 <span className="tab-count">
@@ -170,13 +210,31 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
         })}
       </nav>
       <ErrorBox error={act.error} />
+      {behind && (
+        <p>
+          Someone else changed your app while you wrote.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              void act.run(async () => {
+                onNow(await get<BizApp>("/v1/app"));
+                setDirty(false);
+                setBehind(false);
+              }, false)
+            }
+          >
+            See the newest, without what you wrote here
+          </button>
+        </p>
+      )}
       <div className={wide ? "am-two" : undefined}>
         <div className="am-main">
           {!closed && tab !== "commands" && <ToPutRight problems={tabProblems} />}
           {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} />}
           {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy} />}
-          {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} />}
-          {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} />}
+          {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
+          {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} onTouched={touched} />}
           {tab === "people" && <PeopleTab />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
@@ -372,6 +430,9 @@ function CommandSheet({
   const [reads, setReads] = useState(c?.answers_at_once ?? false);
   const [fields, setFields] = useState(() => formFields(c?.input));
   const sure = useConfirm();
+  const [touched, setTouched] = useState(false);
+  useLeaveWarning(touched);
+  const close = () => (touched && !window.confirm(UNSAVED) ? undefined : onClose());
   const name = word ?? commandNameFrom(title);
   const tool = a.tools.find((t) => t.id === by);
   const set = (key: number, x: Partial<(typeof fields)[number]>) => setFields((fs) => fs.map((f) => (f.key === key ? { ...f, ...x } : f)));
@@ -390,9 +451,9 @@ function CommandSheet({
     });
   };
   return (
-    <Modal title={c ? commandLabel(c) : "Add a command"} onClose={onClose} hold={busy}>
+    <Modal title={c ? commandLabel(c) : "Add a command"} onClose={close} hold={busy}>
       {sure.node}
-      <form onSubmit={submit} className="am-form">
+      <form onSubmit={submit} onChange={() => setTouched(true)} className="am-form">
         <Field label="What people see">
           <input required maxLength={40} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Balance" />
         </Field>
@@ -443,13 +504,13 @@ function CommandSheet({
                   <label className="inline">
                     <input type="checkbox" checked={f.required} onChange={(e) => set(f.key, { required: e.target.checked })} /> They must answer
                   </label>
-                  <button type="button" className="link" onClick={() => setFields((fs) => fs.filter((x) => x.key !== f.key))}>
+                  <button type="button" className="link" onClick={() => (setTouched(true), setFields((fs) => fs.filter((x) => x.key !== f.key)))}>
                     Remove<span className="sr-only"> question {i + 1}</span>
                   </button>
                 </div>
               ))}
               {fields.length < 10 && (
-                <button type="button" className="small" onClick={() => setFields((fs) => [...fs, newField()])}>
+                <button type="button" className="small" onClick={() => (setTouched(true), setFields((fs) => [...fs, newField()]))}>
                   Add a question
                 </button>
               )}
@@ -506,12 +567,29 @@ function HomeTab({ a, d, save, busy }: { a: BizApp; d: AppDoc; save: Save; busy:
 
 // --- the connection ---
 
-function ConnectionTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; onNow: (a: BizApp) => void }) {
+function ConnectionTab({
+  a,
+  d,
+  save,
+  busy,
+  onNow,
+  newKey: key,
+  onKey,
+  onTouched,
+}: {
+  a: BizApp;
+  d: AppDoc;
+  save: Save;
+  busy: boolean;
+  onNow: (a: BizApp) => void;
+  newKey: string;
+  onKey: (k: string) => void;
+  onTouched: () => void;
+}) {
   const [url, setUrl] = useState(d.connection?.url ?? "");
   const [test, setTest] = useState(d.connection?.test_url ?? "");
   const [added, setAdded] = useState(d.on?.added ?? false);
   const [removed, setRemoved] = useState(d.on?.removed ?? false);
-  const [key, setKey] = useState("");
   const step = useStepUp();
   const act = useAction();
   const sure = useConfirm();
@@ -521,7 +599,7 @@ function ConnectionTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save
   const change = (action: "new" | "finish" | "cancel", title: string) =>
     act.run(async () => {
       const r = await step.request(title, (p) => put<BizApp & { key?: string }>("/v1/app/connection", { action, ...p }));
-      if (r.key) setKey(r.key);
+      if (r.key) onKey(r.key);
       // The address typed and not saved stays: this tab is drawn anew only when the app's words change.
       onNow(r);
     }, false);
@@ -532,6 +610,7 @@ function ConnectionTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save
       <p>Taskiem asks your own system here each time someone uses your app, and your system answers. If you have no system, choose a workflow for each command and leave this empty.</p>
       <form
         className="am-form"
+        onChange={onTouched}
         onSubmit={(e) => {
           e.preventDefault();
           void save({
@@ -584,6 +663,9 @@ function ConnectionTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save
               <code data-testid="app-key">{key}</code>
               <Copy text={key} label="Copy the key" />
             </div>
+            <button type="button" className="small" onClick={() => onKey("")}>
+              I have kept it
+            </button>
           </div>
         )}
         {c && (
@@ -644,7 +726,7 @@ function ConnectionTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save
 
 // --- who and trust ---
 
-function TrustTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; onNow: (a: BizApp) => void }) {
+function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; onNow: (a: BizApp) => void; onTouched: () => void }) {
   const [f, setF] = useState<AppDoc>(d);
   const act = useAction();
   const sure = useConfirm();
@@ -652,7 +734,9 @@ function TrustTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Sav
   const closed = a.status === "closed";
   const help = f.help ?? {};
   const sees = f.sees ?? [];
-  const link = `${window.location.origin}/a/${d.handle}`;
+  // The word people use now: the draft may already have another.
+  const word = a.live?.handle ?? d.handle;
+  const link = `${window.location.origin}/a/${word}`;
   const trimmed = (s?: string) => s?.trim() || undefined;
   return (
     <>
@@ -661,12 +745,13 @@ function TrustTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Sav
         <div className="am-note">
           <Icon name="approvals" />
           <p>
-            <strong>Checked by Taskiem{a.checked_as ? ` as ${a.checked_as}` : ""}.</strong> Share it: <a href={`/a/${d.handle}`}>{link}</a> <Copy text={link} label="Copy your app’s link" />
+            <strong>Checked by Taskiem{a.checked_as ? ` as ${a.checked_as}` : ""}.</strong> Share it: <a href={`/a/${word}`}>{link}</a> <Copy text={link} label="Copy your app’s link" />
           </p>
         </div>
       )}
       <form
         className="am-form"
+        onChange={onTouched}
         onSubmit={(e) => {
           e.preventDefault();
           void save({ ...f, name: f.name.trim(), about: f.about.trim(), help: { phone: trimmed(help.phone), email: trimmed(help.email), hours: trimmed(help.hours) } });
@@ -693,7 +778,7 @@ function TrustTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Sav
         </fieldset>
         <fieldset className="am-fields">
           <legend>What it sees of a person</legend>
-          <p className="hint">People agree to each when they add your app, and can take any back. Ask only for what your service needs. Your system always gets an id of its own for each person.</p>
+          <p className="hint">People agree to each when they add your app, and can take any back later, so your system must do without one it is not sent. Ask only for what your service needs. Your system always gets an id of its own for each person.</p>
           {a.sees.map((s) => (
             <label key={s} className="inline">
               <input type="checkbox" checked={sees.includes(s)} onChange={(e) => setF({ ...f, sees: a.sees.filter((x) => (x === s ? e.target.checked : sees.includes(x))) })} /> {seesWord(s)}
@@ -737,27 +822,29 @@ function TrustTab({ a, d, save, busy, onNow }: { a: BizApp; d: AppDoc; save: Sav
           </div>
         </section>
       )}
-      {closing && <CloseSheet a={a} d={d} onClose={() => setClosing(false)} onNow={onNow} />}
+      {closing && <CloseSheet a={a} word={word} onClose={() => setClosing(false)} onNow={onNow} />}
     </>
   );
 }
 
-function CloseSheet({ a, d, onClose, onNow }: { a: BizApp; d: AppDoc; onClose: () => void; onNow: (a: BizApp) => void }) {
+function CloseSheet({ a, word: want, onClose, onNow }: { a: BizApp; word: string; onClose: () => void; onNow: (a: BizApp) => void }) {
   const [word, setWord] = useState("");
   const act = useAction();
+  const step = useStepUp();
   return (
     <Modal title="Close your app for good?" onClose={onClose} hold={act.busy}>
+      {step.modal}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            onNow(await post<BizApp>("/v1/app/close", { handle: word }));
+            onNow(await step.request("close your app for good", (p) => post<BizApp>("/v1/app/close", { handle: word, ...p })));
             onClose();
           }, "Your app is closed");
         }}
       >
         <p>{a.people > 0 ? `${a.people.toLocaleString("en-NG")} ${a.people === 1 ? "person has" : "people have"} it. They are told it is closed. ` : ""}It cannot be opened again.</p>
-        <Field label={`Type ${d.handle} to close it`}>
+        <Field label={`Type ${want} to close it`}>
           <input required autoCapitalize="none" spellCheck={false} value={word} onChange={(e) => setWord(e.target.value)} />
         </Field>
         <ErrorBox error={act.error} />
@@ -828,6 +915,7 @@ function PeopleTab() {
             ))}
           </Items>
         )}
+        {x.people.length >= 200 && <p className="hint">These are the 200 who used it last.</p>}
       </section>
     </>
   );
@@ -922,7 +1010,7 @@ function Asked({ id }: { id: string }) {
           {x.input !== undefined && <Raw label="They filled in" value={x.input} />}
           {x.input === undefined && (x.state === "asking" || x.state === "cancelled") && <p className="hint">They have not said yes, so what they filled in is not shown.</p>}
           {x.hidden && <p className="hint">Customers’ details are hidden from you. An owner can let you see them.</p>}
-          {x.answer !== undefined && <Raw label="Your system answered" value={x.answer} />}
+          {x.answer !== undefined && <Raw label="Your system answered" value={notShown(x.answer) ?? x.answer} />}
           <p className="hint">Kept for 7 days so you can find faults. That you opened it is written in your audit log.</p>
         </>
       ) : (
@@ -931,6 +1019,9 @@ function Asked({ id }: { id: string }) {
     </div>
   );
 }
+
+/** What came back and could not be shown, kept as it came. */
+const notShown = (v: unknown) => (v && typeof v === "object" && "not_shown" in v ? String((v as { not_shown: unknown }).not_shown) : undefined);
 
 function Raw({ label, value, side }: { label: string; value: unknown; side?: ReactNode }) {
   let words = typeof value === "string" ? value : JSON.stringify(value, null, 2);
@@ -1016,7 +1107,7 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
               {act.busy ? "Asking…" : "Send"}
             </button>
           </div>
-          {c.input && <SchemaForm key={c.name} schema={c.input} value={input} expressions={false} onChange={setInput} />}
+          {c.input && <SchemaForm key={c.name} schema={c.input} value={input} expressions={false} person onChange={setInput} />}
         </form>
       )}
       <ErrorBox error={act.error} />

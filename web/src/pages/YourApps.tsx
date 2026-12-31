@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, patch } from "../api";
 import { Icon } from "../icons";
-import { appPath, appSeesWords, appSentWords, appStands, readApps, type PersonApp } from "../lib/bizapps";
+import { appPath, appSentWords, appStands, readApps, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
 import { useConfirm } from "./ConfirmSheet";
@@ -64,6 +64,14 @@ export function YourAppsPage() {
   );
 }
 
+/** What an app may see of a person: its words here, and its picture. */
+const SEEN: Record<string, [string, string]> = {
+  name: ["Your name", "members"],
+  phone: ["Your phone number", "phone"],
+  email: ["Your email", "mail"],
+  wallet_account: ["Your wallet’s account number", "bank"],
+};
+
 export function YourAppPage() {
   const { handle = "" } = useParams();
   const nav = useNavigate();
@@ -72,7 +80,7 @@ export function YourAppPage() {
   const sure = useConfirm();
   const [reporting, setReporting] = useState(false);
   const a = app.data;
-  const gone = app.error instanceof ApiError && app.error.status === 404;
+  const gone = app.error instanceof ApiError && (app.error.status === 404 || app.error.status === 409);
   const remove = async () => {
     if (!a) return;
     const yes = await sure.confirm({
@@ -107,7 +115,35 @@ export function YourAppPage() {
           {a.note && <p className="notice">{a.note}</p>}
           <section className="card" data-testid="app-page">
             <ul className="items" aria-label={a.name}>
-              <Row icon="members" title="What it sees" sub={<div className="sub">{appSeesWords(a.sees)}</div>} />
+              {(a.asks ?? []).length === 0 && <Row icon="members" title="What it sees" sub={<div className="sub">None of your details</div>} />}
+              {(a.asks ?? []).map((k) => {
+                const on = !!a.sees?.includes(k);
+                return (
+                  <Row
+                    key={k}
+                    icon={SEEN[k]?.[1] ?? "members"}
+                    title={SEEN[k]?.[0] ?? k}
+                    testid="app-sees"
+                    side={
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={`${a.name} sees: ${SEEN[k]?.[0] ?? k}`}
+                        checked={on}
+                        disabled={act.busy}
+                        onChange={() =>
+                          void act.run(async () => {
+                            // Only what it asks for now, or it is refused.
+                            await patch(appPath(a.handle), { sees: (a.asks ?? []).filter((x) => (x === k ? !on : a.sees?.includes(x))) });
+                            app.reload();
+                          }, false)
+                        }
+                      />
+                    }
+                    sub={<div className="sub">{on ? `${a.name} sees it` : `${a.name} does not see it. Some of what it does may need it.`}</div>}
+                  />
+                );
+              })}
               <Row
                 icon="bell"
                 title="Reminders"
@@ -129,7 +165,7 @@ export function YourAppPage() {
                 }
                 sub={<div className="sub">When something is due</div>}
               />
-              <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="Everything asked, and when" />
+              <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
               {contact && (
                 <Row
                   icon="phone"
@@ -163,7 +199,7 @@ export function YourAppPage() {
 
 interface Sent {
   customer: { id?: string; name?: string; phone?: string; email?: string; wallet_account?: { number: string; bank?: string; name?: string } };
-  sent: { id: string; title: string; state: string; at: string; values?: { label: string; value: string }[] }[];
+  sent: { id: string; title: string; state: string; trouble?: string; at: string; values?: { label: string; value: string }[] }[];
 }
 
 export function AppSentPage() {
@@ -198,7 +234,7 @@ export function AppSentPage() {
             </ul>
           </section>
           <section className="card" aria-labelledby="app-asked">
-            <h2 id="app-asked">What you asked</h2>
+            <h2 id="app-asked">What went, and when</h2>
             {got.data.sent.length === 0 && <p className="hint">Nothing yet.</p>}
             <ul className="items">
               {got.data.sent.map((x) => (
@@ -210,7 +246,7 @@ export function AppSentPage() {
                   sub={
                     <>
                       <div className="sub">
-                        {fmtTime(x.at)} · {appSentWords(x.state)}
+                        {fmtTime(x.at)} · {appSentWords(x.state, x.trouble)}
                       </div>
                       {x.values?.map((v) => (
                         <div key={v.label} className="sub">

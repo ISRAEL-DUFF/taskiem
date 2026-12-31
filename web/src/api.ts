@@ -251,9 +251,9 @@ async function request<T>(
 
 /** A 401 that asks for a step while the session goes on (§5.4, §5.5). */
 export function keepsSession(body: Record<string, unknown>, path = ""): boolean {
-  if (switchStep(body) || body.code_wrong || body.ticket_expired || body.tries_left !== undefined || body.password_wrong) return true;
-  // A passkey refused while deleting the account (its proof, not the session).
-  return path === "/v1/me/delete" && /passkey/i.test(String(body.error ?? ""));
+  if (switchStep(body) || body.code_wrong || body.ticket_expired || body.tries_left !== undefined || body.password_wrong || body.passkey_wrong) return true;
+  // A passkey refused as a fresh proof (deleting the account, a copy of its data), not the session.
+  return (path === "/v1/me/delete" || path === "/v1/me/data-copy") && /passkey/i.test(String(body.error ?? ""));
 }
 
 /** What a business asks for before a switch into it (POST /v1/me/switch). */
@@ -372,6 +372,9 @@ export interface Me {
   tenant_id: string | null;
   /** A personal session: the person's own side, in no business. */
   personal?: boolean;
+  /** Waiting for a second proof on a long unused number (Reissued.tsx):
+   * nothing else is open, and nothing of the account is told. */
+  held?: boolean;
   /** The person's businesses, each with what it asks first (the switcher). */
   businesses?: Business[];
   /** Whether this device must prove itself before a business opens. */
@@ -780,5 +783,7 @@ export interface JSONSchema {
   format?: string;
   minimum?: number;
   maximum?: number;
+  minLength?: number;
+  maxLength?: number;
   $ref?: string;
 }

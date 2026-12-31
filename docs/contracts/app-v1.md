@@ -1,6 +1,6 @@
 # Business app `app/v1`
 
-A business's own `/name` in people's Taskiem chat ([decision 0078](../decisions/0078-business-apps.md), [the plan](../spec/business-apps.md)). Your system answers each request; Taskiem carries the question, says who is asking, and draws the answer. This page is what a developer needs to connect one.
+A business's own `/name` in people's Taskiem chat ([decision 0101](../decisions/0101-business-apps.md), [the plan](../spec/business-apps.md)). Your system answers each request; Taskiem carries the question, says who is asking, and draws the answer. This page is what a developer needs to connect one.
 
 - The document: `schemas/app-v1.schema.json`, checked by `engine/bizapps`.
 - What is here is phase A1. Later phases only add; they are listed [at the end](#still-to-come).
@@ -21,18 +21,20 @@ Content-Type: application/json
 Taskiem-Request: req_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f
 Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 
-{"v":1,"kind":"command","command":"balance","input":{},"preview":false,
- "customer":{"id":"cus_8f2k6m1qzt4w","name":"Tolu Ade","phone":"+2348031234567","language":"en"},
+{"v":1,"request":"req_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f","kind":"command","command":"balance","input":{},"preview":false,
+ "customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd","name":"Tolu Ade","phone":"+2348031234567","language":"en"},
  "channel":"app","mode":"live"}
 ```
 
 | Field | Meaning |
 | --- | --- |
+| `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
 | `kind` | `command`; `added` and `removed` if you ask for them. Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
-| `customer.id` | This person at your company, always the same, and different at every other company. Use it as the key |
-| `customer.name`, `phone`, `phone_verified_at`, `email`, `wallet_account` | Only what you asked to see and the person agreed to |
+| `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
+| `customer.id` in `removed` | The same id, with `language` and nothing else about them |
+| `customer.name`, `phone`, `phone_verified_at`, `email`, `wallet_account` | Only what you asked to see and the person agreed to. They can take each one back, and may not have it at all, so any of them can be missing: say so with `sorry`. `wallet_account` is an object: `number`, `bank`, `name` |
 | `mode` | `live`, or `test` for your own tries and our checks. Change nothing real in `test` |
 
 Read the fields you know and ignore the rest: new ones are added.
@@ -76,10 +78,11 @@ A check to try yours with: key `tak_example`, `t` `1799229720`, body `{"v":1}` g
 
 ## The same request twice
 
-`Taskiem-Request` is the same when Taskiem sends a request again. **Keep your answer by it and give the same answer again**, without doing the work twice. A preview has its own number, ending in `_preview`.
+`request` (and `Taskiem-Request`) is the same when Taskiem sends a request again. **Keep your answer by it and give the same answer again**, without doing the work twice. A preview has its own number, ending in `_preview`.
 
-- A command that only shows something is tried once more by itself.
-- One that changes something is sent once after the person's yes. If we do not hear back, the person is told we do not know, and asking again uses the **same** number.
+- A command that only shows something is tried once more by itself, when your system failed quickly. One that took too long is not: the person has waited already.
+- One that changes something is sent once after the person's yes. If we do not hear back, the person is told we do not know, and asking again uses the **same** number, for 7 days.
+- `added` and `removed` are told once, with one more quick try. Do not count on them: the first request from a `customer.id` you do not know is a new person.
 
 ## The answer
 
@@ -107,14 +110,16 @@ Answer `200` with one of these, or `204` when there is nothing to say, within **
 - `state.tone` is `good`, `warn` or `bad`.
 - Write a figure as it should be read (`"₦45,000"`). A `value` has at most 40 letters and is never cut: a longer one is refused.
 - Titles and labels that are too long are cut with "…". Control characters and `https://` are taken out of words.
+- An account number written beside a bank's name or the word account is shown with its last four digits only.
 - An answer that asks a person to type a PIN, a code, a password, a BVN or a card is refused.
 
 Anything else is trouble. The person is told in plain words, and you see why under **Activity**:
 
 | You send | The person is told | Sent again |
 | --- | --- | --- |
-| Nothing in time, or `5xx` | You did not answer | Reads: once more |
-| `401`, `403`, another `4xx`, or JSON we cannot draw | You sent something we could not show | No |
+| `5xx`, `408`, `429`, or no connection | You did not answer | Reads: once more |
+| Nothing in time | You did not answer | No |
+| `401`, `403`, another `4xx`, a redirect, or JSON we cannot draw | You sent something we could not show | No |
 
 When it does not answer, answers `5xx`, or answers `401` 5 times one after another, we ask your system once a minute until it answers, and tell your owners once. Another `4xx` does not count: it is a no to one request.
 
@@ -160,7 +165,9 @@ A command that is not `answers_at_once` comes first with `"preview": true`. Answ
 
 ## What is tried before it is published
 
-Every command on your test address; a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
+Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
+
+What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word or another web address, and closing it, ask you for a passkey or an authenticator code.
 
 ## Still to come
 

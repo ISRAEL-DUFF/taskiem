@@ -267,7 +267,7 @@ func (s *Server) opsVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"days": days, "target_ms": voiceTargetMs, "businesses": businesses, "people": people,
-		"places": places, "total": total, "areas": opsVoiceSorted(areas), "languages": opsVoiceSorted(langs)})
+		"places": places, "total": total, "areas": opsVoiceSorted(areas), "languages": opsVoiceSorted(langs), "now": s.opsSpeechNow()})
 }
 
 // opsVoiceSorted is the most said first.

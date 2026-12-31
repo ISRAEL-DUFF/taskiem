@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCommands, appInside, appSeesWords, appsNamed, appTroubleWords, appTryAgain, isFigure, parseAppCard, type PersonApp } from "./bizapps";
+import { appCommands, appInside, appOld, appSeesWords, appSentWords, appStale, appsNamed, appTroubleWords, appTryAgain, isFigure, linkHost, parseAppCard, type PersonApp } from "./bizapps";
 
 const gorro: PersonApp = {
   handle: "gorro",
@@ -31,6 +31,26 @@ describe("business apps", () => {
     expect(appCommands(gorro, "")[0]?.items.map((s) => s.body)).toEqual(["/gorro", "/gorro balance", "/gorro save"]);
     expect(appCommands(gorro, "sa")[0]?.items.map((s) => s.body)).toEqual(["/gorro save"]);
     expect(appCommands(gorro, "zz")).toEqual([]);
+  });
+
+  it("offers the command typed in full first", () => {
+    const more = { ...gorro, commands: [{ name: "saved", title: "Saved" }, { name: "save", title: "Save money" }] };
+    expect(appCommands(more, "save")[0]?.items.map((s) => s.body)).toEqual(["/gorro save", "/gorro saved"]);
+  });
+
+  it("says how old an answer is, what became of a request, and where a link goes", () => {
+    const now = Date.parse("2026-12-29T12:00:00Z");
+    const c = { at: "2026-12-29T10:00:00Z", reads: true, command: "balance" };
+    expect(appStale(c, now)).toBe(true);
+    expect(appStale({ ...c, at: "2026-12-29T11:30:00Z" }, now)).toBe(false);
+    expect(appStale({ ...c, reads: false }, now)).toBe(false);
+    expect(appOld(c, now)).toBe(false);
+    expect(appOld({ at: "2026-12-20T10:00:00Z" }, now)).toBe(true);
+    expect(appSentWords("trouble", "nonsense")).toBe("It answered something we could not show");
+    expect(appSentWords("trouble", "down")).toBe("It did not answer");
+    expect(appSentWords("expired")).toBe("It waited too long");
+    expect(linkHost("https://www.gorro.example/help")).toBe("gorro.example");
+    expect(linkHost("no")).toBe("");
   });
 
   it("reads a card, and says what is wrong in words", () => {

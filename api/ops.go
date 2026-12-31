@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,18 +27,22 @@ import (
 // The operator console's identity (decision 0027, docs/operator-console.md):
 // Taskiem's operators sign in to /v1/ops with a passkey (or single sign-on
 // from a configured issuer), get a session of their own (a cookie scoped
-// to /v1/ops, an hour by default), and prove their passkey again for
-// every write. Operator sessions are never accepted on tenant routes, and
+// to /v1/ops, four hours by default), and prove their passkey again for
+// every write. What each may see and do is their roles' (ops_roles.go).
+// Operator sessions are never accepted on tenant routes, and
 // tenant sessions and keys never on operator routes.
 
 // OpsSettings turns the operator console on.
 type OpsSettings struct {
 	// SessionTTL is how long an operator session lasts (TASKIEM_OPS_SESSION_TTL,
-	// default one hour, at most eight).
+	// default four hours, at most eight).
 	SessionTTL time.Duration
 	// OIDC is single sign-on for operators from one issuer
 	// (TASKIEM_OPS_OIDC_*); nil is passkeys only.
 	OIDC *OpsOIDC
+	// GrafanaURL is where the platform's dashboards are (TASKIEM_GRAFANA_URL),
+	// linked to from Background jobs; empty links nowhere.
+	GrafanaURL string
 }
 
 // OpsOIDC is the one identity provider operators may sign in with. Only
@@ -53,7 +59,7 @@ const (
 	opsCookiePath   = "/v1/ops"
 	opsSSOCookie    = "taskiem_ops_sso"
 	opsTokenPrefix  = "tsk_ops_"
-	opsDefaultTTL   = time.Hour
+	opsDefaultTTL   = 4 * time.Hour
 	opsMaxTTL       = 8 * time.Hour
 	opsSSORequestTT = 10 * time.Minute
 )
@@ -67,11 +73,12 @@ func (o *OpsSettings) ttl() time.Duration {
 
 // Operator is a signed-in operator.
 type Operator struct {
-	ID         uuid.UUID `json:"id"`
-	Email      string    `json:"email"`
-	Name       string    `json:"name"`
-	AuthMethod string    `json:"auth_method"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	ID         uuid.UUID  `json:"id"`
+	Email      string     `json:"email"`
+	Name       string     `json:"name"`
+	AuthMethod string     `json:"auth_method"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	Roles      []ops.Role `json:"roles"`
 	token      string
 }
 
@@ -95,11 +102,28 @@ func (s *Server) opsRoutes(r chi.Router) {
 	r.Post("/auth/enrol", s.opsEnrol)
 	r.Get("/auth/sso/start", s.opsSSOStart)
 	r.Get("/auth/sso/callback", s.opsSSOCallback)
+	r.Post("/auth/recover", s.opsRecover) // an Owner's recovery code (ops_account.go)
 	r.Group(func(r chi.Router) {
-		r.Use(s.operatorAuth, s.opsRecordViews)
+		r.Use(s.operatorAuth, s.opsAllowed, s.opsRecordViews)
 		r.Get("/me", s.opsMe)
 		r.Post("/auth/logout", s.opsLogout)
 		r.Post("/step-up/options", s.opsStepUpOptions)
+		r.Post("/auth/lock", s.opsLock) // half an hour without use (ops_account.go)
+		r.Post("/auth/unlock/options", s.opsUnlockOptions)
+		r.Post("/auth/unlock", s.opsUnlock)
+		r.Get("/account", s.opsAccountMine) // one's own passkeys and ways back in
+		r.Post("/account/passkeys/options", s.opsPasskeyOptions)
+		r.Post("/account/passkeys", s.opsPasskeyAdd)
+		r.Post("/account/passkeys/{id}/remove", s.opsPasskeyRemove)
+		r.Post("/account/codes", s.opsCodes)
+		r.Post("/account/sessions/end", s.opsSessionsEnd)
+		r.Get("/requests", s.opsRequests) // what takes two people (ops_requests.go)
+		r.Post("/requests", s.opsAsk)
+		r.Post("/requests/{id}/{decision}", s.opsDecide)
+		r.Get("/staff", s.opsStaff) // who works here (ops_staff.go)
+		r.Post("/staff/{id}/off", s.opsStaffOff)
+		r.Post("/staff/{id}/link", s.opsStaffLink)
+		r.Post("/staff/{id}/reset", s.opsStaffReset)
 		r.Get("/catalogue/queue", s.opsQueue)
 		r.Get("/catalogue/submissions/{id}", s.opsSubmission)
 		r.Post("/catalogue/submissions/{id}/review", s.opsReview)
@@ -107,6 +131,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/catalogue/publishers", s.opsPublishers)
 		r.Post("/catalogue/publishers/{slug}/{action}", s.opsPublisherAction)
 		r.Get("/catalogue/reviewers", s.opsReviewers)
+		r.Post("/catalogue/reviewers", s.opsSetReviewer)
 		r.Get("/status/incidents", s.opsIncidents)
 		r.Post("/status/incidents", s.opsOpenIncident)
 		r.Post("/status/incidents/{id}/updates", s.opsUpdateIncident)
@@ -115,20 +140,111 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/storefront-reviews/{id}/image", s.opsReviewImage)
 		r.Post("/storefront-reviews/{id}/{decision}", s.opsDecideReview)
 		r.Get("/reports", s.opsReports)
+		r.Get("/review-work/{kind}/{id}", s.opsReviewWork) // who handles one, and notes on it (ops_queue.go)
+		r.Post("/review-work/{kind}/{id}/note", s.opsReviewNoteAdd)
+		r.Post("/review-work/{kind}/{id}/{action}", s.opsReviewTake)
+		r.Post("/review-note/{id}/remove", s.opsReviewNoteRemove)
+		r.Get("/photos", s.opsPhotos)
+		r.Post("/photos/seen", s.opsPhotosSeen)
+		r.Get("/photos/{id}/image", s.opsPhotoImage)
+		r.Post("/photos/{id}/{action}", s.opsPhotoDecide)
 		r.Post("/reports/{id}/{action}", s.opsReportAction)
 		r.Post("/storefronts/{tenant}/{action}", s.opsStorefrontAction)
+		r.Get("/forms", s.opsForms) // hosted forms, stopped and restored (trust_forms.go)
+		r.Post("/forms/{id}/{action}", s.opsFormAction)
+		r.Post("/tenants/{id}/verification/remove", s.opsUnverify)
 		r.Get("/agents", s.opsAgents) // field agents (agents.go)
 		r.Post("/agents", s.opsAddAgent)
 		r.Get("/agents/{id}/businesses", s.opsAgentBusinesses)
+		r.Get("/agents/{id}/visits", s.opsAgentVisits)
+		r.Post("/agents/{id}/undo", s.opsAgentUndo)
 		r.Post("/agents/{id}/{action}", s.opsAgentAction)
 		r.Get("/tenants", s.opsTenants)
 		r.Get("/tenants/{id}", s.opsTenant)
 		r.Post("/tenants/{id}/{action}", s.opsTenantAction)
-		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
+		r.Post("/tenants/{id}/trial", s.opsTrialExtend)
+		r.Post("/tenants/{id}/plan/free", s.opsPlanGive)
+		r.Post("/tenants/{id}/plan/next", s.opsPlanNext)
+		r.Post("/tenants/{id}/limits", s.opsLimitRaise)
+		r.Post("/tenants/{id}/limits/{raise}/end", s.opsLimitEnd)
+		s.opsFeaturedRoutes(r) // Explore's Featured row (explore_ops.go)
+		r.Get("/discover/{tenant}", s.opsDiscoverStanding)
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
-		s.opsPeopleRoutes(r)                                       // people chats' safety and lawful requests (ops_people.go, lawful.go)
-		r.Get("/apps", s.opsApps)                                  // business apps: the checks (ops_apps.go)
+		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
+		r.Post("/accounts/{id}", s.opsAccount)
+		r.Post("/accounts/{id}/keep-number", s.opsKeepNumber)
+		s.opsWalletRoutes(r)            // wallets, as a whole and a business's (ops_wallet.go)
+		s.opsBillRoutes(r)              // airtime and bills, and riders' pay (ops_bills.go)
+		s.opsHoldRoutes(r)              // payments out on hold (ops_holds.go)
+		s.opsOwnerRoutes(r)             // a lost owner replaced (ops_owners.go)
+		s.opsFrozenRoutes(r)            // frozen bank accounts (ops_frozen.go)
+		s.opsWorkRoutes(r)              // a business's automation (ops_work.go)
+		r.Get("/signups", s.opsSignups) // how many sign up, and why one could not (ops_signups.go)
+		r.Post("/signups/find", s.opsFindSignup)
+		r.Get("/signups/stops", s.opsSignupStops) // what may not sign up (ops_signup_stops.go)
+		r.Post("/signups/{action}", s.opsSignupStop)
+		r.Get("/contact-stops", s.opsStops) // offers and requests to connect, stopped (ops_contact.go)
+		r.Get("/tenants/{id}/contact", s.opsContact)
+		r.Post("/tenants/{id}/contact/{what}/{action}", s.opsContactStop)
+		r.Post("/keys/find", s.opsFindKey) // a leaked API key (ops_keys.go)
+		r.Post("/keys/{id}/revoke", s.opsRevokeKey)
+		r.Get("/tenants/{id}/school", s.opsSchool) // a school's set-up and money (ops_school.go)
+		s.opsInsideRoutes(r)                       // one part of it, when its owner says yes (ops_inside.go)
+		s.opsLockRoutes(r)                         // locking an account (ops_locks.go)
+		s.opsRecoveryRoutes(r)                     // getting someone back in (ops_recovery.go)
+		s.opsReachRoutes(r)                        // its messages, domains and forms, and one person's codes (ops_reach.go)
+		s.opsOrderRoutes(r)                        // finding an order, and refunds owed (ops_orders.go)
+		r.Get("/cases", s.opsCases)                // who asked for help (ops_cases.go)
+		r.Post("/cases", s.opsCaseOpen)
+		r.Get("/cases/{id}", s.opsCase)
+		r.Post("/cases/{id}/reply", s.opsCaseReply)
+		r.Post("/cases/{id}/note", s.opsCaseNote)
+		r.Post("/cases/{id}/assign", s.opsCaseAssign)
+		r.Post("/cases/{id}/close", s.opsCaseState(true))
+		r.Post("/cases/{id}/reopen", s.opsCaseState(false))
+		r.Get("/notes/{kind}/{id}", s.opsNotes)
+		r.Post("/notes/{kind}/{id}", s.opsNoteAdd)
+		r.Post("/note/{id}/remove", s.opsNoteRemove)
+		s.opsRefundRoutes(r)                     // their payments, and sending one back (ops_refunds.go)
+		s.opsMonthRoutes(r)                      // a month with its VAT, for the accountant (ops_months.go)
+		s.opsCreditRoutes(r)                     // giving some of an invoice back, and reminders (ops_credits.go)
+		s.opsInvoiceRoutes(r)                    // what businesses pay Taskiem (ops_invoices.go)
+		s.opsRecordRoutes(r)                     // the daily check of the records (ops_records.go)
+		r.Get("/money/alarms", s.opsMoneyAlarms) // what is wrong with money (ops_money.go)
+		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
+		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
+		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
+		s.opsSwitchRoutes(r) // the emergency switches (ops_switches.go)
+		// How many trials pay, what is used, who goes quiet (ops_growth.go).
+		r.Get("/growth", s.opsGrowth)
+		r.Get("/growth/quiet", s.opsQuiet)
+		s.opsAnnouncementRoutes(r)     // what everyone is told in the app (announcements.go)
+		s.opsTranslationRoutes(r)      // what native speakers check (ops_translations.go)
+		s.opsWorkflowTemplateRoutes(r) // the ready workflows (ops_workflow_templates.go)
+		s.opsLegalRoutes(r)            // the terms and the privacy notice (legal.go)
+		s.opsHolidayRoutes(r)          // public holidays (ops_holidays.go)
+		s.opsAppVersionRoutes(r)       // the phone app's versions (ops_app_versions.go)
+		r.Get("/payout-reads", s.opsPayoutReads)
+		s.opsPartnerRoutes(r) // partners and their embedded apps (ops_partners.go)
+		s.opsWebsiteRoutes(r) // the waiting list and messages from the website (ops_website.go)
+		r.Get("/moderation-figures", s.opsModerationFigures)
+		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
+		s.opsStuckRoutes(r)
+		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
+		s.opsChannelRoutes(r) // WhatsApp, texts, email and the others (ops_channels.go)
+		r.Get("/money/stuck", s.opsStuckPayments)
+		r.Post("/money/stuck/{run}/check", s.opsStuckCheck)
+		r.Get("/data-requests", s.opsDataRequests) // what people asked about their data (ops_data.go)
+		r.Post("/data-requests", s.opsDataRequestAdd)
+		r.Post("/data-requests/{id}/look", s.opsDataRequestLook)
+		r.Post("/data-requests/{id}/warn", s.opsDataRequestWarn)
+		r.Post("/data-requests/{id}/answer", s.opsDataRequestAnswer)
+		r.Post("/data-requests/{id}/close", s.opsDataRequestClose)
+		r.Get("/home/totals", s.opsHomeTotals)
+		r.Get("/home/needs", s.opsHomeNeeds)
+		r.Get("/apps", s.opsApps) // business apps: the checks (ops_apps.go)
 		r.Post("/apps/{tenant}/{action}", s.opsAppAction)
+		s.opsPeopleRoutes(r)        // people chats' safety and lawful requests (ops_people.go, lawful.go)
 		r.Get("/voice", s.opsVoice) // how voice commands do, in numbers (voice_measure.go)
 		r.Get("/audit", s.opsAudit)
 		r.Get("/audit/verify", s.opsAuditVerify)
@@ -147,24 +263,30 @@ func (s *Server) opsOn(next http.Handler) http.Handler {
 	})
 }
 
+// opsUnrecorded are the pages opsRecordViews leaves out: one's own, and
+// those that record themselves.
+var opsUnrecorded = map[string]bool{
+	"/me":           true, // one's own session, asked for all the time
+	"/account":      true, // one's own passkeys
+	"/audit/export": true, // audit.export
+	"/tenants/{id}": true, // tenant.view
+}
+
 // opsRecordViews records every operator read in the platform chain before
 // it is answered (threat model B19: "every sign-in, write and tenant view"),
 // so what staff looked at, a business's photos or a tenant list, is on the
-// record; a view that cannot be recorded is not served. Their own session,
-// and the views that record themselves (a tenant, the chain export), are
-// left to themselves.
+// record; a view that cannot be recorded is not served. Only opsUnrecorded is
+// left out, by its whole pattern: a page under one of them is recorded.
 func (s *Server) opsRecordViews(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		self := strings.HasSuffix(path, "/ops/me") || strings.HasSuffix(path, "/ops/audit/export") ||
-			strings.Contains(path, "/ops/tenants/")
-		if r.Method == http.MethodGet && !self {
+		route := strings.TrimPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/v1/ops")
+		if r.Method == http.MethodGet && !opsUnrecorded[route] {
 			o := operatorFrom(r.Context())
 			detail := map[string]any{}
 			if r.URL.RawQuery != "" {
 				detail["query"] = r.URL.RawQuery
 			}
-			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.view", path, detail); err != nil {
+			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.view", r.URL.Path, detail); err != nil {
 				s.fail(w, r, err)
 				return
 			}
@@ -187,9 +309,9 @@ func (s *Server) operatorAuth(next http.Handler) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
 			return
 		}
-		o := Operator{token: c.Value}
-		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at FROM taskiem_ops_session($1)`, ops.HashToken(c.Value)).
-			Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt)
+		o, locked := Operator{token: c.Value}, false
+		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at, roles, locked FROM taskiem_ops_session_use($1, make_interval(secs => $2))`,
+			ops.HashToken(c.Value), ops.IdleLock.Seconds()).Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt, &o.Roles, &locked)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.clearOpsCookie(w)
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
@@ -201,6 +323,10 @@ func (s *Server) operatorAuth(next http.Handler) http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
 			writeErr(w, http.StatusForbidden, "missing "+csrfHeader+" header")
+			return
+		}
+		if locked && !opsWhileLocked[strings.TrimPrefix(r.URL.Path, opsCookiePath)] {
+			writeJSON(w, http.StatusLocked, map[string]any{"error": "The console locked because it was not used for a while. Open it again with your passkey.", "locked": true, "email": o.Email})
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), operatorCtxKey{}, &o)))
@@ -218,12 +344,21 @@ func (s *Server) opsAuthConfig(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) opsMe(w http.ResponseWriter, r *http.Request) {
 	o := operatorFrom(r.Context())
-	var reviewer bool
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM taskiem_catalogue_reviewers() WHERE email = $1)`, o.Email).Scan(&reviewer); err != nil {
+	reviewer, err := s.opsReviewer(r.Context(), o.Email)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer})
+	can := ops.Permissions(o.Roles)
+	if reviewer && !slices.Contains(can, ops.ConnectorsView) {
+		can = append(can, ops.ConnectorsView)
+	}
+	st, err := ops.StandingOf(r.Context(), s.Store.Pool, o.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can, "alone": st.Alone, "lock_minutes": int(ops.IdleLock.Minutes())})
 }
 
 // --- sessions ---
@@ -407,7 +542,7 @@ func (s *Server) opsPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"operator_id": operator})
 }
 
-// --- enrolment (a one-time link from taskiem operators add|enrol) ---
+// --- enrolment (a one-time link: an invitation, a lost passkey, a recovery code) ---
 
 type enrolReq struct {
 	Token      string          `json:"token"`
@@ -431,27 +566,35 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	id, email, name, err := s.enrolment(r, req.Token)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid: it was used, it expired, or the operator is disabled; ask for a new one (taskiem operators enrol)")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid: it was used, it expired, or the account is turned off; ask an Owner for a new one")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_credential_ids($1)`, id)
+	pk, err := s.opsCreation(r.Context(), id, email, name, "")
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"email": email, "publicKey": pk})
+}
+
+// opsCreation is what a browser needs to make operator id a new passkey.
+// scope is "" for one from a link.
+func (s *Server) opsCreation(ctx context.Context, id uuid.UUID, email, name, scope string) (map[string]any, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_credential_ids($1)`, id)
+	if err != nil {
+		return nil, err
 	}
 	existing, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
-	ch, err := s.opsChallenge(r.Context(), "enrol", &id, "")
+	ch, err := s.opsChallenge(ctx, "enrol", &id, scope)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	exclude := make([]any, len(existing))
 	for i, c := range existing {
@@ -464,7 +607,7 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = email
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"email": email, "publicKey": map[string]any{
+	return map[string]any{
 		"challenge":              b64.EncodeToString(ch),
 		"rp":                     map[string]any{"id": s.WebAuthn.RPID, "name": s.WebAuthn.RPName},
 		"user":                   map[string]any{"id": b64.EncodeToString(id[:]), "name": email, "displayName": name + " (Taskiem operator)"},
@@ -473,7 +616,35 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 		"attestation":            "none",
 		"excludeCredentials":     exclude,
 		"timeout":                60000,
-	}})
+	}, nil
+}
+
+// opsRegistered is the new passkey in c, made for operator id and scope.
+func (s *Server) opsRegistered(ctx context.Context, c credentialJSON, id uuid.UUID, scope string) (*webauthn.Credential, error) {
+	_, clientData, err := c.decode()
+	if err != nil {
+		return nil, err
+	}
+	att, err := b64.DecodeString(c.Response.AttestationObject)
+	if err != nil {
+		return nil, fmt.Errorf("%w: bad attestationObject", errBadRequest)
+	}
+	ch, err := s.opsTakeChallenge(ctx, clientData, "enrol", &id, scope)
+	if err != nil {
+		return nil, err
+	}
+	return s.WebAuthn.VerifyRegistration(ch, clientData, att)
+}
+
+// passkeyName is the name someone gave a passkey, to 64 characters.
+func passkeyName(name string) string {
+	if name = strings.TrimSpace(name); name == "" {
+		return "Passkey"
+	}
+	if c := []rune(name); len(c) > 64 {
+		name = string(c[:64])
+	}
+	return name
 }
 
 func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
@@ -491,40 +662,19 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 	}
 	id, email, _, err := s.enrolment(r, req.Token)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask for a new one")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask an Owner for a new one")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	_, clientData, err := req.Credential.decode()
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	att, err := b64.DecodeString(req.Credential.Response.AttestationObject)
-	if err != nil {
-		s.fail(w, r, fmt.Errorf("%w: bad attestationObject", errBadRequest))
-		return
-	}
-	ch, err := s.opsTakeChallenge(r.Context(), clientData, "enrol", &id, "")
+	cred, err := s.opsRegistered(r.Context(), *req.Credential, id, "")
 	if err != nil {
 		s.passkeyFail(w, r, err)
 		return
 	}
-	cred, err := s.WebAuthn.VerifyRegistration(ch, clientData, att)
-	if err != nil {
-		s.passkeyFail(w, r, err)
-		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		name = "Passkey"
-	}
-	if len(name) > 64 {
-		name = name[:64]
-	}
+	name := passkeyName(req.Name)
 	var ok bool
 	err = s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_ops_enrol_complete($1, $2, $3, $4, $5, $6, $7, $8, $9)`, ops.HashToken(req.Token), id,
 		cred.ID, cred.PublicKey, cred.Alg, int64(cred.SignCount), cred.AAGUID, cred.BackupEligible, name).Scan(&ok)
@@ -538,7 +688,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask for a new one")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask an Owner for a new one")
 		return
 	}
 	if err := ops.Audit(r.Context(), s.Store.Pool, "operator:"+email, "operator.passkey.add", email,
@@ -566,24 +716,137 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.status.update        <incident id>/<status>
 //	ops.tenant.suspend, ops.tenant.resume
 //	                         <tenant id>
+//	ops.plan.trial           <tenant id>/<days>
+//	ops.plan.give            <tenant id>/<plan>/<last day>
+//	ops.plan.change          <tenant id>/<plan>
+//	ops.limit.raise          <tenant id>/<limit>/<value>/<last day>
+//	ops.limit.end            <raise id>
 //	ops.storefront.review    <review id>/<approve|reject>
 //	ops.storefront.suspend, ops.storefront.restore
 //	                         <tenant id>
 //	ops.report.dismiss, ops.report.action, ops.report.contact
 //	                         <report id>
+//	ops.wallet.number        <tenant id>
+//	ops.wallet.read_back     <tenant id>/<days>
+//	ops.records.check (day/source, and the wallet's tenant)
+//	ops.purchase.look, ops.purchase.token
+//	                         <the purchase's id>
+//	ops.rider_pay.remind     <tenant id>
+//	ops.tenant.owner_stop    <tenant id>
+//	ops.payouts.hold         <tenant id, or everyone>/<wallets or all>
+//	ops.payouts.freeze       number/<its last 4 digits>, person/<id> or
+//	                         business/<id>
+//	ops.request.ask          <kind>/<target>
+//	ops.request.approve, ops.request.refuse, ops.request.withdraw
+//	                         <request id>
+//	ops.staff.off, ops.staff.link, ops.staff.reset
+//	                         <operator id>
+//	ops.reviewer.add, ops.reviewer.remove
+//	                         <email, lower case>
+//	ops.account.passkey.add, ops.account.codes, ops.account.sessions.end
+//	                         self
+//	ops.account.passkey.remove
+//	                         <the passkey's id on Your account>
+//	ops.money.alarm.close    <alarm id>
+//	ops.money.record         <alarm id>
+//	ops.data.add             <the kind of request>
+//	ops.data.warn            <request number>/<person id>
+//	ops.data.answer          <request number>
+//	ops.data.close           <request number>/<done|refused>
+//	ops.case.open            new
+//	ops.case.reply           <case number>
+//	ops.case.note            <case number>
+//	ops.case.assign          <case number>/<operator id, or nobody>
+//	ops.case.close           <case number>
+//	ops.case.reopen          <case number>
+//	ops.refunds.remind       <tenant id>
+//	ops.approval.remind      <run id>
+//	ops.connection.remind    <connection id>
+//	ops.message.retry        <message id>
+//	ops.inside.ask           <organisation id>/<part>
+//	ops.domain.verify        <domain id>
+//	ops.domain.release       <domain id>
+//	ops.address.release      <tenant id>
+//	ops.form.lift_guard      <form id>
+//	ops.person.unlock_codes  <person id>
+//	ops.person.email_link    <person id>
+//	ops.person.test_push     <person id>
+//	ops.note.add             <business or person id>
+//	ops.note.remove          <note id>
+//	ops.review.take          <kind>/<id>, also ops.review.leave and ops.review.note
+//	ops.review.note_remove   <note id>
+//	ops.photo.reject         <photo id>, also ops.photo.restore
+//	ops.photo.seen           <photo ids, with commas>
+//	ops.person.keep_number   <person id>
+//	ops.person.lock, ops.person.pay_ways,
+//	ops.person.recovery_stop, ops.person.recovery_resend
+//	                         <person id>
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
 //	                         <agent id>
+//	ops.agent.undo           <agent id>/<visit ids, with commas>
+//	ops.contact.stop         <tenant id>/<offers|links>, also ops.contact.allow
+//	ops.signup.stop          <way|domain>/<name>, also ops.signup.allow
+//	ops.key.revoke           <key id>
+//	ops.job.off              <job>
+//	ops.channel.off          <channel>
+//	ops.whatsapp.stop        <tenant id>
+//	ops.template.submit      <template>, or all
+//	ops.stuck.again          <kind>/<tenant id>
+//	ops.price.set            <kind>/<what>/<calling code>/<first day>
+//	ops.switch.off           signup, publishing or ai
+//	ops.announcement.stop    <announcement id>
+//	ops.translation.load     <language>
+//	ops.translation.undo     <sheet id>
+//	ops.workflow_template.hide, ops.workflow_template.show   <template id>
+//	ops.legal.withdraw       <text id>
+//	ops.holiday.add, ops.holiday.remove   <day>
+//	ops.app.lower            <version>
+//	ops.partner.off          <business id>
+//	ops.embed_app.off        <app id>
+//	ops.website.done, ops.website.undo   <list>/<row>
+//	ops.invoice.send         <invoice id>
+//	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
+//	ops.invoice.issuer       invoices
+//	ops.credit.give          <invoice id>/<line, or all>/<kobo>
+//	ops.credit.send          <credit note id>
+//	ops.invoice.remind       <tenant id>
+//	ops.month.close          <month>
+//	ops.refund.count         <payment id>
+//	ops.refund.ended         <refund id>/went, or <refund id>/not
 var opsStepUpOps = map[string]bool{
+	"ops.invoice.send": true, "ops.invoice.cancel": true, "ops.invoice.issuer": true,
+	"ops.month.close": true, "ops.credit.give": true, "ops.credit.send": true, "ops.invoice.remind": true,
+	"ops.refund.count": true, "ops.refund.ended": true,
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
 	"ops.status.open": true, "ops.status.update": true,
-	"ops.storefront.review": true, "ops.storefront.suspend": true, "ops.storefront.restore": true,
+	"ops.storefront.review": true, "ops.form.suspend": true, "ops.form.restore": true, "ops.verification.remove": true,
+	"ops.storefront.suspend": true, "ops.storefront.restore": true,
 	"ops.report.dismiss": true, "ops.report.action": true, "ops.report.contact": true,
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
 	"ops.app.approve": true, "ops.app.refuse": true, "ops.app.stop": true, "ops.app.resume": true,
-	"ops.tenant.suspend": true, "ops.tenant.resume": true,
+	"ops.tenant.suspend": true, "ops.tenant.owner_stop": true, "ops.tenant.resume": true,
+	"ops.plan.trial": true, "ops.plan.give": true, "ops.plan.change": true, "ops.limit.raise": true, "ops.limit.end": true,
+	"ops.wallet.number": true, "ops.wallet.read_back": true, "ops.payouts.hold": true, "ops.payouts.freeze": true,
+	"ops.records.check": true, "ops.purchase.look": true, "ops.purchase.token": true, "ops.rider_pay.remind": true,
+	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
+	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
+	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
+	"ops.money.alarm.close": true, "ops.money.record": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.answer": true, "ops.data.close": true, "ops.person.keep_number": true,
+	"ops.case.open": true, "ops.case.reply": true, "ops.case.note": true, "ops.case.assign": true, "ops.case.close": true, "ops.case.reopen": true,
+	"ops.refunds.remind": true, "ops.approval.remind": true, "ops.connection.remind": true,
+	"ops.message.retry": true, "ops.inside.ask": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,
+	"ops.person.unlock_codes": true, "ops.person.email_link": true, "ops.person.test_push": true, "ops.person.lock": true, "ops.person.pay_ways": true, "ops.person.recovery_stop": true, "ops.person.recovery_resend": true,
+	"ops.note.add": true, "ops.note.remove": true,
+	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
+	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
+	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true, "ops.announcement.stop": true,
+	"ops.translation.load": true, "ops.translation.undo": true, "ops.workflow_template.hide": true, "ops.workflow_template.show": true, "ops.legal.withdraw": true,
+	"ops.holiday.add": true, "ops.holiday.remove": true, "ops.app.lower": true,
+	"ops.partner.off": true, "ops.embed_app.off": true, "ops.website.done": true, "ops.website.undo": true,
+	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 
@@ -591,7 +854,6 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.passkeysOn(w) {
 		return
 	}
-	o := operatorFrom(r.Context())
 	var req struct {
 		Operation string `json:"operation"`
 		Target    string `json:"target"`
@@ -604,6 +866,13 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: name the operation and its target this passkey confirms (operation, target)", errBadRequest))
 		return
 	}
+	s.opsAssertOptions(w, r, req.Operation, req.Target)
+}
+
+// opsAssertOptions asks the signed-in operator for one of their passkeys,
+// for op on target only.
+func (s *Server) opsAssertOptions(w http.ResponseWriter, r *http.Request, op, target string) {
+	o := operatorFrom(r.Context())
 	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_credential_ids($1)`, o.ID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -615,10 +884,10 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(ids) == 0 {
-		s.fail(w, r, fmt.Errorf("%w: you have no passkey: every operator write needs one (taskiem operators enrol)", errForbidden))
+		s.fail(w, r, fmt.Errorf("%w: you have no passkey, and every change needs one: ask an Owner to send you a link", errForbidden))
 		return
 	}
-	ch, err := s.opsChallenge(r.Context(), "step_up", &o.ID, stepUpScope(req.Operation, req.Target))
+	ch, err := s.opsChallenge(r.Context(), "step_up", &o.ID, stepUpScope(op, target))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -634,6 +903,14 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 // opsStepUp is the passkey assertion every operator write carries.
 type opsStepUp struct {
 	Passkey *credentialJSON `json:"passkey,omitempty"`
+}
+
+// manyTarget is what a passkey is asked for when it is for many things at
+// once: a digest of their ids in the order sent, as their list is too long
+// for a target. The console makes the same (manyTarget in web/src/ops).
+func manyTarget(ids []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(ids, ",")))
+	return hex.EncodeToString(sum[:])
 }
 
 // checkOpsStepUp verifies the write's step-up for op and target; on

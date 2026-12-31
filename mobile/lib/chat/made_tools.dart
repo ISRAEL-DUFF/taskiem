@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -45,6 +46,7 @@ import 'signature_pad.dart' show Signed, signOnScreen;
 import 'groups.dart' show pickOneOf;
 import 'over_box.dart' show OverBox, boxWordsAt, tkBubbleShadows;
 import 'saved_fill.dart';
+import 'saved_kinds.dart' show savedDateWords;
 import 'words.dart';
 
 // --- the tools ---
@@ -521,7 +523,24 @@ class FormValues {
       if (n == null) return 'A number';
       if (f.prop['type'] == 'integer' && n != n.roundToDouble()) return 'A whole number';
     }
+    // The form's own limits, in the unit it is typed in.
+    if (f.kind == 'number' || f.kind == 'money') {
+      final n = f.kind == 'money' ? (nairaKobo(s) ?? 0) / 100 : num.parse(s.replaceAll(',', ''));
+      if (f.prop['minimum'] case final num m when n < m) return '${_figure(m)} or more';
+      if (f.prop['maximum'] case final num m when n > m) return '${_figure(m)} or less';
+    } else if (f.kind == 'text' || f.kind == 'long') {
+      final n = s.runes.length;
+      if (f.prop['minLength'] case final num m when n < m) return 'At least $m letters or numbers';
+      if (f.prop['maxLength'] case final num m when n > m) return 'At most $m letters or numbers';
+      if (f.prop['format'] == 'email' && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(s)) return 'An email address, like name@example.com';
+    }
     return null;
+  }
+
+  /// A limit as it is said: 1,000,000.
+  static String _figure(num m) {
+    final s = m == m.roundToDouble() ? m.toInt().toString() : m.toString();
+    return s.replaceFirstMapped(RegExp(r'\d+'), (x) => x[0]!.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ','));
   }
 
   bool get ready => fields.every((f) {
@@ -736,6 +755,30 @@ class SchemaForm extends StatelessWidget {
           ),
         );
     }
+    // A date is picked, where no saved one is offered for it.
+    if (onSaved == null && f.kind == 'text' && f.prop['format'] == 'date') {
+      final typed = values.boxes[f.name]!;
+      return TkKitField(
+        label: _label(f),
+        hint: f.hint,
+        field: false,
+        child: TkPickBox(
+          label: f.label,
+          shown: typed.text.isEmpty ? 'Pick a date' : savedDateWords(typed.text),
+          empty: typed.text.isEmpty,
+          icon: 'b-calendar',
+          onTap: () async {
+            final now = DateTime.now();
+            final first = DateTime(now.year - 100), last = DateTime(now.year + 50);
+            final had = DateTime.tryParse(typed.text);
+            final d = await showDatePicker(context: context, initialDate: had == null || had.isBefore(first) || had.isAfter(last) ? now : had, firstDate: first, lastDate: last);
+            if (d == null) return;
+            typed.text = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+            onChanged();
+          },
+        ),
+      );
+    }
     final saved = onSaved == null ? null : toolSavedKind(f);
     final box = TkTextBox(
       controller: values.boxes[f.name]!,
@@ -755,6 +798,7 @@ class SchemaForm extends StatelessWidget {
       signed: f.kind == 'number',
       prefix: f.kind == 'money' ? '₦' : null,
       phone: f.prop['format'] == 'phone-ng',
+      email: f.prop['format'] == 'email',
       max: f.kind == 'long' ? 2000 : 300,
     );
     return TkKitField(label: _label(f), hint: f.hint, error: values.problem(f), child: box);

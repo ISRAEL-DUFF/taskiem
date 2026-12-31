@@ -24,10 +24,11 @@ import (
 // email per account, unsafe). It opens one account per key, as the rails
 // do, and counts what it opened.
 type fakeRails struct {
-	mu     sync.Mutex
-	asked  []map[string]any
-	opened map[string]string // key -> account number
-	fail   map[string]error  // by the child's name
+	invoicing.CapabilityRails // what the tests do not ask of it
+	mu                        sync.Mutex
+	asked                     []map[string]any
+	opened                    map[string]string // key -> account number
+	fail                      map[string]error  // by the child's name
 }
 
 var (

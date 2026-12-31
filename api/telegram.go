@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -185,6 +186,7 @@ func (s *Server) tgReceive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fresh {
+		s.Channels.Came(ctx, channelwatch.Telegram)
 		if err := s.tgHandle(ctx, u); err != nil {
 			s.Logger.Error("telegram: handling an update", "update", u.ID, "err", err)
 		}
@@ -225,6 +227,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 	in.Forwarded = u.Forwarded
 	user, err := tg.UserOf(ctx, u.FromID)
 	if err != nil {
+		return err
+	}
+	if locked, err := s.lockedChat(ctx, tg, addr, user); locked || err != nil {
 		return err
 	}
 	// Updates from a business for someone outside it (reach.go): its
@@ -430,6 +435,9 @@ func (s *Server) tgUnbound(ctx context.Context, addr, text string) error {
 		return nil
 	}
 	l := s.chooseLang(ctx, uuid.Nil, addr, text).Tag
+	if asksPerson(text, s.chooseLang(ctx, uuid.Nil, addr, text).Match()) {
+		return s.waSay(ctx, s.Telegram, addr, "", s.supportAway(l))
+	}
 	return s.waSay(ctx, s.Telegram, addr, "", tr(l, "tg.unbound", "where", s.accountWhere()))
 }
 

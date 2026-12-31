@@ -24,9 +24,13 @@ interface Props {
   /** A tool's form in its sheet (made tools M1): a text input a saved
    * kind fits (x-saved, its format, its words) has a Saved button. */
   saved?: boolean;
+  /** A business app's form, which a person fills in: yes or no is
+   * answered, not ticked; a date and an email have their own boxes; and
+   * words that start with "=" are words. */
+  person?: boolean;
 }
 
-export function SchemaForm({ schema, value, onChange, expressions = true, sources, saved = false }: Props) {
+export function SchemaForm({ schema, value, onChange, expressions = true, sources, saved = false, person = false }: Props) {
   const props = schema?.properties;
   if (!props) {
     return <JsonInput value={value} onChange={(v) => onChange(v as Record<string, unknown> | undefined)} />;
@@ -45,14 +49,14 @@ export function SchemaForm({ schema, value, onChange, expressions = true, source
         return device ? (
           <DeviceField key={k} name={k} kind={device} schema={s as FieldSchema} required={required.has(k)} value={value?.[k]} onChange={(v) => update(k, v)} />
         ) : (
-          <SchemaField key={k} name={k} schema={s} required={required.has(k)} value={value?.[k]} onChange={(v) => update(k, v)} expressions={expressions} sources={sources} saved={saved} />
+          <SchemaField key={k} name={k} schema={s} required={required.has(k)} value={value?.[k]} onChange={(v) => update(k, v)} expressions={expressions} sources={sources} saved={saved} person={person} />
         );
       })}
     </div>
   );
 }
 
-function SchemaField({ name, schema, required, value, onChange, expressions, sources, saved }: {
+function SchemaField({ name, schema, required, value, onChange, expressions, sources, saved, person }: {
   name: string;
   schema: JSONSchema;
   required: boolean;
@@ -61,9 +65,10 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
   expressions: boolean;
   sources?: Source[];
   saved: boolean;
+  person: boolean;
 }) {
   const kind = kindOf(schema);
-  const expr = isExpression(value);
+  const expr = !person && isExpression(value);
   // Without expressions, a field takes a value from an earlier step by its words.
   // Text takes fields among its words, as chips (the builder's message boxes).
   const textWithFields = !expressions && !!sources?.length && kind === "string" && !schema.format;
@@ -109,6 +114,14 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
   } else if (schema.format === "paystack-recipient") {
     // Someone to pay: their bank and account number, the name confirmed.
     input = <RecipientField label={title} value={typeof value === "string" ? value : ""} onChange={(v) => onChange(v || undefined)} />;
+  } else if (person && kind === "boolean") {
+    input = (
+      <select aria-label={String(title)} value={value === undefined ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value === "true")}>
+        <option value="">Choose</option>
+        <option value="true">Yes</option>
+        <option value="false">No</option>
+      </select>
+    );
   } else if (kind === "boolean") {
     input = <input type="checkbox" aria-label={String(title)} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
   } else if (kind === "enum") {
@@ -130,6 +143,20 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
     );
   } else if (kind === "json") {
     input = <JsonInput value={value} onChange={onChange} rows={3} />;
+  } else if (person) {
+    const words = kind === "string";
+    input = (
+      <input
+        type={!words ? "number" : schema.format === "date" ? "date" : schema.format === "email" ? "email" : "text"}
+        step={kind === "number" ? "any" : undefined}
+        min={schema.minimum}
+        max={schema.maximum}
+        maxLength={schema.maxLength}
+        aria-label={String(title)}
+        value={value === undefined ? "" : String(value)}
+        onChange={(e) => onChange(words ? e.target.value || undefined : coerce(kind, e.target.value))}
+      />
+    );
   } else {
     input = (
       <input

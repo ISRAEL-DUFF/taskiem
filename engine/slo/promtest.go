@@ -311,6 +311,90 @@ func RulesTestYAML() ([]byte, error) {
 				},
 			},
 			{
+				Name:     "a business is charged twice, until someone deals with it; the other money alarms stay down",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					// Two pods read the same database.
+					{Series: `taskiem_money_alarms_open{kind="charged_twice",instance="a"}`, Values: "0x10 1x20 0x20"},
+					{Series: `taskiem_money_alarms_open{kind="charged_twice",instance="b"}`, Values: "0x10 1x20 0x20"},
+					{Series: `taskiem_money_alarms_open{kind="no_owner",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_money_alarms_open{kind="closed_wallet",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_money_alarms_open{kind="records_differ",instance="a"}`, Values: "0x50"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "5m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{expect("TaskiemBusinessChargedTwice", map[string]string{"severity": "ticket"})}},
+					{EvalTime: "20m", Alertname: "TaskiemMoneyNoOwner", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemClosedAccountMoney", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemRecordsDiffer", ExpAlerts: []promAlert{}},
+					{EvalTime: "40m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
+				},
+			},
+			{
+				Name:     "a money job stops and it pages, by its name; another job is a ticket, and one that runs is neither",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_job_stopped{background_job="matching",money="yes",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_job_stopped{background_job="billing",money="yes",instance="a"}`, Values: "0x40"},
+					{Series: `taskiem_job_stopped{background_job="push",money="no",instance="a"}`, Values: "0x10 1x30"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{expect("TaskiemMoneyJobStopped", map[string]string{"severity": "page", "background_job": "matching"})}},
+					{EvalTime: "9m", Alertname: "TaskiemJobStopped", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemJobStopped", ExpAlerts: []promAlert{expect("TaskiemJobStopped", map[string]string{"severity": "ticket", "background_job": "push"})}},
+				},
+			},
+			{
+				Name:     "WhatsApp goes down and it pages; Telegram down is a ticket, as is a texts provider whose money runs out",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_channel_down{channel="whatsapp",main="yes",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_down{channel="email",main="yes",instance="a"}`, Values: "0x40"},
+					{Series: `taskiem_channel_down{channel="telegram",main="no",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_warns{channel="sms_termii",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_warns{channel="email",instance="a"}`, Values: "0x40"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemChannelDown", ExpAlerts: []promAlert{}},
+					{EvalTime: "15m", Alertname: "TaskiemChannelDown", ExpAlerts: []promAlert{expect("TaskiemChannelDown", map[string]string{"severity": "page", "channel": "whatsapp"})}},
+					{EvalTime: "15m", Alertname: "TaskiemOtherChannelDown", ExpAlerts: []promAlert{expect("TaskiemOtherChannelDown", map[string]string{"severity": "ticket", "channel": "telegram"})}},
+					{EvalTime: "15m", Alertname: "TaskiemChannelWarns", ExpAlerts: []promAlert{}},
+					{EvalTime: "30m", Alertname: "TaskiemChannelWarns", ExpAlerts: []promAlert{expect("TaskiemChannelWarns", map[string]string{"severity": "ticket", "channel": "sms_termii"})}},
+				},
+			},
+			{
+				Name:     "orders wait and it pages, copies that wait are a ticket, and a webhook that is lost is neither",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_stuck_work{kind="orders",alarm="page",instance="a"}`, Values: "0x10 3x40"},
+					{Series: `taskiem_stuck_work{kind="bill_copies",alarm="ticket",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_stuck_work{kind="webhooks",alarm="none",instance="a"}`, Values: "2x50"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemOrdersStuck", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemOrdersStuck", ExpAlerts: []promAlert{expect("TaskiemOrdersStuck", map[string]string{"severity": "page", "kind": "orders"})}},
+					{EvalTime: "9m", Alertname: "TaskiemWorkStuck", ExpAlerts: []promAlert{}},
+					{EvalTime: "30m", Alertname: "TaskiemWorkStuck", ExpAlerts: []promAlert{expect("TaskiemWorkStuck", map[string]string{"severity": "ticket", "kind": "bill_copies"})}},
+				},
+			},
+			{
+				Name:     "a connected service stops answering, and the server's own keys fail or end",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_service_failing{connector="paystack",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_service_failing{connector="gmail",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_server_key_trouble{key="root_key",urgent="yes",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_server_key_trouble{key="data_tables",urgent="no",instance="a"}`, Values: "0x10 1x40"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemServiceFailing", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemServiceFailing", ExpAlerts: []promAlert{expect("TaskiemServiceFailing", map[string]string{"severity": "ticket", "connector": "paystack"})}},
+					{EvalTime: "15m", Alertname: "TaskiemServerKeyFailing", ExpAlerts: []promAlert{expect("TaskiemServerKeyFailing", map[string]string{"severity": "page", "key": "root_key"})}},
+					{EvalTime: "30m", Alertname: "TaskiemServerKeyEnds", ExpAlerts: []promAlert{expect("TaskiemServerKeyEnds", map[string]string{"severity": "ticket", "key": "data_tables"})}},
+				},
+			},
+			{
 				Name: "people chats' storage grows past its line",
 				// A sample every 5 minutes: Prometheus counts a sample as current
 				// for 5 minutes only, so hourly samples would leave the rule

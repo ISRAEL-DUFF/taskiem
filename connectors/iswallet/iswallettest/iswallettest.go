@@ -15,7 +15,7 @@
 // event of four fields (or, as iswallet proposes, with the payment on
 // it) and wallet.bill.failed after the refund. There is no reversed.
 // Around the bills it serves as much of the rest of iswallet as a business
-// needs to have a Taskiem wallet: wallets, account numbers, balances,
+// needs to have a Taskiem wallet: wallets, account numbers, balances, transactions,
 // banks, name enquiry, providers and webhook subscriptions; and, for
 // paying from a wallet, bank payouts (confirmed at once, or refused with
 // a code) and transfers between wallets.
@@ -155,6 +155,9 @@ type Server struct {
 	// Names are the account names a name enquiry answers, by account
 	// number; any other number is "ADA OBI STORES" ("0000000000" none).
 	Names map[string]string
+	// Asked, if set, is called with each request ("GET /v1/…") before it is
+	// answered.
+	Asked func(line string)
 
 	mu         sync.Mutex
 	billers    []Biller
@@ -173,6 +176,12 @@ type Server struct {
 	outflows   map[string]*Outflow
 	transfers  map[string]*Transfer
 	refuseOut  string
+	lose       bool
+	pendingOut bool
+	credits    map[string][]map[string]any // wallet -> its transactions
+	moves      []move                      // what went out of wallets, and between them
+	noNumber   string
+	off        bool
 }
 
 // Outflow is one bank payout as the fake keeps it.
@@ -203,6 +212,136 @@ func (s *Server) RefuseNextPayout(code string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refuseOut = code
+}
+
+// LoseNextPayment makes the next payment (a payout, a transfer or a bill)
+// go through, and answers it as a key used already: the caller cannot tell
+// whether it left, and parks it.
+func (s *Server) LoseNextPayment() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lose = true
+}
+
+// PendPayouts makes bank payouts answer pending, until SettleOutflow says
+// how one ended; no event is sent.
+func (s *Server) PendPayouts(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pendingOut = on
+}
+
+// SettleOutflow gives a payout its status (confirmed, failed, unresolved).
+func (s *Server) SettleOutflow(id, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if o := s.outflows[id]; o != nil {
+		o.Status = status
+	}
+}
+
+// record is what iswallet keeps of a request under its Idempotency-Key.
+func (s *Server) record(key string) (map[string]any, bool) {
+	if key == "" {
+		return nil, false
+	}
+	if p, ok := s.byKey[key]; ok {
+		return map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.FulfillmentStatus, "terminal": p.FulfillmentStatus != "pending",
+			"wallet_id": p.WalletID, "amount": p.Amount, "currency": "NGN"}, true
+	}
+	for _, o := range s.outflows {
+		if o.key == key {
+			return map[string]any{"kind": "outflow", "resource_id": o.ID, "status": o.Status, "terminal": o.Status == "confirmed" || o.Status == "failed",
+				"wallet_id": o.WalletID, "amount": o.AmountKobo, "currency": "NGN"}, true
+		}
+	}
+	for _, t := range s.transfers {
+		if t.key == key {
+			return map[string]any{"kind": "transfer", "resource_id": t.ID, "status": t.Status, "terminal": true,
+				"wallet_id": t.From, "amount": t.AmountKobo, "currency": "NGN"}, true
+		}
+	}
+	return nil, false
+}
+
+// Credit puts money in a wallet's own account number without telling
+// anyone: only its transactions show it.
+func (s *Server) Credit(wallet, reference, id string, kobo int64, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.credits == nil {
+		s.credits = map[string][]map[string]any{}
+	}
+	s.credits[wallet] = append(s.credits[wallet], map[string]any{"txn_id": "txn_" + id, "type": "credit", "direction": "credit", "status": "confirmed", "amount": kobo,
+		"amount_credited": kobo, "currency": "NGN", "occurred_at": at.UTC().Format(time.RFC3339), "provider_reference": id,
+		"counterparty": map[string]any{"name": "EZE NGOZI"}, "virtual_account": map[string]any{"reference": reference}})
+}
+
+// move is a payment out of a wallet, or a transfer into one, in a listing.
+type move struct {
+	wallet, typ, id string
+	in              bool
+	kobo, fee       int64
+	at              time.Time
+	status          func() string
+}
+
+func (m move) json() map[string]any {
+	dir, st := "debit", "confirmed"
+	if m.in {
+		dir = "credit"
+	}
+	if m.status != nil {
+		st = m.status()
+	}
+	return map[string]any{"txn_id": "txn_" + m.id, "type": m.typ, "direction": dir, "status": st, "amount": m.kobo + m.fee, "fee": m.fee,
+		"currency": "NGN", "occurred_at": m.at.UTC().Format(time.RFC3339), "provider_reference": m.id}
+}
+
+func (s *Server) nowLocked() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Debit lists a payment out of a wallet that Taskiem did not ask for.
+func (s *Server) Debit(wallet, id string, kobo int64, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moves = append(s.moves, move{wallet: wallet, typ: "outflow", id: id, kobo: kobo, at: at})
+}
+
+// ForgetDebit takes one Debit listed back.
+func (s *Server) ForgetDebit(wallet, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moves = slices.DeleteFunc(s.moves, func(m move) bool { return m.wallet == wallet && m.id == id })
+}
+
+// CreditFrom is Credit from a bank account, as iswallet names one, and adds
+// it to what the wallet holds.
+func (s *Server) CreditFrom(wallet, id, bank, code, number string, kobo int64, at time.Time) {
+	s.Credit(wallet, "", id, kobo, at)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.credits[wallet][len(s.credits[wallet])-1]
+	c["counterparty"] = map[string]any{"name": "EZE NGOZI", "bank_name": bank, "bank_code": code, "account_number": number}
+	s.balances[wallet] = s.balanceLocked(wallet) + kobo
+}
+
+// RefuseNumbers refuses account numbers with a code, until "".
+func (s *Server) RefuseNumbers(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noNumber = code
+}
+
+// Off stops it answering anything but 503, as when it is down.
+func (s *Server) Off(off bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.off = off
 }
 
 // Outflows are the bank payouts made, oldest first.
@@ -495,6 +634,9 @@ func (s *Server) deliverLocked(p *Payment) {
 
 // ServeHTTP serves iswallet's API.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.Asked != nil {
+		s.Asked(r.Method + " " + strings.TrimPrefix(r.URL.Path, "/iwallet"))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	raw, _ := io.ReadAll(r.Body)
@@ -505,6 +647,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Request-ID", reqID)
 	reply := func(code int, v any) {
+		if s.lose && code < 300 && r.Method == http.MethodPost && (path == "/v1/outflows" || path == "/v1/transfers" || path == "/v1/bills/payments") {
+			s.lose = false
+			code, v = http.StatusConflict, map[string]any{"error": map[string]any{"code": "IDEMPOTENCY_KEY_REUSED", "message": "this key was used before", "request_id": reqID}}
+		}
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
@@ -513,6 +659,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || len(r.Header.Get("Authorization")) < len("Bearer x") {
 		refuse(http.StatusUnauthorized, "UNAUTHORIZED", "an API key is required")
+		return
+	}
+	if s.off {
+		refuse(http.StatusServiceUnavailable, "UNAVAILABLE", "down for a moment")
 		return
 	}
 	var body map[string]any
@@ -566,13 +716,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(http.StatusOK, s.paymentJSON(p))
 	case r.Method == http.MethodGet && len(seg) == 3 && seg[1] == "requests":
-		p, ok := s.byKey[seg[2]]
+		rec, ok := s.record(seg[2])
 		if !ok {
-			refuse(http.StatusNotFound, "NOT_FOUND", "no request under that key")
+			refuse(http.StatusNotFound, "IDEMPOTENCY_KEY_NOT_FOUND", "no request recorded under this key")
 			return
 		}
-		reply(http.StatusOK, map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.FulfillmentStatus, "terminal": p.FulfillmentStatus != "pending",
-			"wallet_id": p.WalletID, "amount": p.Amount, "currency": "NGN"})
+		reply(http.StatusOK, rec)
 	default:
 		s.serveWallets(r, path, seg, body, reply, refuse)
 	}
@@ -765,6 +914,12 @@ func (s *Server) pay(key string, body map[string]any, reply func(int, any), refu
 	p := &Payment{ID: fmt.Sprintf("bp_%04d", len(s.payments)+1), WalletID: wallet, BillerCode: b.Code, CustomerRef: str("customer_ref"),
 		PlanCode: plan.Code, Amount: amount, FeeKobo: b.FeeKobo, PaymentStatus: "success", FulfillmentStatus: "pending", Key: key, body: string(canon)}
 	s.payments[p.ID], s.byKey[key] = p, p
+	s.moves = append(s.moves, move{wallet: wallet, typ: "bill_payment", id: p.ID, kobo: amount, fee: p.FeeKobo, at: s.nowLocked(), status: func() string {
+		if p.FulfillmentStatus == "failed" {
+			return "failed"
+		}
+		return "confirmed"
+	}})
 	code := http.StatusAccepted
 	if s.outcome == Successful {
 		s.deliverLocked(p)
@@ -789,6 +944,10 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		}
 		reply(http.StatusCreated, map[string]any{"wallet_id": id, "internal_reference": "9000000001", "tier": tier, "owner_type": body["owner_type"]})
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/virtual-account"):
+		if s.noNumber != "" {
+			refuse(http.StatusUnprocessableEntity, s.noNumber, "a director's bvn is required for wallet "+seg[2])
+			return
+		}
 		ref, _ := body["reference"].(string)
 		a, ok := s.accounts[ref]
 		if !ok {
@@ -800,6 +959,20 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 	case r.Method == http.MethodGet && len(seg) == 4 && seg[1] == "wallets" && seg[3] == "balance":
 		b := s.balanceLocked(seg[2])
 		reply(http.StatusOK, map[string]any{"wallet_id": seg[2], "balances": []any{map[string]any{"currency": "NGN", "total": b, "available": b, "pending": 0, "scale": 2}}})
+	case r.Method == http.MethodGet && len(seg) == 4 && seg[1] == "wallets" && seg[3] == "transactions":
+		from, _ := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+		list := []any{}
+		for _, c := range s.credits[seg[2]] {
+			if at, _ := time.Parse(time.RFC3339, c["occurred_at"].(string)); !at.Before(from) {
+				list = append(list, c)
+			}
+		}
+		for _, m := range s.moves {
+			if m.wallet == seg[2] && !m.at.Before(from.Truncate(time.Second)) {
+				list = append(list, m.json())
+			}
+		}
+		reply(http.StatusOK, map[string]any{"transactions": list, "pagination": map[string]any{"has_more": false}})
 	case r.Method == http.MethodGet && path == "/v1/banks":
 		reply(http.StatusOK, map[string]any{"banks": []any{map[string]any{"code": "058", "name": "GTBank"}, map[string]any{"code": "044", "name": "Access Bank"},
 			map[string]any{"code": "035", "name": "Wema Bank"}, map[string]any{"code": "999992", "name": "OPay"},
@@ -900,7 +1073,11 @@ func (s *Server) payout(key string, body map[string]any, reply func(int, any), r
 	s.balances[wallet] = s.balanceLocked(wallet) - amount - s.PayoutFeeKobo
 	o := &Outflow{ID: fmt.Sprintf("out_%04d", len(s.outflows)+1), WalletID: wallet, AmountKobo: amount, FeeKobo: s.PayoutFeeKobo,
 		BankCode: fmt.Sprint(dest["bank_code"]), AccountNumber: fmt.Sprint(dest["account_number"]), Status: "confirmed", key: key}
+	if s.pendingOut {
+		o.Status = "pending"
+	}
 	s.outflows[o.ID] = o
+	s.moves = append(s.moves, move{wallet: wallet, typ: "outflow", id: o.ID, kobo: amount, fee: o.FeeKobo, at: s.nowLocked(), status: func() string { return o.Status }})
 	reply(http.StatusCreated, o)
 }
 
@@ -930,5 +1107,7 @@ func (s *Server) transfer(key string, body map[string]any, reply func(int, any),
 	s.balances[to] = s.balanceLocked(to) + amount
 	t := &Transfer{ID: fmt.Sprintf("trf_%04d", len(s.transfers)+1), From: from, To: to, AmountKobo: amount, Status: "completed", key: key}
 	s.transfers[t.ID] = t
+	s.moves = append(s.moves, move{wallet: from, typ: "transfer", id: t.ID, kobo: amount, at: s.nowLocked()},
+		move{wallet: to, typ: "transfer", id: t.ID, in: true, kobo: amount, at: s.nowLocked()})
 	reply(http.StatusOK, t)
 }

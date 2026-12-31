@@ -1,5 +1,5 @@
 // Package bizapps is a business's app in people's own Taskiem chat
-// (docs/spec/business-apps.md; docs/contracts/app-v1.md; decision 0078): a
+// (docs/spec/business-apps.md; docs/contracts/app-v1.md; decision 0101): a
 // company's /name, its commands, and the line to the company's own system
 // that answers them.
 //
@@ -471,7 +471,7 @@ func (c Command) InputProblems(input map[string]any) []string {
 	if err != nil {
 		return []string{"the form could not be read"}
 	}
-	return schemacheck.New(formID, c.schema()).Validate(raw)
+	return append(schemacheck.New(formID, c.schema()).Validate(raw), FormatProblems(c.Schema(), input)...)
 }
 
 type field = whatsapp.Field

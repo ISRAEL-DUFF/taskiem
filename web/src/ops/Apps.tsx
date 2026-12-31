@@ -3,8 +3,10 @@
 // that harms people. Every decision asks for the operator's passkey.
 
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { commandLabel, seesWord, waitsWords, type AppDoc, type AppTried } from "../lib/appmaker";
+import { useCan } from "./can";
 import { opsGet, withStepUp } from "./client";
 
 interface OpsApp {
@@ -35,7 +37,7 @@ export function OpsApps() {
   const { data, error, reload } = useLoad(() => opsGet<{ apps: OpsApp[] }>(`/apps${all ? "" : "?waiting=1"}`), [all]);
   return (
     <>
-      <h1>Apps</h1>
+      <h1>Business apps</h1>
       <p className="hint">
         A business’s own /name in people’s Taskiem chat. Before the first version, a new name, word or web address, or something new it asks to see, check that the business is who it says: its registered name, and that the
         word is its own.
@@ -55,6 +57,7 @@ export function OpsApps() {
 
 function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
   const d = a.document;
+  const can = useCan();
   const [words, setWords] = useState("");
   const act = useAction();
   const waiting = a.state === "waiting";
@@ -80,7 +83,7 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
       <dl className="kv">
         <dt>Business</dt>
         <dd>
-          {a.business} <span className="hint">{a.tenant}</span>
+          {can("business.view") ? <Link to={`/ops/tenants/${a.tenant}`}>{a.business}</Link> : a.business}
         </dd>
         <dt>Checked as</dt>
         <dd>{a.checked_as ? `${a.checked_as}, ${fmtTime(a.checked_at)}` : "Not yet"}</dd>

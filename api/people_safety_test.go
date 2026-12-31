@@ -52,6 +52,17 @@ func (m moderator) write(want int, op, target, path string, body map[string]any)
 	return m.must(want, "POST", path, body)
 }
 
+// close closes someone's account, which a second moderator approves.
+func (m moderator) close(w *world, target, reason string) map[string]any {
+	m.t.Helper()
+	c, k := enrolOperator(m.t, w, "second-"+uuid.NewString()[:8]+"@taskiem.test")
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE operators SET approves_from = now() - interval '1 minute'`); err != nil {
+		m.t.Fatal(err)
+	}
+	id := m.askTo(m.key, 201, "person.close", target, reason, nil)
+	return map[string]any{"id": c.decide(k, 200, id, "approve", "")["action"]}
+}
+
 // get reads an operator page, answering its bytes.
 func (m moderator) raw(path string) (int, []byte) {
 	m.t.Helper()
@@ -543,7 +554,7 @@ func TestPeopleModeration(t *testing.T) {
 
 	// A closure: 30 days for an appeal; upheld, the account is closed when
 	// its day comes.
-	cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Repeated scams"})
+	cl := mod.close(w.world, target, "Repeated scams")
 	s = bola.must(200, "GET", "/v1/me/standing", nil)
 	if s["state"] != "closing" || !strings.Contains(s["words"].(string), "close your account") {
 		t.Fatalf("closing: %v", s)

@@ -17,14 +17,14 @@ import (
 )
 
 // Business apps, Taskiem's own people (docs/spec/business-apps.md §9.7,
-// §11.3; decision 0078): who the company is, checked before anyone can add
+// §11.3; decision 0101): who the company is, checked before anyone can add
 // its app; what changed since, when it is something people were told
 // (its name, its word, its web address, what it may see); and stopping an
 // app that harms people, with words both sides are told.
 
-// opsApp is an app as the operators' list shows it: the version that
+// opsBusinessApp is an app as the operators' list shows it: the version that
 // waits, or its latest.
-type opsApp struct {
+type opsBusinessApp struct {
 	Tenant      uuid.UUID         `json:"tenant"`
 	Business    string            `json:"business"`
 	Status      string            `json:"status"`
@@ -43,8 +43,8 @@ type opsApp struct {
 	PublishedAt time.Time         `json:"published_at"`
 }
 
-func scanOpsApp(row pgx.CollectableRow) (opsApp, error) {
-	var a opsApp
+func scanOpsBusinessApp(row pgx.CollectableRow) (opsBusinessApp, error) {
+	var a opsBusinessApp
 	var doc []byte
 	if err := row.Scan(&a.Tenant, &a.Business, &a.Status, &a.CheckedAs, &a.CheckedAt, &a.StoppedAt, &a.StoppedNote, &a.LiveVersion,
 		&a.Version, &a.State, &a.Why, &a.Tried, &doc, &a.Hosts, &a.PublishedBy, &a.PublishedAt); err != nil {
@@ -58,13 +58,13 @@ func scanOpsApp(row pgx.CollectableRow) (opsApp, error) {
 // opsApps is GET /v1/ops/apps?waiting=1: the apps that wait for Taskiem's
 // people, or every one.
 func (s *Server) opsApps(w http.ResponseWriter, r *http.Request) {
-	var list []opsApp
+	var list []opsBusinessApp
 	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
 		rows, err := tx.Query(r.Context(), `SELECT * FROM taskiem_ops_apps($1)`, r.URL.Query().Get("waiting") == "1")
 		if err != nil {
 			return err
 		}
-		list, err = pgx.CollectRows(rows, scanOpsApp)
+		list, err = pgx.CollectRows(rows, scanOpsBusinessApp)
 		return err
 	})
 	if err != nil {

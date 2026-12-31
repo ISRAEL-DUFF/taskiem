@@ -80,8 +80,11 @@ String appSeesWords(List<String> sees) {
   return 'Your ${w.length == 1 ? w.first : '${w.sublist(0, w.length - 1).join(', ')} and ${w.last}'}';
 }
 
+/// What an app is now, when it is not simply live.
+String appStands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.name}', 'closed' => 'Closed by ${a.name}', 'stopped' => 'Paused by Taskiem', _ => '' };
+
 /// Something asked of an app before (GET …/sent).
-typedef AppSent = ({String title, String state, DateTime? at, List<(String, String)> values});
+typedef AppSent = ({String title, String state, String trouble, DateTime? at, List<(String, String)> values});
 
 /// A person's apps on the server.
 class AppsApi {
@@ -107,6 +110,8 @@ class AppsApi {
   Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders}) async =>
       _said(await _send('POST', '/v1/me/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders}));
   Future<PersonApp> setReminders(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'reminders': on}));
+  /// What it may see of them from now: some of what it asks for.
+  Future<PersonApp> setSees(String handle, List<String> sees) async => _app(await _send('PATCH', _of(handle), body: {'sees': sees}));
   Future<void> remove(String handle) => _send('DELETE', _of(handle));
 
   Future<({List<AppSent> sent, List<(String, String)> person})> sent(String handle) async {
@@ -126,14 +131,15 @@ class AppsApi {
       ],
       sent: [
         for (final x in _maps(j['sent']))
-          (title: _s(x['title']), state: _s(x['state']), at: _at(x['at']), values: [for (final p in _maps(x['values'])) (_s(p['label']), _s(p['value']))]),
+          (title: _s(x['title']), state: _s(x['state']), trouble: _s(x['trouble']), at: _at(x['at']), values: [for (final p in _maps(x['values'])) (_s(p['label']), _s(p['value']))]),
       ],
     );
   }
 
   /// A command asked with what was filled in: what it answered, as messages.
-  Future<List<TaskiemMessage>> ask(String handle, String command, Map<String, dynamic> input) async =>
-      _said(await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}', body: {'input': input}));
+  /// [form]: filled in on a sheet still open, where what does not fit is said.
+  Future<List<TaskiemMessage>> ask(String handle, String command, Map<String, dynamic> input, {bool form = false}) async =>
+      _said(await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}', body: {'input': input, if (form) 'form': true}));
 
   /// Yes; or asked again, for one nobody knows the end of.
   Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/confirm'));
@@ -222,16 +228,18 @@ class _AddAppSheetState extends State<AddAppSheet> with TkSending {
   @override
   Widget build(BuildContext context) {
     final a = widget.app, n = a.name;
+    // Paused, closed or stopped: said, and not offered.
+    final stands = appStands(a);
     return TkFormSheet(
       lead: AppMark(name: n, colour: a.colour, size: 50),
       title: 'Add $n',
       sub: a.about,
       action: busy ? 'Adding…' : 'Add $n',
-      onAction: busy ? null : _add,
+      onAction: busy || stands.isNotEmpty ? null : _add,
       second: 'Report this app',
       secondUnder: true,
       onSecond: busy ? null : () => unawaited(reportApp(context, widget.auth, a.handle, n)),
-      wrong: error,
+      wrong: error ?? (stands.isEmpty ? null : '$stands, so it cannot be added now.${a.note.isEmpty ? '' : ' ${a.note}'}'),
       children: [
         TkSection(
           children: [
@@ -326,8 +334,11 @@ class _AppReportSheetState extends State<AppReportSheet> with TkSending {
 /// A command's form, as the company wrote it, drawn by Taskiem; what was
 /// answered once it is sent.
 class AppFormSheet extends StatefulWidget {
-  const AppFormSheet({super.key, required this.auth, required this.handle, required this.name, required this.colour, required this.command, required this.title, required this.form, this.values = const {}});
+  const AppFormSheet({super.key, required this.auth, required this.handle, required this.name, required this.colour, required this.command, required this.title, required this.form, this.values = const {}, this.note = ''});
   final Auth auth;
+
+  /// What did not fit in what was heard, field by field.
+  final String note;
   final String handle, name, colour, command, title;
   final Map<String, dynamic> form, values;
 
@@ -346,6 +357,9 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
     }
   }
 
+  /// What was wrong with what was heard, until it is put right.
+  String? get _note => widget.note.isEmpty || _values.ready ? null : widget.note;
+
   @override
   void dispose() {
     _values.dispose();
@@ -355,7 +369,7 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
   Future<void> _go() async {
     setState(() => (busy = true, error = null));
     try {
-      final got = await keeping(AppsApi(widget.auth).ask(widget.handle, widget.command, _values.input()));
+      final got = await keeping(AppsApi(widget.auth).ask(widget.handle, widget.command, _values.input(), form: true));
       if (mounted) Navigator.of(context).pop(got);
     } on Object catch (e) {
       if (mounted) setState(() => (busy = false, error = sayFailure(e)));
@@ -370,7 +384,7 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
     fit: true,
     action: busy ? 'Asking ${widget.name}…' : 'Go on',
     onAction: busy || !_values.ready ? null : _go,
-    wrong: error,
+    wrong: error ?? _note,
     children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -453,7 +467,7 @@ class AppPicks {
     final got = [
       for (final a in _mine)
         if (a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q)) a,
-      ?_found[q],
+      if (_found[q] case final f? when !_mine.any((a) => a.handle == f.handle)) f,
     ];
     return [for (final a in got.take(5)) TagSuggestion(kind: 'app', id: a.handle, name: a.name, colour: a.colour, sub: '${a.about}${a.added ? '' : ' · Not added yet'}', words: '/${a.handle}')];
   }
@@ -467,6 +481,9 @@ class AppPicks {
       for (final c in a.commands)
         if (c.name.startsWith(rest) || c.title.toLowerCase().startsWith(rest)) TagSuggestion(kind: 'app-command', id: '${a.handle} ${c.name}', name: c.title, sub: c.about, words: '/${a.handle} ${c.name}'),
     ];
+    // The one typed in full comes first.
+    final whole = all.indexWhere((x) => x.id == '${a.handle} $rest');
+    if (whole > 0) all.insert(0, all.removeAt(whole));
     return [if (all.isNotEmpty) (label: a.name, items: all)];
   }
 }

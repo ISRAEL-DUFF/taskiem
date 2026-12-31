@@ -10,10 +10,14 @@ import {
   appPath,
   appSeesWords,
   appsNamed,
+  appOld,
+  appStale,
+  appStands,
   appTroubleWords,
   appTryAgain,
   findApp,
   isFigure,
+  linkHost,
   readApps,
   type AppAnswer,
   type AppButton,
@@ -54,6 +58,12 @@ export function AppName({ name, checked = true }: { name: string; checked?: bool
       )}
     </span>
   );
+}
+
+/** "9:14 am", or with its day when that was not today. */
+function whenWords(at: string): string {
+  const d = new Date(at);
+  return `${d.toDateString() === new Date().toDateString() ? "" : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, `}${clock(at)}`;
 }
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
@@ -165,7 +175,10 @@ export function AppButtons({ all, onButton, busy }: { all: AppButton[]; onButton
           </a>
         ) : b.link ? (
           <a key={i} className={`tk-slip-act${all.length === 2 && i === 0 ? " quiet" : ""}`} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
-            {b.label}
+            <span>
+              {b.label}
+              <span className="ba-link-host">{linkHost(b.link)}</span>
+            </span>
           </a>
         ) : (
           <SlipAct key={i} quiet={all.length === 2 && i === 0} disabled={busy} onClick={() => onButton(b)}>
@@ -194,6 +207,8 @@ export function AppHead({ c, big = false, line, end }: { c: Pick<AppCard, "name"
 export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: AppCard } & AppActs) {
   const [busy, setBusy] = useState(false);
   const [removed, setRemoved] = useState(false);
+  // Said yes to, before the cards are read again: yes is not offered twice.
+  const [chose, setChose] = useState("");
   // A workflow on its way: looked at again every few seconds, for a while.
   const looks = useRef(0);
   const again = useRef(onChanged);
@@ -212,13 +227,15 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     look();
     return () => window.clearTimeout(t);
   }, [moving]);
-  const run = async (f: () => Promise<TaskiemMessage[]>) => {
-    if (busy) return;
+  const run = async (f: () => Promise<TaskiemMessage[]>): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     try {
       onSaid(await f());
+      return true;
     } catch (e) {
       toast(errorText(e), "error");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -227,11 +244,11 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   const press = (b: AppButton) => b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
   const request = `/v1/me/app-requests/${encodeURIComponent(c.request ?? "")}`;
   const yes = async () => {
-    await run(() => post<{ messages: TaskiemMessage[] }>(`${request}/confirm`).then(said));
+    if (await run(() => post<{ messages: TaskiemMessage[] }>(`${request}/confirm`).then(said))) setChose("yes");
     onChanged();
   };
   const no = async () => {
-    await run(() => post(`${request}/cancel`).then(() => []));
+    if (await run(() => post(`${request}/cancel`).then(() => []))) setChose("no");
     onChanged();
   };
   const remove = () =>
@@ -242,6 +259,14 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       });
       setRemoved(true);
       onChanged();
+      return [];
+    });
+  // What it is and asks to see now, not when the card was drawn.
+  const add = () =>
+    void run(async () => {
+      const app = await findApp(c.handle);
+      if (app.added) toast(`${app.name} is added already`);
+      else onSheet({ k: "add", app });
       return [];
     });
   const open = (label = "Open") => (
@@ -277,11 +302,21 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     case "answer":
     case "sorry": {
       const a = c.answer;
+      // Its buttons went after 7 days; a link and a call still work.
+      const buttons = (a?.buttons ?? c.buttons ?? []).filter((b) => !b.token || !appOld(c));
       return frame(
         <>
           <AppHead c={c} big={a?.type === "home"} line={a?.type === "home" ? a.title : undefined} end={a?.type === "home" ? open() : undefined} />
-          {a ? <AppFacts a={a} onButton={press} busy={busy} /> : <p className="ba-says">{c.sorry}</p>}
-          <AppButtons all={a?.buttons ?? c.buttons ?? []} onButton={press} busy={busy} />
+          {a ? <AppFacts a={a} onButton={appOld(c) ? undefined : press} busy={busy} /> : <p className="ba-says">{c.sorry}</p>}
+          <AppButtons all={buttons} onButton={press} busy={busy} />
+          {a && appStale(c) && (
+            <p className="ba-sub ba-from">
+              From {whenWords(c.at ?? "")}
+              <SlipAct quiet disabled={busy} what={c.title} onClick={() => ask(c.handle, c.command ?? "", c.values)} testid="app-refresh">
+                {busy ? "Asking…" : "Refresh"}
+              </SlipAct>
+            </p>
+          )}
         </>,
       );
     }
@@ -289,7 +324,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       return frame(
         <>
           <AppHead c={c} big line={c.title} />
-          <p className="ba-sub">It needs a few details first.</p>
+          <p className="ba-sub">{c.note || "It needs a few details first."}</p>
           <div className="tk-slip-acts ba-one">
             <SlipAct onClick={() => onSheet({ k: "form", card: c })} testid="app-fill">
               Fill it in
@@ -302,7 +337,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
         <>
           <AppHead c={c} big line={c.title} />
           {c.answer ? <AppFacts a={c.answer} /> : !!c.pairs?.length && <Pairs pairs={c.pairs} />}
-          {c.state === "asking" ? (
+          {c.state === "asking" && !chose ? (
             <SlipActs>
               <SlipAct quiet disabled={busy} what={`to ${c.title}`} onClick={() => void no()}>
                 No
@@ -313,7 +348,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
             </SlipActs>
           ) : (
             <p className="ba-sub" role="status">
-              {c.state === "cancelled" ? "You said no. Nothing was done." : c.state === "expired" ? "This waited too long, so nothing was done. Ask again if you still want it." : "You said yes"}
+              {c.state === "cancelled" || chose === "no" ? "You said no. Nothing was done." : c.state === "expired" ? "This waited too long, so nothing was done. Ask again if you still want it." : "You said yes"}
             </p>
           )}
         </>,
@@ -330,14 +365,28 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       );
     case "unknown": {
       const settled = ["done", "sorry", "trouble"].includes(c.state ?? "");
+      const failed = c.state === "trouble";
+      if (c.state === "lost" || failed)
+        return frame(
+          <>
+            <AppHead c={c} line={c.title} />
+            <p className="ba-note">
+              <Icon name="warn" />
+              {failed
+                ? `${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.`
+                : `We never learned whether ${c.name} did this, and it is too long ago to ask here. Ask ${c.name} itself.`}
+            </p>
+            {(h.phone || h.email) && <div className="tk-slip-acts ba-one">{call(false)}</div>}
+          </>,
+        );
       return frame(
         <>
           <AppHead c={c} line={c.title} />
           <p className="ba-note">
-            <Icon name={settled ? "check" : "clock"} />
-            {settled ? `${c.name} has answered this` : `We do not know yet whether ${c.name} did this. Ask again: it is never done twice.`}
+            <Icon name={settled || chose ? "check" : "clock"} />
+            {settled || chose ? `${c.name} has answered this` : `We do not know yet whether ${c.name} did this. Ask again: it is never done twice.`}
           </p>
-          {!settled && (
+          {!settled && !chose && (
             <div className="tk-slip-acts ba-one">
               <SlipAct disabled={busy} onClick={() => void yes()}>
                 {busy ? "Asking…" : "Ask again"}
@@ -349,9 +398,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     }
     case "trouble": {
       const retry = appTryAgain(c);
-      const today = c.last_at && new Date(c.last_at).toDateString() === new Date().toDateString();
-      const when = c.last_at ? `${today ? "" : `${new Date(c.last_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, `}${clock(c.last_at)}` : "";
-      const last = [...(c.last?.tiles ?? []).map((x) => ({ label: x.label, value: x.sub ? `${x.value}, ${x.sub}` : x.value })), ...(c.last?.pairs ?? [])];
+      const when = c.last_at ? whenWords(c.last_at) : "";
       return frame(
         <>
           <AppHead c={c} />
@@ -362,7 +409,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
               {c.last && when && ` What you see below is from ${when}.`}
             </span>
           </p>
-          {last.length > 0 && <Pairs pairs={last} />}
+          {c.last && <AppFacts a={c.last} />}
           {(retry || h.phone || h.email) && (
             <div className={`tk-slip-acts${retry && (h.phone || h.email) ? "" : " ba-one"}`}>
               {call(retry)}
@@ -404,7 +451,9 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
           <AppHead c={c} big line={c.app?.about} />
           <p className="ba-sub">You have not added {c.name}. Look at what it sees first.</p>
           <div className="tk-slip-acts ba-one">
-            <SlipAct onClick={() => c.app && onSheet({ k: "add", app: c.app })}>Add {c.name}</SlipAct>
+            <SlipAct disabled={busy} onClick={add}>
+              Add {c.name}
+            </SlipAct>
           </div>
         </>,
       );
@@ -508,6 +557,8 @@ export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: Tas
 function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; onClose: () => void; onReport: () => void; onAdded: (m: TaskiemMessage[]) => void }) {
   const [reminders, setReminders] = useState(true);
   const act = useAction();
+  // Paused, closed or stopped: said, and not offered.
+  const stands = appStands(a);
   return (
     <Sheet
       title={`Add ${a.name}`}
@@ -516,12 +567,18 @@ function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; o
       onClose={onClose}
       testid="app-add"
       footer={
-        <button type="button" className="tk-cta" disabled={act.busy} onClick={() => void act.run(async () => onAdded(await addApp(a, reminders)), false)} data-testid="app-add-go">
+        stands ? undefined : <button type="button" className="tk-cta" disabled={act.busy} onClick={() => void act.run(async () => onAdded(await addApp(a, reminders)), false)} data-testid="app-add-go">
           {act.busy ? "Adding…" : `Add ${a.name}`}
         </button>
       }
     >
       <div className="ba-sheet">
+        {stands && (
+          <p className="ba-note" role="status">
+            <Icon name="warn" />
+            {stands}, so it cannot be added now.{a.note ? ` ${a.note}` : ""}
+          </p>
+        )}
         <AppAbout app={a} reminders={reminders} onReminders={setReminders} />
         <ErrorBox error={act.error} />
         <button type="button" className="link" onClick={onReport}>
@@ -538,7 +595,7 @@ function AppFormSheet({ card: c, onClose, onSaid }: { card: AppCard; onClose: ()
   const missing = (c.form?.required ?? []).some((k) => input?.[k] === undefined || input[k] === "");
   const go = () =>
     void act.run(async () => {
-      const r = await post<{ messages: TaskiemMessage[] }>(appPath(c.handle, "commands", c.command ?? ""), { input: input ?? {} });
+      const r = await post<{ messages: TaskiemMessage[] }>(appPath(c.handle, "commands", c.command ?? ""), { input: input ?? {}, form: true });
       onSaid(r.messages);
       onClose();
     }, false);
@@ -556,7 +613,8 @@ function AppFormSheet({ card: c, onClose, onSaid }: { card: AppCard; onClose: ()
       }
     >
       <div className="ba-sheet tk-form-body">
-        <SchemaForm schema={c.form} value={input} expressions={false} onChange={setInput} />
+        {c.note && <p className="ba-sub">{c.note}</p>}
+        <SchemaForm schema={c.form} value={input} expressions={false} person onChange={setInput} />
         <ErrorBox error={act.error} />
       </div>
     </Sheet>
@@ -655,6 +713,7 @@ export function useAppPicks(on: boolean) {
     };
   }, [word, mine, found]);
   return {
+    mine,
     typed: setTyped,
     reload,
     inside: (before: string) => appInside(before, mine),

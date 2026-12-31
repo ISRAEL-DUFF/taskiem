@@ -15,6 +15,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/moderation"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 // Trust and safety on publishing and on the catalogue (storefronts spec
@@ -223,6 +224,9 @@ func (s *Server) publishGated(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return publishResult{}, err
 	}
+	if err := publishingOn(ctx, tx); err != nil {
+		return publishResult{}, err
+	}
 	if sf, err = storefront.PublishWith(ctx, tx, tenant, s.previewDomain(), actor, hold, chat); err != nil {
 		return publishResult{}, err
 	}
@@ -239,9 +243,12 @@ func (s *Server) publishGated(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 // when it was refused for something they can act on.
 func publishRefusal(err error) (string, bool) {
 	var fe *billing.FeatureError
+	var off *switches.OffError
 	switch {
 	case err == nil:
 		return "", false
+	case errors.As(err, &off):
+		return off.Error(), true
 	case errors.As(err, &fe):
 		return "your plan does not include this; change plan in Taskiem (Billing)", true
 	case errors.Is(err, storefront.ErrInvalid), errors.Is(err, storefront.ErrSlugTaken), errors.Is(err, storefront.ErrSuspended),

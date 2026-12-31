@@ -21,12 +21,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/moderation"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 	"github.com/israel-duff/taskiem/templates"
 )
 
-// Your app (docs/spec/business-apps.md §17.3, phase A1; decision 0078): a
+// Your app (docs/spec/business-apps.md §17.3, phase A1; decision 0101): a
 // business's own /name in people's Taskiem chat, as the business makes it.
 // A draft it edits; the key requests to its system are signed with, shown
 // once; everything tried on its system before it is published; what was
@@ -42,6 +44,13 @@ func appKeyPurpose(tenant uuid.UUID) string { return "business_app/" + tenant.St
 
 // appKeyOp is the step-up of making a new key, for the business.
 const appKeyOp = "app.key"
+
+// appMoveOp is the step-up of giving a live app another word or address,
+// and appCloseOp that of closing it, for the business.
+const (
+	appMoveOp  = "app.move"
+	appCloseOp = "app.close"
+)
 
 func (s *Server) businessAppRoutes(r chi.Router) {
 	edit, publish := s.need(PermAppEdit), s.need(PermAppPublish)
@@ -193,6 +202,9 @@ type appTool struct {
 type appFit struct {
 	reads bool
 	typed []wdcheck.TypedLookup
+	// secret is the field of its form that asks for a PIN, a password or
+	// the like, which no app may.
+	secret string
 }
 
 func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte) (appFit, error) {
@@ -211,6 +223,11 @@ func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t 
 	var f appFit
 	if f.reads, f.typed, err = wdcheck.AppFit(def, reg, find); err != nil {
 		return appFit{}, err
+	}
+	if d, err := s.definitionFor(t.Workflow, t.Version, def); err == nil && d.RawInputs != nil {
+		if fields, err := whatsapp.ToolFields(d.RawInputs.Schema, d.RawTypes); err == nil {
+			f.secret = bizapps.SecretField(fields)
+		}
 	}
 	s.appFits.Store(key, f)
 	return f, nil
@@ -243,6 +260,9 @@ func (s *Server) appTools(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]a
 			}
 			x.Reads = fit.reads
 			typed := fit.typed
+			if fit.secret != "" {
+				x.Problem = fmt.Sprintf("%s asks for %q. No app may ask for a PIN, a password, a one-time code, a BVN, a NIN or a card.", t.Name, fit.secret)
+			}
 			if len(typed) > 0 {
 				x.Problem = fmt.Sprintf("%s looks people up by a %s they type (step %q). Anyone could type someone else's. Use who is asking instead: trigger.customer.", t.Name, strings.ReplaceAll(typed[0].Field, "_", " "), typed[0].Step)
 			}
@@ -342,6 +362,10 @@ type appVersionOut struct {
 	Why         []string  `json:"why,omitempty"`
 	PublishedAt time.Time `json:"published_at"`
 	Note        *string   `json:"note,omitempty"`
+	// Handle and Name are what it is called in this version, which the
+	// draft may have changed.
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
 }
 
 type businessAppOut struct {
@@ -408,7 +432,7 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 		}
 		out.Changed = true
 		for i, v := range vs {
-			o := &appVersionOut{Version: v.Version, State: v.State, Why: v.Why, PublishedAt: v.PublishedAt, Note: v.Note}
+			o := &appVersionOut{Version: v.Version, State: v.State, Why: v.Why, PublishedAt: v.PublishedAt, Note: v.Note, Handle: v.Doc.Handle, Name: v.Doc.Name}
 			switch {
 			case v.State == "live":
 				out.Live = o
@@ -707,6 +731,9 @@ func appGoLiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, version int, 
 	return err
 }
 
+// errAppWords: something the app says is not allowed on Taskiem.
+var errAppWords = errors.New("words Taskiem does not allow")
+
 // publishBusinessApp is POST /v1/app/publish: everything tried, then the
 // draft made the app: at once, or once Taskiem's people have looked
 // (waiting, with why).
@@ -715,6 +742,23 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 	if err := s.Billing.Require(ctx, p.TenantID, billing.FeatureBusinessApp); err != nil {
 		s.billingFail(w, r, err)
 		return
+	}
+	var req struct {
+		stepUpProof
+	}
+	if err := decodeOptional(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Another word, or another address for people's details to go to, is
+	// confirmed by the person changing it.
+	if live, moves, err := s.appMoves(ctx, p.TenantID); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if live && moves {
+		if _, ok := s.personStepUp(w, r, req.stepUpProof, appMoveOp, p.TenantID.String(), "changes to your app's word or its address", "changing your app's word or its address"); !ok {
+			return
+		}
 	}
 	if s.appCheckLimited(w, p.TenantID) {
 		return
@@ -729,6 +773,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var why []string
+	var notAllowed []bizapps.Problem
 	err = s.tx(r, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
@@ -756,6 +801,22 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: %s", errConflict, m)
 		}
 		why = appWaits(d, live, a.CheckedAt != nil)
+		words, err := s.moderator().Texts(ctx, txCache{tx, p.TenantID}, appWords(d, live))
+		if err != nil {
+			return err
+		}
+		switch words.Verdict {
+		case moderation.Blocked:
+			for _, f := range words.Findings {
+				if f.Verdict == moderation.Blocked {
+					notAllowed = append(notAllowed, bizapps.Problem{Message: fmt.Sprintf("Taskiem does not allow “%s” (%s). Say it another way.", truncateRunes(f.Text, 60), f.Reason)})
+				}
+			}
+			return errAppWords
+		case moderation.Allowed:
+		default:
+			why = append(why, "words")
+		}
 		if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'withdrawn' WHERE tenant_id = $1 AND state = 'waiting'`, p.TenantID); err != nil {
 			return err
 		}
@@ -774,6 +835,10 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		}
 		return auditTx(r, tx, "app.publish", "/"+d.Handle, map[string]any{"version": version, "waits": nonNil(why)})
 	})
+	if errors.Is(err, errAppWords) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "Your app is not ready yet.", "code": "app_not_ready", "problems": notAllowed, "tried": got.Tried})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -783,9 +848,67 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 			s.tellOwnersAt(ctx, p.TenantID, "Your app is waiting for Taskiem", "/"+d.Handle+" was sent to be checked. We tell you when it is live.", "/app")
 			return
 		}
-		s.tellOwnersAt(ctx, p.TenantID, "Your app changed", "A new version of /"+d.Handle+" is live.", "/app")
+		s.tellOwnersGood(ctx, p.TenantID, "Your app changed", "A new version of /"+d.Handle+" is live.", "/app")
 	})
 	s.getBusinessApp(w, r)
+}
+
+// liveAppDoc is the app as it answers people now; nil when it is not live.
+func (s *Server) liveAppDoc(ctx context.Context, tenant uuid.UUID) (*bizapps.Document, error) {
+	var out *bizapps.Document
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		vs, err := appVersions(ctx, tx, tenant, `state = 'live'`)
+		if err == nil && len(vs) > 0 {
+			out = vs[0].Doc
+		}
+		return err
+	})
+	return out, err
+}
+
+// appMoves reports whether there is a live app, and whether the draft gives
+// it another word or sends people's details to another address.
+func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bool, err error) {
+	old, err := s.liveAppDoc(ctx, tenant)
+	if err != nil || old == nil {
+		return false, false, err
+	}
+	err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		a, err := loadBusinessApp(ctx, tx, tenant, false)
+		if err != nil {
+			return err
+		}
+		d, err := bizapps.Parse(a.Draft)
+		if err != nil {
+			return err
+		}
+		moves = d.Handle != old.Handle || d.CallsSystem() && d.Host() != old.Host()
+		return nil
+	})
+	return true, moves, err
+}
+
+// appWords are what an app says to people, for the check on words
+// (docs/moderation.md), but for what the live one says already.
+func appWords(d, live *bizapps.Document) []moderation.Text {
+	of := func(d *bizapps.Document) []moderation.Text {
+		out := []moderation.Text{{Field: "name", Text: d.Name}, {Field: "about", Text: d.About}}
+		for _, c := range d.Commands {
+			out = append(out, moderation.Text{Field: c.Name, Text: c.Label()}, moderation.Text{Field: c.Name, Text: c.About})
+			for _, say := range c.Says {
+				out = append(out, moderation.Text{Field: c.Name, Text: say})
+			}
+		}
+		return out
+	}
+	out := of(d)
+	if live == nil {
+		return out
+	}
+	old := of(live)
+	return slices.DeleteFunc(out, func(t moderation.Text) bool {
+		return slices.ContainsFunc(old, func(o moderation.Text) bool { return o.Text == t.Text })
+	})
 }
 
 // pauseBusinessApp is POST /v1/app/pause {paused}: people are told it is
@@ -803,6 +926,7 @@ func (s *Server) pauseBusinessApp(w http.ResponseWriter, r *http.Request) {
 	if !req.Paused {
 		from, to = to, from
 	}
+	word := ""
 	err := s.tx(r, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE business_apps SET status = $3, updated_by = $4 WHERE tenant_id = $1 AND status = $2`, p.TenantID, from, to, p.Actor())
 		if err != nil {
@@ -811,27 +935,50 @@ func (s *Server) pauseBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return fmt.Errorf("%w: the app is not %s", errConflict, from)
 		}
+		if err := tx.QueryRow(ctx, `SELECT document ->> 'handle' FROM business_app_versions WHERE tenant_id = $1 AND state = 'live'`, p.TenantID).Scan(&word); err != nil {
+			return err
+		}
 		return auditTx(r, tx, map[bool]string{true: "app.pause", false: "app.resume"}[req.Paused], "app", nil)
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.background(ctx, "app paused", func(ctx context.Context) {
+		if req.Paused {
+			s.tellOwnersAt(ctx, p.TenantID, "Your app is paused", "People who use /"+word+" are told so until you let it answer again.", "/app")
+			return
+		}
+		s.tellOwnersGood(ctx, p.TenantID, "Your app answers again", "/"+word+" is no longer paused.", "/app")
+	})
 	s.getBusinessApp(w, r)
 }
 
-// closeBusinessApp is POST /v1/app/close {handle}: for good, its word
-// typed to be sure. The word is kept free for 12 months.
+// closeBusinessApp is POST /v1/app/close {handle, assertion | totp}: for
+// good, its word typed to be sure and, once it is live, confirmed with a
+// passkey or an authenticator code. The word is kept free for 12 months.
 func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
 	var req struct {
+		stepUpProof
 		Handle string `json:"handle"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	err := s.tx(r, func(tx pgx.Tx) error {
+	live, err := s.liveAppDoc(ctx, p.TenantID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	word := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(req.Handle), "/"))
+	if live != nil && word == live.Handle {
+		if _, ok := s.personStepUp(w, r, req.stepUpProof, appCloseOp, p.TenantID.String(), "closing an app", "closing your app"); !ok {
+			return
+		}
+	}
+	err = s.tx(r, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
 			return err
@@ -847,7 +994,7 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if len(vs) > 0 {
 			d = vs[0].Doc
 		}
-		if a.Status == "closed" || strings.TrimPrefix(strings.TrimSpace(req.Handle), "/") != d.Handle {
+		if a.Status == "closed" || word != d.Handle || a.Live != nil && live == nil {
 			return fmt.Errorf("%w: write the app's word, %s, to close it", errConflict, d.Handle)
 		}
 		if a.Live == nil {
@@ -871,6 +1018,11 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if live != nil {
+		s.background(ctx, "app closed", func(ctx context.Context) {
+			s.tellOwnersAt(ctx, p.TenantID, "Your app is closed", "/"+live.Handle+" answers nobody any more.", "/app")
+		})
 	}
 	s.getBusinessApp(w, r)
 }
@@ -1004,7 +1156,7 @@ type appRequestRow struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
-const appRequestCols = `id, kind, command, customer_id, state, trouble, why, took_ms, run_id, created_at`
+var appRequestCols = `id, kind, command, customer_id, ` + appStateNow + `, trouble, why, took_ms, run_id, created_at`
 
 func scanAppRequest(row pgx.CollectableRow) (appRequestRow, error) {
 	var a appRequestRow
@@ -1031,7 +1183,7 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 	var asked, went, slow int
 	err := s.tx(r, func(tx pgx.Tx) error {
 		// The ids are in the order of their time (v7).
-		rows, err := tx.Query(ctx, `SELECT `+appRequestCols+` FROM app_requests WHERE tenant_id = $1 AND id < $2 AND ($3 = false OR state IN ('trouble', 'unknown')) ORDER BY id DESC LIMIT 51`,
+		rows, err := tx.Query(ctx, `SELECT `+appRequestCols+` FROM app_requests WHERE tenant_id = $1 AND id < $2 AND ($3 = false OR (`+appStateNow+`) IN ('trouble', 'unknown')) ORDER BY id DESC LIMIT 51`,
 			tenant, before, r.URL.Query().Get("troubles") == "1")
 		if err != nil {
 			return err
@@ -1039,7 +1191,7 @@ func (s *Server) businessAppRequests(w http.ResponseWriter, r *http.Request) {
 		if list, err = pgx.CollectRows(rows, scanAppRequest); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE state IN ('trouble', 'unknown')), COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY took_ms), 0)
+		return tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE (`+appStateNow+`) IN ('trouble', 'unknown')), COALESCE(percentile_disc(0.95) WITHIN GROUP (ORDER BY took_ms), 0)
 			FROM app_requests WHERE tenant_id = $1 AND kind <> 'try' AND created_at > now() - interval '24 hours'`, tenant).Scan(&asked, &went, &slow)
 	})
 	if err != nil {
@@ -1088,7 +1240,7 @@ func (s *Server) businessAppRequest(w http.ResponseWriter, r *http.Request) {
 		if !out.Kept {
 			return nil
 		}
-		if out.State == "asking" || out.State == "cancelled" {
+		if out.State == "asking" || out.State == "cancelled" || out.State == "expired" {
 			out.Input = nil
 		}
 		if out.Kind != "try" && !p.Can(PermPIIReveal) {

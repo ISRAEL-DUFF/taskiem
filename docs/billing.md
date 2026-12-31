@@ -39,14 +39,14 @@ The tiers, cheapest first: `shop` (the storefront plans **Shop** and **Shop Plus
 | --- | --- |
 | `placeholder_prices` | `false` since B1 decided the prices; `true` makes the CLI warn and the billing page say so |
 | `vat_percent` | VAT shown separately on invoices (7.5) |
-| `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps per year |
+| `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps, from 1 each year (in Lagos) |
 | `trial_days`, `trial_plan` | Each new tenant's trial |
-| `grace_days` | How long a past-due subscription keeps working before new runs are refused |
+| `grace_days` | How long a past-due subscription keeps working before everything but [the essentials](#an-unpaid-plan) pauses |
 | `dunning_days` | Days after falling past due when the card is retried and owners reminded |
 | `due_days` | Invoice payment terms |
 | `whatsapp_template_kobo` | Meta's price per template beyond the allowance, by category (marketing, utility, authentication), passed through at cost |
 | `plans[].limits` | Any `tenant_limits` key, including `max_retention_days` (history kept at most this long after a run ends) |
-| `plans[].features` | `sso`, `scim`, `custom_roles`, `white_label`, `byok`, `git`, `ai`, `embedded`, `storefront_pay_on_order` (a storefront taking payment when customers order; every plan but Shop), `receive_money` (receiving money with Taskiem, [decision 0052](decisions/0052-taskiem-as-a-collection-rail.md); every plan for now, the founder's to set), `business_app` (an app of the business's own in people's Taskiem chat, [decision 0078](decisions/0078-business-apps.md); every plan with AI, for now) |
+| `plans[].features` | `sso`, `scim`, `custom_roles`, `white_label`, `byok`, `git`, `ai`, `embedded`, `storefront_pay_on_order` (a storefront taking payment when customers order; every plan but Shop), `receive_money` (receiving money with Taskiem, [decision 0052](decisions/0052-taskiem-as-a-collection-rail.md); every plan for now, the founder's to set), `business_app` (an app of the business's own in people's Taskiem chat, [decision 0101](decisions/0101-business-apps.md); every plan with AI, for now) |
 | `plans[].partner` | Embedded tiers: `subtenant_runs_per_day`, `subtenant_runs_per_month` (used when the operator set none with `taskiem tenants partner`), `max_subtenants` (how many sub-tenants the partner may create when the operator set no cap with `taskiem tenants partner`; a downgrade below the partner's count is refused) |
 | `plans[].overage.ai_kobo_per_million_tokens` | Bill AI beyond the budget instead of refusing it (0: the budget is a hard cap) |
 | `plans[].public`, `active` | Offered self-serve; retired (subscribers keep it). A plan removed from the file is retired, never deleted |
@@ -61,26 +61,46 @@ taskiem billing grant TENANT PLAN [--until YYYY-MM-DD]      # a plan without pay
 taskiem tenants limits TENANT                               # effective limits (plan and overrides) and usage
 ```
 
-A grant forgives open invoices (voided) and is audited (`billing.grant`) in the tenant's chain. At `--until` the comp ends like a trial: an invoice, then past due if unpaid.
+A grant forgives open invoices (voided) and is audited (`billing.grant`) in the tenant's chain. It is refused while a saved card is being charged, and `--until` may not be before what the business has paid for, or its trial, runs out. Credit an unpaid renewal had used is given back.
+
+At `--until` the business goes back to what it had: the plan it chose (or was on, for a trial) and an invoice for that one; its plan free with no end, still free; or, if it had cancelled, nothing. To give a plan that is free with no end an end, grant the same plan with `--until`: that one, and one given to a business that never had a plan, ends like a trial, with an invoice for it. Meanwhile the owner can cancel what comes after, or undo that, on the Billing page. Staff do the same from the [operator console](operator-console.md#plans-trials-and-limits).
 
 ### What runs where
 
 The scheduler role runs the billing job every minute: trials and periods that ended are invoiced (and charged to a saved card), past-due tenants are reminded on the dunning days and degraded after the grace period, cancellations take effect at period end, payments pending over two minutes are verified with the provider (a lost webhook, a bank transfer) and abandoned after a day, and usage is snapshotted hourly (each day's snapshot also counts the credits and payouts on a business's Taskiem wallet, `rail_credits` and `rail_payouts` with their sums, for metering the rail of [decision 0052](decisions/0052-taskiem-as-a-collection-rail.md)). Every transition is audited (`billing.renew`, `billing.dun`, `billing.degrade`, `billing.cancel`, `billing.invoice.issue`, `billing.invoice.paid`, `billing.payment.mismatch`, ...).
 
-A payment whose verified amount or currency differs from its invoice is recorded as `mismatch`, logged as an error, and leaves the invoice open: find it with `SELECT * FROM billing_payments WHERE status = 'mismatch'` and refund or settle it by hand. A payment that arrives for a voided invoice, or for an invoice another payment already paid (two checkouts both completed), is audited as `billing.payment.unapplied` (reason `already_paid` for the second) and logged as an error for a refund; it changes nothing else. While a card charge of an invoice is still pending at the bank, dunning sends its reminder but does not charge the card again. A card charge whose answer is lost (a timeout, a gateway's error) is not taken as failed: the provider is asked how it ended, and when it cannot say, the charge stays pending for reconciliation, so the card is not charged twice for one invoice.
+A payment whose verified amount or currency differs from its invoice is recorded as `mismatch` with what it brought (`paid_kobo`, `paid_currency`), logged as an error, raises a money alarm, and leaves the invoice open. A payment that arrives for a voided invoice, or for an invoice another payment already paid (two checkouts both completed), or for a business that is [closed](operator-console.md#close-a-business), is audited as `billing.payment.unapplied` (reason `already_paid` for the second, `closed` for a closed one) and raises a money alarm; it changes nothing else. Staff send either back, or count one of too much as paid, in the console ([payments to Taskiem](operator-console.md#payments-to-taskiem), `billing_refunds`). Some of a paid invoice is given back as credit off the next, or as money with a [credit note](operator-console.md#credit-notes) (`billing_credits`, `billing.credit`, `billing.note.issue`). An upgrade that was begun and not paid is voided when the period ends, since it counted the time and credit that were left then. While a card charge of an invoice is still pending at the bank, dunning sends its reminder but does not charge the card again. A card charge whose answer is lost (a timeout, a gateway's error) is not taken as failed: the provider is asked how it ended, and when it cannot say, the charge stays pending for reconciliation, so the card is not charged twice for one invoice.
 
 ## For tenants
 
-**Settings > Billing** (`/settings/billing`) shows the plan, the subscription, usage against the plan's limits, the last month of daily usage, invoices and the saved card. Owners hold the `billing.manage` permission (grant it to a custom role for a finance person); every member sees the plan and the banner.
+**Settings > Billing** (`/settings/billing`) shows the plan, the subscription, usage against the plan's limits, the last month of daily usage, invoices, credit notes and the saved card. Owners hold the `billing.manage` permission (grant it to a custom role for a finance person); every member sees the plan and the banner.
 
 | State | What it means |
 | --- | --- |
 | Trial | Everything the trial plan allows, for `trial_days`. Choose a plan and pay before it ends |
 | Active | Paid for the period. Renewals are charged to the saved card, or invoiced |
 | Past due | An invoice is unpaid. Everything keeps working until the grace period ends; reminders by email |
-| Degraded | Still unpaid after the grace period: **new runs are refused** (402 `billing_degraded`). Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
-| Cancelled | Ended at the period end you asked for. Workflows and history are kept; new runs are refused until you choose a plan |
+| Degraded | Still unpaid after the grace period: reports and automations pause (402 `billing_degraded`), and [the essentials](#an-unpaid-plan) go on. Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
+| Cancelled | Ended at the period end you asked for. Workflows and history are kept; reports and automations pause until you choose a plan, and [the essentials](#an-unpaid-plan) go on |
 | Comped | Granted by the operator |
+
+### An unpaid plan
+
+A plan that is degraded or cancelled refuses new runs, except what a business and its customers cannot be left without:
+
+| What | Until |
+| --- | --- |
+| Withdrawals to the business's bank: Withdraw, and sending money to the bank on a schedule | Always. The money is the business's own |
+| Orders, bookings and requests its page takes | 30 days after the plan went unpaid (or ended). Then every form on the page says the business is not taking orders. An order the page took always goes on to its workflow |
+| Orders from another tool or a linked business | The same 30 days, by when the order came in. After that it is kept with the note "Not started: your Taskiem plan is unpaid." |
+| Workflows a customer's payment starts: a payment received, a transfer into an account number, a card machine sale, an invoice paid | The same 30 days. The payment itself is always recorded |
+| Workflows started by a run that was let through | With that run |
+
+Everything else is refused: reports, schedules, webhooks, forms, tools, starting a workflow by hand, and paying people, riders or bills. Runs already running carry on.
+
+The owners get an email when the plan goes unpaid and another 7 days before orders stop; the banner says the same, and they are told on WhatsApp or Telegram when the page stops taking orders. Paying, or choosing a plan, brings orders back within minutes.
+
+For developers: the code that starts a run says what it is (`runtime.StartRequest.WhenUnpaid`), never the request. The 30 days are `runtime.OrdersAfterUnpaid`. The page is closed by the job that pauses orders (`pauseOrders`, `storefronts.orders_paused = 'unpaid'`).
 
 **Paying.** Choose a plan (monthly or annual) and pay on the provider's page by card or bank transfer. A card payment is saved for renewals. Invoices list the plan, any WhatsApp template overage at Meta's cost (by category and month), any AI overage, credits, and VAT separately; open one as a printable page from the invoice list.
 

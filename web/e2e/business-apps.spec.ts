@@ -180,9 +180,26 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await tab("Connection");
     await expect(page.getByLabel("Your system answers")).toBeVisible();
     await look(page, `connection-${at}`);
+    // A new key is shown once: it stays over a save and other tabs, until they say they have it.
+    await page.route("**/v1/app/connection", (q) => q.fulfill(json({ ...now, key: "tak_shown_once" })));
+    await page.getByTestId("app-new-key").click();
+    await expect(page.getByTestId("app-key")).toHaveText("tak_shown_once");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
+    await tab("Home card");
+    await tab("Connection");
+    await expect(page.getByTestId("app-key")).toHaveText("tak_shown_once");
+    await page.getByRole("button", { name: "I have kept it" }).click();
+    await expect(page.getByTestId("app-key")).toHaveCount(0);
     await tab("Who and trust");
     await page.getByRole("radio", { name: "teal" }).check({ force: true });
     await look(page, `trust-${at}`);
+    // What is not saved is not published, nor lost by looking at another tab.
+    await page.getByTestId("app-publish").click();
+    await expect(page.getByText("Save what you changed first, or it is left out.")).toBeVisible();
+    page.once("dialog", (d) => void d.dismiss());
+    await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name: "People" }).click();
+    await expect(page.getByRole("radio", { name: "teal" })).toBeChecked();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("You changed your app since you published it.")).toBeVisible();
     // Publishing says what does not work yet.
@@ -259,7 +276,7 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
     const { text } = r.request().postDataJSON() as { text: string };
     const from = rows.length;
     say("text", text, true);
-    if (text === "/gorro balance") say("app", card("answer", { command: "balance", title: "Balance", answer: { type: "card", title: "₦120,000", state: { text: "On track", tone: "good" }, sub: "Saved so far", pairs: [{ label: "Rent", value: "₦80,000" }, { label: "Everyday", value: "₦40,000" }], buttons: ["Save", "Statement"].map(button) } }));
+    if (text === "/gorro balance") say("app", card("answer", { command: "balance", title: "Balance", reads: true, at: new Date(Date.now() - 2 * 3_600_000).toISOString(), answer: { type: "card", title: "₦120,000", state: { text: "On track", tone: "good" }, sub: "Saved so far", pairs: [{ label: "Rent", value: "₦80,000" }, { label: "Everyday", value: "₦40,000" }], buttons: ["Save", "Statement"].map(button) } }));
     if (text === "/gorro save") say("app", ask);
     return r.fulfill(json({ messages: rows.slice(from) }));
   });
@@ -270,7 +287,11 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
     return r.fulfill(json({ messages: [say("app", home)] }));
   });
   await page.route("**/v1/me/apps/find?*", (r) => (r.request().url().endsWith("handle=gorro") ? r.fulfill(json({ app: gorro(added) })) : r.fulfill(json({ error: "No app answers to that." }, 404))));
-  await page.route("**/v1/me/apps/gorro", (r) => r.fulfill(json({ app: gorro(added) })));
+  let sees = ["name", "phone"];
+  await page.route("**/v1/me/apps/gorro", (r) => {
+    if (r.request().method() === "PATCH") sees = (r.request().postDataJSON() as { sees: string[] }).sees;
+    return r.fulfill(json({ app: { ...gorro(added), sees } }));
+  });
   await page.route("**/v1/me/apps/gorro/sent", (r) =>
     r.fulfill(
       json({
@@ -307,6 +328,14 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   await page.getByText("What you have saved").click();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("app-card")).toHaveCount(2);
+  // Two hours old: when it is from, and asked again.
+  let again = 0;
+  await page.route("**/v1/me/apps/gorro/commands/balance", (r) => {
+    again++;
+    return r.fulfill(json({ messages: [] }));
+  });
+  await page.getByTestId("app-refresh").click();
+  await expect.poll(() => again).toBe(1);
   await box.fill("/gorro save");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("app-yes")).toBeVisible();
@@ -322,17 +351,33 @@ test("a person finds an app, adds it, says yes once, and looks at Your apps", as
   await page.getByTestId("your-app").getByRole("link").click();
   await expect(page.getByText("Gorro Technologies Ltd")).toBeVisible();
   await look(page, "you-app");
+  // One detail taken back: the other stays.
+  await page.getByRole("switch", { name: "Gorro sees: Your phone number" }).click();
+  await expect.poll(() => sees).toEqual(["name"]);
   await page.goto("/you/apps/gorro/sent");
   await expect(page.getByText("Save money")).toBeVisible();
   await expect(page.getByText("9012345678, Moniepoint, TUNDE BELLO")).toBeVisible();
   await look(page, "you-sent");
+  // Its link: what it does when they have it, else its sheet.
+  await page.goto("/a/gorro");
+  await expect(page.getByText("What you have saved")).toBeVisible();
   added = false;
   await page.goto("/a/gorro");
   await expect(page.getByTestId("app-add")).toBeVisible();
 });
 
 test("Taskiem's people look at an app that waits", async ({ page }) => {
-  await page.route("**/v1/ops/me", (r) => r.fulfill(json({ operator: { id: "o1", email: "ops@taskiem.test", expires_at: new Date(Date.now() + 3_600_000).toISOString() }, reviewer: true })));
+  await page.route("**/v1/ops/me", (r) =>
+    r.fulfill(
+      json({
+        operator: { id: "o1", email: "mod@taskiem.test", name: "Musa", auth_method: "passkey", expires_at: new Date(Date.now() + 3_600_000).toISOString(), roles: ["moderator"] },
+        reviewer: false,
+        can: ["home", "trust", "business.view"],
+        alone: false,
+        lock_minutes: 15,
+      }),
+    ),
+  );
   await page.route("**/v1/ops/apps**", (r) =>
     r.fulfill(
       json({

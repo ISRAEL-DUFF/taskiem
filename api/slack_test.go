@@ -271,6 +271,15 @@ func TestSlackApprovals(t *testing.T) {
 	if r := last("U0ALICE"); !strings.Contains(r, "Recorded: you approved ok") {
 		t.Fatalf("alice approves: %q", r)
 	}
+	if _, err := w.env.DB.Admin.Exec(t.Context(), `UPDATE sessions SET created_at = now() - interval '40 days', last_used_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.scalar(t, `SELECT count(*) FROM slack_bindings b WHERE b.slack_user_id IN ('U0ALICE', 'U0BOB') AND taskiem_last_used(b.user_id) > now() - interval '1 hour'`); n != int64(2) {
+		t.Errorf("%v of two who pressed a button in Slack were seen", n)
+	}
+	if _, err := w.env.DB.Admin.Exec(t.Context(), `UPDATE sessions SET created_at = now(), last_used_at = now()`); err != nil {
+		t.Fatal(err)
+	}
 	w.click(t, "U0ALICE", "taskiem.decide.1", buttons(am)[1], slackSecret)
 	if r := last("U0ALICE"); !strings.Contains(r, "already answered") {
 		t.Errorf("the other button of the pair: %q", r)

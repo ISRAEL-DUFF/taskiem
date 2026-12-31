@@ -27,7 +27,7 @@ import (
 )
 
 // Business apps, a person's side (docs/spec/business-apps.md §17.2, phase
-// A1; decision 0078): a company's /name added to their own Taskiem chat,
+// A1; decision 0101): a company's /name added to their own Taskiem chat,
 // asked things, and removed. Whatever is asked goes to the company's own
 // system (or one of its workflows) with who is asking filled in here, from
 // who is signed in, and what comes back is drawn as a card. Taskiem works
@@ -59,6 +59,9 @@ const (
 	// appInFlight is how many requests one company's system is given
 	// together, so a slow one holds up nobody else's.
 	appInFlight = 40
+	// appInputKept is how long what was sent and answered is kept
+	// (taskiem_app_sealed_purge).
+	appInputKept = 7 * 24 * time.Hour
 )
 
 func (s *Server) personAppRoutes(r chi.Router) {
@@ -77,6 +80,12 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/cancel", y(s.cancelAppRequest))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 }
+
+// appStateNow is a request's state as it is now: a "yes?" nobody answered
+// in time is over, and one cut off on its way ended without a word.
+var appStateNow = fmt.Sprintf(`CASE WHEN state = 'asking' AND created_at < now() - interval '%d seconds' THEN 'expired'
+	WHEN state = 'working' AND run_id IS NULL AND COALESCE(ended_at, created_at) < now() - interval '%d seconds' THEN CASE WHEN tries > 0 THEN 'unknown' ELSE 'trouble' END
+	ELSE state END`, int(appAskFor.Seconds()), int(appStuck.Seconds()))
 
 // --- the apps ---
 
@@ -181,6 +190,15 @@ var errNoApp = customerSendErr{http.StatusNotFound, "No app on Taskiem answers t
 // errAppNotAdded is an app the person has not added.
 var errAppNotAdded = customerSendErr{http.StatusConflict, "Add this app first."}
 
+// lookForApp is findApp for a word a person gave: limited, so that the
+// words apps answer to cannot be walked through.
+func (s *Server) lookForApp(ctx context.Context, person uuid.UUID, handle string) (*personApp, error) {
+	if !s.limiter("app-find:"+person.String(), 6*time.Second, 20).Allow() {
+		return nil, customerSendErr{http.StatusTooManyRequests, "Too many tries just now. Wait a little."}
+	}
+	return s.findApp(ctx, person, handle)
+}
+
 // findApp is one app by its whole word, added or not.
 func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (*personApp, error) {
 	var a personApp
@@ -204,6 +222,18 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 		a.Added = err == nil
 		return err
 	})
+	if errors.Is(err, errNoApp) {
+		// One of theirs whose business Taskiem stopped is nobody else's to
+		// find, and theirs says what became of it.
+		mine, err := s.personApps(ctx, person)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(mine, func(m personApp) bool { return m.Handle == handle }); i >= 0 {
+			return &mine[i], nil
+		}
+		return nil, errNoApp
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +366,9 @@ type appJob struct {
 	fields []whatsapp.Field
 	form   map[string]any
 	probs  []string
+	// got and status are what came back and could not be shown.
+	got    []byte
+	status int
 }
 
 // appToolJob is the customers' tool behind a command.
@@ -394,7 +427,11 @@ func (s *Server) appFormTx(ctx context.Context, tx pgx.Tx, a *personApp, j *appJ
 	if j.fields, err = whatsapp.ToolFields(raw, d.RawTypes); err != nil {
 		return errAppCommandGone
 	}
-	j.probs = s.inputProblems(t.Workflow, t.Version, def, canonicalJSON(j.input))
+	if bizapps.SecretField(j.fields) != "" {
+		// It asks for a PIN or a password since the app was published.
+		return errAppCommandGone
+	}
+	j.probs = append(s.inputProblems(t.Workflow, t.Version, def, canonicalJSON(j.input)), bizapps.FormatProblems(j.form, j.input)...)
 	return nil
 }
 
@@ -405,6 +442,12 @@ var errAppBusy = customerSendErr{http.StatusTooManyRequests, "Too many requests 
 // up the runs of the business's plan on a command a workflow answers.
 func (s *Server) appRunAllowed(who appWho, a *personApp) bool {
 	return s.limiter("app-run:"+who.person.String()+"/"+a.Tenant.String(), time.Minute, 15).Allow() && s.limiter("app-run-all:"+a.Tenant.String(), 2*time.Second, 60).Allow()
+}
+
+// appUseAllowed keeps one person, and an app's people together, from
+// flooding the company's system.
+func (s *Server) appUseAllowed(who appWho, a *personApp) bool {
+	return s.limiter("app-use:"+who.person.String()+"/"+a.Tenant.String(), 2*time.Second, 20).Allow() && s.limiter("app-all:"+a.Tenant.String(), 20*time.Millisecond, 200).Allow()
 }
 
 // errAppCommandGone is a command that cannot be answered as the business
@@ -426,10 +469,10 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 	if input == nil {
 		input = map[string]any{}
 	}
-	if !s.limiter("app-use:"+who.person.String()+"/"+a.Tenant.String(), 2*time.Second, 20).Allow() || !s.limiter("app-all:"+a.Tenant.String(), 20*time.Millisecond, 200).Allow() {
+	if !s.appUseAllowed(who, a) {
 		return card, errAppBusy
 	}
-	card.Command, card.Title = c.Name, c.Label()
+	card.Command, card.Title, card.Values = c.Name, c.Label(), input
 	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, home: a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
@@ -470,14 +513,13 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 	case err != nil:
 		return card, err
 	case len(j.probs) > 0:
-		card.View, card.Form, card.Values = "form", j.form, j.input
+		card.View, card.Form, card.Note = "form", j.form, strings.Join(bizapps.InputWords(j.form, j.input, j.probs), " ")
 		return card, nil
 	}
-	card.Request = &j.id
+	card.Request, card.Reads = &j.id, j.reads
 	if !j.reads {
 		return s.previewApp(ctx, a, j, card)
 	}
-	card.Values = j.input
 	if j.tool != nil {
 		return s.runAppTool(ctx, who, a, j, card)
 	}
@@ -533,17 +575,27 @@ func appPairs(fields []whatsapp.Field, input map[string]any) []bizapps.Pair {
 		case bool:
 			w = map[bool]string{true: "Yes", false: "No"}[x]
 		case int, int32, int64:
-			w = groupDigits(fmt.Sprint(x))
+			w = appNumber(fmt.Sprint(x))
 		case float64:
-			w = groupDigits(strconv.FormatFloat(x, 'f', -1, 64))
+			w = appNumber(strconv.FormatFloat(x, 'f', -1, 64))
 		case json.Number:
-			w = groupDigits(x.String())
+			w = appNumber(x.String())
 		default:
 			w = fmt.Sprint(x)
 		}
 		out = append(out, bizapps.Pair{Label: cmp.Or(f.Title, f.Name), Value: w})
 	}
 	return out
+}
+
+// appNumber is a number as a person reads it: 5,000. A form does not say
+// what its number is of, so one that could be a year is left as it was
+// written.
+func appNumber(n string) string {
+	if len(n) == 4 && (strings.HasPrefix(n, "19") || strings.HasPrefix(n, "20")) {
+		return n
+	}
+	return groupDigits(n)
 }
 
 // groupDigits writes 5000 as 5,000.
@@ -588,6 +640,21 @@ func (s *Server) sendApp(ctx context.Context, a *personApp, conn *appConnRow, q 
 	default:
 		return bizapps.Result{}, &bizapps.Trouble{Kind: bizapps.Slow, Why: fmt.Sprintf("%d requests were already waiting for it", appInFlight)}, nil
 	}
+	// Proved when it was published, and still: an address that is no longer
+	// the business's is given nobody's details.
+	var hosts []string
+	if err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
+		var err error
+		hosts, err = provedHosts(ctx, tx, a.Tenant)
+		return err
+	}); err != nil {
+		return bizapps.Result{}, nil, err
+	}
+	if !bizapps.OnHosts(a.Doc.Host(), hosts) {
+		t := &bizapps.Trouble{Kind: bizapps.Down, Why: a.Doc.Host() + " is no longer proved to be yours, under Your websites"}
+		s.markAppHealth(ctx, a, t, 0)
+		return bizapps.Result{}, t, nil
+	}
 	keys, err := s.appKeys(ctx, a.Tenant, conn)
 	if err != nil {
 		return bizapps.Result{}, nil, err
@@ -605,7 +672,8 @@ func (s *Server) sendApp(ctx context.Context, a *personApp, conn *appConnRow, q 
 }
 
 // markAppHealth keeps how a company's system is doing: five failures in a
-// row, and it is asked once a minute until it is back, and its people told.
+// row, and it is asked once a minute until it is back, and its people told:
+// once, and within the hour not again when it comes and goes.
 // Only no answer, an error of its own, or our signature refused counts: a
 // no to one person's request (another 4xx, words we cannot show) says that
 // it is up, and must not switch it off for everyone.
@@ -617,17 +685,18 @@ func (s *Server) markAppHealth(ctx context.Context, a *personApp, t *bizapps.Tro
 	tell := false
 	err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
 		if t == nil {
-			_, err := tx.Exec(ctx, `UPDATE app_connections SET fails = 0, failing_since = NULL, ask_after = NULL, last_ok_at = now(), told_at = NULL
+			_, err := tx.Exec(ctx, `UPDATE app_connections SET fails = 0, failing_since = NULL, ask_after = NULL, last_ok_at = now()
 				WHERE tenant_id = $1 AND (fails > 0 OR last_ok_at IS NULL OR last_ok_at < now() - interval '1 minute')`, a.Tenant)
 			return err
 		}
 		var fails int
-		var told *time.Time
+		var again bool
 		if err := tx.QueryRow(ctx, `UPDATE app_connections SET fails = fails + 1, failing_since = COALESCE(failing_since, now()), last_trouble = $2,
-			ask_after = CASE WHEN fails + 1 >= $3 THEN now() + interval '1 minute' END WHERE tenant_id = $1 RETURNING fails, told_at`, a.Tenant, cutRunes(t.Why, 300), appFailsMax).Scan(&fails, &told); err != nil {
+			ask_after = CASE WHEN fails + 1 >= $3 THEN now() + interval '1 minute' END WHERE tenant_id = $1
+			RETURNING fails, told_at IS NULL OR told_at < failing_since AND told_at < now() - interval '1 hour'`, a.Tenant, cutRunes(t.Why, 300), appFailsMax).Scan(&fails, &again); err != nil {
 			return err
 		}
-		if tell = fails >= appFailsMax && told == nil; tell {
+		if tell = fails >= appFailsMax && again; tell {
 			_, err := tx.Exec(ctx, `UPDATE app_connections SET told_at = now() WHERE tenant_id = $1`, a.Tenant)
 			return err
 		}
@@ -648,7 +717,14 @@ func (s *Server) markAppHealth(ctx context.Context, a *personApp, t *bizapps.Tro
 func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, j *appJob, state string, reply bizapps.Reply, t *bizapps.Trouble, took time.Duration) error {
 	var body map[string]any
 	var err error
-	if reply.Answer != nil || reply.Sorry != nil {
+	switch {
+	case reply.Answer == nil && reply.Sorry == nil && len(j.got) > 0:
+		// Not one that can be shown: kept as it came, for the company to
+		// see what was wrong with it.
+		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, map[string]any{"not_shown": cutRunes(strings.ToValidUTF8(string(j.got), "?"), 4000), "status": j.status}); err != nil {
+			return err
+		}
+	case reply.Answer != nil || reply.Sorry != nil:
 		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, reply); err != nil {
 			return err
 		}
@@ -669,6 +745,9 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 // settleApp keeps how a request ended, and draws it.
 func (s *Server) settleApp(ctx context.Context, a *personApp, j *appJob, res bizapps.Result, t *bizapps.Trouble, card appCard) (appCard, error) {
 	ctx = context.WithoutCancel(ctx)
+	if t != nil {
+		j.got, j.status = res.Got, res.Status
+	}
 	state := "done"
 	switch {
 	case t != nil && card.State == "working" && !j.reads && (t.Maybe || j.unsure):
@@ -704,7 +783,7 @@ func (s *Server) settleApp(ctx context.Context, a *personApp, j *appJob, res biz
 	card.State = ""
 	switch state {
 	case "unknown":
-		card.View, card.State = "unknown", "unknown"
+		card.View, card.State, card.Help = "unknown", "unknown", &a.Doc.Help
 	case "trouble":
 		card.View, card.Trouble = "trouble", t.Kind
 		if t.Kind == appUnfinished {
@@ -766,7 +845,7 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 			return s.settleApp(ctx, a, j, bizapps.Result{Reply: reply}, t, card)
 		}
 		if time.Now().After(until) {
-			card.View, card.State = "waiting", "working"
+			card.View, card.State, card.Help = "waiting", "working", &a.Doc.Help
 			return card, nil
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -830,7 +909,7 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 	case "card":
 		ans = &bizapps.Answer{Type: bizapps.TypeCard, Title: m.Title, Sub: m.Ref, State: state(m.State)}
 		if m.Amount != nil {
-			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: "Amount", Value: "₦" + groupDigits(strconv.FormatFloat(float64(*m.Amount)/100, 'f', -1, 64))})
+			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: "Amount", Value: naira(*m.Amount)})
 		}
 		for _, l := range m.Lines {
 			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: l.Label, Value: l.Value})
@@ -886,6 +965,9 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 	if a.Status != "live" {
 		return card.off(a), nil
 	}
+	if !s.appUseAllowed(who, a) {
+		return card, errAppBusy
+	}
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
 		return card, err
@@ -928,6 +1010,10 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 		}
 		j.cmd = c
 		in, _ := s.openAppBody(ctx, tx, a.Tenant, env).(map[string]any)
+		if in == nil && state != "asking" {
+			// Its values went after 7 days; asking anew could do it twice.
+			return customerSendErr{http.StatusConflict, "This was too long ago to ask about here. Ask " + a.Doc.Name + " itself whether it was done."}
+		}
 		if in == nil {
 			return errAppRequestGone
 		}
@@ -962,7 +1048,7 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 	if err != nil {
 		return card, err
 	}
-	card.State = "working"
+	card.State, card.Values = "working", j.input
 	if j.tool != nil {
 		return s.runAppTool(ctx, who, a, j, card)
 	}
@@ -1040,11 +1126,7 @@ func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
 // nobody is offered a look-alike; limited, so the words cannot be walked.
 func (s *Server) findMyApp(w http.ResponseWriter, r *http.Request) {
 	person := principalFrom(r.Context()).UserID
-	if !s.limiter("app-find:"+person.String(), 6*time.Second, 20).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "Too many tries just now. Wait a little.")
-		return
-	}
-	a, err := s.findApp(r.Context(), person, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("handle")), "/")))
+	a, err := s.lookForApp(r.Context(), person, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("handle")), "/")))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1056,7 +1138,7 @@ func (s *Server) findMyApp(w http.ResponseWriter, r *http.Request) {
 // one that is closed, or whose business is suspended, can still be looked at
 // and removed; else by a word it had before.
 func (s *Server) myAppOf(r *http.Request) (*personApp, error) {
-	ctx, person, handle := r.Context(), principalFrom(r.Context()).UserID, chi.URLParam(r, "handle")
+	ctx, person, handle := r.Context(), principalFrom(r.Context()).UserID, strings.ToLower(chi.URLParam(r, "handle"))
 	apps, err := s.personApps(ctx, person)
 	if err != nil {
 		return nil, err
@@ -1064,7 +1146,7 @@ func (s *Server) myAppOf(r *http.Request) (*personApp, error) {
 	if i := slices.IndexFunc(apps, func(a personApp) bool { return a.Handle == handle }); i >= 0 {
 		return &apps[i], nil
 	}
-	a, err := s.findApp(ctx, person, handle)
+	a, err := s.lookForApp(ctx, person, handle)
 	if err == nil && !a.Added {
 		err = errAppNotAdded
 	}
@@ -1126,7 +1208,7 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	a, err := s.findApp(ctx, who.person, strings.ToLower(strings.TrimPrefix(req.Handle, "/")))
+	a, err := s.lookForApp(ctx, who.person, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(req.Handle), "/")))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1141,6 +1223,17 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fresh := !a.Added
+	if fresh {
+		apps, err := s.personApps(ctx, who.person)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if len(apps) >= maxPersonApps {
+			s.personFail(w, r, customerSendErr{http.StatusConflict, fmt.Sprintf("You have %d apps, the most there can be. Remove one you do not use.", maxPersonApps)})
+			return
+		}
+	}
 	a.Sees, a.Reminders, a.Added = sees, req.Reminders == nil || *req.Reminders, true
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
@@ -1169,24 +1262,8 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	if fresh {
-		// Over the most a person may have: taken back.
-		apps, err := s.personApps(ctx, who.person)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if len(apps) > maxPersonApps {
-			if err := s.dropApp(ctx, who, a); err != nil {
-				s.personFail(w, r, err)
-				return
-			}
-			s.personFail(w, r, customerSendErr{http.StatusConflict, fmt.Sprintf("You have %d apps, the most there can be. Remove one you do not use.", maxPersonApps)})
-			return
-		}
-		if a.Doc.On.Added {
-			s.tellApp(ctx, a, conn, bizapps.KindAdded, cust)
-		}
+	if fresh && a.Doc.On.Added {
+		s.tellApp(ctx, who.person, a, conn, bizapps.KindAdded, cust)
 	}
 	card, err := s.openApp(ctx, who, a)
 	s.saidApp(w, r, who, card, err)
@@ -1204,8 +1281,10 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 }
 
 // tellApp tells the company's system that a person added or removed its
-// app, when it asked to hear: once, after the person is answered.
-func (s *Server) tellApp(ctx context.Context, a *personApp, conn *appConnRow, kind string, cust bizapps.Customer) {
+// app, when it asked to hear: once, after the person is answered. person
+// is kept beside it, so that they see that it was told; uuid.Nil for one
+// who deleted their account.
+func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, conn *appConnRow, kind string, cust bizapps.Customer) {
 	if conn == nil || a.Doc.Connection == nil || !a.Doc.CallsSystem() {
 		return
 	}
@@ -1223,8 +1302,8 @@ func (s *Server) tellApp(ctx context.Context, a *personApp, conn *appConnRow, ki
 			state, tk, why = "trouble", t.Kind, cutRunes(t.Why, 500)
 		}
 		if err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, customer_id, version, kind, state, reads, trouble, why, took_ms, tries, ended_at) VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, 1, now())`,
-				id, a.Tenant, cust.ID, a.Version, kind, state, tk, why, res.Took.Milliseconds())
+			_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, state, reads, trouble, why, took_ms, tries, ended_at) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, 1, now())`,
+				id, a.Tenant, uuidOrNil(person), cust.ID, a.Version, kind, state, tk, why, res.Took.Milliseconds())
 			return err
 		}); err != nil {
 			s.Logger.Warn("apps: keeping what a company was told", "err", err)
@@ -1290,10 +1369,43 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 		}
 		return nil
 	})
-	if err == nil && a.Doc.On.Removed && a.Status == "live" {
-		s.tellApp(ctx, a, conn, bizapps.KindRemoved, cust)
+	if err == nil && a.Doc.On.Removed && a.Status != "stopped" {
+		s.tellApp(ctx, who.person, a, conn, bizapps.KindRemoved, cust)
 	}
 	return err
+}
+
+// leavingApps are what tells each company that asked to hear that a person
+// who is deleting their account left it: made ready before the account
+// goes, and called once it is gone.
+func (s *Server) leavingApps(ctx context.Context, person uuid.UUID) []func(context.Context) {
+	apps, err := s.personApps(ctx, person)
+	if err != nil {
+		s.Logger.Warn("apps: listing those of a person who leaves", "err", err)
+		return nil
+	}
+	var out []func(context.Context)
+	for i := range apps {
+		a := &apps[i]
+		if !a.Doc.On.Removed || a.Status == "stopped" {
+			continue
+		}
+		var cust bizapps.Customer
+		var conn *appConnRow
+		if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
+			var err error
+			if cust.ID, err = s.Vault.CustomerID(ctx, tx, a.Tenant, person); err != nil {
+				return err
+			}
+			conn, err = loadAppConn(ctx, tx, a.Tenant)
+			return err
+		}); err != nil {
+			s.Logger.Warn("apps: readying what a company is told", "err", err)
+			continue
+		}
+		out = append(out, func(ctx context.Context) { s.tellApp(ctx, uuid.Nil, a, conn, bizapps.KindRemoved, cust) })
+	}
+	return out
 }
 
 // removeMyApp is DELETE /v1/me/apps/{handle}: whatever the app is now.
@@ -1331,7 +1443,7 @@ func (s *Server) reportMyApp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A note is up to 500 characters.")
 		return
 	}
-	a, err := s.findApp(ctx, person, strings.ToLower(chi.URLParam(r, "handle")))
+	a, err := s.lookForApp(ctx, person, strings.ToLower(chi.URLParam(r, "handle")))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
@@ -1384,6 +1496,7 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		Command string         `json:"command"`
 		Title   string         `json:"title"`
 		State   string         `json:"state"`
+		Trouble string         `json:"trouble,omitempty"`
 		At      time.Time      `json:"at"`
 		Values  []bizapps.Pair `json:"values,omitempty"`
 	}
@@ -1399,32 +1512,44 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id, command, state, created_at, input FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND kind = 'command' ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
+		rows, err := tx.Query(ctx, `SELECT id, command, `+appStateNow+`, created_at, input, COALESCE(trouble, ''), kind FROM app_requests WHERE person_id = $1 AND tenant_id = $2 AND kind IN ('command', 'added', 'removed') ORDER BY created_at DESC LIMIT 50`, who.person, a.Tenant)
 		if err != nil {
 			return err
 		}
 		type row struct {
 			sent
-			env map[string]any
+			env  map[string]any
+			kind string
 		}
 		got, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (row, error) {
 			var v row
-			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env)
+			return v, x.Scan(&v.ID, &v.Command, &v.State, &v.At, &v.env, &v.Trouble, &v.kind)
 		})
 		if err != nil {
 			return err
 		}
+		forms := map[string][]whatsapp.Field{}
 		for _, g := range got {
 			c, _ := a.Doc.Command(g.Command)
 			c.Name = g.Command
-			g.Title = c.Label()
+			switch g.kind {
+			default:
+				g.Title = c.Label()
+			case bizapps.KindAdded:
+				g.Title = "You added it"
+			case bizapps.KindRemoved:
+				g.Title = "You removed it"
+			}
 			if in, _ := s.openAppBody(ctx, tx, a.Tenant, g.env).(map[string]any); in != nil {
-				j := &appJob{cmd: c, input: in}
-				if err := s.appFormTx(ctx, tx, a, j); err == nil {
-					g.Values = appPairs(j.fields, in)
-				} else if !errors.Is(err, errAppCommandGone) {
-					return err
+				fields, read := forms[g.Command]
+				if !read {
+					j := &appJob{cmd: c, input: in}
+					if err := s.appFormTx(ctx, tx, a, j); err != nil && !errors.Is(err, errAppCommandGone) {
+						return err
+					}
+					fields, forms[g.Command] = j.fields, j.fields
 				}
+				g.Values = appPairs(fields, in)
 			}
 			out = append(out, g.sent)
 		}
@@ -1443,6 +1568,9 @@ func (s *Server) askMyApp(w http.ResponseWriter, r *http.Request) {
 	who := s.appWhoOf(r)
 	var req struct {
 		Input map[string]any `json:"input"`
+		// Form: it was filled in on a form still open, so what does not fit
+		// is said there (422), not as another card.
+		Form bool `json:"form"`
 	}
 	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -1454,6 +1582,9 @@ func (s *Server) askMyApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	card, err := s.askApp(r.Context(), who, a, chi.URLParam(r, "command"), req.Input)
+	if err == nil && req.Form && card.View == "form" {
+		err = customerSendErr{http.StatusUnprocessableEntity, cmp.Or(card.Note, "Fill in everything it needs.")}
+	}
 	s.saidApp(w, r, who, card, err)
 }
 

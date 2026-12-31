@@ -41,6 +41,9 @@ export interface AppVersion {
   why?: string[];
   published_at: string;
   note?: string | null;
+  /** What it is called in this version, which the draft may have changed. */
+  handle?: string;
+  name?: string;
 }
 export interface AppTool {
   id: string;
@@ -296,6 +299,7 @@ const WHY: Record<string, string> = {
   host: "its web address changed",
   sees: "it asks to see something new",
   protected: "its word looks like a well-known name",
+  words: "some of its words need a person to read them",
 };
 export function waitsWords(why: string[] = []): string {
   const w = why.map((x) => WHY[x]).filter(Boolean);

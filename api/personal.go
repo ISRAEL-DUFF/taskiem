@@ -26,7 +26,7 @@ import (
 // personalRoutes are all a personal session may reach: the person's own
 // account, switching, starting something (stream B's /v1/me/start), their
 // phone, second proofs, invitations and signing out.
-var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
+var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/announcement|POST /v1/me/announcement/[^/]+|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
 	`POST /v1/me/phone/(start|verify)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).
@@ -48,7 +48,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// The person's own saved things (saved.go, saved objects S0).
 	`(GET|POST) /v1/me/saved|GET /v1/me/saved/resolve|POST /v1/me/saved/step-up/options|(GET|PUT|DELETE) /v1/me/saved/[^/]+|POST /v1/me/saved/[^/]+/reveal|GET /v1/me/banks|POST /v1/me/saved/read|POST /v1/me/saved/uploads|GET /v1/me/saved/[^/]+/file|(GET|POST) /v1/me/saved-kinds|(PUT|DELETE) /v1/me/saved-kinds/[^/]+|` +
 	// The person's account: deleting it, their photo, pushes, privacy (person_account.go).
-	`POST /v1/me/delete(/start|/passkey/options)?|(GET|PUT|DELETE) /v1/me/photo|(GET|PUT) /v1/me/notifications|GET /v1/me/privacy|` +
+	`POST /v1/me/delete(/start|/passkey/options)?|POST /v1/me/data-copy(/start|/passkey/options)?|GET /v1/me/data-copy/[^/]+|(GET|PUT|DELETE) /v1/me/photo|(GET|PUT) /v1/me/notifications|GET /v1/me/privacy|` +
 	// Finding people: privacy towards people, contacts, the person's link,
 	// presence (people.go, stage 5a).
 	`(GET|PUT) /v1/me/privacy/people|(GET|POST) /v1/me/contacts|(PUT|DELETE) /v1/me/contacts/[^/]+|GET /v1/me/contacts/key|POST /v1/me/contacts/match|` +
@@ -79,7 +79,7 @@ var peoplePersonRoutes = regexp.MustCompile(`^(POST /v1/people/lookup|GET /v1/pe
 
 func personalAllowed(method, path string) bool {
 	route := method + " " + strings.TrimSuffix(path, "/")
-	return personalRoutes.MatchString(route) || discoverPersonRoutes.MatchString(route) || peoplePersonRoutes.MatchString(route) || peopleChatPersonRoutes.MatchString(route) || groupPersonRoutes.MatchString(route) || basketPersonRoutes.MatchString(route) || safetyPersonRoutes.MatchString(route) ||
+	return personalRoutes.MatchString(route) || discoverPersonRoutes.MatchString(route) || peoplePersonRoutes.MatchString(route) || peopleChatPersonRoutes.MatchString(route) || groupPersonRoutes.MatchString(route) || basketPersonRoutes.MatchString(route) || safetyPersonRoutes.MatchString(route) || supportPersonRoutes.MatchString(route) ||
 		customerToolPersonRoutes.MatchString(route) || personAppRoutesRe.MatchString(route)
 }
 
@@ -160,6 +160,11 @@ func (s *Server) startPersonalSession(w http.ResponseWriter, r *http.Request, us
 	}
 	if !ok {
 		return errAccountOff
+	}
+	if v := appVersionOf(r); v != nil && devID != nil {
+		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_session_app($1, $2)`, hashToken(tok), v); err != nil {
+			s.Logger.Warn("the app's version not kept", "err", err)
+		}
 	}
 	tenants, err := s.userTenants(ctx, user)
 	if err != nil {
@@ -357,6 +362,10 @@ func (s *Server) businessesWithLocks(r *http.Request, p *Principal, proof proofS
 
 // personalMe is GET /v1/me for a personal session.
 func (s *Server) personalMe(w http.ResponseWriter, r *http.Request, p *Principal) {
+	if p.AuthMethod == heldSession {
+		s.heldMe(w, r, p)
+		return
+	}
 	ctx := r.Context()
 	var email, name string
 	var verified, chatSignin, passkeyOnly bool

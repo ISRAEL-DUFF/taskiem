@@ -13,6 +13,7 @@ import '../app/route.dart';
 import '../chat/discover.dart' show DiscoverProfileScreen, DiscoverTab;
 import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/groups.dart' show OpenGroup;
+import '../chat/help.dart' show HelpCaseScreen, HelpScreen;
 import '../chat/my_chat.dart';
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import '../chat/people_find.dart' show OpenPeopleChat, PeopleRequestsScreen;
@@ -62,6 +63,10 @@ Future<void> openYouPage(
     case YouPage.standing:
       showTab?.call(youTabChats);
       await tkPush<void>(context, YourStandingScreen(auth: auth, now: now));
+    case YouPage.help:
+      showTab?.call(youTabChats);
+      final question = int.tryParse(r.id);
+      await tkPush<void>(context, question == null ? HelpScreen(auth: auth, now: now) : HelpCaseScreen(auth: auth, id: question, now: now));
     case YouPage.chats:
       showTab?.call(youTabChats);
     case YouPage.chat:

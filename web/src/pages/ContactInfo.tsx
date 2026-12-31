@@ -116,6 +116,7 @@ export function ContactInfo({
   onClose,
   onSetting,
   onEndLink,
+  onReport,
   facts,
   onMeet,
   onSearch,
@@ -135,6 +136,7 @@ export function ContactInfo({
   ) => void;
   /** Asks to end the link (the page confirms first). */
   onEndLink?: () => void;
+  onReport?: () => void;
   /** Of a business we trade with without a connection: what it is known by,
    * and Connect or Block (for whoever may). */
   facts?: LinkFacts;
@@ -320,6 +322,11 @@ export function ContactInfo({
           </section>
         )}
 
+        {onReport && (
+          <section className="info-section flush">
+            <InfoRow icon="warn" label={`Report ${conv.name}`} danger onClick={onReport} testid="info-report" />
+          </section>
+        )}
         {unconnected && onMeet && conv.state === "active" && (
           <section className="info-section flush">
             {conv.connect === "requested" ? (

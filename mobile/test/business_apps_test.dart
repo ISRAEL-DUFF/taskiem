@@ -70,7 +70,7 @@ class _World {
     api.routes['GET /v1/me/apps'] = (_) => {'apps': [if (app['added'] == true) app]};
     api.routes['GET /v1/me/apps/find'] = (r) => r.url.queryParameters['handle'] == 'gorro' ? {'app': app} : http.Response('{"error":"No app answers to that."}', 404);
     api.routes['GET /v1/me/apps/gorro'] = (_) => {'app': app};
-    api.routes['PATCH /v1/me/apps/gorro'] = (r) => {'app': app = _gorro(added: true, reminders: api.body(r)['reminders'] as bool)};
+    api.routes['PATCH /v1/me/apps/gorro'] = (r) => {'app': app = {..._gorro(added: true), ...api.body(r)}};
     api.routes['DELETE /v1/me/apps/gorro'] = (_) {
       app = _gorro();
       return http.Response('', 204);
@@ -323,6 +323,8 @@ void main() {
     await looks(t, 'app-page');
     await press(t, find.bySemanticsLabel('Reminders from Gorro'));
     expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').single), {'reminders': false});
+    await press(t, find.bySemanticsLabel('Gorro sees: Your phone number'));
+    expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').last), {'sees': ['name']});
     await press(t, find.text('What went to Gorro'));
     expect(_says('How much: ₦20,000'), findsOneWidget);
     expect(find.text('9012345678, Moniepoint, TUNDE BELLO'), findsOneWidget);
@@ -342,6 +344,69 @@ void main() {
     expect(w.api.sent('DELETE', '/v1/me/apps/gorro'), hasLength(1));
     expect(find.byType(AppPage), findsNothing);
     expect(find.text('No apps yet'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('cards that are old: asked again after an hour, no buttons after a week, and one never known says to call', (t) async {
+    final w = _World();
+    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'You have ₦130,000.'}, 'at': _at.toIso8601String()}));
+    Map<String, dynamic> balance(String at, String value, String button) => _card('answer', {
+      'at': at,
+      'command': 'balance',
+      'title': 'Balance',
+      'reads': true,
+      'answer': {
+        'type': 'card',
+        'title': value,
+        'buttons': [{'label': button, 'token': 'q1.0'}, {'label': 'Read more', 'link': 'https://www.gorro.example/help'}],
+      },
+    });
+    await w.open(t, [
+      balance('2026-12-20T09:00:00Z', 'Eight days ago', 'Save old'),
+      balance('2026-12-29T12:00:00Z', 'Two hours ago', 'Save now'),
+      _card('unknown', {'command': 'save', 'title': 'Save money', 'request': 'q8', 'state': 'lost', 'help': {'phone': '+2348031234567'}}),
+    ]);
+    expect(find.text('Save old'), findsNothing);
+    expect(find.text('Save now'), findsOneWidget);
+    expect(find.text('Read more · gorro.example'), findsWidgets);
+    expect(find.text('Ask again'), findsNothing);
+    expect(_says('it is too long ago to ask here'), findsOneWidget);
+    expect(find.text('Call Gorro'), findsOneWidget);
+    await looks(t, 'app-old');
+    await press(t, find.text('Refresh').last);
+    expect(_says('You have ₦130,000.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('one kept says so, and a form says what did not fit', (t) async {
+    final w = _World();
+    w.api.routes['POST /v1/me/apps/gorro/commands/save'] = (_) => http.Response(jsonEncode({'error': 'How much: it must be 1 or more.'}), 422, headers: {'content-type': 'application/json; charset=utf-8'});
+    await w.open(t, [
+      _card('remove', {}),
+      _card('form', {
+        'command': 'save',
+        'title': 'Save money',
+        'note': 'How much: it must be 100 or more.',
+        'values': {'amount': 5},
+        'form': {
+          'type': 'object',
+          'required': ['amount'],
+          'properties': {
+            'amount': {'type': 'number', 'title': 'How much', 'minimum': 100, 'x-form': {'unit': 'naira'}},
+            'day': {'type': 'string', 'title': 'From which day', 'format': 'date'},
+          },
+        },
+      }),
+    ]);
+    await press(t, find.text('Keep it'));
+    expect(w.api.sent('DELETE', '/v1/me/apps/gorro'), isEmpty);
+    expect(find.bySemanticsLabel('You chose Keep it'), findsOneWidget);
+    expect(_says('How much: it must be 100 or more.'), findsOneWidget);
+    await press(t, find.text('Fill it in'));
+    expect(find.text('100 or more'), findsOneWidget);
+    expect(find.text('Pick a date'), findsOneWidget);
+    await looks(t, 'app-form-limits');
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
     await drain(t);
   });
 

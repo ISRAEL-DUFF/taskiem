@@ -1365,6 +1365,9 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .ba-state.warn, .ba-row-sub.warn { color: var(--warn); }
 .ba-state.bad, .ba-row-sub.bad { color: var(--danger); }
 .ba-sub { margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.ba-from { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ba-from .tk-slip-act { flex: none; }
+.ba-link-host { display: block; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .ba-title + .ba-sub { margin-top: 1px; }
 .ba-says { margin: 8px 0 0; font-size: 15px; line-height: 1.42; white-space: pre-line; overflow-wrap: anywhere; }
 .ba-note { display: flex; gap: 8px; margin: 10px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; }

@@ -22,8 +22,20 @@ import {
   type ReviewKind,
 } from "../lib/trust";
 import { actorLabel } from "../lib/ops";
+import { many } from "./business";
+import { Hand, Pager, QueueEmpty, QueueWho, WorkCard, useQueue } from "./Queue";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type OpsReport, type OpsStorefrontReview, type OpsStorefrontReviewDetail } from "./client";
+import {
+  opsGet,
+  withStepUp,
+  type OpsForm,
+  type OpsReport,
+  type OpsStanding,
+  type OpsStorefrontReview,
+  type OpsStorefrontReviewDetail,
+  type OpsVerification,
+  type OpsVerified,
+} from "./client";
 import { AppAction } from "./Apps";
 
 function Tone({ label, tone }: { label: string; tone: string }) {
@@ -52,7 +64,8 @@ type ReviewFilter = "pending" | "approved" | "rejected" | "all";
 
 export function StorefrontReviews() {
   const [status, setStatus] = useState<ReviewFilter>("pending");
-  const { data, error } = useLoad(() => opsGet<{ reviews: OpsStorefrontReview[] }>(`/storefront-reviews?status=${status}`), [status]);
+  const q = useQueue(status);
+  const { data, error } = useLoad(() => opsGet<{ reviews: OpsStorefrontReview[]; more: boolean }>(`/storefront-reviews?status=${status}${q.query}`), [status, q.query]);
   return (
     <>
       <h1>Storefront reviews</h1>
@@ -71,10 +84,11 @@ export function StorefrontReviews() {
           ["all", "All"],
         ]}
       />
+      <QueueWho q={q} />
       <ErrorBox error={error} />
-      {data && data.reviews.length === 0 && <div className="empty">{status === "pending" ? "Nothing waits for review." : "No reviews."}</div>}
+      {data && data.reviews.length === 0 && <QueueEmpty q={q}>{status === "pending" ? "Nothing waits for review." : "No reviews."}</QueueEmpty>}
       {data && data.reviews.length > 0 && (
-        <table>
+        <table className="cards" aria-label="Pages to review">
           <thead>
             <tr>
               <th>Kind</th>
@@ -93,23 +107,23 @@ export function StorefrontReviews() {
               const s = reviewStatus(r.status);
               return (
                 <tr key={r.id}>
-                  <td>
+                  <td className="primary">
                     <Link to={`/ops/storefront-reviews/${r.id}`}>{reviewKind(r.kind)}</Link>
                   </td>
-                  <td>
+                  <td data-label="Business">
                     {r.business}
                     <div className="hint">{r.tenant_id}</div>
                   </td>
-                  <td>
+                  <td data-label="Page">
                     <code>{r.slug}</code> <PageBadge status={r.page_status} />
                   </td>
-                  <td>{r.verified ? "Yes" : "No"}</td>
-                  <td>{r.agent_code ? <code>{r.agent_code}</code> : "—"}</td>
-                  <td>{r.open_reports}</td>
-                  <td>{findingsSummary(r.findings)}</td>
-                  <td>{fmtTime(r.created_at)}</td>
-                  <td>
-                    <Tone label={s.label} tone={s.tone} />
+                  <td data-label="Verified">{r.verified ? "Yes" : "No"}</td>
+                  <td data-label="Agent">{r.agent_code ? <code>{r.agent_code}</code> : "—"}</td>
+                  <td data-label="Open reports">{r.open_reports}</td>
+                  <td data-label="Findings">{findingsSummary(r.findings)}</td>
+                  <td data-label="Asked">{fmtTime(r.created_at)}</td>
+                  <td data-label="Status">
+                    <Tone label={s.label} tone={s.tone} /> <Hand h={r} waits={r.status === "pending"} />
                   </td>
                 </tr>
               );
@@ -117,6 +131,7 @@ export function StorefrontReviews() {
           </tbody>
         </table>
       )}
+      {data && <Pager page={q.page} more={data.more} onPage={q.setPage} />}
     </>
   );
 }
@@ -137,6 +152,7 @@ export function StorefrontReview() {
   const { data, error, reload } = useLoad(() => opsGet<OpsStorefrontReviewDetail>(`/storefront-reviews/${id}`), [id]);
   const [note, setNote] = useState("");
   const [rejectPhotos, setRejectPhotos] = useState<Record<string, boolean>>({});
+  const [drop, setDrop] = useState<Record<string, boolean>>({});
   const [done, setDone] = useState("");
   const act = useAction();
   if (error) return <ErrorBox error={error} />;
@@ -147,15 +163,18 @@ export function StorefrontReview() {
   const photos = Object.entries(rejectPhotos)
     .filter(([, v]) => v)
     .map(([k]) => k);
+  const removed = (data.ratings ?? []).filter((x) => x.review === "pending" && drop[x.id]).map((x) => x.id);
   const decide = (decision: "approve" | "reject") =>
     act.run(async () => {
       const out = await withStepUp<{ status: string }>("ops.storefront.review", `${r.id}/${decision}`, `/storefront-reviews/${r.id}/${decision}`, {
         note: note.trim(),
         reject_photos: photos,
+        ...(decision === "approve" && removed.length ? { remove: removed } : {}),
       });
       setDone(out.status === "approved" ? "Approved. The owner is told." : "Rejected. The owner is told, with your note.");
       setNote("");
       setRejectPhotos({});
+      setDrop({});
       reload();
     }, "Decision recorded");
   const card: Partial<Card> = data.published?.card ?? data.storefront.draft;
@@ -165,7 +184,7 @@ export function StorefrontReview() {
   const s = reviewStatus(r.status);
   return (
     <>
-      <p className="hint">
+      <p className="crumbs">
         <Link to="/ops/storefront-reviews">Storefront reviews</Link>
       </p>
       <h1>
@@ -183,6 +202,8 @@ export function StorefrontReview() {
           {done}
         </div>
       )}
+
+      <WorkCard kind="storefront" id={r.id} />
 
       {business && (
         <div className="card">
@@ -220,6 +241,7 @@ export function StorefrontReview() {
             <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
           </Field>
           {photos.length > 0 && <p className="hint">{photos.length === 1 ? "1 photo" : `${photos.length} photos`} will be rejected, whatever you decide.</p>}
+          {removed.length > 0 && <p className="hint">Approve removes the {many(removed.length, "rating", "ratings")} you ticked and keeps the others.</p>}
           <ErrorBox error={act.error} />
           <div className="toolbar">
             <button className="primary" disabled={act.busy} onClick={() => void decide("approve")}>
@@ -358,7 +380,7 @@ export function StorefrontReview() {
       {data.ratings && (
         <div className="card">
           <h2>Ratings reported</h2>
-          <p className="hint">Hidden while you look. Approve keeps them and shows them again; reject removes them.</p>
+          <p className="hint">Hidden while you look. Tick those that break the rules: approve removes them, and shows the others again. Reject removes them all.</p>
           <table aria-label="Ratings reported">
             <thead>
               <tr>
@@ -367,6 +389,7 @@ export function StorefrontReview() {
                 <th>Stars</th>
                 <th>Words</th>
                 <th>State</th>
+                {r.status === "pending" && <th>Remove</th>}
               </tr>
             </thead>
             <tbody>
@@ -377,6 +400,16 @@ export function StorefrontReview() {
                   <td>{x.business_stars ?? "—"}</td>
                   <td>{x.words || "—"}</td>
                   <td>{x.review}</td>
+                  {r.status === "pending" && (
+                    <td>
+                      {x.review === "pending" && (
+                        <label className="inline">
+                          <input type="checkbox" checked={!!drop[x.id]} onChange={(e) => setDrop({ ...drop, [x.id]: e.target.checked })} />
+                          Remove<span className="sr-only"> the rating: {x.words || `${x.business_stars ?? "no"} stars`}</span>
+                        </label>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -427,6 +460,7 @@ export function StorefrontReview() {
           <dt>Field agent</dt>
           <dd>{data.verification.agent_onboarded ? `Onboarded${r.agent_code ? ` by ${r.agent_code}` : ""}` : "No"}</dd>
         </dl>
+        {data.verification.business && <RemoveVerification tenant={r.tenant_id} business={r.business} onDone={reload} />}
       </div>
 
       <PageAction tenant={r.tenant_id} business={r.business} status={data.storefront.status} onDone={reload} />
@@ -470,7 +504,7 @@ export function PageAction({ tenant, business, status, onDone }: { tenant: strin
       <h2>{suspended ? "Restore the page" : "Suspend the page"}</h2>
       <p className="hint">
         {suspended
-          ? "Puts the page back on the web. Use a review's decision instead when one waits."
+          ? "Puts the page back on the web and dismisses its open reports. A review waiting on the suspension is approved with it."
           : "Hides the page on every address and stops its forms. Only a live page can be suspended."}
       </p>
       {done && (
@@ -493,7 +527,9 @@ type ReportFilter = "open" | "dismissed" | "actioned" | "all";
 
 export function Reports() {
   const [status, setStatus] = useState<ReportFilter>("open");
-  const { data, error, reload } = useLoad(() => opsGet<{ reports: OpsReport[] }>(`/reports?status=${status}`), [status]);
+  const q = useQueue(status);
+  const { data, error, reload } = useLoad(() => opsGet<{ reports: OpsReport[]; more: boolean }>(`/reports?status=${status}${q.query}`), [status, q.query]);
+  const [work, setWork] = useState<string | null>(null);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   // What a Discover decision did: said above the list, which is read again (its reports leave the open ones).
   const [decided, setDecided] = useState("");
@@ -510,8 +546,14 @@ export function Reports() {
       <h1>Reports</h1>
       <p className="hint">
         Visitors' reports from every page's and hosted form's footer. Three different people's open reports in 30 days suspend a page pending review. Reveal a
-        reporter's contact only to ask them more: it is audited, and shown once. A report on a Discover listing is decided with Remove or Restore.
+        reporter's contact only to ask them more: it is audited, and shown once. A report on a Discover listing is decided with Remove or Restore; a form is
+        never stopped by itself. What people report from a chat with a business is under{" "}
+        <Link className="inline-link" to="/ops/people/reports?kind=business">
+          Reports from chats
+        </Link>
+        .
       </p>
+      <FindForm />
       <StatusTabs
         label="Show reports"
         value={status}
@@ -523,22 +565,22 @@ export function Reports() {
           ["all", "All"],
         ]}
       />
+      <QueueWho q={q} />
       {decided && (
         <div className="notice" role="status" data-testid="ops-reports-decided">
           {decided}
         </div>
       )}
       <ErrorBox error={error ?? act.error} />
-      {data && data.reports.length === 0 && <div className="empty">{status === "open" ? "No open reports." : "No reports."}</div>}
+      {data && data.reports.length === 0 && <QueueEmpty q={q}>{status === "open" ? "No open reports." : "No reports."}</QueueEmpty>}
       {data && data.reports.length > 0 && (
-        <table>
+        <table className="cards" aria-label="Reports">
           <thead>
             <tr>
               <th>Business</th>
               <th>Reason</th>
               <th>Message</th>
               <th>Reporters on site</th>
-              <th>Agent</th>
               <th>When</th>
               <th>Status</th>
               <th>
@@ -549,8 +591,8 @@ export function Reports() {
           <tbody>
             {data.reports.map((rep) => (
               <Fragment key={rep.id}>
-                <tr>
-                  <td>
+                <tr data-testid="ops-report">
+                  <td className="primary">
                     {rep.business}
                     <div className="hint">
                       {rep.kind === "form" ? "Hosted form" : rep.kind === "discover" ? "Discover listing" : rep.kind === "app" ? "App" : "Page"}
@@ -560,18 +602,31 @@ export function Reports() {
                           <code>{rep.slug}</code>
                         </>
                       )}
+                      {rep.form_title && ` “${rep.form_title}”`}
+                      {rep.site_status === "suspended" && ", stopped now"}
+                      {rep.agent_code && (
+                        <>
+                          , agent <code>{rep.agent_code}</code>
+                        </>
+                      )}
                     </div>
+                    {rep.chat_reports > 0 && (
+                      <div className="hint">
+                        <Link className="inline-link" to="/ops/people/reports?kind=business">
+                          {many(rep.chat_reports, "open report", "open reports")} from chats too
+                        </Link>
+                      </div>
+                    )}
                   </td>
-                  <td>{reportReason(rep.reason)}</td>
-                  <td style={{ whiteSpace: "pre-wrap" }}>{rep.message || "—"}</td>
-                  <td>{rep.reporters_on_site}</td>
-                  <td>{rep.agent_code ? <code>{rep.agent_code}</code> : "—"}</td>
-                  <td>{fmtTime(rep.created_at)}</td>
-                  <td>
+                  <td data-label="Reason">{reportReason(rep.reason)}</td>
+                  <td data-label="Message" style={{ whiteSpace: "pre-wrap" }}>{rep.message || "—"}</td>
+                  <td data-label="Reporters on site">{rep.reporters_on_site}</td>
+                  <td data-label="When">{fmtTime(rep.created_at)}</td>
+                  <td data-label="Status">
                     {REPORT_STATUS[rep.status] ?? rep.status}
-                    {rep.handled_by && <div className="hint">by {actorLabel(rep.handled_by)}</div>}
+                    {rep.handled_by && <div className="hint">by {actorLabel(rep.handled_by)}</div>} <Hand h={rep} waits={rep.status === "open"} />
                   </td>
-                  <td style={{ whiteSpace: "nowrap" }}>
+                  <td className="wide ops-stack">
                     {/* A Discover report is decided with Remove or Restore (its own buttons answer 409). */}
                     {rep.status === "open" && rep.kind !== "discover" && (
                       <>
@@ -602,23 +657,39 @@ export function Reports() {
                         <>
                           Stop or start<span className="sr-only"> {rep.business}'s app</span>
                         </>
+                      ) : rep.kind === "form" ? (
+                        <>
+                          Stop or restore<span className="sr-only"> {rep.business}'s form</span>
+                        </>
                       ) : (
                         <>
                           Suspend or restore<span className="sr-only"> {rep.business}'s page</span>
                         </>
                       )}
+                    </button>{" "}
+                    <button aria-expanded={work === rep.id} onClick={() => setWork(work === rep.id ? null : rep.id)}>
+                      Who has it, and notes
                     </button>
                   </td>
                 </tr>
+                {work === rep.id && (
+                  <tr>
+                    <td className="wide" colSpan={7}>
+                      <WorkCard kind="page" id={rep.id} onChange={reload} />
+                    </td>
+                  </tr>
+                )}
                 {open === rep.id && (
                   <tr>
-                    <td colSpan={8}>
+                    <td className="wide" colSpan={7}>
                       {rep.kind === "discover" ? (
                         <DiscoverAction tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
                       ) : rep.kind === "app" ? (
                         <AppAction tenant={rep.tenant_id} business={rep.business} />
+                      ) : rep.kind === "form" ? (
+                        <FormsFound q={rep.site_id} onDone={reload} />
                       ) : (
-                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} />
+                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} status={rep.site_status} onDone={reload} />
                       )}
                     </td>
                   </tr>
@@ -628,27 +699,235 @@ export function Reports() {
           </tbody>
         </table>
       )}
+      {data && <Pager page={q.page} more={data.more} onPage={q.setPage} />}
     </>
   );
 }
 
-/** Suspend or restore from a report row: the page's status is not in the list, so both are offered. */
-function SuspendRestore({ tenant, business }: { tenant: string; business: string }) {
-  const [restore, setRestore] = useState(false);
+/** Suspend or restore a reported page, from its report's row. */
+function SuspendRestore({ tenant, business, status, onDone }: { tenant: string; business: string; status: string | null; onDone: () => void }) {
+  return <PageAction tenant={tenant} business={business} status={status ?? undefined} onDone={onDone} />;
+}
+
+/** A hosted form's state, in staff's words. */
+function formState(status: string): [string, string] {
+  switch (status) {
+    case "live":
+      return ["Open", "ok"];
+    case "suspended":
+      return ["Stopped by Taskiem", "danger"];
+    case "paused":
+      return ["Paused by the business", "warn"];
+    default:
+      return ["Closed", ""];
+  }
+}
+
+/** Stops a hosted form, or puts a stopped one back. */
+function FormAction({ form, onDone }: { form: OpsForm; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [done, setDone] = useState("");
+  const act = useAction();
+  const stopped = form.status === "suspended";
+  const name = form.title || form.public_id;
+  const [state, tone] = formState(form.status);
+  const run = () => {
+    if (!stopped && !confirm(`Stop “${name}”? Its address says the page is not found and it takes no answers until it is restored.`)) return;
+    return act.run(
+      async () => {
+        const action = stopped ? "restore" : "suspend";
+        const out = await withStepUp<{ status: string }>(`ops.form.${action}`, form.id, `/forms/${form.id}/${action}`, { reason: reason.trim() });
+        setReason("");
+        setDone(
+          stopped
+            ? `“${name}” is back (${formState(out.status)[0].toLowerCase()}), and its open reports are dismissed. The owner is told.`
+            : `“${name}” is stopped, and its open reports are acted on. The owner is told, with your reason.`,
+        );
+        onDone();
+      },
+      stopped ? "Form restored" : "Form stopped",
+    );
+  };
+  return (
+    <div className="card" data-testid="ops-form">
+      <h3>
+        {name} <Tone label={state} tone={tone} />
+      </h3>
+      <p className="hint">
+        {form.business} · <code>{form.url || form.public_id}</code>
+        {form.environment !== "prod" && ` · ${form.environment}`}
+        {form.reporters > 0 && ` · reported by ${form.reporters === 1 ? "1 person" : `${form.reporters} people`}`}
+      </p>
+      {stopped && (
+        <p>
+          Stopped {fmtTime(form.suspended_at)}: {form.suspended_reason}
+        </p>
+      )}
+      {done && (
+        <div className="notice" role="status">
+          {done}
+        </div>
+      )}
+      <Field label={stopped ? "Reason (optional, for the audit)" : "Reason (the owner is told)"}>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button className={stopped ? "" : "danger"} disabled={act.busy || (!stopped && !reason.trim())} onClick={() => void run()}>
+        {stopped ? "Restore form with passkey" : "Stop form with passkey"}
+      </button>
+    </div>
+  );
+}
+
+/** The forms q finds: a business's (its id), or one (its address or id). */
+export function FormsFound({ q, onDone }: { q: string; onDone?: () => void }) {
+  const { data, error, reload } = useLoad(() => opsGet<{ forms: OpsForm[] }>(`/forms?q=${encodeURIComponent(q)}`), [q]);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <div className="empty">Loading…</div>;
+  if (data.forms.length === 0) return <p className="hint">No public form.</p>;
   return (
     <>
-      <label className="inline" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
-        The page is suspended: restore it
-      </label>
-      <PageAction tenant={tenant} business={business} status={restore ? "suspended" : "published"} onDone={() => undefined} />
+      {data.forms.map((f) => (
+        <FormAction key={f.id} form={f} onDone={() => (reload(), onDone?.())} />
+      ))}
     </>
   );
 }
 
+/** Finds a form someone wrote to Taskiem about, by its address. */
+function FindForm() {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  return (
+    <div className="card">
+      <h2>Find a form</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setQ(text.trim());
+        }}
+      >
+        <Field label="The form's web address" hint="For a form someone told you about without reporting it on the page.">
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="https://…/f/abc123def456" maxLength={300} />
+        </Field>
+        <button disabled={!text.trim()}>Find form</button>
+      </form>
+      {q && (
+        <div style={{ marginTop: 16 }}>
+          <FormsFound q={q} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Takes a business's Verified badge away. */
+export function RemoveVerification({ tenant, business, onDone }: { tenant: string; business: string; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const run = () => {
+    if (!confirm(`Take the Verified badge away from ${business}?`)) return;
+    return act.run(async () => {
+      await withStepUp("ops.verification.remove", tenant, `/tenants/${tenant}/verification/remove`, { reason: reason.trim() });
+      setReason("");
+      onDone();
+    }, "Badge removed. The owner is told, with your reason.");
+  };
+  return (
+    <div data-testid="ops-unverify">
+      <h3>Take the badge away</h3>
+      <p className="hint">
+        The page stays up without the badge. Customers no longer pay when they order, ticket and class forms are turned off, and the page takes up to 50 orders
+        a day. The business can ask to be checked again.
+      </p>
+      <Field label="Reason (the owner is told)">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button className="danger" disabled={act.busy || !reason.trim()} onClick={() => void run()}>
+        Take the badge away with passkey
+      </button>
+    </div>
+  );
+}
+
+const LEVELS: Record<string, string> = { phone: "Phone", business: "Business checked by Taskiem", agent_onboarded: "Visited by a field agent" };
+
+/** A business's verification on its page: what it has, what was taken
+ * away and why, and taking the badge away. */
+export function VerificationCard({ tenant, business, v, onDone }: { tenant: string; business: string; v: OpsVerification; onDone: () => void }) {
+  const line = (x: OpsVerified) => `${LEVELS[x.level] ?? x.level}, ${fmtTime(x.at)}, by ${actorLabel(x.by)}`;
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <h2>
+        Verification <Tone label={v.business ? "Verified badge" : "No badge"} tone={v.business ? "ok" : ""} />
+      </h2>
+      {v.given.length + v.removed.length === 0 && <p className="hint">Nothing on record{v.phone ? " but a linked chat account, which proves a phone" : ""}.</p>}
+      <ul>
+        {v.given.map((x, i) => (
+          <li key={`g${i}`}>{line(x)}</li>
+        ))}
+        {v.removed.map((x, i) => (
+          <li key={`r${i}`}>
+            <s>{line(x)}</s>
+            <div>
+              Taken away {fmtTime(x.removed_at)} by {actorLabel(x.removed_by ?? "")}: {x.reason}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {v.business && <RemoveVerification tenant={tenant} business={business} onDone={onDone} />}
+    </div>
+  );
+}
 /** Take a business's listing out of Discover, or put it back
  * (taskiem-for-everyone §10): a passkey step-up; removing needs a reason,
  * which the owners are told. Its open reports are acted on, or dismissed. */
+/** Why customers do not find a business in Discover, in staff's words. */
+export function standingWords(s: OpsStanding): string {
+  switch (s.why) {
+    case undefined:
+      return s.reporters ? `Customers find it. ${many(s.reporters, "person has", "people have")} reported it.` : "Customers find it.";
+    case "removed":
+      return `Taken out by ${actorLabel(s.removed_by ?? "")}${s.removed_at ? ` ${fmtTime(s.removed_at)}` : ""}: ${s.removed_note ?? ""}`;
+    case "reported":
+      return `Hidden by itself: ${many(s.reporters, "person", "people")} reported it, one as a scam. Restore it, or remove it.`;
+    case "suspended":
+      return "Hidden while its page is suspended. Restore the page to bring it back.";
+    case "off":
+      return "The business turned its listing off.";
+    case "default":
+      return "Not listed yet: the business has no published page and is not findable in Explore.";
+    case "workspace":
+      return "Never listed: it is a workspace, not a business.";
+    case "inactive":
+      return "Not listed while the business is suspended or closed.";
+    default:
+      return "It is being listed: customers find it within a few minutes.";
+  }
+}
+
+/** A business's Discover listing on its page: shown or why not, and taking it out or putting it back. */
+export function DiscoverListing({ tenant, business }: { tenant: string; business: string }) {
+  const { data, error, reload } = useLoad(() => opsGet<OpsStanding>(`/discover/${tenant}`), [tenant]);
+  const [open, setOpen] = useState(false);
+  if (!data) return error ? <ErrorBox error={error} /> : null;
+  return (
+    <section className="card" aria-label="Discover" data-testid="ops-discover">
+      <h2>Discover</h2>
+      <p>{standingWords(data)}</p>
+      {data.why !== "workspace" && (
+        <p>
+          <button aria-expanded={open} onClick={() => setOpen(!open)}>
+            Remove or restore
+          </button>
+        </p>
+      )}
+      {open && <DiscoverAction tenant={tenant} business={business} onDone={reload} />}
+    </section>
+  );
+}
+
 export function DiscoverAction({ tenant, business, onDone }: { tenant: string; business: string; onDone: (words: string) => void }) {
   const [reason, setReason] = useState("");
   const [done, setDone] = useState("");

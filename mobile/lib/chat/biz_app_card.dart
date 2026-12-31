@@ -86,6 +86,8 @@ class AppCardData {
       form = _map(j['form']),
       values = _map(j['values']) ?? const {},
       pairs = [for (final p in _maps(j['pairs'])) (_s(p['label']), _s(p['value']))],
+      at = DateTime.tryParse(_s(j['at'])),
+      reads = j['reads'] == true,
       state = _s(j['state']),
       trouble = _s(j['trouble']),
       note = _s(j['note']),
@@ -105,7 +107,16 @@ class AppCardData {
   final AppJson? form;
   final AppJson values;
   final List<(String, String)> pairs;
-  final DateTime? lastAt;
+  final DateTime? at, lastAt;
+
+  /// It changes nothing, so it may be asked again as it was.
+  final bool reads;
+
+  /// Its buttons are kept for 7 days, as what was sent and answered is.
+  bool old(DateTime now) => at != null && now.difference(at!) > const Duration(days: 7);
+
+  /// Over an hour old, of what can be asked for again: a balance moves.
+  bool stale(DateTime now) => reads && command.isNotEmpty && at != null && now.difference(at!) > const Duration(hours: 1);
   final AppHelp help;
   final List<AppOption> options;
   final PersonApp? app;
@@ -145,7 +156,7 @@ class AppChatCard extends StatefulWidget {
 class _AppChatCardState extends State<AppChatCard> {
   AppCardData get c => widget.card;
   late final _api = AppsApi(widget.auth);
-  bool _busy = false, _all = false, _removed = false;
+  bool _busy = false, _all = false, _removed = false, _kept = false;
 
   /// Yes or no pressed, until the card is read again.
   bool? _chose;
@@ -225,10 +236,17 @@ class _AppChatCardState extends State<AppChatCard> {
     if (mounted && (!ok || c.state != 'asking')) setState(() => _chose = null);
   }
 
+  /// What it is and asks to see now, not when the card was drawn.
   Future<void> _add() async {
-    final app = c.app;
-    if (app == null) return;
-    final got = await addApp(context, widget.auth, app);
+    PersonApp? app;
+    await _do(() async {
+      app = await _api.find(c.handle);
+      return const [];
+    });
+    final a = app;
+    if (a == null || !mounted) return;
+    if (a.added) return showTkToast(context, '${a.name} is added already');
+    final got = await addApp(context, widget.auth, a);
     if (got != null) widget.onSaid(got);
   }
 
@@ -252,12 +270,12 @@ class _AppChatCardState extends State<AppChatCard> {
   Widget build(BuildContext context) {
     if (_removed) return TkSlipDone(c.name, 'removed');
     final paper = switch (c.view) {
-      'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!)], c.answer!.buttons),
-      'sorry' => _slip([..._head(), _says(c.sorry)], c.buttons),
+      'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons)),
+      'sorry' => _slip([..._head(), _says(c.sorry)], _live(c.buttons)),
       'form' => _slip([
         ..._head(big: true, line: c.title),
         const SizedBox(height: 8),
-        const TkSlipSmall('It needs a few details first.', size: 14.5),
+        TkSlipSmall(c.note.isEmpty ? 'It needs a few details first.' : c.note, size: 14.5),
       ], const [], foot: TkSlipAnswers([slipAnswer('Fill it in', _tap(() => unawaited(_fill())))])),
       'confirm' => _confirm(),
       'waiting' => _slip([..._head(line: c.title), const SizedBox(height: 10), TkSlipWaits('${c.name} is working on it')], const []),
@@ -274,12 +292,29 @@ class _AppChatCardState extends State<AppChatCard> {
         const SizedBox(height: 8),
         Text('Remove ${c.name}?', style: _title),
         TkSlipSmall('What you have with ${c.name} stays with ${c.name}. Add it again to see it here.', size: 14.5),
-      ], const [], foot: TkSlipYesNo(yes: 'Remove', no: 'Keep it', onAnswer: _busy ? null : (yes) => yes ? unawaited(_remove()) : setState(() => _removed = false))),
+      ], const [], foot: TkSlipYesNo(yes: 'Remove', no: 'Keep it', chosen: _kept ? false : null, onAnswer: _busy || _kept ? null : (yes) => yes ? unawaited(_remove()) : setState(() => _kept = true))),
       'help' => _help(),
       _ => _slip([..._head(), _says(c.words)], const []),
     };
     return TkSlipFrame(width: 324, label: '${c.name}${c.title.isEmpty ? '' : ', ${c.title}'}', child: TkSlipGrow(child: paper));
   }
+
+  /// Its buttons went after 7 days; a call and a page still open.
+  List<AppButton> _live(List<AppButton> all) => c.old(widget.now()) ? [for (final b in all) if (b.token.isEmpty) b] : all;
+
+  String _when(DateTime at) => dayInWords(at, widget.now()) == 'today' ? clock(at) : '${dayInWords(at, widget.now())}, ${clock(at)}';
+
+  /// When an older answer is from, and the way to ask for it again.
+  Widget _from() => Padding(
+    padding: const EdgeInsets.only(top: 9),
+    child: Row(
+      children: [
+        Expanded(child: TkSlipSmall('From ${_when(c.at!)}')),
+        const SizedBox(width: 10),
+        TkSlipWord(slipAnswer(_busy ? 'Asking…' : 'Refresh', _tap(() => unawaited(_do(() => _api.ask(c.handle, c.command, c.values)))), said: 'Refresh ${c.title.isEmpty ? c.name : c.title}'), size: 14.5),
+      ],
+    ),
+  );
 
   TextStyle get _title => tkText(size: 17.5, weight: 650, lineHeight: 1.3, color: TkTheme.tokens(context).text);
 
@@ -317,10 +352,16 @@ class _AppChatCardState extends State<AppChatCard> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
   );
 
+  /// A page's button says where it goes: "Read more · gorro.example".
+  static String _named(AppButton b) {
+    final host = b.link.isEmpty ? '' : (Uri.tryParse(b.link)?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
+    return host.isEmpty ? b.label : '${b.label} · $host';
+  }
+
   /// Two: the one that matters at the end, in green. More: in pairs.
   Widget _buttons(List<AppButton> all) {
     final n = all.length;
-    final out = [for (final (i, b) in all.indexed) slipAnswer(b.label, _tap(() => _press(b)), quiet: n == 2 && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
+    final out = [for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
     return n > 2 ? TkSlipPairs(out, named: c.name) : TkSlipAnswers(out, named: c.name);
   }
 
@@ -430,7 +471,7 @@ class _AppChatCardState extends State<AppChatCard> {
                     children: [
                       if (x.value.isNotEmpty) Text(x.value, textAlign: TextAlign.end, style: tkText(size: 15.3, weight: 640, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                       if (x.state case final s? when s.text.isNotEmpty) Text(s.text, textAlign: TextAlign.end, style: quiet.copyWith(color: _ink(s.tone))),
-                      if (x.button case final b?) TkSlipWord(slipAnswer(b.label, _tap(() => _press(b)), said: '${b.label}: ${x.title}'), close: true, size: 14.5),
+                      if (x.button case final b? when b.token.isEmpty || !c.old(widget.now())) TkSlipWord(slipAnswer(b.label, _tap(() => _press(b)), said: '${b.label}: ${x.title}'), close: true, size: 14.5),
                     ],
                   ),
                 ),
@@ -502,7 +543,32 @@ class _AppChatCardState extends State<AppChatCard> {
   }
 
   Widget _unknown() {
-    final settled = c.state == 'done' || c.state == 'sorry' || c.state == 'trouble';
+    final settled = c.state == 'done' || c.state == 'sorry';
+    // Ended badly, or never known and too long ago to ask here.
+    if (c.state == 'trouble' || c.state == 'lost') {
+      final h = c.help;
+      return _slip(
+        [
+          ..._head(line: c.title),
+          const SizedBox(height: 10),
+          TkSlipSays(
+            'b-alert',
+            c.state == 'lost'
+                ? 'We never learned whether ${c.name} did this, and it is too long ago to ask here. Ask ${c.name} itself.'
+                : '${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.',
+            iconInk: TkPaperLook.of(context).warn,
+            bold: true,
+            size: 15,
+          ),
+        ],
+        const [],
+        foot: h.phone.isNotEmpty
+            ? TkSlipAnswers([slipAnswer('Call ${c.name}', _call(h.phone))])
+            : h.email.isNotEmpty
+            ? TkSlipAnswers([slipAnswer('Email ${c.name}', _email(h.email))])
+            : null,
+      );
+    }
     return _slip(
       [
         ..._head(line: c.title),
@@ -524,7 +590,7 @@ class _AppChatCardState extends State<AppChatCard> {
   Widget _trouble() {
     final last = c.last;
     final at = c.lastAt;
-    final when = at == null ? '' : (dayInWords(at, widget.now()) == 'today' ? clock(at) : '${dayInWords(at, widget.now())}, ${clock(at)}');
+    final when = at == null ? '' : _when(at);
     final words = switch (c.trouble) {
       'refused' || 'nonsense' => '${c.name} sent something we could not show.',
       'unfinished' => '${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.',
@@ -547,7 +613,7 @@ class _AppChatCardState extends State<AppChatCard> {
         const SizedBox(height: 9),
         TkSlipSays('b-clock', '$words${last != null && when.isNotEmpty ? ' What you see below is from $when.' : ''}', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
         // The figures of the last home card, as lines: not a card of today.
-        if (last != null) _pairs([for (final x in last.tiles) (x.label, x.sub.isEmpty ? x.value : '${x.value}, ${x.sub}'), ...last.pairs]),
+        if (last != null && last.tiles.isNotEmpty) _pairs([for (final x in last.tiles) (x.label, x.sub.isEmpty ? x.value : '${x.value}, ${x.sub}'), ...last.pairs]) else if (last != null) ..._body(last),
       ],
       const [],
       foot: answers.isEmpty ? null : TkSlipAnswers(answers),
@@ -560,7 +626,7 @@ class _AppChatCardState extends State<AppChatCard> {
   Future<void> _fill() async {
     final got = await showTkOpenSheet<List<TaskiemMessage>>(
       context,
-      (_) => AppFormSheet(auth: widget.auth, handle: c.handle, name: c.name, colour: c.colour, command: c.command, title: c.title, form: c.form ?? const {}, values: c.values),
+      (_) => AppFormSheet(auth: widget.auth, handle: c.handle, name: c.name, colour: c.colour, command: c.command, title: c.title, form: c.form ?? const {}, values: c.values, note: c.note),
     );
     if (got != null) widget.onSaid(got);
   }

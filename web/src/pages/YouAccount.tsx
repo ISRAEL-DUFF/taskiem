@@ -245,6 +245,15 @@ export function YouPrivacyLinks() {
       </div>
       <div className="setting-line">
         <div className="grow">
+          <strong>Get a copy of your data</strong>
+          <div className="sub">Your account, chats, orders and payments, in one file.</div>
+        </div>
+        <Link className="button" to="/you/settings/copy" data-testid="you-copy-open">
+          Get a copy
+        </Link>
+      </div>
+      <div className="setting-line">
+        <div className="grow">
           <strong>Delete your account</strong>
           <div className="sub">Your chats, saved addresses, photo and settings go, for good.</div>
         </div>
@@ -313,6 +322,12 @@ export function YouPrivacyPage() {
               </p>
             )}
           </section>
+          <section className="card" aria-labelledby="privacy-copy">
+            <h2 id="privacy-copy">A copy of your data</h2>
+            <p>
+              <Link to="/you/settings/copy">Get a copy of what Taskiem has about you</Link>
+            </p>
+          </section>
           <section className="card" aria-labelledby="privacy-people" data-testid="privacy-people-chats">
             <h2 id="privacy-people">Chats with people</h2>
             <p>{KEPT_WORDS}</p>
@@ -359,40 +374,193 @@ function useOnPage() {
   return { busy, error, run, clear: () => setError(undefined) };
 }
 
-/** /you/settings/delete: deleting the account, with a fresh proof. */
-export function DeleteAccountPage() {
-  const { me, gone } = useAuth();
+/** One fresh proof that it is the person: a code to their phone, a passkey
+ * or their password, for what is asked under `what.path`. */
+function useProof(what: { name: string; path: string; codeLabel: string }, act: ReturnType<typeof useOnPage>) {
+  const { me } = useAuth();
   const ways = deleteProofs(me?.user?.phone, me?.factors, passkeysSupported());
   const [way, setWay] = useState<DeleteProof | undefined>(ways[0]);
   const [sent, setSent] = useState<{ sent_via: string; test_code?: string }>();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [sure, setSure] = useState(false);
-  const [proving, setProving] = useState<ProofWays>();
-  const [proved, setProved] = useState(false);
   const [left, wait] = useCountdown();
-  // Every refusal is said on this page, beside its button (no toast over it).
-  const act = useOnPage();
-  const blocked = deleteBlocked(act.error);
-  const said = deleteProblem(act.error);
   const phone = me?.user?.phone ?? "";
 
   const sendCode = (via?: "whatsapp" | "sms") =>
     void act.run(async () => {
-      const r = await post<{ sent_via: string; test_code?: string }>("/v1/me/delete/start", via === "sms" ? { via } : {});
+      const r = await post<{ sent_via: string; test_code?: string }>(`${what.path}/start`, via === "sms" ? { via } : {});
       setSent(r);
       setCode("");
       wait(60);
     }, false);
 
+  const fields = (
+    <>
+      {ways.length === 0 && <p>Your account has no way to prove it's you here. Add a phone number in Settings first.</p>}
+      {ways.length > 1 && (
+        <fieldset className="pc-choice">
+          <legend>How do you want to prove it?</legend>
+          {ways.map((w) => (
+            <label key={w} className="switch-line">
+              <input type="radio" name={`${what.name}-proof`} checked={way === w} onChange={() => (setWay(w), act.clear())} />{" "}
+              <span>{w === "code" ? `A code to ${showPhone(phone)}` : w === "passkey" ? "Your passkey" : "Your password"}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {way === "code" &&
+        (sent ? (
+          <>
+            <p role="status">{sentWords(sent.sent_via, phone)}</p>
+            <CodeField
+              label={what.codeLabel}
+              code={code}
+              setCode={setCode}
+              left={left}
+              busy={act.busy}
+              sms={sent.sent_via !== "sms" && !testModeVia(sent.sent_via)}
+              testCode={sent.test_code}
+              onResend={sendCode}
+            />
+          </>
+        ) : (
+          <p>
+            <button type="button" disabled={act.busy} onClick={() => sendCode()} data-testid={`${what.name}-send-code`}>
+              Send me a code
+            </button>
+          </p>
+        ))}
+      {way === "password" && (
+        <Field label="Your password">
+          <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+      )}
+    </>
+  );
+  return {
+    way,
+    fields,
+    ready: !!way && (way === "code" ? code.length === 6 : way === "password" ? password.length > 0 : true),
+    give: async () => ({
+      code: way === "code" ? code : undefined,
+      password: way === "password" ? password : undefined,
+      credential: way === "passkey" ? ((await assert(`${what.path}/passkey/options`)) as unknown) : undefined,
+    }),
+  };
+}
+
+/** /you/settings/copy: a copy of the person's own data, made as it is
+ * downloaded and never kept. */
+export function DataCopyPage() {
+  const { me } = useAuth();
+  const [proving, setProving] = useState<ProofWays>();
+  const [proved, setProved] = useState(false);
+  const [ready, setReady] = useState("");
+  const old = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(old.current), []);
+  const act = useOnPage();
+  const proof = useProof({ name: "copy", path: "/v1/me/data-copy", codeLabel: "Code to get a copy of your data" }, act);
+  const many = act.error instanceof ApiError && act.error.status === 429 && /copies today/.test(act.error.message);
+  const said = many ? null : deleteProblem(act.error);
+  const ask = () =>
+    void act.run(async () => {
+      const { code, password, credential } = await proof.give();
+      try {
+        const r = await post<{ url: string; expires_in: number }>("/v1/me/data-copy", { code, password, credential });
+        setReady(r.url);
+        // Too old, it would download an error: back to asking.
+        clearTimeout(old.current);
+        old.current = setTimeout(() => setReady(""), r.expires_in * 1000);
+      } catch (e) {
+        if (e instanceof ApiError && e.body.second_proof_required) {
+          setProving((e.body.ways as ProofWays | undefined) ?? me?.second_proof?.ways ?? { passkey: false, email: false, password: false });
+          return;
+        }
+        throw e;
+      }
+    }, false);
+  return (
+    <>
+      <p className="crumbs">
+        <Link to="/you/settings" aria-label="Back to Settings">
+          Settings
+        </Link>
+      </p>
+      <PageHeader title="Get a copy of your data" />
+      <section className="card" aria-labelledby="copy-what">
+        <h2 id="copy-what">What you get</h2>
+        <ul className="you-delete-list">
+          <li>Your account, chats and their files, orders, payments, addresses and what you saved, in one ZIP file. Open index.html in it to read.</li>
+          <li>Not what a business keeps about you: ask that business.</li>
+          <li>Anyone who has the file can read all of it, so keep it somewhere safe.</li>
+        </ul>
+      </section>
+      {ready ? (
+        <section className="card" aria-labelledby="copy-ready" data-testid="copy-ready">
+          <h2 id="copy-ready">Your copy is ready</h2>
+          <p role="status">Download it within 30 minutes. With many chats it can take a few minutes, so keep Taskiem open.</p>
+          <a className="button primary" href={ready} download>
+            Download your copy
+          </a>
+        </section>
+      ) : (
+        <section className="card" aria-labelledby="copy-proof">
+          <h2 id="copy-proof">Confirm it's you</h2>
+          {proved && (
+            <p className="notice" role="status">
+              Done: this device is proved. Now get your copy.
+            </p>
+          )}
+          {proof.fields}
+          {proof.way === "passkey" && <p className="hint">Your browser asks for your passkey when you press Get my copy.</p>}
+          {said ? (
+            <p className="error" role="alert">
+              {said}
+            </p>
+          ) : (
+            <ErrorBox error={act.error} />
+          )}
+          <div className="row-actions">
+            <button type="button" className="primary" disabled={!proof.ready || act.busy} onClick={ask} data-testid="copy-ask">
+              {act.busy ? "One moment…" : "Get my copy"}
+            </button>
+          </div>
+        </section>
+      )}
+      {proving && (
+        <ProofStep
+          ways={proving}
+          onClose={() => setProving(undefined)}
+          onProved={() => {
+            setProving(undefined);
+            setProved(true);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** /you/settings/delete: deleting the account, with a fresh proof. */
+export function DeleteAccountPage() {
+  const { me, gone } = useAuth();
+  const [sure, setSure] = useState(false);
+  const [proving, setProving] = useState<ProofWays>();
+  const [proved, setProved] = useState(false);
+  // Every refusal is said on this page, beside its button (no toast over it).
+  const act = useOnPage();
+  const blocked = deleteBlocked(act.error);
+  const said = deleteProblem(act.error);
+  const proof = useProof({ name: "delete", path: "/v1/me/delete", codeLabel: "Code to delete your account" }, act);
+  const way = proof.way;
+
   const remove = () =>
     void act.run(async () => {
-      let credential: unknown;
-      if (way === "passkey") credential = await assert("/v1/me/delete/passkey/options");
+      const given = await proof.give();
       try {
         const r = await post<{ deleted: boolean; businesses_told: number }>(
           "/v1/me/delete",
-          deleteBody({ code: way === "code" ? code : undefined, password: way === "password" ? password : undefined, credential }),
+          deleteBody(given),
         );
         // Gone: this tab forgets the person, and the page that says so is
         // loaded afresh (signed out, nothing of the account left in memory).
@@ -408,7 +576,7 @@ export function DeleteAccountPage() {
       }
     }, false);
 
-  const ready = sure && !!way && (way === "code" ? code.length === 6 : way === "password" ? password.length > 0 : true);
+  const ready = sure && proof.ready;
   return (
     <>
       <p className="crumbs">
@@ -452,45 +620,7 @@ export function DeleteAccountPage() {
               Done: this device is proved. Now delete your account.
             </p>
           )}
-          {ways.length === 0 && <p>Your account has no way to prove it's you here. Add a phone number in Settings first.</p>}
-          {ways.length > 1 && (
-            <fieldset className="pc-choice">
-              <legend>How do you want to prove it?</legend>
-              {ways.map((w) => (
-                <label key={w} className="switch-line">
-                  <input type="radio" name="delete-proof" checked={way === w} onChange={() => (setWay(w), act.clear())} />{" "}
-                  <span>{w === "code" ? `A code to ${showPhone(phone)}` : w === "passkey" ? "Your passkey" : "Your password"}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {way === "code" &&
-            (sent ? (
-              <>
-                <p role="status">{sentWords(sent.sent_via, phone)}</p>
-                <CodeField
-                  label="Code to delete your account"
-                  code={code}
-                  setCode={setCode}
-                  left={left}
-                  busy={act.busy}
-                  sms={sent.sent_via !== "sms" && !testModeVia(sent.sent_via)}
-                  testCode={sent.test_code}
-                  onResend={sendCode}
-                />
-              </>
-            ) : (
-              <p>
-                <button type="button" disabled={act.busy} onClick={() => sendCode()} data-testid="delete-send-code">
-                  Send me a code
-                </button>
-              </p>
-            ))}
-          {way === "password" && (
-            <Field label="Your password">
-              <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            </Field>
-          )}
+          {proof.fields}
           {way === "passkey" && <p className="hint">Your browser asks for your passkey when you press Delete.</p>}
           <label className="switch-line">
             <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} data-testid="delete-sure" />{" "}

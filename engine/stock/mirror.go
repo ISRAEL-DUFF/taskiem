@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // KeptTable names the kept data table movements are copied to, in the
@@ -257,10 +258,13 @@ func (w *Sweeper) log() *slog.Logger {
 
 // Run sweeps until ctx ends.
 func (w *Sweeper) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, w.Stock.Pool, w.log(), jobwatch.Stock)
 	for {
-		if err := w.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := w.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			w.log().Error("stock: sweeping", "err", err)
 		}
+		jobwatch.Beat(ctx, w.Stock.Pool, w.log(), jobwatch.Stock, err)
 		select {
 		case <-ctx.Done():
 			return nil
