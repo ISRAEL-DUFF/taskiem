@@ -523,6 +523,7 @@ for (const scheme of ["light", "dark"] as const)
         user: { ...PERSON.user, needs_sign_in_way: true, sign_in_way_step: true },
         businesses: [{ id: "0192e2e0-0000-7000-8000-00000000b001", name: "Ada Kitchen", kind: "business", current: true, locked: false, lock: null }],
       };
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json(me)));
       await page.route("**/v1/me/passkeys", (r) => r.fulfill(json({ passkeys: [] })));
       await page.goto("/home");
@@ -562,6 +563,7 @@ for (const scheme of ["light", "dark"] as const)
       await check("a new account");
 
       // Signed in, on You.
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
       await youSettingsStandIns(page);
       // No chats yet, and no orders from shops (stage 2).
@@ -640,6 +642,7 @@ for (const scheme of ["light", "dark"] as const)
         await check(`/m/{code} offering ${choices.join(" and ")}`);
       }
       const chat = { id: "c1", business: "b1", name: "Mama's Kitchen", last: "Hello", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "unasked", ask_offers: true, hours: { open: true, line: "Open now" }, verified: { phone: true, business: true, payments: true, months: 14 }, lines: ["app", "whatsapp"] };
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -737,6 +740,7 @@ for (const scheme of ["light", "dark"] as const)
       const now = new Date().toISOString();
       const b1 = "0192e2e0-0000-7000-8000-00000000b201";
       const order = { business_id: b1, business: "Mama's Kitchen", reference: "MK-1", kind: "order", state: "awaiting_payment", summary: "2 × Jollof rice", total_kobo: 900_000, due_kobo: 900_000, pay: true, made_at: now, chat_id: "c1" };
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route(/\/v1\/me\/saved(\?|$)/, (r) => r.fulfill(json({ saved: [{ id: "s1", owner: "mine", name: "mum", title: "Mum", kind: "bank_account", hint: "GTBank ••6789", details: { bank_name: "Guaranty Trust Bank", account_number: "••6789", note: "For her birthday" }, check: { state: "unchecked", account_name: null, via: null, at: null }, to_change: true, created_at: now, updated_at: now }], limit: 500 })));
@@ -826,6 +830,7 @@ for (const scheme of ["light", "dark"] as const)
       };
       const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
       const b1 = "0192e2e0-0000-7000-8000-00000000b301";
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) =>
         r.fulfill(
           json({
@@ -1021,6 +1026,7 @@ for (const scheme of ["light", "dark"] as const)
       const kemi = card("p1", { contact_name: "Kemi (school)", online: true });
       const chat = { id: "c1", kind: "person", person_id: "p1", name: "Kemi (school)", gone: false, last: "See you", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, request: false, waiting: false, blocked: false, contact: true, phone: "+2348031234567", person: kemi };
       const req = { ...chat, id: "r1", person_id: "p2", name: "Tunde Bello", request: true, contact: false, phone: null, person: card("p2", { name: "Tunde Bello", in_contacts: false }) };
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -1204,6 +1210,7 @@ for (const scheme of ["light", "dark"] as const)
       });
       const closedWords = "Taskiem's moderators closed this group. No one can send messages in it, and it will be deleted on Fri 18 Dec 2026 unless its admins appeal.";
       const closed = group({ id: "g2", name: "Market deals", role: "admin", can_post: false, can_edit: false, closed: { at: now, until: now, words: closedWords, can_appeal: true, action_id: "a1", reason: "Scams" } });
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -1377,9 +1384,13 @@ for (const scheme of ["light", "dark"] as const)
       const later = new Date(Date.now() + 7 * 864e5).toISOString();
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
       const ops = (path: string, body: unknown) => page.route(`**/v1/ops${path}`, (r) => r.fulfill(json(body)));
-      await ops("/me", { operator: { id: "o1", email: "mod@taskiem.test", name: "Mod", auth_method: "passkey", expires_at: later }, reviewer: false });
+      await ops("/me", { operator: { id: "o1", email: "mod@taskiem.test", name: "Mod", auth_method: "passkey", expires_at: later, roles: ["owner"] }, reviewer: false, can: ["trust", "lawful", "health.view", "business.view"] });
       await ops("/people/overview", {
         open: { people_reports: 2, customer_reports: 1, held: 3, appeals: 1, lawful_requests: 1 },
+        closures_waiting: [
+          { action_id: "a7", person_id: "p7", name: "Bola Ade", why: "owns_business", since: now, businesses: ["Mama's Kitchen"] },
+          { action_id: "a8", person_id: "p8", name: "Kunle Oni", why: "failed", since: now, businesses: [] },
+        ],
         storage: [
           { table: "people_files", rows: 1200, bytes: 734003200 },
           { table: "people_messages", rows: 98000, bytes: 52428800 },
@@ -1414,6 +1425,8 @@ for (const scheme of ["light", "dark"] as const)
       await ops("/people/persons/p2", {
         person: { id: "p2", name: "Dayo Ola", active: true, deleted: false, suspended: false, created_at: now, reports_against: 2, held: 3, verdicts_week: 4, device_accounts: 3, requests_waiting: 1, requests_accepted: 0, requests_refused: 5 },
         actions: [{ id: "a1", action: "limit", reason: "Many requests deleted", operator: "operator:ana@taskiem.test", report_id: null, until: later, lifted_at: null, lifted_by: null, lift_reason: null, closed_at: null, close_note: null, created_at: now, appeal_id: null, appeal_state: null, appeal_text: null, appeal_at: null }],
+        in_business: "in_business",
+        closures_waiting: [{ action_id: "a1", person_id: "p2", name: "Dayo Ola", why: "in_business", since: now, businesses: ["Mama's Kitchen"] }],
       });
       await page.route(/\/v1\/ops\/people\/appeals\?/, (r) =>
         r.fulfill(json({ appeals: [{ id: "ap1", action_id: "a1", person_id: "p2", name: "Dayo Ola", action: "limit", action_reason: "Many requests deleted", operator: "operator:ana@taskiem.test", until: later, text: "I sell clothes and message buyers who asked me to.", state: "open", created_at: now, decided_by: null, decided_at: null, decision_note: null }] })),
@@ -1431,6 +1444,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.route(/\/v1\/ops\/voice\?days=/, (r) =>
         r.fulfill(json({
           days: 30, target_ms: 3000, businesses: 214, people: 391,
+          now: { languages: ["English", "Nigerian Pidgin"], reads: true, provider: "openai", host: "api.openai.com", model: "whisper-1", ends_at: later },
           places: [place("all", 12840, 9012, 2900, 6400), place("short", 9120, 7450, 2600, 5100), place("app", 8800, 6900, 2700, 5900), place("web", 2600, 2112, 3400, 7200), place("chat", 1440, 0, null, null)],
           total: use("All", 12840),
           areas: [use("Sales", 7200), use("Money in and out", 2900), use("Staff and payroll", 1240), use("Not understood", 640)],
@@ -1438,6 +1452,9 @@ for (const scheme of ["light", "dark"] as const)
         })),
       );
 
+      await page.route(/\/v1\/ops\/review-work\//, (r) =>
+        r.fulfill(json({ waits: true, taken_by: "operator:mod@taskiem.test", taken_at: now, mine: false, notes: [{ id: "n1", text: "Asked for the receipt", by: "operator:mod@taskiem.test", at: now, mine: true }] })),
+      );
       for (const [path, testid] of [
         ["/ops/people", "ops-people-storage"],
         ["/ops/people/reports", "ops-people-report"],
@@ -1498,6 +1515,7 @@ for (const scheme of ["light", "dark"] as const)
       await check("/ops/people/groups/{id}");
 
       // The person's side: the notice on You and Your standing with an appeal.
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
@@ -2586,6 +2604,7 @@ for (const scheme of ["light", "dark"] as const)
         const u = new URL(r.url());
         if (u.pathname.startsWith("/v1/")) asked.push(u.pathname);
       });
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await page.route(/\/v1\/me\/(chats|conversations|people|groups)(\?|$)/, (r) => r.fulfill(json({ chats: [], groups: [], unread: 0, requests: 0 })));
       await page.route("**/v1/me/storefront-orders?*", (r) => r.fulfill(json({ orders: [], waiting: false, waiting_count: 0 })));
@@ -2791,6 +2810,7 @@ for (const scheme of ["light", "dark"] as const)
       });
       let paidOrder = false;
       await page.route(/\/v1\//, (r) => r.fulfill(json({ error: "not here" }, 404)));
+      await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
       await page.route("**/v1/me", (r) => r.fulfill(json({ ...PERSON, businesses: [], second_proof: undefined })));
       await youSettingsStandIns(page);
       await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));

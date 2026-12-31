@@ -578,6 +578,10 @@ func (s *Server) slackDecision(ctx context.Context, pl slackPayload, value strin
 		s.slackReplace(ctx, pl, tr(s.chooseLang(ctx, claims.Tenant, addr, "").Tag, "slack.not_linked"))
 		return
 	}
+	// They were here, though they wrote nothing (taskiem_last_used).
+	if err := (&slackDMChannel{s: s, team: pl.Team.ID}).Touch(ctx, addr, true, false, nil); err != nil {
+		s.Logger.Warn("slack: touching a contact", "err", err)
+	}
 	ch := &slackChannel{s: s, tenant: claims.Tenant}
 	if err := s.converse(ctx, &chat{ch: ch, addr: addr, in: whatsapp.Inbound{ID: uuid.NewString(), Type: "interactive", Reply: value}}, user); err != nil {
 		s.Logger.Warn("slack: deciding", "err", err)
@@ -623,7 +627,7 @@ func (s *Server) slackReplace(ctx context.Context, pl slackPayload, note string)
 // tenant tx is scoped to.
 func slackAddrsTx(ctx context.Context, tx pgx.Tx, users []uuid.UUID) (map[uuid.UUID]string, error) {
 	rows, err := tx.Query(ctx, `SELECT b.user_id, 'sl:' || b.team_id || ':' || b.slack_user_id FROM slack_bindings b
-		WHERE b.verified_at IS NOT NULL AND b.user_id = ANY ($1)
+		WHERE b.verified_at IS NOT NULL AND b.user_id = ANY ($1) AND NOT taskiem_account_locked(b.user_id)
 		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = b.user_id AND m.tenant_id = b.tenant_id)`, users)
 	if err != nil {
 		return nil, err

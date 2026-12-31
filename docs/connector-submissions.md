@@ -95,7 +95,7 @@ An installed version is used exactly: new runs use the pinned version, never a n
 Reviewers are Taskiem operators on the reviewer list, working from the [operator console](operator-console.md) (signed in with a passkey, which it asks for again for each decision; the reviewer is who signed in) or from the operator CLI (database access, as for `taskiem billing` and `taskiem tenants`). Every decision is audited in the publisher's chain, and console decisions in the platform audit chain too.
 
 ```sh
-taskiem catalogue reviewers add reviewer@taskiem.example
+taskiem catalogue reviewers add reviewer@taskiem.example   # or an Owner, in the console
 taskiem catalogue publishers                           # pending namespaces
 taskiem catalogue publishers verify acme
 taskiem catalogue queue

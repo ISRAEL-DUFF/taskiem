@@ -348,7 +348,10 @@ func TestLinkOfferAtFirstInvoice(t *testing.T) {
 
 // linkRails issue account numbers on a connection that needs nothing
 // from the customer (as Taskiem's own wallet does for a business).
-type linkRails struct{ asked int }
+type linkRails struct {
+	invoicing.CapabilityRails // what the tests do not ask of it
+	asked                     int
+}
 
 var linkRail = invoicing.Rail{Connector: "iswallet", Connection: "main", Name: "iswallet", Events: map[string]bool{},
 	Caps: map[string]connector.CapabilityMap{"virtual_account": {Ignores: []string{"customer.email", "customer.phone", "customer.bvn", "customer.nin"}}}}

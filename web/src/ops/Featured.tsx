@@ -69,7 +69,7 @@ export function Featured() {
           }}
         >
           <label>
-            Business (its tenant id, from Tenants)
+            Business (its id, from Businesses)
             <input required value={f.business} onChange={(e) => setF({ ...f, business: e.target.value })} placeholder="0193…" />
           </label>
           <label>

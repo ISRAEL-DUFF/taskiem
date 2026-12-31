@@ -293,6 +293,7 @@ test("a member who is not an owner sees the settings but changes only words", as
   await signIn(page);
   const asked: Asked[] = [];
   await standIn(page, asked);
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r: Route) => {
     const res = await r.fetch();
     const me = (await res.json()) as { roles?: string[]; permissions?: string[] };
@@ -317,6 +318,7 @@ test("a member who is not an owner sees the settings but changes only words", as
 test("a reader sees the recognised suggestion but no Yes or No", async ({ page }) => {
   await signIn(page);
   await standIn(page, []);
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r: Route) => {
     const res = await r.fetch();
     const me = (await res.json()) as { permissions?: string[] };

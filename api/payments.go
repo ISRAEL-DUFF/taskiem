@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -284,6 +285,15 @@ func (e payRefused) Error() string { return e.msg }
 
 func refusePay(status int, code, msg string) error {
 	return payRefused{status: status, code: code, msg: msg}
+}
+
+// payHeld says a start refused by a hold on payments out as any refusal of
+// a payment is said, in the web, the app and chats.
+func payHeld(err error) error {
+	if h := (*payouts.Held)(nil); errors.As(err, &h) {
+		return refusePay(http.StatusLocked, payouts.Code, h.Error())
+	}
+	return err
 }
 
 // payFail answers a payment's refusal, or any other failure.
@@ -1431,9 +1441,9 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 		Trigger: map[string]any{"type": "manual", "body": map[string]any{"payment_id": x.ID.String(), "payee": x.Payee, "bank_code": x.bankCode,
 			"account_number": number, "amount_kobo": x.AmountKobo, "narration": narration, "purpose": x.Purpose, "needs_ok": needs != "",
 			"needs": needs, "account": x.Account, "account_name": deref(x.AccountName), "route": x.Route, "wallet_id": deref(x.toWallet)}},
-		StartedBy: p.Actor(), TriggerID: "payments/pay", DedupKey: "payment:" + x.ID.String()})
+		StartedBy: p.Actor(), TriggerID: "payments/pay", Pays: true, DedupKey: "payment:" + x.ID.String()})
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, payHeld(err)
 	}
 	return s.payRunStarted(r, x, ref.ID, needs, p, method)
 }
@@ -1810,7 +1820,11 @@ func PaymentsOps(store *runtime.Store, inv *invoicing.Invoices, reg *connector.R
 // server (tests).
 func (s *Server) PaymentsOps() payconn.Ops { return &payOps{s: s} }
 
-type payOps struct{ s *Server }
+type payOps struct {
+	s *Server
+	// also is written with how a payment ended, in the same transaction.
+	also func(pgx.Tx) error
+}
 
 // Prepare makes a payment a business's own workflow asks for: prepared,
 // for a person who may pay to confirm; it sends nothing.
@@ -1970,6 +1984,11 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 			}
 			if marked {
 				refunded, refundKobo = *order, amount
+			}
+		}
+		if o.also != nil && now == status {
+			if err := o.also(tx); err != nil {
+				return err
 			}
 		}
 		// Told in the chat it was prepared from, with its end (once).

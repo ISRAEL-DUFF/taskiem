@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // The template registry (docs/whatsapp.md#templates): per WhatsApp
@@ -227,6 +228,41 @@ func NotApprovedNote(statuses []TemplateStatus) string {
 		return ""
 	}
 	return "Until these templates are approved, their messages do not go on WhatsApp outside a person's 24-hour window and fall back (SMS, email, the web app): " + strings.Join(names, ", ") + "."
+}
+
+// TemplatesNote says which of the platform number's templates cannot be sent
+// and wait for one of Taskiem's staff: "" when none does. One that waits
+// for Meta is not among them.
+func TemplatesNote(waba string, statuses []TemplateStatus) string {
+	if waba == "" {
+		return ""
+	}
+	var stopped, unsent int
+	for _, s := range statuses {
+		switch s.Status {
+		case TemplateRejected, TemplatePaused, TemplateDisabled:
+			stopped++
+		case TemplateNotSubmitted:
+			if s.CheckedAt != nil { // else Meta has not been asked yet
+				unsent++
+			}
+		}
+	}
+	says := func(n int, one, more string) string {
+		if n == 1 {
+			return "1 message template " + one
+		}
+		return fmt.Sprintf("%d message templates %s", n, more)
+	}
+	switch {
+	case stopped > 0 && unsent > 0:
+		return says(stopped, "was stopped or refused by Meta", "were stopped or refused by Meta") + fmt.Sprintf(", and %d not submitted", unsent)
+	case stopped > 0:
+		return says(stopped, "was stopped or refused by Meta", "were stopped or refused by Meta")
+	case unsent > 0:
+		return says(unsent, "is not submitted to Meta", "are not submitted to Meta")
+	}
+	return ""
 }
 
 // metaView is what Meta lists of a template beyond its status: its
@@ -440,11 +476,11 @@ func (p *Platform) PollTemplates(ctx context.Context) error {
 	}
 	rows, err := p.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_own_numbers()`)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have numbers of their own: %w", errors.Join(append(errs, err)...)) // the round's own failure, not a tenant's
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have numbers of their own: %w", errors.Join(append(errs, err)...))
 	}
 	for _, t := range tenants {
 		q, err := p.ForTenant(ctx, t)
@@ -454,6 +490,9 @@ func (p *Platform) PollTemplates(ctx context.Context) error {
 		}
 		if !q.Own() {
 			continue
+		}
+		if err := q.checkNumber(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: %w", t, err))
 		}
 		if _, err := q.CheckTemplates(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: %w", t, err))
@@ -465,10 +504,13 @@ func (p *Platform) PollTemplates(ctx context.Context) error {
 // RunTemplatePolls polls at start and then every interval until ctx ends
 // (the api role).
 func (p *Platform) RunTemplatePolls(ctx context.Context, interval time.Duration) {
+	jobwatch.Began(ctx, p.Pool, p.Logger, jobwatch.Templates)
 	for {
-		if err := p.PollTemplates(ctx); err != nil && ctx.Err() == nil && p.Logger != nil {
+		err := p.PollTemplates(ctx)
+		if err != nil && ctx.Err() == nil && p.Logger != nil {
 			p.Logger.Warn("whatsapp: checking template statuses", "err", err)
 		}
+		jobwatch.Beat(ctx, p.Pool, p.Logger, jobwatch.Templates, err)
 		select {
 		case <-ctx.Done():
 			return

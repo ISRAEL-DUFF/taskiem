@@ -54,12 +54,16 @@ Future<void> passkeyProof(Auth auth) async {
 
 /// The ways, and what each asks, as the body of a sheet.
 class SecondProof extends StatefulWidget {
-  const SecondProof({super.key, required this.auth, required this.ways, required this.onProved, this.business});
+  const SecondProof({super.key, required this.auth, required this.ways, required this.onProved, this.business, this.inPage = false});
   final Auth auth;
   final ProofWays ways;
 
   /// The business that opens after (its name in the words), if any.
   final String? business;
+
+  /// A step of the way in, whose page says why it is asked and has its own
+  /// margins; not in a sheet.
+  final bool inPage;
 
   /// Proved: what next. Its failure is said here.
   final Future<void> Function() onProved;
@@ -137,8 +141,7 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
 
   /// Whether the link was opened: the server says (GET /v1/me).
   void _opened({bool quiet = false}) => _run(() async {
-        await widget.auth.refreshMe();
-        if (widget.auth.me?.secondProof?.deviceProved != true) {
+        if (!await widget.auth.deviceProved()) {
           if (quiet) return;
           throw ApiError(400, {'error': 'The link has not been opened yet. Open it from the email, then try again.'});
         }
@@ -166,8 +169,8 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
     final what = widget.business == null ? 'First' : 'Before ${widget.business} opens';
     final wrong = _error == null ? null : TkWrong(_error!);
     if (sent != null) {
-      return TkFormBody(
-        children: [
+      return _body(
+        [
           TkAsks(icon: 'b-mail', title: 'We sent a link to $sent', words: 'Open it on this phone within 15 minutes, then come back here and say so.'),
           ?wrong,
           TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', waits: false, onTap: _busy ? null : _opened),
@@ -175,9 +178,9 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
         ],
       );
     }
-    return TkFormBody(
-      children: [
-        TkSheetWords('This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.'),
+    return _body(
+      [
+        if (!widget.inPage) TkSheetWords('This is a new device for your account. $what, prove it\'s you another way. This keeps your businesses safe if your number ever goes to someone else.'),
         if (ways.passkey || ways.email)
           TkPanel(
             inset: 56,
@@ -194,6 +197,9 @@ class _SecondProofState extends State<SecondProof> with WidgetsBindingObserver {
       ],
     );
   }
+
+  Widget _body(List<Widget> children) =>
+      widget.inPage ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: children) : TkFormBody(children: children);
 }
 
 /// The second proof as a sheet of its own (You, Change number, an

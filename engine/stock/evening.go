@@ -13,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -65,12 +66,15 @@ func (e *Evening) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 5 * time.Minute
 	}
+	jobwatch.Began(ctx, e.Pool, e.log(), jobwatch.StockEvening)
 	for {
-		if n, err := e.Tick(ctx); err != nil && ctx.Err() == nil {
+		n, err := e.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			e.log().Error("stock: evening totals", "err", err)
 		} else if n > 0 {
 			e.log().Info("stock: evening totals queued", "businesses", n)
 		}
+		jobwatch.Beat(ctx, e.Pool, e.log(), jobwatch.StockEvening, err)
 		select {
 		case <-ctx.Done():
 			return nil

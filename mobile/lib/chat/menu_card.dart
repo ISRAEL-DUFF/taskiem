@@ -103,7 +103,7 @@ const _actionIcons = {
   'auto.status': 'b-clock', 'auto.build': 'b-plus', 'auto.run': 'b-play',
   'saved.all': 'b-bookmark', 'saved.add': 'b-plus', 'saved.ask': 'b-chat', 'saved.remind': 'b-bell', 'saved.reminders': 'b-list', 'saved.share': 'b-share', 'saved.import': 'b-upload',
   'school.students': 'b-school', 'school.debtors': 'b-hand', 'school.balance': 'b-wallet', 'school.today': 'b-bars', 'school.remind': 'b-bell', 'school.pay': 'b-fees', 'school.clear': 'b-gate',
-  'account.switch': 'b-swap', 'account.lang': 'b-globe', 'account.signin': 'b-key', 'account.plan': 'b-star',
+  'account.switch': 'b-swap', 'account.lang': 'b-globe', 'account.signin': 'b-key', 'account.plan': 'b-star', 'account.person': 'b-chat',
 };
 
 /// On the chat's own menu, as drawn: a parcel sent, a round.

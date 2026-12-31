@@ -57,56 +57,39 @@ func NewSMTPMailer(raw string) (*SMTPMailer, error) {
 	return &SMTPMailer{URL: u}, nil
 }
 
-// Send delivers one message.
-func (m *SMTPMailer) Send(ctx context.Context, from string, to []string, msg []byte) error {
-	host := m.URL.Hostname()
-	port := m.URL.Port()
-	if port == "" {
-		port = map[string]string{"smtp": "587", "smtps": "465"}[m.URL.Scheme]
-	}
-	d := net.Dialer{Timeout: 15 * time.Second}
-	var conn net.Conn
-	var err error
-	if m.URL.Scheme == "smtps" {
-		conn, err = (&tls.Dialer{NetDialer: &d, Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
-	} else {
-		conn, err = d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
-	}
+// RecipientError is an address the mail server refused: it says nothing of
+// the server.
+type RecipientError struct{ Err error }
+
+func (e *RecipientError) Error() string { return e.Err.Error() }
+func (e *RecipientError) Unwrap() error { return e.Err }
+
+// Check signs in to the mail server and leaves, sending nothing.
+func (m *SMTPMailer) Check(ctx context.Context) error {
+	c, err := m.open(ctx)
 	if err != nil {
-		return err
-	}
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	} else {
-		_ = conn.SetDeadline(time.Now().Add(time.Minute))
-	}
-	c, err := smtp.NewClient(conn, host)
-	if err != nil {
-		_ = conn.Close()
 		return err
 	}
 	defer func() { _ = c.Close() }()
-	pass, hasPass := m.URL.User.Password()
-	if m.URL.Scheme == "smtp" {
-		if ok, _ := c.Extension("STARTTLS"); ok {
-			if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
-				return err
-			}
-		} else if hasPass {
-			return errors.New("the mail server does not offer STARTTLS: refusing to send the password in the clear")
-		}
+	if err := c.Noop(); err != nil {
+		return err
 	}
-	if hasPass {
-		if err := c.Auth(smtp.PlainAuth("", m.URL.User.Username(), pass, host)); err != nil {
-			return err
-		}
+	return c.Quit()
+}
+
+// Send delivers one message.
+func (m *SMTPMailer) Send(ctx context.Context, from string, to []string, msg []byte) error {
+	c, err := m.open(ctx)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = c.Close() }()
 	if err := c.Mail(Address(from)); err != nil {
 		return err
 	}
 	for _, rcpt := range to {
 		if err := c.Rcpt(rcpt); err != nil {
-			return err
+			return &RecipientError{err}
 		}
 	}
 	w, err := c.Data()
@@ -120,4 +103,54 @@ func (m *SMTPMailer) Send(ctx context.Context, from string, to []string, msg []b
 		return err
 	}
 	return c.Quit()
+}
+
+// open connects to the mail server and signs in.
+func (m *SMTPMailer) open(ctx context.Context) (_ *smtp.Client, err error) {
+	host := m.URL.Hostname()
+	port := m.URL.Port()
+	if port == "" {
+		port = map[string]string{"smtp": "587", "smtps": "465"}[m.URL.Scheme]
+	}
+	d := net.Dialer{Timeout: 15 * time.Second}
+	var conn net.Conn
+	if m.URL.Scheme == "smtps" {
+		conn, err = (&tls.Dialer{NetDialer: &d, Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	} else {
+		conn, err = d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(time.Minute))
+	}
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = c.Close()
+		}
+	}()
+	pass, hasPass := m.URL.User.Password()
+	if m.URL.Scheme == "smtp" {
+		if ok, _ := c.Extension("STARTTLS"); ok {
+			if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
+				return nil, err
+			}
+		} else if hasPass {
+			return nil, errors.New("the mail server does not offer STARTTLS: refusing to send the password in the clear")
+		}
+	}
+	if hasPass {
+		if err := c.Auth(smtp.PlainAuth("", m.URL.User.Username(), pass, host)); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
@@ -75,7 +77,38 @@ func TestPayrollAfterLocking(t *testing.T) {
 	if e := owner.must(409, "GET", "/v1/payroll/payslips/"+zSlip, nil); e["code"] != "payslip_not_final" || e["error"] != "This payslip is ready once the payroll is locked." {
 		t.Fatalf("not final: %v", e)
 	}
-	approveAndLock(t, w, run, musa, musaPy, owner, ngoziPy)
+	// All payments out on hold: it cannot be locked, whose code came before
+	// or not.
+	ask := func(want int, action string) map[string]any {
+		t.Helper()
+		return owner.must(want, "POST", "/v1/payroll/runs/"+run+"/confirmations", map[string]any{"action": action, "key": uuid.NewString()})
+	}
+	hold := func(on bool) {
+		t.Helper()
+		sql := `UPDATE payout_holds SET lifted_by = 'x', lifted_why = 'x', lifted_at = now() WHERE lifted_at IS NULL`
+		if on {
+			sql = `INSERT INTO payout_holds (scope, reason, held_by) VALUES ('all', 'x', 'x')`
+		}
+		if _, err := w.env.DB.Admin.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := musa.must(202, "POST", "/v1/payroll/runs/"+run+"/confirmations", map[string]any{"action": "approve", "key": "h-a"})
+	hold(true)
+	musa.must(200, "POST", "/v1/payroll/runs/"+run+"/approve", map[string]any{"challenge_id": asked["challenge"].(map[string]any)["challenge_id"], "code": f.Code(musaPy), "key": "h-b"})
+	if e := ask(423, "lock"); e["code"] != "payouts_held" {
+		t.Fatalf("a code to lock under a hold: %v", e)
+	}
+	hold(false)
+	asked = ask(202, "lock")
+	hold(true)
+	lock := map[string]any{"challenge_id": asked["challenge"].(map[string]any)["challenge_id"], "code": f.Code(ngoziPy), "key": "h-c"}
+	owner.must(423, "POST", "/v1/payroll/runs/"+run+"/lock", lock)
+	if st := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil)["run"]; st.(map[string]any)["summary"].(map[string]any)["status"] != "APPROVED" {
+		t.Fatalf("under a hold: %v", st)
+	}
+	hold(false)
+	owner.must(200, "POST", "/v1/payroll/runs/"+run+"/lock", lock)
 
 	// Scheduled: the owner may pay now; Musa may not pay in Payrolla.
 	pay := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil)["payment"].(map[string]any)

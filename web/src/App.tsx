@@ -46,6 +46,8 @@ import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
+import { HelpCase, HelpPage } from "./pages/Help";
+import { SupportAccess } from "./pages/SupportAccess";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
@@ -67,6 +69,8 @@ import {
 } from "./ui";
 import { Reports } from "./pages/Reports";
 import { ForgotPassword, ResetPassword } from "./pages/Password";
+import { AccountRecovery } from "./pages/AccountRecovery";
+import { AccountBack, HeldPage } from "./pages/Reissued";
 import { SignInLink } from "./pages/SignInLink";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { Handoff } from "./pages/Handoff";
@@ -76,6 +80,7 @@ import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
 import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
+import { AnnouncementBanner } from "./pages/Announcement";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
 import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
@@ -342,6 +347,10 @@ function Shell() {
   if (loc.pathname === "/slack/added") return alone(<SlackAdded />);
   // An email added from chat, confirmed signed in or not.
   if (loc.pathname === "/confirm-email") return alone(<ConfirmEmail />);
+  // An account whose number went to someone else, taken back.
+  if (loc.pathname === "/account-back") return alone(<AccountBack />);
+  // The links of an account being recovered.
+  if (loc.pathname === "/account-recovery") return alone(<AccountRecovery />);
   // A deleted account (You's settings): said signed in or, after it, out.
   if (loc.pathname === "/account-deleted") return alone(<AccountDeleted />);
   // The published count of lawful requests (people-chatting §8.5), for anyone.
@@ -415,6 +424,8 @@ function Shell() {
       />
     );
   }
+  // "It's still mine", not proved yet: the proofs, whatever the address.
+  if (me.held) return alone(<HeldPage ways={me.second_proof?.ways ?? { passkey: false, email: false }} />);
   // The person's own side (You): a session in no business, invitations
   // waiting or not (taskiem-for-everyone §7).
   if (me.personal || (me.tenant_id === null && !me.gate_only)) {
@@ -928,6 +939,10 @@ function SignedIn() {
             )}
             <div className="spacer" />
             <VoiceMic place="nav" />
+            <NavLink to="/you/help">
+              <Icon name="info" />
+              Help
+            </NavLink>
             <div className="who">
               <span className="avatar" aria-hidden="true">
                 {initials(name)}
@@ -950,6 +965,7 @@ function SignedIn() {
           >
             <BillingBanner />
             <TermsBanner />
+            <AnnouncementBanner />
             <PushNotices open={pushOpen} onSignOut={() => void logout()} />
             <NotifyBanner />
             <PasskeyNudge />
@@ -986,6 +1002,9 @@ function SignedIn() {
                     <Route path="/you/pay" element={<MoneyOnYou />} />
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/support-access" element={<SupportAccess />} />
+                    <Route path="/you/help" element={<HelpPage />} />
+                    <Route path="/you/help/:id" element={<HelpCase />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
                     <Route

@@ -111,7 +111,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		}
 		out["signalled"], out["duplicate"] = len(woke), !fresh
 	}
-	n, started, ok := h.deliverNormalised(ctx, w, r, t, ev)
+	normal, n, started, ok := h.deliverNormalised(ctx, w, r, t, ev)
 	if !ok {
 		return nil, false
 	}
@@ -142,7 +142,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: runTrig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup,
-			Throttled: t.throttled, TriggerPII: triggerPII(ev),
+			Throttled: t.throttled, TriggerPII: triggerPII(ev), WhenUnpaid: eventUnpaid(normal),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)
@@ -298,15 +298,27 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return !g.soft.Allow(), true, true
 }
 
+// eventUnpaid is what a run the normalised event starts does on an unpaid
+// plan: a customer's payment is still acted on until orders stop.
+func eventUnpaid(event string) runtime.WhenUnpaid {
+	switch event {
+	case "payment.received", "virtual_account.credited", "pos.sale":
+		// Paid online, into an account number, or on the card machine.
+		return runtime.UnpaidUntilOrdersStop
+	}
+	return runtime.UnpaidRefused
+}
+
 // deliverNormalised delivers the rail's normalised event for a delivery
 // (connector/v1 rule 16), if it is one: to runs waiting on it (an
 // await_settlement waits on paystack@1:payout.settled correlated on the
 // payout_id, whichever rail it is), and as a new run of every workflow
 // whose capability_event trigger lists it. It reports the runs it woke and
-// started; on failure it has answered the delivery.
-func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (int, []uuid.UUID, bool) {
+// started; on failure it has answered the delivery. The name is the
+// normalised event's, "" for none.
+func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (string, int, []uuid.UUID, bool) {
 	if ev.conn == nil || len(ev.conn.Manifest.Events) == 0 || ev.test {
-		return 0, nil, true
+		return "", 0, nil, true
 	}
 	body := ev.body
 	if enrich := ev.conn.Enrichers[ev.name]; enrich != nil {
@@ -315,18 +327,18 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		b, err := h.enrich(ctx, enrich, t.tenant, ev.env, ev.conn, t.connection, nil, ev.body)
 		if err != nil {
 			h.unavailable(w, r, fmt.Errorf("completing the event: %w", err))
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		body = b
 	}
 	act := map[string]any{"body": body, "headers": map[string]any{}, "query": map[string]any{}, "item": ev.item}
 	name, fields, err := ev.conn.Manifest.EventOf(ev.name, act)
 	if err != nil {
-		return 0, nil, true // none, or a delivery its mapping cannot read: the trigger's own signal went out
+		return "", 0, nil, true // none, or a delivery its mapping cannot read: the trigger's own signal went out
 	}
 	spec, ok := capability.GetEvent(name)
 	if !ok {
-		return 0, nil, true
+		return "", 0, nil, true
 	}
 	// The money log hears every movement in prod, whether or not a
 	// workflow listens (decision 0045); the books' events are records of
@@ -335,7 +347,7 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 	if h.MoneyLog != nil && ev.env == "prod" && spec.Kind == "rail" {
 		if _, err := h.MoneyLog.RecordEvent(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection, name, fields); err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		// What the rail paid to the business's bank is not a movement of its
 		// own: it is kept as a payout of sales the log has.
@@ -348,7 +360,7 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 				return settlements.Heard(ctx, tx, t.tenant, channel, ev.conn.Manifest.Name, fields, time.Now())
 			}); err != nil {
 				h.unavailable(w, r, err)
-				return 0, nil, false
+				return "", 0, nil, false
 			}
 		}
 	}
@@ -359,7 +371,7 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 			map[string]any{"event": name, "fields": fields})
 		if err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		woken = len(woke)
 	}
@@ -375,15 +387,15 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: trig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup + ":" + name,
-			Throttled: t.throttled,
+			Throttled: t.throttled, WhenUnpaid: eventUnpaid(name),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		if errors.Is(err, runtime.ErrTenantSuspended) {
 			h.suspended(w, r, t.tenant)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
 			h.Logger.Warn("event not started: capability", "tenant", t.tenant, "workflow", s.workflow, "env", ev.env, "err", ce.Error())
@@ -391,11 +403,11 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		}
 		if err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		runs = append(runs, run.ID)
 	}
-	return woken, runs, true
+	return name, woken, runs, true
 }
 
 func asList(v any) []string {

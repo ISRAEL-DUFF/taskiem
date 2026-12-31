@@ -10,7 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  go:
+  # Go: lint, and every test but the api package's, whose 1,700 or so had
+  # grown to most of the run and reached its limit (28 December 2026). They
+  # run in three shards side by side (go-api), each on its own runner with
+  # its own Postgres. go is green only when both are, and is the name the
+  # image job and branch protection wait on.
+  go-tests:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -82,12 +87,11 @@ jobs:
           curl -sf -H "X-Vault-Token: dev" -X POST http://127.0.0.1:8200/v1/transit/keys/taskiem-root
           echo "TASKIEM_TEST_OPENBAO_ADDR=http://127.0.0.1:8200" >> "$GITHUB_ENV"
       # Each database test gets a copy of one migrated template (dbtest):
-      # migrating every test's database from nothing had grown to most of
-      # the api package's run, which reached this limit on a slow runner
-      # (8 November 2026). The limit is there for a hung test, not a slow
+      # migrating every test's database from nothing had reached this limit
+      # on a slow runner (8 November 2026). The limit is there for a hung test, not a slow
       # runner.
       - name: Unit and database tests
-        run: go test -count=1 -timeout 45m -tags e2e ./...
+        run: go list -tags e2e ./... | grep -vx 'github.com/israel-duff/taskiem/api' | xargs go test -count=1 -timeout 45m -tags e2e
       # Each theme draws every public page with its own templates (decision
       # 0042): the public host's suite runs again in the other two.
       - name: Public pages in every theme
@@ -105,6 +109,56 @@ jobs:
         run: go run ./tools/docsite -out "$RUNNER_TEMP/site" -app https://app.example.ng -whatsapp 2348000000000
       - name: Migrations apply cleanly with the CLI
         run: go run ./cmd/taskiem migrate --dsn "$TASKIEM_TEST_DATABASE_URL"
+
+  go-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      TASKIEM_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      # Every third test by name, from the package's own list, so a new one
+      # is in a shard without being named here.
+      - name: The api package's tests, a third of them
+        working-directory: api
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          go test -tags e2e -list . . | grep -E '^(Test|Example|Fuzz)' | sort > "$RUNNER_TEMP/all"
+          awk -v n="$SHARD" 'NR % 3 == n - 1' "$RUNNER_TEMP/all" > "$RUNNER_TEMP/mine"
+          echo "$(wc -l < "$RUNNER_TEMP/mine") of $(wc -l < "$RUNNER_TEMP/all") tests"
+          test "$(wc -l < "$RUNNER_TEMP/mine")" -gt 100
+          go test -count=1 -timeout 40m -tags e2e -run "^($(paste -sd'|' "$RUNNER_TEMP/mine"))\$" .
+
+  go:
+    needs: [go-tests, go-api]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every Go test passed
+        env:
+          TESTS: ${{ needs.go-tests.result }}
+          API: ${{ needs.go-api.result }}
+        run: |
+          echo "go-tests: $TESTS, go-api: $API"
+          test "$TESTS" = success && test "$API" = success
 
   # The database crash suite (G1: "the database primary killed mid-run"):
   # TestDatabaseCrashSuite kills this job's Postgres container (SIGKILL, so
@@ -634,13 +688,20 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/bin/sudo-vps"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Ports on 127.0.0.1 only
+        # Some runners come with a program (outbound-proxy) on
+        # 127.0.0.2:443, beside which nothing can take 443 on every address, as a server's Caddy
+        # does. This job only asks at localhost.
+        run: |
+          sed -i 's/ports: \["80:80", "443:443", "443:443\/udp"\]/ports: ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443\/udp"]/' deploy/vm/docker-compose.yml
+          grep -qF '"127.0.0.1:443:443"' deploy/vm/docker-compose.yml
       - name: The ports a server serves on are free
         # Now and then something on GitHub's machine holds 443 (11 of 85
         # runs in late December 2026), and Caddy could not start: wait for
-        # it, and say what it is.
+        # it, and say what it is. One on 127.0.0.2 is in nobody's way (above).
         run: |
           for i in $(seq 60); do
-            held=$(sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )')
+            held=$(sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' | grep -v '127\.0\.0\.2:' || true)
             [ -n "$held" ] || exit 0
             echo "held ($i): $held"
             sleep 2
@@ -741,6 +802,10 @@ jobs:
           curl -fsk -X PUT -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' -d '{"value":"v"}' https://localhost/v1/secrets/prod/ci_three
       - if: failure()
         run: |
+          # What holds the ports, should the install find one in use.
+          sudo ss -tuanp '( sport = :80 or sport = :443 )' || true
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
+          sudo docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' || true
           sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' || true
           sudo docker compose --project-directory /opt/taskiem logs --tail 200 || true
           sudo cat /var/lib/taskiem-vps/last-update.log || true

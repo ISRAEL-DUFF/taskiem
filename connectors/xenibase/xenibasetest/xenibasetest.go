@@ -783,6 +783,8 @@ func (f *Fake) route(w http.ResponseWriter, r *http.Request, data bool) {
 		view := p.view(f)
 		f.mu.Unlock()
 		reply(w, http.StatusOK, view)
+	case r.Method == http.MethodDelete && len(seg) == 4 && seg[2] == "projects":
+		f.serveDeleteProject(w, r, tok, seg[3])
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects":
 		f.mu.Lock()
 		items := []any{}

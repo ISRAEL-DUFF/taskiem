@@ -244,6 +244,14 @@ func (c *client) project(ctx context.Context, id string) (projectInfo, error) {
 	return p, err
 }
 
+// deleteProject queues the deletion of a project. Xenibase keeps its final
+// backup for 30 days, unless told to take none.
+func (c *client) deleteProject(ctx context.Context, id, name string) (operation, error) {
+	var op operation
+	err := c.do(ctx, http.MethodDelete, "/api/v1/projects/"+url.PathEscape(id)+"?skip_final_backup=true&confirm="+url.QueryEscape(name), nil, &op)
+	return op, err
+}
+
 func (c *client) operation(ctx context.Context, id string) (operation, error) {
 	var op operation
 	err := c.do(ctx, http.MethodGet, "/api/v1/operations/"+url.PathEscape(id), nil, &op)

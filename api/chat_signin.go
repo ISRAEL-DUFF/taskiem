@@ -164,7 +164,9 @@ func (s *Server) chatSigninSend(ctx context.Context, number, ip, agent string) e
 		if home != uuid.Nil {
 			l = s.chooseLang(ctx, home, addr, "").Tag
 		}
-		if _, err := s.Telegram.Client.SendMessage(ctx, *tg, tr(l, "chat.signin.code", "code", code), nil); err != nil {
+		_, err := s.Telegram.Client.SendMessage(ctx, *tg, tr(l, "chat.signin.code", "code", code), nil)
+		s.Costs.TelegramCode(err)
+		if err != nil {
 			return err
 		}
 	}

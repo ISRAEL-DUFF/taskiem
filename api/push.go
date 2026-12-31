@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/push"
@@ -357,10 +358,13 @@ func (s *Server) RunPush(ctx context.Context) {
 	if !s.Push.Enabled() {
 		// Nothing is sent, but devices left may still have pushes queued:
 		// they go after their life, so the queue does not grow.
+		s.jobBegan(ctx, jobwatch.PushExpiry)
 		for ctx.Err() == nil {
-			if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_push_expire($1::interval)`, (push.TTL * time.Second).String()); err != nil && ctx.Err() == nil {
+			_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_push_expire($1::interval)`, (push.TTL * time.Second).String())
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Warn("push: expiring the queue", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.PushExpiry, err)
 			select {
 			case <-ctx.Done():
 			case <-time.After(time.Hour):
@@ -368,10 +372,13 @@ func (s *Server) RunPush(ctx context.Context) {
 		}
 		return
 	}
+	s.jobBegan(ctx, jobwatch.Push)
 	for ctx.Err() == nil {
-		if _, err := s.DrainPush(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.DrainPush(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Warn("push: sending the queue", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Push, err)
 		s.waitForPush(ctx)
 	}
 }

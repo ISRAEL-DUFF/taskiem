@@ -176,10 +176,11 @@ func TestSaleSaidMissing(t *testing.T) {
 
 // salesRail answers list_sales, terminal by terminal.
 type salesRail struct {
-	sales map[string][]any
-	fail  map[string]error
-	most  int // sales one read holds; 0 for any number
-	asked []map[string]any
+	invoicing.CapabilityRails // what the tests do not ask of it
+	sales                     map[string][]any
+	fail                      map[string]error
+	most                      int // sales one read holds; 0 for any number
+	asked                     []map[string]any
 	// is answers get_sale, by reference, where the company has it.
 	is     map[string]any
 	looked []string

@@ -20,12 +20,12 @@ import 'config.dart';
 /// one with its own reading in [appPageOf], is added there too
 /// (test/applinks_test.dart compares them).
 const appPageForms = [
-  'chat', 'approvals', 'invoices/[^/]+', 'trade-orders/[^/]+', 'storefront/orders/[^/]+', 'bills/[^/]+', 'purchases/[^/]+', //
+  'chat', 'approvals', 'support-access', 'invoices/[^/]+', 'trade-orders/[^/]+', 'storefront/orders/[^/]+', 'bills/[^/]+', 'purchases/[^/]+', //
   'payments', 'payments/[^/]+', 'payments/batches/[^/]+',
   'payroll', 'payroll/staff', 'payroll/runs/[^/]+', 'payroll/team', 'payroll/account-changes', 'payroll/settings', 'payroll/schedules', //
   'payroll/me', 'payroll/me/payslips/[^/]+',
   'you', 'you/chats', 'you/chats/[^/]+', 'you/orders', 'you/orders/[^/]+/[^/]+', 'you/discover', 'you/discover/[^/]+', //
-  'you/people/[^/]+', 'you/people/requests/[^/]+', 'you/groups/[^/]+',
+  'you/people/[^/]+', 'you/people/requests/[^/]+', 'you/groups/[^/]+', 'you/help', 'you/help/[^/]+',
 ];
 final _opens = RegExp('^/(${appPageForms.join('|')})/?\$');
 

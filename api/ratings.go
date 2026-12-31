@@ -828,20 +828,41 @@ func reportedRatingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ids []u
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[reportedRating])
 }
 
-// decideRatingsTx keeps (approve) or removes (reject) a review's ratings
-// still waiting; the business in scope. It answers what the owner is told.
-func decideRatingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, detail json.RawMessage, approve bool, note string) ([2]string, error) {
-	review := map[bool]string{true: "kept", false: "removed"}[approve]
-	_, err := tx.Exec(ctx, `UPDATE order_ratings SET review = $3, reviewed_at = now() WHERE tenant_id = $1 AND id = ANY ($2) AND review = 'pending'`,
-		tenant, reviewRatingIDs(detail), review)
-	if approve {
-		body := "Taskiem looked at the rating you reported and kept it: it shows again."
-		if note != "" {
-			body += " " + note
-		}
-		return [2]string{"A rating you reported stays", body}, err
+// decideRatingsTx keeps a review's ratings still waiting (approve) but those
+// in remove, or removes them all (reject); the business in scope. It answers
+// what the owner is told.
+func decideRatingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, detail json.RawMessage, approve bool, remove []uuid.UUID, note string) ([2]string, error) {
+	rows, err := tx.Query(ctx, `UPDATE order_ratings SET review = CASE WHEN $3 AND NOT id = ANY ($4) THEN 'kept' ELSE 'removed' END, reviewed_at = now()
+		WHERE tenant_id = $1 AND id = ANY ($2) AND review = 'pending' RETURNING review`, tenant, reviewRatingIDs(detail), approve, nonNil(remove))
+	if err != nil {
+		return [2]string{}, err
 	}
-	return [2]string{"A rating you reported was removed", "Taskiem looked at the rating you reported and removed it."}, err
+	done, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return [2]string{}, err
+	}
+	kept, gone := 0, 0
+	for _, d := range done {
+		if d == "kept" {
+			kept++
+		} else {
+			gone++
+		}
+	}
+	if note != "" {
+		note = " " + note
+	}
+	switch {
+	case kept > 0 && gone > 0:
+		return [2]string{"Taskiem looked at the ratings you reported", fmt.Sprintf("Removed: %d. Kept, and shown again: %d.%s", gone, kept, note)}, nil
+	case gone > 1:
+		return [2]string{"The ratings you reported were removed", "Taskiem looked at the ratings you reported and removed them."}, nil
+	case gone == 1 || !approve:
+		return [2]string{"A rating you reported was removed", "Taskiem looked at the rating you reported and removed it."}, nil
+	case kept > 1:
+		return [2]string{"The ratings you reported stay", "Taskiem looked at the ratings you reported and kept them: they show again." + note}, nil
+	}
+	return [2]string{"A rating you reported stays", "Taskiem looked at the rating you reported and kept it: it shows again." + note}, nil
 }
 
 // --- an item's page ---

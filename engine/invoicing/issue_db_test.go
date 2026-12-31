@@ -17,8 +17,9 @@ import (
 // issuerRails stand for a Paystack connection (needs an email, names the
 // account itself) and an iswallet one (needs the wallet, takes a name).
 type issuerRails struct {
-	asked []map[string]any
-	fail  error
+	invoicing.CapabilityRails // what the tests do not ask of it
+	asked                     []map[string]any
+	fail                      error
 }
 
 var (

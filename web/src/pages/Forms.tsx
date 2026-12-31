@@ -34,6 +34,8 @@ export interface FormInfo {
   embed_url: string;
   /** The storefront's order form this form became (Sell something with this form). */
   sells_as?: string | null;
+  /** Why Taskiem stopped the form, while it is suspended. */
+  suspended_reason?: string | null;
 }
 
 export interface FormSubmission {
@@ -247,7 +249,12 @@ function FormCard({ form: f, sites, onChange }: { form: FormInfo; sites?: string
           ))}
         </div>
       )}
-      {f.status === "suspended" && <div className="error">Taskiem's operators suspended this form. Contact support to have it looked at.</div>}
+      {f.status === "suspended" && (
+        <div className="error">
+          Taskiem stopped this form{f.suspended_reason ? `: ${f.suspended_reason}` : "."} It takes no answers. To have it looked at again, contact Taskiem
+          support.
+        </div>
+      )}
       <ErrorBox error={act.error} />
       <div className="toolbar">
         {publish && !f.sells_as && f.status !== "live" && (

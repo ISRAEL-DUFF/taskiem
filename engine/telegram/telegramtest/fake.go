@@ -58,6 +58,14 @@ type Bot struct {
 	blocked   map[int64]bool
 	files     map[string]file // by file id
 	downloads int
+	webhook   string // what getWebhookInfo answers when none was set
+}
+
+// SetWebhookURL is the webhook the bot has before any setWebhook.
+func (b *Bot) SetWebhookURL(u string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.webhook = u
 }
 
 // FailEdits makes editMessageText and editMessageCaption refuse ("message
@@ -353,6 +361,15 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		b.calls = append(b.calls, c)
 		answer(w, true)
+		return
+	case "getWebhookInfo":
+		url := b.webhook
+		for _, c := range b.calls {
+			if c.Method == "setWebhook" {
+				url = c.URL
+			}
+		}
+		answer(w, map[string]any{"url": url, "has_custom_certificate": false, "pending_update_count": 0})
 		return
 	case "setWebhook":
 		if !strings.HasPrefix(in.URL, "https://") && !strings.HasPrefix(in.URL, "http://") {

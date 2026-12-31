@@ -13,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // A form left half-filled (docs/spec/forms-that-sell.md §6, §10): the
@@ -202,6 +203,7 @@ func (s *Service) recordKeep(ctx context.Context, x keepRow) error {
 	var k Keep
 	if err := s.Keys.Open(KeepAAD(*scope), x.payload, &k); err != nil {
 		s.log().Warn("forms: a keep that does not open; dropped")
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Kept, x.tenant)
 		return nil //nolint:nilerr // dropped: it is taken off the inbox, never retried
 	}
 	if k.Check() != nil {

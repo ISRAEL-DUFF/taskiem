@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Catalogues live in messages/<tag>.json. English (en.json) is the source:
@@ -58,18 +59,23 @@ type Catalog struct {
 
 var (
 	defaultOnce sync.Once
-	defaultCat  *Catalog
+	defaultCat  atomic.Pointer[Catalog] // the embedded one, with what was reviewed (Use)
 	defaultErr  error
 )
 
-// Default is the embedded catalogues. It panics if they do not parse (a
-// test checks that they do).
+// Default is the embedded catalogues, with the texts native speakers
+// reviewed in their place (Use). It panics if they do not parse (a test
+// checks that they do).
 func Default() *Catalog {
-	defaultOnce.Do(func() { defaultCat, defaultErr = Load() })
+	defaultOnce.Do(func() {
+		c, err := Load()
+		defaultErr = err
+		defaultCat.Store(c)
+	})
 	if defaultErr != nil {
 		panic(defaultErr)
 	}
-	return defaultCat
+	return defaultCat.Load()
 }
 
 // Load parses the embedded catalogues.
@@ -216,7 +222,7 @@ func fill(s string, kv []string) string {
 	return strings.NewReplacer(pairs...).Replace(s)
 }
 
-var placeholderRe = regexp.MustCompile(`\{[a-z_]+\}`)
+var placeholderRe = regexp.MustCompile(`\{[a-z][a-z0-9_]*\}`)
 
 // Placeholders are the {names} a text uses, sorted, without repeats.
 func Placeholders(s string) []string {

@@ -235,7 +235,7 @@ Below the cards:
 - **Invoices** come as PDFs with VAT, numbered, to your email and your chat.
 - **Pay** by card or bank transfer through Paystack. (confirm Flutterwave too)
 
-FAQ: *What happens when I go over?* *Can I pay yearly?* *What if I stop paying?* (seven days' grace, then new runs pause; nothing is deleted for the retention period) *Do you charge for failed runs?* (no).
+FAQ: *What happens when I go over?* *Can I pay yearly?* *What if I stop paying?* (seven days' grace, then reports and automations pause; customer orders go on for 30 days and withdrawals always; nothing is deleted for the retention period) *Do you charge for failed runs?* (no).
 
 ## Trust (`/trust`)
 

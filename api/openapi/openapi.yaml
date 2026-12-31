@@ -19591,6 +19591,63 @@ paths:
                 $ref: '#/components/schemas/ChatCard'
         default:
           $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/report:
+    post:
+      operationId: reportLinkChat
+      tags:
+      - Links
+      summary: Report the other business to Taskiem
+      description: 'Sends the last 20 messages of this side''s copy to Taskiem''s moderators, only with `consent: true` (400 without). A person of the business makes it, not a key (403). A few a day (429). The other business is not told.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: chat.trade
+      x-taskiem-all-environments: true
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, consent]
+              properties:
+                reason:
+                  type: string
+                  enum: [spam, scam, abuse, other]
+                note:
+                  type: string
+                  maxLength: 1000
+                consent:
+                  type: boolean
+      responses:
+        '201':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, messages_sent, said]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  messages_sent:
+                    type: boolean
+                  said:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/typing:
     post:
       operationId: linkTyping
@@ -32772,7 +32829,10 @@ paths:
       description: 'Takes only `application/json`. A number that belongs to an account (its phone, or a WhatsApp or Telegram
         binding) signs in to it, on the person''s own side: a personal session (`tenant_id` null, `auth_method` `phone`),
         delivered as signing in is (`status: signed_in`). A new number answers `status: new` with a `ticket` for
-        POST /v1/auth/phone/create, good for 15 minutes, once. 401 `code_wrong` for a wrong or expired code, or
+        POST /v1/auth/phone/create, good for 15 minutes, once. A number whose personal account was unused for 180 days,
+        on a device not used with it before, answers `status: ask_new` with such a ticket and nothing of the account: ask "Is
+        this a new number for you?", then POST /v1/auth/phone/create with `new_to_me` (yes) or POST
+        /v1/auth/phone/mine (no). 401 `code_wrong` for a wrong or expired code, or
         `phone_signin_off` when the person turned signing in by code off; 429 `locked` after five wrong codes; 400
         `phone_invalid` for a number that is not one.'
       security: []
@@ -32810,7 +32870,8 @@ paths:
       description: 'Takes only `application/json`. Uses the ticket a new number''s code gave. The person gives their name and
         confirms they are 18 or over and agree to the terms and privacy notice (400 without either). The account has no
         password and no email yet (its sign-in name is a placeholder that receives no mail); the number is its phone. It is
-        signed in to its own side (`status: created`). 401 `ticket_expired` for a ticket used or expired; 409 when the number
+        signed in to its own side (`status: created`). With `new_to_me` (after `ask_new`), the account that had the number is
+        set aside in the same step: it waits 90 days for its owner, then is deleted. 401 `ticket_expired` for a ticket used or expired; 409 when the number
         belongs to an account by now.'
       security: []
       requestBody:
@@ -32829,6 +32890,17 @@ paths:
                   type: boolean
                 terms:
                   type: boolean
+                terms_version:
+                  type: string
+                  description: The version of the terms that was shown (`terms` on GET /v1/signup). When others are in force
+                    by now nothing is made, the ticket stays good, and the answer is 409 with `terms_changed` and `terms`, the
+                    ones to read. Left out, agreeing is taken only when the versions in force have stood for an hour.
+                privacy_version:
+                  type: string
+                  description: The version of the privacy notice that was shown.
+                new_to_me:
+                  type: boolean
+                  description: The answer "Yes, it's new to me" to `ask_new`.
                 bearer:
                   type: boolean
                 device:
@@ -32840,6 +32912,176 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PhoneSignin'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/phone/mine:
+    post:
+      operationId: phoneStillMine
+      tags:
+      - Authentication
+      summary: Say a long unused number is still yours
+      description: 'Takes only `application/json`. The answer "No, it''s still mine" to `ask_new`, with its ticket, which it does
+        not use up. `status: prove` with `ways` and a held session (delivered as signing in is), which reaches only GET /v1/me,
+        /v1/auth/second-proof/* and signing out until one of the ways proves this device; then it is an ordinary personal
+        session. `status: no_way` with no session when the account has no way to prove it (add one on the old phone, or
+        write to `support_email`). 401 `ticket_expired`.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket]
+              properties:
+                ticket:
+                  type: string
+                bearer:
+                  type: boolean
+                device:
+                  $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '200':
+          description: How to prove it, or that there is no way to here
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneSignin'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/set-aside/claim:
+    post:
+      operationId: claimSetAside
+      tags:
+      - Authentication
+      summary: Take back an account whose number went to someone else
+      description: 'Takes only `application/json`. An account set aside (POST /v1/auth/phone/create with `new_to_me`) is kept 90
+        days for its owner, whose confirmed email is sent a link with a token. It signs them in to the account once, on
+        their own side, and proves the device; the account has no phone until they add one (POST /v1/me/phone/start). 401
+        for a link used or expired.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                bearer:
+                  type: boolean
+                device:
+                  $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhoneSignin'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/recovery/look:
+    post:
+      operationId: lookRecovery
+      tags:
+      - Authentication
+      summary: What the link of a recovery does, without using it
+      description: 'Someone who lost their phone asked Taskiem support for their account back. The number they have now is sent a link that says yes (`confirms`), and every contact the account had one that stops it. Says nothing about whose account it is. 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: What the link of a recovery does, without using it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirms, confirmed, state, ends_at]
+                properties:
+                  confirms:
+                    type: boolean
+                  confirmed:
+                    type: boolean
+                  state:
+                    type: string
+                    enum: [waiting, stopped, done]
+                  ends_at:
+                    type: string
+                    format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/recovery/confirm:
+    post:
+      operationId: confirmRecovery
+      tags:
+      - Authentication
+      summary: The new number says yes to a recovery
+      description: 'With the link sent to the number the account goes to. Nothing happens before `ends_at` (POST /v1/auth/recovery/look). 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: The new number says yes to a recovery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmed]
+                properties:
+                  confirmed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/recovery/stop:
+    post:
+      operationId: stopRecovery
+      tags:
+      - Authentication
+      summary: Stop a recovery
+      description: 'With any of its links, by whoever did not ask for it. The account stays locked, and support is told. 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: Stop a recovery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/auth/chat/link/peek:
@@ -33458,7 +33700,8 @@ paths:
           type: string
           enum:
           - html
-        description: The printable invoice as HTML
+          - pdf
+        description: The printable invoice, as HTML or as a PDF
       responses:
         '200':
           description: The invoice
@@ -33469,8 +33712,47 @@ paths:
             text/html:
               schema:
                 type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '404':
           description: No such invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/billing/credit-notes/{id}:
+    get:
+      operationId: getBillingCreditNote
+      tags:
+      - Billing
+      summary: Get a credit note from Taskiem
+      description: What Taskiem took off an invoice that was paid, as a PDF.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: billing.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Credit note id
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No such credit note.
           content:
             application/json:
               schema:
@@ -48147,6 +48429,155 @@ paths:
                     description: The payments connection the list is from ("iswallet/taskiem"), to send back as `code_from`; empty for the list by name alone.
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/data-copy/start:
+    post:
+      operationId: dataCopyStart
+      tags:
+      - You
+      summary: Ask for a code to get a copy of your data
+      description: 'A six-digit code to the account''s phone (by WhatsApp, else SMS; `via: "sms"` asks for SMS), good
+        only for asking for a copy (POST /v1/me/data-copy). 409 `no_phone` for an account with no phone; 429 as other
+        codes are limited. A personal session reaches it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                via:
+                  type: string
+                  enum: [whatsapp, sms]
+      responses:
+        '202':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sent_via, expires_in]
+                properties:
+                  sent_via:
+                    type: string
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
+                  expires_in:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy/passkey/options:
+    post:
+      operationId: dataCopyPasskeyOptions
+      tags:
+      - You
+      summary: A passkey challenge for getting a copy of your data
+      description: WebAuthn assertion options (`publicKey`) for the person's own passkeys, good only for asking
+        for a copy (POST /v1/me/data-copy with `credential`). 409 `no_passkey` without one.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy:
+    post:
+      operationId: askDataCopy
+      tags:
+      - You
+      summary: Ask for a copy of your data
+      description: 'With a fresh proof: `code` (from POST /v1/me/data-copy/start), `credential` (a passkey assertion for a
+        challenge from POST /v1/me/data-copy/passkey/options) or `password`. Answers the address that downloads the copy, for this
+        person signed in, for half an hour. A session made by a code on a device with no second proof, of a person who
+        could give one, proves it first (401 `second_proof_required` with `ways`). Three a day. The person is told on
+        their devices and by email. Audited in the platform''s chain as `account.copy`. 401 `code_wrong`,
+        `password_wrong` or `passkey_wrong`; 403 `reauth` without a proof.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                password:
+                  type: string
+                credential:
+                  $ref: '#/components/schemas/PasskeyCredential'
+      responses:
+        '201':
+          description: Ready to download
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, expires_in]
+                properties:
+                  url:
+                    type: string
+                    description: A path of this server.
+                  expires_in:
+                    type: integer
+                    description: Seconds.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy/{token}:
+    get:
+      operationId: dataCopy
+      tags:
+      - You
+      summary: Download a copy of your data
+      description: 'A zip, made as it is downloaded and never kept: `index.html` and `pages` to read, `data` with the same as
+        JSON, `files` with the photo and the files in chats, and `README.txt`, which says what could not be read. It holds what the
+        person''s own pages show them. 404 for another person''s link or one that expired.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The copy
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/delete/start:
     post:
       operationId: deleteAccountStart
@@ -48237,8 +48668,8 @@ paths:
         and for their app orders, which are never claimable by the number''s next holder. Every session ends (the cookie
         is cleared); the phone, devices, second proofs, codes, passkeys, chat bindings, chats, files, saved addresses,
         devices for pushes, photo and settings go; the account row is emptied and kept so businesses'' records keep
-        their keys. Audited in the platform''s chain as `account.delete`. 401 `code_wrong` or `password_wrong`; 403
-        `reauth` without a proof; 400 without `confirm`.'
+        their keys. Audited in the platform''s chain as `account.delete`. 401 `code_wrong`, `password_wrong` or
+        `passkey_wrong`; 403 `reauth` without a proof; 400 without `confirm`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -48356,6 +48787,156 @@ paths:
       responses:
         '204':
           description: Removed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/support:
+    get:
+      operationId: mySupport
+      tags:
+      - You
+      summary: What you asked Taskiem's support
+      description: 'Your questions to the people who work at Taskiem, the last touched first (50), with how each stands: `open` (we have yet
+        to answer), `waiting` (we answered) or `closed`, which one we answered also becomes when
+        nothing is written in it for 14 days. `email` is where to write if you cannot sign in, empty when there is none.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: Your questions
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cases, email]
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportCase'
+                  email:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: askSupport
+      tags:
+      - You
+      summary: Ask a person at Taskiem
+      description: 'Opens a question with its first message. A person answers, in support hours (Monday to Saturday, 8am to 6pm in
+        Lagos): `reply_due_at` is when the first answer is due. The answer comes to this question, to your devices, your linked
+        chats and your confirmed email. From a business you belong to, the question says which. 409 with five that wait for our answer already.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: What you need help with, at most 3,000 characters. It starts with what names the question.
+                about:
+                  type: string
+                  enum: [orders, money, account, messages, workflows, billing, other]
+                from:
+                  type: string
+                  enum: [web, app]
+                client_id:
+                  type: string
+                  format: uuid
+                  description: An id the sender made; the same question sent again is answered with the first and opens nothing.
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, reply_due_at]
+                properties:
+                  id:
+                    type: integer
+                  reply_due_at:
+                    type: string
+                    format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/support/{id}:
+    get:
+      operationId: mySupportCase
+      tags:
+      - You
+      summary: One question, with its messages
+      description: One of your questions with everything said in it, oldest first. 404 for one that is not yours.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The question
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCase'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: writeSupport
+      tags:
+      - You
+      summary: Write again in a question
+      description: Adds your message (at most 3,000 characters), which opens the question again if it was closed. 409 past 20 in an hour.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                client_id:
+                  type: string
+                  format: uuid
+                  description: An id the sender made; the same message sent again is not added twice.
+      responses:
+        '200':
+          description: The question, as it now is
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCase'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/notifications:
@@ -49482,6 +50063,65 @@ paths:
           description: Removed
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/announcement:
+    get:
+      operationId: myAnnouncement
+      tags:
+      - Account
+      summary: What Taskiem tells everyone now
+      description: The one announcement showing to the signed-in person where they are (a business, or their own side), until they
+        close it. An API key, an embed app's user and a white-label partner's businesses are shown none. Tell Taskiem it was shown
+        with POST /v1/me/announcement/{id}, once, while `seen` is false.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The announcement; left out when none shows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  announcement:
+                    $ref: '#/components/schemas/Announcement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/announcement/{id}:
+    post:
+      operationId: seeAnnouncement
+      tags:
+      - Account
+      summary: Say an announcement was shown, or close it
+      description: Records that the signed-in person was shown the announcement; with `closed`, it is not shown to them again, on any
+        of their devices or in any of their businesses. 404 when it is not showing to them.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                closed:
+                  type: boolean
+        required: true
+      responses:
+        '204':
+          description: Recorded
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/terms:
     post:
       operationId: answerTerms
@@ -49490,7 +50130,9 @@ paths:
       summary: Agree to the terms, or not now
       description: The signed-in person's answer to the current terms and privacy notice (`terms` on GET /v1/me).
         Agreeing is recorded with its versions; not now is recorded as asked, and these versions are not asked
-        again (docs/onboarding.md).
+        again (docs/onboarding.md). `terms_version` and `privacy_version` are those that were shown, as GET /v1/me gave
+        them. When others are in force by now nothing is recorded, and the answer is 409 with `terms`, the ones to read.
+        Left out, the answer is taken only when the versions in force have stood for a day.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -49506,6 +50148,12 @@ paths:
               properties:
                 accept:
                   type: boolean
+                terms_version:
+                  type: string
+                  description: The version of the terms that was shown.
+                privacy_version:
+                  type: string
+                  description: The version of the privacy notice that was shown.
         required: true
       responses:
         '200':
@@ -49519,6 +50167,12 @@ paths:
                 properties:
                   accepted:
                     type: boolean
+        '409':
+          description: The terms changed since they were shown, or none are asked here
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermsChanged'
         '403':
           description: An API key.
           content:
@@ -57131,7 +57785,7 @@ paths:
                   description: Turn an area off although published workflows use it.
                 desk_manager_role:
                   type: boolean
-                  description: Turning E-commerce on, also add the Desk manager custom role (desk.manage, desk.work, order.handle) when the plan has custom roles and no role is named desk_manager.
+                  description: Also add the Desk manager role (desk.manage, desk.work, order.handle), with E-commerce being turned on or already on. It needs no plan with custom roles; nothing is added when a role is named desk_manager already.
       responses:
         '200':
           description: OK
@@ -62247,6 +62901,140 @@ paths:
                     $ref: '#/components/schemas/AgentSession'
         default:
           $ref: '#/components/responses/Error'
+  /v1/support-access:
+    get:
+      operationId: listSupportAccess
+      tags:
+      - Members
+      summary: Taskiem's staff looking inside
+      description: Each time one of Taskiem's staff asked to look at one part of the business, the latest first (50), with what they opened.
+        Owners only, signed in as themselves.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [access]
+                properties:
+                  access:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/allow:
+    post:
+      operationId: allowSupportAccess
+      tags:
+      - Members
+      summary: Let staff look for 24 hours
+      description: The one who asked may look at that part, and only look, for 24 hours. 409 when it was answered already or asked too long ago.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/refuse:
+    post:
+      operationId: refuseSupportAccess
+      tags:
+      - Members
+      summary: Refuse a request to look
+      description: They cannot look. 409 when it was answered already.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/end:
+    post:
+      operationId: endSupportAccess
+      tags:
+      - Members
+      summary: Stop staff looking
+      description: They cannot open anything more from now. 409 when it is over already.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/agent-visits:
     get:
       operationId: listAgentVisits
@@ -62415,6 +63203,90 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    Announcement:
+      type: object
+      description: Something Taskiem tells everyone in the app.
+      required:
+      - id
+      - title
+      - words
+      - until
+      - seen
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        words:
+          type: string
+        link:
+          type: string
+          description: A web address to read more at.
+        until:
+          type: string
+          format: date-time
+        seen:
+          type: boolean
+          description: They were shown it before.
+    SupportAccess:
+      type: object
+      additionalProperties: false
+      description: One of Taskiem's staff asking to look at one part of a business.
+      required: [id, by, part, reason, state, asked_at, lapses_at, decided_at, ends_at, ended_at, ended_by, mine, looks, looks_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        by:
+          type: string
+          description: The name of who asked
+        part:
+          type: string
+          enum: [orders, messages, money, workflows]
+        reason:
+          type: string
+        state:
+          type: string
+          enum: [asked, open, refused, ended, withdrawn, lapsed]
+        asked_at:
+          type: string
+          format: date-time
+        lapses_at:
+          type: string
+          format: date-time
+          description: When it can no longer be answered
+        decided_at:
+          type: [string, 'null']
+          format: date-time
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        ended_by:
+          type: [string, 'null']
+          enum: [owner, staff, null]
+        mine:
+          type: boolean
+          description: Always false here
+        looks:
+          type: array
+          description: What they opened, the last first (100)
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, item]
+            properties:
+              at:
+                type: string
+                format: date-time
+              item:
+                type: string
+                description: An order's or an invoice's number, a conversation's or a run's id; empty for the list
+        looks_count:
+          type: integer
     DeskProfitFigures:
       type: object
       required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
@@ -64772,13 +65644,19 @@ components:
       type: object
       required: [status]
       description: 'What the phone way in answers: `signed_in` or `created` with a personal session (as Session), or `new`
-        with a ticket for POST /v1/auth/phone/create.'
+        with a ticket for POST /v1/auth/phone/create; `ask_new`, a ticket and the question whether the number is new to the
+        person; `prove` with `ways` and a held session, or `no_way` (POST /v1/auth/phone/mine).'
       properties:
         status:
           type: string
-          enum: [signed_in, created, new]
+          enum: [signed_in, created, new, ask_new, prove, no_way]
         ticket:
           type: string
+        ways:
+          $ref: '#/components/schemas/SecondProofWays'
+        support_email:
+          type: string
+          description: Where to write for help, when `no_way`.
         expires_in:
           type: integer
         token:
@@ -64866,7 +65744,8 @@ components:
             type: string
         auth_method:
           type: string
-          description: How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`); empty for an API key.
+          description: How the session signed in (`password`, `passkey`, `sso`, `chat`, `phone`; `phone_held`, a personal session that
+            waits for a second proof on a long unused number); empty for an API key.
         enrol_passkey:
           type: boolean
           description: An administrator signed in with a password who must add a passkey before anything else.
@@ -64876,6 +65755,10 @@ components:
         personal:
           type: boolean
           description: A personal session, on the person's own side (tenant_id null, no roles); false for a business session.
+        held:
+          type: boolean
+          description: 'A held session (POST /v1/auth/phone/mine): only the second proofs are open, and nothing of the account
+            is answered.'
         businesses:
           type: array
           description: The person's businesses, for the switcher, each with what locks it for this session.
@@ -66152,6 +67035,10 @@ components:
         withdraw_waiting:
           type: string
           description: What a change to withdrawals still waits for (a second person under four-eyes, a promotion to a gated prod); the account and rule before stay in force until then.
+        payouts_held:
+          type: string
+          enum: [one, everyone]
+          description: Whose hold stops payments out of the wallet now, the business's own (one) or everyone's; absent when none does. Money still comes in.
         sweep:
           $ref: '#/components/schemas/ReceiveMoneySweep'
     ReceiveMoneySweep:
@@ -68835,6 +69722,19 @@ components:
         slack:
           type: string
           description: Where Add to Slack starts, when a business can be made in Slack instead (GET /v1/slack/install).
+    TermsChanged:
+      type: object
+      description: An answer to versions of the terms that are no longer in force. Nothing was recorded.
+      required:
+      - error
+      properties:
+        error:
+          type: string
+        terms_changed:
+          type: boolean
+          description: True when it was refused because they changed; ask the person again with `terms`.
+        terms:
+          $ref: '#/components/schemas/TermsAsked'
     TermsAsked:
       type: object
       description: The terms and privacy notice the deployment asks people to agree to (TASKIEM_TERMS_VERSION,
@@ -68882,6 +69782,14 @@ components:
           type: boolean
           description: The person agrees to the terms and privacy notice (`terms` on GET /v1/signup). Required
             true when the deployment has them.
+        terms_version:
+          type: string
+          description: The version of the terms that was shown (`terms` on GET /v1/signup). When others are in force by now
+            nothing is made, and the answer is 409 with `terms_changed` and `terms`, the ones to read. Left out, agreeing is
+            taken only when the versions in force have stood for an hour.
+        privacy_version:
+          type: string
+          description: The version of the privacy notice that was shown.
         kinds:
           type: array
           description: What the business does. Each kind switches on the parts of Taskiem that go with it (shop - the online shop, orders, stock, money and linked businesses; service - money and linked businesses; delivery - a rider, orders and linked businesses, with the chat tools on and the profile saying it delivers; school - schools, with money). An empty list is just workflows - every part off. Left out, the business has every part. 400 for any other word. The owner changes them later with PUT /v1/settings/areas.
@@ -70293,7 +71201,7 @@ components:
           type: [string, 'null']
         orders_paused:
           type: [string, 'null']
-          description: Why orders and bookings are paused (the plan's month, or the unverified daily limit), when they are
+          description: Why orders and bookings are paused (the plan's month, or the unverified daily limit), when they are; "unpaid" when the business's plan has been unpaid for a month, which closes every form
         preview_url:
           type: string
           description: Where the published version is served on the preview domain; empty before publishing or when the public host has no preview domain
@@ -76080,6 +76988,10 @@ components:
                 type: string
                 enum: [active, on_hold, closed]
                 description: on_hold while Taskiem's operators hold it; closed once its person deleted their account.
+              payouts_held:
+                type: string
+                enum: [one, everyone]
+                description: Whose hold stops payments out of the wallet now, its own (one) or everyone's; absent when none does. Money still comes in.
         asks:
           type: array
           description: What opening asks for (email, bvn); empty once open.
@@ -77130,6 +78042,62 @@ components:
         qr:
           type: string
           description: The QR code's address (SVG; ?format=png for PNG).
+    SupportCase:
+      type: object
+      additionalProperties: false
+      required: [id, subject, about, state, opened_at, at, reply_due_at, last]
+      description: A question to the people who work at Taskiem.
+      properties:
+        id:
+          type: integer
+        subject:
+          type: string
+        about:
+          type: string
+          enum: [orders, money, account, messages, workflows, billing, other]
+        state:
+          type: string
+          enum: [open, waiting, closed]
+        opened_at:
+          type: string
+          format: date-time
+        at:
+          type: string
+          format: date-time
+          description: When something was last said in it.
+        reply_due_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the first answer is due, while there is none.
+        last:
+          type: object
+          additionalProperties: false
+          required: [mine, text]
+          properties:
+            mine:
+              type: boolean
+            text:
+              type: string
+              description: How the last message begins (200 characters).
+        messages:
+          type: array
+          description: Everything said, oldest first; with one question only.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, at, mine, text]
+            properties:
+              id:
+                type: string
+                format: uuid
+              at:
+                type: string
+                format: date-time
+              mine:
+                type: boolean
+                description: Yours; false for Taskiem's answer.
+              text:
+                type: string
     YouNotifications:
       type: object
       additionalProperties: false
@@ -82938,6 +83906,11 @@ components:
           - 'null'
           format: uuid
           description: The storefront's order form this form became (Sell something with this form); its address leads there
+        suspended_reason:
+          type:
+          - string
+          - 'null'
+          description: Why Taskiem stopped this form, while its status is suspended
     FormSubmission:
       type: object
       required: [id, reference, answers, respondent, channel, status, created_at]
@@ -84025,6 +84998,8 @@ components:
       - usage
       - history
       - invoices
+      - refunds
+      - credit_notes
       - vat_percent
       - providers
       properties:
@@ -84063,6 +85038,61 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invoice'
+        credit_notes:
+          type: array
+          description: What Taskiem took off invoices that were paid, the newest first.
+          items:
+            type: object
+            required:
+            - id
+            - number
+            - invoice
+            - total_kobo
+            - at
+            properties:
+              id:
+                type: string
+              number:
+                type: string
+              invoice:
+                type: string
+                description: The invoice's number
+              total_kobo:
+                type: integer
+              at:
+                type: string
+                format: date-time
+        refunds:
+          type: array
+          description: Money Taskiem sent back, the newest first.
+          items:
+            type: object
+            required:
+            - id
+            - invoice
+            - amount_kobo
+            - currency
+            - done
+            - at
+            properties:
+              id:
+                type: string
+                format: uuid
+              invoice:
+                type: string
+                description: The number of the invoice it was paid for.
+              amount_kobo:
+                type: integer
+                format: int64
+                description: In a hundredth of its currency.
+              currency:
+                type: string
+              done:
+                type: boolean
+                description: The payment company says it is back; until then it is on its way.
+              at:
+                type: string
+                format: date-time
         open_invoice:
           $ref: '#/components/schemas/Invoice'
         pending_plan:
@@ -88260,6 +89290,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppDomain'
+        stopped:
+          type: string
+          description: Why Taskiem switched the app off. It stays disabled until Taskiem lifts that, and then has the status last asked for.
       additionalProperties: false
     EmbedAppList:
       type: object
@@ -89188,6 +90221,7 @@ components:
       - connected
       - own_app
       - flows_enabled
+      - stopped
       properties:
         connected:
           type: boolean
@@ -89222,6 +90256,12 @@ components:
         flows_key_error:
           type: string
           description: The Flows key could not be uploaded to the number.
+        stopped:
+          type: boolean
+          description: Taskiem's staff switched the number off; none can be connected until they lift it.
+        problem:
+          type: string
+          description: Why the number did not work when Meta was last asked about it.
       additionalProperties: false
     WhatsAppNumberRequest:
       type: object
