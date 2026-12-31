@@ -960,6 +960,8 @@ button.small:focus-visible { box-shadow: var(--ring); } /* the ring, which the l
 .code-scan-video { display: block; width: 100%; max-width: 420px; border-radius: var(--radius-sm); background: var(--text); margin: 8px 0; }
 .code-scan-video[hidden] { display: none; }
 .tk-form-body .device-field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+/* Its words to press (I can't answer this, Clear): tall enough for a finger, whatever stands next to them. */
+.device-field button.link { min-height: 24px; }
 .money-input { display: flex; align-items: center; gap: 6px; }
 .money-input > span { font-weight: 600; color: var(--muted); }
 .form-buttons { margin-top: 8px; }
