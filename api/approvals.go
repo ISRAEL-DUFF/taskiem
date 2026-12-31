@@ -311,7 +311,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !p.mayDecide(role) && len(s.orderVoteRoles(r.Context(), p, run, step)) == len(p.Roles) {
-			s.fail(w, r, fmt.Errorf("%w: deciding this approval needs %s or its role", errForbidden, PermApprovalDecide))
+			s.fail(w, r, fmt.Errorf("%w: only the people asked to approve this can answer it", errForbidden))
 			return
 		}
 	}

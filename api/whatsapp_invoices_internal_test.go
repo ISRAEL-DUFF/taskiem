@@ -78,6 +78,10 @@ func TestParseInvoiceCommand(t *testing.T) {
 		{"invoice 1500 to Bola Ade for rice", "Bola Ade", 150000, "rice", true},
 		{"invoice Back to School Ltd 5k", "Back to School Ltd", 500000, "", true},
 		{"pay Ada 25000", "", 0, "", false},
+		// A list of items is never a customer's name.
+		{"invoice Zainab cake 5,000 and delivery 1,500 by Friday", "", 0, "", false},
+		{"invoice Zainab cake ₦500 and delivery 1,500", "", 0, "", false},
+		{"invoice Studio 24 1,500", "Studio 24", 150000, "", true},
 	} {
 		name, kobo, what, ok := parseInvoiceCommand(c.in)
 		if ok != c.ok || name != c.name || kobo != c.kobo || what != c.what {

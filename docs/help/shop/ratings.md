@@ -101,11 +101,11 @@ You need the Taskiem app, or Taskiem on the web, signed in to your own account.
 2. On the order's card, press **Rate your order**.
 3. Choose the stars, write your words and press **Send**.
 
-A booking can be rated in the app only.
+For a booking, press **Rate your booking** on the card "How was your booking?", which comes a day after. An order gets the same card.
 
 **What happens next:** you see "Thanks. Your rating is sent". If you wrote words, the business sees them with your first name and the first letter of your surname, such as Chidi O. If you gave stars only, no name shows, not even to the business.
 
-**To undo it:** in the app, tap **Change** on the card that says "You rated it". You can change it for 30 days. You cannot delete it. On the web you cannot change it.
+**To undo it:** in the app, tap **Change** on the card that says "You rated it". On the web, press **Change your rating** on it. You can change it for 30 days. You cannot delete it.
 
 ## Every setting
 

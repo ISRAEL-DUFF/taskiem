@@ -15,6 +15,7 @@ import {
   STAFF_PAGE,
   STAFF_PATH,
   areasLine,
+  canMovePlace,
   closeLine,
   hoursShort,
   movePlaceInOrder,
@@ -134,10 +135,10 @@ export function PlacesSection({
               sub={<span className="sub">{areasLine(p)}</span>}
               testid="os-place-order"
             >
-              <button type="button" className="small" data-move={p.id} data-by={-1} disabled={busy || i === 0} onClick={() => void move(p, -1)}>
+              <button type="button" className="small" data-move={p.id} data-by={-1} disabled={busy || !canMovePlace(places, i, -1)} onClick={() => void move(p, -1)}>
                 Up<span className="sr-only"> {placeName(p)}</span>
               </button>
-              <button type="button" className="small" data-move={p.id} data-by={1} disabled={busy || i === places.length - 1} onClick={() => void move(p, 1)}>
+              <button type="button" className="small" data-move={p.id} data-by={1} disabled={busy || !canMovePlace(places, i, 1)} onClick={() => void move(p, 1)}>
                 Down<span className="sr-only"> {placeName(p)}</span>
               </button>
             </Row>
@@ -145,7 +146,7 @@ export function PlacesSection({
         </Items>
       )}
       <ErrorBox error={error} />
-      {places.length > 1 && <p className="hint op-route">{ordering ? "An area two places serve goes to the first of them." : routeLine(places)}</p>}
+      {places.length > 1 && <p className="hint op-route">{ordering ? "An area two places serve goes to the first of them. Your main place is always first." : routeLine(places)}</p>}
       {!ordering && (
         <Items label="More about places">
           <Item to={STAFF_PAGE} icon="members" title="Staff by place" sub="Who sees which place's orders" testid="os-staff-link" />
@@ -495,7 +496,7 @@ function PlaceEditor({ place, places: start, zones, staff }: { place?: OrderPlac
       </div>
       {closing && place && (
         <Modal title={`Close ${placeName(now)}?`} onClose={() => setClosing(false)} hold={busy}>
-          <p>{closeLine(places)} Customers who chose to collect here are not told: message them first.</p>
+          <p>{closeLine(places)} Customers with an accepted order to collect here are sent your main place’s address.</p>
           <div className="row-actions">
             <button type="button" autoFocus disabled={busy} onClick={() => setClosing(false)}>
               Cancel

@@ -449,6 +449,31 @@
       "text": "We don get your question ({reference}) and we go reply soon.",
       "reviewed": false
     },
+    "customer.booking_cancelled": {
+      "text": "The business don cancel your booking {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled their booking"
+    },
+    "customer.hire_cancelled": {
+      "text": "The business don cancel your hire {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled a hire of theirs; {when} is its days"
+    },
+    "customer.cancelled_reason": {
+      "text": "Why: {reason}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: the business's own words for why"
+    },
+    "customer.cancelled_refund": {
+      "text": "Dem go return your money.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: it was paid"
+    },
+    "customer.booking_unanswered": {
+      "text": "Sorry, dem no confirm your booking {reference} on time. You fit book another time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business never answered their booking, so it is closed"
+    },
     "customer.order_confirmed_delivery": {
       "text": "Your order {reference} don confirm. We go deliver am soon.",
       "reviewed": false
@@ -664,6 +689,34 @@
     },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} don expire, so the order don cancel. You fit order again.",
+      "reviewed": false
+    },
+    "customer.order_no_way_to_pay": {
+      "text": "Sorry, {reference} no fit go ahead: we never fit collect payment online. Contact us direct to pay.",
+      "reviewed": false
+    },
+    "customer.order_unpaid_closed": {
+      "text": "You no pay for your order {reference} in time, so e don close. You fit order again.",
+      "reviewed": false
+    },
+    "customer.prices_changed": {
+      "text": "Prices don change since you send {reference}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_gone": {
+      "text": "Wetin no dey again: {items}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_total": {
+      "text": "The total na {total} now. Confirm or cancel am before one day pass: {link}",
+      "reviewed": false
+    },
+    "customer.refund_started": {
+      "text": "We don start your refund of {amount} for {reference}. E go reach you in about 5 to 10 working days.",
+      "reviewed": false
+    },
+    "customer.refund_sent": {
+      "text": "We don send your payment of {amount} for {reference} back to you. Contact us if e never reach you.",
       "reviewed": false
     },
     "customer.order_paid_delivery": {
@@ -3815,6 +3868,11 @@
       "text": "Booking {ref} don move go {to}. We go tell di customer.",
       "reviewed": false
     },
+    "wa.booking.moved_waiting": {
+      "text": "Booking {ref} don move go {to}. You never accept am: we go tell di customer when you accept am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A booking not accepted yet was moved: its customer hears once it is accepted"
+    },
     "wa.booking.none_today": {
       "text": "No booking today.",
       "reviewed": false
@@ -5179,6 +5237,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: which invoice to void"
     },
+    "wa.invoice.void_who": {
+      "text": "I no void anything: e fit be more than one customer. Send *void* and the invoice number.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void for a name several customers match; above what each owes"
+    },
     "wa.invoice.void_unknown": {
       "text": "Invoice {number} no dey.",
       "reviewed": false,
@@ -5187,6 +5250,11 @@
     "wa.invoice.how": {
       "text": "Talk who, how much and wetin e be for, like this: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false
+    },
+    "wa.invoice.due_unclear": {
+      "text": "I no fit know when dem go pay from *{words}*. I no make anything. Talk am again with the day, like *by Friday*, or leave am out.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice of several items whose due day could not be read; keep the example in English"
     },
     "wa.invoice.not_sent": {
       "text": "I no send am. Nothing dey saved.",
@@ -5420,7 +5488,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "I no fit undo wetin you type. Open am and undo am there: sale dey Stock, with Undo this sale; money dey Money, with Take it out; debt dey Customers. If na voice you use, open your voice list and tap Undo.",
+      "text": "I no fit undo wetin you type. Open am and undo am there: sale dey Stock, with Undo this sale; money dey Money, with Take it out; debt dey Debtors. If na voice you use, open your voice list and tap Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -5938,8 +6006,9 @@
       "reviewed": false
     },
     "wa.shop.ask_photo": {
-      "text": "5/5. Send photo or your logo for di top of di page, or reply *skip*.",
-      "reviewed": false
+      "text": "5/5. Send your logo, or photo wey go stand for your business for di top of di page, or reply *skip*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Set-up question 5"
     },
     "wa.shop.ask_tagline": {
       "text": "2/5. For one line, wetin you dey sell? Example: Home-cooked jollof and small chops. Reply *skip* to leave am.",
@@ -6165,13 +6234,28 @@
       "reviewed": false
     },
     "wa.shop.hidden_now": {
-      "text": "E don comot from your page now.",
+      "text": "Customers still dey see am for your page, but e go show Unavailable, and dem no fit order am.",
       "reviewed": false,
       "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
     "wa.shop.on_page": {
       "text": "E don dey for your page now.",
       "reviewed": false
+    },
+    "wa.shop.after_check": {
+      "text": "Customers go see am when Taskiem don check your page and e don go live.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a change to a page that waits for its first check by Taskiem"
+    },
+    "wa.shop.item_refused": {
+      "text": "We don save am, but customers no fit see am: e no dey allowed for public page ({reason}). Change im name or price for the app.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added whose words or price are not allowed on a public page; {reason} is why"
+    },
+    "wa.shop.item_checked": {
+      "text": "E don dey for your page now. Taskiem go still look am, because of im name or price.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added that is on the page and that a person at Taskiem will look at"
     },
     "wa.shop.opened": {
       "text": "Your shop don open again.",
@@ -6181,6 +6265,34 @@
       "text": "*{ref}*: {status}\n{items}\nTotal: {total}\nCustomer: {customer}\nReceived {when}",
       "reviewed": false,
       "same": true
+    },
+    "wa.shop.kind.quote": {
+      "text": "request for price",
+      "reviewed": false
+    },
+    "wa.shop.status.received_quote": {
+      "text": "dey wait for your price",
+      "reviewed": false
+    },
+    "wa.shop.status.received_enquiry": {
+      "text": "dey wait for your answer",
+      "reviewed": false
+    },
+    "wa.shop.status.received_callback": {
+      "text": "dey wait for your call",
+      "reviewed": false
+    },
+    "wa.shop.status.quoted": {
+      "text": "price don go, dey wait make customer accept am",
+      "reviewed": false
+    },
+    "wa.shop.request_detail": {
+      "text": "*{ref}*: {status}\n{items}\nCustomer: {customer}\nE come {when}",
+      "reviewed": false
+    },
+    "wa.shop.order_settings": {
+      "text": "Orders settings dey for the web and the phone. For phone: Orders, then its settings. For web: {url}",
+      "reviewed": false
     },
     "wa.shop.orders_head": {
       "text": "Open orders, di newest first:",
@@ -6320,6 +6432,11 @@
       "text": "We don add di service *{name}*.",
       "reviewed": false
     },
+    "wa.shop.service_exists": {
+      "text": "*{name}* don already dey your services for {price}. Give dis one another name, or change dat one for Services.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: add service with a name already there"
+    },
     "wa.shop.service_hint": {
       "text": "Customers fit book am once bookings don on: reply *turn on orders*.",
       "reviewed": false
@@ -6441,7 +6558,11 @@
       "reviewed": false
     },
     "wa.stock.off_denied": {
-      "text": "{org} never dey keep stock, and to start am need storefront.manage, wey your role no get.",
+      "text": "{org} never dey keep stock for Taskiem, and your role no fit start am. Ask owner or admin.",
+      "reviewed": false
+    },
+    "wa.stock.part_off": {
+      "text": "The Stock part of Taskiem dey off for {org}. Owner fit turn am on for Settings, What your business uses.",
       "reviewed": false
     },
     "wa.stock.denied": {
@@ -6497,7 +6618,11 @@
       "reviewed": false
     },
     "wa.stock.reason_adjustment": {
-      "text": "adjust by {qty}",
+      "text": "{qty} add by hand",
+      "reviewed": false
+    },
+    "wa.stock.reason_adjustment_down": {
+      "text": "{qty} comot",
       "reviewed": false
     },
     "wa.stock.reason_count": {
@@ -6914,6 +7039,10 @@
       "text": "Add *{name}* as supplier{items}? Dem go get link by SMS to dey receive your orders for WhatsApp.",
       "reviewed": false
     },
+    "wa.supplier.exists": {
+      "text": "*{name}* don already be your supplier. Send *suppliers* make you see the list.",
+      "reviewed": false
+    },
     "wa.supplier.added": {
       "text": "{name} don enter. Send *order from {name}* when dia items don low.",
       "reviewed": false
@@ -6936,8 +7065,24 @@
       "text": "• {name}: {open} orders wey still dey open, you owe {owed}",
       "reviewed": false
     },
+    "wa.suppliers.line_no_owed": {
+      "text": "• {name}: {open} orders wey still dey open",
+      "reviewed": false
+    },
     "wa.order.which": {
       "text": "Pass one supplier match *{name}*: {list}.",
+      "reviewed": false
+    },
+    "wa.order.which_item": {
+      "text": "Pass one item from {business} match *{name}*: {list}. Send am again with the full name.",
+      "reviewed": false
+    },
+    "wa.order.kept_draft": {
+      "text": "We no send am. {reference} still be draft for Orders to suppliers for Stock page: send am from there, or cancel am there.",
+      "reviewed": false
+    },
+    "wa.order.kept_drafts": {
+      "text": "We no send dem. {references} still be draft for Orders to suppliers for Stock page: send dem from there, or cancel dem there.",
       "reviewed": false
     },
     "wa.order.no_supplier": {
@@ -6963,6 +7108,14 @@
     },
     "wa.order.second": {
       "text": "{reference} don draft. E pass your limit of {limit}, so another owner or admin go send am: *send {reference}*, or Approve and send for Stock page.",
+      "reviewed": false
+    },
+    "wa.order.second_ask_title": {
+      "text": "{reference} dey wait make you approve am",
+      "reviewed": false
+    },
+    "wa.order.second_ask": {
+      "text": "The order {reference} to *{supplier}* for {amount} pass your limit, so another person go approve am. Approve and send am for Taskiem, or send *send {reference}* for chat.",
       "reviewed": false
     },
     "wa.order.marked_confirmed": {
@@ -7041,6 +7194,14 @@
       "reviewed": false,
       "same": true
     },
+    "wa.count.confirm_one": {
+      "text": "Count of 1 thing:",
+      "reviewed": false
+    },
+    "wa.count.which": {
+      "text": "Pass one item match *{name}*: {list}. Send di count again with di full name.",
+      "reviewed": false
+    },
     "wa.count.line": {
       "text": "• {item}: {had} → {counted}",
       "reviewed": false,
@@ -7052,6 +7213,10 @@
     },
     "wa.count.done": {
       "text": "Count {reference} don enter: {changed} items change.",
+      "reviewed": false
+    },
+    "wa.count.done_one_changed": {
+      "text": "Count {reference} don enter: 1 item change.",
       "reviewed": false
     },
     "wa.count.done_one": {
@@ -7601,7 +7766,7 @@
       "reviewed": false
     },
     "wa.debt.denied_read": {
-      "text": "You no fit see who dey owe {org} (e need invoice.read).",
+      "text": "You no fit see who dey owe {org}. Ask di owner or admin.",
       "reviewed": false
     },
     "wa.debt.no_one": {
@@ -7658,6 +7823,11 @@
       "text": "E don do: debts wey still dey now follow these terms ({count} don change).",
       "reviewed": false
     },
+    "wa.debt.apply_no": {
+      "text": "The debts wey don dey before go remain as dem dey.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: new credit terms not applied to the debts already recorded"
+    },
     "wa.debt.transfer_rail": {
       "text": "Nothing to write: Taskiem dey see money wey enter {account}. {name} balance go reduce when the transfer land and match.",
       "reviewed": false
@@ -7687,7 +7857,7 @@
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
-      "text": "Debt wey you write no go get due date or reminder.",
+      "text": "Customers no get fixed time to pay now. New debt wey you write no go get due date or reminder.",
       "reviewed": false
     },
     "wa.debt.ask_apply": {
@@ -7860,7 +8030,7 @@
       "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
     },
     "wa.everyday.reminded_not": {
-      "text": "I no remind: {names}. Dem don pay since, or dem no get phone.",
+      "text": "I no remind: {names}. Dem don pay since, dem no get phone or email, or dem don get too many messages this hour.",
       "reviewed": false,
       "context": "Draft, not reviewed: Those not sent a reminder"
     },
@@ -9367,7 +9537,7 @@
       "reviewed": false
     },
     "bill.notice.declared": {
-      "text": "*{from}* talk say e don pay {amount} {how} for {reference}. E go count for the invoice when the money reach you and dem match am.",
+      "text": "*{from}* talk say e don pay {amount} {how} for {reference}. Check say the money reach you. E go count only when you press Confirm received.",
       "reviewed": false
     },
     "bill.notice.queried_title": {
@@ -9522,6 +9692,22 @@
     },
     "order.link.received": {
       "text": "*{from}* talk say everything for order {reference} don land.",
+      "reviewed": false
+    },
+    "order.link.received_auto_title": {
+      "text": "{reference}: we don take your count of wetin land",
+      "reviewed": false
+    },
+    "order.link.received_auto": {
+      "text": "*{from}* no talk wetin land for order {reference} inside one day, so we don take your count. Dem fit still talk say no be everything land.",
+      "reviewed": false
+    },
+    "order.link.taken_title": {
+      "text": "{reference} don count as say e land",
+      "reviewed": false
+    },
+    "order.link.taken": {
+      "text": "Nobody talk wetin land for order {reference} inside one day, so we take the count from *{supplier}* and your stock don go up with am. If no be everything land, open the order and press Not all came.",
       "reviewed": false
     },
     "order.link.short_title": {
@@ -10318,6 +10504,10 @@
       "text": "We don send *{reference}*: {total}, {now} to pay when dem accept. E dey till {until}.",
       "reviewed": false
     },
+    "wa.quote.confirm": {
+      "text": "Make I send *{reference}* the price {total}? Customer go pay {now} to accept am. We go tell dem now now, and you no fit change the price after.",
+      "reviewed": false
+    },
     "wa.quote.price": {
       "text": "Talk the price for *{reference}* for naira, like *quote {reference} 45000*.",
       "reviewed": false
@@ -10327,7 +10517,7 @@
       "reviewed": false
     },
     "wa.quote.refused": {
-      "text": "We no fit quote *{reference}*: {why}",
+      "text": "We no send any price for *{reference}*: {why}",
       "reviewed": false
     },
     "wa.quotes.head": {
@@ -10460,7 +10650,7 @@
       "reviewed": false
     },
     "customer.quote_requested": {
-      "text": "We don get your request {reference}. You go get price by SMS, with link to accept am.",
+      "text": "We don get your request {reference}. We go send you the price, with link to accept am.",
       "reviewed": false
     },
     "customer.quote_sent": {
@@ -10514,6 +10704,11 @@
     "customer.hire_late": {
       "text": "{reference} come back {days} days late, so we add late fee of {late_fee}. Wetin remain to pay: {balance}.",
       "reviewed": false
+    },
+    "customer.hire_late_no_fee": {
+      "text": "{reference} come back {days} days late. Wetin remain to pay: {balance}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: a hire returned late, with no late fee set, and what is left"
     },
     "customer.chat_order": {
       "text": "Your order {reference}:",
@@ -12804,7 +12999,7 @@
       "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
     "wa.page.made": {
-      "text": "Your page for *{name}* don on: {link}\nChange im promise, im feature chips and im packages for Fronts inside the web app.",
+      "text": "Your page for *{name}* don on: {link}\nChange im promise and im feature chips for Fronts inside the web app. You never fit change im packages yet.",
       "reviewed": false,
       "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
@@ -14187,7 +14382,7 @@
       "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
     },
     "wa.named.cannot_noshow": {
-      "text": "Booking {ref} na {status}: you no fit mark am as no-show.",
+      "text": "You no fit mark booking {ref} as no-show now. E dey show: {status}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
     },
@@ -14598,6 +14793,16 @@
       "text": "Make I stop {name}? E no go run again until you publish am again.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_form": {
+      "text": "I no stop {name}: your “{form}” form dey use am and e still dey on. Customers fit still send am, and nobody go see am to accept. To stop orders small, send *close shop*. To comot the form from your page, off am for this page:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop the automation a form on their page uses, while the form is on; {form} is the form's name, as its customers see it"
+    },
+    "wa.office.cancel_which": {
+      "text": "Which one? Send *{list}* to see dem, then im number, like *{how}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: cancel a booking, cancel an order: which one; {list} is the word that lists them, {how} an example; keep the starred words in English"
     },
     "wa.office.end_kept": {
       "text": "OK, {name} still dey on.",
@@ -15148,6 +15353,11 @@
     "wa.finish.not_out_not_picked_up": {
       "text": "{rider} never pick up order {ref} yet. To collect am back: *release {ref}*",
       "reviewed": false
+    },
+    "wa.finish.not_out_still_full": {
+      "text": "That class still full, so we no offer any place. The request still dey: approve am when space dey.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: yes to offering a class place from the waiting list, refused: no place is free"
     },
     "wa.finish.rider_has": {
       "text": "Order {ref} dey with {rider}. To carry am go yourself, collect am back first: *release {ref}*",

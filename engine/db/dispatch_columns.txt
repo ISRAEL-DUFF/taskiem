@@ -2735,6 +2735,7 @@ link_refunds.amount_kobo
 link_refunds.status
 storefront_orders.fulfilment
 storefront_orders.ready_told_at
+storefront_orders.waitlist
 alerts.id
 alerts.title
 alerts.body

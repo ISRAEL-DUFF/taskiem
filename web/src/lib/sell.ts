@@ -59,14 +59,18 @@ export interface PackageRow {
 }
 
 /** Three packages to start from: one, two and three of the item, the
- * bigger ones a little cheaper each, rounded to ₦500. */
+ * bigger ones a little cheaper each, rounded to ₦500; for a cheap item to
+ * less, so that a package never costs more than its items one by one. */
 export function startingRows(priceKobo: number | null): PackageRow[] {
   const each = priceKobo ? priceKobo / 100 : 0;
-  const round = (n: number) => String(Math.round(n / 500) * 500 || "");
+  const round = (n: number, whole: number) => {
+    const step = [500, 100, 50, 10].find((x) => x <= whole / 10) ?? 1;
+    return String(Math.min(Math.round(n / step) * step, whole));
+  };
   return [
     { qty: "1", price: each ? String(each) : "", label: "" },
-    { qty: "2", price: each ? round(each * 2 * 0.9) : "", label: "" },
-    { qty: "3", price: each ? round(each * 3 * 0.85) : "", label: "" },
+    { qty: "2", price: each ? round(each * 2 * 0.9, each * 2) : "", label: "" },
+    { qty: "3", price: each ? round(each * 3 * 0.85, each * 3) : "", label: "" },
   ];
 }
 

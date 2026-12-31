@@ -230,8 +230,8 @@ Open the business in **Discover**, tap **Report** with its name, choose what is 
 | Who gets it | How | When | What it says |
 | --- | --- | --- | --- |
 | The owners | A notification in Taskiem, and WhatsApp or Telegram if they connected it | Once, when you are listed without having chosen it | "Your shop is in Discover", and where to turn it off |
-| The owners and admins | WhatsApp or Telegram, if they connected it | When Taskiem takes your listing out | "Your listing was taken out of Discover", with the reason |
-| The owners and admins | WhatsApp or Telegram, if they connected it | When Taskiem puts it back | "Your listing is back in Discover" |
+| The owners and admins | A notification in Taskiem, and WhatsApp or Telegram if they connected it | When Taskiem takes your listing out | "Your listing was taken out of Discover", with the reason |
+| The owners and admins | A notification in Taskiem, and WhatsApp or Telegram if they connected it | When Taskiem puts it back | "Your listing is back in Discover" |
 
 Customers are sent nothing. You get no message when somebody looks at your listing, or while it is hidden because of reports. Open **Discover** in **Settings** to see how it stands.
 
@@ -248,6 +248,7 @@ Customers are sent nothing. You get no message when somebody looks at your listi
 | "You are not taking chats, so your listing has no Chat button." | Start taking chats: **Settings**, then **Customer chats**. On the phone it is under **Customers**. |
 | "A workflows workspace is not listed in Discover." | This is not a business account. Only a business can be listed. |
 | "Your browser did not share where you are." | Allow it in your browser, or use **Type the place**. |
+| "Your place could not be found." | Try again, or use **Type the place**. |
 | "Opening hours are times like 08:00 to 18:30" | Type each time with four figures, such as 09:00. |
 | "No business found", when you search | Use fewer words, fewer filters or another area. |
 | "This business is not in Discover any more." | It was taken out or turned off. If you have its link, use that. |

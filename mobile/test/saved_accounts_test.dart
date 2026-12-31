@@ -17,7 +17,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, chat, conversation, drain, phone, press, settle, typeIn;
 import 'passkey_test.dart' show FakePasskeys;
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 Map<String, dynamic> saved(String id, String name, String title, String hint, {String owner = 'business', String? checkedName, String? problem}) => {
   'id': id,
@@ -263,6 +263,7 @@ void main() {
         {'id': 'anchor', 'name': 'Anchor'},
       ],
     });
+    api.routes['GET /v1/settings/receive-money'] = (_) => {'on': false, 'default_owner_type': 'client_end_business'};
     api.routes['POST /v1/settings/receive-money'] = (_) => answer({'on': true}, 201);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
@@ -279,8 +280,12 @@ void main() {
     expect(find.text('Give your business email and the director’s 11-digit BVN.'), findsOneWidget);
     await typeIn(t, field('Your business email'), 'ada@obi.test');
     await typeIn(t, field('The director’s BVN'), '22212345678');
+    // Whose money it will hold is asked, as on the web: chosen once.
+    expect(find.text('Whose money will it hold?'), findsOneWidget);
+    await press(t, find.text('Other people’s money too, such as school fees'));
+    await snap(t, 'open-wallet');
     await press(t, find.text('Open my wallet'));
-    expect(api.body(api.sent('POST', '/v1/settings/receive-money').last), {'business_email': 'ada@obi.test', 'bvn': '22212345678'});
+    expect(api.body(api.sent('POST', '/v1/settings/receive-money').last), {'owner_type': 'client_end_user_business', 'business_email': 'ada@obi.test', 'bvn': '22212345678'});
     await drain(t);
 
     final staff = business(provider: {'connected': null, 'owner': false});

@@ -59,7 +59,7 @@ func (s *Server) waOrderPaid(ctx context.Context, c *chat, ref, how string) erro
 		return c.say(ctx, s, c.t("wa.order_paid.already", "ref", ref))
 	}
 	if !o.Matchable() {
-		return c.say(ctx, s, c.t("wa.order_paid.cannot", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+		return c.say(ctx, s, c.t("wa.order_paid.cannot", "ref", ref, "status", orderStatusWords(c, o)))
 	}
 	// The customer as the order is shown in the chat (waShopOrder): masked.
 	cust := o.Customer

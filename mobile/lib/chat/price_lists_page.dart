@@ -368,7 +368,7 @@ class _ListItemsState extends State<_ListItems> with TkSending {
             final on = _maps(widget.list['items']);
             setState(() {
               _all = items;
-              _rows = [for (final it in items.where((x) => x['variant_of'] == null)) _Row(it, on.where((x) => x['item_id'] == it['id']).firstOrNull, _changed)];
+              _rows = [for (final it in items.where((x) => x['variant_of'] == null && x['material'] != true)) _Row(it, on.where((x) => x['item_id'] == it['id']).firstOrNull, _changed)];
             });
           },
           onError: (Object e) {
@@ -562,6 +562,9 @@ class _Share extends StatefulWidget {
 class _ShareState extends State<_Share> with TkSending {
   late final _picked = ((widget.list['links'] as List?) ?? const []).whereType<String>().toList();
 
+  /// Only those that buy from us: one that only supplies us sees no prices.
+  late final _buyers = widget.links.where((l) => l['role'] != 'supplier').toList();
+
   Future<void> _save() => sending(() async {
     await widget.auth.transport.send('PUT', '/v1/price-lists/${widget.list['id']}/links', body: {'links': _picked});
     return true;
@@ -581,11 +584,13 @@ class _ShareState extends State<_Share> with TkSending {
       const TkSheetWords('A business sees one price list: sharing this one with a business replaces the one it had.'),
       if (widget.links.isEmpty)
         const TkQuiet('No linked businesses yet. Link with them on the Chat page.')
+      else if (_buyers.isEmpty)
+        const TkQuiet('None of your linked businesses buys from you.')
       else
         TkPanel(
           inset: 66,
           children: [
-            for (final l in widget.links)
+            for (final l in _buyers)
               MergeSemantics(child: Semantics(
                 checked: _picked.contains(l['id']),
                 child: TkListRow(

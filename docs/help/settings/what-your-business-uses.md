@@ -72,7 +72,7 @@ For **Schools** and **E-commerce**, see their own steps on this page.
 1. In the menu, open **Settings**, then **What your business uses**.
 2. Turn off the switch beside the part. If the switch does not move, another part needs it. The words under it say which, such as "Online shop needs it." Turn that one off first.
 3. Read the question, such as "Turn off Stock?" Press **Turn off**, or **Keep it on**.
-4. Sometimes you read "These workflows of yours use it, and will stop at that step:", with a list. If you agree, press **Turn off anyway**. The same line may show more than once in the list.
+4. Sometimes you read "These workflows of yours use it, and will stop at that step:", with a list. If you agree, press **Turn off anyway**.
 
 **What happens next:** the part goes from the menu for everybody. A page of it that somebody opens says "is not turned on for your business." Nobody gets a message. What was in it is kept.
 

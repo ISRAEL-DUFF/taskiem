@@ -32,7 +32,7 @@ import { useThread } from "../lib/useThread";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
-import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
+import { canEditReply, editTarget, lastEditable, saveEdit } from "../lib/edits";
 import type { EditTarget } from "./ChatComposer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import { ChatAvatar } from "./ChatAvatar";
@@ -41,6 +41,8 @@ import { chatFileOK } from "../lib/chatfiles";
 import { ChatHead } from "./ChatHead";
 import { useConfirm } from "./ConfirmSheet";
 import { CardSheet } from "./CustomerCards";
+import { ClaimAnswers } from "./ConfirmClaim";
+import { useAuth } from "../auth";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { CustomerOrders } from "./CustomerOrders";
@@ -61,14 +63,14 @@ import type { Suggestion } from "../lib/mentions";
 /** How often an open thread and the list look for what is new. */
 const POLL_MS = 4000;
 
-/** What the clip of an app thread offers: photos, PDFs and voice notes. */
+/** What the clip of an app thread offers: photos, PDFs and sound files. */
 const APP_FILES_ACCEPT = `${BUSINESS_FILES.accept},audio/*`;
 
 /** A card's own button on the business's side: the order, invoice or
  * order of a delivery it is about. */
 function cardLink(card: AppCard): string | null {
   if (!card.reference) return null;
-  if (card.type === "invoice") return `/invoices/${encodeURIComponent(card.reference)}`;
+  if (card.type === "invoice" || card.type === "claim") return `/invoices/${encodeURIComponent(card.reference)}`;
   if (card.type === "order" || card.type === "pay" || card.type === "delivery" || card.type === "booking") return `/storefront/orders/${encodeURIComponent(card.reference)}`;
   return null;
 }
@@ -302,10 +304,13 @@ let localN = 0;
  * the box to reply from. */
 export function CustomerPane({
   id,
+  focus,
   onBack,
   onChanged,
 }: {
   id: string;
+  /** Opened at a message (a sale's See in chat). */
+  focus?: string;
   onBack: () => void;
   onChanged: () => void;
 }) {
@@ -365,15 +370,33 @@ export function CustomerPane({
   useEffect(() => {
     setMessages(undefined);
     thread.reset();
-    pull(true).catch(setPollError);
+    let left = false;
+    // Opened at a message: the pages back to it (ten at most), so the
+    // thread has no gap, then the thread stands at it.
+    const openAt = async (at: string) => {
+      let page = await get<{ messages: CustomerMessage[]; more: boolean }>(`/v1/customer-chats/${id}/messages`);
+      let all = page.messages;
+      for (let n = 0; n < 10 && page.more && all[0] && !all.some((m) => m.id === at); n++) {
+        page = await get(`/v1/customer-chats/${id}/messages?before=${encodeURIComponent(all[0].id)}`);
+        all = [...page.messages, ...all];
+      }
+      if (left) return;
+      thread.reset(all.some((m) => m.id === at) ? at : undefined);
+      setHasOlder(page.more);
+      setMessages(all);
+    };
+    (focus ? openAt(focus) : pull(true)).catch(setPollError);
     const t = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       pull(false).catch(setPollError);
       chat.reload();
     }, POLL_MS);
-    return () => clearInterval(t);
+    return () => {
+      left = true;
+      clearInterval(t);
+    };
     // The thread's reset and chat.reload are stable.
-  }, [id, pull]);
+  }, [id, pull, focus]);
   loadOlderRef.current = () => {
     const oldest = messages?.[0];
     if (!oldest || loadingOlder.current) return;
@@ -413,6 +436,7 @@ export function CustomerPane({
     if (draftKey) setDraft(draftKey, text);
   }, [draftKey, text]);
   const box = useRef<HTMLTextAreaElement>(null);
+  const { can } = useAuth();
   useAutoGrow(box, text);
   // An order said by voice put in the order form (Change it): read it
   // again, and show it.
@@ -828,7 +852,7 @@ export function CustomerPane({
                         Delete the recording
                       </PopItem>
                     )}
-                    {canSend && canEdit(m) && <EditItem onClick={() => (close(), startEdit(editTarget(m)))} />}
+                    {canSend && canEditReply(m) && <EditItem onClick={() => (close(), startEdit(editTarget(m)))} />}
                     {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                     {file && (
                       <PopItem
@@ -890,6 +914,8 @@ export function CustomerPane({
                 actions={
                   m.card.receipt || m.card.credit ? (
                     <PaperActions card={m.card} />
+                  ) : m.card.claim && m.card.claim.status !== "confirmed" && can("invoice.manage") ? (
+                    <ClaimAnswers claim={m.card.claim} who={c ? customerTitle(c) : "the customer"} onDone={() => void pull(false).catch(setPollError)} />
                   ) : cardLink(m.card) ? (
                     <Link className="tk-btn soft" to={cardLink(m.card) ?? "/"}>
                       Open<span className="sr-only"> {m.card.title}</span>
@@ -938,7 +964,7 @@ export function CustomerPane({
           </BubbleShell>
         )}
       />
-      {c && <CustomerOrders chatId={c.id} name={customerTitle(c)} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} />}
+      {c && <CustomerOrders chatId={c.id} name={customerTitle(c)} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} onChange={() => void pull(false).catch(setPollError)} />}
       {states.length > 0 && (
         <ul className="customer-line-states" aria-label="This customer's lines" data-testid="customer-line-states">
           {states.map((st) => (
@@ -994,6 +1020,7 @@ export function CustomerPane({
           <span className="quote">
             <strong>Editing message</strong>
             <span className="was">{editing.text}</span>
+            {messages?.find((m) => m.id === editing.id)?.line === "whatsapp" && <span className="was">WhatsApp can’t change it: they get your new words as a message.</span>}
           </span>
           <button type="button" className="icon-button small" onClick={stopEdit} title="Cancel the edit">
             <Icon name="close" />
@@ -1080,7 +1107,7 @@ export function CustomerPane({
               }}
             />
             {appOpen && (
-              <button type="button" className="icon-button" aria-label={`Send a photo, PDF or voice note${inApp}`} title={both ? "Photos and files go in the app" : "Send a photo or a PDF"} onClick={() => filePick.current?.click()}>
+              <button type="button" className="icon-button" aria-label={`Send a photo, PDF or sound file${inApp}`} title={both ? "Photos and files go in the app" : "Send a photo or a PDF"} onClick={() => filePick.current?.click()}>
                 <Icon name="attach" />
               </button>
             )}

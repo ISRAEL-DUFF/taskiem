@@ -415,7 +415,7 @@ test("the out dialog: Not now first, nothing sent twice, Decline's body, and wha
   // Decline all: its question's first button has it.
   await dialog.getByRole("button", { name: "Decline all 14" }).click();
   await expect(dialog.getByRole("group", { name: "Decline them all?" })).toContainText(
-    "Decline all 14 orders? Each customer is told it is sold out today, and those who paid get their money back.",
+    "Decline all 14 orders? Each customer is told you cannot take their order, and those who paid get their money back.",
   );
   await expect(dialog.getByRole("button", { name: "Yes, decline all 14" })).toBeFocused();
   await dialog.getByRole("button", { name: "Back" }).click();
@@ -502,12 +502,12 @@ test("staff who work the orders but do not run the shop: mark it out, the orders
   await cashier.setViewportSize({ width: 1280, height: 900 });
   await cashier.goto(`/orders/items/${ITEM}?name=Parfait`);
   await expect(cashier.getByRole("heading", { name: "Parfait", level: 1 })).toBeVisible();
-  await expect(cashier.getByTestId("md-how")).toContainText("Only an owner or a manager can change how it is sold.");
+  await expect(cashier.getByTestId("md-how")).toContainText("Only an owner or an admin can change how it is sold.");
   await expect(cashier.getByRole("button", { name: "Save how it is sold" })).toHaveCount(0);
   await cashier.getByRole("button", { name: "We're out for today" }).click();
   const dialog = cashier.getByRole("dialog", { name: "Parfait is out for today" });
   await expect(dialog.getByTestId("md-order")).toHaveCount(3);
-  await expect(dialog).toContainText("The orders keep it. An owner or a manager can take it off them.");
+  await expect(dialog).toContainText("The orders keep it. An owner or an admin can take it off them.");
   await expect(dialog.getByRole("button")).toHaveText(["See all 14", "Mark out for today", "Not now"]);
   await expect(dialog.getByTestId("md-remove-line")).toHaveCount(0);
   await bothWidths(cashier, "Out for today, staff", "out-staff");

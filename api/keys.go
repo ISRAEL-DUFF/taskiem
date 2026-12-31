@@ -89,7 +89,7 @@ func (s *Server) personStepUp(w http.ResponseWriter, r *http.Request, proof step
 	}
 	msg := "confirm with your passkey or authenticator code"
 	if len(methods) == 0 {
-		msg = "add a passkey or an authenticator app under Account first: " + doing + " needs one"
+		msg = "add a passkey or an authenticator app in your account settings first: " + doing + " needs one"
 	}
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": nonNil(methods), "operation": op, "target": target})
 	return "", false

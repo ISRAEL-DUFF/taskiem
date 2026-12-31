@@ -4,6 +4,7 @@ import {
   CHANGED_LINE,
   capLine,
   countOf,
+  countedOut,
   declineAsk,
   declineLabel,
   handLine,
@@ -104,8 +105,8 @@ describe("we're out for today", () => {
     expect(removeLabel("Parfait", 1)).toBe("Remove Parfait from the order");
     expect(declineLabel(14)).toBe("Decline all 14");
     expect(declineLabel(1)).toBe("Decline the order");
-    expect(declineAsk(14)).toBe("Decline all 14 orders? Each customer is told it is sold out today, and those who paid get their money back.");
-    expect(declineAsk(1)).toBe("Decline the order? The customer is told it is sold out today, and gets their money back if they paid.");
+    expect(declineAsk(14)).toBe("Decline all 14 orders? Each customer is told you cannot take their order, and those who paid get their money back.");
+    expect(declineAsk(1)).toBe("Decline the order? The customer is told you cannot take it, and gets their money back if they paid.");
   });
 
   it("sends what was shown with Remove and Decline", () => {
@@ -147,11 +148,21 @@ describe("we're out for today", () => {
   });
 });
 
+describe("a count of 0", () => {
+  it("sells it out, unless it has none of its own", () => {
+    expect(countedOut({ stock: 0 })).toBe(true);
+    expect(countedOut({ stock: 3 })).toBe(false);
+    expect(countedOut({ stock: null })).toBe(false);
+    expect(countedOut({ stock: 0, choices: [{}] })).toBe(false);
+    expect(countedOut(undefined)).toBe(false);
+  });
+});
+
 describe("to make today", () => {
   const item = (x: Partial<ToMakeItem>): ToMakeItem => ({ product_id: "p", name: "Parfait", kind: "daily", sold: 0, made: 0, to_make: 0, out: false, sold_out: false, ...x });
   it("puts made daily first, then made to order, then counted", () => {
     const s = toMakeSections([item({ kind: "counted" }), item({ kind: "unlimited" }), item({ kind: "to_order" }), item({ kind: "daily" })]);
-    expect(s.map((x) => x.title)).toEqual(["Made daily", "Made to order", "Counted stock"]);
+    expect(s.map((x) => x.title)).toEqual(["Made daily", "Made to order", "Counted stock", "Not limited"]);
   });
 
   it("says made, to make and sold, and draws the bar", () => {

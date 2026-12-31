@@ -30,7 +30,7 @@ You answer once for each item from a supplier. Taskiem remembers it for the next
 
 ## Words you will see
 
-- **Just record it**: nothing is counted. For things you use up, such as diesel.
+- **Just record it**: nothing is counted. For things you use up, such as diesel. Whichever you choose, what you pay goes into your spending.
 - **Add to stock**: your stock goes up when it comes. For things you sell, or use to make what you sell, such as flour.
 - **Keep track of it**: each one gets its own row on **Things we have** when it comes. For things you keep, such as a generator.
 - **Label**: your own name for a kind of spending, such as Packaging.
@@ -39,7 +39,7 @@ You answer once for each item from a supplier. Taskiem remembers it for the next
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. In **Orders to suppliers** press **Open** on the order. Go down to **How each is treated**. If you have no Storefront in the menu, open **Chat**, your chat with Taskiem, **Tools**, **Stock**, then **Open stock**.
+- **Web:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. In **Orders to suppliers** press **Open** on the order. Go down to **How each is treated**. If you have no Storefront in the menu, choose **Stock** under Selling.
 - **Phone:** tap the **Orders** tab, the round **+**, then **Stock in**. Tap **Supplies**, then tap the order. Go down to **How each is treated**.
 - **Chat:** Taskiem asks by itself when you order something new from a supplier who is on Taskiem. From a supplier who is not on Taskiem, chat orders only what you already count in stock, so it has nothing to ask.
 

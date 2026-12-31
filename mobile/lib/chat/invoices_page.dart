@@ -108,9 +108,19 @@ Map<String, String> invoicesQuery(String status) => status == 'credit' ? {'kind'
 /// invoices.ts sentLines: what Send did, in words.
 List<String> sentLines(Map<String, dynamic> s) {
   final q = ((s['queued'] as List?) ?? const []).whereType<String>().toList();
-  final by = [if (q.contains('sms')) 'SMS', if (q.contains('email')) 'email'];
+  final by = [if (q.contains('sms')) 'SMS', if (q.contains('email')) 'email', if (q.contains('whatsapp')) 'WhatsApp', if (q.contains('telegram')) 'Telegram'];
+  final to = _map(_map(s['invoice'])['customer']);
   return [
-    by.isNotEmpty ? 'Sent by ${by.join(' and ')}.' : 'Nothing was sent: the customer has no phone number or email we can use.',
+    if (by.isNotEmpty)
+      'Sent by ${by.length > 1 ? '${by.sublist(0, by.length - 1).join(', ')} and ${by.last}' : by.first}.'
+    else if (_str(to['key']).startsWith('link:'))
+      'Sent: it is in their Bills on Taskiem.'
+    else if (s['sms_over_allowance'] == true)
+      'Nothing was sent.'
+    else if (_str(to['phone']).isNotEmpty || _str(to['email']).isNotEmpty)
+      'Nothing was sent: the customer has had many messages this hour. Send it again later.'
+    else
+      'Nothing was sent: the customer has no phone number or email we can use.',
     if (s['sms_over_allowance'] == true) 'SMS not sent: plan allowance used.',
     if (_int(s['credit_kobo']) > 0) '${naira(_int(s['credit_kobo']))} of the customer’s credit counts towards it.',
   ];
@@ -634,6 +644,16 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
     if (mounted) setState(() => (_sent = r, _sendKey = formKey()));
   }, 'Invoice sent');
 
+  /// invoices.ts SEND_AGAIN_NOTE.
+  static const sendAgainNote = 'They get another message about it, with what is left to pay.';
+
+  /// Send again: they get another message, so it is asked first.
+  Future<void> _sendAgain(Map<String, dynamic> x) async {
+    if (_busy) return;
+    if (!await askSure(context, title: 'Send ${_str(x['number'])} again?', body: sendAgainNote, ok: 'Send again', icon: 'b-receipt') || !mounted) return;
+    await _send(x);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -684,6 +704,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
       (_) => _VoidSheet(
         number: _str(x['number']),
         due: _int(x['due_kobo']),
+        paid: _int(x['paid_kobo']),
         sent: _str(x['sent_at']).isNotEmpty,
         onVoid: (reason) => _auth.transport.send('POST', invoicePath(_str(x['id']), '/void'), body: {'reason': reason}),
       ),
@@ -703,11 +724,14 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
   /// A payment out of the invoice, asked first.
   Future<void> _undo(Map<String, dynamic> x, Map<String, dynamic> p, String from) async {
     final rc = _receipts[_str(p['id'])];
-    final voids = rc != null && rc['voided'] != true ? ' Receipt ${_str(rc['number'])} is voided, and the family is told if they were sent it.' : '';
+    final voids = rc != null && rc['voided'] != true ? ' Receipt ${_str(rc['number'])} is voided, and the family is told if they were sent it.'
+        : rc == null && _str(p['receipt_number']).isNotEmpty
+        ? ' Receipt ${_str(p['receipt_number'])} is voided, and the customer is told if they were sent it.'
+        : '';
     final yes = await askSure(
       context,
       title: 'Undo this payment?',
-      body: 'Do this when it was matched to the wrong invoice. The payment and its undoing both stay in the history.$voids',
+      body: 'Do this when it was matched to the wrong invoice. The payment and its undoing both stay in the history.$voids The money then waits in To match, unless it is still the customer’s own credit.',
       icon: 'b-refund',
       danger: true,
       sum: (from, naira(_int(p['amount_kobo']))),
@@ -750,7 +774,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
           const SizedBox(height: 18),
           TkProgress(h.paid, color: tkLookOpenPine.limeInk, semanticsLabel: '${(h.paid * 100).round()}% paid'),
         ],
-        if (send != null) ...[const SizedBox(height: 22), TkCta(label: send, waits: false, onTap: _busy ? null : () => _send(x))],
+        if (send != null) ...[const SizedBox(height: 22), TkCta(label: send, waits: false, onTap: _busy ? null : () => may.send ? _send(x) : _sendAgain(x))],
         if (link.isNotEmpty) Center(child: _itsPage(link)),
       ],
     );
@@ -783,7 +807,8 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
   /// They say they paid: each claim still to confirm (open, or said not
   /// received), with Confirm received and I didn't get it in words.
   Widget _theySay(Map<String, dynamic> x) {
-    final may = _auth.can('invoice.manage');
+    // A void invoice takes no payment: nothing to confirm on it.
+    final may = _auth.can('invoice.manage') && x['status'] != 'void';
     final id = _str(x['id']);
     final number = _str(x['number']);
     Future<void> after(bool done) async {
@@ -807,6 +832,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
                 fmtTime(_str(c['created_at'])),
                 if (!open) 'not received',
                 if (waits) 'waiting for a second person to approve',
+                if (_str(c['note']).isNotEmpty) '“${_str(c['note'])}”',
               ].where((s) => s.isNotEmpty).join(' · '),
               subLines: 4,
               chevron: false,
@@ -1115,9 +1141,12 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
 /// Void an invoice: what it does, what is still due on it, and why, which
 /// the customer's page shows.
 class _VoidSheet extends StatefulWidget {
-  const _VoidSheet({required this.number, required this.due, required this.sent, required this.onVoid});
+  const _VoidSheet({required this.number, required this.due, required this.sent, required this.onVoid, this.paid = 0});
   final String number;
   final int due;
+
+  /// What was paid on it: it stays on the void invoice, said first.
+  final int paid;
 
   /// The customer has it: they are told it was cancelled.
   final bool sent;
@@ -1174,7 +1203,17 @@ class _VoidSheetState extends State<_VoidSheet> with TkSending {
             const SizedBox(height: 18),
             const TkOpenLine(dashed: true),
             const SizedBox(height: 6),
-            TkLines([('Still due', naira(widget.due))]),
+            TkLines([if (widget.paid > 0) ('Paid on it', naira(widget.paid)), ('Still due', naira(widget.due))]),
+            if (widget.paid > 0) ...[
+              const SizedBox(height: 8),
+              tkOnLine(
+                Text(
+                  'What was paid stays on the void invoice, and is not the customer’s credit. To use it for something else, keep the invoice, undo the payment, then void.',
+                  style: tkText(size: 14, lineHeight: 1.42, color: t.muted),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             const SizedBox(height: 10),
             tkOnLine(
               TkKitField(
@@ -1385,7 +1424,7 @@ class _SettleQueryState extends State<_SettleQuery> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final kobo = nairaKobo(_amount.text);
-    final ready = _how == 'as_it_stands' || (kobo != null && kobo > 0 && _note.text.trim().isNotEmpty);
+    final ready = _how == 'as_it_stands' || (kobo != null && kobo > 0 && _note.text.trim().isNotEmpty && _note.text.trim().length <= 300);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1420,7 +1459,7 @@ class _SettleQueryState extends State<_SettleQuery> {
             TkKitField(
               label: _how == 'discount' ? 'Why' : 'What you tell them',
               hint: _how == 'discount' ? 'Shown on the invoice, and to them.' : 'Optional.',
-              child: TkTextBox(controller: _note, max: 500),
+              child: TkTextBox(controller: _note, max: _how == 'discount' ? 300 : 500),
             ),
           ),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: TkErrorBox(_error!)),
@@ -2069,8 +2108,8 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
               tkOnLine(
                 Text(
                   _linked != null
-                      ? 'Sending puts it in ${_name.text}’s bills on Taskiem. Once sent, it cannot be changed.'
-                      : 'Sending sends it to the customer by SMS and email, with a link to its page. Once sent, it cannot be changed.',
+                      ? 'Sending puts it in ${_name.text}’s bills on Taskiem. Once sent, only its items and total can change, with Amend.'
+                      : 'Sending sends it to the customer by SMS and email, with a link to its page. Once sent, only its items and total can change, with Amend.',
                   textAlign: TextAlign.center,
                   style: tkText(size: 14, lineHeight: 1.42, color: t.muted),
                 ),
@@ -2510,12 +2549,18 @@ class _InvoiceSettingsPageState extends State<_InvoiceSettingsPageOpen> {
     if (_problem != null) return;
     setState(() => (_busy = true, _saveError = null));
     try {
+      // A next number not changed here goes as it is now, not as it was when
+      // the page opened: an invoice made since has moved it on.
+      var next = int.parse(_next.text.trim());
+      if (next == _int(_saved?['next_number'])) {
+        next = _int((await _page.auth.transport.send('GET', '/v1/invoice-settings') as Map)['next_number']);
+      }
       final out = (await _page.auth.transport.send(
         'PUT',
         '/v1/invoice-settings',
         body: {
           'prefix': _prefix.text.trim(),
-          'next_number': int.parse(_next.text.trim()),
+          'next_number': next,
           'connection': _connection.text.trim().isEmpty ? 'main' : _connection.text.trim(),
           'fee_paid_by': _fee,
           'allow_part_payments': _part,

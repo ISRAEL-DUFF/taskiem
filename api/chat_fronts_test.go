@@ -5,9 +5,14 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/api"
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -402,5 +407,80 @@ func TestChatHireAndSpaceFronts(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT b.config->'calendar'->>'grain', (b.config->'calendar'->>'setup_minutes')::int FROM storefront_blocks b
 		JOIN storefront_fronts f ON f.id = b.front_id WHERE f.name = 'Halls'`).Scan(&grain, &setup); err != nil || grain != "days" || setup != 60 {
 		t.Fatalf("the halls' calendar: %q %d %v", grain, setup, err)
+	}
+}
+
+// A price typed for a quote request is shown and asked about first, and
+// is not sent while the business has no way to be paid; what they asked
+// for is on the order, for those who set prices.
+func TestChatQuoteAsksFirst(t *testing.T) {
+	ctx := context.Background()
+	w := orderWaitWorld(t)
+	var action uuid.UUID
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		f, err := storefront.CreateFront(ctx, tx, w.biz, storefront.NewFront{Name: "Tailoring", Kind: "quotes"})
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `UPDATE storefront_fronts SET enabled = true WHERE id = $1 RETURNING (SELECT id FROM storefront_actions WHERE front_id = $1 AND kind = 'quote')`, f.ID).Scan(&action); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE storefront_actions SET enabled = true WHERE id = $1`, action)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ref := storefront.NewReference("ada-stores")
+	key, hash := storefront.NewStatusKey()
+	ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, storefront.Submission{Kind: "quote", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"},
+		Answers: map[string]any{"details": "Aso ebi for 6, green lace", "needed_by": "2027-01-20"}, Channel: "direct", Submitted: time.Now(), StatusKey: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idem := make([]byte, 32)
+	copy(idem, ref)
+	if _, err := w.env.DB.PublicPool(t, 1).Exec(ctx, `SELECT taskiem_public_submit_action($1, $2, $3, $4, $5)`, action, ref, idem, hash, ct); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.orders.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		t.Helper()
+		var s string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM storefront_orders WHERE reference = $1`, ref).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	asked, _ := w.ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["asked"].(map[string]any)
+	if asked["details"] != "Aso ebi for 6, green lace" || asked["needed_by"] != "2027-01-20" {
+		t.Errorf("what they asked for: %v", asked)
+	}
+	w.ada.must(201, "PUT", "/v1/roles/counter", map[string]any{"permissions": []string{"order.handle"}})
+	cas := addMember(t, w.world, w.ada, "cas", "counter")
+	if code, o := cas.do("GET", "/v1/storefront/orders/"+ref, nil); code == 200 && o["asked"] != nil {
+		t.Errorf("shown to one who sets no prices: %v", o["asked"])
+	}
+	if r := taskiemSays(t, w.ada, "order "+ref); !strings.Contains(r, "Aso ebi for 6, green lace") || strings.Contains(r, "₦0") {
+		t.Errorf("order on a quote: %q", r)
+	}
+	if r := taskiemSays(t, w.ada, "orders settings"); !strings.Contains(r, "/orders/settings") {
+		t.Errorf("orders settings: %q", r)
+	}
+
+	w.orders.TakesMoney = storefront.TakesMoneyTx
+	if r := taskiemSays(t, w.ada, "quote "+ref+" 45k"); !strings.Contains(r, "No price was sent for *"+ref+"*") || status() != "received" {
+		t.Errorf("no way to be paid: %q, %s", r, status())
+	}
+	paystackConnected(t, w.world, w.ada)
+	if r := taskiemSays(t, w.ada, "quote "+ref+" 45k"); !strings.Contains(r, "₦45,000") || status() != "received" {
+		t.Errorf("asked first: %q, %s", r, status())
+	}
+	if r := taskiemSays(t, w.ada, "yes"); !strings.Contains(r, "₦45,000") || status() != "price_changed" {
+		t.Errorf("sent on yes: %q, %s", r, status())
+	}
+	if r := taskiemSays(t, w.ada, "quote "+ref+" 50k"); !strings.Contains(r, "its price was sent already") || strings.Contains(r, "price_changed") {
+		t.Errorf("a second price: %q", r)
 	}
 }

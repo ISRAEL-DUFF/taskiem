@@ -202,9 +202,9 @@ Somebody given a role on **Members & keys** gets an email that names it, if emai
 | --- | --- | --- |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role does not include that page or that button. Some buttons show to people who may not use them | Ask an owner or an admin for a role that includes it |
 | "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." | The same, in chat | Ask an owner or an admin |
-| "Changing Ada's Kitchen's stock needs table.edit, which your role does not include." | You tried to record a sale or stock in chat. An operator, an approver, an auditor and a viewer cannot | Ask for **Cashier** |
+| "Your role in Ada's Kitchen can't change the stock. Ask an owner or an admin." | You tried to record a sale or stock in chat. An operator, an approver, an auditor and a viewer cannot | Ask for **Cashier** |
 | "You cannot record money in Ada's Kitchen." | You typed an expense in chat. Only an owner, an admin, a shift manager and an operator can | Ask one of them to write it down |
-| "You cannot see who owes Ada's Kitchen (it takes invoice.read)." | You are a builder or an approver | Ask somebody who sees invoices |
+| "You cannot see who owes Ada's Kitchen. Ask an owner or an admin." | You are a builder or an approver | Ask somebody who sees invoices |
 | "Only those who run the business see who is in." | Only an owner, an admin, a shift manager and an operator can ask who is at work | Ask one of them |
 | "You can't open Approvals in Ada's Kitchen. Ask the owner." | Only an owner, an approver and somebody with a business role can open approvals in chat | An admin opens **Approvals** on the web. Anybody else asks an owner |
 | "You cannot start runs in Ada's Kitchen (it takes run.start)." | You tried to start automatic work. An owner, an admin, a builder and an operator can | Ask one of them |

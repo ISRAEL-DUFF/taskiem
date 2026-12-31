@@ -27,6 +27,8 @@ const (
 	RiderAsked = "rider_asked"
 	// NotPickedUp: a rider has it and has not picked it up.
 	NotPickedUp = "not_picked_up"
+	// StillFull: the class a waiting order wants a place in is full.
+	StillFull = "still_full"
 )
 
 // NotOutError refuses to finish an order for delivery nobody has taken
@@ -52,11 +54,18 @@ func (e *NotOutError) Words() string {
 		return who + " has been asked to take it and has not accepted yet."
 	case NotPickedUp:
 		return who + " has not picked it up yet."
+	case StillFull:
+		return "That class is still full. This request stays here: approve it when a place is free."
 	}
 	return "Give it to a rider first, or say you will deliver it yourself."
 }
 
-func (e *NotOutError) Error() string { return e.Reference + " is not delivered yet: " + e.Words() }
+func (e *NotOutError) Error() string {
+	if e.Why == StillFull {
+		return e.Words()
+	}
+	return e.Reference + " is not delivered yet: " + e.Words()
+}
 
 // Is makes it one of the refusals a decision gives.
 func (e *NotOutError) Is(target error) bool { return target == ErrDecision }

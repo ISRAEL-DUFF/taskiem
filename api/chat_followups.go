@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,7 +63,12 @@ func (s *Server) waFollowups(ctx context.Context, c *chat, on bool, name string)
 	if len(pick) != 1 {
 		names := make([]string, 0, len(list))
 		for _, x := range list {
-			names = append(names, "*"+whatsapp.SafeText(x.label)+"*")
+			// Two forms with one button name are told apart by their pages.
+			name := x.label
+			if x.page != "" && slices.ContainsFunc(list, func(y followupForm) bool { return y.id != x.id && strings.EqualFold(y.label, x.label) }) {
+				name = x.page
+			}
+			names = append(names, "*"+whatsapp.SafeText(name)+"*")
 		}
 		return c.say(ctx, s, c.t("wa.followups.which", "names", strings.Join(names, ", "), "how", how))
 	}

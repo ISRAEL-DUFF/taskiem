@@ -74,6 +74,8 @@ export interface OrderLine {
   options?: { name: string; choice: string; price_kobo?: number }[];
   /** The buyer's few words on it ("no pepper"). */
   note?: string;
+  /** What the quantity counts when it is time, a space's "day" or "hour". */
+  unit?: string;
 }
 
 /** A line's choices and the buyer's note, as the order shows them under
@@ -298,6 +300,31 @@ export const BOOKING_PAYMENT_CHOICES: {
     help: "Take payment yourself, in cash or by transfer.",
   },
 ];
+
+/** What Set up adds for a form, said before it is pressed. */
+export function setupLine(kind: FormKind): string {
+  const ask = "Adds a workflow that asks you in WhatsApp or Telegram to ";
+  switch (kind) {
+    case "order":
+      return `${ask}accept each order and texts the customer.`;
+    case "booking":
+      return `${ask}confirm each booking, texts and reminds the customer, and asks you afterwards whether they came.`;
+    case "hire":
+      return `${ask}accept each hire, texts the customer, and asks you when the things are back.`;
+    case "space":
+      return `${ask}accept each booking of your space, and texts and reminds the customer.`;
+    case "quote":
+      return "Adds a workflow that tells you in WhatsApp or Telegram when a customer asks for a price, and sends them the price you give.";
+    case "tickets":
+      return "Adds a workflow that sends each customer their ticket codes once they have paid.";
+    case "class":
+      return "Adds a workflow that takes each learner's place once they have paid, and offers a free place to the waiting list when you say so.";
+    case "callback":
+      return "Adds a workflow that tells you in WhatsApp or Telegram when a customer asks you to call.";
+    default:
+      return "Adds a workflow that sends you each question in WhatsApp or Telegram.";
+  }
+}
 
 /** The payment choices for a form. */
 export const paymentChoices = (kind: FormKind) =>
@@ -598,12 +625,17 @@ export const ORDER_FILTERS: { value: string; label: string }[] = [
 ];
 
 /** The GET /v1/storefront/orders call for a filter: "all" asks with no status. */
-export function ordersPath(filter: string, front = ""): string {
+/** Shown at first, and with Show more: the most the server lists. */
+export const ORDERS_FIRST = 50;
+export const ORDERS_MOST = 200;
+
+export function ordersPath(filter: string, front = "", limit = ORDERS_FIRST): string {
   const status = filter === "all" ? "" : filter || "open";
   const q = new URLSearchParams();
   if (status) q.set("status", status);
   // One front's submissions (fronts F3).
   if (front) q.set("front", front);
+  if (limit !== ORDERS_FIRST) q.set("limit", String(limit));
   const qs = q.toString();
   return qs ? `/v1/storefront/orders?${qs}` : "/v1/storefront/orders";
 }
@@ -658,18 +690,40 @@ export function timeLeft(iso: string, now: number = Date.now()): string {
 export function itemsSummary(basket: OrderLine[] | null | undefined): string {
   return (basket ?? [])
     .filter((l) => l.name)
-    .map((l) => `${l.quantity ?? 1} × ${l.name}`)
+    .map((l) => `${l.quantity ?? 1} × ${l.name}${lineExtras(l) ? ` (${lineExtras(l)})` : ""}`)
     .join(", ");
+}
+
+/** The days a hire is for; 0 for any other order. Its lines count each
+ * thing once a day. */
+export function hireDays(o: Pick<Order, "kind"> & Partial<Pick<Order, "starts_at" | "ends_at">>): number {
+  if (o.kind !== "hire" || !o.starts_at || !o.ends_at) return 0;
+  return Math.max(1, Math.round((Date.parse(o.ends_at) - Date.parse(o.starts_at)) / 86_400_000));
+}
+
+/** "2 days". */
+export const daysWords = (n: number) => (n === 1 ? "1 day" : `${n} days`);
+
+/** An order's line as it is read: "2 × Jollof rice"; a hire's things as
+ * many as are held at once ("20 × Plastic chair", not 40 over 2 days); a
+ * space by how long ("Hall, 2 days"). */
+export function lineWords(o: Pick<Order, "kind"> & Partial<Pick<Order, "starts_at" | "ends_at">>, l: OrderLine): string {
+  const n = l.quantity ?? 1;
+  if (o.kind === "space") return `${l.name}, ${l.unit === "day" ? daysWords(n) : n === 1 ? "1 hour" : `${n} hours`}`;
+  return `${Math.max(1, Math.floor(n / (hireDays(o) || 1)))} × ${l.name}`;
 }
 
 /** What an order is for, as the list shows it: the basket, or a booking's service and time ("Haircut · Sat 24 Oct, 10:30"). */
 export function orderWhat(
-  o: Pick<Order, "kind" | "basket" | "service_name" | "starts_at">,
+  o: Pick<Order, "kind" | "basket" | "service_name" | "starts_at"> & Partial<Pick<Order, "ends_at">>,
 ): string {
   if (o.kind === "booking")
     return [o.service_name, o.starts_at ? whenLabel(o.starts_at) : ""]
       .filter(Boolean)
       .join(" · ");
+  const lines = (o.basket ?? []).filter((l) => l.name);
+  if (o.kind === "hire" && hireDays(o) && lines.length) return `${lines.map((l) => lineWords(o, l)).join(", ")}, ${daysWords(hireDays(o))}`;
+  if (o.kind === "space" && lines.length) return lines.map((l) => lineWords(o, l)).join(", ");
   return itemsSummary(o.basket);
 }
 
@@ -685,7 +739,8 @@ export const ridersCarry = (kind: Order["kind"]) => isShopOrder(kind) || kind ==
 export function orderTotal(o: Pick<Order, "kind" | "total_kobo">): string {
   if (o.kind === "booking")
     return o.total_kobo > 0 ? formatPrice(o.total_kobo) : "Price on the day";
-  return isShopOrder(o.kind) ? formatPrice(o.total_kobo) : "—";
+  // A linked business's order has its total too; a question has none.
+  return isShopOrder(o.kind) || (o.kind === "trade" && o.total_kobo > 0) ? formatPrice(o.total_kobo) : "—";
 }
 
 /** The line a price_changed order carries: the new total, and what is no longer offered. */
@@ -715,7 +770,8 @@ export function paymentSummary(
   }
   if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : partPaid(o) || "not paid"}`;
   if (!isShopOrder(o.kind) || o.payment === "none") {
-    if (!o.paid_at || partPaid(o)) return partPaid(o) || "No online payment";
+    // A linked business's order pays on the terms between the two.
+    if (!o.paid_at || partPaid(o)) return partPaid(o) || (o.kind === "trade" ? "Not paid yet" : "No online payment");
     return o.paid_by === "cash" ? "Paid in cash" : "Paid";
   }
   const when =
@@ -813,6 +869,11 @@ export function formRails(
     const card = n.connector === "paystack";
     if (!card && !(c?.capabilities ?? []).includes("collect_transfer"))
       continue;
+    // The business's own wallet, by the name it knows.
+    if (n.connector === "iswallet" && n.name === "taskiem") {
+      out.push({ value: `${n.connector}/${n.name}`, label: `Your Taskiem wallet (bank transfer${n.status === "active" ? "" : `, ${n.status}`})`, card });
+      continue;
+    }
     const service = c?.name ?? n.connector;
     const how = card ? "card or bank transfer" : "bank transfer";
     const state = n.status === "active" ? "" : `, ${n.status}`;

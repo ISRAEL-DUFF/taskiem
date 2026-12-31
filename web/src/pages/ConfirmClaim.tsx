@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { get, post } from "../api";
 import { KitField, Sheet } from "../kit";
 import {
@@ -15,11 +16,104 @@ import {
   type WhichMoney,
 } from "../lib/claims";
 import { lagosDay } from "../lib/bookings";
-import { naira } from "../lib/invoices";
+import { invoicePath, naira } from "../lib/invoices";
+import { newKey } from "../lib/payroll";
+import type { AppCard } from "../lib/personchat";
 import { amountKobo, isApprovalNeeded } from "../lib/schoolPayments";
 import { toast } from "../toast";
-import { ErrorBox, Skeleton, fmtTime, useLoad } from "../ui";
+import { ErrorBox, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { FormFrame } from "./FormFrame";
+
+/** The words sent for I didn't get it. */
+const notReceivedWords = (kobo: number, number: string) => `We haven't received ${naira(kobo)} for ${number} yet. Please send the transfer receipt.`;
+
+/** I didn't get it: they are told, and nothing is counted. Says so when the
+ * message did not go. path is the claim's own. */
+export async function declineClaim(path: string, kobo: number, number: string, from: string): Promise<void> {
+  const r = await post<{ told?: boolean }>(`${path}/decline`, { words: notReceivedWords(kobo, number) });
+  if (r?.told === false) toast(`Marked not received, but no message reached ${claimWho(from)}. Tell them yourself.`, "error");
+  else toast(`Told ${claimWho(from)}`);
+}
+
+/** The seller's answers on a claim's card in the chat, as on its invoice. */
+export function ClaimAnswers({ claim: c, who, onDone }: { claim: NonNullable<AppCard["claim"]>; who: string; onDone: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const act = useAction();
+  const path = invoicePath(c.invoice_id, `/claims/${encodeURIComponent(c.id)}`);
+  const what = <span className="sr-only"> {naira(c.amount_kobo)} for {c.invoice_number}</span>;
+  return (
+    <>
+      <button type="button" className="tk-btn primary" disabled={act.busy} onClick={() => setConfirming(true)}>
+        {c.status === "open" ? "Confirm received" : "It came after all: confirm"}
+        {what}
+      </button>
+      {c.status === "open" && (
+        <button
+          type="button"
+          className="tk-btn soft"
+          disabled={act.busy}
+          onClick={() => void act.run(async () => (await declineClaim(path, c.amount_kobo, c.invoice_number, who), onDone()), false)}
+        >
+          I didn&apos;t get it
+          {what}
+        </button>
+      )}
+      <ErrorBox error={act.error} />
+      {confirming && createPortal(<ConfirmClaimSheet path={path} onClose={() => setConfirming(false)} onDone={onDone} />, document.body)}
+    </>
+  );
+}
+
+/** I paid another way (a person, on their invoice's card): what they say
+ * they paid. The business is told; nothing counts until it confirms it. */
+export function PaidAnotherWaySheet({ chat, invoice, reference, dueKobo, business, onClose }: { chat: string; invoice: string; reference: string; dueKobo: number; business: string; onClose: () => void }) {
+  const [typed, setTyped] = useState(String(dueKobo / 100));
+  const [how, setHow] = useState<ClaimHow>("transfer");
+  const [note, setNote] = useState("");
+  const [client] = useState(newKey);
+  const amount = amountKobo(typed);
+  const kobo = Number.isNaN(amount) ? 0 : amount;
+  return (
+    <Sheet title="I paid another way" sub={`${reference} · ${naira(dueKobo)} to pay`} onClose={onClose} testid="paid-another-way">
+      <FormFrame
+        ready={kobo > 0}
+        saveWords={`Tell ${business}`}
+        onCancel={onClose}
+        save={async () => {
+          await post(`/v1/me/chats/${encodeURIComponent(chat)}/invoices/${encodeURIComponent(invoice)}/declare`, {
+            amount_kobo: kobo,
+            how,
+            ...(note.trim() ? { note: note.trim() } : {}),
+            client_id: client,
+          });
+          toast(`Told ${business}`);
+          return null;
+        }}
+        onSaved={onClose}
+      >
+        <KitField label="How much you paid">
+          <span className="tk-owing-money">
+            <span aria-hidden="true">₦</span>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="decimal" autoComplete="off" />
+          </span>
+        </KitField>
+        <KitField label="How">
+          <span className="tk-chips tk-form-chips" role="group" aria-label="How">
+            {CLAIM_HOWS.map((h) => (
+              <button key={h.value} type="button" aria-pressed={how === h.value} onClick={() => setHow(h.value)}>
+                {h.label}
+              </button>
+            ))}
+          </span>
+        </KitField>
+        <KitField label="Note (optional)">
+          <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Paid at the shop" />
+        </KitField>
+        <p className="tk-owing-left">It counts once {business} confirms it.</p>
+      </FormFrame>
+    </Sheet>
+  );
+}
 
 /** Confirm a payment they say they made outside Taskiem, from the invoice
  * and from the chat: how much came in, how and on which day, each

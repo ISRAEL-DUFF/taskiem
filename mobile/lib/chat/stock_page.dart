@@ -85,10 +85,11 @@ String movementSub(Map<String, dynamic> m) {
   if ((_int(m['short']) ?? 0) > 0) parts.add('${m['short']} more asked for than there was');
   if ((m['reference'] as String? ?? '').isNotEmpty) parts.add(m['reason'] == 'order' ? 'order ${m['reference']}' : m['reference'] as String);
   if ((m['note'] as String? ?? '').isNotEmpty) parts.add(m['note'] as String);
+  if ((m['by_name'] as String? ?? '').isNotEmpty) parts.add('by ${m['by_name']}');
   return parts.join(' · ');
 }
 
-const _saleHow = {'cash': 'Cash', 'transfer': 'Transfer', 'pos': 'Terminal', 'credit': 'On credit'};
+const _saleHow = {'cash': 'Cash', 'transfer': 'Transfer', 'pos': 'POS', 'credit': 'On credit'};
 
 /// stock.ts byHowLine: "Cash ₦12,000 · Transfer ₦5,000".
 String byHowLine(Map<String, dynamic> day) {
@@ -305,7 +306,13 @@ class _StockPageState extends State<_StockPageOpen> {
     if (saved == true) await _reload();
   }
 
-  void _sale(List<Map<String, dynamic>> items, [Map<String, dynamic>? entry]) => _open(_SaleForm(auth: _page.auth, items: items, entry: entry));
+  void _sale(List<Map<String, dynamic>> items, [Map<String, dynamic>? entry]) => _open(_SaleForm(auth: _page.auth, items: _sold(items), entry: entry));
+
+  /// What is sold: a thing only counted or used has no sale.
+  List<Map<String, dynamic>> _sold(List<Map<String, dynamic>> items) => [for (final it in items) if (it['material'] != true) it];
+
+  /// Who only looks (an auditor, a viewer) is offered nothing to change.
+  bool get _edits => _page.auth.can('table.edit');
 
   /// Every change of one item, brought into view.
   final _changes = GlobalKey();
@@ -318,7 +325,7 @@ class _StockPageState extends State<_StockPageOpen> {
 
   /// Say what a terminal's sale was.
   Widget _say(Map<String, dynamic> u, List<Map<String, dynamic>> items, String semantics) =>
-      TkInWords(label: 'Say', size: 15, semantics: semantics, onTap: items.isEmpty ? null : () => _sale(items, u));
+      TkInWords(label: 'Say', size: 15, semantics: semantics, onTap: _sold(items).isEmpty || !_edits ? null : () => _sale(items, u));
 
   @override
   Widget build(BuildContext context) {
@@ -405,7 +412,7 @@ class _StockPageState extends State<_StockPageOpen> {
             TkSection(
               title: 'Running low',
               count: low.length,
-              trailing: low.isEmpty ? null : TkInWords(label: 'Order them', size: 15, semantics: 'Order what is low', onTap: () => _supplies(items)),
+              trailing: low.isEmpty || !_edits ? null : TkInWords(label: 'Order them', size: 15, semantics: 'Order what is low', onTap: () => _supplies(items)),
               empty: rows.any((r) => r.lowLevel != null)
                   ? 'Nothing is at or below its low level.'
                   : 'Give what you count a low level, and it shows here when it runs low.',
@@ -671,7 +678,7 @@ class _StockPageState extends State<_StockPageOpen> {
   /// order, and what can be done to it: record stock, change it, see its
   /// history.
   Future<void> _itemActions(Map<String, dynamic> it, {bool sized = false, bool sizes = false}) async {
-    final pick = await showTkOpenSheet<String>(context, (_) => _ItemSheet(item: it, stock: !sizes, change: !sized));
+    final pick = await showTkOpenSheet<String>(context, (_) => _ItemSheet(item: it, stock: !sizes && _edits, change: !sized && _edits));
     if (!mounted) return;
     switch (pick) {
       case 'stock':
@@ -703,7 +710,7 @@ class _StockPageState extends State<_StockPageOpen> {
         if (first >= 0) ...[const SizedBox(height: 16), TkPineBars(values: perHour.sublist(from, to + 1), height: 64)],
         const SizedBox(height: 18),
         // The page's one filled button.
-        TkCta(label: 'Record a sale', icon: 'b-cart', waits: false, onTap: items.isEmpty ? null : () => _sale(items)),
+        if (_edits) TkCta(label: 'Record a sale', icon: 'b-cart', waits: false, onTap: _sold(items).isEmpty ? null : () => _sale(items)),
       ],
     );
   }
@@ -912,12 +919,13 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
   late final _reorder = _c(_int(_it['reorder_level'])?.toString() ?? '');
   late final _target = _c(_int(_it['target_level'])?.toString() ?? '');
   late final _supplier = _c(_it['supplier'] as String? ?? '');
+  late final _code = _c(_it['code'] as String? ?? '');
 
   TextEditingController _c(String text) => TextEditingController(text: text)..addListener(() => setState(() {}));
 
   @override
   void dispose() {
-    for (final c in [_name, _unit, _cost, _price, _reorder, _target, _supplier]) {
+    for (final c in [_name, _unit, _cost, _price, _reorder, _target, _supplier, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -957,6 +965,8 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
         if (_name.text.trim() != it['name']) 'name': _name.text.trim(),
         if (_unit.text.trim() != was('unit')) 'unit': _unit.text.trim(),
         if (_supplier.text.trim() != was('supplier')) 'supplier': _supplier.text.trim(),
+        // Emptied, it has no barcode now.
+        if (_CountFormState._canCode(it) && _code.text.trim() != was('code')) 'code': _code.text.trim(),
         if (_cost.text.trim() != was('cost_kobo') && _cost.text.trim().isNotEmpty) 'cost_kobo': feeKobo(_cost.text),
         if (!_material && _price.text.trim() != was('price_kobo') && _price.text.trim().isNotEmpty) 'price_kobo': feeKobo(_price.text),
         if (_reorder.text.trim() != was('reorder_level') && _reorder.text.trim().isNotEmpty) 'reorder_level': _whole(_reorder.text),
@@ -1001,6 +1011,7 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
             TkTwoFields(_field('Low at', _reorder, number: true, hint: '0'), _field('Order up to', _target, number: true, hint: '0')),
             const TkFieldNote('At this or less it is low and you are told each morning. A low item is ordered back up to the second number.'),
             TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
+            if (_CountFormState._canCode(_it)) ...[_field('Barcode', _code, max: 64), const TkFieldNote('What Scan reads on it. Leave it empty for none.')],
           ],
         ),
         if (error != null || problem != null) TkWrong(error ?? problem!),
@@ -1357,7 +1368,7 @@ class _SaleFormState extends State<_SaleForm> with TkSending {
                 label: 'How it was paid',
                 child: TkChoiceChips<String>(
                   label: 'How it was paid',
-                  chips: const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'Terminal')],
+                  chips: const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'POS')],
                   on: _how,
                   onPick: (h) => setState(() => _how = h),
                 ),
@@ -1596,7 +1607,7 @@ class _CountsCardState extends State<_CountsCard> {
         TkSection(
           title: 'Counts and losses',
           inset: 56,
-          trailing: TkInWords(label: 'Count the shelf', size: 15, onTap: widget.items.isEmpty ? null : _count),
+          trailing: widget.auth.can('table.edit') ? TkInWords(label: 'Count the shelf', size: 15, onTap: widget.items.isEmpty ? null : _count) : null,
           children: [
             if (_shrinkError != null) TkWrong(_shrinkError!),
             if (s != null)

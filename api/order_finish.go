@@ -34,6 +34,10 @@ import (
 // finishSteps are the order workflow's approvals that finish an order.
 var finishSteps = []string{"done", "done_paid"}
 
+// offerStep is the classes workflow's approval that offers a place to
+// someone on a full class's waiting list.
+const offerStep = "w_ask"
+
 func isFinishStep(step string) bool { return slices.Contains(finishSteps, step) }
 
 // notOutSQL is the condition for an order (alias o) for delivery that
@@ -67,6 +71,13 @@ func (s *Server) finishOrderTx(ctx context.Context, tx pgx.Tx, tenant, run uuid.
 // comes: the Approvals page, a button on a chat app sent before, a PIN
 // form or a link.
 func (s *Server) mayFinish(ctx context.Context, tenant, run uuid.UUID, step, decision string) error {
+	if decision == "approved" && step == offerStep {
+		// A place in a class that is still full is not offered: approving it
+		// would end the request with nobody told.
+		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return storefront.CanOfferTx(ctx, tx, tenant, run)
+		})
+	}
 	if decision != "approved" || !isFinishStep(step) || s.Orders == nil {
 		return nil
 	}

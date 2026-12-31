@@ -560,6 +560,10 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		if visitStep(r, f.Action) {
 			s.countVisit(r, site, act, f.Src)
 		}
+		// A follow-up's link brings its whole basket back (restoreURL).
+		if q := r.URL.Query(); f.Kind == "order" && f.Step == "" && f.One == nil && hasLines(q) {
+			f.keepBasket(q)
+		}
 		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.One == nil {
 			for i := range f.Items {
 				if f.Items[i].ID == item && f.Items[i].Orderable {
@@ -572,6 +576,16 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		return
 	}
 	s.submitForm(w, r, site, p, act, f, embed)
+}
+
+// hasLines reports whether an address names items and how many of each.
+func hasLines(q url.Values) bool {
+	for k := range q {
+		if strings.HasPrefix(k, quantityField) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) formsOpen() bool {

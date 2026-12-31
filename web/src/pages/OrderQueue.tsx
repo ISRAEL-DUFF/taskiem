@@ -303,7 +303,10 @@ export function Queue({ views }: { views?: ReactNode }) {
                   <button
                     type="button"
                     aria-pressed={t.stage === stage}
-                    onClick={() => setStage(t.stage)}
+                    onClick={(e) => {
+                      letGoOfKeys(e);
+                      setStage(t.stage);
+                    }}
                     data-testid="queue-tab"
                     data-stage={t.stage}
                   >
@@ -314,7 +317,7 @@ export function Queue({ views }: { views?: ReactNode }) {
               ))}
             </ul>
           </nav>
-          <OrdersLinks />
+          <OrdersLinks needRider={today.data?.need_rider} />
         </aside>
 
         <section className="oq-main" aria-labelledby="oq-head" aria-busy={busy} data-testid="queue-main">
@@ -527,17 +530,28 @@ export function OrdersHeader({ toMake, views }: { toMake?: boolean; views?: Reac
 }
 
 /** The full lists, and how orders are worked. */
-export function OrdersLinks({ children }: { children?: ReactNode }) {
+export function OrdersLinks({ children, needRider = 0 }: { children?: ReactNode; /** Paid deliveries nobody carries yet. */ needRider?: number }) {
   const { can } = useAuth();
   return (
     <p className="oq-links">
       {children}
+      {needRider > 0 && (
+        <Link to="/orders?needs=rider" data-testid="orders-need-rider">
+          Needs a rider ({needRider})
+        </Link>
+      )}
       <Link to="/storefront/orders">All customer orders</Link>
       <Link to="/trade-orders">All linked orders</Link>
       {can("storefront.manage") && <Link to="/orders/settings">Settings</Link>}
     </p>
   );
 }
+
+/** After a press with the mouse or a finger the control lets go of the keys,
+ * so the arrows and Enter work the list; one reached by Tab keeps them. */
+const letGoOfKeys = (e: { detail: number; currentTarget: HTMLElement }) => {
+  if (e.detail > 0) e.currentTarget.blur();
+};
 
 /** One place or all, and the chips that narrow the orders shown. */
 export function OrdersNarrow({ options, place, onPlace, filter, onFilter }: {
@@ -547,12 +561,21 @@ export function OrdersNarrow({ options, place, onPlace, filter, onFilter }: {
   filter: QueueFilter;
   onFilter: (next: (f: QueueFilter) => QueueFilter) => void;
 }) {
+  // The Place list opened with the mouse, not with the keys.
+  const pointed = useRef(false);
   return (
     <>
       {options.length > 0 && (
         <label className="oq-place" data-testid="queue-place-pick">
           <span>Place:</span>
-          <select value={options.some((o) => o.value === place) ? place : ""} onChange={(e) => onPlace(e.target.value)}>
+          <select value={options.some((o) => o.value === place) ? place : ""} 
+            onPointerDown={() => (pointed.current = true)}
+            onKeyDown={() => (pointed.current = false)}
+            onChange={(e) => {
+              if (pointed.current) e.currentTarget.blur();
+              onPlace(e.target.value);
+            }}
+          >
             {options.map((o) => (
               <option key={o.value || "all"} value={o.value}>
                 {o.label}
@@ -563,7 +586,11 @@ export function OrdersNarrow({ options, place, onPlace, filter, onFilter }: {
       )}
       <div className="oq-chips" role="group" aria-label="Show only">
         {FILTER_CHIPS.map((c) => (
-          <button key={c.label} type="button" aria-pressed={filter[c.key] === c.value} onClick={() => onFilter((f) => toggleFilter(f, c.key, c.value))}>
+          <button key={c.label} type="button" aria-pressed={filter[c.key] === c.value} onClick={(e) => {
+              letGoOfKeys(e);
+              onFilter((f) => toggleFilter(f, c.key, c.value));
+            }}
+          >
             {c.label}
           </button>
         ))}

@@ -391,7 +391,11 @@ func (s *Server) matchEntry(w http.ResponseWriter, r *http.Request) {
 	if req.Order != "" {
 		s.diaryChange(r.Context(), p, "Matched a payment to order "+req.Order)
 	} else {
-		s.diaryChange(r.Context(), p, "Matched a payment to invoice "+req.Invoice)
+		number := req.Invoice // its id or its number: the number is said
+		if x.Invoice != nil {
+			number = x.Invoice.Number
+		}
+		s.diaryChange(r.Context(), p, "Matched a payment to invoice "+number)
 	}
 	s.writeMatched(w, r, x)
 }

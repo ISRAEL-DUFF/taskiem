@@ -57,7 +57,7 @@ export function setEditor(id: string) {
 const someoneElses = (m: Editable) => !!m.sender && !!editor && m.sender !== editor;
 
 /** Why the person may not edit m now, or undefined when they may. */
-export function editBlock(m: Editable, now = Date.now()): EditReason | undefined {
+export function editBlock(m: Editable, now = Date.now(), whatsapp = false): EditReason | undefined {
   if (m.deleted) return "deleted";
   if (m.card || m.offer || (m.kind !== "text" && m.kind !== "media")) return "card";
   if (!m.mine || m.local || someoneElses(m)) return "not_yours";
@@ -69,7 +69,7 @@ export function editBlock(m: Editable, now = Date.now()): EditReason | undefined
   }
   if (m.attachment?.kind === "voice") return "voice";
   if (m.forwarded) return "forwarded";
-  if (m.line === "whatsapp") return "elsewhere";
+  if (m.line === "whatsapp" && !whatsapp) return "elsewhere";
   if (now - Date.parse(m.created_at) > EDIT_WINDOW_MS) return "too_old";
   return undefined;
 }
@@ -77,6 +77,11 @@ export function editBlock(m: Editable, now = Date.now()): EditReason | undefined
 /** Whether the menu offers Edit for m now. */
 export const canEdit = (m: Editable, now = Date.now()) =>
   editBlock(m, now) === undefined;
+
+/** Whether the menu offers Edit for a business's reply to a customer: on
+ * WhatsApp too, where they are sent the right words as a new message. */
+export const canEditReply = (m: Editable, now = Date.now()) =>
+  editBlock(m, now, true) === undefined;
 
 /** m as the composer edits it. */
 export const editTarget = (m: Editable): EditTarget => ({

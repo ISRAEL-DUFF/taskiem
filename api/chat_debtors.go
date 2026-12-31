@@ -1232,6 +1232,9 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 				return err
 			}
 		case "no", "n":
+			if err := c.say(ctx, s, c.t("wa.debt.apply_no")); err != nil {
+				return err
+			}
 		default:
 			return c.say(ctx, s, c.t("wa.rows.reminder"), tableYesButtons(c)...)
 		}
@@ -1341,11 +1344,11 @@ func (s *Server) waSetTerms(ctx context.Context, c *chat, d *chatDebt, terms cre
 		return err
 	}
 	msg := c.t("wa.debt.terms_set", "terms", termsWords(c, terms))
-	if untimed {
+	switch {
+	case terms.None:
+		msg = c.t("wa.debt.terms_none_note")
+	case untimed:
 		msg = c.t("wa.debt.terms_set_end", "terms", termsWords(c, terms))
-	}
-	if terms.None {
-		msg += " " + c.t("wa.debt.terms_none_note")
 	}
 	if open > 0 {
 		d.Phase = "apply"
@@ -1470,6 +1473,7 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 	var open []invoicing.Invoice
 	var credit int64
 	var last *invoicing.Payment
+	var lastKobo int64
 	err = s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
 		if open, err = s.Invoices.OpenInvoicesOf(ctx, tx, c.tenant.ID, customer); err != nil {
@@ -1497,6 +1501,17 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 				last = &p
 			}
 		}
+		if last == nil {
+			return nil
+		}
+		// One payment may have been shared over several of their debts: all
+		// of it they paid is said, not the last part.
+		lastKobo = last.AmountKobo
+		if last.EntryID != nil {
+			return tx.QueryRow(ctx, `SELECT COALESCE(sum(p.amount_kobo), 0)::bigint FROM customer_invoice_payments p JOIN customer_invoices i ON i.id = p.invoice_id
+				WHERE i.tenant_id = $1 AND i.customer_id = $2 AND p.entry_id = $3 AND p.undoes IS NULL
+				AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)`, c.tenant.ID, customer, *last.EntryID).Scan(&lastKobo)
+		}
 		return nil
 	})
 	if err != nil {
@@ -1517,7 +1532,7 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 		msg += "\n" + strings.Join(lines, "\n")
 	}
 	if last != nil {
-		msg += "\n" + c.t("wa.debt.statement_last", "amount", invoicing.Naira(last.AmountKobo), "date", last.CreatedAt.Format("2 Jan 2006"))
+		msg += "\n" + c.t("wa.debt.statement_last", "amount", invoicing.Naira(lastKobo), "date", last.CreatedAt.Format("2 Jan 2006"))
 	}
 	if credit > 0 {
 		msg += "\n" + c.t("wa.debt.credit_held", "amount", invoicing.Naira(credit))

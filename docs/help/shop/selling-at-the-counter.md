@@ -46,7 +46,7 @@ At the end of a shift, you can hand over to the next person. Taskiem adds up wha
 ## Who can use it
 
 - An owner, an admin, a shift manager, a cashier or a builder can record sales and undo them.
-- An owner, an admin or a shift manager can hand the shift over. A cashier may open the form, but it ends with "handing a shift over is a shift manager's".
+- An owner, an admin or a shift manager can hand the shift over. A cashier is not offered it, and is told "Only the owner, an admin or a shift manager can hand a shift over".
 - Anyone who can see your stock can see the day's totals.
 
 The **Stock** part must be on. An owner turns it on, on the web, in **Settings**, **What your business uses**. Notifications on the phone, WhatsApp and Telegram may not be on yet for every business.
@@ -256,12 +256,13 @@ Type `how did we do today`, or `how did we do this week`.
 | "Nothing with a price yet" | No product has a price. | An owner or an admin gives your products a price. |
 | "None left in your stock" or "Only 3 left in your stock" | You are selling more than was counted. | You can still record it. Count the item when you can. |
 | The price is not what the customer paid | The **Sell** tool uses your usual prices only. | Type the sale in chat with the amount, or use the form on the Stock page. |
-| A plate with extras shows the plain price | The **Sell** tool does not ask for choices. | Type the sale in chat with the full amount. |
+| A plate with extras shows the plain price | The **Sell** tool does not ask for them. A product with choices says so there. | Type the sale in chat with the full amount. |
 | "This sale has no receipt to send." | No link could be made for it. | Write a receipt yourself. |
-| "handing a shift over is a shift manager's" | Your role cannot hand over. | Ask a shift manager, an admin or an owner to do it. |
+| "Only the owner, an admin or a shift manager can hand a shift over" | Your role cannot hand over. | Ask a shift manager, an admin or an owner to do it. |
 | "the shift was handed over a moment ago" | You handed over several times in a few minutes. | Wait ten minutes, then try again. |
 | The cash is over or short | A sale was not written down, was marked wrong, or the change you started with is in the count. | Check **Sold today** on the Stock page, then count again. |
-| The tool says "Could not load" | The **Stock** part is off, or the network is down. | Try again. If it stays, ask an owner to turn **Stock** on. |
+| The tool says to turn on Stock in Settings | The **Stock** part is off. | An owner turns it on in **Settings**, **What your business uses**. |
+| The tool says "Could not load" | The network is down. | Try again. |
 
 ## What it does not do
 

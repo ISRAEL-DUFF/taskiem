@@ -17,6 +17,7 @@ import {
   autoAcceptTitle,
   changedFields,
   dayEndOptions,
+  dropSecondStepAsk,
   idleOptions,
   nameOk,
   placePath,
@@ -202,6 +203,7 @@ function Working({ start, onNotice }: { start: OrderSettings; onNotice: (s: stri
   const rename = (k: "working_name" | "working2_name" | "ready_name" | "on_the_way_name", mayBeEmpty: boolean) => (e: FormEvent) => {
     e.preventDefault();
     if (!nameOk(nameOf(k), mayBeEmpty)) return;
+    if (k === "working2_name" && s.working2_name && !nameOf(k).trim() && !confirm(dropSecondStepAsk(s))) return;
     void save("stages", { [k]: nameOf(k) });
   };
 

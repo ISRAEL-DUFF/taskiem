@@ -948,7 +948,7 @@ func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUp
 			s.fail(w, r, err)
 			return "", false
 		}
-		methods, msg := []string{}, "add a passkey under Account first: "+doing+" needs one"
+		methods, msg := []string{}, "add a passkey in your account settings first: "+doing+" needs one"
 		if f.Passkey {
 			methods, msg = []string{"passkey"}, "confirm with your passkey"
 		}

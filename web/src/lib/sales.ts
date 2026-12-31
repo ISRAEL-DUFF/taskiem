@@ -75,7 +75,57 @@ export interface SaleStep {
   state?: "not_sent";
 }
 
+/** What the seller can do about what is left: send the order's invoice made
+ * and not sent, send one again, or invoice an order that has none. The
+ * buyer's way to pay is on the bill's own page. */
+export interface SaleActions {
+  send?: { invoice_id: string; path: string };
+  remind?: { invoice_id: string; path: string };
+  invoice_order?: { order_reference: string; path: string };
+}
+
+/** The one the page offers, and what it asks before anything is sent. */
+export interface SaleDo {
+  label: string;
+  path: string;
+  title: string;
+  body: string;
+  ok: string;
+  /** Said once it is done. */
+  done: string;
+}
+
+/** The sale's next thing to do, or undefined with nothing left to ask for. */
+export function saleDo(p: SalePage): SaleDo | undefined {
+  const a = p.actions ?? {};
+  const who = p.title_party || "the customer";
+  const left = `${naira(p.left_kobo)} is left to pay.`;
+  const number = (id: string) => p.steps.find((s) => s.doc?.type === "invoice" && s.doc.id === id)?.doc?.number ?? "the invoice";
+  if (a.send) {
+    const n = number(a.send.invoice_id);
+    return { label: "Send invoice", path: a.send.path, title: `Send ${n} to ${who}?`, body: left, ok: "Send invoice", done: `${n} sent to ${who}` };
+  }
+  if (a.remind) {
+    const n = number(a.remind.invoice_id);
+    return { label: "Remind them", path: a.remind.path, title: `Send ${n} to ${who} again?`, body: left, ok: "Send again", done: `Sent again to ${who}` };
+  }
+  if (a.invoice_order)
+    return {
+      label: "Invoice this order",
+      path: a.invoice_order.path,
+      title: `Invoice order ${a.invoice_order.order_reference}?`,
+      body: `An invoice of what is left to pay, ${naira(p.left_kobo)}, is made and sent to ${who}.`,
+      ok: "Send the invoice",
+      done: "",
+    };
+}
+
+/** What invoicing an order answered: sent, or made and why it did not go. */
+export const invoicedWords = (r: { invoice: { number: string }; sent: boolean; problem?: string }): string =>
+  r.sent ? `Invoice ${r.invoice.number} sent` : `Invoice ${r.invoice.number} made but not sent${r.problem ? `: ${r.problem}` : ""}. Send it from the sale.`;
+
 export interface SalePage extends Sale {
+  actions?: SaleActions;
   ordered: boolean;
   invoiced: boolean;
   paid: "none" | "part" | "full";
@@ -131,8 +181,7 @@ export function salesRoute(w: SalesWith, sale?: string): string {
 
 /** The chat a sale's See in chat opens, at its message when the chat can. */
 export function chatRoute(w: SalesWith, message?: string): string {
-  if (w.kind === "customer") return `/chat?with=c-${encodeURIComponent(w.id)}`;
-  const p = new URLSearchParams({ with: w.id });
+  const p = new URLSearchParams({ with: w.kind === "customer" ? `c-${w.id}` : w.id });
   if (message) p.set("msg", message);
   return `/chat?${p.toString()}`;
 }

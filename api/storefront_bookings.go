@@ -72,6 +72,9 @@ func (s *Server) putStorefrontBookings(w http.ResponseWriter, r *http.Request) {
 		} else {
 			req.ServicesColumns = storefront.Columns{}
 		}
+		if d := req.Availability.Overlap(); d != "" {
+			return fmt.Errorf("%w: Two booking periods on %s overlap. Give them times that do not cross", errBadRequest, d)
+		}
 		var err error
 		if sf, err = storefront.SaveBookings(r.Context(), tx, p.TenantID, req.ServicesTable, req.ServicesColumns, req.Availability); err != nil {
 			return storefrontErr(err)

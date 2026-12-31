@@ -2,6 +2,8 @@
 // panel and what each one's sheet lists. Phase 1 shows each tool's list in
 // the sheet frame, with "Open full page"; phase 2 makes them work in place.
 
+import type { Me } from "../api";
+import { AREA_NAMES, areaOffFor } from "./areas";
 import { atClock } from "./due";
 import { shortWhen } from "./time";
 import { categoriesOf } from "./mentions";
@@ -612,6 +614,13 @@ export const BUSINESS_TOOLS: ToolKey[] = [
   "invoices",
   "prices",
 ];
+
+/** Why a tool's rows did not come when its part of Taskiem is off: which
+ * part to turn on; undefined when the part is on. */
+export function partOffFor(t: Pick<Tool, "page">, areas: Me["areas"]): string | undefined {
+  const off = areaOffFor(t.page, areas);
+  return off ? `Turn on ${AREA_NAMES[off]} in Settings` : undefined;
+}
 
 /** The tools a person may open, matching what follows "/" (a word's start),
  * shaped to their role when they are staff. */

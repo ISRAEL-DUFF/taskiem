@@ -269,6 +269,7 @@ describe("stage 2's review fixes, the person's side", () => {
       delivery: { status: "accepted", line: "A rider is going to collect it" },
     };
     expect(cardKicker(delivery)).toBe("Delivery");
+    expect(cardKicker({ type: "claim", title: "Paid, they say" })).toBe("Invoice");
     expect(cardKicker({ type: "invoice", title: "Invoice INV-0001" })).toBe("Invoice");
     expect(cardState(delivery)).toEqual({ label: "Rider coming", tone: "plain" });
     expect(cardState({ type: "invoice", status: "part_paid" })).toEqual({ label: "Part-paid", tone: "warn" });

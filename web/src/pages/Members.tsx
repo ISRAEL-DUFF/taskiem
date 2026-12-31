@@ -530,6 +530,7 @@ function NewKey({ onClose }: { onClose: () => void }) {
           void act.run(async () => setShown((await post<{ key: string }>("/v1/api-keys", { name, permissions: perms, ...(env && { environment: env }) })).key), false);
         }}
       >
+        <p className="hint">It works for 90 days from today. Make a new one before then, and revoke the old one.</p>
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>

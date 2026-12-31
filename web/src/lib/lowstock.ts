@@ -69,10 +69,14 @@ export function reorderBag(items: LowItem[]): {
   return only?.sizes ? { qty, itemId: only.seller_item_id } : { qty };
 }
 
-/** The card's title: "3 items are running low"; one alone, its own. */
+/** How many more items are low than the card lists. */
+const moreLow = (items: LowItem[]) => items.reduce((n, a) => n + (a.more_low ?? 0), 0);
+
+/** The card's title: "3 items are running low", those not listed counted
+ * too; one alone, its own. */
 export function lowTitle(items: LowItem[]): string {
-  if (items.length === 1 && items[0]) return items[0].title;
-  return `${items.length} items are running low`;
+  if (items.length === 1 && items[0] && moreLow(items) === 0) return items[0].title;
+  return `${items.length + moreLow(items)} items are running low`;
 }
 
 /** The line under it: "2 from Dangote Stores", "2 are on order P-K2M9PA",
@@ -92,6 +96,7 @@ export function lowLine(items: LowItem[]): string {
   for (const g of bySupplier(items)) {
     parts.push(`${g.items.length} from ${g.supplier}`);
   }
+  if (moreLow(items) > 0) parts.push(`${moreLow(items)} more on the Stock page`);
   return parts.join(" · ");
 }
 

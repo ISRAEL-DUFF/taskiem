@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -237,7 +238,7 @@ func (o *Orders) MarkRefunded(ctx context.Context, tenant uuid.UUID, reference, 
 	if err != nil || !marked || ord.Kind == "trade" {
 		return ord, err
 	}
-	err = o.tell(ctx, tenant, reference, "Your payment of "+FormatNaira(ord.RefundKobo())+" for "+reference+" has been sent back to you. Contact us if it has not reached you.",
+	err = o.tell(ctx, tenant, reference, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.refund_sent", "amount", FormatNaira(ord.RefundKobo()), "reference", reference),
 		"refund:"+reference)
 	return ord, err
 }

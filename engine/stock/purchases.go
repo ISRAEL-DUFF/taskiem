@@ -311,7 +311,10 @@ func (p *Purchases) AddSupplierTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 		if err != nil {
 			return Supplier{}, err
 		}
-		return x, fmt.Errorf("%w: %s (%s) is already your supplier", ErrSupplierExists, x.Name, x.Phone)
+		if !strings.EqualFold(x.Name, clean) {
+			return x, fmt.Errorf("%w: that number is %s's, who is already your supplier", ErrSupplierExists, x.Name)
+		}
+		return x, fmt.Errorf("%w: %s is already your supplier", ErrSupplierExists, x.Name)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Supplier{}, err

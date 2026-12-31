@@ -104,7 +104,7 @@ This sends the order to the supplier. Check the numbers first.
 1. Open **Chat**, choose the supplier, and press **Their shop**.
 2. Press **+** on an item to put it in your bag, or press the item to choose how many. For something sold in sizes and colours, type how many of each.
 3. Press the bag at the top, then **Review order**.
-4. If the supplier offers both, choose **Pickup** or **Delivery**. For delivery, type the **Address** and the **Phone at the door**, and choose the **Delivery area**. The page calls the phone optional, but the order is refused without it. The area's fee is added to the total.
+4. If the supplier offers both, choose **Pickup** or **Delivery**. For delivery, type the **Address** and the **Phone at the door**, and choose the **Delivery area**. A delivery needs the phone. The area's fee is added to the total.
 5. Under **How should we treat each?**, choose **Just record it**, **Add to stock** or **Keep track of it**. Taskiem remembers this for next time.
 6. If you see **How will you pay?**, choose **Pay now** or **Pay later**.
 7. Press **Place order**.
@@ -131,7 +131,7 @@ For more than one item, put "and" or a comma between them: `order 10 basmati ric
 
 If your business has an amount above which a second person sends orders, a bigger order stays a **Draft**. Another owner or admin sends it from **Orders to suppliers** on the Stock page.
 
-**To undo it:** cancel the order. Until the supplier accepts it, cancelling works at once. If you press **Cancel** in chat before sending, the order is not sent, but it stays as a **Draft** in **Orders to suppliers**.
+**To undo it:** cancel the order. Until the supplier accepts it, cancelling works at once. If you press **Cancel** in chat before sending, the order is not sent, but it stays as a **Draft** in **Orders to suppliers**. The order's card in the app then says **Not sent**.
 
 ### Order the same as last time
 
@@ -457,14 +457,14 @@ These two are on the web in **Storefront**, **Suppliers**, under **Where linked 
 - the supplier cancelled it, kept it, or agreed to your count.
 - it was not paid in time, so it was cancelled.
 - your money is coming back, or is back.
-
-When a supplier's count is taken by itself after a day, you are not told.
+- nobody said what came within a day, so the supplier's count was taken: "P-7QX4KD was counted as received".
 
 ## If something goes wrong
 
 | What you see | What it means and what to do |
 | --- | --- |
-| "is not a mobile number Taskiem can reach (like 0803 123 4567)" | The phone at the door is empty or wrong. Type a full Nigerian mobile number. |
+| "is not a mobile number Taskiem can reach (like 0803 123 4567)" | The phone at the door is wrong. Type a full Nigerian mobile number. |
+| "a delivery needs the phone number the rider calls at the door" | The phone at the door is empty. Type it. |
 | "Add your delivery address." or "Choose a delivery area." | You chose **Delivery**. Fill in what is missing. |
 | "order at least 5 of Ofada rice" | The supplier sells no fewer than that. Order more. |
 | "comes in sizes and colours: choose them in your chat with them on Taskiem" | Open **Their shop** and say how many of each size. |
@@ -478,12 +478,10 @@ When a supplier's count is taken by itself after a day, you are not told.
 | "has reached the supplier already: tell them in your conversation with them" | It is too late to change the address in the order. Write to them. |
 | "you said what came of P-7QX4KD already" | You, or someone in your business, has answered. The answer cannot be changed. |
 | "✓ Sent to Bayo Rice Mills." (chat, after you typed an order) | Your words went to them as a message, because Taskiem did not read them as an order. Start with `order` and a number, or order from **Their shop**. |
-| "More than one supplier matches bags of rice" (chat) | Several of their items fit. Send it again with more of the item's name. |
+| "More than one item from Bayo Rice Mills matches bags of rice" (chat) | Several of their items fit. Send it again with more of the item's name. |
 | "Suppliers and orders at Ada's Kitchen are kept by its owners and admins." (chat) | Your role cannot order. Ask an owner or an admin. |
 
-**There is no Send button on a draft.** Send it from the Stock page: find **Orders to suppliers** and press **Approve and send**.
-
-**All came still shows after I answered.** This happens when the supplier delivered fewer than you ordered. Your answer was kept. You do not need to press it again.
+**There is no Send button on a draft.** Only an owner or an admin sees **Approve and send**. On the web it is under **What to do** on the order, and in **Orders to suppliers** on the Stock page.
 
 ## What it does not do
 

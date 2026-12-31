@@ -112,6 +112,20 @@ func TestCountsShrinkageAndLeaks(t *testing.T) {
 		}
 		return nil
 	})
+	// A typing mistake put right is not a loss, and taking off more by hand
+	// than there is opens no leak of its own.
+	w.record(stock.Move{ItemID: "garri", Item: "Garri", Reason: stock.Adjustment, Delta: n(-50)})
+	w.record(stock.Move{ItemID: "garri", Item: "Garri", Reason: stock.Adjustment, Delta: n(4)})
+	w.in(func(tx pgx.Tx) error {
+		sh, err := stock.ShrinkTx(ctx, tx, w.env.Tenant, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+		if err != nil {
+			return err
+		}
+		if sh.Lost != 4 || sh.LostKobo != 3*cost {
+			t.Errorf("after putting a mistake right: %+v", sh)
+		}
+		return nil
+	})
 
 	// The leaks: the sale beyond the stock (2 Indomie at ₦850), and the
 	// count's loss above ₦5,000 (Rice; Garri has no cost, so it is a leak

@@ -818,7 +818,7 @@ var (
 	shClosedOn   = regexp.MustCompile(`(?i)\b(?:are|is|dey)\s+(?:closed?|shut|not\s+open)\s+(?:on\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b`)
 	shCloseLater = shRe(`(?:(?:close|shut)(?:\s+down)?\s+` + shShop + `|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|will|go|going|to|be|dey)\s+)*(?:closed?|closing|shut|not\s+(?:be\s+)?open(?:ing)?))\s+(?:for\s+|on\s+|from\s+)*(tomorrow|next\s+(?:week|month)|(?:this\s+|next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day)`)
 	shCloseWhy   = shRe(`(?:close|shut)(?:\s+down)?\s+` + shShop + `\s+for\s+((?:the\s+)?(?:christmas|new\s+year|easter|sallah|eid(?:[- ]\w+)*|holidays?|renovations?|repairs?|stock\s?taking|a\s+(?:wedding|burial|funeral)|prayers?|public\s+holiday))`)
-	shCloseNow   = shRe(`(?:close|shut)(?:\s+down)?\s+` + shShop + `(?:\s+(?:now|for\s+now))?|(?:stop|pause)\s+(?:taking\s+)?(?:new\s+)?orders(?:\s+(?:now|for\s+now))?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|is|have|has|don|just)\s+)+closed?(?:\s+now)?`)
+	shCloseNow   = shRe(`(?:close|shut)(?:\s+down)?\s+` + shShop + `(?:\s+(?:now|for\s+now))?|(?:stop|pause|turn\s+off|switch\s+off|off)\s+(?:taking\s+)?(?:new\s+)?(?:(?:my|our|the)\s+)?orders(?:\s+(?:now|for\s+now))?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|is|have|has|don|just)\s+)+closed?(?:\s+now)?`)
 	shOpenNow    = shRe(`(?:re-?)?open(?:\s+up)?\s+` + shShop + `(?:\s+(?:now|again|back|today))?|(?:` + shWe + `|` + shShop + `)\s+(?:(?:are|am|is|have|has|don|just|dey)\s+)+(?:re-?)?open(?:ed)?(?:\s+(?:now|again|today|for\s+business))?|(?:` + shWe + `)\s+(?:are\s+)?back(?:\s+(?:in\s+business|now|open))?|resume\s+(?:taking\s+)?orders|start\s+taking\s+orders\s+again`)
 )
 

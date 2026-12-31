@@ -333,6 +333,7 @@ describe("order statuses", () => {
     );
     expect(ordersPath("")).toBe("/v1/storefront/orders?status=open");
     expect(ordersPath("all")).toBe("/v1/storefront/orders");
+    expect(ordersPath("all", "", 200)).toBe("/v1/storefront/orders?limit=200");
     expect(ordersPath("refund_due")).toBe(
       "/v1/storefront/orders?status=refund_due",
     );
@@ -607,7 +608,7 @@ describe("the storefront's Paystack", () => {
       },
       {
         value: "iswallet/taskiem",
-        label: "taskiem (iswallet: bank transfer)",
+        label: "Your Taskiem wallet (bank transfer)",
         card: false,
       },
     ]);
@@ -619,7 +620,8 @@ describe("a linked business's order it paid for", () => {
   it("says whether it is paid", () => {
     expect(paymentSummary(o("to_pay"))).toBe("Pays before you prepare it · not paid");
     expect(paymentSummary(o("paid"))).toBe("Pays before you prepare it · paid");
-    expect(paymentSummary(o())).toBe("No online payment");
+    expect(paymentSummary(o())).toBe("Not paid yet");
+    expect(orderTotal({ kind: "trade", total_kobo: 1200000 })).toBe("₦12,000");
   });
   it("says what is paid of an order paid in part", () => {
     const part = { kind: "order" as const, payment: "none" as const, paid_kobo: 500000, total_kobo: 750000 };

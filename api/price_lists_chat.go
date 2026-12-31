@@ -177,7 +177,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		for i, h := range hits {
 			list[i] = h.Name
 		}
-		return c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(list, ", "))))
+		return c.say(ctx, s, c.t("wa.order.which_item", "name", whatsapp.SafeText(m[2]), "business", whatsapp.SafeText(p.Business), "list", whatsapp.SafeText(strings.Join(list, ", "))))
 	}
 	it := hits[0]
 	if err := s.shopSupplier(ctx, c, l); err != nil {

@@ -136,7 +136,8 @@ void main() {
     await t.ensureVisible(find.bySemanticsLabel('Confirm'));
     await t.pump();
     await film.hold(0.5);
-    await film.tap(find.bySemanticsLabel('Confirm'), then: 0.8);
+    await film.tap(find.bySemanticsLabel('Confirm'), then: 0.6);
+    await film.tap(find.text('Confirm it'), then: 0.8);
     await film.settle();
     await film.hold(1.8);
 

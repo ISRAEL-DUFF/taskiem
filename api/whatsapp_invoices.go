@@ -100,6 +100,10 @@ func (s *Server) linkedCustomersNamed(ctx context.Context, c *chat, name string)
 
 var invoiceAmount = regexp.MustCompile(`^(?i)(?:₦|n|ngn)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?$`)
 
+// moneyInName is a word of a customer's name that is an amount of money:
+// "5,000", "₦500".
+var moneyInName = regexp.MustCompile(`^(?i)(?:(?:₦|n|ngn)?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|₦\d+(?:\.\d{1,2})?k?)[.,]?$`)
+
 // parseInvoiceCommand reads "invoice <name> <amount> [for <what>]" (or
 // "bill …"): the customer's name as typed, the amount in kobo, and what
 // it is for.
@@ -163,6 +167,11 @@ func parseInvoiceArgs(rest, forWords []string) (name string, kobo int64, what st
 	if name == "" || kobo < 100 || kobo > invoicing.MaxTotalKobo {
 		return "", 0, "", false
 	}
+	// An amount in the name ("Zainab cake 5,000 and delivery 1,500"): a list
+	// of items that could not be read, never a customer's name.
+	if slices.ContainsFunc(rest[:len(rest)-1], func(w string) bool { return moneyInName.MatchString(w) }) {
+		return "", 0, "", false
+	}
 	return name, kobo, strings.TrimSpace(what), true
 }
 
@@ -222,15 +231,23 @@ func (s *Server) waInvoiceCommand(ctx context.Context, c *chat, text, cmd string
 	if !c.p.Can(PermInvoiceManage) {
 		return true, c.say(ctx, s, c.t("wa.invoice.denied", "org", c.tenant.Name))
 	}
-	if name, lines, ok := parseInvoiceLines(text); ok {
+	said, due := invoiceLinesDue(text)
+	if name, lines, ok := parseInvoiceLines(said); ok {
 		// Several lines, or one with how many and its price each (VC3).
+		if due != "" {
+			// When it is due, said after the last: read, or asked again,
+			// never left out unsaid.
+			if _, on, _ := s.debtDue(ctx, c, due); on == "" {
+				return true, c.say(ctx, s, c.t("wa.invoice.due_unclear", "words", whatsapp.SafeText(due)))
+			}
+		}
 		name, lines = s.invoiceNameFromBook(ctx, c, name, lines)
 		lines = s.invoiceLinesAsProducts(ctx, c.tenant.ID, lines)
 		var total int64
 		for _, l := range lines {
 			total += l.Quantity * l.UnitKobo
 		}
-		return true, s.waInvoiceStartLines(ctx, c, name, total, lines)
+		return true, s.waInvoiceBegin(ctx, c, name, total, invoiceLinesWords(lines), due, lines, true)
 	}
 	name, kobo, what, ok := parseInvoiceCommand(text)
 	return true, s.waInvoiceStart(ctx, c, name, kobo, what, ok)
@@ -253,17 +270,12 @@ func (s *Server) waInvoiceWords(ctx context.Context, c *chat, m lang.Match) (boo
 // waInvoiceStart asks for the customer's address of an invoice command
 // read (ok), or says how to write one.
 func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo int64, what string, ok bool) error {
-	return s.waInvoiceBegin(ctx, c, name, kobo, what, nil, ok)
+	return s.waInvoiceBegin(ctx, c, name, kobo, what, "", nil, ok)
 }
 
-// waInvoiceStartLines starts an invoice of lines said (VC3): their words
-// are what it is for.
-func (s *Server) waInvoiceStartLines(ctx context.Context, c *chat, name string, total int64, lines []invoicing.Line) error {
-	return s.waInvoiceBegin(ctx, c, name, total, invoiceLinesWords(lines), lines, true)
-}
-
-// waInvoiceBegin is an invoice's start: one amount, or its lines.
-func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo int64, what string, lines []invoicing.Line, ok bool) error {
+// waInvoiceBegin is an invoice's start: one amount, or its lines, with
+// when they are due as said after them ("by Friday"; "" for not said).
+func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo int64, what, due string, lines []invoicing.Line, ok bool) error {
 	if !ok {
 		return c.say(ctx, s, c.t("wa.invoice.how"))
 	}
@@ -278,6 +290,8 @@ func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo 
 	inv := &chatInvoice{AmountKobo: kobo, For: what, Lines: lines}
 	if lines == nil {
 		inv.For, inv.DueOn, inv.DueTime = s.debtDue(ctx, c, what)
+	} else if due != "" {
+		_, inv.DueOn, inv.DueTime = s.debtDue(ctx, c, due)
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
@@ -558,6 +572,14 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 			addr = p
 		}
 		if addr == "" {
+			switch strings.Trim(cmd, ".!") {
+			case "no", "n", "stop", "never mind", "nevermind", "leave it":
+				// Not going on with it, not a wrong number.
+				if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+					return err
+				}
+				return c.say(ctx, s, c.t("wa.invoice.not_sent"))
+			}
 			return c.say(ctx, s, c.t("wa.invoice.contact_again", "name", whatsapp.SafeText(name)))
 		}
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {

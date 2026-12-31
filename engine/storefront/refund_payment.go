@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/lang"
 )
 
 // Paying a refund back through Taskiem's own payments (paying people H7,
@@ -45,6 +47,6 @@ func RefundedByPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refer
 // TellRefunded tells the customer their payment was sent back, as Mark
 // refunded does.
 func (o *Orders) TellRefunded(ctx context.Context, tenant uuid.UUID, reference string, kobo int64) error {
-	return o.tell(ctx, tenant, reference, "Your payment of "+FormatNaira(kobo)+" for "+reference+" has been sent back to you. Contact us if it has not reached you.",
+	return o.tell(ctx, tenant, reference, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.refund_sent", "amount", FormatNaira(kobo), "reference", reference),
 		"refund:"+reference)
 }

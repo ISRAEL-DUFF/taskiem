@@ -225,15 +225,22 @@ type Shrink struct {
 	Items    []ShrinkItem `json:"items"`
 }
 
+// takenBack is a correction up of an earlier one down: goods found again, or
+// a mistake put right. Never the stock an undone sale or order gives back.
+const takenBack = `m.reason = 'adjustment' AND m.change > 0 AND m.key NOT LIKE 'sale-undone:%'
+	AND NOT EXISTS (SELECT 1 FROM stock_movements u WHERE u.tenant_id = m.tenant_id AND m.key = 'undo:' || u.id AND u.reason NOT IN ('adjustment', 'count'))`
+
 // ShrinkTx adds up the movements that landed in [from, to), each item's,
-// the largest loss first.
+// the largest loss first. What was added back by hand comes off what was
+// taken off by hand and by counts; a count that finds more does not, as it
+// is as often goods nobody recorded coming in.
 func ShrinkTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) (Shrink, error) {
 	out := Shrink{From: from, To: to, Items: []ShrinkItem{}}
 	rows, err := tx.Query(ctx, `SELECT m.stock_item_id::text, (array_agg(m.item ORDER BY m.created_at DESC))[1],
 			COALESCE(sum(m.change) FILTER (WHERE m.reason = 'received' AND m.change > 0), 0),
 			GREATEST(COALESCE(-sum(m.change) FILTER (WHERE m.reason = 'sale' AND m.change < 0 OR m.reason = 'order'), 0), 0),
-			COALESCE(-sum(m.change) FILTER (WHERE m.reason IN ('count', 'adjustment') AND m.change < 0), 0),
-			COALESCE(-sum(m.change * `+CostSQL+`) FILTER (WHERE m.reason IN ('count', 'adjustment') AND m.change < 0), 0)
+			GREATEST(COALESCE(-sum(m.change) FILTER (WHERE m.reason IN ('count', 'adjustment') AND m.change < 0 OR `+takenBack+`), 0), 0),
+			GREATEST(COALESCE(-sum(m.change * `+CostSQL+`) FILTER (WHERE m.reason IN ('count', 'adjustment') AND m.change < 0 OR `+takenBack+`), 0), 0)
 		FROM stock_movements m WHERE m.tenant_id = $1 AND m.created_at >= $2 AND m.created_at < $3
 		GROUP BY m.stock_item_id`, tenant, from, to)
 	if err != nil {
@@ -241,7 +248,11 @@ func ShrinkTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ShrinkItem, error) {
 		var x ShrinkItem
-		return x, r.Scan(&x.ItemID, &x.Item, &x.Received, &x.Sold, &x.Lost, &x.LostKobo)
+		err := r.Scan(&x.ItemID, &x.Item, &x.Received, &x.Sold, &x.Lost, &x.LostKobo)
+		if x.Lost == 0 {
+			x.LostKobo = 0 // all put back, at another cost
+		}
+		return x, err
 	})
 	if err != nil {
 		return out, err

@@ -48,7 +48,7 @@ They see at once if the cash is right, short or over.
 
 **A shift manager, an owner, an admin and an operator** can hand a shift over.
 
-**A cashier, a builder, an auditor and a viewer** can open the form and see the figures. When they press **Hand over**, they see "handing a shift over is a shift manager's", and nothing is sent. An approver does not have it.
+**A cashier, a builder, an auditor and a viewer** are not offered it. If one of them opens the form from a link and presses **Hand over**, they see "Only the owner, an admin or a shift manager can hand a shift over", and nothing is sent. An approver does not have it.
 
 An operator does not see the orders still open or the deliveries.
 
@@ -189,7 +189,7 @@ It cannot be turned off.
 
 | What it says | What to do |
 | --- | --- |
-| "handing a shift over is a shift manager's" | Your role may not send it. Ask a shift manager or the owner. |
+| "Only the owner, an admin or a shift manager can hand a shift over" | Your role may not send it. Ask a shift manager or the owner. |
 | "the shift was handed over a moment ago" | You handed over 3 times in 10 minutes. Wait, then try again. |
 | "chat tools are off" | An owner or an admin turns on **Chat tools** in Settings. |
 | "the cash counted is 0 or more, the note 300 characters at most" | Type an amount with no minus sign, and shorten the note. |

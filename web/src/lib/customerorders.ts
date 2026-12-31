@@ -157,6 +157,30 @@ export function unsavedDetails(
   return { op: "details", address, ...(waits && fee === "" ? {} : { delivery_kobo: kobo }) };
 }
 
+/** The note as typed on the card, as the change that saves it; null when it
+ *  is as saved. */
+export const unsavedNote = (d: Pick<OrderDraft, "note">, note: string): { op: "details"; note: string } | null =>
+  note.trim() === (d.note ?? "") ? null : { op: "details", note: note.trim() };
+
+/** Whether the whole order can go to the customer to confirm, a first
+ *  time: nothing to ask, nothing missing, not sent yet. */
+export const canSendToConfirm = (d: Pick<OrderDraft, "status" | "ready" | "questions" | "lines">) =>
+  d.status === "open" && d.ready && d.questions === 0 && d.lines.length > 0;
+
+/** Asked before an order is confirmed for the customer: what they are sent. */
+export const confirmAsk = (d: Pick<OrderDraft, "total_kobo">, naira: (kobo: number) => string, pay: OrderPay, name?: string) => ({
+  title: `Confirm this order, ${naira(d.total_kobo)}?`,
+  body: `${name || "The customer"} is told now${pay === "transfer" ? ", with the page to pay on" : ""}. Confirm it only if they have agreed to it.`,
+  ok: "Confirm it",
+});
+
+/** Asked before an order is dropped. */
+export const DROP_ASK = {
+  title: "Drop this order?",
+  body: "It is gone for good. The customer is not told.",
+  ok: "Drop it",
+};
+
 /** The order being worked on (one at a time), if any. */
 export const workingOn = (list: OrderDraft[] | undefined) =>
   list?.find((d) => d.status === "open" || d.status === "asked");
@@ -194,10 +218,10 @@ export function sentState(
   return undefined;
 }
 
-/** What the customer said of when, and the note that goes to them with
- *  the order, labelled as the New order page labels it. */
+/** What the customer said of when, and the order's note: theirs or the
+ *  staff's, it is on the order they are sent ("Note: ..."). */
 export const saidWords = (d: OrderDraft) =>
-  [d.when, d.note ? `Note to them: ${d.note}` : ""].filter(Boolean).join(" · ");
+  [d.when, d.note ? `Note: ${d.note}` : ""].filter(Boolean).join(" · ");
 
 /** The card's pill: where the order stands, in plain words. */
 export function orderPill(d: OrderDraft): {

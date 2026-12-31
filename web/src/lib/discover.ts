@@ -205,7 +205,7 @@ export function nothingFound(s: DiscoverQuery, categoryNames: string[] = [], nea
     .filter(Boolean)
     .join("");
   return what
-    ? `No business found${what}. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.`
+    ? `No business found${what}. Try other words, fewer filters or another area. Only businesses with a shop page on Taskiem, or that chose to be found, are listed.`
     : "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.";
 }
 
@@ -266,7 +266,12 @@ export function addResults(cur: DiscoverResult[], page: DiscoverResult[]): Disco
 }
 
 /** Where the browser's place came from, refused or not available. */
-export function placeProblem(code: number | undefined): string {
+export function placeProblem(code: number | undefined, own = false): string {
+  // The business saying where it is, not a customer searching.
+  if (own)
+    return code === 1
+      ? "Your browser did not share where you are. Allow it for this site and try again, or type the place's numbers below."
+      : "Your place could not be found. Try again, or type its numbers below.";
   if (code === 1) return "Your browser did not share where you are. You can still search by area.";
   if (code === 3) return "Finding where you are took too long. Try again, or search by area.";
   return "Your place could not be found. You can still search by area.";

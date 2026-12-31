@@ -84,6 +84,10 @@ func (s *Server) waFrontCommand(ctx context.Context, c *chat, text, cmd string) 
 	case turnOnForCmd.MatchString(text):
 		m := turnOnForCmd.FindStringSubmatch(text)
 		do = func() error { return s.waFrontTurnOn(ctx, c, m[1], m[2]) }
+	case orderSettingsCmd.MatchString(cmd) && s.PublicURL != "":
+		do = func() error {
+			return c.say(ctx, s, c.t("wa.shop.order_settings", "url", strings.TrimRight(s.PublicURL, "/")+"/orders/settings"))
+		}
 	case s.Orders != nil && !ordersOfCmd.MatchString(cmd) && (strings.HasPrefix(cmd, "orders ") || strings.HasPrefix(cmd, "my orders ")):
 		do = func() error { return s.waShopOrdersOn(ctx, c, ordersOnCmd.FindStringSubmatch(text)[1]) }
 	case s.Orders != nil && checkInCmd.MatchString(text):
@@ -397,7 +401,7 @@ func (s *Server) shopSwitchFront(ctx context.Context, c *chat) error {
 	on := sh.Action == "front_on"
 	var sf storefront.Storefront
 	var f storefront.Front
-	var formsOn bool
+	var formsOn, edits bool
 	var firstForm string
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
@@ -407,7 +411,7 @@ func (s *Server) shopSwitchFront(ctx context.Context, c *chat) error {
 		if sf, err = storefront.Get(ctx, tx, c.tenant.ID); err != nil {
 			return err
 		}
-		if sf.PublishedVersion > 0 {
+		if edits = pendingEdits(sf); sf.PublishedVersion > 0 {
 			res, err := s.publishGated(ctx, tx, c.tenant.ID, c.p.Actor())
 			if err != nil {
 				return err
@@ -433,12 +437,17 @@ func (s *Server) shopSwitchFront(ctx context.Context, c *chat) error {
 		return err
 	}
 	name := whatsapp.SafeText(f.Name)
+	// Changes saved in the web app went live with it: said.
+	also := ""
+	if edits {
+		also = "\n" + c.t("wa.shop.other_edits_live")
+	}
 	if !on {
-		return c.say(ctx, s, c.t("wa.front.now_off", "name", name))
+		return c.say(ctx, s, c.t("wa.front.now_off", "name", name)+also)
 	}
 	msg := c.t("wa.front.now_on", "name", name)
 	if sf.PublishedVersion > 0 {
-		msg += " " + s.frontLink(sf, f)
+		msg += " " + s.frontLink(sf, f) + also
 	} else {
 		msg += " " + c.t("wa.shop.publish_hint")
 	}
@@ -653,13 +662,14 @@ func (s *Server) shopAddFrontItem(ctx context.Context, c *chat) error {
 	}
 	front := whatsapp.SafeText(sh.FrontName)
 	msg := c.t("wa.front.item_added", "name", whatsapp.SafeText(sh.Name), "price", priceText(c, sh.PriceKobo), "front", front)
-	msg += " " + s.frontNote(ctx, c, sh)
+	msg += " " + s.frontNote(ctx, c, sh, id)
 	return c.say(ctx, s, msg)
 }
 
 // frontNote says where a change to a front's items shows: on the page
-// now, once the front is on, or once the page is published.
-func (s *Server) frontNote(ctx context.Context, c *chat, sh *chatShop) string {
+// now, once the front is on, or once the page is published; item is the
+// row just added, "" for a change.
+func (s *Server) frontNote(ctx context.Context, c *chat, sh *chatShop, item string) string {
 	var sf storefront.Storefront
 	var on bool
 	_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -673,10 +683,8 @@ func (s *Server) frontNote(ctx context.Context, c *chat, sh *chatShop) string {
 	switch {
 	case !on:
 		return c.t("wa.front.turn_on_hint", "front", front)
-	case sf.PublishedVersion == 0:
-		return c.t("wa.shop.publish_hint")
 	}
-	return c.t("wa.shop.on_page")
+	return s.shopItemNote(ctx, c, sf, item)
 }
 
 // frontTable reads the table of the item on a front's list being changed
@@ -915,7 +923,7 @@ func (s *Server) shopChangeFrontItem(ctx context.Context, c *chat) error {
 	if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
-	return c.say(ctx, s, c.t("wa.front.changed", "name", whatsapp.SafeText(sh.Name), "front", whatsapp.SafeText(sh.FrontName))+" "+s.frontNote(ctx, c, sh))
+	return c.say(ctx, s, c.t("wa.front.changed", "name", whatsapp.SafeText(sh.Name), "front", whatsapp.SafeText(sh.FrontName))+" "+s.frontNote(ctx, c, sh, ""))
 }
 
 // --- a front's forms, deliveries and orders (F4c) ---
@@ -925,7 +933,10 @@ var (
 	// "turn on deliveries for Snacks".
 	turnOnForCmd = regexp.MustCompile(`(?i)^\s*turn\s+on\s+(orders|hire|bookings|tickets|enroll?ment|quotes|questions|call-?backs|deliveries)\s+for\s+(.+?)\s*[.!]?\s*$`)
 	// "orders Snacks", "orders for Snacks".
-	ordersOnCmd = regexp.MustCompile(`(?i)^\s*(?:my\s+)?orders\s+(?:for\s+|on\s+|from\s+)?(.+?)\s*[.!?]?\s*$`)
+	// orderSettingsCmd asks for the Orders settings page, not for a front
+	// called "settings".
+	orderSettingsCmd = regexp.MustCompile(`^(?:my )?orders? settings?$`)
+	ordersOnCmd      = regexp.MustCompile(`(?i)^\s*(?:my\s+)?orders\s+(?:for\s+|on\s+|from\s+)?(.+?)\s*[.!?]?\s*$`)
 )
 
 // turnOnKinds are the action kinds "turn on … for <front>" names.
@@ -950,6 +961,16 @@ func (s *Server) waFrontTurnOn(ctx context.Context, c *chat, what, name string) 
 				return c.say(ctx, s, c.t("wa.front.no_deliveries"))
 			}
 			return s.shopAsk(ctx, c, &chatShop{Action: "deliveries_on"}, c.t("wa.shop.turn_on_deliveries"))
+		}
+		if kind := turnOnKinds[what]; kind == "enquiry" || kind == "callback" {
+			// Its own form, not the orders'.
+			label := map[string]string{"enquiry": "Ask a question", "callback": "Request a call back"}[kind]
+			for _, a := range f.Actions {
+				if a.Builtin && a.Kind == kind && a.Label != "" {
+					label = a.Label
+				}
+			}
+			return s.shopAsk(ctx, c, &chatShop{Action: "orders_on", Kind: kind, FrontName: f.Name}, c.t("wa.front.confirm_form_on", "front", whatsapp.SafeText(f.Name), "form", whatsapp.SafeText(label)))
 		}
 		return s.shopAsk(ctx, c, &chatShop{Action: "orders_on"}, c.t("wa.shop.turn_on_orders"))
 	}
@@ -998,10 +1019,11 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 	}
 	front := whatsapp.SafeText(sh.FrontName)
 	var wf uuid.UUID
+	var version int
 	var held bool
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		wf, held, err = s.setupActionTx(ctx, tx, c.p, id, func(action, target string, detail map[string]any) error {
+		wf, version, held, err = s.setupActionTx(ctx, tx, c.p, id, func(action, target string, detail map[string]any) error {
 			return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 		})
 		return err
@@ -1016,7 +1038,7 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 		return err
 	}
 	if !held {
-		state, needs, err := s.publishFromChat(ctx, c, wf, 1)
+		state, needs, err := s.publishFromChat(ctx, c, wf, version)
 		if err != nil {
 			return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(plainError(err))))
 		}
@@ -1157,19 +1179,44 @@ func (s *Server) waLeft(ctx context.Context, c *chat, kind string) error {
 	return c.say(ctx, s, b.String())
 }
 
-// waQuote sends a quote request its price (fronts F7).
+// waQuote shows the price a quote request would be sent, for Yes: it goes
+// to the customer at once and is sent once (fronts F7).
 func (s *Server) waQuote(ctx context.Context, c *chat, ref, price string) error {
 	kobo, ok := storefront.ParsePrice(price)
 	if !ok {
 		return c.say(ctx, s, c.t("wa.quote.price", "reference", ref))
 	}
-	ord, err := s.Orders.Quote(ctx, c.tenant.ID, ref, kobo, c.p.Actor())
+	var q storefront.QuoteTerms
+	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		_, q, err = s.Orders.QuoteTermsTx(ctx, tx, c.tenant.ID, ref, kobo)
+		return err
+	})
+	if done, err := s.quoteRefused(ctx, c, ref, err); done {
+		return err
+	}
+	return s.shopAsk(ctx, c, &chatShop{Action: "quote", Reference: ref, PriceKobo: &kobo}, c.t("wa.quote.confirm", "reference", ref,
+		"total", storefront.FormatNaira(q.TotalKobo), "now", storefront.FormatNaira(q.PayKobo())))
+}
+
+// quoteRefused says why a price is not sent, or passes a fault on; false
+// when there is neither.
+func (s *Server) quoteRefused(ctx context.Context, c *chat, ref string, err error) (bool, error) {
 	switch {
+	case err == nil:
+		return false, nil
 	case errors.Is(err, storefront.ErrNoOrder):
-		return c.say(ctx, s, c.t("wa.quote.none", "reference", ref))
+		return true, c.say(ctx, s, c.t("wa.quote.none", "reference", ref))
 	case errors.Is(err, storefront.ErrDecision), errors.Is(err, storefront.ErrInvalid):
-		return c.say(ctx, s, c.t("wa.quote.refused", "reference", ref, "why", whatsapp.SafeText(plainError(err))))
-	case err != nil:
+		return true, c.say(ctx, s, c.t("wa.quote.refused", "reference", ref, "why", whatsapp.SafeText(plainError(err))))
+	}
+	return true, err
+}
+
+// shopQuote sends the price said yes to.
+func (s *Server) shopQuote(ctx context.Context, c *chat, ref string, kobo int64) error {
+	ord, err := s.Orders.Quote(ctx, c.tenant.ID, ref, kobo, c.p.Actor())
+	if done, err := s.quoteRefused(ctx, c, ref, err); done {
 		return err
 	}
 	pay := ord.PriceChange.TotalKobo

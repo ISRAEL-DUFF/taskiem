@@ -351,7 +351,7 @@ func CloseToPayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, unpaid bo
 	if err := closeBillTx(ctx, tx, buyer, id); err != nil {
 		return nil, Order{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'cancelled', cancelled_at = now(), seller_status = 'cancelled', cancel_asked_at = NULL, updated_at = now()
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'cancelled', cancelled_at = now(), seller_status = 'cancelled', seller_note = NULL, cancel_asked_at = NULL, updated_at = now()
 		WHERE id = $1`, id); err != nil {
 		return nil, Order{}, err
 	}
@@ -394,6 +394,10 @@ func CloseToPayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, unpaid bo
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET unpaid_at = now(), updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
 			return nil, o, err
 		}
+	}
+	// The seller's older words ("Only 4 bags left") were not about this.
+	if _, err := tx.Exec(ctx, `UPDATE link_orders SET seller_note = NULL, updated_at = now() WHERE order_id = $1 AND seller_note IS NOT NULL`, o.ID); err != nil {
+		return nil, o, err
 	}
 	event := "cancelled_to_pay"
 	if unpaid {

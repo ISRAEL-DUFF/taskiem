@@ -156,6 +156,12 @@ func TestChatOrderSlip(t *testing.T) {
 	out = say(map[string]any{"text": "Cancel", "reply": "cancel", "on": on})
 	p, o = slip(out[0])
 	w.check("left", len(out) == 1 && p["answer"] == nil && o["state"] == "drafted", out)
+	w.check("left, nothing more said", history()[len(history())-1].(map[string]any)["id"] == on, history())
+	// Cancelled in words, on no slip: what became of it is said.
+	say(map[string]any{"text": "order 2 packs of tissue from dangote"})
+	out = say(map[string]any{"text": "cancel"})
+	said, _ := out[len(out)-1].(map[string]any)["text"].(string)
+	w.check("left, in words", strings.Contains(said, "stays a draft in Orders to suppliers"), out)
 	if code, _ := w.buyer.do("POST", "/v1/taskiem-chat", map[string]any{"text": "x", "on": on}); code != 400 {
 		t.Errorf("on with no reply: %d", code)
 	}

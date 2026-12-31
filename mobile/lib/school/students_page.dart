@@ -998,7 +998,7 @@ class _StudentPageState extends State<_StudentPageOpen> {
             label: a == null ? 'Issue' : (unknown ? 'I checked: issue it again' : 'Try again'),
             semantics: a == null ? 'Issue the account number' : null,
             primary: true,
-            onPressed: _busy ? null : () => _run(() => _auth.transport.send('POST', '$schoolApi/students/$id/account', body: {if (unknown) 'retry': true}), 'Account number issued'),
+            onPressed: _busy ? null : () => _issue(id, unknown),
           )
         : null;
     final words = Column(
@@ -1019,6 +1019,28 @@ class _StudentPageState extends State<_StudentPageOpen> {
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, const SizedBox(height: 12), button])
           : Row(children: [Expanded(child: words), if (button != null) ...[const SizedBox(width: 12), button]]),
     );
+  }
+
+  /// Their number asked for: with a parent's BVN or NIN first where the
+  /// school's payments account needs one (Flutterwave), as on the web.
+  Future<void> _issue(String id, bool retry) async {
+    setState(() => _busy = true);
+    final Map<String, dynamic>? settings;
+    try {
+      settings = mapOf(await _auth.transport.send('GET', '/v1/settings/schools'));
+    } on Object catch (e) {
+      if (mounted) {
+        said(context, errorWords(e), error: true);
+        setState(() => _busy = false);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (maps(settings?['issuers']).any((i) => str(i['connection']) == _issuing && i['needs_bvn'] == true)) {
+      return _sheet(ParentIDSheet(auth: _auth, student: _s!, retry: retry));
+    }
+    await _run(() => _auth.transport.send('POST', '$schoolApi/students/$id/account', body: {if (retry) 'retry': true}), 'Account number issued');
   }
 
   /// The family's page link sent; nobody reached: why, and the link to copy.
@@ -1104,6 +1126,65 @@ class _StudentPageState extends State<_StudentPageOpen> {
 }
 
 // --- A student's optional items and discounts ---
+
+/// A parent's BVN or NIN, for a payments account that asks for one before it
+/// opens a child's account number: sent once, never kept.
+class ParentIDSheet extends StatefulWidget {
+  const ParentIDSheet({super.key, required this.auth, required this.student, this.retry = false});
+  final Auth auth;
+  final Map<String, dynamic> student;
+  final bool retry;
+
+  @override
+  State<ParentIDSheet> createState() => _ParentIDSheetState();
+}
+
+class _ParentIDSheetState extends State<ParentIDSheet> with TkSending {
+  final _bvn = TextEditingController();
+  final _nin = TextEditingController();
+
+  @override
+  void dispose() {
+    _bvn.dispose();
+    _nin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    final bvn = _bvn.text.trim(), nin = _nin.text.trim();
+    if (bvn.isEmpty && nin.isEmpty) return setState(() => error = 'Give a parent’s BVN or NIN.');
+    if ([bvn, nin].any((v) => v.isNotEmpty && v.length != 11)) return setState(() => error = 'A BVN or NIN has 11 digits.');
+    await sending(() async {
+      await widget.auth.transport.send(
+        'POST',
+        '$schoolApi/students/${str(widget.student['id'])}/account',
+        body: {if (bvn.isNotEmpty) 'bvn': bvn, if (nin.isNotEmpty) 'nin': nin, if (widget.retry) 'retry': true},
+      );
+      return 'Account number issued';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    title: 'A parent’s BVN or NIN',
+    crumb: nameOr(widget.student),
+    wrong: error,
+    action: busy ? 'Issuing…' : 'Issue the account number',
+    onAction: busy ? null : _go,
+    secondUnder: true,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      TkFormGroup(
+        children: [
+          TkKitField(label: 'BVN', hint: '11 digits. One of the two is enough. Sent once to the bank; Taskiem does not keep it.', child: TkTextBox(controller: _bvn, digits: 11)),
+          TkKitField(label: 'NIN', hint: 'Or their NIN, 11 digits.', child: TkTextBox(controller: _nin, digits: 11)),
+        ],
+      ),
+    ],
+  );
+}
 
 class _OptionsSheet extends StatefulWidget {
   const _OptionsSheet({required this.auth, required this.id, required this.fees});

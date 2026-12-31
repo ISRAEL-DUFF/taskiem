@@ -27,8 +27,10 @@ var (
 	sendInvoiceRe = regexp.MustCompile(`(?i)^(?:(?:re)?send\s+(?:(.{1,60}?)(?:'s|’s)\s+invoice|(.{1,60}?)\s+(?:her|his|their)\s+invoice|(?:the\s+)?invoice\s+to\s+(.{1,60}))|remind\s+(.{1,60}?)\s+(?:(?:about|of)\s+(?:the|her|his|their)\s+(?:invoice|balance|debt)|to\s+pay))$`)
 	// paidInvoiceRe: "Bisi paid the invoice [by transfer]".
 	paidInvoiceRe = regexp.MustCompile(`(?i)^(.{1,60}?)\s+(?:paid|has paid|don pay)\s+(?:the|her|his|their|for\s+the)\s+(?:invoice|balance|debt)(?:\s+(?:by|in|with|via)?\s*(cash|transfer|bank))?$`)
-	// voidInvoiceRe: "void the last invoice for Bisi", "cancel INV-0001".
-	voidInvoiceRe = regexp.MustCompile(`(?i)^(?:void|cancel)\s+(?:(INV-\d{1,8})|(?:the\s+)?(?:last\s+|latest\s+)?invoice\s+(?:for|of|to)\s+(.{1,60}))$`)
+	// voidInvoiceRe: "void the last invoice for Bisi", "cancel INV-0001",
+	// "void AK-0101" and "void invoice 0101" (the business's own prefix; only
+	// INV- after "cancel", which is said of orders and bookings too).
+	voidInvoiceRe = regexp.MustCompile(`(?i)^(?:(?:void|cancel)\s+(?:(INV-\d{1,8})|(?:the\s+)?(?:last\s+|latest\s+)?invoice\s+(?:for|of|to)\s+(.{1,60}))|void\s+(?:invoice\s+)?([A-Z0-9/_-]{0,12}\d{4,8})|cancel\s+invoice\s+([A-Z0-9/_-]{0,12}\d{4,8}))$`)
 	// owingRe: "how much is Bisi owing", "how much does Bisi owe (me)",
 	// "what does Bisi owe".
 	owingRe = regexp.MustCompile(`(?i)^(?:how\s+much\s+(?:is|does)|what\s+does)\s+(.{1,60}?)\s+(?:owing|owe)(?:\s+me|\s+us)?$`)
@@ -52,7 +54,7 @@ func (s *Server) waInvoiceWordsCommand(ctx context.Context, c *chat, text string
 		return true, s.waSendBalance(ctx, c, m[1]+m[2]+m[3]+m[4])
 	case voidInvoiceRe.MatchString(t):
 		m := voidInvoiceRe.FindStringSubmatch(t)
-		return true, s.waVoidAsk(ctx, c, m[1], m[2])
+		return true, s.waVoidAsk(ctx, c, m[1]+m[3]+m[4], m[2])
 	}
 	if m := paidInvoiceRe.FindStringSubmatch(t); m != nil && !notACustomer[strings.ToLower(m[1])] {
 		return true, s.waPaidInvoice(ctx, c, debtWho(m[1]), strings.ToLower(m[2]))
@@ -114,7 +116,11 @@ func (s *Server) waVoidAsk(ctx context.Context, c *chat, number, name string) er
 		if err != nil {
 			return err
 		}
-		if !takeOne(found, best, true) {
+		// Read back by name before Yes: "Femi" may be the one "Femi Ade".
+		if !takeOne(found, best, false) {
+			if len(found) > 0 {
+				c.note = c.t("wa.invoice.void_who")
+			}
 			return s.waStatement(ctx, c, name)
 		}
 		var open []string
@@ -140,7 +146,10 @@ func (s *Server) waVoidAsk(ctx context.Context, c *chat, number, name string) er
 	}
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
-		x, err = s.Invoices.Get(ctx, tx, c.tenant.ID, strings.ToUpper(number))
+		// As typed first (a prefix may have small letters), then in capitals.
+		if x, err = s.Invoices.Get(ctx, tx, c.tenant.ID, number); errors.Is(err, invoicing.ErrNotFound) {
+			x, err = s.Invoices.Get(ctx, tx, c.tenant.ID, strings.ToUpper(number))
+		}
 		return err
 	})
 	if errors.Is(err, invoicing.ErrNotFound) {

@@ -7,6 +7,7 @@ import { frameOf } from "../lib/chatfiles";
 import { FileCard } from "./ChatFiles";
 import { AnswerCard } from "./CustomerVoice";
 import { OrderCardView } from "./OrderCard";
+import { claimHowWords } from "../lib/claims";
 import { cardFigure, cardKicker, cardState, deliveryStep, type AppAttachment, type AppCard } from "../lib/personchat";
 
 // What an app conversation carries besides words (docs/spec/taskiem-for-
@@ -27,6 +28,8 @@ const ICON: Record<AppCard["type"], string> = {
   answer: "chat",
   receipt: "invoices",
   credit: "money",
+  claim: "invoices",
+  rate: "star",
 };
 
 /** A card in a conversation; `actions` are the side's own buttons, and
@@ -51,6 +54,11 @@ export function AppCardView({ card, actions, mine = false, saveTo, onRate }: { c
         <span className="tk-ref-words">
           <span className="tk-kicker">{cardKicker(card)}</span>
           <span className="tk-ref-name">{card.title}</span>
+          {card.claim && (
+            <span className="tk-ref-sub">
+              {card.claim.invoice_number} · {claimHowWords(card.claim.how)}
+            </span>
+          )}
           {card.line && <span className="tk-ref-sub">{card.line}</span>}
           {figure && <span className="tk-ref-sub app-card-figure">{figure}</span>}
         </span>

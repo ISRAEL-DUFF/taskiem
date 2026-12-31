@@ -648,7 +648,13 @@ func check(d Draft) ([]Line, int64, error) {
 		}
 		switch l.Kind {
 		case "":
-			if l.Quantity < 1 || l.Quantity > 1_000_000 || l.UnitKobo < 1 || l.UnitKobo > MaxTotalKobo {
+			if l.UnitKobo > MaxTotalKobo {
+				return nil, 0, invalid("item %d has a price of more than ₦1,000,000,000", i+1)
+			}
+			if l.Quantity > 1_000_000 {
+				return nil, 0, invalid("item %d has a quantity of more than 1,000,000", i+1)
+			}
+			if l.Quantity < 1 || l.UnitKobo < 1 {
 				return nil, 0, invalid("item %d needs a quantity of at least 1 and a price of at least 1 kobo", i+1)
 			}
 		case LineDiscount:

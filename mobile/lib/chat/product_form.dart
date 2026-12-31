@@ -722,10 +722,14 @@ class _ProductPhotosState extends State<ProductPhotos> {
                       danger: true,
                       onTap: quiet
                           ? null
-                          : () => _act(() async {
-                              await _t.send('DELETE', '$_path?media=${Uri.encodeQueryComponent(ids[at])}');
-                              _at = 0;
-                            }),
+                          : () async {
+                              final id = ids[at];
+                              if (!await askSure(context, title: 'Remove this photo?', body: 'Customers no longer see it. To have it back, add it again.', ok: 'Remove', danger: true, icon: 'b-trash')) return;
+                              await _act(() async {
+                                await _t.send('DELETE', '$_path?media=${Uri.encodeQueryComponent(id)}');
+                                _at = 0;
+                              });
+                            },
                     ),
                   ],
                 ),
@@ -1340,6 +1344,7 @@ class _ProductAddState extends State<ProductAdd> {
   final _key = SaveKey();
 
   Transport get _t => widget.auth.transport;
+  /// Its photos and its price are for who manages the storefront.
   bool get _photosOK => widget.auth.can('storefront.manage');
 
   @override
@@ -1359,12 +1364,12 @@ class _ProductAddState extends State<ProductAdd> {
   }
 
   Future<String?> _save() async {
-    final kobo = nairaKobo(_price.text)!;
+    final kobo = _photosOK ? nairaKobo(_price.text)! : null;
     var id = _added;
     if (id == null) {
       final body = {
         'name': _name.text.trim(),
-        'price_kobo': kobo,
+        'price_kobo': ?kobo,
         'unit': _unit.text.trim(),
         'quantity': _count,
         if (_category.text.trim().isNotEmpty) 'category': _category.text.trim(),
@@ -1404,7 +1409,7 @@ class _ProductAddState extends State<ProductAdd> {
         );
       }
     }
-    return productLine(_name.text.trim(), kobo, _unit.text.trim());
+    return kobo == null ? 'New product: ${_name.text.trim()}, with no price yet' : productLine(_name.text.trim(), kobo, _unit.text.trim());
   }
 
   @override
@@ -1416,7 +1421,7 @@ class _ProductAddState extends State<ProductAdd> {
       onSaved: widget.onSaved,
       onCancel: widget.onCancel,
       saveWords: _added != null ? 'Send the photos again' : 'Add product',
-      ready: _name.text.trim().isNotEmpty && kobo != null && kobo > 0,
+      ready: _name.text.trim().isNotEmpty && (!_photosOK || kobo != null && kobo > 0),
       children: [
         if (_sending != null) sendingLine(context, _sending),
         // As drawn: the photo on its card, then Details, then the price and
@@ -1436,15 +1441,19 @@ class _ProductAddState extends State<ProductAdd> {
                 label: 'Name',
                 child: TkTextBox(controller: _name, hint: 'Rice, 50kg bag', max: 120),
               ),
-              TkTwoFields(
-                TkMoneyField(label: 'Price', controller: _price, hint: '0'),
-                TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…')),
-              ),
+              if (_photosOK)
+                TkTwoFields(
+                  TkMoneyField(label: 'Price', controller: _price, hint: '0'),
+                  TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…')),
+                )
+              else
+                TkKitField(label: 'Sold by the', hint: 'An owner or an admin sets its price', child: TkTextBox(controller: _unit, hint: 'bag, carton…')),
               CategoryField(transport: _t, controller: _category),
             ],
           ),
           TkFormRow(
             title: 'In stock now',
+            sub: _count == 0 && _photosOK ? 'At 0, it shows as sold out' : null,
             trailing: TkStepper(label: 'In stock now', value: _count, onChanged: (n) => setState(() => _count = n)),
           ),
         ],

@@ -66,9 +66,13 @@ func TestFronts(t *testing.T) {
 	if cat := owner.must(200, "GET", "/v1/storefront/catalogue", nil)["items"].([]any); len(cat) != 0 {
 		t.Fatalf("the catalogue took the menu: %v", cat)
 	}
-	// A second front of the same name gets the next address; a page's own
+	// A second front of the same name is refused, as chat tells them by name;
+	// one whose name makes the same address gets the next one; a page's own
 	// route is not an address.
-	again := owner.must(201, "POST", "/v1/storefront/fronts", map[string]any{"name": "Snacks & small chops", "kind": "questions"})
+	if e := owner.must(400, "POST", "/v1/storefront/fronts", map[string]any{"name": "snacks & small chops", "kind": "questions"}); !strings.Contains(e["error"].(string), "another name") {
+		t.Fatalf("the same name: %v", e)
+	}
+	again := owner.must(201, "POST", "/v1/storefront/fronts", map[string]any{"name": "Snacks, small chops", "kind": "questions"})
 	if again["slug"] != "snacks-small-chops-2" || again["table_id"] != nil {
 		t.Fatalf("the second: %v", again)
 	}

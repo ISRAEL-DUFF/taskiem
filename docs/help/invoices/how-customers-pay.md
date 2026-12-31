@@ -220,7 +220,7 @@ You see this when the business has no payment company to take the money. The pag
 
 The buttons in WhatsApp and Telegram do not show this account. Tap **Open invoice** and use the page.
 
-**What happens next:** the business checks its bank account and counts your payment. Then the invoice says **Paid**. In the Taskiem app on your phone you can also tell them you paid, with **I paid another way**.
+**What happens next:** the business checks its bank account and counts your payment. Then the invoice says **Paid**. In the Taskiem app or on its website you can also tell them you paid, with **I paid another way**.
 
 **To undo it:** a bank transfer cannot be called back from here. Talk to the business.
 

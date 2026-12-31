@@ -70,7 +70,7 @@ describe("Discover's search", () => {
     expect(nothingFound({ q: "cakes", area: "Ikeja", categories: [] })).toMatch(/^No business found for “cakes” in Ikeja\./);
     expect(nothingFound({ q: "", area: "", categories: ["food"] }, ["Food and drinks"], true)).toMatch(/^No business found in Food and drinks near you\./);
     expect(nothingFound({ q: "jollof", area: "Yaba", categories: ["food", "fashion"] }, ["Food and drinks", "Fashion"])).toBe(
-      "No business found for “jollof” in Food and drinks or Fashion in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.",
+      "No business found for “jollof” in Food and drinks or Fashion in Yaba. Try other words, fewer filters or another area. Only businesses with a shop page on Taskiem, or that chose to be found, are listed.",
     );
     expect(nothingFound({ q: "", area: "", categories: [] })).toBe(
       "No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.",
@@ -99,6 +99,7 @@ describe("Discover's search", () => {
     expect(discoverProblem(new Error("x"), "search")).toBeNull();
     expect(placeProblem(1)).toMatch(/did not share/);
     expect(placeProblem(3)).toMatch(/too long/);
+    expect(placeProblem(1, true)).not.toMatch(/search/);
   });
 
   it("opens the person's own chat, or starts one from Discover", () => {

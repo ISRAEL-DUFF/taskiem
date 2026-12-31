@@ -95,7 +95,7 @@ String removeFoot({required int n, required int paid, required int refundKobo}) 
 ].join(' · ');
 
 /// The out sheet's line for one who may not take the item off the orders.
-const outKeptLine = 'The orders keep it. An owner or a manager can take it off them.';
+const outKeptLine = 'The orders keep it. An owner or an admin can take it off them.';
 
 /// The out sheet's line when the orders changed while it was open (the
 /// server's 409).

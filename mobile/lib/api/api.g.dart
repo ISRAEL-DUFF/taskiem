@@ -6189,7 +6189,7 @@ class GetChatAlertsResponse {
 
 /// An alert as a chat card, with what its next step needs.
 class ChatAlert {
-  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, this.left, required this.line, this.name, this.notForInvoice, this.onOrder, this.proof, this.reference, this.reorder, this.reorderLevel, this.school, this.targetLevel, required this.title, this.unit, this.who});
+  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, this.left, required this.line, this.moreLow, this.name, this.notForInvoice, this.onOrder, this.proof, this.reference, this.reorder, this.reorderLevel, this.school, this.targetLevel, required this.title, this.unit, this.who});
 
   final int? amountKobo;
   final Approval? approval;
@@ -6202,6 +6202,8 @@ class ChatAlert {
   /// low_stock: how many are left (none on a product sold in sizes)
   final int? left;
   final String line;
+  /// low_stock, on one of them: how many more items are low than are listed
+  final int? moreLow;
   /// low_stock: the item's name
   final String? name;
   /// On a payment not matched, for those who may match money - what to send the
@@ -6242,6 +6244,7 @@ class ChatAlert {
         kind: j['kind'] as String,
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         line: j['line'] as String,
+        moreLow: j['more_low'] == null ? null : (j['more_low'] as num).toInt(),
         name: j['name'] == null ? null : j['name'] as String,
         notForInvoice: j['not_for_invoice'] == null ? null : j['not_for_invoice'] as String,
         onOrder: j['on_order'] == null ? null : j['on_order'] as String,
@@ -6265,6 +6268,7 @@ class ChatAlert {
         'kind': kind,
         'left': ?left,
         'line': line,
+        'more_low': ?moreLow,
         'name': ?name,
         'not_for_invoice': ?notForInvoice,
         'on_order': ?onOrder,

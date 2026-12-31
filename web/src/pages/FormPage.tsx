@@ -346,7 +346,7 @@ function Selling({ form: f, onChange }: { form: FormInfo; onChange: () => void }
             )}
           </p>
           <p>
-            <Link to="/storefront/fronts">Change its packages under Fronts</Link>
+            <Link to="/storefront/fronts">Open its page under Fronts</Link>. Its packages cannot be changed yet: to sell others, make a new form and turn this one off.
           </p>
           {f.sells_as && <KeepLeavers actionId={f.sells_as} label={f.title || f.workflow} />}
           {sold?.warnings.map((w) => (

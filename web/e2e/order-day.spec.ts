@@ -76,7 +76,7 @@ test("order notifications: busy by default, a choice saved and read back", async
   await expect(busy).toBeChecked();
   await expect(section.getByTestId("order-notice-every")).toContainText("One message for each order");
   await expect(section.getByTestId("order-notice-busy")).toContainText("One message per order; every 5 minutes when more than 5 come in 5 minutes");
-  await expect(section.getByTestId("order-notice-needs")).toContainText("Cancellations, failed payments, sold out, complaints");
+  await expect(section.getByTestId("order-notice-needs")).toContainText("No message for new orders. Money to send back and low stock still come");
   await axeBoth(page, "Order notifications", 1280, "notices");
 
   const put = page.waitForRequest((r) => r.url().endsWith("/v1/order-notices") && r.method() === "PUT");

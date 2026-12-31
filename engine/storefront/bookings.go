@@ -14,6 +14,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
@@ -171,6 +172,11 @@ func (o *Orders) GetBooking(ctx context.Context, tenant uuid.UUID, reference str
 	out["payment_url"] = ord.PaymentURL
 	out["total"] = FormatNaira(ord.TotalKobo)
 	out["paid"] = ord.PaidAt != nil
+	out["refund"] = ""
+	if ord.Status == "refund_due" {
+		// What was paid: a deposit, or the whole.
+		out["refund"] = FormatNaira(ord.RefundKobo())
+	}
 	return out, nil
 }
 
@@ -388,12 +394,17 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 		text := ""
 		word, when := changeWords(ord)
 		if c.by == "owner" {
-			text = "Your " + word + " " + ord.Reference + " (" + ord.ServiceName + ", " + when + ") has been cancelled by the business."
+			l, say := o.CustomerLanguage(ctx, c.tenant), lang.Default()
+			key := "customer.booking_cancelled"
+			if word == "hire" {
+				key = "customer.hire_cancelled"
+			}
+			text = say.Text(l, key, "reference", ord.Reference, "service", ord.ServiceName, "when", when)
 			if why, _ := c.detail["reason"].(string); why != "" {
-				text += " Reason: " + strings.TrimRight(why, ".!") + "."
+				text += " " + say.Text(l, "customer.cancelled_reason", "reason", strings.TrimRight(why, ".!"))
 			}
 			if ord.Status == "refund_due" {
-				text += " Your payment will be refunded."
+				text += " " + say.Text(l, "customer.cancelled_refund")
 			}
 		}
 		if err := o.endBooking(ctx, c.tenant, ord.Reference, ord.RunID, text, "cancel:"+c.id.String()); err != nil {
@@ -403,6 +414,8 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			body := ord.ServiceName + ", " + when + "."
 			if ord.Status == "refund_due" {
 				body += " It was paid: reply *refund " + ord.Reference + "* in chat, or refund it from the order in the web app."
+			} else if ord.PaidKobo > 0 {
+				body += " They paid " + FormatNaira(ord.PaidKobo) + ", which you keep, as your booking form says. They were told it is not refunded."
 			}
 			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" cancelled by the customer", body)
 		}
@@ -619,7 +632,7 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 		if g.kind != "booking" {
 			continue
 		}
-		if err := o.endBooking(ctx, tenant, g.reference, g.run, "Sorry, your booking "+g.reference+" could not be confirmed in time. You are welcome to book another time.", "unanswered:"+g.reference); err != nil {
+		if err := o.endBooking(ctx, tenant, g.reference, g.run, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.booking_unanswered", "reference", g.reference), "unanswered:"+g.reference); err != nil {
 			errs = append(errs, err)
 		}
 	}

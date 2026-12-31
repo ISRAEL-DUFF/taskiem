@@ -35,9 +35,10 @@ The Orders page is for the work of today. This list is for looking back: an orde
 - **Every front**: all your pages together.
 - **New**: it waits for your answer.
 - **Reference**: the order's number, such as AD-3HZ8YY.
+- **Not paid yet**: a linked business's order that is still to be paid, on the terms you agreed with them.
 - **No online payment**: the customer was not asked to pay on the page or in the app, and the order is not marked paid. One marked paid says **Paid in cash** or **Paid**. One paid in part says how much, such as "₦5,000 paid, ₦2,500 still to pay".
 - **Pays before you prepare it · paid** (or **not paid**): an order from a business you are connected to, which pays as soon as you accept.
-- **Waiting for the customer**: orders you sent to a customer, who has not said yes yet.
+- **Waiting for their answer**: orders you sent to a customer, who has not said yes yet.
 
 ### What each row shows
 
@@ -151,7 +152,7 @@ The **Orders** part of Taskiem must be on for your business. An owner turns it o
 
 You cannot choose a status in chat. Typing `orders` always shows the open ones.
 
-**What happens next:** the list shows only the newest orders with that status, up to 50.
+**What happens next:** the list shows only the newest orders with that status, 50 at first. Press **Show more** under them for up to 200.
 
 **To undo it:** choose **Open** again. The list always starts on **Open**.
 
@@ -211,8 +212,8 @@ None. Looking at the list, choosing a status or pressing **Refresh** does not me
 ### I can't find an order
 
 - The list starts on **Open**. Choose **All**, or **Completed**.
-- The list shows the newest 50 for what you chose. For an older order, choose its status or its page, so that fewer orders come before it. In chat, type `order` and its reference.
-- It may be an order you sent to a customer who has not said yes yet. On the web those are above the list, under **Waiting for the customer**.
+- The list shows the newest 50 for what you chose. Press **Show more** under it for up to 200. For an older order, choose its status or its page, so that fewer orders come before it. In chat, type `order` and its reference.
+- It may be an order you sent to a customer who has not said yes yet. On the web those are above the list, under **Waiting for their answer**.
 - You may be limited to some places. Ask an owner or an admin.
 
 ### "Nothing with this status."
@@ -237,12 +238,12 @@ You typed `orders for` and a page. That needs a role that manages the shop. Type
 
 ### The total shows a dash
 
-Orders from linked businesses, hires, space bookings, tickets, enrolments and quotes show a dash for the total here. Open the order to see what it holds. For a linked business's order, the total is under **Details**.
+Hires, space bookings, tickets, enrolments, quotes, questions and call-backs show a dash for the total here. Open one to see what it holds.
 
 ## What it does not do
 
 - It has no search box, and you cannot choose dates on the web or the phone. In chat you can ask for a day, a week or a month.
-- It shows at most 50 orders at a time, the newest. There is no button for more.
+- It shows at most the newest 200 orders for what you chose.
 - You cannot accept, decline or move on an order from the list. Open the order, or use the Orders page.
 - It has no button to download or print the list.
 - It does not show the customer's full name or phone number.
@@ -253,7 +254,7 @@ Orders from linked businesses, hires, space bookings, tickets, enrolments and qu
 
 **What is the difference between this and the Orders page?** The Orders page shows orders by the step they are at, for working on them. This list shows everything customers sent, also what is long finished.
 
-**How far back does it go?** It shows the newest 50 orders for the status and page you chose.
+**How far back does it go?** It shows the newest 50 orders for the status and page you chose, and up to 200 when you press **Show more**.
 
 **Can I see last month's orders?** Yes, in chat. Type `orders last month`. You see how many there were, the total, and up to 10 of them. Those declined, cancelled or expired are left out.
 

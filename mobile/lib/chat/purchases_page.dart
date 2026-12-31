@@ -107,6 +107,8 @@ String sellerLine(Map<String, dynamic> p) {
   final pay = payOf(p);
   if (refundOf(p) case final r?) return '${refundLine(r, seller: false, other: s, now: now)}.';
   if (pay?.unpaid == true) return 'It was not paid in time, so it cancelled itself. Nobody owes anything.';
+  // Cancelled while it waited to be paid: either side may have done it.
+  if (_str(p['seller_status']) == 'cancelled' && pay != null && pay.paidAt == null) return 'It was cancelled before it was paid. Nobody owes anything.';
   if (orderToBePaid(p)) return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
   return switch (_str(p['seller_status'])) {
     // Written, and not sent: how it is paid once it is.
@@ -141,12 +143,20 @@ bool linkedOrder(Map<String, dynamic> p) => _str(p['link_id']).isNotEmpty && _st
     send: s == 'drafted' && p['seller_status'] != 'proposed',
     confirm: s == 'sent' && !linked,
     receive: (s == 'sent' || s == 'confirmed' || s == 'part_received') && !linkedOrder(p),
-    answerDelivery: answersDelivery(p),
+    answerDelivery: answersDelivery(p) && s != 'received',
     // A linked supplier's order is paid on its bill, or when it was sent.
     pay: s != 'drafted' && s != 'cancelled' && p['pay'] == null && p['on_bill'] != true,
     cancel: (s == 'drafted' || s == 'sent' || s == 'confirmed') && !(linked && (_str(p['cancel_asked_at']).isNotEmpty || p['seller_status'] == 'delivered')),
   );
 }
+
+/// purchases.ts cancelAsk: whether cancelling an order tells its supplier. One
+/// not on Taskiem is sent nothing, so the person tells them.
+String cancelTells(Map<String, dynamic> p) => _str(p['link_id']).isNotEmpty
+    ? '${p['supplier']} is told.'
+    : p['status'] == 'drafted'
+    ? 'It was not sent to ${p['supplier']}.'
+    : '${p['supplier']} is sent nothing about it, so tell them yourself.';
 
 /// When an order last moved: received, confirmed, sent, else drafted.
 String _movedAt(Map<String, dynamic> p) => [p['received_at'], p['confirmed_at'], p['sent_at'], p['created_at']].whereType<String>().where((x) => x.isNotEmpty).firstOrNull ?? '';
@@ -615,7 +625,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
               const TkOpenLine(),
               TkListRow(
                 title: 'Cancel the order',
-                sub: asking ? '$supplier has it: you ask them to cancel it' : '$supplier is told',
+                sub: asking ? '$supplier has it: you ask them to cancel it' : cancelTells(p).replaceAll(RegExp(r'\.$'), ''),
                 subLines: 3,
                 leading: const SizedBox(width: 0),
                 danger: true,
@@ -625,7 +635,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                     : () async {
                         final ask = paid
                             ? askCancelPaid(ref, supplier, _int(p['total_kobo']))
-                            : (title: asking ? 'Ask $supplier to cancel $ref?' : 'Cancel $ref?', body: '$supplier is told.', ok: asking ? 'Ask to cancel' : 'Cancel the order');
+                            : (title: asking ? 'Ask $supplier to cancel $ref?' : 'Cancel $ref?', body: cancelTells(p), ok: asking ? 'Ask to cancel' : 'Cancel the order');
                         final yes = await askSure(
                           context,
                           title: ask.title,
@@ -635,7 +645,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                           danger: true,
                           icon: 'b-box',
                         );
-                        if (yes) await _go('cancel', 'Done, and the supplier is told');
+                        if (yes) await _go('cancel', _str(p['link_id']).isNotEmpty ? 'Done, and the supplier is told' : '$ref cancelled');
                       },
               ),
             ],
@@ -712,7 +722,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     final status = _str(p['status']);
     final linked = _str(p['link_id']).isNotEmpty;
     final unpaid = orderToBePaid(p);
-    final words = answer
+    final words = answer && status != 'received'
         ? 'Say what came'
         : manage && steps.acceptChange
         ? 'They ask to change it'
@@ -746,11 +756,15 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
         ],
         if (answer) ...[
           const SizedBox(height: 22),
-          TkCta(label: 'All came', waits: false, onTap: _busy ? null : () => _go('all-came', 'Received, and your stock is up')),
-          const SizedBox(height: 6),
+          // Received already (the day passed, or All came): only a dispute is
+          // still to say.
+          if (status != 'received') ...[
+            TkCta(label: 'All came', waits: false, onTap: _busy ? null : () => _go('all-came', 'Received, and your stock is up')),
+            const SizedBox(height: 6),
+          ],
           Center(child: TkTextButton(label: 'Not all came', onTap: _busy ? null : () => _short(p))),
           const SizedBox(height: 4),
-          Text('Within a day of the delivery; after that, $supplier’s count is taken.', textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: TkPine.soft)),
+          Text(status == 'received' ? 'You can still say that not all of it came. $supplier then agrees your count, or talks to you.' : 'Within a day of the delivery; after that, $supplier’s count is taken.', textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: TkPine.soft)),
         ] else if (manage && steps.acceptChange) ...[
           const SizedBox(height: 22),
           TkCta(label: 'Accept the change', waits: false, onTap: _busy ? null : () => _go('accept-change', 'Change accepted')),
@@ -1299,7 +1313,7 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
           TkWide(child: TkChips<String>(label: 'Show', chips: const [('open', 'Open'), ('received', 'Received'), ('cancelled', 'Cancelled')], on: _show, onPick: (v) => setState(() => _show = v))),
           if (_error != null) TkWrong(_error!),
           if (_list == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your orders to suppliers…'),
-          if (_show == 'open' && _list != null)
+          if (_show == 'open' && _list != null && _auth.can('table.edit'))
             TkPanel(
               inset: 56,
               children: [
@@ -1316,9 +1330,9 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
                   Semantics(
                     liveRegion: true,
                     child: TkListRow(
-                      title: '${_skipped.join(', ')} ${_skipped.length == 1 ? 'has' : 'have'} no supplier Taskiem knows',
+                      title: '${_skipped.join(', ')} ${_skipped.length == 1 ? 'has' : 'have'} no supplier on your list',
                       titleLines: 8,
-                      sub: 'Add the supplier, then give the item their name.',
+                      sub: 'Open the item and choose who you buy it from. Add the supplier first if they are new.',
                       subLines: 3,
                       leading: SizedBox(width: 28, child: Center(child: TkIcon('b-alert', size: 26, stroke: 1.7, color: look.orangeInk))),
                       chevron: false,
@@ -1341,6 +1355,10 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
   Widget _row(Map<String, dynamic> p, Map<String, String> parents) {
     final t = TkTheme.tokens(context);
     final can = purchaseActions(p);
+    // Offered to who may do it: sending, paying and cancelling are an
+    // owner's or an admin's; goods in, whoever keeps the stock.
+    final manage = _auth.can('storefront.manage');
+    final edits = _auth.can('table.edit');
     final ref = _str(p['reference']);
     final supplier = _str(p['supplier']);
     final status = _str(p['status']);
@@ -1350,13 +1368,13 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
     Widget words(String label, String semantics, VoidCallback? onTap, {bool danger = false}) => TkInWords(label: label, semantics: semantics, size: 15, flush: true, danger: danger, onTap: onTap);
     final actions = <Widget>[
       // What comes next is the one button; the rest in words.
-      if (can.send) TkSmallButton(label: 'Approve and send', semantics: 'Approve and send $ref', primary: true, onPressed: _busy ? null : () => _send(p)),
-      if (can.receive) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _receive(p)),
-      if (can.answerDelivery) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _open(_str(p['id']))),
+      if (manage && can.send) TkSmallButton(label: 'Approve and send', semantics: 'Approve and send $ref', primary: true, onPressed: _busy ? null : () => _send(p)),
+      if (edits && can.receive) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _receive(p)),
+      if (edits && can.answerDelivery) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _open(_str(p['id']))),
       if (linked) words('Open', 'Open $ref', () => _open(_str(p['id']))),
-      if (can.confirm) words('Mark confirmed', 'Mark confirmed $ref', _busy ? null : () => _step(p, 'confirm', '$ref marked confirmed')),
-      if (can.pay && _int(p['owed_kobo']) > 0) words('Record a payment', 'Record a payment for $ref', () => _pay(p)),
-      if (can.cancel)
+      if (manage && can.confirm) words('Mark confirmed', 'Mark confirmed $ref', _busy ? null : () => _step(p, 'confirm', '$ref marked confirmed')),
+      if (manage && can.pay && _int(p['owed_kobo']) > 0) words('Record a payment', 'Record a payment for $ref', () => _pay(p)),
+      if (manage && can.cancel)
         words(
           'Cancel',
           'Cancel $ref',
@@ -1364,7 +1382,7 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
               ? null
               : () async {
                   final paid = payOf(p)?.paidAt != null;
-                  final ask = paid ? askCancelPaid(ref, supplier, _int(p['total_kobo'])) : (title: 'Cancel $ref to $supplier?', body: '$supplier is told.', ok: 'Cancel the order');
+                  final ask = paid ? askCancelPaid(ref, supplier, _int(p['total_kobo'])) : (title: 'Cancel $ref to $supplier?', body: cancelTells(p), ok: 'Cancel the order');
                   final yes = await askSure(context, title: ask.title, body: ask.body, ok: ask.ok, cancel: 'Keep it', danger: true, icon: 'b-box');
                   if (yes) await _step(p, 'cancel', paid ? 'Asked $supplier to cancel $ref' : '$ref cancelled');
                 },
@@ -1766,7 +1784,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
       case 'invite':
         await _run(() => _auth.transport.send('POST', '/v1/stock/suppliers/${Uri.encodeComponent(_str(s['id']))}/invite', body: const {}), 'Link sent to $name');
       case 'retire':
-        final yes = await askSure(context, title: 'Retire $name?', body: 'Their orders stay, and you can add them again.', ok: 'Retire', cancel: 'Keep them', danger: true, face: name);
+        final yes = await askSure(context, title: 'Retire $name?', body: 'Their orders stay, and you can add them again. Items you buy from them need another supplier.', ok: 'Retire', cancel: 'Keep them', danger: true, face: name);
         if (!yes) return;
         await _run(() => _auth.transport.send('POST', '/v1/stock/suppliers/${Uri.encodeComponent(_str(s['id']))}/retire', body: const {}), '$name retired');
     }

@@ -714,7 +714,7 @@ class _CustomerVoicePageState extends State<CustomerVoicePage> {
     return TkPageScreen(
       title: 'Customers’ voice notes',
       backLabel: 'Back to voice',
-      description: 'Voice notes customers send you on WhatsApp, Telegram or in the app. Nothing a customer says is recorded at once: an order waits for you, as a typed one does. ${_manages ? '' : 'Those who manage the business change these.'}',
+      description: 'Voice notes customers send to your own WhatsApp number, or in the app. Nothing a customer says is recorded at once: an order waits for you, as a typed one does. ${_manages ? '' : 'Those who manage the business change these.'}',
       onRefresh: _load,
       children: [
         if (_error != null) TkErrorBox(_error!),

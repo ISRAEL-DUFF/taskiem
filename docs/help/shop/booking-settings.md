@@ -191,7 +191,7 @@ You cannot do this by typing.
 **On the web**
 
 1. In the menu, open **Build**, choose **Tables**, then **Services**.
-2. Press **Add a column**. For **Name** type `free_after`, for **Type** choose **integer**, and press **Add**.
+2. Press **Add a column**. For **Name** type `free_after`, for **Type** choose **Whole number**, and press **Add**.
 3. Press **Edit** beside each service, type the minutes in the new box, such as 15, and press **Save**.
 4. Go to **Storefront**, then **Bookings**. Under **Services**, open **Services settings**.
 5. In **Buffer column (optional)** choose the new column. Press **Save booking settings**.
@@ -336,6 +336,7 @@ Changing a setting sends nothing to customers. The messages about a booking itse
 | "Your page has no opening hours, so no times can be booked." | Untick **Same as opening hours** and set the days, or give your page opening hours. |
 | "Open at least one day for bookings, or use your opening hours." | Tick a day, or tick **Same as opening hours**. |
 | "Booking hours on Wednesday must end after they start, the same day." | Make the end later than the start. For hours past midnight, stop at 23:59. |
+| "Two booking periods on Monday overlap. Give them times that do not cross" | Change one of them, so that the first ends before the next starts. |
 | "Give Monday's start and end times." | Fill in both times, or remove that period. |
 | "How far ahead is 1 to 180 days." | Type a number from 1 to 180, or leave it empty for 30. |
 | "How soon is at least 1 minute; leave it empty for 2 hours." | Type 1 or more, or leave it empty. |

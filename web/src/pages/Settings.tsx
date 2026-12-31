@@ -8,6 +8,7 @@ import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, Item, Items, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM } from "../lib/frame";
+import { limitWords } from "../lib/limitWords";
 import { ErasePerson } from "./ErasePerson";
 import { WhatsAppNumber } from "./WhatsAppNumber";
 import { PeopleYouMessage } from "./PeopleYouMessage";
@@ -256,7 +257,7 @@ function PlanLimits() {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Plan limits</h2>
-      <p className="hint">Set by your operator; 0 means no limit. Above the ingest rate deliveries are still accepted and their runs queued.</p>
+      <p className="hint">What your plan lets you use. 0 means no limit, unless the line says otherwise. To have more, change your plan or ask Taskiem.</p>
       <table className="cards">
         <thead>
           <tr>
@@ -267,15 +268,12 @@ function PlanLimits() {
           </tr>
         </thead>
         <tbody>
-          {Object.keys(data.help).sort().map((k) => (
+          {Object.keys(data.help).map((k) => ({ k, ...limitWords(k, data.help[k]) })).sort((a, b) => a.name.localeCompare(b.name)).map(({ k, name, what }) => (
             <tr key={k}>
-              <td className="mono primary">{k}</td>
-              <td data-label="Value">
-                {data.limits[k]}
-                {k in data.overrides ? "" : " (default)"}
-              </td>
-              <td data-label="In use">{used[k] ?? ""}</td>
-              <td className="hint wide">{data.help[k]}</td>
+              <td className="primary">{name}</td>
+              <td data-label="Value">{data.limits[k]?.toLocaleString("en-NG")}</td>
+              <td data-label="In use">{used[k]?.toLocaleString("en-NG") ?? ""}</td>
+              <td className="hint wide">{what}</td>
             </tr>
           ))}
         </tbody>
@@ -292,7 +290,7 @@ function PlanLimits() {
           <ul>
             {data.recent_hits.map((h) => (
               <li key={h.limit + h.day}>
-                {h.day}: <span className="mono">{h.limit}</span> ({h.hits}×)
+                {h.day}: {limitWords(h.limit).name} ({h.hits} {h.hits === 1 ? "time" : "times"})
               </li>
             ))}
           </ul>

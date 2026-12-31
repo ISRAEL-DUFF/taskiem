@@ -431,13 +431,13 @@ export function OrdersBanner({
       setNotice("");
       const setUp = async (): Promise<boolean> => {
         const made = await tidy(
-          post<{ workflow_id: string }>(
+          post<{ workflow_id: string; version?: number }>(
             `/v1/storefront/actions/${action.id ?? ""}/setup`,
           ),
         );
         const p = await tidy(
           post<{ state: string }>(
-            `/v1/workflows/${made.workflow_id}/versions/1/publish`,
+            `/v1/workflows/${made.workflow_id}/versions/${made.version ?? 1}/publish`,
           ),
         );
         return p.state === "published";

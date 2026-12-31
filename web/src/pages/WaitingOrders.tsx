@@ -72,9 +72,9 @@ export function WaitingOrders({ reloadKey = 0 }: { reloadKey?: number }) {
       data-testid="waiting"
     >
       <h2 className="day-head" id="waiting-head">
-        Waiting for the customer
+        Waiting for their answer
       </h2>
-      <Items label="Waiting for the customer">
+      <Items label="Waiting for their answer">
         {orders.map((d) => {
           const r = waitingRow(d, now);
           return (

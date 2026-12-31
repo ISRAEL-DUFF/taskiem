@@ -83,6 +83,9 @@ func (d *Dispatch) lowStock(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) er
 		al := alerts.Alert{Kind: AlertLowStock, Dedup: x.item.String() + ":" + x.rider.String() + ":" + since.UTC().Format(time.RFC3339Nano),
 			Detail: map[string]any{"stock_item": x.item, "count": x.count, "days": x.days, "low_days": lasts.LowDays}}
 		pace := fmt.Sprintf("%s delivered in the last %d days", unitsWords(x.delivered, x.unit), riderstock.DaysWindow)
+		// A line of its own in the bell for each: one line for all named only
+		// the last.
+		al.Group = x.item.String() + ":" + x.rider.String()
 		if rider == nil {
 			al.Title = runsOutWords(x.name, x.count, x.days)
 			al.Body = fmt.Sprintf("You have %s, with %s. At that pace it lasts %s, under your %s. Order more, or send less to your riders.",

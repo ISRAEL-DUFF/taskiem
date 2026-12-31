@@ -23,6 +23,7 @@ import type { DraftPickupPlace, OrderDraft, OrdersOfChat } from "../lib/customer
 import type { AppCard } from "../lib/personchat";
 import { toast } from "../toast";
 import { ErrorBox, useAction } from "../ui";
+import { useConfirm } from "./ConfirmSheet";
 
 // Customers and parents by voice (docs/spec/voice.md §35, V7; drawings
 // v7-1 and v7-2): a customer's voice note with Play and its words, kept to
@@ -166,7 +167,10 @@ export function OrderInWords({
   // first, then the order is made collected there.
   const [shops, setShops] = useState<DraftPickupPlace[]>([]);
   const [shop, setShop] = useState("");
-  const make = (pickupPlace?: string) =>
+  const sure = useConfirm();
+  const make = async (pickupPlace?: string) => {
+    // Asked once: with the shop chosen, it was asked before the shops.
+    if (!pickupPlace && !(await sure.confirm({ title: "Make this order?", body: `${orderLine(o)}. The customer is told now.`, ok: "Make it" }))) return;
     void act.run(async () => {
       setChanged("");
       if (!pickupPlace) {
@@ -193,6 +197,7 @@ export function OrderInWords({
         setChanged(words);
       }
     }, false);
+  };
   // Its own order draft when the server keeps one; else a new one, filled.
   const change = () =>
     void act.run(async () => {
@@ -213,6 +218,7 @@ export function OrderInWords({
         </p>
       )}
       <ErrorBox error={act.error} />
+      {sure.node}
       {made ? (
         <p className="cv-card-done" role="status">
           {made === "made" ? "Order made" : `Order ${made} made`}
@@ -221,7 +227,7 @@ export function OrderInWords({
         canSend && (
           <span className="cv-card-acts">
             {o.ready !== false && shops.length === 0 && (
-              <button type="button" className="link" disabled={act.busy} onClick={() => make()} data-testid="voice-make-order">
+              <button type="button" className="link" disabled={act.busy} onClick={() => void make()} data-testid="voice-make-order">
                 Make the order
               </button>
             )}
@@ -238,7 +244,7 @@ export function OrderInWords({
                     ))}
                   </select>
                 </label>
-                <button type="button" className="link" disabled={act.busy || !shop} onClick={() => make(shop)}>
+                <button type="button" className="link" disabled={act.busy || !shop} onClick={() => void make(shop)}>
                   Make the order
                 </button>
               </span>

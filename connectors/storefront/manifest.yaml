@@ -232,3 +232,4 @@ actions:
         total:           { type: string }
         deposit_kobo:    { type: integer }
         paid:            { type: boolean }
+        refund:          { type: string, description: "What to send back when a refund is due, else empty" }

@@ -293,7 +293,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       title: 'Payments',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Money you sent to people from your payments account: each checked with the bank and confirmed with a passkey. '
+      description: 'Money you sent to people from your payments account: each checked with the bank and confirmed with your passkey, or your PIN or fingerprint for small amounts. '
           'One over a person’s limit, or to an account changed since it was last paid, waits for the owner’s OK in Approvals.',
       onRefresh: _load,
       under: TkChips<String>(chips: [for (final f in paymentFilters) (f.$1, f.$2)], on: _filter, onPick: _pick),

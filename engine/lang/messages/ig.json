@@ -425,6 +425,31 @@
       "text": "Anyị anatala ajụjụ gị ({reference}) ma anyị ga-aza n'oge na-adịghị anya.",
       "reviewed": false
     },
+    "customer.booking_cancelled": {
+      "text": "Azụmahịa ahụ akagbuola ndebanye oge gị {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled their booking"
+    },
+    "customer.hire_cancelled": {
+      "text": "Azụmahịa ahụ akagbuola ihe ị gbazitere {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled a hire of theirs; {when} is its days"
+    },
+    "customer.cancelled_reason": {
+      "text": "Ihe kpatara ya: {reason}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: the business's own words for why"
+    },
+    "customer.cancelled_refund": {
+      "text": "A ga-eweghachi gị ego gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: it was paid"
+    },
+    "customer.booking_unanswered": {
+      "text": "Ndo, enwetaghị nkwenye ndebanye oge gị {reference} n'oge. Ị nwere ike idebanye oge ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business never answered their booking, so it is closed"
+    },
     "customer.order_confirmed_delivery": {
       "text": "E kwadoola iwu gị {reference}. Anyị ga-ebuga ya n'oge na-adịghị anya.",
       "reviewed": false
@@ -639,6 +664,34 @@
     },
     "customer.order_link_expired": {
       "text": "Njikọ ịkwụ ụgwọ maka {reference} agwụla, ya mere a kagburu iwu ahụ. Ị nwere ike ịzụ ọzọ.",
+      "reviewed": false
+    },
+    "customer.order_no_way_to_pay": {
+      "text": "Ndo, {reference} enweghị ike ịga n'ihu: anyị enwebeghị ike ịnata ụgwọ n'ịntanetị. Kpọtụrụ anyị ozugbo iji kwụọ.",
+      "reviewed": false
+    },
+    "customer.order_unpaid_closed": {
+      "text": "Akwụghị ụgwọ ọda gị {reference} n'oge, ya mere e mechiela ya. Ị nwere ike ịzụ ọzọ.",
+      "reviewed": false
+    },
+    "customer.prices_changed": {
+      "text": "Ọnụ ahịa agbanweela kemgbe i zipụrụ {reference}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_gone": {
+      "text": "Nke na-adịghịzi: {items}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_total": {
+      "text": "Mkpokọta bụzi {total}. Kwado ma ọ bụ kagbuo n'ime otu ụbọchị: {link}",
+      "reviewed": false
+    },
+    "customer.refund_started": {
+      "text": "Anyị amalitela ịkwụghachi gị {amount} maka {reference}. Ọ ga-eru gị aka n'ime ụbọchị ọrụ 5 ruo 10.",
+      "reviewed": false
+    },
+    "customer.refund_sent": {
+      "text": "Ezighachiela gị ego {amount} ị kwụrụ maka {reference}. Kpọtụrụ anyị ma ọ bụrụ na o rubeghị gị aka.",
       "reviewed": false
     },
     "customer.order_paid_delivery": {
@@ -3684,6 +3737,11 @@
       "text": "A bugharịrị ndebanye oge {ref} gaa {to}. A ga-agwa onye ahịa.",
       "reviewed": false
     },
+    "wa.booking.moved_waiting": {
+      "text": "Ebugharịala ndebe {ref} gaa {to}. Ị nabatabeghị ya: a ga-agwa onye ahịa mgbe ị nabatara ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A booking not accepted yet was moved: its customer hears once it is accepted"
+    },
     "wa.booking.none_today": {
       "text": "Enweghị ndebanye oge taa.",
       "reviewed": false
@@ -5025,6 +5083,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: which invoice to void"
     },
+    "wa.invoice.void_who": {
+      "text": "O nweghị ihe a kagburu: o nwere ike ịbụ ihe karịrị otu onye ahịa. Zipu *void* na nọmba akwụkwọ ụgwọ ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void for a name several customers match; above what each owes"
+    },
     "wa.invoice.void_unknown": {
       "text": "Enweghị akwụkwọ ụgwọ {number}.",
       "reviewed": false,
@@ -5033,6 +5096,11 @@
     "wa.invoice.how": {
       "text": "Kwuo onye, ole na ihe ọ bụ maka ya, dị ka nke a: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false
+    },
+    "wa.invoice.due_unclear": {
+      "text": "Aghọtaghị m mgbe a ga-akwụ ya site na *{words}*. O nweghị ihe e mere. Kwuo ya ọzọ na ụbọchị, dị ka *by Friday*, ma ọ bụ hapụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice of several items whose due day could not be read; keep the example in English"
     },
     "wa.invoice.not_sent": {
       "text": "Ezighị ya. Ọ dịghị ihe echekwara.",
@@ -5259,7 +5327,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Enweghị m ike iweghachi ya site n'ide ihe. Mepee ya weghachi ya ebe ahụ: ahịa na Stock, na Undo this sale; ego na Money, na Take it out; ụgwọ na Customers. Maka ihe i kwuru n'olu, mepee ndepụta olu gị pịa Undo.",
+      "text": "Enweghị m ike iweghachi ya site n'ide ihe. Mepee ya weghachi ya ebe ahụ: ahịa na Stock, na Undo this sale; ego na Money, na Take it out; ụgwọ na Debtors. Maka ihe i kwuru n'olu, mepee ndepụta olu gị pịa Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -5768,8 +5836,9 @@
       "reviewed": false
     },
     "wa.shop.ask_photo": {
-      "text": "5/5. Zitere foto ma ọ bụ akara gị maka n'elu peeji ahụ, ma ọ bụ zaa *skip*.",
-      "reviewed": false
+      "text": "5/5. Zitere akara gị, ma ọ bụ foto ga-anọchi anya azụmahịa gị n'elu peeji ahụ, ma ọ bụ zaa *skip*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Set-up question 5"
     },
     "wa.shop.ask_tagline": {
       "text": "2/5. N'otu ahịrị, gịnị ka ị na-ere? Dịka ọmụmaatụ: Jollof esiri n'ụlọ na small chops. Zaa *skip* ịhapụ ya.",
@@ -5992,7 +6061,7 @@
       "reviewed": false
     },
     "wa.shop.hidden_now": {
-      "text": "Ọ pụọla na ibe gị ugbu a.",
+      "text": "Ndị ahịa ka na-ahụ ya na peeji gị, e dere Unavailable na ya, ha enweghị ike ịtụ ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
@@ -6000,12 +6069,55 @@
       "text": "Ọ dị na peeji gị ugbu a.",
       "reviewed": false
     },
+    "wa.shop.after_check": {
+      "text": "Ndị ahịa ga-ahụ ya mgbe Taskiem lelechara peeji gị ma ọ malite.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a change to a page that waits for its first check by Taskiem"
+    },
+    "wa.shop.item_refused": {
+      "text": "Echekwara ya, mana ndị ahịa enweghị ike ịhụ ya: anabataghị ya na peeji ọha ({reason}). Gbanwee aha ya ma ọ bụ ọnụahịa ya na app.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added whose words or price are not allowed on a public page; {reason} is why"
+    },
+    "wa.shop.item_checked": {
+      "text": "Ọ dị na peeji gị ugbu a. Taskiem ga-elekwa ya anya, n'ihi aha ya ma ọ bụ ọnụahịa ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added that is on the page and that a person at Taskiem will look at"
+    },
     "wa.shop.opened": {
       "text": "Emeghela ụlọ ahịa gị ọzọ.",
       "reviewed": false
     },
     "wa.shop.order_detail": {
       "text": "*{ref}*: {status}\n{items}\nNgụkọta: {total}\nOnye ahịa: {customer}\nAnatara {when}",
+      "reviewed": false
+    },
+    "wa.shop.kind.quote": {
+      "text": "arịrịọ ọnụ ahịa",
+      "reviewed": false
+    },
+    "wa.shop.status.received_quote": {
+      "text": "na-eche ọnụ ahịa gị",
+      "reviewed": false
+    },
+    "wa.shop.status.received_enquiry": {
+      "text": "na-eche azịza gị",
+      "reviewed": false
+    },
+    "wa.shop.status.received_callback": {
+      "text": "na-eche oku gị",
+      "reviewed": false
+    },
+    "wa.shop.status.quoted": {
+      "text": "ezigala ọnụ ahịa, na-eche ka onye ahịa nabata ya",
+      "reviewed": false
+    },
+    "wa.shop.request_detail": {
+      "text": "*{ref}*: {status}\n{items}\nOnye ahịa: {customer}\nAnatara {when}",
+      "reviewed": false
+    },
+    "wa.shop.order_settings": {
+      "text": "Ntọala Orders dị na weebụ na ekwentị. N'ekwentị: Orders, wee gaa na ntọala ya. Na weebụ: {url}",
       "reviewed": false
     },
     "wa.shop.orders_head": {
@@ -6144,6 +6256,11 @@
       "text": "Etinyela ọrụ *{name}*.",
       "reviewed": false
     },
+    "wa.shop.service_exists": {
+      "text": "*{name}* dịlarị na ọrụ gị na {price}. Nye nke a aha ọzọ, ma ọ bụ gbanwee nke ahụ na Services.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: add service with a name already there"
+    },
     "wa.shop.service_hint": {
       "text": "Ndị ahịa nwere ike idokwa ya ozugbo agbanyere ndokwa: zaa *turn on orders*.",
       "reviewed": false
@@ -6257,7 +6374,11 @@
       "reviewed": false
     },
     "wa.stock.off_denied": {
-      "text": "{org} anaghị edebe ngwa ahịa ka, ịmalite ya chọrọ storefront.manage, nke ọrụ gị enweghị.",
+      "text": "{org} anaghị edebe ngwa ahịa na Taskiem ka, ọrụ gị enweghịkwa ike ịmalite ya. Jụọ onye nwe ma ọ bụ admin.",
+      "reviewed": false
+    },
+    "wa.stock.part_off": {
+      "text": "Agbanyụrụ akụkụ Stock nke Taskiem na {org}. Onye nwe na-agbanye ya na Settings, What your business uses.",
       "reviewed": false
     },
     "wa.stock.denied": {
@@ -6313,7 +6434,11 @@
       "reviewed": false
     },
     "wa.stock.reason_adjustment": {
-      "text": "edoziri site na {qty}",
+      "text": "ejiri aka tinye {qty}",
+      "reviewed": false
+    },
+    "wa.stock.reason_adjustment_down": {
+      "text": "ewepụrụ {qty}",
       "reviewed": false
     },
     "wa.stock.reason_count": {
@@ -6723,6 +6848,10 @@
       "text": "Tinye *{name}* dị ka onye na-ebute ihe{items}? Ha ga-enweta njikọ site na SMS iji nata ịtụ gị na WhatsApp.",
       "reviewed": false
     },
+    "wa.supplier.exists": {
+      "text": "*{name}* abụrụla onye na-ebutere gị ihe. Zipu *suppliers* ka ị hụ ndepụta ahụ.",
+      "reviewed": false
+    },
     "wa.supplier.added": {
       "text": "Etinyela {name}. Zipu *order from {name}* mgbe ngwa ahịa ha dị ala.",
       "reviewed": false
@@ -6744,8 +6873,24 @@
       "text": "• {name}: ịtụ {open} ka mepere emepe, ụgwọ {owed}",
       "reviewed": false
     },
+    "wa.suppliers.line_no_owed": {
+      "text": "• {name}: ịtụ {open} ka mepere emepe",
+      "reviewed": false
+    },
     "wa.order.which": {
       "text": "Ihe karịrị otu onye na-ebute ihe dabara na *{name}*: {list}.",
+      "reviewed": false
+    },
+    "wa.order.which_item": {
+      "text": "Ihe karịrị otu ngwa ahịa sitere na {business} dabara na *{name}*: {list}. Zipu ya ọzọ na aha zuru ezu.",
+      "reviewed": false
+    },
+    "wa.order.kept_draft": {
+      "text": "Ezipụghị ya. {reference} ka bụ edeela na Orders to suppliers na peeji Stock: si ebe ahụ zipu ya, ma ọ bụ kagbuo ya ebe ahụ.",
+      "reviewed": false
+    },
+    "wa.order.kept_drafts": {
+      "text": "Ezipụghị ha. {references} ka bụ edeela na Orders to suppliers na peeji Stock: si ebe ahụ zipu ha, ma ọ bụ kagbuo ha ebe ahụ.",
       "reviewed": false
     },
     "wa.order.no_supplier": {
@@ -6771,6 +6916,14 @@
     },
     "wa.order.second": {
       "text": "Edeela {reference}. Ọ karịrị oke gị nke {limit}, ya mere onye nwe ọzọ ma ọ bụ onye nchịkwa ga-ezipu ya: *send {reference}*, ma ọ bụ Approve and send na peeji Stock.",
+      "reviewed": false
+    },
+    "wa.order.second_ask_title": {
+      "text": "{reference} na-eche ka ị kwado ya",
+      "reviewed": false
+    },
+    "wa.order.second_ask": {
+      "text": "Iwu {reference} gaa *{supplier}* nke {amount} karịrị oke unu, ya mere onye nke abụọ ga-akwado ya. Kwado ya ma zipu ya na Taskiem, ma ọ bụ zipu *send {reference}* na nkata.",
       "reviewed": false
     },
     "wa.order.marked_confirmed": {
@@ -6848,6 +7001,14 @@
       "text": "Ọgụgụ ngwa ahịa {count}:",
       "reviewed": false
     },
+    "wa.count.confirm_one": {
+      "text": "Ọgụgụ ngwa ahịa 1:",
+      "reviewed": false
+    },
+    "wa.count.which": {
+      "text": "Ihe karịrị otu ngwa ahịa dabara na *{name}*: {list}. Zipu ọgụgụ ahụ ọzọ na aha zuru ezu.",
+      "reviewed": false
+    },
     "wa.count.line": {
       "text": "• {item}: {had} → {counted}",
       "reviewed": false,
@@ -6859,6 +7020,10 @@
     },
     "wa.count.done": {
       "text": "Agụọla {reference}: ngwa ahịa {changed} gbanwere.",
+      "reviewed": false
+    },
+    "wa.count.done_one_changed": {
+      "text": "Agụọla {reference}: ngwa ahịa 1 gbanwere.",
       "reviewed": false
     },
     "wa.count.done_one": {
@@ -7396,7 +7561,7 @@
       "reviewed": false
     },
     "wa.debt.denied_read": {
-      "text": "Ị nweghị ike ịhụ ndị ji {org} ụgwọ (ọ chọrọ invoice.read).",
+      "text": "Ị nweghị ike ịhụ ndị ji {org} ụgwọ. Jụọ onye nwe ya ma ọ bụ admin.",
       "reviewed": false
     },
     "wa.debt.no_one": {
@@ -7451,6 +7616,11 @@
       "text": "Emechala: ụgwọ {count} meghere ugbu a na-agbaso usoro ndị a.",
       "reviewed": false
     },
+    "wa.debt.apply_no": {
+      "text": "Ụgwọ ndị e derela ga-adị ka ha dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: new credit terms not applied to the debts already recorded"
+    },
     "wa.debt.transfer_rail": {
       "text": "Ọ dịghị ihe a ga-ede: Taskiem na-ahụ ego na-abata na {account}. Ego {name} ji ga-ebelata mgbe transfer ahụ rutere ma jikọọ ya.",
       "reviewed": false
@@ -7480,7 +7650,7 @@
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
-      "text": "Ụgwọ e dere agaghị enwe ụbọchị ịkwụ ụgwọ ma ọ bụ ncheta.",
+      "text": "Ndị ahịa enweghị oge a kara aka ịkwụ ụgwọ ugbu a. Ụgwọ ọhụrụ e dere agaghị enwe ụbọchị ịkwụ ụgwọ ma ọ bụ ncheta.",
       "reviewed": false
     },
     "wa.debt.ask_apply": {
@@ -7648,7 +7818,7 @@
       "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
     },
     "wa.everyday.reminded_not": {
-      "text": "E chetaraghị: {names}. Ha akwụọla, ma ọ bụ ha enweghị ekwentị.",
+      "text": "E chetaraghị: {names}. Ha akwụọla, ma ọ bụ ha enweghị ekwentị ma ọ bụ email, ma ọ bụ ha enwetala ọtụtụ ozi n'elekere a.",
       "reviewed": false,
       "context": "Draft, not reviewed: Those not sent a reminder"
     },
@@ -9096,7 +9266,7 @@
       "reviewed": false
     },
     "bill.notice.declared": {
-      "text": "*{from}* kwuru na ọ kwụọla {amount} {how} maka {reference}. A ga-agụ ya mgbe ego ahụ ruru gị ma jikọọ ya.",
+      "text": "*{from}* kwuru na ọ kwụọla {amount} {how} maka {reference}. Lelee ma ego ahụ ruru gị. A ga-agụ ya naanị mgbe ị pịrị Confirm received.",
       "reviewed": false
     },
     "bill.notice.queried_title": {
@@ -9249,6 +9419,22 @@
     },
     "order.link.received": {
       "text": "*{from}* kwuru na ihe niile dị n'iwu {reference} rutere.",
+      "reviewed": false
+    },
+    "order.link.received_auto_title": {
+      "text": "{reference}: ewerela ọnụ ọgụgụ gị nke ihe rutere",
+      "reviewed": false
+    },
+    "order.link.received_auto": {
+      "text": "*{from}* ekwughị ihe rutere n'iwu {reference} n'ime otu ụbọchị, ya mere ewerela ọnụ ọgụgụ gị. Ha ka nwere ike ịsị na ọ bụghị ihe niile rutere.",
+      "reviewed": false
+    },
+    "order.link.taken_title": {
+      "text": "Agụnyela {reference} dị ka nke rutere",
+      "reviewed": false
+    },
+    "order.link.taken": {
+      "text": "O nweghị onye kwuru ihe rutere n'iwu {reference} n'ime otu ụbọchị, ya mere ewerela ọnụ ọgụgụ *{supplier}*, ngwa ahịa gị abawanyela. Ọ bụrụ na ọ bụghị ihe niile rutere, mepee iwu ahụ pịa Not all came.",
       "reviewed": false
     },
     "order.link.short_title": {
@@ -10028,6 +10214,10 @@
       "text": "Ezitela *{reference}*: {total}, {now} a ga-akwụ mgbe ha nabatara ya. Ọ ga-adị ruo {until}.",
       "reviewed": false
     },
+    "wa.quote.confirm": {
+      "text": "Ka e ziga *{reference}* ọnụ ahịa {total}? Onye ahịa ga-akwụ {now} iji nabata ya. A ga-agwa ha ozugbo, ị gaghịkwa agbanwe ọnụ ahịa ahụ ma emechaa.",
+      "reviewed": false
+    },
     "wa.quote.price": {
       "text": "Kwuo ọnụ ahịa *{reference}* na naira, dịka *quote {reference} 45000*.",
       "reviewed": false
@@ -10037,7 +10227,7 @@
       "reviewed": false
     },
     "wa.quote.refused": {
-      "text": "Enweghị ike izipu ọnụ ahịa *{reference}*: {why}",
+      "text": "Ezigaghị ọnụ ahịa ọ bụla maka *{reference}*: {why}",
       "reviewed": false
     },
     "wa.quotes.head": {
@@ -10169,7 +10359,7 @@
       "reviewed": false
     },
     "customer.quote_requested": {
-      "text": "Anyị natara arịrịọ gị {reference}. Ị ga-enweta ọnụ ahịa site na SMS, ya na njikọ iji nabata ya.",
+      "text": "Anyị natara arịrịọ gị {reference}. Anyị ga-ezitere gị ọnụ ahịa, ya na njikọ iji nabata ya.",
       "reviewed": false
     },
     "customer.quote_sent": {
@@ -10223,6 +10413,11 @@
     "customer.hire_late": {
       "text": "{reference} lọghachiri ụbọchị {days} n'azụ oge, ya mere etinyere ụgwọ ịbịa n'azụ oge {late_fee}. Ihe fọdụrụ ịkwụ: {balance}.",
       "reviewed": false
+    },
+    "customer.hire_late_no_fee": {
+      "text": "{reference} lọghachiri n'azụ oge ụbọchị {days}. Ihe fọdụrụ ịkwụ: {balance}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: a hire returned late, with no late fee set, and what is left"
     },
     "customer.chat_order": {
       "text": "Ihe i nyere n'iwu {reference}:",
@@ -12536,7 +12731,7 @@
       "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
     "wa.page.made": {
-      "text": "Peeji gị maka *{name}* nọ na ọkụ: {link}\nGbanwee nkwa ya, akara ya na ngwugwu ya na Fronts n'ime web app.",
+      "text": "Peeji gị maka *{name}* nọ na ọkụ: {link}\nGbanwee nkwa ya na akara ya na Fronts n'ime web app. A pụbeghị ịgbanwe ngwugwu ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
@@ -13890,7 +14085,7 @@
       "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
     },
     "wa.named.cannot_noshow": {
-      "text": "Ndebanye oge {ref} bụ {status}: enweghị ike ịka ya dịka onye na-abịaghị.",
+      "text": "Enweghị ike ịka ndebanye oge {ref} dịka onye na-abịaghị ugbu a. Ọnọdụ ya: {status}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
     },
@@ -14301,6 +14496,16 @@
       "text": "Kwụsị {name}? Ọ gaghị arụ ọrụ ọzọ ruo mgbe ị bipụtara ya ọzọ.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_form": {
+      "text": "Akwụsịghị m {name}: fọm gị “{form}” na-eji ya ma ọ ka nọ na ọkụ. Ndị ahịa ka nwere ike iziga ya, mana agaghị ajụ onye ọ bụla ka ọ nabata. Iji kwụsị ịtụ ahịa nwa oge, zipu *close shop*. Iji wepụ fọm ahụ, gbanyụọ ya na peeji a:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop the automation a form on their page uses, while the form is on; {form} is the form's name, as its customers see it"
+    },
+    "wa.office.cancel_which": {
+      "text": "Kedu nke? Zipu *{list}* ka ị hụ ha, mgbe ahụ nọmba ya, dịka *{how}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: cancel a booking, cancel an order: which one; {list} is the word that lists them, {how} an example; keep the starred words in English"
     },
     "wa.office.end_kept": {
       "text": "Ọ dị mma, {name} ka na-arụ ọrụ.",
@@ -14850,6 +15055,11 @@
     "wa.finish.not_out_not_picked_up": {
       "text": "{rider} eburubeghị ọda {ref}. Iji weghachi ya: *release {ref}*",
       "reviewed": false
+    },
+    "wa.finish.not_out_still_full": {
+      "text": "Klaasị ahụ ka juru eju, ya mere enyeghị oghere ọ bụla. Arịrịọ ahụ ka dị: kwado ya mgbe oghere dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: yes to offering a class place from the waiting list, refused: no place is free"
     },
     "wa.finish.rider_has": {
       "text": "Ọda {ref} dị n'aka {rider}. Iji buru ya n'onwe gị, buru ụzọ weghachi ya: *release {ref}*",

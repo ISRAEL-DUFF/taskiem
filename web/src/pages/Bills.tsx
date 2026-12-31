@@ -257,7 +257,7 @@ export function BillPage({ onChanged }: { /** Told when it is read again: the li
             <p className="hint">Brought up to date {fmtTime(b.mirrored_at)}. The supplier's invoice is the record: a change to it shows here.</p>
           </section>
           {can("invoice.manage") && b.status !== "void" && b.status !== "paid" && <BillActions bill={b} onDone={reload} />}
-          <DocThread doc="bill" reference={b.reference} />
+          <DocThread doc="bill" reference={b.reference} other={b.supplier_name} />
         </>
       )}
     </>
@@ -409,7 +409,7 @@ function BillActions({ bill, onDone }: { bill: Bill; onDone: () => void }) {
       </div>
       {open === "declare" && (
         <Modal title="Paid outside Taskiem" onClose={close}>
-          <p className="hint">Your own record, and {bill.supplier_name} is told. It counts as paid when their Taskiem matches the money.</p>
+          <p className="hint">Your own record, and {bill.supplier_name} is told. It counts as paid once they confirm they got it.</p>
           <Field label="Amount (₦)">
             <input inputMode="decimal" value={amount} placeholder="25,000" onChange={(e) => setAmount(e.target.value)} />
           </Field>

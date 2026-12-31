@@ -80,6 +80,11 @@ void main() {
     expect(choices.map((c) => c.label), ['INV-0003 · ₦15,000 due · Chidi', 'Order AK-7QX · ₦5,000 to pay · Ngozi']);
     expect(matchRequest('order:AK-7QX'), {'order': 'AK-7QX'});
     expect(matchRequest('I1'), {'invoice': 'I1'});
+    // More than the invoice asks: only that counts, and the rest waits.
+    expect(
+      matchedLine(4080000, 'INV-0015', 'invoice', 4080000, 4000000),
+      '₦40,000 matched to INV-0015. ₦800 of the payment is left, and still waits to be matched. If that is wrong, undo it on the invoice.',
+    );
     expect(matchedLine(3000000, 'INV-0002'), '₦30,000 matched to INV-0002. If that is wrong, undo it on the invoice.');
     expect(rejectedLine('AK-7QX', 'order'), 'Order AK-7QX will not be suggested for this payment again.');
     expect(
@@ -202,7 +207,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Match to INV-0001'));
     await settle(t);
     expect(sent.single, 'POST /v1/money/suggestions/S1/confirm {}');
-    expect(find.text('₦30,000 matched to INV-0001. If that is wrong, undo it on the invoice.'), findsOneWidget);
+    expect(find.text('₦20,000 matched to INV-0001. ₦10,000 of the payment is left, and still waits to be matched. If that is wrong, undo it on the invoice.'), findsOneWidget);
   });
 
   testWidgets('To match: not this one; then matched by hand to an order', (t) async {
@@ -223,7 +228,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Match to this one'));
     await settle(t);
     expect(sent.last, 'POST /v1/money/entries/E1/match {"order":"AK-7QX"}');
-    expect(find.text('₦30,000 matched to order AK-7QX. If that is wrong, undo it on the order.'), findsOneWidget);
+    // The order asked ₦5,000: only that counts.
+    expect(find.text('₦5,000 matched to order AK-7QX. ₦25,000 of the payment is left, and still waits to be matched. If that is wrong, undo it on the order.'), findsOneWidget);
   });
 
   testWidgets('split by hand: each picked its part', (t) async {
@@ -336,7 +342,11 @@ void main() {
     );
     expect(find.text('₦22,000 in all, on 1 bill. Their money pays the oldest first.'), findsOneWidget);
     expect(find.textContaining('₦500: paid and not yet counted'), findsOneWidget);
+    // Asked first.
     await t.tap(find.bySemanticsLabel('Forget this payer: B••• A••'));
+    await t.pumpAndSettle();
+    expect(sent.where((s) => s.startsWith('DELETE')), isEmpty);
+    await t.tap(find.text('Forget'));
     await settle(t);
     expect(sent.last, 'DELETE /v1/money/payers/PY1 ');
     await t.pump(const Duration(seconds: 5));

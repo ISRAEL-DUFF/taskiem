@@ -9,6 +9,7 @@ import { get, post, postOnce } from "../api";
 import { KitField, Pill, useSheetStep } from "../kit";
 import { ErrorBox, useLoad } from "../ui";
 import {
+  INVOICE_LIMITS,
   dateLabel,
   invoiceActions,
   invoiceStatus,
@@ -177,11 +178,11 @@ export function InvoiceView({
         {mode === "void" && (
           <KitField
             label={`Why cancel ${x.number}?`}
-            hint="Kept with the invoice. The customer can no longer pay it."
+            hint={`Kept with the invoice. The customer can no longer pay it. It cannot be undone.${x.paid_kobo > 0 ? ` ${naira(x.paid_kobo)} was paid on it: that money stays on it, and is not the customer's credit. To use it for something else, undo the payment on the invoice's page first.` : ""}`}
           >
             <VoiceTextarea
               rows={2}
-              maxLength={500}
+              maxLength={INVOICE_LIMITS.voided}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Made by mistake"
@@ -237,7 +238,7 @@ export function InvoiceView({
             <button
               type="button"
               className="tk-cta"
-              disabled={busy || reason.trim() === "" || reason.length > 500}
+              disabled={busy || reason.trim() === "" || reason.length > INVOICE_LIMITS.voided}
               onClick={() => void cancel()}
             >
               Cancel {x.number}

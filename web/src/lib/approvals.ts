@@ -36,6 +36,17 @@ export function fieldValue(key: string, v: string | number | boolean): string {
   return v;
 }
 
+/** Which one is asked about, when no amount or payee says it: a booking's
+ * number, service and time ("Booking BK-7QX4KD · Haircut · Sat 24 Oct,
+ * 10:30"). Not what each answer does, nor yes or no fields. */
+export function askedOf(rest: [string, string][]): string {
+  return rest
+    .filter(([k, v]) => k !== "Action" && v !== "Yes" && v !== "No" && v !== "")
+    .slice(0, 3)
+    .map(([, v]) => v)
+    .join(" · ");
+}
+
 /** The subject's amount, payee, account and other fields; nothing for a subject that is not an object of fields. */
 export function subjectWords(subject: unknown): SubjectWords {
   const out: SubjectWords = { rest: [] };

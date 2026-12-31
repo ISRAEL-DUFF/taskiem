@@ -587,6 +587,21 @@ func (in *PlaceIn) check() error {
 	return nil
 }
 
+// nameFreeTx refuses a name another of the business's places has: its
+// customers and staff could not tell the two apart. A place that had its
+// name already keeps it.
+func nameFreeTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, name string) error {
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_places WHERE tenant_id = $1 AND retired_at IS NULL AND id <> $2 AND lower(name) = lower($3))
+		AND NOT EXISTS (SELECT 1 FROM business_places WHERE tenant_id = $1 AND id = $2 AND lower(name) = lower($3))`, tenant, place, name).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("%w: you already have a place called %s. Give this one a name customers can tell apart, such as its street", ErrSettings, name)
+	}
+	return nil
+}
+
 // AddPlaceTx adds a place, after the business's others.
 func AddPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in PlaceIn) (uuid.UUID, error) {
 	if err := in.check(); err != nil {
@@ -602,6 +617,9 @@ func AddPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in PlaceIn) (u
 	if n >= 50 {
 		return uuid.Nil, fmt.Errorf("%w: at most 50 places", ErrSettings)
 	}
+	if err := nameFreeTx(ctx, tx, tenant, uuid.Nil, in.Name); err != nil {
+		return uuid.Nil, err
+	}
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `INSERT INTO business_places (tenant_id, name, address, pickup, zones, hours, position)
 		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, (SELECT COALESCE(max(position), 0) + 1 FROM business_places WHERE tenant_id = $1))
@@ -612,6 +630,9 @@ func AddPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in PlaceIn) (u
 // UpdatePlaceTx changes a place's name, address, pickup, areas and hours.
 func UpdatePlaceTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, in PlaceIn) error {
 	if err := in.check(); err != nil {
+		return err
+	}
+	if err := nameFreeTx(ctx, tx, tenant, place, in.Name); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE business_places SET name = $3, address = NULLIF($4, ''), pickup = $5, zones = $6, hours = $7

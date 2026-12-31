@@ -150,7 +150,8 @@ void main() {
     await t.ensureVisible(find.bySemanticsLabel('Confirm'));
     await t.pump();
     await film.hold(1.6);
-    await film.tap(find.bySemanticsLabel('Confirm'), then: 1.0);
+    await film.tap(find.bySemanticsLabel('Confirm'), then: 0.6);
+    await film.tap(find.text('Confirm it'), then: 1.0);
     await film.settle();
     film.say('The order is confirmed as AK-1 for ₦10,000.');
     await film.play(4.0);

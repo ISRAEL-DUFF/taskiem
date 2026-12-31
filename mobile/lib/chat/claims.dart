@@ -502,9 +502,9 @@ class _DeclineClaimSheetState extends State<DeclineClaimSheet> {
     if (words.isEmpty) return setState(() => _error = 'Say what to tell them.');
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.transport.send('POST', _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}/decline'), body: {'words': words});
+      final r = await widget.auth.transport.send('POST', _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}/decline'), body: {'words': words});
       if (!mounted) return;
-      showTkToast(context, 'Told ${widget.from}');
+      showTkToast(context, r is Map && r['told'] == false ? 'Marked not received, but no message reached ${widget.from}. Tell them yourself.' : 'Told ${widget.from}');
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));

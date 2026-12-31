@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -51,5 +52,16 @@ func TestOrderButtonSigned(t *testing.T) {
 	s := &Server{ChatSigner: whatsapp.Signer{Key: key}, Logger: slog.New(slog.DiscardHandler)}
 	if out := s.confirmPressed(context.Background(), uuid.New(), uuid.New(), uuid.New(), "Confirm", p); !out.Taken || !out.Refused {
 		t.Fatalf("another business's button: %+v", out)
+	}
+}
+
+// Why WhatsApp did not take a message is said in plain words, with no
+// code and none of the service's own.
+func TestWhatsAppRefusedWords(t *testing.T) {
+	for code, want := range map[int]string{131026: "not on WhatsApp", 131056: "Wait a few minutes", 100: "Send it again"} {
+		got := whatsAppRefused(fmt.Errorf("sending: %w", &whatsapp.GraphError{Status: 400, Code: code, Message: "Message undeliverable", Trace: "AbC"}))
+		if !strings.Contains(got, want) || strings.Contains(got, "code") || strings.Contains(got, "undeliverable") || strings.Contains(got, "400") {
+			t.Errorf("%d: %q", code, got)
+		}
 	}
 }

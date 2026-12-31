@@ -479,6 +479,31 @@
       "reviewed": true,
       "context": "SMS to a customer who sent a question"
     },
+    "customer.booking_cancelled": {
+      "text": "Your booking {reference} ({service}, {when}) has been cancelled by the business.",
+      "reviewed": true,
+      "context": "SMS to a customer: the business cancelled their booking"
+    },
+    "customer.hire_cancelled": {
+      "text": "Your hire {reference} ({service}, {when}) has been cancelled by the business.",
+      "reviewed": true,
+      "context": "SMS to a customer: the business cancelled a hire of theirs; {when} is its days"
+    },
+    "customer.cancelled_reason": {
+      "text": "Reason: {reason}.",
+      "reviewed": true,
+      "context": "After customer.booking_cancelled or hire_cancelled: the business's own words for why"
+    },
+    "customer.cancelled_refund": {
+      "text": "Your payment will be refunded.",
+      "reviewed": true,
+      "context": "After customer.booking_cancelled or hire_cancelled: it was paid"
+    },
+    "customer.booking_unanswered": {
+      "text": "Sorry, your booking {reference} could not be confirmed in time. You are welcome to book another time.",
+      "reviewed": true,
+      "context": "SMS to a customer: the business never answered their booking, so it is closed"
+    },
     "customer.order_confirmed_delivery": {
       "text": "Your order {reference} is confirmed. We will deliver it soon.",
       "reviewed": true,
@@ -743,6 +768,41 @@
       "text": "The payment link for {reference} has expired, so the order is cancelled. You are welcome to order again.",
       "reviewed": true,
       "context": "SMS to a customer: the payment link expired"
+    },
+    "customer.order_no_way_to_pay": {
+      "text": "Sorry, {reference} cannot go ahead: we cannot take payment online yet. Contact us directly to pay.",
+      "reviewed": true,
+      "context": "SMS to a customer: they ordered to pay at once, and the business has no way to take money online"
+    },
+    "customer.order_unpaid_closed": {
+      "text": "Your order {reference} was not paid in time, so it is closed. You are welcome to order again.",
+      "reviewed": true,
+      "context": "SMS to a customer who ordered on the business's page to pay at once, and did not pay in the time given"
+    },
+    "customer.prices_changed": {
+      "text": "Prices have changed since you sent {reference}.",
+      "reviewed": true,
+      "context": "SMS to a customer: the business's prices changed as they ordered; prices_changed_gone (when something is no longer sold) and prices_changed_total follow"
+    },
+    "customer.prices_changed_gone": {
+      "text": "No longer available: {items}.",
+      "reviewed": true,
+      "context": "After prices_changed: what they chose that is no longer sold"
+    },
+    "customer.prices_changed_total": {
+      "text": "The total is now {total}. Confirm or cancel within a day: {link}",
+      "reviewed": true,
+      "context": "After prices_changed: the new total, with the link to say yes or no"
+    },
+    "customer.refund_started": {
+      "text": "Your refund of {amount} for {reference} has been started. It reaches you in about 5 to 10 working days.",
+      "reviewed": true,
+      "context": "To a customer: their card payment is being refunded in full"
+    },
+    "customer.refund_sent": {
+      "text": "Your payment of {amount} for {reference} has been sent back to you. Contact us if it has not reached you.",
+      "reviewed": true,
+      "context": "To a customer: the business sent back all they paid, itself"
     },
     "customer.order_paid_delivery": {
       "text": "Payment received for {reference}. We will deliver it soon.",
@@ -4199,6 +4259,11 @@
       "reviewed": true,
       "context": "Done: a booking was moved"
     },
+    "wa.booking.moved_waiting": {
+      "text": "Booking {ref} is moved to {to}. You have not accepted it yet: the customer will be told once you do.",
+      "reviewed": true,
+      "context": "A booking not accepted yet was moved: its customer hears once it is accepted"
+    },
     "wa.booking.none_today": {
       "text": "No bookings today.",
       "reviewed": true,
@@ -5804,6 +5869,11 @@
       "reviewed": true,
       "context": "which invoice to void"
     },
+    "wa.invoice.void_who": {
+      "text": "Nothing was voided: more than one customer may be meant. Send *void* and the invoice's number.",
+      "reviewed": true,
+      "context": "an invoice to void for a name several customers match; above what each owes"
+    },
     "wa.invoice.void_unknown": {
       "text": "There is no invoice {number}.",
       "reviewed": true,
@@ -5813,6 +5883,11 @@
       "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": true,
       "context": "an invoice command that could not be read; keep the example in English"
+    },
+    "wa.invoice.due_unclear": {
+      "text": "I could not tell when it is due from *{words}*. Nothing was made. Say it again with the day, like *by Friday*, or leave it out.",
+      "reviewed": true,
+      "context": "an invoice of several items whose due day could not be read; keep the example in English"
     },
     "wa.invoice.not_sent": {
       "text": "Not sent. Nothing was saved.",
@@ -6090,7 +6165,7 @@
       "context": "Own number: the person is not in that organisation"
     },
     "wa.undo.how": {
-      "text": "I can't undo by typing. Open it and undo it there: a sale in Stock, with Undo this sale; money in Money, with Take it out; a debt in Customers. For something you said by voice, open your voice list and tap Undo.",
+      "text": "I can't undo by typing. Open it and undo it there: a sale in Stock, with Undo this sale; money in Money, with Take it out; a debt in Debtors. For something you said by voice, open your voice list and tap Undo.",
       "reviewed": true,
       "context": "Typed \"undo that\": where to undo. Stock, Money, Customers, Undo this sale, Take it out and Undo are page and button names"
     },
@@ -6695,7 +6770,7 @@
       "context": "Set-up question 1"
     },
     "wa.shop.ask_photo": {
-      "text": "5/5. Send a photo or your logo for the top of the page, or reply *skip*.",
+      "text": "5/5. Send your logo, or a photo to stand for your business at the top of the page, or reply *skip*.",
       "reviewed": true,
       "context": "Set-up question 5"
     },
@@ -6940,7 +7015,7 @@
       "context": "A catalogue row was refused by the table's checks"
     },
     "wa.shop.hidden_now": {
-      "text": "It is off your page now.",
+      "text": "Customers still see it on your page, marked Unavailable, and cannot order it.",
       "reviewed": true,
       "context": "After a product is hidden from the page of a published storefront"
     },
@@ -6948,6 +7023,21 @@
       "text": "It is on your page now.",
       "reviewed": true,
       "context": "After a catalogue change on a published storefront"
+    },
+    "wa.shop.after_check": {
+      "text": "Customers see it once Taskiem has checked your page and it is live.",
+      "reviewed": true,
+      "context": "After a change to a page that waits for its first check by Taskiem"
+    },
+    "wa.shop.item_refused": {
+      "text": "It is saved, but customers cannot see it: it is not allowed on a public page ({reason}). Change its name or price in the app.",
+      "reviewed": true,
+      "context": "After a product is added whose words or price are not allowed on a public page; {reason} is why"
+    },
+    "wa.shop.item_checked": {
+      "text": "It is on your page now. Taskiem will look at it too, because of its name or price.",
+      "reviewed": true,
+      "context": "After a product is added that is on the page and that a person at Taskiem will look at"
     },
     "wa.shop.opened": {
       "text": "Your shop is open again.",
@@ -6958,6 +7048,41 @@
       "text": "*{ref}*: {status}\n{items}\nTotal: {total}\nCustomer: {customer}\nReceived {when}",
       "reviewed": true,
       "context": "order <ref>: one order, the customer masked"
+    },
+    "wa.shop.kind.quote": {
+      "text": "request for a price",
+      "reviewed": true,
+      "context": "What an order is, in a list: a quote request"
+    },
+    "wa.shop.status.received_quote": {
+      "text": "waiting for your price",
+      "reviewed": true,
+      "context": "A quote request's status: the business has not sent its price"
+    },
+    "wa.shop.status.received_enquiry": {
+      "text": "waiting for your answer",
+      "reviewed": true,
+      "context": "A customer's question's status: not marked answered yet"
+    },
+    "wa.shop.status.received_callback": {
+      "text": "waiting for your call",
+      "reviewed": true,
+      "context": "A call-back request's status: not marked called yet"
+    },
+    "wa.shop.status.quoted": {
+      "text": "price sent, waiting for the customer to accept it",
+      "reviewed": true,
+      "context": "A quote request's status: its price was sent, and the customer has not answered"
+    },
+    "wa.shop.request_detail": {
+      "text": "*{ref}*: {status}\n{items}\nCustomer: {customer}\nReceived {when}",
+      "reviewed": true,
+      "context": "order <ref> for a question, a call-back or a quote with no price yet: the request, the customer masked, no total"
+    },
+    "wa.shop.order_settings": {
+      "text": "Orders settings are on the web and the phone. On the phone: Orders, then its settings. On the web: {url}",
+      "reviewed": true,
+      "context": "'orders settings' typed in chat: where the page is"
     },
     "wa.shop.orders_head": {
       "text": "Open orders, newest first:",
@@ -7129,6 +7254,11 @@
       "reviewed": true,
       "context": "Done: a service was added"
     },
+    "wa.shop.service_exists": {
+      "text": "*{name}* is already in your services at {price}. Give this one another name, or change that one under Services.",
+      "reviewed": true,
+      "context": "add service with a name already there"
+    },
     "wa.shop.service_hint": {
       "text": "Customers can book it once bookings are on: reply *turn on orders*.",
       "reviewed": true,
@@ -7270,9 +7400,14 @@
       "context": "A stock question when nothing keeps stock yet"
     },
     "wa.stock.off_denied": {
-      "text": "{org} keeps no stock yet, and starting it needs storefront.manage, which your role does not include.",
+      "text": "{org} keeps no stock in Taskiem yet, and your role can't start it. Ask an owner or an admin.",
       "reviewed": true,
       "context": "Starting to keep stock needs storefront.manage"
+    },
+    "wa.stock.part_off": {
+      "text": "The Stock part of Taskiem is off in {org}. An owner turns it on in Settings, What your business uses.",
+      "reviewed": true,
+      "context": "Stock's words sent while the business has the Stock part of Taskiem off"
     },
     "wa.stock.denied": {
       "text": "Your role in {org} can't change the stock. Ask an owner or an admin.",
@@ -7335,9 +7470,14 @@
       "context": "A movement in a few words: goods received"
     },
     "wa.stock.reason_adjustment": {
-      "text": "adjusted by {qty}",
+      "text": "{qty} added by hand",
       "reviewed": true,
       "context": "A movement in a few words: an adjustment"
+    },
+    "wa.stock.reason_adjustment_down": {
+      "text": "{qty} taken off",
+      "reviewed": true,
+      "context": "A movement in a few words: some taken off"
     },
     "wa.stock.reason_count": {
       "text": "counted {qty}",
@@ -7834,6 +7974,11 @@
       "reviewed": true,
       "context": "Confirming a new supplier; items is wa.supplier.for or empty"
     },
+    "wa.supplier.exists": {
+      "text": "*{name}* is already your supplier. Send *suppliers* for the list.",
+      "reviewed": true,
+      "context": "add supplier naming one there already"
+    },
     "wa.supplier.added": {
       "text": "Added {name}. Send *order from {name}* when their items are low.",
       "reviewed": true,
@@ -7859,10 +8004,30 @@
       "reviewed": true,
       "context": "A supplier in the list"
     },
+    "wa.suppliers.line_no_owed": {
+      "text": "• {name}: {open} open orders",
+      "reviewed": true,
+      "context": "A linked supplier in the list, for someone who may not see its bills"
+    },
     "wa.order.which": {
       "text": "More than one supplier matches *{name}*: {list}.",
       "reviewed": true,
       "context": "order from naming several suppliers"
+    },
+    "wa.order.which_item": {
+      "text": "More than one item from {business} matches *{name}*: {list}. Send it again with the name in full.",
+      "reviewed": true,
+      "context": "order … from …: several items of the supplier's price list fit; {business} is the supplier"
+    },
+    "wa.order.kept_draft": {
+      "text": "Not sent. {reference} stays a draft in Orders to suppliers on the Stock page: send it from there, or cancel it there.",
+      "reviewed": true,
+      "context": "cancel on an order shown before it is sent: it was written, and stays a draft"
+    },
+    "wa.order.kept_drafts": {
+      "text": "Not sent. {references} stay drafts in Orders to suppliers on the Stock page: send them from there, or cancel them there.",
+      "reviewed": true,
+      "context": "cancel on several orders shown before they are sent"
     },
     "wa.order.no_supplier": {
       "text": "No supplier is called *{name}*. Send *suppliers* for the list.",
@@ -7893,6 +8058,16 @@
       "text": "{reference} is drafted. It is above your limit of {limit}, so another owner or admin sends it: *send {reference}*, or Approve and send on the Stock page.",
       "reviewed": true,
       "context": "A purchase order above the business's limit waits for a second person"
+    },
+    "wa.order.second_ask_title": {
+      "text": "{reference} waits for you to approve it",
+      "reviewed": true,
+      "context": "Notification title: a purchase order above the business's limit waits for this person"
+    },
+    "wa.order.second_ask": {
+      "text": "The order {reference} to *{supplier}* for {amount} is above your limit, so a second person approves it. Approve and send it in Taskiem, or send *send {reference}* in chat.",
+      "reviewed": true,
+      "context": "To the owners and admins who may approve a purchase order above the limit, but not the one who drafted it"
     },
     "wa.order.marked_confirmed": {
       "text": "Marked {reference} confirmed.",
@@ -7984,6 +8159,16 @@
       "reviewed": true,
       "context": "Confirming a count: the first line"
     },
+    "wa.count.confirm_one": {
+      "text": "Count of 1 item:",
+      "reviewed": true,
+      "context": "Confirming a count of one item: the first line"
+    },
+    "wa.count.which": {
+      "text": "More than one item matches *{name}*: {list}. Send the count again with the name in full.",
+      "reviewed": true,
+      "context": "count rice 12: several items fit"
+    },
     "wa.count.line": {
       "text": "• {item}: {had} → {counted}",
       "reviewed": true,
@@ -7998,6 +8183,11 @@
       "text": "Counted {reference}: {changed} items changed.",
       "reviewed": true,
       "context": "A count recorded"
+    },
+    "wa.count.done_one_changed": {
+      "text": "Counted {reference}: 1 item changed.",
+      "reviewed": true,
+      "context": "A count recorded, one item changed"
     },
     "wa.count.done_one": {
       "text": "{item} is now {quantity}.",
@@ -8670,7 +8860,7 @@
       "context": "debtor book words without invoice.manage"
     },
     "wa.debt.denied_read": {
-      "text": "You cannot see who owes {org} (it takes invoice.read).",
+      "text": "You cannot see who owes {org}. Ask an owner or an admin.",
       "reviewed": true,
       "context": "who owes me without invoice.read"
     },
@@ -8739,6 +8929,11 @@
       "reviewed": true,
       "context": "credit terms applied to open lines"
     },
+    "wa.debt.apply_no": {
+      "text": "The debts already recorded stay as they are.",
+      "reviewed": true,
+      "context": "new credit terms not applied to the debts already recorded"
+    },
     "wa.debt.transfer_rail": {
       "text": "Nothing to record: Taskiem sees money into {account}. {name}'s balance goes down when the transfer arrives and is matched.",
       "reviewed": true,
@@ -8775,7 +8970,7 @@
       "context": "credit terms kept, that had a time of day before and have none now"
     },
     "wa.debt.terms_none_note": {
-      "text": "Notebook debts will have no due date and no reminders.",
+      "text": "Customers now have no fixed time to pay. New notebook debts will have no due date and no reminders.",
       "reviewed": true,
       "context": "no fixed time: no reminders"
     },
@@ -8950,7 +9145,7 @@
       "context": "How many of those who owe were sent a reminder"
     },
     "wa.everyday.reminded_not": {
-      "text": "Not reminded: {names}. They have paid since, or have no phone.",
+      "text": "Not reminded: {names}. They have paid since, have no phone or email, or have had too many messages this hour.",
       "reviewed": true,
       "context": "Those not sent a reminder"
     },
@@ -10690,7 +10885,7 @@
       "context": "Notification title: a linked buyer says it paid outside Taskiem"
     },
     "bill.notice.declared": {
-      "text": "*{from}* says it paid {amount} {how} for {reference}. It counts towards the invoice when the money reaches you and is matched.",
+      "text": "*{from}* says it paid {amount} {how} for {reference}. Check that the money reached you. It counts only once you press Confirm received.",
       "reviewed": true,
       "context": "A linked buyer says it paid outside Taskiem"
     },
@@ -10883,6 +11078,26 @@
       "text": "*{from}* says all of order {reference} came.",
       "reviewed": true,
       "context": "A linked buyer confirmed it received all of a delivered order"
+    },
+    "order.link.received_auto_title": {
+      "text": "{reference}: your count of what came was taken",
+      "reviewed": true,
+      "context": "Notification title: a delivery's receipt taken by itself after a day"
+    },
+    "order.link.received_auto": {
+      "text": "*{from}* did not say what came of order {reference} within a day, so your count was taken. They can still say that not all of it came.",
+      "reviewed": true,
+      "context": "The linked buyer did not say what came of a delivery within a day, so the seller's own count stands; the buyer may still say not all came"
+    },
+    "order.link.taken_title": {
+      "text": "{reference} was counted as received",
+      "reviewed": true,
+      "context": "Notification title to the buyer: a delivery it did not answer within a day was counted into its stock"
+    },
+    "order.link.taken": {
+      "text": "Nobody said what came of order {reference} within a day, so the count from *{supplier}* was taken and your stock is up by it. If not all of it came, open the order and press Not all came.",
+      "reviewed": true,
+      "context": "To the buyer: a delivery it did not answer within a day was counted into its stock, at the seller's count"
     },
     "order.link.short_title": {
       "text": "{from} says not all of {reference} came",
@@ -11874,6 +12089,11 @@
       "reviewed": true,
       "context": "Done: a quote request priced (fronts F7)"
     },
+    "wa.quote.confirm": {
+      "text": "Send *{reference}* the price {total}? The customer pays {now} to accept it. They are told at once, and you cannot change the price after.",
+      "reviewed": true,
+      "context": "Before a quote's price is sent: asks for yes"
+    },
     "wa.quote.price": {
       "text": "Say the price for *{reference}* in naira, like *quote {reference} 45000*.",
       "reviewed": true,
@@ -11885,7 +12105,7 @@
       "context": "Refused: no such quote request"
     },
     "wa.quote.refused": {
-      "text": "*{reference}* cannot be quoted: {why}",
+      "text": "No price was sent for *{reference}*: {why}",
       "reviewed": true,
       "context": "Refused: a quote that cannot be sent"
     },
@@ -12050,7 +12270,7 @@
       "context": "SMS to a customer: the day before a space booking (fronts F5)"
     },
     "customer.quote_requested": {
-      "text": "We have your request {reference}. You will get a price by SMS, with a link to accept it.",
+      "text": "We have your request {reference}. We will send you the price, with a link to accept it.",
       "reviewed": true,
       "context": "SMS to a customer: a quote request received (fronts F7)"
     },
@@ -12118,6 +12338,11 @@
       "text": "{reference} came back {days} days late, so a late fee of {late_fee} is added. Left to pay: {balance}.",
       "reviewed": true,
       "context": "SMS to a customer: a hire returned late, with the fee and what is left (fronts F5)"
+    },
+    "customer.hire_late_no_fee": {
+      "text": "{reference} came back {days} days late. Left to pay: {balance}.",
+      "reviewed": true,
+      "context": "SMS to a customer: a hire returned late, with no late fee set, and what is left"
     },
     "customer.chat_order": {
       "text": "Your order {reference}:",
@@ -14440,7 +14665,7 @@
       "context": "sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
     "wa.page.made": {
-      "text": "Your page for *{name}* is on: {link}\nChange its promise, its feature chips and its packages under Fronts in the web app.",
+      "text": "Your page for *{name}* is on: {link}\nChange its promise and its feature chips under Fronts in the web app. Its packages cannot be changed yet.",
       "reviewed": true,
       "context": "sell <product> on a page: made and live"
     },
@@ -16020,7 +16245,7 @@
       "context": "Cancelling an order that can't be; {status} is wa.shop.status.*"
     },
     "wa.named.cannot_noshow": {
-      "text": "Booking {ref} is {status}: it can't be marked as a no-show.",
+      "text": "Booking {ref} can't be marked as a no-show now. It says: {status}.",
       "reviewed": true,
       "context": "Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
     },
@@ -16433,6 +16658,16 @@
       "text": "Stop {name}? It will not run again until you publish it again.",
       "reviewed": true,
       "context": "Asked before an automation is stopped"
+    },
+    "wa.office.end_form": {
+      "text": "I did not stop {name}: your “{form}” form uses it and is still on. Customers could still send it, and nobody would be asked to accept. To stop taking orders for a while, send *close shop*. To take the form off your page, turn it off on this page:",
+      "reviewed": true,
+      "context": "Asked to stop the automation a form on their page uses, while the form is on; {form} is the form's name, as its customers see it"
+    },
+    "wa.office.cancel_which": {
+      "text": "Which one? Send *{list}* to see them, then its number, like *{how}*.",
+      "reviewed": true,
+      "context": "cancel a booking, cancel an order: which one; {list} is the word that lists them, {how} an example; keep the starred words in English"
     },
     "wa.office.end_kept": {
       "text": "OK, {name} is still on.",
@@ -16998,6 +17233,11 @@
       "text": "{rider} has not picked up order {ref} yet. To take it back: *release {ref}*",
       "reviewed": true,
       "context": "order <ref> delivered, refused: the rider has not picked it up"
+    },
+    "wa.finish.not_out_still_full": {
+      "text": "That class is still full, so no place was offered. The request stays: approve it when a place is free.",
+      "reviewed": true,
+      "context": "yes to offering a class place from the waiting list, refused: no place is free"
     },
     "wa.finish.rider_has": {
       "text": "Order {ref} is with {rider}. To take it out yourself, take it back first: *release {ref}*",

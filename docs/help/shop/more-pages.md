@@ -250,7 +250,7 @@ You cannot do this on the phone. Use the web, or type `front Snacks off` to hide
 
 You cannot do this by typing. Type `front Snacks off` to hide it.
 
-**What happens next:** the page is gone and its link stops working. A page whose orders were ever turned on cannot be removed: "this front has orders or a workflow: turn it off instead".
+**What happens next:** the page is gone and its link stops working. A page that had orders, or whose form was ever set up, cannot be removed: "this front has orders or a workflow: turn it off instead".
 
 **To undo it:** you cannot get a removed page back. Add a new one.
 
@@ -365,7 +365,7 @@ Your business asks for a second person before an automation goes live. Ask someb
 | --- | --- |
 | "Set up your page first, under Page." or "make your page first" | Make your shop page first. |
 | "Give the front a name." | Type a name. |
-| "You have a front called" the name "already." | Choose another name. |
+| "You have a front called" the name "already." or "you have a page called" the name "already" | Choose another name. |
 | "a front's name is 1 to 80 characters, with no links" or "a front's line is up to 120 characters, with no links" | Make it shorter, or take the link out. |
 | "a front's address is lower-case letters and digits, with hyphens between words, up to 40" | Take out spaces, capitals and other signs. |
 | An address "is an address the page uses itself: choose another" | Choose another one. |
@@ -380,7 +380,7 @@ Your business asks for a second person before an automation goes live. Ask someb
 
 ### I have two pages with the same name
 
-The web lets you do this. In chat, Taskiem cannot tell them apart. Open one on the web and change its name.
+New pages cannot have a name you use already. If you made two before, chat cannot tell them apart: open one on the web and change its name.
 
 ## What it does not do
 

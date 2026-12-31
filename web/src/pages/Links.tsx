@@ -952,7 +952,7 @@ export function ChatPage() {
                       {archived ? "Archived" : "Chats"}
                     </h2>
                   </div>
-                  {listed.length === 0 && (
+                  {listed.length === 0 && shownCustomers.length === 0 && (
                     <p className="hint">
                       {query.length === 1
                         ? `No chat matches “${query}”.`
@@ -1097,6 +1097,7 @@ export function ChatPage() {
           <CustomerPane
             key={customerOpen}
             id={customerOpen}
+            focus={params.get("msg") ?? undefined}
             onBack={() => setParams({})}
             onChanged={() => (customers.reload(), archivedCustomers.reload())}
           />

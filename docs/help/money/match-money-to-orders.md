@@ -247,8 +247,8 @@ Taskiem has not heard of it. Add your bank statement, or check that your payment
 
 ### Taskiem did not suggest the order
 
-- The amount is different, and the order's number is not in the reference.
-- The money is on a bank statement with the same day as the order. A statement has no time, so Taskiem thinks the money came before the order. Match it yourself.
+- The amount is different, and the order's number is not in the reference or in the bank's description.
+- The money came on a day before the order was placed.
 - You pressed **Not this one** before.
 
 ### Taskiem does not explain what you see

@@ -139,7 +139,7 @@ test("orders sent to customers wait on the Orders page, are sent again, and open
   // Both wait, newest sent first, each with its count, when, total and words.
   await page.goto("/storefront/orders");
   const waiting = page.getByTestId("waiting");
-  await expect(waiting.getByRole("heading", { name: "Waiting for the customer" })).toBeVisible();
+  await expect(waiting.getByRole("heading", { name: "Waiting for their answer" })).toBeVisible();
   const rows = waiting.getByTestId("waiting-order");
   await expect(rows).toHaveCount(2);
   const ngoziRow = rows.filter({ hasText: "Ngozi Eze" });

@@ -763,14 +763,14 @@ void main() {
       {...shop.draft(), 'customer_name': 'Mama Tunde', 'asked_at': '2026-11-12T11:00:00Z'},
     ];
     await show(t, OrdersTab(auth: authFor(shop), now: () => now));
-    expect(find.text('Waiting for the customer'), findsOneWidget);
+    expect(find.text('Waiting for their answer'), findsOneWidget);
     expect(find.text('Mama Tunde'), findsOneWidget);
     expect(find.text('2 items · sent 1 hour ago'), findsOneWidget);
     expect(find.text('₦158,500'), findsOneWidget);
     expect(find.text('Waiting'), findsOneWidget);
     // Waiting is grey words: nothing to do but wait.
     expect(t.widget<Text>(find.text('Waiting')).style?.color, TkTheme.tokens(t.element(find.text('Waiting'))).muted);
-    expect(t.getTopLeft(find.text('Waiting for the customer')).dy, lessThan(t.getTopLeft(find.text('From customers')).dy));
+    expect(t.getTopLeft(find.text('Waiting for their answer')).dy, lessThan(t.getTopLeft(find.text('From customers')).dy));
     await looks(t, 'orders-waiting');
     await tap(t, find.text('Mama Tunde'));
     expect(opened, ['C1']);
@@ -1027,7 +1027,7 @@ await tap(t, find.text('Send again'));
     shop.asked = const [];
     await t.pump(const Duration(seconds: 31));
     await settle(t);
-    expect(find.text('Waiting for the customer'), findsNothing);
+    expect(find.text('Waiting for their answer'), findsNothing);
   });
 
   testWidgets('areas turned off: the + leaves them out', (t) async {
@@ -1078,7 +1078,7 @@ await tap(t, find.text('Send again'));
       await show(t, OrdersTab(auth: authFor(waiting), now: () => now), width: 360, mode: mode);
       expect(find.text('Changed since you sent it'), findsOneWidget);
       expect(find.text('Send again'), findsOneWidget);
-      final mine = {'Waiting for the customer', 'Mama Tunde Adebayo-Okonkwo Provisions', 'Chidi Okafor and Sons Wholesale', 'Changed since you sent it', 'Send again', 'Waiting', '1 item · sent 1 hour ago', '₦7,200,000,000'};
+      final mine = {'Waiting for their answer', 'Mama Tunde Adebayo-Okonkwo Provisions', 'Chidi Okafor and Sons Wholesale', 'Changed since you sent it', 'Send again', 'Waiting', '1 item · sent 1 hour ago', '₦7,200,000,000'};
       expect(cutWords(t).where(mine.contains), isEmpty);
     });
   }

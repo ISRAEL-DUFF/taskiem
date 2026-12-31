@@ -282,17 +282,17 @@ No website of yours is **Live** yet. Add it, put the proof in place and press **
 
 - "no TXT record" and the name: wait a few hours, then check again. See that the record is on the right web address.
 - The record "does not hold" a value: copy the value again and replace the old one.
-- The file "could not be fetched", or its address "answered 404": the file is not at the exact address shown. Ask whoever looks after the website to check it.
+- The file "could not be opened", or its address "answered 404": the website is down, or the file is not at the exact address shown. Ask whoever looks after the website to check it.
 
 ### It was refused
 
 | What it says | What to do |
 | --- | --- |
-| "invalid domain: needs at least two labels" | Type the whole address, with its ending, such as adakitchen.ng. |
+| "that domain cannot be used: type the whole domain, such as adakitchen.com" | Type the whole address, with its ending, such as adakitchen.ng. |
 | It "is not a website address" | Take out spaces and other signs. |
 | "the site must use https" | Your website must open with https. Ask whoever looks after it. Then type the address without "http://". |
 | "protected name:" and a name | The address has the name of a bank or a big company in it. |
-| "invalid domain: government domain" | Government addresses cannot be used. |
+| "that domain cannot be used: it is a government domain" | Government addresses cannot be used. |
 | "the site is already added" | It is in your list. |
 | "too many sites: your plan allows" a number | Remove one, or change your plan. |
 | "that is not an email address" | Type your web designer's email again. |

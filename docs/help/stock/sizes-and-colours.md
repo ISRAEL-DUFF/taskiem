@@ -47,7 +47,7 @@ This page also explains **Counted by**, for a product that uses up something els
 ## Who can use it
 
 - **An owner, an admin, a shift manager, a cashier or a builder** can set up and change sizes and colours, and what a product is counted by.
-- **An owner or an admin** can also put a photo on each colour. Anyone else who tries sees "You do not have access to this. An owner can give it to you, under Team."
+- **An owner or an admin** can also put a photo on each colour. Nobody else sees the buttons for it.
 - **An operator, an auditor or a viewer** can only look.
 
 The **Stock** part must be on. An owner turns it on, on the web, in **Settings**, **What your business uses**.

@@ -113,6 +113,15 @@ export function capLine(day: Pick<ItemDay, "sold" | "limit" | "out"> | undefined
   return day?.out ? `${line} · out for today` : line;
 }
 
+/** Whether an item's stock count is 0, which sells it out however it is
+ * sold (a product with sizes keeps no count of its own). */
+export const countedOut = (it: { stock: number | null; choices?: unknown[] } | undefined) =>
+  !!it && it.stock !== null && it.stock <= 0 && !it.choices?.length;
+
+/** Said in place of "On sale" when its count is 0. */
+export const COUNTED_OUT_LINE =
+  "Its stock count is 0, so your shop shows it sold out. Count in what you have. To sell it without a count, open the product and press Change beside Counted by, then choose None.";
+
 /** An order not made yet that has the item (GET …/orders). */
 export interface ItemOrder {
   reference: string;
@@ -195,8 +204,8 @@ export function declineLabel(n: number): string {
 /** Decline's question, asked first. */
 export function declineAsk(n: number): string {
   return n === 1
-    ? "Decline the order? The customer is told it is sold out today, and gets their money back if they paid."
-    : `Decline all ${n} orders? Each customer is told it is sold out today, and those who paid get their money back.`;
+    ? "Decline the order? The customer is told you cannot take it, and gets their money back if they paid."
+    : `Decline all ${n} orders? Each customer is told you cannot take their order, and those who paid get their money back.`;
 }
 
 /** The money going back that the dialog shows: each order's refund. */
@@ -305,8 +314,8 @@ export function withMade(items: ToMakeItem[], made: Record<string, MadeNow>, ove
 
 /** The sections of To make today, in order, each with its items. */
 export function toMakeSections(items: ToMakeItem[]): { kind: ItemKind; title: string; items: ToMakeItem[] }[] {
-  return (["daily", "to_order", "counted"] as const)
-    .map((kind) => ({ kind, title: kind === "counted" ? "Counted stock" : kindTitle(kind), items: items.filter((x) => x.kind === kind) }))
+  return (["daily", "to_order", "counted", "unlimited"] as const)
+    .map((kind) => ({ kind, title: kindTitle(kind), items: items.filter((x) => x.kind === kind) }))
     .filter((s) => s.items.length > 0);
 }
 

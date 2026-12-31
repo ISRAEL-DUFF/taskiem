@@ -646,7 +646,7 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
       if (r == null) {
         body.add(const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')));
       } else if (r.isEmpty) {
-        body.add(FindEmpty(title: 'No businesses found', words: 'Only businesses that chose to be found are listed.'));
+        body.add(FindEmpty(title: 'No businesses found', words: 'Only businesses with a shop page on Taskiem, or that chose to be found, are listed.'));
       } else if (reader is PersonMarket) {
         body.add(FindRows(items: [for (final x in r) discoverBiz(context, reader.auth, reader.onOpenChat, x)]));
         body.add(_more ? _showMore('Show more businesses', _nextBusinesses) : const FindFoot());

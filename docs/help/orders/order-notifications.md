@@ -172,7 +172,7 @@ If your WhatsApp, Telegram or Slack is linked to Taskiem, the message comes ther
 
 **Only what needs me**
 
-- **What it does:** you get no message for each new customer's order, no message when an accepted order needs finishing, no summary, and no message at the end of the day. The app describes what is left as "Cancellations, failed payments, sold out, complaints".
+- **What it does:** you get no message for each new customer's order, no message when an accepted order needs finishing, no summary, and no message at the end of the day. The app describes it as "No message for new orders. Money to send back and low stock still come".
 - These still come, whichever you choose: orders from linked businesses, a customer who said yes to an order you sent that has since changed or can no longer be placed, and money to send back to a customer (owners and admins).
 - **Choose it if:** someone else looks after the orders. If everyone at a place chooses it, the owner is still asked to accept each new order there, so that none is missed.
 

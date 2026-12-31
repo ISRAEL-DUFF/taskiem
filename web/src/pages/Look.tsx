@@ -108,14 +108,14 @@ function LookEditor({ initial }: { initial: Brand }) {
           <h2 id="look-images">Logo and cover photo</h2>
           <ImageField
             label="Logo"
-            hint="Square works best. JPEG, PNG or WebP. Without one, your initials are shown."
+            hint="Square works best. JPEG, PNG or WebP. Without one, your initials are shown. The Kitchen, Fashion and Salon themes show it only when there is no cover or product photo."
             url={images.logoURL}
             disabled={!editable}
             onChange={(id, url) => setImages((i) => ({ ...i, logo: id, logoURL: url }))}
           />
           <ImageField
             label="Cover photo"
-            hint="A wide photo of your shop, your work or your products, shown across the top of your storefront."
+            hint="A wide photo of your shop, your work or your products, shown across the top of your storefront. The Grocery theme shows it on wide screens only, not on phones."
             url={images.coverURL}
             wide
             disabled={!editable}

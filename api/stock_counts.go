@@ -257,6 +257,13 @@ func (s *Server) countFrom(ctx context.Context, c *chat, ask *countSizeAsk) erro
 			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 				return err
 			}
+			if len(match) > 1 {
+				names := make([]string, 0, shopPickMax)
+				for _, it := range match[:min(shopPickMax, len(match))] {
+					names = append(names, whatsapp.SafeText(it.Name))
+				}
+				return c.say(ctx, s, c.t("wa.count.which", "name", whatsapp.SafeText(x.Name), "list", strings.Join(names, ", ")))
+			}
 			return c.say(ctx, s, c.t("wa.shop.no_item", "name", whatsapp.SafeText(x.Name)))
 		}
 		if it := match[0]; x.Unit != "" && it.Uses <= 1 && x.Count > 0 {
@@ -355,6 +362,9 @@ func (s *Server) countConfirm(ctx context.Context, c *chat, cc *countChat) error
 		diffs = append(diffs, c.t("wa.count.line", "item", whatsapp.SafeText(l.Item), "had", had, "counted", (stock.Item{Unit: l.Unit}).Quantity(l.Counted)))
 	}
 	text := c.t("wa.count.confirm", "count", strconv.Itoa(len(cc.Lines)))
+	if len(cc.Lines) == 1 {
+		text = c.t("wa.count.confirm_one")
+	}
 	if len(diffs) > 0 {
 		text += "\n" + strings.Join(diffs, "\n")
 	}
@@ -419,6 +429,9 @@ func (s *Server) waStockCountApply(ctx context.Context, c *chat) error {
 		return err
 	}
 	msg := c.t("wa.count.done", "reference", x.Reference, "changed", strconv.Itoa(x.Changed))
+	if x.Changed == 1 {
+		msg = c.t("wa.count.done_one_changed", "reference", x.Reference)
+	}
 	if x.LostKobo > 0 {
 		msg += " " + c.t("wa.count.lost", "amount", storefront.FormatNaira(x.LostKobo))
 	}

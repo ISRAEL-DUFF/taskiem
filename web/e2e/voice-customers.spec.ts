@@ -202,6 +202,7 @@ test("the business: each voice note with Play and its words, an order in their w
 
   // Make the order: once staff tap it.
   await card.getByTestId("voice-make-order").click();
+  await page.getByTestId("confirm-ok").click();
   await expect(card.getByRole("status")).toHaveText("Order TK-7Q2R made");
   await expect(card.getByTestId("voice-make-order")).toHaveCount(0);
   expect(w.calls.filter((c) => c.path.endsWith("/n1/make_order"))).toHaveLength(1);
@@ -262,11 +263,13 @@ test("Make the order sends the version shown; a changed draft is said and read a
   // Drawn at version 1; the customer adds one before staff tap it.
   version = 2;
   await card.getByTestId("voice-make-order").click();
+  await page.getByTestId("confirm-ok").click();
   await expect(card.getByTestId("voice-order-changed")).toHaveText("The order changed since you saw it: look at it again.");
   // Read again: the card shows what the draft is now, and nothing was made.
   await expect(card).toContainText("3 × Jollof rice");
   await expect(card.getByTestId("voice-make-order")).toBeVisible();
   await card.getByTestId("voice-make-order").click();
+  await page.getByTestId("confirm-ok").click();
   await expect(card.getByRole("status")).toHaveText("Order TK-7Q2R made");
   expect(sent).toEqual([{ version: 1 }, { version: 2 }]);
 

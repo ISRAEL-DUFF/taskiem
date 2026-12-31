@@ -38,12 +38,12 @@ Nothing counts towards the invoice until you confirm it. The customer saying so 
 - **not received**: you already said you did not get this one.
 - **It came after all: confirm**: the money came later, so count it now.
 - **To match**: money that came into your bank account and is not yet counted on any invoice.
-- **I paid another way**: the customer's button on the invoice's card in the Taskiem phone app.
+- **I paid another way**: the customer's button on the invoice's card in the Taskiem app and on Taskiem's website.
 - **Paid outside Taskiem**: the same thing for a linked business, on its bill.
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Invoices** and open the invoice. Look for **They say they paid**. For a linked business, the card is also in your chat with it.
+- **Web:** in the menu, under Money, choose **Invoices** and open the invoice. Look for **They say they paid**. The card is also in your chat with the customer or the linked business.
 - **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices**, and open the invoice. The card is also in your chat with the customer or the linked business.
 - **Chat:** you cannot confirm a payment by typing to Taskiem.
 
@@ -55,7 +55,7 @@ The section shows only when someone has said they paid and it is not confirmed y
 
 **To look:** a cashier, an auditor and a viewer can open the invoice and see what the customer said. They have no buttons to answer.
 
-**To say you paid:** a customer who has the invoice as a card in their chat with you, in the Taskiem app on their phone. A linked business does it from its own **Bills**. There it is also an owner, an admin, a shift manager or an operator.
+**To say you paid:** a customer who has the invoice as a card in their chat with you, in the Taskiem app or on Taskiem's website. A linked business does it from its own **Bills**. There it is also an owner, an admin, a shift manager or an operator.
 
 A customer who has only the invoice's link, or only WhatsApp, Telegram, text messages or email, has no button for this. They can only tell you in words.
 
@@ -69,7 +69,7 @@ Sometimes the money is in Taskiem already: it came into your bank and waits in *
 
 **On the web**
 
-1. Open the invoice and find **They say they paid**.
+1. Open the invoice and find **They say they paid**. If the customer wrote a note, such as "Paid at the shop to Musa", it shows there.
 2. Press **Confirm received**. A form opens. Nothing is counted yet.
 3. If it asks **Which money is it?**, choose one:
    - **It's the same payment**: the money it names was counted already, and it is this one. Nothing more is counted. Press **Close it** and stop here.
@@ -79,7 +79,7 @@ Sometimes the money is in Taskiem already: it came into your bank and waits in *
 5. Read the line that says how much is left after this.
 6. Press **Count** and the amount.
 
-For a linked business you can also start in your chat with it: press **Confirm** and the amount **received** on the card. The same form opens.
+You can also start from the card in your chat with the customer: press **Confirm received**. For a linked business, press **Confirm** and the amount **received** on its card. The same form opens.
 
 **On the phone**
 
@@ -109,7 +109,7 @@ The customer gets a message. You cannot call it back.
 1. Open the invoice and find **They say they paid**.
 2. Press **I didn't get it**. The message goes at once, with no question.
 
-The message is "We haven't received ₦5,000 for INV-0016 yet. Please send the transfer receipt.", with your own amount and number. You cannot change the words on the web.
+The message is "We haven't received ₦5,000 for INV-0016 yet. Please send the transfer receipt.", with your own amount and number. You cannot change the words on the web. You can also press **I didn't get it** on the card in your chat with the customer.
 
 For a linked business you can also do it in your chat with it: press **I didn't get it** on the card, then **Tell them**.
 
@@ -123,7 +123,7 @@ For a linked business you can also do it in your chat with it: press **I didn't 
 
 You cannot do this by typing to Taskiem. Use the web or the phone.
 
-**What happens next:** the message goes into your chat with them. Nothing is counted. The payment stays under **They say they paid**, marked **not received**.
+**What happens next:** the message goes into your chat with them. If it could not be sent, Taskiem says "no message reached" them: tell them yourself. Nothing is counted. The payment stays under **They say they paid**, marked **not received**.
 
 **To undo it:** you cannot take the message back. If the money comes, press **It came after all: confirm**.
 
@@ -160,7 +160,10 @@ Use this when you paid in cash, or by a transfer to the business's own bank acco
 
 **On the web**
 
-There is no button for this. Write to the business in your chat with it, or use the Taskiem app on your phone.
+1. On Taskiem's website, open your chat with the business and find the invoice's card.
+2. Press **I paid another way**.
+3. Check **How much you paid**, and choose **How**: **Transfer**, **Cash** or **Other**. Add a note if it helps.
+4. Press **Tell** and the business's name.
 
 **On the phone**
 
@@ -286,12 +289,12 @@ Notices in WhatsApp and Telegram, and phone notifications, may not be on yet for
 - The section shows only when someone has told you they paid with the button. If they only wrote it in words, there is nothing to press.
 - If you confirmed it already, it has moved to **Payments** on the same invoice.
 - You are a cashier, an auditor or a viewer: you can look but not answer. Ask an owner, an admin, a shift manager or an operator.
-- You are in a customer's chat on the web: the card there has no buttons. Open the invoice.
+- The invoice is void: it takes no payment, so there is nothing to confirm on it.
 - "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 
 ### The customer has no button to say they paid
 
-- They must be in the Taskiem app on their phone, and the invoice must be in their chat with you as a card. Send it there as a card. Sending an invoice by text message or email does not put it in that chat.
+- They must be in the Taskiem app or on Taskiem's website, and the invoice must be in their chat with you as a card. Send it there as a card. Sending an invoice by text message or email does not put it in that chat.
 - The invoice is a draft, paid or void.
 
 ### It was refused

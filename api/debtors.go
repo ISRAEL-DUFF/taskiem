@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
@@ -499,13 +500,22 @@ func (s *Server) recordDebtPaymentRoute(w http.ResponseWriter, r *http.Request) 
 			name = open[len(open)-1].Customer.Name
 		}
 		if name == "" {
-			// No open invoice and not in the book: no customer to pay.
-			var known bool
-			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM customer_invoices WHERE tenant_id = $1 AND customer_id = $2)`, p.TenantID, in.CustomerID).Scan(&known); err != nil {
+			// No open invoice and not in the book: named by their latest
+			// invoice, or no customer to pay.
+			var latest uuid.UUID
+			err := tx.QueryRow(r.Context(), `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND customer_id = $2 ORDER BY created_at DESC, id LIMIT 1`, p.TenantID, in.CustomerID).Scan(&latest)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: no such customer", errBadRequest)
+			}
+			if err != nil {
 				return err
 			}
-			if !known {
-				return fmt.Errorf("%w: no such customer", errBadRequest)
+			x, err := s.Invoices.Get(r.Context(), tx, p.TenantID, latest.String())
+			if err != nil {
+				return err
+			}
+			if name = strings.Join(strings.Fields(x.Customer.Name), " "); name == "" {
+				name = "a customer"
 			}
 		}
 		for _, f := range in.First {
@@ -644,6 +654,22 @@ func (s *Server) remindDebtors(w http.ResponseWriter, r *http.Request) {
 	sent := 0
 	for _, d := range who {
 		one := reminded{CustomerID: d.CustomerID, Name: d.Name, DueKobo: d.OwedKobo, Channels: []string{}}
+		if d.Phone == "" && d.Email == "" {
+			// A linked business is told in its own Bills, not by message.
+			linked, why, err := s.remindLinked(r, p, d, key)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if linked {
+				if one.Why = why; why == "" {
+					one.Channels = append(one.Channels, "link")
+					sent++
+				}
+				out = append(out, one)
+				continue
+			}
+		}
 		// Each in its own transaction: one that cannot be reached does not
 		// hold back the rest.
 		err := s.tx(r, func(tx pgx.Tx) error {
@@ -670,6 +696,56 @@ func (s *Server) remindDebtors(w http.ResponseWriter, r *http.Request) {
 		s.diaryChange(r.Context(), p, fmt.Sprintf("Sent %d balance reminder(s)", sent))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reminded": out, "sent": sent})
+}
+
+// remindLinked reminds a linked business of what it owes, on its newest
+// bill, once for a key; linked is false for any other customer, and for
+// one with no bill sent. why says it was not told: a query on every bill,
+// which is settled first.
+func (s *Server) remindLinked(r *http.Request, p *Principal, d invoicing.Debtor, key string) (linked bool, why string, err error) {
+	ctx := r.Context()
+	if s.Invoices.Reminded == nil {
+		return false, "", nil
+	}
+	var on *invoicing.Invoice
+	var before bool
+	var due int64 // on the bills it has and did not query: a debt only written down is not told
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		open, err := s.Invoices.OpenInvoicesOf(ctx, tx, p.TenantID, d.CustomerID)
+		if err != nil {
+			return err
+		}
+		for i, x := range open {
+			if !strings.HasPrefix(x.Customer.Key, whoLinkPrefix) || x.SentAt == nil {
+				continue
+			}
+			linked = true
+			if !x.Disputed {
+				on = &open[i]
+				due += x.DueKobo
+			}
+		}
+		if on == nil {
+			return nil
+		}
+		// Kept before it goes: the same press again tells them nothing more.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('link-remind:' || $1::text || ':' || $2, 0))`, p.TenantID, key+":"+d.CustomerID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'invoice.link_reminded' AND target = $2 AND detail->>'key' = $3)`,
+			p.TenantID, on.Number, key).Scan(&before); err != nil || before {
+			return err
+		}
+		return auditTx(r, tx, "invoice.link_reminded", on.Number, map[string]any{"key": key, "due_kobo": due})
+	})
+	if err != nil || !linked || before {
+		return linked, "", err
+	}
+	if on == nil {
+		return true, "they queried the bill: settle the query first", nil
+	}
+	_, err = s.Invoices.NotifyCustomer(ctx, p.TenantID, on.ID.String(), "You still have "+invoicing.Naira(due)+" to pay.", "", "link-remind:"+key)
+	return true, "", err
 }
 
 // mergeIn is what POST /v1/debtors/merges takes: from becomes into.

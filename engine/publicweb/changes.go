@@ -168,7 +168,7 @@ func (s *Server) serveChange(w http.ResponseWriter, r *http.Request, site Site, 
 		return
 	}
 	if page == "cancel" {
-		s.serveCancel(w, r, site, d, b, ref, key, cutoff, back)
+		s.serveCancel(w, r, site, d, b, o, ref, key, cutoff, back)
 		return
 	}
 	s.serveMove(w, r, site, p, d, b, ref, key, cutoff, back)
@@ -218,13 +218,13 @@ func (s *Server) guardChange(w http.ResponseWriter, r *http.Request, form string
 	return v, 0, "", ""
 }
 
-func (s *Server) serveCancel(w http.ResponseWriter, r *http.Request, site Site, d statusData, b BookingState, ref, key string, cutoff int, back string) {
+func (s *Server) serveCancel(w http.ResponseWriter, r *http.Request, site Site, d statusData, b BookingState, o OrderState, ref, key string, cutoff int, back string) {
 	form := changeForm(site.ID, ref, "cancel")
 	show := func(status int, msg, token string) {
 		d.Headline, d.Title, d.Error = "Cancel your booking?", "Cancel your booking?", msg
 		d.Lines = []string{b.ServiceName + ", " + storefront.When(b.Start)}
 		if b.Status == "paid" {
-			d.Lines = append(d.Lines, "Your payment will be refunded.")
+			d.Lines = append(d.Lines, cancelMoney(d.Business, o))
 		}
 		if token == "" {
 			t, err := s.guard.Issue(form, s.now(), 0)
@@ -261,6 +261,19 @@ func (s *Server) serveCancel(w http.ResponseWriter, r *http.Request, site Site, 
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther) //nolint:gosec // G710: back is statusLink's path on this host
+}
+
+// cancelMoney says what becomes of the money of a paid booking its
+// customer cancels: returned, or kept where the business's form says so.
+func cancelMoney(business string, o OrderState) string {
+	if !o.KeepsPayment {
+		return "Your payment will be refunded."
+	}
+	paid := "What you paid"
+	if o.PaidKobo > 0 {
+		paid = "The " + storefront.FormatNaira(o.PaidKobo) + " you paid"
+	}
+	return paid + " will not be refunded: " + business + " keeps it when a customer cancels."
 }
 
 func (s *Server) serveMove(w http.ResponseWriter, r *http.Request, site Site, p StorefrontPage, sd statusData, b BookingState, ref, key string, cutoff int, back string) {

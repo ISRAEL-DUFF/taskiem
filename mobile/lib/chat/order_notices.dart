@@ -24,7 +24,7 @@ const orderNoticesApi = '/v1/order-notices';
 const orderNoticeModes = [
   ('every', 'Every order', 'One message for each order'),
   ('busy', 'Summaries when busy', 'One message per order; every 5 minutes when more than 5 come in 5 minutes'),
-  ('needs', 'Only what needs me', 'Cancellations, failed payments, sold out, complaints'),
+  ('needs', 'Only what needs me', 'No message for new orders. Money to send back and low stock still come'),
 ];
 
 /// A choice's name: "Summaries when busy".

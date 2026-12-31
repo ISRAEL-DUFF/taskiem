@@ -494,6 +494,11 @@ func CreateFront(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in NewFront) 
 	if _, err := ensureFirstFront(ctx, tx, sf); err != nil {
 		return Front{}, err
 	}
+	if !in.NoActions {
+		if err := frontNameFree(ctx, tx, sf.ID, name, uuid.Nil); err != nil {
+			return Front{}, err
+		}
+	}
 	slug, err := freeFrontSlug(ctx, tx, sf.ID, name)
 	if err != nil {
 		return Front{}, err
@@ -552,6 +557,20 @@ type FrontPatch struct {
 	Settings json.RawMessage `json:"settings"`
 }
 
+// frontNameFree refuses a name another of the storefront's pages has: in
+// chat a page is told by its name.
+func frontNameFree(ctx context.Context, tx pgx.Tx, storefront uuid.UUID, name string, except uuid.UUID) error {
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefront_fronts WHERE storefront_id = $1 AND id <> $3 AND lower(name) = lower($2))`,
+		storefront, name, except).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("%w: you have a page called %s already: give this one another name", ErrInvalid, name)
+	}
+	return nil
+}
+
 // UpdateFront changes a front. The first front, the home page, keeps its
 // empty address and stays on.
 func UpdateFront(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, p FrontPatch) (Front, error) {
@@ -566,6 +585,15 @@ func UpdateFront(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, p FrontPa
 		name := strings.TrimSpace(*p.Name)
 		if r := []rune(name); len(r) == 0 || len(r) > 80 || hasLink(name) {
 			return Front{}, fmt.Errorf("%w: a front's name is 1 to 80 characters, with no links", ErrInvalid)
+		}
+		if !strings.EqualFold(name, f.Name) {
+			var sf uuid.UUID
+			if err := tx.QueryRow(ctx, `SELECT storefront_id FROM storefront_fronts WHERE id = $1`, id).Scan(&sf); err != nil {
+				return Front{}, err
+			}
+			if err := frontNameFree(ctx, tx, sf, name, id); err != nil {
+				return Front{}, err
+			}
 		}
 		f.Name = name
 	}

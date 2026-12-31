@@ -340,7 +340,8 @@ function ListItemsModal({
     setRows(
       // A product sold in sizes and colours is one row: its sizes go on
       // the list with it, at its price unless one has its own.
-      stock.data.items.filter((it) => !it.variant_of).map((it) => {
+      // What is only used is not sold, so not listed.
+      stock.data.items.filter((it) => !it.variant_of && !it.material).map((it) => {
         const on = list.items.find((x) => x.item_id === it.id);
         return {
           item: it,
@@ -671,6 +672,8 @@ function ShareModal({
 }) {
   const [picked, setPicked] = useState<string[]>(list.links);
   const act = useAction();
+  // Only those that buy from us: one that only supplies us sees no prices.
+  const buyers = links.filter((l) => l.role !== "supplier");
   const save = () =>
     void act
       .run(async () => {
@@ -684,14 +687,16 @@ function ShareModal({
         A business sees one price list: sharing this one with a business
         replaces the one it had.
       </p>
-      {links.length === 0 ? (
+      {buyers.length === 0 ? (
         <EmptyState icon="chat">
-          No linked businesses yet. Link with them on the Chat page.
+          {links.length === 0
+            ? "No linked businesses yet. Link with them on the Chat page."
+            : "None of your linked businesses buys from you."}
         </EmptyState>
       ) : (
         <fieldset className="choice">
           <legend>Linked businesses</legend>
-          {links.map((l) => (
+          {buyers.map((l) => (
             <label key={l.id} className="inline">
               <input
                 type="checkbox"

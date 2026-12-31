@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, cashier]
 who_can_change: [owner, admin]
 needs: [orders, stock]
 on: [web, phone]
-sources: [web/src/pages/MadeDaily.tsx, web/src/lib/madeDaily.ts, web/src/pages/ChatToolForms.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/OrderQueue.tsx, mobile/lib/chat/made_daily.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/orders_tab.dart, api/order_made_daily.go, api/order_queue.go, api/order_batch.go, api/storefront_bookings.go, api/areas.go, engine/orderqueue/orderqueue.go, engine/storefront/removed.go, engine/storefront/made_daily.go, engine/db/migrations/01521_places_fixes.sql, engine/access/access.go, engine/lang/messages/en.json]
+sources: [web/src/pages/MadeDaily.tsx, web/src/lib/madeDaily.ts, web/src/pages/ChatToolForms.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/OrderQueue.tsx, mobile/lib/chat/made_daily.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/orders_tab.dart, api/order_made_daily.go, api/order_queue.go, api/order_batch.go, api/storefront_bookings.go, api/areas.go, engine/orderqueue/orderqueue.go, engine/storefront/removed.go, engine/storefront/made_daily.go, engine/db/migrations/01519_places.sql, engine/access/access.go, engine/lang/messages/en.json]
 verified: 498722b4b
 ---
 
@@ -56,8 +56,8 @@ It is not in chat. You cannot do these things by typing.
 ## Who can use it
 
 - **An owner or an admin** can do everything here.
-- **A shift manager or a cashier** can see how a product is sold, mark it out for today, put it back on sale, say how many were made, and see **To make today**. They cannot change how it is sold or its limit. When they mark it out, the orders keep it. Taking it off orders, declining them and the money to send back are for an owner or an admin. The page says "an owner or a manager", but a shift manager cannot.
-- **Everyone else** sees "You cannot work the orders here. Ask an owner or a manager for the access."
+- **A shift manager or a cashier** can see how a product is sold, mark it out for today, put it back on sale, say how many were made, and see **To make today**. They cannot change how it is sold or its limit. When they mark it out, the orders keep it. Taking it off orders, declining them and the money to send back are for an owner or an admin.
+- **Everyone else** sees "You cannot work the orders here. Ask an owner or an admin for the access."
 
 Staff who work in one place see only that place. The **Orders** part must be on, and the **Stock** part to open the product. An owner turns both on, on the web, in **Settings**, **What your business uses**.
 
@@ -87,7 +87,7 @@ An owner or an admin does this.
 
 You cannot do this by typing. Use the web or the phone.
 
-**What happens next:** orders of the day count toward the number, those not paid yet too. A declined or cancelled order no longer counts. When it is reached, your shop page says "Sold out today." and refuses more. This can take a minute to show. A product that still has a count shows as sold out when the count is 0, whichever way you choose. That is why the last step matters.
+**What happens next:** orders of the day count toward the number, those not paid yet too. A declined or cancelled order no longer counts. When it is reached, your shop page says "Sold out today." and refuses more. This can take a minute to show. A product that still has a count shows as sold out when the count is 0, whichever way you choose. On the web, the page tells you when that is so. That is why the last step matters.
 
 **To undo it:** choose the old way again and save. If you set **Counted by** to none, choose its stock item again too.
 
@@ -119,7 +119,7 @@ You cannot do this by typing. If an owner or an admin types `sold out jollof ric
 
 **What happens next:** the product shows as sold out until tomorrow, then comes back by itself. If you removed it, each customer is told, and their total goes down. An order that had nothing else is declined. An order from a linked business that has other things in it stays as it is. The page shows any order it could not change, and why. When you take an item off a paid order, the money for it goes back. If it cannot go back to their card by itself, it waits in **Money to send back**. Money paid on a whole order you declined is given back from that order's own page.
 
-For a product with sizes or colours, this list does not show the orders that have them, even when there are some. Look for them on the **Orders** page and deal with each one there.
+For a product with sizes or colours, the list shows the orders that have any of them. **Remove** takes every size and colour of it off those orders.
 
 **To undo it:** press **Back on sale today**. Items you took off and orders you declined do not come back.
 
@@ -230,7 +230,7 @@ You cannot do this by typing. Use the web or the phone.
 ## Messages it sends
 
 - **You take an item off an order.** The customer gets "Sorry, Parfait is sold out today, so we took it off your order AD-3HZ8YY. Your order is now ₦7,000." If they paid too much, it goes on with "₦2,500 is on its way back to your card" or "We will send ₦2,500 back to you."
-- **You decline the orders.** The customer gets "Sorry, we cannot take your order AD-3HZ8YY." If they had paid, it adds that their payment will be refunded. It does not say what was sold out, though the page says it does. Write to them if you want them to know.
+- **You decline the orders.** The customer gets "Sorry, we cannot take your order AD-3HZ8YY." If they had paid, it adds that their payment will be refunded. It does not say what was sold out. Write to them if you want them to know.
 - **You mark money as sent.** The customer gets "₦2,500 for Parfait on your order AD-3HZ8YY has been sent back to you."
 
 Nothing is sent when you only mark a product out, when a limit is reached, or when you put it back on sale. How customers get these messages is on the page What customers are told.
@@ -247,10 +247,10 @@ Nothing is sent when you only mark a product out, when a limit is reached, or wh
 | "A linked business's order: change it from the order." | Open that order and change it there. |
 | "The card refund did not go", or "card refund failed" | Read the reason beside it first. If it says the refund may already be on its way, check with Paystack before you send anything, or you may pay twice. Else send it yourself, then mark it sent. |
 | "Paystack is still making this refund" | The money is on its way to the customer's card. Do not send it again. |
-| "No order waiting has it.", but you know there is one | The product has sizes or colours. Find the order on the **Orders** page. |
-| "Only an owner or a manager can change how it is sold." | Your role cannot change it. Ask an owner or an admin. |
+| "No order waiting has it.", but you know there is one | The order is made already, so it is not in the list. Find it on the **Orders** page. |
+| "Only an owner or an admin can change how it is sold." | Your role cannot change it. Ask an owner or an admin. |
 
-**It says Not limited or Made daily, but my shop shows it sold out.** The product still has a stock count, and the count is 0. Set **Counted by** to none for that product.
+**It says Not limited or Made daily, but my shop shows it sold out.** The product still has a stock count, and the count is 0. Count in what you have, or set **Counted by** to none for that product.
 
 **It came back on sale at 10pm.** Your business day ended. Change **The day ends at** in **Orders settings** if you sell later than that.
 

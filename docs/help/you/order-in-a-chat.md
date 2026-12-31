@@ -219,11 +219,9 @@ You cannot do this on the web. Write to the business in the chat and send your p
 
 **On the web**
 
-1. On the card of an order you received, press **Rate your order**.
+1. On the card of an order you received, press **Rate your order**. For a booking, press **Rate your booking** on the card "How was your booking?", which comes a day after.
 2. Give stars to the items and to the business. You can leave some empty.
 3. Write a few words if you want, and press **Send**.
-
-A booking cannot be rated on the web. Once sent, stars cannot be changed on the web. You can change them in the phone app, also when you gave them on the web.
 
 **On the phone**
 
@@ -232,7 +230,7 @@ A booking cannot be rated on the web. Once sent, stars cannot be changed on the 
 
 **What happens next:** you see "Thanks. Your rating is sent". If you wrote words, they show with your first name and one letter, such as Tolu B. Stars without words show no name, not even to the business.
 
-**To undo it:** on the phone, tap **Change** on the card that says you rated it, within 30 days. You cannot delete it.
+**To undo it:** on the card that says you rated it, tap **Change** on the phone or press **Change your rating** on the web, within 30 days. You cannot delete it.
 
 ## Every setting
 

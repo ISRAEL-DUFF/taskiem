@@ -110,7 +110,7 @@ String nothingFound({String q = '', String area = '', List<String> categoryNames
     if (area.trim().isNotEmpty) ' in ${area.trim()}',
   ].join();
   return what.isNotEmpty
-      ? 'No business found$what. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'
+      ? 'No business found$what. Try other words, fewer filters or another area. Only businesses with a shop page on Taskiem, or that chose to be found, are listed.'
       : 'No business is listed in Discover yet. Businesses show here once they choose to be found, in Explore or in Discover.';
 }
 

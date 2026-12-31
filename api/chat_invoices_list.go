@@ -84,7 +84,12 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 		if x.PaidKobo > 0 {
 			amount = c.t("wa.invoices.left", "left", invoicing.Naira(x.DueKobo), "total", invoicing.Naira(x.TotalKobo))
 		}
-		line := "• " + x.Number + " · " + whatsapp.SafeText(strings.Join(strings.Fields(x.Customer.Name), " ")) + " · " + amount
+		// Names hidden from whoever the Invoices page hides them from.
+		name := strings.Join(strings.Fields(x.Customer.Name), " ")
+		if !c.p.Can(PermPIIReveal) {
+			name = maskName(name)
+		}
+		line := "• " + x.Number + " · " + whatsapp.SafeText(name) + " · " + amount
 		if state != "" {
 			line += " · " + state
 		}

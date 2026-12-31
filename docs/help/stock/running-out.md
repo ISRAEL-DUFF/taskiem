@@ -46,7 +46,7 @@ This page says what you are told, who is told, and when. It does not order anyth
 
 - **Chat, on the web and the phone:** cards about low items come in your chat with Taskiem. You can also type `low stock`.
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. **Low on stock** and **How long it lasts** are on that page.
-- **Web, everyone else:** there is no Stock in your menu. Open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. The Stock page opens. Low items are under **Needs a look** and **Running low**.
 - **Web, for owners:** notices about goods running out are also in the bell at the top of the page.
 
@@ -57,7 +57,7 @@ This page says what you are told, who is told, and when. It does not order anyth
 - **An owner or an admin** can reorder from the card, and change how many days before the end you are told.
 - **Only owners** get the notices that an item will run out in some days, or that it has been low for a week.
 
-**How long it lasts** shows only if the **E-commerce** part of Taskiem is on for your business. WhatsApp and Telegram may not be on yet for every business.
+**How long it lasts** shows once goods you count were delivered in the last 14 days. With the **E-commerce** part on, it always shows. WhatsApp and Telegram may not be on yet for every business.
 
 ## How to
 
@@ -85,7 +85,7 @@ You cannot set a low number in chat.
 
 **What happens next:** when the count is at that number or less, the item is on the low list, and a card comes in the chat with Taskiem.
 
-**To undo it:** change the number again. To clear it, empty the box on the phone. The web keeps the old number when you empty the box.
+**To undo it:** change the number again. To clear it, empty the box and save.
 
 ### See what is low now
 
@@ -107,7 +107,7 @@ Type `low stock` or `what's running low`. Taskiem lists up to 10 low items, with
 
 ### Answer the low stock card
 
-The card says, for example, "3 items are running low", with a line for each item. It shows at most 5 items at a time, even if more are low. To see all of them, open the Stock page.
+The card says how many items are low, such as "8 items are running low". It lists at most 5 of them, and says how many more are on the Stock page.
 
 **On the web**
 
@@ -205,12 +205,12 @@ None of these go to customers. None of them orders anything.
 | **Low stock**, with how many items | Owner, admin and shift manager | The morning briefing in the chat with Taskiem | From 8:00 |
 | "Jollof rice runs out in 4 days", "runs out today" or "has run out" | Owners | The bell on the web, and WhatsApp or Telegram | Once, when an item that is delivered has fewer days left than your number |
 | "Ibrahim's Zobo runs out in 1 day" | Owners | The bell on the web, and WhatsApp or Telegram | Once, when what a rider holds will last fewer days than your number |
-| "Palm oil 25L has been low for a week" | Owners | The bell on the web | Once, when an item was low for 7 days and is not on an order |
+| "Palm oil 25L has been low for a week" | Owners | The bell on the web, and WhatsApp or Telegram | Once, when an item was low for 7 days and is not on an order |
 | "A workflow uses the catalogue's old stock columns" | Owners | The bell on the web, and WhatsApp or Telegram | Once, only if a workflow you built reads stock from the old place in your product table |
 
 - "Once" means you are not told again while it stays that way. If you buy more and it falls again later, you are told again.
 - The notices about days come even if the **E-commerce** part is off, as long as your riders deliver and your **Online shop** part is on.
-- In the bell, several items that are running out are one line, such as "Coke has run out (3 times)". The line names only the last item. Open the Stock page to see the others.
+- In the bell, each item has its own line.
 - **To stop the notices on WhatsApp or Telegram,** an owner opens **Settings**, **Notifications** on the web. Under **Setup problems**, turn off **On WhatsApp or Telegram**. This also stops other notices about things to fix. The bell cannot be turned off.
 - **To stop the morning and evening lines,** turn off **Daily money summary** in the same place, under **Money summaries**. The whole message stops, not only the line about stock.
 - **The cards do not come** if your business turned chat tools off.
@@ -223,10 +223,10 @@ None of these go to customers. None of them orders anything.
 | An item finished and nobody was told | It has no low number, and it is not an item your riders deliver. | Give it a low number under **Reorder at** or **Low at**. |
 | "Give your items a reorder level, and they show here when they run low." | No item has a low number. | Give each item one. |
 | "Nothing is at or below its reorder level." | No item is low now. | Nothing to do. |
-| The card shows 5 items, but the Stock page shows more | The card holds at most 5. | Use the Stock page. `low stock` in chat lists up to 10. |
+| The card lists 5 items, but the Stock page shows more | The card lists at most 5, and says how many more there are. | Use the Stock page. `low stock` in chat lists up to 10. |
 | An item is low but is not on the card | It is on an order that has not come, or you pressed **Later**. | Look on the Stock page. |
 | There is no **Reorder** on the card | No linked supplier sells that item to you, or your role cannot order. | An owner or an admin can order it as in Orders to suppliers (`stock/orders-to-suppliers`). |
-| There is no **How long it lasts** | The **E-commerce** part is off. | An owner turns it on in Settings, under **What your business uses**, if you sell online. |
+| There is no **How long it lasts** | Nothing you count was delivered in the last 14 days, and the **E-commerce** part is off. | Use low numbers instead. |
 | "Nothing you count was delivered in the last 14 days, so there is no pace to tell by yet." | No delivery went out in those days. | Use low numbers instead. |
 | The number of days looks too high | Counter sales and collected orders are not counted. | Use a low number for goods you also sell in the shop. |
 | "Enter a whole number of days, 1 to 60." | The number is too small, too big or not whole. | Type a number from 1 to 60. |

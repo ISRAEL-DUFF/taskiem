@@ -11,6 +11,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/variants"
 )
 
 // submitBasket sends an order of lines for pickup from the page, as a
@@ -192,5 +193,59 @@ func TestMadeDaily(t *testing.T) {
 	}
 	if n := left(); n == nil || *n != 1 {
 		t.Fatalf("one left: %v", n)
+	}
+}
+
+// TestOutForTodayWithSizes: a product with sizes is out for today on the
+// orders of its sizes too: they are listed, each size taken off, an order
+// of nothing else declined; and To make today names a size by its product.
+func TestOutForTodayWithSizes(t *testing.T) {
+	w := orderWaitWorld(t)
+	ctx := context.Background()
+	price := int64(4500000)
+	drink := int64(20000)
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		return storefront.SyncCatalogue(ctx, tx, w.biz, []storefront.Item{
+			{ID: "shoe", Name: "Trainers", PriceKobo: &price, Available: true, Choices: []variants.Choice{{Name: "Size", Values: []string{"41", "42"}}},
+				Sizes: []storefront.Size{{ID: "shoe-41", Variant: map[string]string{"Size": "41"}, PriceKobo: &price}, {ID: "shoe-42", Variant: map[string]string{"Size": "42"}, PriceKobo: &price}}},
+			{ID: "water", Name: "Water", PriceKobo: &drink, Available: true}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	size := func(n string, q int) storefront.Line {
+		return storefront.Line{ID: "shoe-" + n, Name: "Trainers – " + n, Quantity: q, PriceKobo: price, LineKobo: int64(q) * price}
+	}
+	w.ada.must(200, "PUT", "/v1/order-items/shoe-42/kind", map[string]any{"kind": "to_order"}) // from when it was a product of its own
+	mixed := w.submitBasket(t, "none", []storefront.Line{size("41", 1), size("42", 2), water})
+	only := w.submitBasket(t, "none", []storefront.Line{size("41", 1), size("42", 1)})
+	w.env.Drain(t)
+	list := w.ada.must(200, "GET", "/v1/order-items/shoe/orders", nil)
+	if list["count"] != float64(2) {
+		t.Fatalf("the orders with its sizes: %v", list)
+	}
+	for _, x := range list["orders"].([]any) {
+		o := x.(map[string]any)
+		if o["reference"] == mixed && (o["quantity"] != float64(3) || o["whole"] == true) || o["reference"] == only && o["whole"] != true {
+			t.Fatalf("each: %v", o)
+		}
+	}
+	var named bool
+	for _, x := range w.ada.must(200, "GET", "/v1/orders/to-make", nil)["items"].([]any) {
+		it := x.(map[string]any)
+		named = named || it["product_id"] == "shoe-42" && it["name"] == "Trainers – 42"
+	}
+	if !named {
+		t.Fatal("a size is named by its product")
+	}
+	got := w.ada.must(200, "POST", "/v1/order-items/shoe/out", map[string]any{"orders": "remove", "expect_count": 2, "expect_refund_kobo": 0})
+	if len(got["moved"].([]any)) != 2 || len(got["not_moved"].([]any)) != 0 {
+		t.Fatalf("taken off both: %v", got)
+	}
+	if o := mustOrder(t, w.dispatchWorld, mixed); len(o.Basket) != 1 || o.Basket[0].ID != "water" || o.TotalKobo != 20000 {
+		t.Fatalf("the rest stays: %+v", o)
+	}
+	w.env.Drain(t)
+	if o := mustOrder(t, w.dispatchWorld, only); o.Stage != "cancelled" {
+		t.Fatalf("an order of only its sizes is declined: %s", o.Stage)
 	}
 }

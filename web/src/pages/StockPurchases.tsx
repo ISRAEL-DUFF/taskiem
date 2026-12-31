@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, postOnce } from "../api";
 import { ErrorBox, Field, Items, Modal, Row, useAction, useLoad } from "../ui";
+import { useAuth } from "../auth";
 import { toast } from "../toast";
 import { keyFor } from "../lib/things";
 import { onceKey } from "../lib/onceKey";
 import {
+  cancelAsk,
   purchaseWrong,
+  shownPurchases,
   STATUS,
   payProblem,
   purchaseActions,
@@ -42,8 +45,15 @@ import { AskHowSheet } from "./OrderPay";
  * purchase orders"): order what is low, approve and send, mark confirmed,
  * receive in part or in full, record a payment. */
 export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
+  const { can } = useAuth();
+  const edits = can("table.edit");
+  // Every order still open, however old, and the last few done.
   const list = useLoad(
-    () => get<{ purchases: Purchase[] }>("/v1/stock/purchases"),
+    () =>
+      Promise.all([
+        get<{ purchases: Purchase[] }>("/v1/stock/purchases"),
+        get<{ purchases: Purchase[] }>("/v1/stock/purchases?open=true"),
+      ]).then(([all, open]) => shownPurchases(all.purchases, open.purchases)),
     [],
   );
   // A product's sizes are told together on a row (linesWords).
@@ -55,10 +65,6 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
     [],
   );
   const parents = sizeParents(own.data ?? []);
-  const [receiving, setReceiving] = useState<Purchase | null>(null);
-  const [paying, setPaying] = useState<Purchase | null>(null);
-  // Approve and send, where the supplier lets us pay later: how first.
-  const [sending, setSending] = useState<Purchase | null>(null);
   const [byHand, setByHand] = useState(false);
   const [lowKey, setLowKey] = useState(() => crypto.randomUUID());
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -67,71 +73,60 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
     list.reload();
     onChanged();
   };
-  const step = (
-    p: Purchase,
-    what: "send" | "confirm" | "cancel",
-    done: string,
-    pay?: PayHow,
-  ) =>
-    void act.run(
-      async () => {
-        const r = await post<{ purchase: Purchase }>(`/v1/stock/purchases/${p.id}/${what}`, pay && { pay });
-        reload();
-        // Not said as sent when the supplier was told nothing.
-        const wrong = what === "send" && r?.purchase?.not_told;
-        toast(wrong ? purchaseWrong({ ...r.purchase, lines: [] }) : done, wrong ? "error" : undefined);
-      },
-      false,
-    );
   // No suppliers on this Taskiem (no text messages): no card.
   if (list.error instanceof ApiError && list.error.status === 503) return null;
-  // Recent orders: the open ones and the last few done.
-  const shown = (list.data?.purchases ?? []).slice(0, 20);
+  const shown = list.data ?? [];
   return (
     <section className="card" aria-labelledby="stock-orders">
       <div className="toolbar" style={{ marginBottom: 6 }}>
         <h2 id="stock-orders" className="grow" style={{ margin: 0 }}>
           Orders to suppliers
         </h2>
-        <Link className="button small" to="/storefront/suppliers">
-          Suppliers
-        </Link>
-        <button
-          type="button"
-          className="small"
-          onClick={() => setByHand(true)}
-        >
-          New order
-        </button>
-        <button
-          type="button"
-          className="small primary"
-          disabled={act.busy}
-          onClick={() =>
-            void act.run(async () => {
-              const out = await postOnce<{
-                purchases: Purchase[];
-                no_supplier: string[];
-              }>("/v1/stock/purchases/low", lowKey);
-              setLowKey(crypto.randomUUID());
-              setSkipped(out.no_supplier);
-              reload();
-            }, "Drafted what is low")
-          }
-        >
-          Order what is low
-        </button>
+        {can("storefront.manage") && (
+          <Link className="button small" to="/storefront/suppliers">
+            Suppliers
+          </Link>
+        )}
+        {edits && (
+          <button
+            type="button"
+            className="small"
+            onClick={() => setByHand(true)}
+          >
+            New order
+          </button>
+        )}
+        {edits && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={act.busy}
+            onClick={() =>
+              void act.run(async () => {
+                const out = await postOnce<{
+                  purchases: Purchase[];
+                  no_supplier: string[];
+                }>("/v1/stock/purchases/low", lowKey);
+                setLowKey(crypto.randomUUID());
+                setSkipped(out.no_supplier);
+                reload();
+              }, "Drafted what is low")
+            }
+          >
+            Order what is low
+          </button>
+        )}
       </div>
       <p className="hint">
         Each low item becomes an order to its supplier, for enough to reach its
-        order-up-to level. Approve and send it, and the supplier confirms on
+        order-up-to level. {can("storefront.manage") ? "Approve and send it" : "An owner or an admin approves and sends it"}, and the supplier confirms on
         WhatsApp.
       </p>
       {skipped.length > 0 && (
         <div className="notice" role="status">
           {skipped.join(", ")} {skipped.length === 1 ? "has" : "have"} no
-          supplier Taskiem knows. Add the supplier, then give the item their
-          name.
+          supplier on your list. Press Change on the item and type who you
+          buy it from. Add the supplier first if they are new.
         </div>
       )}
       <ErrorBox error={list.error ?? act.error} />
@@ -140,9 +135,7 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
       )}
       {shown.length > 0 && (
         <Items label="Orders to suppliers">
-          {shown.map((p) => {
-            const can = purchaseActions(p);
-            return (
+          {shown.map((p) => (
               <Row
                 key={p.id}
                 letter={p.supplier}
@@ -180,75 +173,126 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
                 <Link className="button small" to={`/purchases/${p.id}`}>
                   Open<span className="sr-only"> {p.reference}</span>
                 </Link>
-                {can.send && (
-                  <button
-                    type="button"
-                    className="small primary"
-                    disabled={act.busy}
-                    onClick={() =>
-                      payChoice(p.pay_ways) ? setSending(p) : step(p, "send", `${p.reference} sent to ${p.supplier}`)
-                    }
-                  >
-                    Approve and send
-                    <span className="sr-only"> {p.reference}</span>
-                  </button>
-                )}
-                {can.confirm && (
-                  <button
-                    type="button"
-                    className="small"
-                    disabled={act.busy}
-                    onClick={() =>
-                      step(p, "confirm", `${p.reference} marked confirmed`)
-                    }
-                  >
-                    Mark confirmed
-                    <span className="sr-only"> {p.reference}</span>
-                  </button>
-                )}
-                {can.receive && (
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => setReceiving(p)}
-                  >
-                    Goods came in
-                    <span className="sr-only"> on {p.reference}</span>
-                  </button>
-                )}
-                {can.answerDelivery && (
-                  <Link className="button small" to={`/purchases/${p.id}`}>
-                    Goods came in
-                    <span className="sr-only"> on {p.reference}</span>
-                  </Link>
-                )}
-                {can.pay && p.owed_kobo > 0 && (
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => setPaying(p)}
-                  >
-                    Record a payment
-                    <span className="sr-only"> for {p.reference}</span>
-                  </button>
-                )}
-                {can.cancel && (
-                  <button
-                    type="button"
-                    className="small danger"
-                    disabled={act.busy}
-                    onClick={() =>
-                      confirm(p.pay?.paid_at ? Object.values(askCancelPaid(p.reference, p.supplier, p.total_kobo)).slice(0, 2).join(" ") : `Cancel ${p.reference} to ${p.supplier}?`) &&
-                      step(p, "cancel", p.pay?.paid_at ? `Asked ${p.supplier} to cancel ${p.reference}` : `${p.reference} cancelled`)
-                    }
-                  >
-                    Cancel<span className="sr-only"> {p.reference}</span>
-                  </button>
-                )}
+                <PurchaseButtons p={p} act={act} onDone={reload} />
               </Row>
-            );
-          })}
+          ))}
         </Items>
+      )}
+      {byHand && (
+        <OrderByHandModal
+          onClose={() => setByHand(false)}
+          onSaved={() => {
+            setByHand(false);
+            reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** What may be done to an order, by who may do it: approve and send, mark
+ * confirmed, goods came in, record a payment, cancel. In the list, and on the
+ * order's own page. */
+export function PurchaseButtons({
+  p,
+  act,
+  onDone,
+}: {
+  p: Purchase;
+  act: ReturnType<typeof useAction>;
+  onDone: () => void;
+}) {
+  const { can: may } = useAuth();
+  const manage = may("storefront.manage");
+  const edits = may("table.edit");
+  const can = purchaseActions(p);
+  const [receiving, setReceiving] = useState<Purchase | null>(null);
+  const [paying, setPaying] = useState<Purchase | null>(null);
+  // Approve and send, where the supplier lets us pay later: how first.
+  const [sending, setSending] = useState<Purchase | null>(null);
+  const step = (
+    p: Purchase,
+    what: "send" | "confirm" | "cancel",
+    done: string,
+    pay?: PayHow,
+  ) =>
+    void act.run(
+      async () => {
+        const r = await post<{ purchase: Purchase }>(`/v1/stock/purchases/${p.id}/${what}`, pay && { pay });
+        onDone();
+        // Not said as sent when the supplier was told nothing.
+        const wrong = what === "send" && r?.purchase?.not_told;
+        toast(wrong ? purchaseWrong({ ...r.purchase, lines: [] }) : done, wrong ? "error" : undefined);
+      },
+      false,
+    );
+  return (
+    <>
+      {manage && can.send && (
+        <button
+          type="button"
+          className="small primary"
+          disabled={act.busy}
+          onClick={() =>
+            payChoice(p.pay_ways) ? setSending(p) : step(p, "send", `${p.reference} sent to ${p.supplier}`)
+          }
+        >
+          Approve and send
+          <span className="sr-only"> {p.reference}</span>
+        </button>
+      )}
+      {manage && can.confirm && (
+        <button
+          type="button"
+          className="small"
+          disabled={act.busy}
+          onClick={() =>
+            step(p, "confirm", `${p.reference} marked confirmed`)
+          }
+        >
+          Mark confirmed
+          <span className="sr-only"> {p.reference}</span>
+        </button>
+      )}
+      {edits && can.receive && (
+        <button
+          type="button"
+          className="small"
+          onClick={() => setReceiving(p)}
+        >
+          Goods came in
+          <span className="sr-only"> on {p.reference}</span>
+        </button>
+      )}
+      {edits && can.answerDelivery && (
+        <Link className="button small" to={`/purchases/${p.id}`}>
+          Goods came in
+          <span className="sr-only"> on {p.reference}</span>
+        </Link>
+      )}
+      {manage && can.pay && p.owed_kobo > 0 && (
+        <button
+          type="button"
+          className="small"
+          onClick={() => setPaying(p)}
+        >
+          Record a payment
+          <span className="sr-only"> for {p.reference}</span>
+        </button>
+      )}
+      {manage && can.cancel && (
+        <button
+          type="button"
+          className="small danger"
+          disabled={act.busy}
+          onClick={() =>
+            confirm(p.pay?.paid_at ? Object.values(askCancelPaid(p.reference, p.supplier, p.total_kobo)).slice(0, 2).join(" ") : cancelAsk(p)) &&
+            step(p, "cancel", p.pay?.paid_at ? `Asked ${p.supplier} to cancel ${p.reference}` : `${p.reference} cancelled`)
+          }
+        >
+          Cancel<span className="sr-only"> {p.reference}</span>
+        </button>
       )}
       {receiving && (
         <ReceiveModal
@@ -256,7 +300,7 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
           onClose={() => setReceiving(null)}
           onSaved={() => {
             setReceiving(null);
-            reload();
+            onDone();
           }}
         />
       )}
@@ -273,26 +317,17 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
           }}
         />
       )}
-      {byHand && (
-        <OrderByHandModal
-          onClose={() => setByHand(false)}
-          onSaved={() => {
-            setByHand(false);
-            reload();
-          }}
-        />
-      )}
       {paying && (
         <PayModal
           purchase={paying}
           onClose={() => setPaying(null)}
           onSaved={() => {
             setPaying(null);
-            reload();
+            onDone();
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -461,12 +496,18 @@ function OrderByHandModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { can } = useAuth();
+  const manage = can("storefront.manage");
+  // Suppliers with their numbers and what is owed are an owner's or an
+  // admin's to see; whoever else may draft an order has their names.
   const suppliers = useLoad(
     () =>
-      get<SuppliersView>("/v1/stock/suppliers").then((v) =>
-        v.suppliers.filter((s) => !s.link_id),
-      ),
-    [],
+      manage
+        ? get<SuppliersView>("/v1/stock/suppliers").then((v): { id: string; name: string }[] =>
+            v.suppliers.filter((s) => !s.link_id),
+          )
+        : get<{ suppliers: { id: string; name: string; linked?: boolean }[] }>("/v1/things/suppliers").then((v) => v.suppliers.filter((s) => !s.linked)),
+    [manage],
   );
   const [supplier, setSupplier] = useState("");
   const memory = useLoad(
@@ -560,7 +601,7 @@ function OrderByHandModal({
   return (
     <Modal title="A new order" onClose={onClose}>
       <p className="hint">
-        To a supplier not on Taskiem. Approve and send it from the list, and
+        To a supplier not on Taskiem. {manage ? "Approve and send it" : "An owner or an admin approves and sends it"} from the list, and
         they get it by text message.
       </p>
       <ErrorBox error={suppliers.error ?? memory.error ?? act.error} />

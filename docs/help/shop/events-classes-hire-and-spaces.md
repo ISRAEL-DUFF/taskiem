@@ -91,8 +91,6 @@ You can add items: open **Other pages**, tap the page and tap **+**. The app has
 3. Type `turn on tickets for Lagos shows` and reply `yes`. For the others, say `hire`, `bookings` or `enrolment` in place of `tickets`.
 4. Type `front Lagos shows on` and reply `yes`.
 
-Do not name the page just Events, Classes or Spaces if you add items in chat. Taskiem then thinks you mean the table with that name and asks many questions. Type `cancel` if that happens.
-
 **What happens next:** customers see the page and can order from it. More pages (`shop/more-pages`) tells the rest: changing, hiding and removing items, photos, and removing a page.
 
 **To undo it:** turn the page off. Orders you already have go on.
@@ -111,7 +109,7 @@ An item is made with 1 ticket, 1 place or 1 piece, and with no date. Set these b
    - Classes: **Starts**, **Where**, **Sessions**, **Places**, **Instructor**.
    - Hire items: **How many you have**.
    - Spaces: **People it holds**, **What is included**.
-5. Type **Starts** exactly like this: `2027-02-14T18:00:00+01:00`. That is 14 February 2027 at 6 in the evening, Nigerian time. Other ways of writing it are refused.
+5. Type **Starts** like this: `2027-02-14 18:00`. That is 14 February 2027 at 6 in the evening, Nigerian time.
 6. Press **Save**.
 7. Go to **Storefront**, **Page**, find **Catalogue** and press **Refresh**.
 
@@ -183,7 +181,7 @@ Tickets and classes need no accepting: paying is enough. A hire or a space comes
 2. Find **Accept or decline the hire**, or **Accept or decline the booking** for a space. It shows what, how many and which days.
 3. Press **Approve** or **Reject**, then **Confirm**.
 
-The **Accept** button on the **Orders** page does not work for these. It says "It is still being set up."
+You can also press **Accept** or **Decline** on the **Orders** page.
 
 **On the phone**
 
@@ -192,7 +190,7 @@ The **Accept** button on the **Orders** page does not work for these. It says "I
 
 **In chat**
 
-Taskiem sends the owner the request in WhatsApp or Telegram, if one of them is connected. Answer it there.
+Taskiem sends the owner the request in WhatsApp or Telegram, if one of them is connected. Answer it there. Or type `accept order` or `decline order` and its number.
 
 **What happens next:** if you accept, the customer gets a link to pay half within a day. When they pay, they are told it is confirmed. For a space, they then get a link to pay the rest. For a hire, the rest is asked when the things come back. If they do not pay in a day, the order expires and the days are free again.
 
@@ -221,7 +219,7 @@ Answer the request in WhatsApp or Telegram, if one of them is connected.
 
 ### Offer a class place to someone on the waiting list
 
-**First check that a place is free.** If you approve while the class is still full, nothing is sent, the request is gone and you cannot offer that person a place again.
+Check first that a place is free. If you approve while the class is still full, Taskiem says so, offers nothing, and keeps the request for when a place is free.
 
 **On the web**
 
@@ -391,7 +389,7 @@ You cannot do it by typing.
 ### Starts
 
 - **What it does:** the date and time of an event or the first day of a class. The reminder goes out the day before it.
-- **Choices:** a date and time typed like `2027-02-14T18:00:00+01:00`.
+- **Choices:** a date and time typed like `2027-02-14 18:00`, in Nigerian time.
 - **Starts as:** empty.
 - **When you change it:** your page shows the new date. People who bought are not told.
 - **Who can change it:** anyone who can change tables.
@@ -434,12 +432,13 @@ You are told when a customer moves or cancels a hire or a space, such as "Hire A
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "column "starts" takes a time as RFC 3339" | The date is typed another way. | Type it like `2027-02-14T18:00:00+01:00`. |
+| "takes a date and time, like 2026-10-17 09:30" | The date is typed another way. | Type it like `2027-02-14 18:00`. |
 | Your page shows only 1 ticket or 1 chair | The number was never set. | Set it in **Tables**, then press **Refresh** in **Storefront**, **Page**, **Catalogue**. |
 | "customers can't pay for these yet: connect Paystack, or set up your Taskiem wallet to receive money", or in chat "Not turned on: customers can't pay for these yet." | You are turning on tickets or a class with no way to be paid. | Connect Paystack, or set up your wallet. Then turn it on again. |
 | "Your customer had no way to pay, so it was cancelled" on an order | Paystack was disconnected, or your wallet stopped receiving, after you turned the form on. | Connect it again. Tell the customer to order again. |
 | "Your customer could not be sent a way to pay" | You accepted a hire or a space, but the account chosen on the form cannot take money. | Call the customer and take the money another way, or cancel the order. |
-| "It is still being set up. Try again in a minute." | You pressed **Accept** on the **Orders** page. | Accept in **Approvals**, or on the card in your chat with Taskiem. |
+| "It is still being set up. Try again in a minute." | The hire or booking came a moment ago. | Wait a minute and press it again. |
+| "That class is still full, so no place was offered." | You approved an offer, but no place is free. | Raise **Places**, or wait for somebody to cancel. Then approve it again. |
 | "No ticket has the code" | The code is typed wrongly, or it is not yours. | Look at the message or the page the customer got, and type it again. |
 | "cannot go in: its order was refunded or cancelled." | The ticket is no longer good: somebody cancelled its order. | Do not let the person in with it. |
 | "No event has tickets on sale." or "No class is open for enrolment." | The form is off, or nothing is on sale. | Turn on the form and check **On sale** or **Open**. |

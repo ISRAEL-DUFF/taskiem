@@ -179,6 +179,44 @@ export function CustomerPick({
   );
 }
 
+/** What recording a payment answers (POST /v1/debtors/payments). */
+export interface DebtPaid {
+  entry_id: string;
+  amount_kobo: number;
+  name: string;
+  credit_kobo: number;
+}
+
+/** Two customers made one: its id, to undo it. */
+export interface Merged {
+  id: string;
+  from_name: string;
+  into_name: string;
+}
+
+/** Undoes a payment recorded by hand, asked first; true once undone. */
+export async function undoDebtPayment(entry: string, name: string, confirm: (a: Ask) => Promise<boolean>): Promise<boolean> {
+  if (!(await confirm({ title: "Undo this payment?", body: `${name} will owe what it paid again. If a receipt was sent, it is voided and they are told.`, ok: "Undo", danger: true }))) return false;
+  await post(`/v1/debtors/payments/${encodeURIComponent(entry)}/undo`);
+  owingChanged();
+  toast("Payment undone");
+  return true;
+}
+
+/** "Merged Ada into Adaeze", with Undo. */
+export function MergedLine({ merged, onUndone, onError }: { merged: Merged; onUndone: () => void; onError: (e: unknown) => void }) {
+  return (
+    <span className="tk-owing-merge" data-testid="merged">
+      <span>
+        Merged {merged.from_name} into {merged.into_name}.
+      </span>
+      <button type="button" className="link" onClick={() => post(`/v1/debtors/merges/${merged.id}/undo`).then(() => (onUndone(), owingChanged()), onError)}>
+        Undo
+      </button>
+    </span>
+  );
+}
+
 /** Someone paid: who, how much, how; what it pays (the ones chosen first,
  * else oldest first), what is left and what is kept as credit; Record. */
 export function SomeonePaidSheet({
@@ -188,6 +226,7 @@ export function SomeonePaidSheet({
   inChat = false,
   onClose,
   onDone,
+  onPaid,
 }: {
   who?: Debtor;
   name?: string;
@@ -195,6 +234,8 @@ export function SomeonePaidSheet({
   inChat?: boolean;
   onClose: () => void;
   onDone?: () => void;
+  /** Outside a chat, where no card is kept: what was recorded, to undo there. */
+  onPaid?: (r: DebtPaid) => void;
 }) {
   const [who, setWho] = useState<Debtor | undefined>(given);
   const [picked, setPickedId] = useState("");
@@ -252,7 +293,7 @@ export function SomeonePaidSheet({
           const sig = `${who.customer_id}|${kobo}|${how}|${into ?? ""}|${first}`;
           const key = keys.current.get(sig) ?? newKey("paid");
           keys.current.set(sig, key);
-          const r = await postOnce<{ amount_kobo: number; name: string }>("/v1/debtors/payments", key, {
+          const r = await postOnce<DebtPaid>("/v1/debtors/payments", key, {
             customer_id: who.customer_id,
             amount_kobo: kobo,
             how,
@@ -261,7 +302,10 @@ export function SomeonePaidSheet({
             in_chat: inChat || undefined,
           });
           owingChanged();
-          if (!inChat) toast(`Recorded ${naira(r.amount_kobo)} from ${r.name}`);
+          if (!inChat) {
+            toast(`Recorded ${naira(r.amount_kobo)} from ${r.name || who.name}${r.credit_kobo > 0 ? `. ${naira(r.credit_kobo)} is kept as their credit` : ""}`);
+            onPaid?.({ ...r, name: r.name || who.name });
+          }
           return null;
         }}
         onSaved={() => (onDone?.(), onClose())}
@@ -310,6 +354,12 @@ export function SomeonePaidSheet({
             <input value={named} onChange={(e) => setNamed(e.target.value)} placeholder="gtbank/shop" autoComplete="off" data-testid="account-name" />
           </KitField>
         )}
+        {p && p.parts.length === 0 && p.credit_kobo > 0 && (
+          <p className="tk-owing-note" data-testid="all-credit">
+            {who?.name} owes nothing. {naira(p.credit_kobo)} is kept as their credit, taken off their next invoice.
+          </p>
+        )}
+        {p && p.parts.length > 0 && <p className="tk-owing-note">The customer may be sent a receipt.</p>}
         {p && p.parts.length > 0 && (
           <section className="tk-owing-pays" aria-label="It pays">
             <span className="tk-owing-pays-head">
@@ -390,9 +440,9 @@ function MergeSheet({ a, b, onClose }: { a: Debtor; b: Debtor; onClose: (merged?
 export async function remindAllDebtors(count: number, confirm: (a: Ask) => Promise<boolean>, onError: (e: unknown) => void) {
   if (!(await confirm({ title: `Send to ${count} customers?`, body: "Each gets what they owe and a way to pay.", ok: "Send" }))) return;
   try {
-    const r = await postOnce<{ sent: number; reminded: unknown[] }>("/v1/debtors/remind", newKey("remind"), { all: true });
+    const r = await postOnce<{ sent: number; reminded: { why?: string }[] }>("/v1/debtors/remind", newKey("remind"), { all: true });
     const missed = r.reminded.length - r.sent;
-    toast(r.sent === 0 ? "Nothing went: no one could be reached" : missed > 0 ? `Sent to ${r.sent}; ${missed} could not be reached` : `Sent to ${r.sent}`, r.sent === 0 ? "error" : "success");
+    toast(r.sent === 0 ? `Nothing went${r.reminded.find((x) => x.why)?.why ? `: ${r.reminded.find((x) => x.why)?.why}` : ": no one could be reached"}` : missed > 0 ? `Sent to ${r.sent}; ${missed} could not be reached` : `Sent to ${r.sent}`, r.sent === 0 ? "error" : "success");
   } catch (e) {
     onError(e);
   }
@@ -481,20 +531,7 @@ export function DebtorsChatCard({ card, may, id }: { card: DebtorsCard; may: boo
           </button>
         </span>
       )}
-      {merged && (
-        <span className="tk-owing-merge" data-testid="merged">
-          <span>
-            Merged {merged.from_name} into {merged.into_name}.
-          </span>
-          <button
-            type="button"
-            className="link"
-            onClick={() => post(`/v1/debtors/merges/${merged.id}/undo`).then(() => (setMerged(undefined), owingChanged()), setError)}
-          >
-            Undo
-          </button>
-        </span>
-      )}
+      {merged && <MergedLine merged={merged} onUndone={() => setMerged(undefined)} onError={setError} />}
       <ErrorBox error={error} />
       {may && (
         <span className="tk-alert-acts">
@@ -523,6 +560,7 @@ export function CustomerOwingSheet({
   others,
   onClose,
   onMerged,
+  onPaid,
   inChat = true,
   beside,
 }: {
@@ -533,7 +571,8 @@ export function CustomerOwingSheet({
   onClose: () => void;
   /** Opened from the chat's card: a payment recorded is kept there as a card. */
   inChat?: boolean;
-  onMerged?: (m: { id: string; from_name: string; into_name: string }) => void;
+  onMerged?: (m: Merged) => void;
+  onPaid?: (r: DebtPaid) => void;
   /** In the page beside the list, not over it (WhoOwes.tsx). */
   beside?: boolean;
 }) {
@@ -556,7 +595,7 @@ export function CustomerOwingSheet({
       setError(e);
     }
   };
-  if (paying && !beside) return <SomeonePaidSheet who={d} inChat={inChat} onClose={onClose} />;
+  if (paying && !beside) return <SomeonePaidSheet who={d} inChat={inChat} onPaid={onPaid} onClose={onClose} />;
   if (merging && !beside) return <MergeSheet a={d} b={merging} onClose={(m) => (m && onMerged?.(m), onClose())} />;
   const contact = d.phone ?? d.email ?? "";
   const inside = (
@@ -622,7 +661,7 @@ export function CustomerOwingSheet({
         <PageHeader title={d.name} />
         {inside}
         {node}
-        {paying && createPortal(<SomeonePaidSheet who={d} inChat={inChat} onClose={() => setPaying(false)} />, document.body)}
+        {paying && createPortal(<SomeonePaidSheet who={d} inChat={inChat} onPaid={onPaid} onClose={() => setPaying(false)} />, document.body)}
         {merging &&
           createPortal(
             <MergeSheet
@@ -653,12 +692,8 @@ export function DebtPaidChatCard({ card, may }: { card: DebtPaidCard; may: boole
   const [error, setError] = useState<unknown>();
   const { confirm, node } = useConfirm();
   const undo = async () => {
-    if (!(await confirm({ title: "Undo this payment?", body: `${card.name} will owe what it paid again.`, ok: "Undo", danger: true }))) return;
     try {
-      await post(`/v1/debtors/payments/${encodeURIComponent(card.entry_id)}/undo`);
-      setUndone(true);
-      owingChanged();
-      toast("Payment undone");
+      if (await undoDebtPayment(card.entry_id, card.name, confirm)) setUndone(true);
     } catch (e) {
       setError(e);
     }

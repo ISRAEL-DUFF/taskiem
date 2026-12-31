@@ -50,14 +50,14 @@ This page is about finding and reading your stock. Adding items, recording goods
 ## Where to find it
 
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top.
-- **Web, everyone else:** there is no Stock in your menu. Open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**. An owner whose **Online shop** part is off uses this way too.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**. An owner whose **Online shop** part is off sees it there too.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. Or, in your chat with Taskiem, open the **Stock** tool and tap **Open stock**.
 - **Chat:** in your chat with Taskiem, type `stock` to see what is low, or `stock rice` for one item.
 
 ## Who can use it
 
 - **Owner, admin, shift manager, cashier and builder** can see stock and change it.
-- **Operator, auditor and viewer** can see stock but not change it. On the web they still see the buttons, but pressing one ends with "You do not have access to this. An owner can give it to you, under Team."
+- **Operator, auditor and viewer** can see stock but not change it. They do not see the buttons that change it.
 - **Only an owner or an admin** can turn stock on the first time with **Keep my stock**.
 
 The **Stock** part of Taskiem must be on for your business. WhatsApp and Telegram may not be on yet for every business. Your chat with Taskiem inside the app answers the same words.
@@ -110,7 +110,7 @@ On a small screen, such as a phone's browser, the row says all of this itself, a
 - One item: type `stock rice` or `how many rice`. If you have more than one kind of rice, Taskiem lists them. Reply with the number.
 - A group of items: type the category's name, such as `soft drinks`, or `show me soft drinks`. This works if you gave your products categories. It shows 10 at a time. Send `more` for the rest.
 
-**What happens next:** nothing changes. In chat, the answer for one item also says what last changed it, such as "Last: received 6 bags, 20:50."
+**What happens next:** nothing changes. In chat, the answer for one item also says what last changed it, such as "Last: received 6 bags, 20:50." or "Last: 2 cartons taken off, 20:50."
 
 **To undo it:** nothing to undo when you look.
 
@@ -159,7 +159,7 @@ Type `stock`, `low stock` or `what is low`. Taskiem lists up to 10 low items, ea
 
 **On the web**
 
-Open the Stock page. **Today's sales** is at the top, with the total, how much came by cash, transfer, terminal and credit, and how many sales are waiting for money. The total includes the ones still waiting. The sales are listed under **Sold today**.
+Open the Stock page. **Today's sales** is at the top, with the total, how much came by cash, transfer, POS and credit, and how many sales are waiting for money. The total includes the ones still waiting. The sales are listed under **Sold today**.
 
 **On the phone**
 
@@ -181,7 +181,7 @@ Type `how did we do today`. The total in chat can be bigger than the one on the 
 2. Its changes are under **History**.
 3. To see the changes of every item, close it and go down to **Every change**. To see one kind of change, choose it where it says **Every reason**.
 
-On a small screen, such as a phone's browser, press **History** beside the item. The list at the end of the page then shows only that item's changes. Press **Every item** to see them all again.
+On a small screen, such as a phone's browser, press **History** beside the item. The page moves to the end, where the list shows only that item's changes. Press **Every item** to see them all again.
 
 **On the phone**
 
@@ -194,7 +194,7 @@ On a small screen, such as a phone's browser, press **History** beside the item.
 
 You cannot see the history in chat. `stock rice` tells you only the last change.
 
-**What happens next:** each line says what changed, the reason, the date and time, the number after it, and any note. The list shows the latest 50 changes. It does not say who made the change.
+**What happens next:** each line says what changed, the reason, the date and time, the number after it, any note, and who made the change. The list shows the latest 50 changes.
 
 **To undo it:** nothing to undo when you look. A line in the history cannot be edited or deleted. To correct a count, record another change.
 
@@ -242,10 +242,10 @@ Looking at stock sends nothing to anyone, and customers never see the Stock page
 | What you see | Why | What to do |
 | --- | --- | --- |
 | "Stock is not turned on for your business. Ask an owner to turn it on." | The Stock part is off. | An owner turns it on in Settings, under **What your business uses**. |
-| In chat, `stock` answers "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." although you could see stock before | The Stock part may have been turned off. Chat gives this answer then too. | Open the Stock page to see which it is. If the part is off, an owner turns it on. |
-| "You do not have access to this. An owner can give it to you, under Team." | Your role can see stock but not change it. | Ask an owner to change your role. |
+| In chat, `stock` answers "The Stock part of Taskiem is off in Ada's Kitchen." | Somebody turned the part off. | An owner turns it on in Settings, under **What your business uses**. |
+| There is no **Record stock** or **Change** | Your role can see stock but not change it. | Ask an owner to change your role. |
 | "Give your items a reorder level, and they show here when they run low." | No item has a low number yet. | Change each item and fill in **Reorder at** on the web, or **Low at** on the phone. |
-| "Nothing in your catalogue is called garri." | No item has that name. If the item is sold under another name, chat knows only the name it is sold as. | Type the name it is sold as, or look on the Stock page. |
+| "Nothing in your catalogue is called garri." | No item has that name. | Check the spelling, or look on the Stock page. |
 | "More than one matches. Which one?" | Several items have that word in their name. | Reply with the number beside the one you mean, or its full name. |
 | "What you count did not load" on the phone | The list could not be read. The reason is under it. | Pull the page down to try again. |
 | "You're offline. This shows when you're back online." on the phone | There is no network. | Get back online and pull the page down. |
@@ -254,7 +254,6 @@ Looking at stock sends nothing to anyone, and customers never see the Stock page
 ## What it does not do
 
 - It does not keep a separate count for each branch or shop. There is one count for the whole business.
-- It does not show who made a change.
 - It shows only the latest 50 changes. Older ones are in **Tables**, **Stock movements**, on the web.
 - On the phone, the Stock page has no search box of its own. The **Stock** tool in the chat with Taskiem has one.
 - It does not order anything by itself.
@@ -266,7 +265,7 @@ Looking at stock sends nothing to anyone, and customers never see the Stock page
 
 **Is "at cost" my profit?** No. It is what you paid for the goods still on your shelves. Items with no cost price add nothing to it.
 
-**Why do I not see Stock in the menu?** It is under **Storefront** on the web, and only an owner or an admin sees that. Everyone else opens it from the **Stock** tool in the chat with Taskiem.
+**Why do I not see Stock in the menu?** For an owner or an admin with an **Online shop**, it is under **Storefront** on the web. Everyone else who can see stock has **Stock** in the menu, under Selling. If you see neither, the **Stock** part may be off, or your role cannot see stock.
 
 **Do customers see how many I have left?** They never see this page or your cost prices. Some places where people order do show how many are left, such as when a linked business chooses from your shop, or on a page for one product if you turned that on.
 

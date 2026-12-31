@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -703,11 +705,25 @@ func (s *Server) inviteOut(ctx context.Context, c *chat, n officeSaid, said bool
 
 // --- lists ---
 
+// pageItemRe is "item VIP ticket 5000", as "add item …" says it.
+var pageItemRe = regexp.MustCompile(`(?i)^(?:item|dish)\s+\S.*\d`)
+
 // listAddOut is an entry for one of the lists kept.
 func (s *Server) listAddOut(ctx context.Context, c *chat, n officeSaid) (namedOut, bool, error) {
 	// "add a column town to customers", said aloud: a column, never an entry.
 	if m := addColumnRe.FindStringSubmatch("add " + strings.TrimSpace(n.Who) + " to " + strings.TrimSpace(n.What)); m != nil {
 		return namedOut{Cmd: "add column " + m[1] + " to " + m[2], Kind: "waiting", Action: "lists.add"}, true, nil
+	}
+	// "add item VIP ticket 5000 to Events", with a page of that name: an
+	// item of the page, never an entry of the table behind it.
+	if pageItemRe.MatchString(strings.TrimSpace(n.Who)) {
+		if _, list, ok, err := s.chatFronts(ctx, c); err == nil && ok {
+			for _, f := range list {
+				if _, has := frontList(f); has && f.Slug != "" && matchKey(f.Name) == matchKey(n.What) {
+					return namedOut{}, false, nil
+				}
+			}
+		}
 	}
 	if _, err := s.tables(); err != nil {
 		return namedOut{}, false, nil //nolint:nilerr // no lists here
@@ -1005,8 +1021,40 @@ func autosLike(list []autoOne, said string) []autoOne {
 	return hit
 }
 
+// oneToCancel is one booking or order to call off, not named.
+var oneToCancel = regexp.MustCompile(`(?i)^(?:an?|one|this|that)\s+(booking|appointment|reservation|order)$`)
+
+// formOn is the button of a form that is on and hands what it takes to an
+// automation, "" when none does: stopped, it would leave customers sending
+// what nobody is asked to accept.
+func (s *Server) formOn(ctx context.Context, c *chat, wf uuid.UUID) (string, error) {
+	form := ""
+	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		acts, err := storefront.Actions(ctx, tx, c.tenant.ID)
+		if errors.Is(err, storefront.ErrNotFound) {
+			return nil
+		}
+		for _, a := range acts {
+			if a.Enabled && a.Workflow != nil && *a.Workflow == wf {
+				form = a.Label
+				return nil
+			}
+		}
+		return err
+	})
+	return form, err
+}
+
 // autoOut is an automation to run or to stop, by its name.
 func (s *Server) autoOut(ctx context.Context, c *chat, n officeSaid, said bool) (namedOut, bool, error) {
+	if m := oneToCancel.FindStringSubmatch(n.What); n.Do == officeEnd && !n.Sure && m != nil {
+		// One of them, not the automation that handles them all.
+		list, how := "bookings", "cancel booking AD-7QX4KD"
+		if strings.HasPrefix(strings.ToLower(m[1]), "order") {
+			list, how = "orders", "cancel order AD-7QX4KD"
+		}
+		return s.tellAt(ctx, c, "", "", c.t("wa.office.cancel_which", "list", list, "how", how)), true, nil
+	}
 	list, err := s.autosOf(ctx, c)
 	if err != nil {
 		return namedOut{}, false, err
@@ -1033,6 +1081,12 @@ func (s *Server) autoOut(ctx context.Context, c *chat, n officeSaid, said bool) 
 		out.Cmd = cmd + hit[0].Name
 		return out, true, nil
 	case len(hit) == 1:
+		// A form on the page uses it: it is not stopped, and why.
+		if form, err := s.formOn(ctx, c, hit[0].ID); err != nil {
+			return namedOut{}, false, err
+		} else if form != "" {
+			return s.tellAt(ctx, c, "", "", c.t("wa.office.end_form", "name", whatsapp.SafeText(hit[0].Name), "form", whatsapp.SafeText(form))+s.linkLine(c, "/storefront")), true, nil
+		}
 		// Typed, it is asked first.
 		out.Ask = c.t("wa.office.end_ask", "name", whatsapp.SafeText(hit[0].Name))
 		out.Choices = []namedChoice{{c.t("wa.office.end_yes"), cmd + hit[0].Name}}

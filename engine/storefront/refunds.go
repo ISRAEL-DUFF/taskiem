@@ -10,6 +10,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/payouts"
 )
 
@@ -127,7 +128,7 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 	if ord.RefundKobo() <= 0 {
 		return ord, nil // given back item by item already; each was told
 	}
-	err = o.tell(ctx, tenant, reference, "Your refund of "+FormatNaira(ord.RefundKobo())+" for "+reference+" has been started. It reaches you in about 5 to 10 working days.",
+	err = o.tell(ctx, tenant, reference, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.refund_started", "amount", FormatNaira(ord.RefundKobo()), "reference", reference),
 		"refund:"+reference)
 	return ord, err
 }

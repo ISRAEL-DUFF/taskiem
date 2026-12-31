@@ -176,7 +176,7 @@
           "on_timeout": "reject",
           "subject": {
             "order": "=trigger.body.reference",
-            "total": "=trigger.body.total",
+            "total": "=steps.decline.output.refund",
             "action": "Approve to refund the customer now (a card payment through Paystack; a bank transfer you send back from your bank and mark refunded); reject if you will refund them yourself"
           }
         }

@@ -91,10 +91,10 @@ You cannot do this by typing.
 
 1. On the form, choose any payment except the last one.
 2. If you see **Paystack**, choose your Paystack account, or **Connect another…** to add one.
-3. If you see **Payments connection**, choose from the list. **taskiem (iswallet: bank transfer)** is your Taskiem wallet.
+3. If you see **Payments connection**, choose from the list. **Your Taskiem wallet (bank transfer)** is your wallet.
 4. Press **Save**.
 
-The form starts on Paystack, even if you only have a Taskiem wallet. Choose the wallet yourself, or customers cannot pay.
+The form starts on Paystack. If you have only a Taskiem wallet that receives money, it starts on your wallet.
 
 **On the phone**
 
@@ -144,7 +144,7 @@ You cannot do this by typing.
 2. Tick **Keep the deposit when a customer cancels a paid booking (otherwise they are refunded in full)**.
 3. Press **Save**.
 
-You keep everything the customer paid, not only a deposit. If they paid the full price, you keep the full price. The customer's page still tells them "Your payment will be refunded." when they are about to cancel, so tell customers your rule before they pay.
+You keep everything the customer paid, not only a deposit. If they paid the full price, you keep the full price. When they are about to cancel, the customer's page says that what they paid will not be refunded, and how much. It is fairer to tell them your rule before they pay too.
 
 **On the phone**
 
@@ -154,7 +154,7 @@ The app cannot do this. Use your phone's browser.
 
 You cannot do this by typing.
 
-**What happens next:** when a customer cancels a paid booking, it shows **Cancelled**, not **Refund due**. If you cancel it yourself, the money is always due back to them.
+**What happens next:** when a customer cancels a paid booking, it shows **Cancelled**, not **Refund due**, and your notice says how much you keep. If you cancel it yourself, the money is always due back to them.
 
 **To undo it:** take the tick away and press **Save**.
 
@@ -196,7 +196,7 @@ Pay before the time on the page. You have a day after the business accepts. When
 
 - **What it does:** says which account takes the money.
 - **Choices:** a Paystack account, your Taskiem wallet, or another payment company you connected that makes account numbers.
-- **Starts as:** the Paystack account named "main".
+- **Starts as:** the Paystack account named "main", or your Taskiem wallet if that is all you have.
 - **When you change it:** payments asked for from then on go to the new account.
 - **Who can change it:** an owner or an admin.
 - **Where:** web, on the form, when payment is online. It is called **Payments connection** when you have more than Paystack, and **Paystack** when you do not.
@@ -285,7 +285,7 @@ Yes. The order or the time is held until the time on their page. If they do not 
 No. While the order is still open, it is counted even after the time on the account number passed. If the customer had to pay when ordering, the time ran out, and all the money comes within a day after that, the order goes ahead as if it was paid in time. In every other case, such as an order you accepted and they paid too late, or one you cancelled, the order shows **Refund due**: you and the customer are both told that the money must go back.
 
 **What if I decline a booking that was paid for?**
-The customer is told the payment will be refunded. The owner is asked "Refund the customer?" in **Approvals**. The total there is the full price, also when only a deposit was paid. Give back only what they paid.
+The customer is told the payment will be refunded. The owner is asked "Refund the customer?" in **Approvals**. The total there is what they paid: only the deposit, if only the deposit was paid.
 
 **What does Taskiem or Paystack charge for each payment?**
 This page does not say. See Fees (`money/fees`).

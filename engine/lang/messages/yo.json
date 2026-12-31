@@ -425,6 +425,31 @@
       "text": "A ti gba ìbéèrè yín ({reference}), a ó sì dáhùn láìpẹ́.",
       "reviewed": false
     },
+    "customer.booking_cancelled": {
+      "text": "Òwò náà ti fagi lé ìfiṣúra rẹ {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled their booking"
+    },
+    "customer.hire_cancelled": {
+      "text": "Òwò náà ti fagi lé ohun tí o yá {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled a hire of theirs; {when} is its days"
+    },
+    "customer.cancelled_reason": {
+      "text": "Ìdí: {reason}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: the business's own words for why"
+    },
+    "customer.cancelled_refund": {
+      "text": "A ó dá owó rẹ padà fún ọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: it was paid"
+    },
+    "customer.booking_unanswered": {
+      "text": "Ẹ má bínú, a kò lè fìdí ìfiṣúra rẹ {reference} múlẹ̀ lásìkò. O lè fi àkókò mìíràn ṣúra.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business never answered their booking, so it is closed"
+    },
     "customer.order_confirmed_delivery": {
       "text": "A ti fìdí àṣẹ yín {reference} múlẹ̀. A ó mú un wá láìpẹ́.",
       "reviewed": false
@@ -639,6 +664,34 @@
     },
     "customer.order_link_expired": {
       "text": "Ìjápọ̀ ìsanwó fún {reference} ti parí, nítorí náà a ti fagilé àṣẹ náà. Ẹ lè tún ra.",
+      "reviewed": false
+    },
+    "customer.order_no_way_to_pay": {
+      "text": "Ẹ má bínú, {reference} kò lè tẹ̀síwájú: a kò tíì lè gba owó lórí ayélujára. Ẹ kàn sí wa tààrà láti san.",
+      "reviewed": false
+    },
+    "customer.order_unpaid_closed": {
+      "text": "A kò san owó àṣẹ rẹ {reference} ní àkókò, nítorí náà a ti pa á dé. O lè tún ra.",
+      "reviewed": false
+    },
+    "customer.prices_changed": {
+      "text": "Iye owó ti yí padà láti ìgbà tí o ti fi {reference} ránṣẹ́.",
+      "reviewed": false
+    },
+    "customer.prices_changed_gone": {
+      "text": "Èyí tí kò sí mọ́: {items}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_total": {
+      "text": "Àpapọ̀ owó ti di {total}. Jẹ́rìí sí i tàbí fagilé e láàárín ọjọ́ kan: {link}",
+      "reviewed": false
+    },
+    "customer.refund_started": {
+      "text": "A ti bẹ̀rẹ̀ sí í dá {amount} padà fún ọ fún {reference}. Yóò dé ọ̀dọ̀ rẹ láàárín ọjọ́ iṣẹ́ 5 sí 10.",
+      "reviewed": false
+    },
+    "customer.refund_sent": {
+      "text": "A ti dá owó {amount} tí o san fún {reference} padà sí ọ. Kàn sí wa bí kò bá tíì dé ọ̀dọ̀ rẹ.",
       "reviewed": false
     },
     "customer.order_paid_delivery": {
@@ -3685,6 +3738,11 @@
       "text": "A ti gbé ìfiṣúra {ref} sí {to}. A ó sọ fún oníbàárà.",
       "reviewed": false
     },
+    "wa.booking.moved_waiting": {
+      "text": "A ti sún àyè {ref} sí {to}. O kò tíì gbà á: a ó sọ fún oníbàárà nígbà tí o bá gbà á.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A booking not accepted yet was moved: its customer hears once it is accepted"
+    },
     "wa.booking.none_today": {
       "text": "Kò sí ìfiṣúra lónìí.",
       "reviewed": false
@@ -5026,6 +5084,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: which invoice to void"
     },
+    "wa.invoice.void_who": {
+      "text": "A kò fagi lé nǹkan kan: ó lè ju oníbàárà kan lọ. Ẹ fi *void* àti nọ́mbà ìwé owó náà ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void for a name several customers match; above what each owes"
+    },
     "wa.invoice.void_unknown": {
       "text": "Kò sí ìwé owó {number}.",
       "reviewed": false,
@@ -5034,6 +5097,11 @@
     "wa.invoice.how": {
       "text": "Ẹ sọ ẹni tí, iye owó àti ohun tí ó jẹ́ fún, báyìí: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false
+    },
+    "wa.invoice.due_unclear": {
+      "text": "Mi ò mọ ìgbà tí a ó san án láti inú *{words}*. A kò ṣe nǹkan kan. Ẹ tún un sọ pẹ̀lú ọjọ́ náà, bí *by Friday*, tàbí kí ẹ yọ ọ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice of several items whose due day could not be read; keep the example in English"
     },
     "wa.invoice.not_sent": {
       "text": "Kò lọ. Kò sí ohun tí a fi pamọ́.",
@@ -5260,7 +5328,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Mi ò lè yí i padà nípa títẹ̀. Ṣí i kí o sì yí i padà níbẹ̀: títà ní Stock, pẹ̀lú Undo this sale; owó ní Money, pẹ̀lú Take it out; gbèsè ní Customers. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o sì tẹ Undo.",
+      "text": "Mi ò lè yí i padà nípa títẹ̀. Ṣí i kí o sì yí i padà níbẹ̀: títà ní Stock, pẹ̀lú Undo this sale; owó ní Money, pẹ̀lú Take it out; gbèsè ní Debtors. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o sì tẹ Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -5769,8 +5837,9 @@
       "reviewed": false
     },
     "wa.shop.ask_photo": {
-      "text": "5/5. Fi fọ́tò tàbí àmì rẹ ránṣẹ́ fún òkè ojú-ìwé náà, tàbí fèsì *skip*.",
-      "reviewed": false
+      "text": "5/5. Fi àmì rẹ ránṣẹ́, tàbí fọ́tò tí yóò dúró fún òwò rẹ lókè ojú-ìwé náà, tàbí fèsì *skip*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Set-up question 5"
     },
     "wa.shop.ask_tagline": {
       "text": "2/5. Ní ìlà kan, kí lò ń tà? Fún àpẹẹrẹ: Jollof ilé àti small chops. Fèsì *skip* láti fi sílẹ̀.",
@@ -5993,7 +6062,7 @@
       "reviewed": false
     },
     "wa.shop.hidden_now": {
-      "text": "Ó ti kúrò lójú ewé rẹ báyìí.",
+      "text": "Àwọn oníbàárà ṣì ń rí i lójú ìwé rẹ, a kọ Unavailable sí i, wọn kò sì lè pè é.",
       "reviewed": false,
       "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
@@ -6001,12 +6070,55 @@
       "text": "Ó ti wà lórí ojú-ìwé rẹ báyìí.",
       "reviewed": false
     },
+    "wa.shop.after_check": {
+      "text": "Àwọn oníbàárà yóò rí i nígbà tí Taskiem bá ti yẹ ojú-ìwé rẹ wò tí ó sì ti bẹ̀rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a change to a page that waits for its first check by Taskiem"
+    },
+    "wa.shop.item_refused": {
+      "text": "A ti fi pamọ́, ṣùgbọ́n àwọn oníbàárà kò lè rí i: a kò gbà á láàyè lójú ìwé gbangba ({reason}). Yí orúkọ tàbí iye rẹ̀ padà nínú app.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added whose words or price are not allowed on a public page; {reason} is why"
+    },
+    "wa.shop.item_checked": {
+      "text": "Ó ti wà lójú ìwé rẹ báyìí. Taskiem yóò tún wò ó, nítorí orúkọ tàbí iye rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added that is on the page and that a person at Taskiem will look at"
+    },
     "wa.shop.opened": {
       "text": "A ti tún ṣí ṣọ́ọ̀bù rẹ.",
       "reviewed": false
     },
     "wa.shop.order_detail": {
       "text": "*{ref}*: {status}\n{items}\nÀpapọ̀: {total}\nOníbàárà: {customer}\nA gbà á {when}",
+      "reviewed": false
+    },
+    "wa.shop.kind.quote": {
+      "text": "ìbéèrè fún iye owó",
+      "reviewed": false
+    },
+    "wa.shop.status.received_quote": {
+      "text": "ń dúró de iye owó rẹ",
+      "reviewed": false
+    },
+    "wa.shop.status.received_enquiry": {
+      "text": "ń dúró de ìdáhùn rẹ",
+      "reviewed": false
+    },
+    "wa.shop.status.received_callback": {
+      "text": "ń dúró de ìpè rẹ",
+      "reviewed": false
+    },
+    "wa.shop.status.quoted": {
+      "text": "a ti fi iye owó ránṣẹ́, ń dúró kí oníbàárà gbà á",
+      "reviewed": false
+    },
+    "wa.shop.request_detail": {
+      "text": "*{ref}*: {status}\n{items}\nOníbàárà: {customer}\nA gbà á {when}",
+      "reviewed": false
+    },
+    "wa.shop.order_settings": {
+      "text": "Àwọn ètò Orders wà lórí wẹ́ẹ̀bù àti fóònù. Lórí fóònù: Orders, lẹ́yìn náà ètò rẹ̀. Lórí wẹ́ẹ̀bù: {url}",
       "reviewed": false
     },
     "wa.shop.orders_head": {
@@ -6145,6 +6257,11 @@
       "text": "A ti fi iṣẹ́ *{name}* kún.",
       "reviewed": false
     },
+    "wa.shop.service_exists": {
+      "text": "*{name}* ti wà nínú àwọn iṣẹ́ rẹ ní {price}. Fún èyí ní orúkọ mìíràn, tàbí yí ìyẹn padà ní Services.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: add service with a name already there"
+    },
     "wa.shop.service_hint": {
       "text": "Àwọn oníbàárà lè fipamọ́ rẹ̀ nígbà tí a bá tan ìfipamọ́: ẹ fèsì *turn on orders*.",
       "reviewed": false
@@ -6258,7 +6375,11 @@
       "reviewed": false
     },
     "wa.stock.off_denied": {
-      "text": "{org} kò tíì máa tọ́jú ọjà, bíbẹ̀rẹ̀ rẹ̀ sì nílò storefront.manage, èyí tí ipa rẹ kò ní.",
+      "text": "{org} kò tíì máa tọ́jú ọjà nínú Taskiem, ipa rẹ kò sì lè bẹ̀rẹ̀ rẹ̀. Béèrè lọ́wọ́ olùní tàbí admin.",
+      "reviewed": false
+    },
+    "wa.stock.part_off": {
+      "text": "Apá Stock ti Taskiem wà ní pípa ní {org}. Olùní ni ó ń tan án nínú Settings, What your business uses.",
       "reviewed": false
     },
     "wa.stock.denied": {
@@ -6314,7 +6435,11 @@
       "reviewed": false
     },
     "wa.stock.reason_adjustment": {
-      "text": "ṣàtúnṣe ní {qty}",
+      "text": "a fi {qty} kún un ní ọwọ́",
+      "reviewed": false
+    },
+    "wa.stock.reason_adjustment_down": {
+      "text": "a yọ {qty} kúrò",
       "reviewed": false
     },
     "wa.stock.reason_count": {
@@ -6725,6 +6850,10 @@
       "text": "Ṣé kí a fi *{name}* kún olùpèsè{items}? Wọn yóò gba ìjápọ̀ nípasẹ̀ SMS láti gba àṣẹ rẹ lórí WhatsApp.",
       "reviewed": false
     },
+    "wa.supplier.exists": {
+      "text": "*{name}* ti jẹ́ olùpèsè rẹ tẹ́lẹ̀. Fi *suppliers* ránṣẹ́ láti rí àkójọ náà.",
+      "reviewed": false
+    },
     "wa.supplier.added": {
       "text": "A ti fi {name} kún un. Fi *order from {name}* ránṣẹ́ nígbà tí ọjà wọn bá kéré.",
       "reviewed": false
@@ -6746,8 +6875,24 @@
       "text": "• {name}: àṣẹ {open} tí ó ṣí sílẹ̀, gbèsè {owed}",
       "reviewed": false
     },
+    "wa.suppliers.line_no_owed": {
+      "text": "• {name}: àṣẹ {open} tí ó ṣí sílẹ̀",
+      "reviewed": false
+    },
     "wa.order.which": {
       "text": "Olùpèsè ju ẹyọ kan lọ ló bá *{name}* mu: {list}.",
+      "reviewed": false
+    },
+    "wa.order.which_item": {
+      "text": "Ọjà ju ẹyọ kan lọ láti {business} ló bá *{name}* mu: {list}. Fi í ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú orúkọ kíkún.",
+      "reviewed": false
+    },
+    "wa.order.kept_draft": {
+      "text": "A kò fi ránṣẹ́. {reference} ṣì jẹ́ àkọsílẹ̀ nínú Orders to suppliers lórí ojú-ìwé Stock: fi í ránṣẹ́ láti ibẹ̀, tàbí fagi lé e níbẹ̀.",
+      "reviewed": false
+    },
+    "wa.order.kept_drafts": {
+      "text": "A kò fi wọ́n ránṣẹ́. {references} ṣì jẹ́ àkọsílẹ̀ nínú Orders to suppliers lórí ojú-ìwé Stock: fi wọ́n ránṣẹ́ láti ibẹ̀, tàbí fagi lé wọn níbẹ̀.",
       "reviewed": false
     },
     "wa.order.no_supplier": {
@@ -6773,6 +6918,14 @@
     },
     "wa.order.second": {
       "text": "A ti kọ {reference} sílẹ̀. Ó ju ààlà rẹ ti {limit} lọ, nítorí náà olùní mìíràn tàbí alábòójútó ni yóò fi ránṣẹ́: *send {reference}*, tàbí Approve and send lórí ojú-ìwé Stock.",
+      "reviewed": false
+    },
+    "wa.order.second_ask_title": {
+      "text": "{reference} ń dúró de ìfọwọ́sí rẹ",
+      "reviewed": false
+    },
+    "wa.order.second_ask": {
+      "text": "Àṣẹ {reference} sí *{supplier}* fún {amount} ju ààlà yín lọ, nítorí náà ẹnì kejì ni yóò fọwọ́ sí i. Fọwọ́ sí i kí o fi ránṣẹ́ nínú Taskiem, tàbí fi *send {reference}* ránṣẹ́ nínú ìfọ̀rọ̀wérọ̀.",
       "reviewed": false
     },
     "wa.order.marked_confirmed": {
@@ -6850,6 +7003,14 @@
       "text": "Ìkà ọjà {count}:",
       "reviewed": false
     },
+    "wa.count.confirm_one": {
+      "text": "Ìkà ọjà 1:",
+      "reviewed": false
+    },
+    "wa.count.which": {
+      "text": "Ọjà ju ẹyọ kan lọ ló bá *{name}* mu: {list}. Fi ìkà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú orúkọ kíkún.",
+      "reviewed": false
+    },
     "wa.count.line": {
       "text": "• {item}: {had} → {counted}",
       "reviewed": false,
@@ -6861,6 +7022,10 @@
     },
     "wa.count.done": {
       "text": "A ti ka {reference}: ọjà {changed} yí padà.",
+      "reviewed": false
+    },
+    "wa.count.done_one_changed": {
+      "text": "A ti ka {reference}: ọjà 1 yí padà.",
       "reviewed": false
     },
     "wa.count.done_one": {
@@ -7398,7 +7563,7 @@
       "reviewed": false
     },
     "wa.debt.denied_read": {
-      "text": "Ẹ kò lè rí àwọn tó jẹ {org} (ó nílò invoice.read).",
+      "text": "Ẹ kò lè rí àwọn tó jẹ {org}. Ẹ béèrè lọ́wọ́ olówó iṣẹ́ tàbí admin.",
       "reviewed": false
     },
     "wa.debt.no_one": {
@@ -7453,6 +7618,11 @@
       "text": "Ó ti parí: gbèsè {count} tó ṣì wà ti ń tẹ̀lé àwọn òfin yìí báyìí.",
       "reviewed": false
     },
+    "wa.debt.apply_no": {
+      "text": "Àwọn gbèsè tí a ti kọ tẹ́lẹ̀ yóò wà bí wọ́n ṣe wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: new credit terms not applied to the debts already recorded"
+    },
     "wa.debt.transfer_rail": {
       "text": "Kò sí nǹkan láti kọ: Taskiem ń rí owó tó wọ {account}. Iye tí {name} jẹ yóò dín kù nígbà tí transfer náà bá dé tí a sì so ó pọ̀.",
       "reviewed": false
@@ -7482,7 +7652,7 @@
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
-      "text": "Àwọn gbèsè tí a kọ kò ní ní ọjọ́ ìsanwó tàbí ìránnilétí.",
+      "text": "Àwọn oníbàárà kò ní àkókò kan pàtó láti san owó báyìí. Àwọn gbèsè tuntun tí a kọ kò ní ní ọjọ́ ìsanwó tàbí ìránnilétí.",
       "reviewed": false
     },
     "wa.debt.ask_apply": {
@@ -7650,7 +7820,7 @@
       "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
     },
     "wa.everyday.reminded_not": {
-      "text": "A kò rán létí: {names}. Wọ́n ti san, tàbí wọn kò ní fóònù.",
+      "text": "A kò rán létí: {names}. Wọ́n ti san, tàbí wọn kò ní fóònù tàbí ímeèlì, tàbí wọ́n ti gba ọ̀pọ̀ ìfiránṣẹ́ ní wákàtí yìí.",
       "reviewed": false,
       "context": "Draft, not reviewed: Those not sent a reminder"
     },
@@ -9098,7 +9268,7 @@
       "reviewed": false
     },
     "bill.notice.declared": {
-      "text": "*{from}* sọ pé òun ti san {amount} {how} fún {reference}. A ó kà á nígbà tí owó bá dé ọ̀dọ̀ yín tí a sì bá a mu.",
+      "text": "*{from}* sọ pé òun ti san {amount} {how} fún {reference}. Ẹ yẹ̀ ẹ́ wò bóyá owó náà ti dé ọ̀dọ̀ yín. A ó kà á kìkì nígbà tí ẹ bá tẹ Confirm received.",
       "reviewed": false
     },
     "bill.notice.queried_title": {
@@ -9251,6 +9421,22 @@
     },
     "order.link.received": {
       "text": "*{from}* sọ pe gbogbo ọja-ibere {reference} ti de.",
+      "reviewed": false
+    },
+    "order.link.received_auto_title": {
+      "text": "{reference}: a ti gba ìkà rẹ ti ohun tí ó dé",
+      "reviewed": false
+    },
+    "order.link.received_auto": {
+      "text": "*{from}* kò sọ ohun tí ó dé nínú àṣẹ {reference} láàárín ọjọ́ kan, nítorí náà a gba ìkà rẹ. Wọ́n ṣì lè sọ pé kì í ṣe gbogbo rẹ̀ ló dé.",
+      "reviewed": false
+    },
+    "order.link.taken_title": {
+      "text": "A ti ka {reference} sí pé ó ti dé",
+      "reviewed": false
+    },
+    "order.link.taken": {
+      "text": "Kò sí ẹni tí ó sọ ohun tí ó dé nínú àṣẹ {reference} láàárín ọjọ́ kan, nítorí náà a gba ìkà *{supplier}*, ọjà rẹ sì ti pọ̀ sí i. Bí kì í bá ṣe gbogbo rẹ̀ ló dé, ṣí àṣẹ náà kí o tẹ Not all came.",
       "reviewed": false
     },
     "order.link.short_title": {
@@ -10030,6 +10216,10 @@
       "text": "A ti fi *{reference}* ránṣẹ́: {total}, {now} láti san nígbà tí wọ́n bá gbà á. Ó wà títí {until}.",
       "reviewed": false
     },
+    "wa.quote.confirm": {
+      "text": "Ṣé kí a fi iye owó {total} ránṣẹ́ sí *{reference}*? Oníbàárà yóò san {now} láti gbà á. A ó sọ fún un lẹ́sẹ̀kẹsẹ̀, o kò sì lè yí iye owó náà padà lẹ́yìn náà.",
+      "reviewed": false
+    },
     "wa.quote.price": {
       "text": "Sọ iye owó fún *{reference}* ní náírà, bíi *quote {reference} 45000*.",
       "reviewed": false
@@ -10039,7 +10229,7 @@
       "reviewed": false
     },
     "wa.quote.refused": {
-      "text": "A kò lè fi iye owó ránṣẹ́ fún *{reference}*: {why}",
+      "text": "A kò fi iye owó kankan ránṣẹ́ fún *{reference}*: {why}",
       "reviewed": false
     },
     "wa.quotes.head": {
@@ -10171,7 +10361,7 @@
       "reviewed": false
     },
     "customer.quote_requested": {
-      "text": "A ti gba ìbéèrè rẹ {reference}. Wàá gba iye owó lórí SMS, pẹ̀lú ìlànà láti gbà á.",
+      "text": "A ti gba ìbéèrè rẹ {reference}. A ó fi iye owó ránṣẹ́ sí ọ, pẹ̀lú ìlànà láti gbà á.",
       "reviewed": false
     },
     "customer.quote_sent": {
@@ -10225,6 +10415,11 @@
     "customer.hire_late": {
       "text": "{reference} padà dé ní ọjọ́ {days} lẹ́yìn àkókò, nítorí náà a fi owó ìjìyà {late_fee} kún un. Ohun tí ó kù láti san: {balance}.",
       "reviewed": false
+    },
+    "customer.hire_late_no_fee": {
+      "text": "{reference} padà pẹ̀lú ìdádúró ọjọ́ {days}. Èyí tó kù láti san: {balance}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: a hire returned late, with no late fee set, and what is left"
     },
     "customer.chat_order": {
       "text": "Ọjà tí o béèrè {reference}:",
@@ -12538,7 +12733,7 @@
       "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
     "wa.page.made": {
-      "text": "Ojú-ìwé rẹ fún *{name}* ti tàn: {link}\nYí ìlérí rẹ̀, àwọn àmì rẹ̀ àti àwọn àpò rẹ̀ padà ní Fronts nínú web app.",
+      "text": "Ojú-ìwé rẹ fún *{name}* ti tàn: {link}\nYí ìlérí rẹ̀ àti àwọn àmì rẹ̀ padà ní Fronts nínú web app. A kò tíì lè yí àwọn àpò rẹ̀ padà.",
       "reviewed": false,
       "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
@@ -13891,7 +14086,7 @@
       "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
     },
     "wa.named.cannot_noshow": {
-      "text": "Ìfiṣúra {ref} jẹ́ {status}: a kò lè sàmì sí i pé wọn kò wá.",
+      "text": "A kò lè sàmì sí ìfiṣúra {ref} pé wọn kò wá báyìí. Ipò rẹ̀: {status}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
     },
@@ -14302,6 +14497,16 @@
       "text": "Ṣé kí n dá {name} dúró? Kò ní ṣiṣẹ́ mọ́ títí ìwọ yóò fi tún tẹ̀ ẹ́ jáde.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_form": {
+      "text": "N kò dá {name} dúró: fọ́ọ̀mù “{form}” rẹ ń lò ó, ó sì ṣì wà ní títàn. Àwọn oníbàárà ṣì lè fi ránṣẹ́, kò sì ní sí ẹni tí a bi láti gbà á. Láti dá ìbéèrè ọjà dúró fún ìgbà díẹ̀, fi *close shop* ránṣẹ́. Láti yọ fọ́ọ̀mù náà kúrò, pa á lójú ìwé yìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop the automation a form on their page uses, while the form is on; {form} is the form's name, as its customers see it"
+    },
+    "wa.office.cancel_which": {
+      "text": "Èwo ni? Fi *{list}* ránṣẹ́ láti rí wọn, lẹ́yìn náà nọ́ńbà rẹ̀, bíi *{how}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: cancel a booking, cancel an order: which one; {list} is the word that lists them, {how} an example; keep the starred words in English"
     },
     "wa.office.end_kept": {
       "text": "Ó dáa, {name} ṣì ń ṣiṣẹ́.",
@@ -14851,6 +15056,11 @@
     "wa.finish.not_out_not_picked_up": {
       "text": "{rider} kò tíì gbé ìbéèrè {ref}. Láti gbà á padà: *release {ref}*",
       "reviewed": false
+    },
+    "wa.finish.not_out_still_full": {
+      "text": "Kíláàsì náà ṣì kún, nítorí náà a kò fún ẹnikẹ́ni ní àyè. Ìbéèrè náà ṣì wà: fọwọ́ sí i nígbà tí àyè bá ṣí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: yes to offering a class place from the waiting list, refused: no place is free"
     },
     "wa.finish.rider_has": {
       "text": "Ìbéèrè {ref} wà lọ́wọ́ {rider}. Láti gbé e lọ fúnra rẹ, kọ́kọ́ gbà á padà: *release {ref}*",

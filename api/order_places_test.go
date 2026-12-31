@@ -224,14 +224,33 @@ func TestPlaces(t *testing.T) {
 		}
 	}
 
+	// Two places of one name could not be told apart; its own is kept.
+	if e := w.ada.must(400, "POST", "/v1/order-places", map[string]any{"name": "lekki SHOP"}); !strings.Contains(fmt.Sprint(e["error"]), "already have a place called") {
+		t.Errorf("the same name twice: %v", e)
+	}
+	w.ada.must(400, "PUT", "/v1/order-places/"+main, map[string]any{"name": "Lekki shop"})
+	w.ada.must(200, "PUT", "/v1/order-places/"+lekki, map[string]any{"name": "Lekki shop"})
+
 	// Lekki shop taken off: its open orders go to the main place, and the
-	// cashier works every place again.
+	// cashier works every place again. The customer with one to collect
+	// there is told where it is now; one still to be accepted is not.
+	w.ada.must(200, "PUT", "/v1/order-places/"+main, map[string]any{"address": "12 Allen Avenue"})
+	pickNow := w.submitWith(t, func(s *storefront.Submission) { s.PickupPlace = lekki })
+	w.env.Drain(t)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', decided_at = now() WHERE reference = $1`, pickNow); err != nil {
+		t.Fatal(err)
+	}
 	w.ada.must(400, "DELETE", "/v1/order-places/"+main, nil)
 	if places := w.ada.must(200, "DELETE", "/v1/order-places/"+lekki, nil)["places"].([]any); len(places) != 1 {
 		t.Fatalf("one place again: %v", places)
 	}
 	if got := placeOfOrder(t, w.dispatchWorld, pickLekki); got != main {
 		t.Errorf("Lekki's order now at %s", got)
+	}
+	var moved, early int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE dedup_key LIKE '%' || $1 || '%'), count(*) FILTER (WHERE dedup_key LIKE '%' || $2 || '%')
+		FROM platform_messages WHERE dedup_key LIKE '%moved:%:sms'`, pickNow, pickLekki).Scan(&moved, &early); err != nil || moved != 1 || early != 0 {
+		t.Errorf("told where to collect it now: %d, one not accepted: %d %v", moved, early, err)
 	}
 	if got := refsOf(cas.must(200, "GET", "/v1/orders/queue?stage=to_accept", nil)["orders"].([]any)); len(got) != 5 {
 		t.Errorf("the cashier's queue, every place: %v", got)

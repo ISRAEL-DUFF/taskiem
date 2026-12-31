@@ -61,6 +61,14 @@ Map<String, dynamic> _saved(String id, String owner, String kind, String name, S
   'updated_at': '2026-11-20T10:00:00Z',
 };
 
+/// Send again, and yes to its question.
+Future<void> sendAgain(WidgetTester t) async {
+  await t.tap(find.bySemanticsLabel('Send again'));
+  await settle(t);
+  await t.tap(find.text('Send again').last);
+  await settle(t);
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -79,6 +87,10 @@ void main() {
       }),
       ['Sent by SMS and email.', '₦500 of the customer’s credit counts towards it.'],
     );
+    expect(sentLines({'queued': ['sms', 'email', 'whatsapp']}), ['Sent by SMS, email and WhatsApp.']);
+    expect(sentLines({'queued': [], 'invoice': {'customer': {'name': 'Ada', 'key': 'link:abc'}}}), ['Sent: it is in their Bills on Taskiem.']);
+    expect(sentLines({'queued': [], 'invoice': {'customer': {'name': 'Ada', 'phone': '+234•••4567'}}}).single, contains('many messages this hour'));
+    expect(sentLines({'queued': []}).single, contains('no phone number or email'));
     expect(sentLines({'queued': [], 'sms_over_allowance': true}).last, 'SMS not sent: plan allowance used.');
     expect(lineNote({'pass_through_for': 'WAEC'}), 'Collected on behalf of WAEC.');
     expect(voidProblem(' '), isNotNull);
@@ -305,8 +317,13 @@ void main() {
     expect(find.text('Jollof rice tray × 2'), findsOneWidget);
     expect(find.text('₦30,000'), findsOneWidget);
     expect(find.text('Sent by SMS.'), findsNothing);
+    // Asked first: Not now sends nothing.
     await t.tap(find.bySemanticsLabel('Send again'));
     await settle(t);
+    await t.tap(find.text('Not now'));
+    await settle(t);
+    expect(sent.where((s) => s.startsWith('POST')), isEmpty);
+    await sendAgain(t);
     expect(sent.last, 'POST /v1/invoices/I1/send {} key');
     expect(find.text('Sent by SMS.'), findsOneWidget);
     expect(find.bySemanticsLabel('Share its page'), findsOneWidget, reason: 'in the head, once the page is known');
@@ -396,8 +413,7 @@ void main() {
     final box = find.byType(EditableText).first;
     await t.enterText(box, 'We agreed on the phone');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Send again'));
-    await settle(t);
+    await sendAgain(t);
     expect(find.text('Sent by SMS.'), findsOneWidget);
     expect(find.text('We agreed on the phone'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
@@ -743,8 +759,7 @@ void main() {
 
     final late = {..._invoice(status: 'overdue'), 'payments': [payment], 'amendments': [{'line': {'description': 'Discount'}, 'reason': 'Loyal customer', 'amount_kobo': -200000, 'created_at': '2026-11-12T09:00:00Z'}]};
     await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: late, schools: true, height: 2900);
-    await t.tap(find.bySemanticsLabel('Send again'));
-    await settle(t);
+    await sendAgain(t);
     await looks(t, 'invoice-overdue');
     t.view.physicalSize = const Size(390, 844);
     await t.pumpAndSettle();

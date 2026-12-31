@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { del, get, post } from "../api";
 import { Badge, ErrorBox, Field, Skeleton, fmtTime, useAction, useLoad } from "../ui";
-import { domainHosts, domainState, recordsInOrder, tidyDomain, type DomainCheck, type DomainList, type StorefrontDomain } from "../lib/domains";
+import { domainHosts, domainState, pointsHere, recordsInOrder, tidyDomain, type DomainCheck, type DomainList, type StorefrontDomain } from "../lib/domains";
 import { recordSteps, registrarOf, REGISTRARS } from "../lib/registrars";
 
 /** "Your own domain": a domain the business already owns, proven by a DNS
@@ -37,10 +37,11 @@ export function StorefrontDomains({ published, onChange }: { published: boolean;
           key={d.id}
           d={d}
           busy={act.busy}
-          onVerify={async () => {
-            // Check now: say which record is missing; once the proof is there, serve the domain.
+          onVerify={async (anyway) => {
+            // Check now: say which record is missing; once the proof is there
+            // and the domain points here, serve it.
             const c = await post<DomainCheck>(`/v1/storefront/domains/${d.id}/check`);
-            if (!c.proven) return c;
+            if (!c.proven || (!anyway && !pointsHere(d, c))) return c;
             const v = await post<StorefrontDomain>(`/v1/storefront/domains/${d.id}/verify`);
             changed(v.primary ? `${v.domain} is live. Your page's address is now https://${v.domain}.` : `${v.domain} is live.`);
             return c;
@@ -94,7 +95,7 @@ function DomainCard({
 }: {
   d: StorefrontDomain;
   busy: boolean;
-  onVerify: () => Promise<DomainCheck>;
+  onVerify: (anyway: boolean) => Promise<DomainCheck>;
   onPrimary: () => void;
   onRemove: () => void;
 }) {
@@ -155,6 +156,24 @@ function DomainCard({
           ))}
         </ul>
       )}
+      {check?.proven && !pointsHere(d, check) && d.status !== "live" && (
+        <p className="hint">
+          The domain is yours, but it does not open your page yet, so customers are still sent to your Taskiem address. Put the other record right, then check again.
+          If it is behind a service such as Cloudflare, Taskiem may not see the record:{" "}
+          <button
+            type="button"
+            className="link"
+            disabled={busy || checking.busy}
+            onClick={() =>
+              confirm(`Use ${d.domain} now? Every customer is sent to it, so do this only if it is set to open your page.`) &&
+              void checking.run(async () => setCheck(await onVerify(true)), false)
+            }
+          >
+            use it anyway
+          </button>
+          .
+        </p>
+      )}
       <ErrorBox error={checking.error} />
       {d.status !== "live" && (
         <details>
@@ -195,7 +214,7 @@ function DomainCard({
       )}
       <div className="toolbar" style={{ marginTop: 8, marginBottom: 0 }}>
         {d.status !== "live" && (
-          <button disabled={busy || checking.busy} onClick={() => void checking.run(async () => setCheck(await onVerify()), false)}>
+          <button disabled={busy || checking.busy} onClick={() => void checking.run(async () => setCheck(await onVerify(false)), false)}>
             {checking.busy ? "Checking…" : "Check now"}
           </button>
         )}

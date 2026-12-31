@@ -261,7 +261,7 @@ Take the statement out, then upload it again with the right name. If you leave b
 
 ### The invoice was not matched
 
-A statement line usually has a day but no time. If you sent the invoice on the same day, the line looks older than the invoice, and Taskiem does not suggest it. Match it yourself in **To match**.
+Taskiem suggests an invoice when the amount or the invoice's number fits, and the money did not come on a day before you sent the invoice. For any other line, match it yourself in **To match**.
 
 ## What it does not do
 

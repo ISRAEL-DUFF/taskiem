@@ -10,6 +10,20 @@ import (
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
+// handReference is a waiting payment's reference as a person reads it: for
+// one recorded by hand, whose it was said to be (masked unless revealed),
+// not the record's own code.
+func handReference(x matching.Payment, reveal bool) string {
+	if x.PaidBy == "" {
+		return x.Reference
+	}
+	name := x.PaidBy
+	if !reveal {
+		name = maskName(name)
+	}
+	return "recorded by hand, paid by " + name
+}
+
 // listUnmatched serves GET /v1/money/unmatched: money received that
 // matching left for a person, to match by hand, and the storefront orders
 // it can be matched to (customers masked unless revealed, as suggestions).
@@ -87,6 +101,9 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for i := range list {
+		list[i].Reference = handReference(list[i], reveal)
 	}
 	if !reveal {
 		for i := range orders {

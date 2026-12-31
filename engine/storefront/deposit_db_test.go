@@ -143,6 +143,9 @@ func TestNoWayToPay(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'storefront.order_no_way_to_pay' AND target = $2`, w.env.Tenant, ref); n != 1 {
 		t.Fatalf("%d notes of it", n)
 	}
+	if n := w.count(`SELECT count(*) FROM alerts WHERE tenant_id = $1 AND title = $2`, w.env.Tenant, ref+" was cancelled: your customer had no way to pay"); n != 1 {
+		t.Fatalf("the business told %d times", n)
+	}
 	takes = true
 	ref = w.submit("order", "at_order", 500000)
 	if err := w.orders.Drain(ctx); err != nil {
@@ -150,5 +153,26 @@ func TestNoWayToPay(t *testing.T) {
 	}
 	if o = w.order(ref); o.Status != "awaiting_payment" || o.PaymentURL == "" {
 		t.Fatalf("with a way: %+v", o)
+	}
+	// Not paid in its time: closed, and its customer told, once.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET expires_at = now() - interval '1 minute' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := w.orders.CheckPayments(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o = w.order(ref); o.Status != "expired" {
+		t.Fatalf("unpaid: %+v", o)
+	}
+	closed := 0
+	for _, s := range w.texts() {
+		if strings.Contains(s, ref+" was not paid in time, so it is closed") {
+			closed++
+		}
+	}
+	if closed != 1 {
+		t.Fatalf("told it closed %d times: %q", closed, w.texts())
 	}
 }

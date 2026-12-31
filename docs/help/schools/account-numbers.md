@@ -146,7 +146,7 @@ This makes real account numbers. A number cannot be taken away again in Taskiem.
 1. Tap **School**, **Students**, then the student.
 2. Beside **Their account number**, tap **Issue**, or **Try again**.
 
-The phone has no place for a parent's BVN or NIN. With Flutterwave, do it on the web.
+With Flutterwave, a sheet asks for **A parent's BVN or NIN** first. Type one of them, 11 digits, and tap **Issue the account number**. It is sent once and never kept.
 
 **What happens next:** you see "Account number issued", and the number shows with its bank. The family is not told until you send it.
 
@@ -282,7 +282,7 @@ Issuing a number sends nothing.
 | "… needs an email for each account: add one to a guardian of the student's family" | The service needs a guardian's email. | Under **Schools**, **Families**, press **Change** beside the guardian and write the email (`schools/families`). |
 | "… needs an email for each account, and the student has no family yet: add their guardians on Families" | The child is in no family. | Add a guardian with an email on the student's page (`schools/families`). |
 | "Paystack opens one account per email, and this student's guardian email is a brother's or sister's already: give a guardian another email" | Two children of one family share an email. | Use another service, or give the guardian another email before each child's number is made. |
-| "Flutterwave needs a parent's BVN or NIN for each account: issue it on the student's page" | Flutterwave numbers are made one by one. | Issue it on the student's page, on the web. |
+| "Flutterwave needs a parent's BVN or NIN for each account: issue it on the student's page" | Flutterwave numbers are made one by one. | Issue it on the student's page. |
 | "A BVN or NIN has 11 digits." | A digit is missing or extra. | Type all 11. |
 | "Only active students are issued account numbers" | The student is withdrawn or graduated. | Set the student to **Active** first, if they are back. |
 | "the student's details were erased" | The child's personal details were removed. | No number can be made. |
@@ -309,7 +309,7 @@ For a parent:
 
 - It does not take back or close a number.
 - It does not send all the families their numbers in one go.
-- The phone cannot choose the service, open the wallet, or take a parent's BVN or NIN.
+- The phone cannot choose the service or open the school's wallet.
 - Nothing here can be done in chat.
 - It does not say how to pay into the school's main account. That number is under **Wallet**.
 

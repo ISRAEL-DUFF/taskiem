@@ -252,8 +252,10 @@ func (s *Server) storefrontPage(ctx context.Context, site Site) (StorefrontPage,
 // storefrontData is the storefront template's input.
 type storefrontData struct {
 	pageData
-	M           storefront.Model
-	Closed      string
+	M      storefront.Model
+	Closed string
+	// Paused says orders are not taken right now, in place of the forms.
+	Paused      string
 	Verified    bool
 	Sections    []section
 	OpenKnown   bool
@@ -337,6 +339,25 @@ func (d *storefrontData) cart() {
 	if d.Ordering {
 		d.BagHref = d.OrderHref
 	}
+}
+
+// pause takes the forms that take nothing now off a page whose orders are
+// paused, as the forms themselves do (serveForm), and says so.
+func (d *storefrontData) pause(p StorefrontPage) {
+	if !p.OrdersPaused || d.Closed != "" {
+		return
+	}
+	kept := d.Forms[:0:0]
+	for _, a := range d.Forms {
+		if !p.Unpaid && a.Kind != "order" && a.Kind != "booking" {
+			kept = append(kept, a)
+		}
+	}
+	if len(kept) == len(d.Forms) {
+		return
+	}
+	d.Forms, d.Ordering = kept, false
+	d.Paused = p.Model.Card.Name + " is not taking orders online right now."
 }
 
 // joinShop makes a Food or Shop front's bag the shop's (shopping plan
@@ -441,8 +462,11 @@ func (s *Server) serveStorefront(w http.ResponseWriter, r *http.Request, site Si
 	}
 	d := storefrontView(p, s.now())
 	d.Look = s.lookFor(r.Context(), site.Tenant, p.Model.Card.Name)
-	if d.Look.LogoLarge != "" {
+	switch {
+	case d.Look.LogoLarge != "":
 		d.Image = d.Look.LogoLarge
+	case d.Look.CoverLarge != "":
+		d.Image = d.Look.CoverLarge
 	}
 	d.URL = s.address(r, site, p)
 	q := searchTerm(r)
@@ -450,6 +474,7 @@ func (s *Server) serveStorefront(w http.ResponseWriter, r *http.Request, site Si
 	if !s.formsOpen() {
 		d.Forms, d.Ordering = nil, false
 	}
+	d.pause(p)
 	if _, ok := findAction(d.Forms, "booking"); ok {
 		s.bookingOffer(r.Context(), site, p, &d)
 	}
@@ -528,6 +553,7 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	if !s.formsOpen() {
 		d.Forms, d.Ordering = nil, false
 	}
+	d.pause(p)
 	if d.Forms != nil {
 		d.buyFront(f)
 	}
@@ -625,6 +651,8 @@ func storefrontView(p StorefrontPage, now time.Time) storefrontData {
 		d.Image = u
 	}
 	if d.Closed != "" {
+		// Shut by its owner, whatever its hours say.
+		d.OpenNow = false
 		return d
 	}
 	// Order first: it is the primary button.

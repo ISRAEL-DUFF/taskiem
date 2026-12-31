@@ -174,7 +174,8 @@ func (s *Server) addOrderPlace(w http.ResponseWriter, r *http.Request) {
 	s.placesAnswer(w, r, http.StatusCreated, err, places)
 }
 
-// retireOrderPlace takes a place off; its open orders go to the main place.
+// retireOrderPlace takes a place off; its open orders go to the main place,
+// and customers with one to collect are told where to collect it now.
 func (s *Server) retireOrderPlace(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -183,7 +184,12 @@ func (s *Server) retireOrderPlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var places []orderqueue.Place
+	var collecting []string
 	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if collecting, err = waitingForAddressTx(r.Context(), tx, p.TenantID, id); err != nil {
+			return err
+		}
 		moved, err := orderqueue.RetirePlaceTx(r.Context(), tx, p.TenantID, id)
 		if err != nil {
 			return err
@@ -197,6 +203,9 @@ func (s *Server) retireOrderPlace(w http.ResponseWriter, r *http.Request) {
 		places, err = orderqueue.PlacesTx(r.Context(), tx, p.TenantID)
 		return err
 	})
+	if err == nil {
+		s.tellCollectFrom(r.Context(), p.TenantID, collecting, "moved:"+id.String()+":")
+	}
 	s.placesAnswer(w, r, http.StatusOK, err, places)
 }
 

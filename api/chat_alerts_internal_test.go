@@ -28,6 +28,13 @@ func TestCapAlerts(t *testing.T) {
 	if n["approval"] != 3 || n["low_stock"] != perKind || n["overdue"] != perKind || len(got) != 13 {
 		t.Fatalf("kept %v", n)
 	}
+	more := 0
+	for _, a := range got {
+		more += a.MoreLow
+	}
+	if more != 30-perKind {
+		t.Errorf("%d more low, said of those not kept", more)
+	}
 	for i := 1; i < len(got); i++ {
 		if got[i].At.Before(got[i-1].At) {
 			t.Fatal("not oldest first")

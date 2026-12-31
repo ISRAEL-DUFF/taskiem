@@ -32,8 +32,8 @@ Orders that customers make on Taskiem are not written here. They have their own 
 
 ## Words you will see
 
-- **Today's sales**: the total of the sales recorded in Stock today, with how much was cash, transfer, terminal and credit.
-- **Terminal**, or **POS**: the customer paid with a card on your machine. The Stock page says **Terminal**. The **Sell** tool says **POS**. They are the same.
+- **Today's sales**: the total of the sales recorded in Stock today, with how much was cash, transfer, POS and credit.
+- **POS**: the customer paid with a card on your machine, the terminal.
 - **waiting for money**: the sale is written down, but Taskiem has not yet seen its transfer or card payment.
 - **money came in**: Taskiem found the transfer or card payment for this sale.
 - **On credit**: the customer took the goods and owes you.
@@ -44,15 +44,15 @@ Orders that customers make on Taskiem are not written here. They have their own 
 ## Where to find it
 
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. **Record a sale** is under **Today's sales**.
-- **Web, everyone else:** there is no Stock in your menu. Open **Chat**, then **Taskiem**, press **Open tools** and choose **Sell**. To open the Stock page, for a special price, today's sales or terminal sales with no items, type `/` in that chat, choose **Stock**, then **Open stock**. An owner whose **Online shop** part is off uses this way too.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**. An owner whose **Online shop** part is off sees it there too.
 - **Phone:** on the **Orders** tab, tap **+**, then **Record a sale**. To see the day's sales, tap **+**, then **Stock in**, which opens the Stock page.
 - **Chat:** in your chat with Taskiem, type `/sell` to open the **Sell** tool, or type the sale in words, such as `sold 3 bags of rice 45,000 cash`.
 
 ## Who can use it
 
 - **Owner, admin, shift manager, cashier and builder** can see sales and record them.
-- **Selling on credit** is for an owner, an admin and a shift manager only. A cashier who tries is told "You cannot record debts or payments in Ada's Kitchen (it takes invoice.manage)."
-- **Operator, auditor and viewer** can see sales but not record them. On the web they still see **Record a sale**, but it ends with "You do not have access to this. An owner can give it to you, under Team."
+- **Selling on credit** is for an owner, an admin and a shift manager only. A cashier who tries is told "You cannot record debts or payments in Ada's Kitchen. Ask an owner or an admin."
+- **Operator, auditor and viewer** can see sales but not record them.
 
 The **Stock** part of Taskiem must be on. WhatsApp and Telegram may not be on yet for every business. Your chat with Taskiem inside the app answers the same words.
 
@@ -67,7 +67,7 @@ The **Stock** part of Taskiem must be on. WhatsApp and Telegram may not be on ye
 3. Under **How many**, type how many. It starts at 1.
 4. For a special price, type it under **Price for one (₦)**. Leave it empty for the usual price.
 5. For another item, press **Add another item**. To remove one, press **Take this item off**.
-6. Under **How it was paid**, choose **Cash**, **Transfer** or **Terminal**.
+6. Under **How it was paid**, choose **Cash**, **Transfer** or **POS**.
 7. If you took a different amount in all, type it under **Amount taken (₦)**.
 8. Add a **Note** if you want, then press **Record the sale**. You see "Sale recorded".
 
@@ -97,7 +97,7 @@ Read what Taskiem repeats. If the item, the amount or how it was paid is wrong, 
 
 - **Stock:** each item goes down by what you sold. If you sold more than Taskiem counted, the count goes to 0 and the sale is still kept.
 - **Cash:** the money is written in **Transactions** at once, as "Sale:" and what was sold.
-- **Transfer or terminal:** the sale waits. If a bank account or terminal connected to Taskiem reports money of the same amount, within 12 hours before or after the sale, the two are joined and the sale says "money came in". Until then no money is counted for it.
+- **Transfer or POS:** the sale waits. If a bank account or terminal connected to Taskiem reports money of the same amount, within 12 hours before or after the sale, the two are joined and the sale says "money came in". Until then no money is counted for it.
 - **The customer:** nothing is sent to them.
 
 **To undo it:** see "Undo a wrong sale" on this page.
@@ -236,7 +236,7 @@ These are the choices on the sale form. They are for that one sale only.
 ### How it was paid
 
 - **What it does:** says how the customer paid, and so when the money is counted.
-- **Choices:** **Cash**, **Transfer** or **Terminal** (**POS** in the Sell tool). Credit is only by typing in chat.
+- **Choices:** **Cash**, **Transfer** or **POS**. Credit is only by typing in chat.
 - **Starts as:** **Cash** on the Stock page's form and when you type a sale without saying.
 - **When you change it:** cash is written in your money at once. The others wait for their money.
 - **Who can change it:** everyone who can record a sale.
@@ -324,7 +324,7 @@ Customers are sent nothing when you record a sale.
 
 **Does a transfer sale count as money before it comes?** It counts in **Today's sales**. It does not count in your money until Taskiem sees the transfer.
 
-**My terminal is not connected. Can I still choose Terminal?** Yes. The stock goes down, but the sale stays "waiting for the terminal's report", because nothing reports the money.
+**My terminal is not connected. Can I still choose POS?** Yes. The stock goes down, but the sale stays "waiting for the terminal's report", because nothing reports the money.
 
 **Can I undo a sale from last week?** Yes. On the Stock page, under **Sold today**, choose the day (**Day** on the web, **Another day** on the phone). Then undo it.
 

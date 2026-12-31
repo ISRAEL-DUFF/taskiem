@@ -73,6 +73,8 @@ export interface Movement {
   note?: string;
   reference?: string;
   by: string;
+  /** Who made it, as a person reads it: a name, or "Taskiem". */
+  by_name?: string;
   created_at: string;
   done_at: string | null;
 }
@@ -137,13 +139,15 @@ export function movementSub(m: Movement): string {
   return parts.join(" · ");
 }
 
-/** What else is known of a change: what was short, its order, its note. */
+/** What else is known of a change: what was short, its order, its note,
+ * and who made it. */
 export function movementMore(m: Movement): string {
   const parts: string[] = [];
   if (m.short) parts.push(`${m.short} more asked for than there was`);
   if (m.reference)
     parts.push(m.reason === "order" ? `order ${m.reference}` : m.reference);
   if (m.note) parts.push(m.note);
+  if (m.by_name) parts.push(`by ${m.by_name}`);
   return parts.join(" · ");
 }
 
@@ -158,6 +162,8 @@ export interface ItemForm {
   reorder: string;
   target: string;
   supplier: string;
+  /** Its barcode, where one can be changed (Change, not Add). */
+  code?: string;
 }
 
 export const emptyItem = (): ItemForm => ({
@@ -173,8 +179,13 @@ export const emptyItem = (): ItemForm => ({
 
 const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
 
-/** Why an item form will be refused, or null. adding checks the quantity too. */
-export function itemProblem(f: ItemForm, adding: boolean): string | null {
+/** Why an item form will be refused, or null. adding checks the quantity
+ * too; before is what a changed item had: a selling price is not emptied. */
+export function itemProblem(
+  f: ItemForm,
+  adding: boolean,
+  before?: ItemForm,
+): string | null {
   if (f.name.trim() === "") return "Give the item a name.";
   if (f.name.trim().length > 120) return "A name is up to 120 characters.";
   if (
@@ -192,6 +203,10 @@ export function itemProblem(f: ItemForm, adding: boolean): string | null {
     if (v.trim() !== "" && Number.isNaN(feeKobo(v)))
       return `${what} is an amount, like 8500.`;
   }
+  if (before && before.price.trim() !== "" && f.price.trim() === "")
+    return "Write the selling price. To stop selling it, take it off your storefront.";
+  if ((f.code ?? "").trim().length > 64)
+    return "A barcode is up to 64 characters.";
   for (const [v, what] of [
     [f.reorder, "The reorder level"],
     [f.target, "The level to order up to"],
@@ -225,8 +240,8 @@ export const addRequest = (f: ItemForm, sells: boolean) => ({
   supplier: f.supplier.trim(),
 });
 
-/** The PATCH /v1/stock/items/{id} body: what changed from before only
- * (a field cleared is left as it was). */
+/** The PATCH /v1/stock/items/{id} body: what changed from before only. A
+ * cost or a level emptied is named in clear: it has none now. */
 export function changeRequest(
   before: ItemForm,
   f: ItemForm,
@@ -236,14 +251,25 @@ export function changeRequest(
     out.name = f.name.trim();
   if (f.unit.trim() !== before.unit) out.unit = f.unit.trim();
   if (f.supplier.trim() !== before.supplier) out.supplier = f.supplier.trim();
-  if (f.cost.trim() !== before.cost && f.cost.trim() !== "")
-    out.cost_kobo = feeKobo(f.cost);
+  const code = (f.code ?? "").trim();
+  if (code !== (before.code ?? "")) out.code = code;
+  const clear: string[] = [];
+  const number = (
+    name: string,
+    was: string,
+    now: string,
+    conv: (s: string) => number,
+  ) => {
+    if (now.trim() === was) return;
+    if (now.trim() === "") clear.push(name);
+    else out[name] = conv(now);
+  };
+  number("cost_kobo", before.cost, f.cost, feeKobo);
+  number("reorder_level", before.reorder, f.reorder, whole);
+  number("target_level", before.target, f.target, whole);
+  if (clear.length > 0) out.clear = clear;
   if (f.price.trim() !== before.price && f.price.trim() !== "")
     out.price_kobo = feeKobo(f.price);
-  if (f.reorder.trim() !== before.reorder && f.reorder.trim() !== "")
-    out.reorder_level = whole(f.reorder);
-  if (f.target.trim() !== before.target && f.target.trim() !== "")
-    out.target_level = whole(f.target);
   return out;
 }
 
@@ -363,7 +389,7 @@ export const undoSalePath = (id: string) =>
 export const PAID_HOW: Record<PaidHow, string> = {
   cash: "Cash",
   transfer: "Transfer",
-  pos: "Terminal",
+  pos: "POS",
 };
 
 /** How a recorded sale was paid, as a word: the form's ways and on credit. */
@@ -557,27 +583,35 @@ export function countDiff(it: StockItem, v: string): string | null {
 }
 
 /** A count's sheet from a CSV of item names and counts ("name,count" per
- * line, a heading line allowed); unknown names the rows no item matches. */
+ * line, a heading line allowed); unknown names the rows no item matches,
+ * unread those whose number is not a whole one ("Chapman,two"). */
 export function countFromCSV(
   text: string,
   items: StockItem[],
-): { sheet: CountSheet; unknown: string[] } {
+): { sheet: CountSheet; unknown: string[]; unread: string[] } {
   const byName = new Map(items.map((i) => [i.name.trim().toLowerCase(), i]));
   const sheet: CountSheet = {};
   const unknown: string[] = [];
+  const unread: string[] = [];
+  let first = true;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (line === "") continue;
+    const heading = first; // the first line may be one
+    first = false;
     const cells = csvCells(line);
     const name = cells[0] ?? "";
     const count = (cells.at(-1) ?? "").replace(/,/g, "");
-    if (cells.length < 2 || name === "") continue;
-    if (!/^\d+$/.test(count)) continue; // a heading, or not a count
+    if (name === "") continue;
     const it = byName.get(name.toLowerCase());
+    if (cells.length < 2 || !/^\d+$/.test(count)) {
+      if (it || !heading) unread.push(name);
+      continue;
+    }
     if (!it) unknown.push(name);
     else sheet[it.id] = count;
   }
-  return { sheet, unknown };
+  return { sheet, unknown, unread };
 }
 
 /** A CSV line's cells: split on commas, semicolons or tabs outside
@@ -636,6 +670,8 @@ export interface StockItemRow {
   /** A size's or colour's: the product it is one of, and its name. */
   group_of: string;
   group_name: string;
+  /** Its barcode, "" for none. */
+  code?: string;
   low: boolean;
   suggest: number | null;
   value_kobo: number;
@@ -809,6 +845,7 @@ export function rowForm(r: StockItemRow): ItemForm {
     reorder: r.low_level === null ? "" : String(r.low_level),
     target: r.target_level === null ? "" : String(r.target_level),
     supplier: r.supplier,
+    code: r.code ?? "",
   };
 }
 

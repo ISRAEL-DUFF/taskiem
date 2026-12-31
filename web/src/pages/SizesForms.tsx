@@ -374,7 +374,7 @@ export function SizesEditor({
           {problem}
         </p>
       )}
-      {was.length > 0 && <ColourPhotos item={item} />}
+      {was.length > 0 && can("storefront.manage") && <ColourPhotos item={item} />}
       {was.length > 0 && <StopSizes item={item} onSaved={onSaved} />}
     </FormFrame>
   );

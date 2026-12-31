@@ -14,6 +14,7 @@ import {
   toMakeChosen,
   weekLine,
   worksAt,
+  canMovePlace,
   closeLine,
   hoursShort,
   pickupChoices,
@@ -224,6 +225,14 @@ describe("the places in order", () => {
     expect(movePlaceInOrder(ids, "p1", -1)).toBe(ids);
     expect(movePlaceInOrder(ids, "p3", 1)).toBe(ids);
     expect(movePlaceInOrder(ids, "gone", 1)).toBe(ids);
+  });
+  it("the main place stays first", () => {
+    const places = [{ main: true }, { main: false }, {}];
+    expect([0, 1, 2].map((i) => [canMovePlace(places, i, -1), canMovePlace(places, i, 1)])).toEqual([
+      [false, false],
+      [false, true],
+      [true, false],
+    ]);
   });
   it("puts the places in the order given", () => {
     expect(placesInOrder(PLACES, ["p3", "p1", "p2"]).map((p) => p.id)).toEqual(["p3", "p1", "p2"]);

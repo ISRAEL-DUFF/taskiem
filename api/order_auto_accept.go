@@ -103,7 +103,7 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, orderqueue.ErrNoPlace) {
 			err = pgx.ErrNoRows
 		}
-		s.fail(w, r, err)
+		s.fail(w, r, queueErr(err))
 		return
 	}
 	if in.AutoAccept != nil && *in.AutoAccept {

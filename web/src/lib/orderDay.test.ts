@@ -248,7 +248,7 @@ describe("order notifications", () => {
     expect(NOTICE_MODES.map((m) => [m.title, m.sub])).toEqual([
       ["Every order", "One message for each order"],
       ["Summaries when busy", "One message per order; every 5 minutes when more than 5 come in 5 minutes"],
-      ["Only what needs me", "Cancellations, failed payments, sold out, complaints"],
+      ["Only what needs me", "No message for new orders. Money to send back and low stock still come"],
     ]);
     expect(noticeTitle("needs")).toBe("Only what needs me");
   });

@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { isKept, type Table } from "../lib/tables";
-import { DAYS, MAX_OPENINGS, columnsFor, thumb, tidy, type Storefront as SF } from "../lib/storefront";
+import { DAYS, MAX_OPENINGS, columnsFor, thumb, tidy, typeWords, type Storefront as SF } from "../lib/storefront";
 import { customerLine, orderStatus, type Order } from "../lib/orders";
 import {
   AVAILABILITY_DEFAULTS,
@@ -214,7 +214,8 @@ function BookingList({ views }: { views?: ReactNode }) {
  * moves on and the customer is told. */
 export function BookingActions({ booking, onChanged }: { booking: Order; onChanged: (message: string, b: Order) => void }) {
   const [open, setOpen] = useState<"cancel" | "move" | null>(null);
-  if (!canChange(booking)) return null;
+  const { can } = useAuth();
+  if (!canChange(booking) || !can("storefront.manage")) return null;
   const what = `${booking.service_name ?? "booking"} ${booking.reference}`;
   return (
     <div className="sf-row-actions">
@@ -230,7 +231,7 @@ export function BookingActions({ booking, onChanged }: { booking: Order; onChang
           onClose={() => setOpen(null)}
           onDone={(b) => {
             setOpen(null);
-            onChanged(b.status === "refund_due" ? `${b.reference} is cancelled. They had paid: refund them in Paystack.` : `${b.reference} is cancelled; the customer is told.`, b);
+            onChanged(b.status === "refund_due" ? `${b.reference} is cancelled. They had paid: refund them from the order's page.` : `${b.reference} is cancelled; the customer is told.`, b);
           }}
         />
       )}
@@ -240,7 +241,7 @@ export function BookingActions({ booking, onChanged }: { booking: Order; onChang
           onClose={() => setOpen(null)}
           onDone={(b) => {
             setOpen(null);
-            onChanged(`${b.reference} is moved to ${b.starts_at ? whenLabel(b.starts_at) : "its new time"}; the customer is told.`, b);
+            onChanged(`${b.reference} is moved to ${b.starts_at ? whenLabel(b.starts_at) : "its new time"}; the customer is told${b.status === "received" ? " once you accept it" : ""}.`, b);
           }}
         />
       )}
@@ -249,21 +250,25 @@ export function BookingActions({ booking, onChanged }: { booking: Order; onChang
 }
 
 function CancelDialog({ booking, onClose, onDone }: { booking: Order; onClose: () => void; onDone: (b: Order) => void }) {
+  const [reason, setReason] = useState("");
   const act = useAction();
   return (
     <Modal title={`Cancel booking ${booking.reference}?`} onClose={onClose}>
       <p>
         {booking.service_name}
         {booking.starts_at && `, ${whenLabel(booking.starts_at)}`}. The time is freed and the customer is texted that you cancelled.
-        {booking.paid_at && " They have paid, so the booking shows as Refund due until you refund them in Paystack."}
+        {booking.paid_at && " They have paid, so the booking shows as Refund due until you refund them, from the order's page."}
       </p>
+      <Field label="Reason (optional)" hint="The customer is sent it with the cancellation.">
+        <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+      </Field>
       <ErrorBox error={act.error} />
       <div className="toolbar">
         <button
           type="button"
           className="danger"
           disabled={act.busy}
-          onClick={() => void act.run(async () => onDone((await tidy(post<{ booking: Order }>(`/v1/storefront/bookings/${encodeURIComponent(booking.reference)}/cancel`))).booking), "Booking cancelled")}
+          onClick={() => void act.run(async () => onDone((await tidy(post<{ booking: Order }>(`/v1/storefront/bookings/${encodeURIComponent(booking.reference)}/cancel`, reason.trim() ? { reason: reason.trim() } : undefined))).booking), "Booking cancelled")}
         >
           {act.busy ? "Cancelling…" : "Cancel the booking"}
         </button>
@@ -298,7 +303,7 @@ function MoveDialog({ booking, onClose, onDone }: { booking: Order; onClose: () 
       >
         <p className="hint">
           {booking.service_name}
-          {booking.starts_at && `, now ${whenLabel(booking.starts_at)}`}. Choose a free time in Lagos time; the customer is texted the new one.
+          {booking.starts_at && `, now ${whenLabel(booking.starts_at)}`}. Choose a free time in Lagos time; the customer is texted the new one{booking.status === "received" ? " once you accept the booking" : ""}.
         </p>
         <div className="saved-fill-line">
           <SavedFill kind="date" label="the new date" onPick={(_, d) => setDay(d)} />
@@ -512,7 +517,7 @@ function ServicesMapping({
           {SERVICE_MAPPING.map((m) => {
             const options = columnsFor(table.columns, m.types);
             return (
-              <Field key={m.key} label={m.required ? `${m.label} column` : `${m.label} column (optional)`} hint={`${m.help} (${m.types.join(" or ")}).`}>
+              <Field key={m.key} label={m.required ? `${m.label} column` : `${m.label} column (optional)`} hint={`${m.help} (${typeWords(m.types)}).`}>
                 <select value={form.columns[m.key] ?? ""} onChange={(e) => setColumns({ [m.key]: e.target.value })} required={m.required} aria-invalid={m.required && !form.columns[m.key]}>
                   <option value="">{m.required ? "Choose a column" : "None"}</option>
                   {options.map((c) => (

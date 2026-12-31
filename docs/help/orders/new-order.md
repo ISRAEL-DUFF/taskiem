@@ -321,7 +321,7 @@ The message goes away by itself, and the order then stays paid in cash. You can 
 
 **Must the customer confirm?** No. If they have agreed already, tap **They've already agreed**.
 
-**What if they never reply?** Nothing happens. It stays under **Waiting for the customer** until they answer or you drop it.
+**What if they never reply?** Nothing happens. It stays under **Waiting for their answer** until they answer or you drop it.
 
 **Can I change it after I send it?** Yes, on the order in their chat, before they confirm. Then tap **Send again**, so they see the change.
 

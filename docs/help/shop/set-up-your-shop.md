@@ -100,7 +100,7 @@ You cannot do this by typing to Taskiem. Use the web.
 3. Type `skip` to leave a question out. You cannot skip the name. Type `cancel` to stop.
 4. Check what it shows you, then choose **Yes, publish**, or **Cancel** to keep it as a draft.
 
-The photo you send does not show at the top of the page today. Add your logo on the web, on **Look**.
+The photo you send is your logo at the top of the page. Change it on the web, on **Look**.
 
 **In chat**
 
@@ -139,7 +139,7 @@ Type `publish` to Taskiem, then reply `yes`.
 1. Choose **Storefront** and change what you want.
 2. Press **Save and publish** to show it to customers now. Press **Save draft** to keep it for later.
 
-If you press **Save draft**, customers keep seeing the old page until you press **Publish**. The status still says **Live**, and nothing on the screen reminds you that changes are waiting.
+If you press **Save draft**, customers keep seeing the old page until you press **Publish**. The status still says **Live**. Under it you read "You have saved changes that customers do not see yet." until you publish them. Turning one of your pages on or off, or changing your page in chat, shows them too, and chat tells you so.
 
 **On the phone**
 
@@ -174,7 +174,7 @@ You can also write `hours daily 9am-9pm`, or `hours mon-fri 9-5, sat 10-2, close
 
 Type the same to Taskiem, then reply `yes`.
 
-**What happens next:** on the web it shows once you publish. In chat, a live page shows it at once, and any other changes you had saved go live with it. Days you leave out in chat become closed days. Your note on the hours stays.
+**What happens next:** on the web it shows once you publish. In chat, a live page shows it at once, and any other changes you had saved go live with it: Taskiem says so before you answer. While your page waits for Taskiem's check, customers see it once the page is live. Days you leave out in chat become closed days. Your note on the hours stays.
 
 **To undo it:** set the old hours again.
 
@@ -203,7 +203,7 @@ Type the same to Taskiem, then reply `yes`.
 
 The shop closes at once when you say yes. You cannot set it to close by itself on a later day.
 
-**What happens next:** your page still opens. Your name, hours and contact buttons show, with your message where the products were. Customers cannot order. Orders you already have are not changed, and no customer is sent a message. If it is within your opening hours, the page can still say **Open now**, so say in the message when you are back.
+**What happens next:** your page still opens. Your name, hours and contact buttons show, with your message where the products were. Customers cannot order. Orders you already have are not changed, and no customer is sent a message. The page does not say **Open now**. Say in the message when you are back.
 
 **To undo it:** open the shop again.
 
@@ -329,7 +329,7 @@ All of these are on the web, in **Storefront**. None is on the phone app. You ca
 
 - **What it does:** the words the map looks for when a customer presses **Directions**.
 - **Choices:** up to 200 characters, such as "Ada's Kitchen, Herbert Macaulay Way, Yaba".
-- **Starts as:** empty. Then your name and address are used.
+- **Starts as:** empty. Then your name and address are used. With no address either, there is no **Directions** button.
 - **When you change it:** the button uses the new words after you publish.
 - **Who can change it:** an owner and an admin.
 - **Where:** web, under **Business card**.
@@ -420,19 +420,18 @@ You cannot turn these messages off.
 | "Protected name:" and a word | It is the name of a bank or a big company. Take it out. |
 | "3 to 30 lower-case letters, digits and hyphens." | Take out spaces, capitals and other signs from the page address. |
 | "The address may not start or end with a hyphen." or "The address may not have two hyphens together." | Fix the hyphens. |
-| "the name: invalid display name: length 0" | Type your business name. |
-| "the name: invalid display name: contains a link or email address" | Take the link out of the name. |
+| "the page has no business name: type one" | Type your business name. |
+| "that name cannot be used: it has a link or email address in it" | Take the link out of the name. |
 | "The about may not hold links or email addresses" | Take it out. The same is said of the other lines. |
 | A line "is longer than" its limit | Make it shorter. |
-| It "is not a phone number", or "is not a Nigerian mobile number" | Type the number again, such as 0803 123 4567. |
-| "SMS cannot go to" a number's "country" | The number is not Nigerian. Use a Nigerian one. |
+| It "must be a Nigerian mobile number, such as 0803 123 4567" | Type the number again. Only a Nigerian one can be used. |
 | "this cannot go on a public page:" and your words | Taskiem does not allow what it names. Take those words out. |
 | "Give Monday's opening and closing times." | Fill in both times for that day. |
 | "Monday opens and closes at the same time." | Change one of them. |
 | "I could not read those hours" (in chat) | Write them like `hours mon-sat 8-6`. |
 | "A closed message is up to 200 characters, with no links." | Make it shorter, or take the link out. |
-| "your plan shows up to" a number "products and services" | Hide some, or change your plan. |
-| "Your page is not published yet. Reply publish to put it online." | You cannot close or share a page that is not live. Publish it first. |
+| "your plan shows up to" a number "products and services" | Take some off your list, or change your plan. Hiding them is not enough. |
+| "Your page is not published yet. Reply publish to put it online." | You cannot close or share a page that is not live. Publish it first. While Taskiem checks it, wait: it goes live when it is approved. |
 | "Your shop is already open." | There is nothing to do. |
 | "the page is suspended; reply to Taskiem's message to appeal" | In your chat with Taskiem, type `APPEAL` and your message. |
 

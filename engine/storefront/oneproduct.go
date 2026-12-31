@@ -55,7 +55,7 @@ type OneProductSettings struct {
 }
 
 // DefaultPromise is the promise line a new One product front has.
-const DefaultPromise = "Pay on delivery nationwide"
+const DefaultPromise = "Pay on delivery"
 
 // CleanOneProduct checks a One product front's settings: a promise of one
 // line up to 80 characters with no links, up to six chips each an icon of

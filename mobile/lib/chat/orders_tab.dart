@@ -1234,7 +1234,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
             ),
     );
     return TkSection(
-      title: 'Waiting for the customer',
+      title: 'Waiting for their answer',
       children: [
         for (final d in _asked.take(ordersShown))
           if (d.changedSinceSent == true && big)

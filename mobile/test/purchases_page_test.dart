@@ -105,6 +105,13 @@ void main() {
     final linked = purchaseActions(_purchase(seller: 'accepted'));
     expect((linked.confirm, linked.receive), (false, false), reason: 'a linked supplier’s order is received by its own steps');
     expect(purchaseActions(_purchase(seller: 'delivered')).answerDelivery, isTrue);
+    expect(purchaseActions(_purchase(seller: 'delivered', status: 'received')).answerDelivery, isFalse, reason: 'received already');
+    // Who is told of a cancel: a supplier not on Taskiem is sent nothing.
+    expect(cancelTells(_purchase()), 'Bayo Rice Mills is told.');
+    expect(cancelTells(_purchase(link: '')), 'Bayo Rice Mills is sent nothing about it, so tell them yourself.');
+    expect(cancelTells(_purchase(link: '', status: 'drafted')), 'It was not sent to Bayo Rice Mills.');
+    // Cancelled while it waited to be paid: never "Bayo cancelled it".
+    expect(sellerLine({..._purchase(seller: 'cancelled'), 'pay': {'how': 'now', 'by': '2026-12-30T10:00:00Z'}}), 'It was cancelled before it was paid. Nobody owes anything.');
     expect(purchaseStands({..._purchase(link: ''), 'paid_kobo': 15600000}), 'Sent Tue 10 Nov, 10:05 · paid');
     expect(purchaseStands({..._purchase(link: '', status: 'confirmed', owed: 100000), 'confirmed_at': '2026-11-11T09:00:00Z', 'confirmed_how': 'supplier'}), 'Confirmed Wed 11 Nov, 10:00 · the supplier confirmed');
     expect(receiveProblem(['', 'x']), 'How many came is a whole number, like 20.');
@@ -436,7 +443,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Order what is low'));
     await settle(t);
     expect(sent.last, 'POST /v1/stock/purchases/low {}');
-    expect(find.textContaining('Garri has no supplier Taskiem knows'), findsOneWidget);
+    expect(find.textContaining('Garri has no supplier on your list'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     await looks(t, 'supplies');
     await t.tap(find.bySemanticsLabel('Goods came in on PO-0012'));

@@ -114,10 +114,13 @@ type Movement struct {
 	After  *int64 `json:"after"`
 	Change *int64 `json:"change"`
 	// Short is what a decrease asked for beyond the stock there was.
-	Short     int64      `json:"short,omitempty"`
-	Note      string     `json:"note,omitempty"`
-	Reference string     `json:"reference,omitempty"`
-	Actor     string     `json:"by"`
+	Short     int64  `json:"short,omitempty"`
+	Note      string `json:"note,omitempty"`
+	Reference string `json:"reference,omitempty"`
+	Actor     string `json:"by"`
+	// ByName is who made it, as a person reads it, where it was asked for
+	// (GET /v1/stock/movements).
+	ByName    string     `json:"by_name,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	DoneAt    *time.Time `json:"done_at"`
 }

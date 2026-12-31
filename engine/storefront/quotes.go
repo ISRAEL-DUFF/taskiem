@@ -25,40 +25,90 @@ import (
 // QuoteSignal tells a quote's run its price is set.
 const QuoteSignal = "storefront.quote"
 
+// ErrQuoteNoWayToPay is a price for a business that cannot take money
+// online: accepted, it could not be paid, so it is not sent.
+var ErrQuoteNoWayToPay = fmt.Errorf("%w: the customer could not pay it online. Connect Paystack, or set up your Taskiem wallet to receive money (Money), then send the price", ErrDecision)
+
+// QuoteTerms is what a price would ask of the customer: the total, what
+// they pay to accept it (all of it, or the deposit), and until when it
+// stands.
+type QuoteTerms struct {
+	TotalKobo, DepositKobo int64
+	Until                  time.Time
+}
+
+// PayKobo is what is paid to accept the price.
+func (q QuoteTerms) PayKobo() int64 {
+	if q.DepositKobo > 0 {
+		return q.DepositKobo
+	}
+	return q.TotalKobo
+}
+
+// QuoteTermsTx reads what pricing a quote request at priceKobo would ask,
+// or refuses as Quote would: not a quote request, priced already, a price
+// out of bounds, or no way for the customer to pay.
+func (o *Orders) QuoteTermsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, priceKobo int64) (Order, QuoteTerms, error) {
+	var q QuoteTerms
+	if priceKobo < 100 || priceKobo > 100_000_000_00 {
+		return Order{}, q, fmt.Errorf("%w: a quote is ₦1 to ₦100,000,000", ErrInvalid)
+	}
+	ord, err := scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 FOR UPDATE`, tenant, reference))
+	if err != nil {
+		return ord, q, err
+	}
+	switch {
+	case ord.Kind != "quote":
+		return ord, q, fmt.Errorf("%w: %s is not a quote request", ErrDecision, reference)
+	case ord.Status == "price_changed":
+		return ord, q, fmt.Errorf("%w: its price was sent already, and the customer has not answered yet. A price is sent once", ErrDecision)
+	case ord.Status != "received":
+		return ord, q, fmt.Errorf("%w: it is no longer waiting for a price. A price is sent once, to a request waiting for one", ErrDecision)
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT options FROM storefront_actions WHERE id = $1`, ord.action).Scan(&raw); err != nil {
+		return ord, q, err
+	}
+	var opts ActionOptions
+	_ = json.Unmarshal(raw, &opts)
+	if o.TakesMoney != nil {
+		if _, ok, err := WayToPayTx(ctx, tx, opts.Connection); err != nil {
+			return ord, q, err
+		} else if !ok {
+			return ord, q, ErrQuoteNoWayToPay
+		}
+	}
+	days := opts.QuoteDays
+	if days <= 0 {
+		days = 7
+	}
+	q.TotalKobo, q.Until = priceKobo, o.now().Add(time.Duration(days)*24*time.Hour)
+	if d := opts.Deposit(priceKobo); d > 0 && d < priceKobo {
+		q.DepositKobo = d
+	}
+	return ord, q, nil
+}
+
 // Quote prices a quote request: priceKobo for the work, the action's
 // deposit share paid on acceptance, standing for its quote_days.
 func (o *Orders) Quote(ctx context.Context, tenant uuid.UUID, reference string, priceKobo int64, actor string) (Order, error) {
-	if priceKobo < 100 || priceKobo > 100_000_000_00 {
-		return Order{}, fmt.Errorf("%w: a quote is ₦1 to ₦100,000,000", ErrInvalid)
-	}
 	var ord Order
 	var until time.Time
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		if ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 FOR UPDATE`, tenant, reference)); err != nil {
+		var q QuoteTerms
+		if ord, q, err = o.QuoteTermsTx(ctx, tx, tenant, reference, priceKobo); err != nil {
 			return err
 		}
-		if ord.Kind != "quote" {
-			return fmt.Errorf("%w: %s is not a quote request", ErrDecision, reference)
+		until = q.Until
+		if o.TakesMoney != nil {
+			// A form turned on before the Taskiem wallet took money, with no
+			// connection of its own: it is paid into the wallet from now on.
+			if err := o.formPaysTx(ctx, tx, ord.action); err != nil {
+				return err
+			}
 		}
-		if ord.Status != "received" {
-			return fmt.Errorf("%w: %s is %s; a quote is sent once, to a request waiting for one", ErrDecision, reference, ord.Status)
-		}
-		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT options FROM storefront_actions WHERE id = $1`, ord.action).Scan(&raw); err != nil {
-			return err
-		}
-		var opts ActionOptions
-		_ = json.Unmarshal(raw, &opts)
-		days := opts.QuoteDays
-		if days <= 0 {
-			days = 7
-		}
-		until = o.now().Add(time.Duration(days) * 24 * time.Hour)
-		pc := PriceChange{Basket: []Line{{ID: "quote", Name: "Quote " + reference, Quantity: 1, PriceKobo: priceKobo, LineKobo: priceKobo}}, TotalKobo: priceKobo}
-		if d := opts.Deposit(priceKobo); d > 0 && d < priceKobo {
-			pc.DepositKobo = d
-		}
+		pc := PriceChange{Basket: []Line{{ID: "quote", Name: "Quote " + reference, Quantity: 1, PriceKobo: priceKobo, LineKobo: priceKobo}}, TotalKobo: priceKobo, DepositKobo: q.DepositKobo}
 		change, _ := json.Marshal(pc)
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'price_changed', price_change = $3, payment = 'at_order', expires_at = $4, decided_by = $5,
 			decided_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, change, until, actor); err != nil {
@@ -74,10 +124,7 @@ func (o *Orders) Quote(ctx context.Context, tenant uuid.UUID, reference string, 
 		return ord, err
 	}
 	waits := o.resumeQuote(ctx, tenant, &ord)
-	pay := ord.PriceChange.TotalKobo
-	if ord.PriceChange.DepositKobo > 0 {
-		pay = ord.PriceChange.DepositKobo
-	}
+	pay := QuoteTerms{TotalKobo: ord.PriceChange.TotalKobo, DepositKobo: ord.PriceChange.DepositKobo}.PayKobo()
 	if !waits && o.Messages != nil {
 		// Nothing is waiting for the price (no workflow, or one that ended
 		// and cannot go on): the customer is sent it from here.
@@ -95,6 +142,21 @@ func (o *Orders) Quote(ctx context.Context, tenant uuid.UUID, reference string, 
 		}
 	}
 	return ord, nil
+}
+
+// formPaysTx sets the connection a form that names none is paid with
+// (WayToPayTx), as turning it on does.
+func (o *Orders) formPaysTx(ctx context.Context, tx pgx.Tx, action uuid.UUID) error {
+	var was string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE id = $1`, action).Scan(&was); err != nil {
+		return err
+	}
+	now, ok, err := WayToPayTx(ctx, tx, was)
+	if err != nil || !ok || now == was {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefront_actions SET options = jsonb_set(COALESCE(options, '{}'), '{connection}', to_jsonb($2::text)) WHERE id = $1`, action, now)
+	return err
 }
 
 // resumeQuote makes sure a run waits for the price: the request's own, or,

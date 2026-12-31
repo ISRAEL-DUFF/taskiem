@@ -205,6 +205,7 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	var savedAs string
 	var said []dispatch.SaidLine
 	var needs orderWants
+	var asked map[string]string
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		o, err = s.Orders.GetOrder(r.Context(), tx, principalFrom(r.Context()).TenantID, ref)
@@ -225,6 +226,12 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 		// The one thing it needs now, as its card asks (order_finish.go).
 		if needs, _, _, err = s.orderWantsTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o, principalFrom(r.Context()).Can(access.StorefrontManage)); err != nil {
 			return err
+		}
+		// What a quote asks for, to those who price it (as "quotes" in chat).
+		if o.Kind == "quote" && principalFrom(r.Context()).Can(PermStorefrontManage) {
+			if details, by := s.Orders.QuoteDetails(r.Context(), tx, principalFrom(r.Context()).TenantID, o); details != "" || by != "" {
+				asked = map[string]string{"details": details, "needed_by": by}
+			}
 		}
 		// What its riders said by voice (voice_riders.go).
 		if said, err = s.orderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil {
@@ -266,6 +273,9 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs}
 	if needs.next != "" || len(needs.also) > 0 || needs.self {
 		out["needs"] = map[string]any{"next": needs.next, "also": append([]string{}, needs.also...), "self": needs.self}
+	}
+	if asked != nil {
+		out["asked"] = asked
 	}
 	if len(said) > 0 {
 		out["said"] = said

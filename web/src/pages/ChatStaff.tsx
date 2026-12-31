@@ -230,6 +230,7 @@ export function SellSheet({
                     <span className="tk-row-sub">
                       {formatPrice(it.price_kobo ?? 0)}
                       {it.unit ? ` a ${it.unit}` : ""}
+                      {it.options?.length ? ", without its choices" : ""}
                       {it.stock !== null
                         ? ` · ${out ? "none left" : `${it.stock} left`}`
                         : ""}
@@ -313,7 +314,9 @@ export function SellSheet({
             ))}
           </div>
           <p className="tk-form-now">
-            The stock goes down, and the money is written in your money log.
+            {how === "cash"
+              ? "The stock goes down, and the money is written in your money log."
+              : "The stock goes down. The money is written in your money log once it is seen in your account."}
           </p>
           <ErrorBox error={error} />
         </div>
@@ -452,7 +455,7 @@ export function HandoverSheet({
             hint={
               counted !== undefined && !Number.isNaN(counted)
                 ? `${cashWords(counted, sold, formatPrice)} · ${formatPrice(sold)} sold in cash`
-                : `${formatPrice(sold)} sold in cash`
+                : `${formatPrice(sold)} sold in cash. Take out the change the till started with first.`
             }
           >
             <input

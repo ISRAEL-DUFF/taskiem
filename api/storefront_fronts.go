@@ -192,7 +192,7 @@ func (s *Server) makeFront(ctx context.Context, p *Principal, name string, k sto
 	in := storefront.NewFront{Name: name, Kind: k.Name}
 	if k.Table != "" {
 		if !p.Can(PermTableEdit) {
-			return fmt.Errorf("%w: a %s front makes a table, which needs %s", errForbidden, k.Title, PermTableEdit)
+			return fmt.Errorf("%w: a new %s page needs a new table, and your role cannot make one: ask an owner or admin", errForbidden, k.Title)
 		}
 		kt, ok := templates.KnownTable(k.Table)
 		if !ok {
@@ -317,10 +317,11 @@ func (s *Server) setupAction(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var wf uuid.UUID
+	var version int
 	held := false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		wf, held, err = s.setupActionTx(r.Context(), tx, p, id, func(action, target string, detail map[string]any) error {
+		wf, version, held, err = s.setupActionTx(r.Context(), tx, p, id, func(action, target string, detail map[string]any) error {
 			return auditTx(r, tx, action, target, detail)
 		})
 		return err
@@ -333,28 +334,49 @@ func (s *Server) setupAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"workflow_id": wf, "state": "published"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"workflow_id": wf, "state": "draft", "version": 1})
+	writeJSON(w, http.StatusCreated, map[string]any{"workflow_id": wf, "state": "draft", "version": version})
+}
+
+// stoppedFormTx is the workflow a form had until it was stopped, and the
+// version it ran: published, and deployed nowhere now. The latest one. It
+// is put back rather than made a second time. The form is an action's id,
+// or a built-in kind.
+func stoppedFormTx(ctx context.Context, tx pgx.Tx, kind string, id *uuid.UUID) (wf uuid.UUID, version int, err error) {
+	err = tx.QueryRow(ctx, `SELECT v.workflow_id, v.version FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id
+		WHERE v.state = 'published' AND w.form_deleted_at IS NULL AND v.definition->'trigger'->>'type' = 'storefront'
+		AND (v.definition#>>'{trigger,config,action_id}' = $2::text
+			OR $1 <> '' AND v.definition#>'{trigger,config,action_id}' IS NULL AND v.definition#>>'{trigger,config,action}' = $1)
+		AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.workflow_id = w.id AND d.environment = 'prod')
+		ORDER BY v.published_at DESC NULLS LAST, v.version DESC LIMIT 1`, kind, id).Scan(&wf, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, 0, nil
+	}
+	return wf, version, err
 }
 
 // setupActionTx makes an action's default workflow from its kind's
-// template, its trigger naming the action by id, as version 1 to publish;
+// template, its trigger naming the action by id, as version 1 to publish,
+// or answers the one stopped before and its version, to publish again;
 // held is set, and nothing made, when a workflow is deployed for it
 // already.
-func (s *Server) setupActionTx(ctx context.Context, tx pgx.Tx, p *Principal, id uuid.UUID, audit func(action, target string, detail map[string]any) error) (uuid.UUID, bool, error) {
+func (s *Server) setupActionTx(ctx context.Context, tx pgx.Tx, p *Principal, id uuid.UUID, audit func(action, target string, detail map[string]any) error) (uuid.UUID, int, bool, error) {
 	var kind, label, front, frontKind string
 	if err := tx.QueryRow(ctx, `SELECT a.kind, a.label, f.name, f.kind FROM storefront_actions a JOIN storefront_fronts f ON f.id = a.front_id WHERE a.id = $1`, id).
 		Scan(&kind, &label, &front, &frontKind); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, false, storefront.ErrNotFound
+			return uuid.Nil, 0, false, storefront.ErrNotFound
 		}
-		return uuid.Nil, false, err
+		return uuid.Nil, 0, false, err
 	}
 	var wf uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT workflow_id FROM triggers WHERE type = 'storefront' AND storefront_action_id = $1 AND environment = 'prod'`, id).
 		Scan(&wf); err == nil {
-		return wf, true, nil
+		return wf, 0, true, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, false, err
+		return uuid.Nil, 0, false, err
+	}
+	if was, v, err := stoppedFormTx(ctx, tx, "", &id); err != nil || v > 0 {
+		return was, v, false, err
 	}
 	name := actionTemplates[kind]
 	if kind == "order" && frontKind == storefront.OneProduct {
@@ -372,14 +394,14 @@ func (s *Server) setupActionTx(ctx context.Context, tx pgx.Tx, p *Principal, id 
 	}
 	tpl, ok := templates.Default().Get(name)
 	if !ok {
-		return uuid.Nil, false, fmt.Errorf("%w: no workflow template for a %s", errConflict, kind)
+		return uuid.Nil, 0, false, fmt.Errorf("%w: no workflow template for a %s", errConflict, kind)
 	}
 	named, err := templateForAction(tpl, id)
 	if err != nil {
-		return uuid.Nil, false, err
+		return uuid.Nil, 0, false, err
 	}
 	wf, _, err = s.instantiateTx(ctx, tx, p, named, map[string]any{}, front+": "+label, audit)
-	return wf, false, err
+	return wf, 1, false, err
 }
 
 // templateForAction is a template whose storefront trigger names the

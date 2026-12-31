@@ -98,7 +98,7 @@ Type `follow ups on`. If you have more than one order form, add the name of the 
 
 The list is not in chat. The card in your chat with Taskiem gives the day's numbers, such as "1 was followed up · Order now".
 
-**What happens next:** a person shows in the list soon after they type. Until the wait has passed, the web says "Has not ordered yet: they may still be filling it in" and the phone says "Not ordered yet". They count in the figures once the wait has passed. You see only the end of the phone number, or only the part of the email after the @. You see the area they chose, and on a page that sells one product, how many items.
+**What happens next:** a person shows in the list soon after they type. Until the wait has passed, the web says "Has not ordered yet: they may still be filling it in" and the phone says "Not ordered yet". They count in the figures once the wait has passed. You see only the end of the phone number, or only the part of the email after the @. You see what they chose and the area. On a page that sells one product, you see how many items. For a long list, you see the first three things and how many more.
 
 **To undo it:** nothing changes when you look.
 
@@ -173,7 +173,7 @@ Type `follow ups off`, or `follow ups off for Snacks` for one page's form.
 
 1. Open the link in the message.
 2. Press **Finish my order**. The order form opens.
-3. Check what is in the order. On a page that sells many things, only the first thing you chose is there, and only one of it, whatever the message says. Add the rest again.
+3. Check what is in the order. What you chose is there, with how many. If you had picked a size or an extra, pick it again. Something the business no longer sells is left out.
 4. Type your name, phone and address again, and send the order.
 
 **On the phone**
@@ -256,7 +256,7 @@ The cards are not sent as texts or emails.
 | "You do not have access to this. An owner can give it to you, under Team." | Ask an owner or an admin. |
 | "Nobody has left this form without ordering in the last 7 days." | Check that follow-ups are on. If they are, nobody has left. |
 | "Nobody is kept while this is off." | Turn on **Follow up people who leave without ordering**. People who left before that are not shown. |
-| "Which order form: Order now? Say follow-ups on for and its name." | You have several order forms, or the name does not match. Type the name of the page after `for`. |
+| "Which order form: Order now? Say follow-ups on for and its name." | You have several order forms, or the name does not match. Type the name of the page after `for`. When two buttons say the same, Taskiem names their pages. |
 | "Your page has no order form yet. Say turn on orders first." | You have no order form yet, so there is nobody to follow up. Type `turn on orders`, or set one up on the web under **Storefront**, **Forms**. Then type `follow ups on` again. |
 | "Follow-ups are on already for Order now." | Nothing to do. |
 | "Not followed up: they had a message today already, or the day's follow-ups were used" | Nothing to do. They are not messaged later. |
@@ -288,7 +288,7 @@ The cards are not sent as texts or emails.
 
 **Will somebody who ordered still get the message?** No. When the order is sent within the wait, nothing goes out.
 
-**Why does the list say only "Your order form, to Yaba"?** On a form where customers choose from many products, the list shows the area but not the products.
+**Why does the list say only "Your order form, to Yaba"?** They typed their phone number before they chose any product.
 
 **Is the customer told before?** Yes. The order form says it under their phone and email.
 

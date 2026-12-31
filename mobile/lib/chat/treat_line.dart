@@ -637,7 +637,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
           child: TkPanel(
             inset: 56,
             children: [
-              _answer('record', 'An expense; nothing is counted'),
+              _answer('record', 'Nothing is counted'),
               _answer('stock', _v.how == 'stock' && _v.stockItem.isNotEmpty ? 'Into ${_v.stockItem}' : 'Its count rises when it comes'),
               _answer('track', q != null && q > 1 ? 'Each of the $q on Things we have' : 'Put on Things we have'),
             ],
@@ -752,7 +752,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _answer('record', 'An expense; nothing is counted'),
+              _answer('record', 'Nothing is counted'),
               _answer('stock', _v.how == 'stock' && _v.stockItem.isNotEmpty ? 'Into ${_v.stockItem}' : 'Its count rises when it comes'),
               _answer('track', q != null && q > 1 ? 'Each of the $q on Things we have' : 'Put on Things we have'),
             ],

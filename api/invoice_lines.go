@@ -111,6 +111,24 @@ func parseInvoiceLines(text string) (name string, lines []invoicing.Line, ok boo
 	return name, lines, true
 }
 
+// invoiceLinesDue takes when an invoice of lines is due off its end: "…
+// and delivery 1,500 by Friday" is the lines, and "by Friday". due is ""
+// when no such words follow the last amount.
+func invoiceLinesDue(text string) (lines, due string) {
+	f := strings.Fields(text)
+	for i := len(f) - 1; i > 1; i-- {
+		w := strings.ToLower(f[i])
+		if w != "by" && w != "due" && w != "before" {
+			continue
+		}
+		before := strings.TrimRight(f[i-1], ",")
+		if invoiceAmount.MatchString(before) || strings.EqualFold(before, "each") || strings.EqualFold(before, "naira") {
+			return strings.TrimRight(strings.Join(f[:i], " "), ", "), strings.Join(f[i:], " ")
+		}
+	}
+	return text, ""
+}
+
 // invoiceLineName is a line's words as a line's name: "cakes" Cakes.
 func invoiceLineName(what string) string {
 	what = strings.TrimSpace(what)

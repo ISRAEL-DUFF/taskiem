@@ -267,7 +267,7 @@ export type NoticeMode = "every" | "busy" | "needs";
 export const NOTICE_MODES: { mode: NoticeMode; title: string; sub: string }[] = [
   { mode: "every", title: "Every order", sub: "One message for each order" },
   { mode: "busy", title: "Summaries when busy", sub: "One message per order; every 5 minutes when more than 5 come in 5 minutes" },
-  { mode: "needs", title: "Only what needs me", sub: "Cancellations, failed payments, sold out, complaints" },
+  { mode: "needs", title: "Only what needs me", sub: "No message for new orders. Money to send back and low stock still come" },
 ];
 
 /** The choice saved, in words for the notice: "Summaries when busy". */

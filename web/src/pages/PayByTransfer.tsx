@@ -28,6 +28,7 @@ import {
 import { fmtTime } from "../ui";
 import { AppCardView } from "./AppCards";
 import type { AppCard } from "../lib/personchat";
+import { PaidAnotherWaySheet } from "./ConfirmClaim";
 import { WalletPay } from "./WalletPay";
 import { showWalletPay } from "../lib/walletPay";
 import { walletWay } from "../lib/billPayNow";
@@ -612,11 +613,14 @@ const customerPath = (chat: string, invoice: string) =>
 export function CustomerInvoiceCard({
   chat,
   business,
+  name = "the business",
   card,
   mine,
 }: {
   chat: string;
   business: string;
+  /** What the business is called, to the person. */
+  name?: string;
   card: AppCard;
   mine: boolean;
 }) {
@@ -628,6 +632,7 @@ export function CustomerInvoiceCard({
   const [failed, setFailed] = useState<BillTransfer>();
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [declaring, setDeclaring] = useState(false);
   const [longer, setLonger] = useState(false);
   const [paidAt, setPaidAt] = useState<string>();
   useEffect(() => {
@@ -821,6 +826,23 @@ export function CustomerInvoiceCard({
           ) : undefined
         }
       />
+      {card.can_declare && showPay && (
+        <span className="tk-ref-foot">
+          <button type="button" className="tk-btn soft" onClick={() => setDeclaring(true)}>
+            I paid another way<span className="sr-only"> {card.title}</span>
+          </button>
+        </span>
+      )}
+      {declaring && (
+        <PaidAnotherWaySheet
+          chat={chat}
+          invoice={invoice}
+          reference={card.reference ?? card.title}
+          dueKobo={c?.due_kobo ?? card.due_kobo ?? card.total_kobo ?? 0}
+          business={name}
+          onClose={() => setDeclaring(false)}
+        />
+      )}
       {own && showBank && showPay && (
         <OwnBankCard
           account={own}

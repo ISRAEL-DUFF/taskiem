@@ -44,7 +44,7 @@ This page is about suppliers who are not on Taskiem. If your supplier has their 
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. Go down to **Orders to suppliers**. If your menu has no Storefront, open **Chat**, open your chat with Taskiem, open **Tools**, choose **Stock**, then **Open stock**.
+- **Web:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. Go down to **Orders to suppliers**. If your menu has no Storefront, choose **Stock** under Selling.
 - **Phone:** tap the **Orders** tab, tap the round **+**, then **Stock in**. Beside **Orders to suppliers** tap **Supplies**. Or, on the **Orders** tab, find **Buying from suppliers** and choose to see all.
 - **Chat:** type what you want, such as `order 5 bags of rice from Dangote`. To look at your orders in the Taskiem app, open **Tools** in your chat with Taskiem and choose **Your orders**, or type `/purchases` and choose it.
 
@@ -56,7 +56,7 @@ This page is about suppliers who are not on Taskiem. If your supplier has their 
 | Draft what is low, record goods that came, say how an item is treated | Owner, admin, cashier, shift manager, builder |
 | Order by typing in chat, approve and send, mark confirmed, cancel, record a payment, set the limit | Owner, admin |
 
-Some buttons show to people who may not use them. A cashier who presses **Approve and send** sees "You do not have access to this. An owner can give it to you, under Team." Nothing is sent.
+Each person sees only the buttons they may use.
 
 The **Stock** part of Taskiem must be on for your business. An owner turns it on, on the web, in **Settings**, **What your business uses**. Text messages must be set up too: without them the orders do not show. Text messages, WhatsApp and Telegram may not be on yet for every business.
 
@@ -85,7 +85,7 @@ First check that each item has a supplier and a cost price. An item with no cost
 1. Type `order from Dangote`, with your supplier's name. This does one supplier at a time.
 2. Taskiem shows the order. Press **Send order** to send it, or **Cancel**.
 
-**What happens next:** you see "Drafted what is low". An item whose supplier is not on your list is left out, and its name is shown: "Garri has no supplier Taskiem knows". An item already on an open order is not ordered again.
+**What happens next:** you see "Drafted what is low". An item whose supplier is not on your list is left out, and its name is shown: "Garri has no supplier on your list". An item already on an open order is not ordered again.
 
 **To undo it:** cancel the draft.
 
@@ -142,7 +142,7 @@ If your text messages for the month are used up, the order is approved but the s
 
 ### Send an order that is above the limit
 
-If your business set a limit, the person who drafted a bigger order cannot send it. They see "is above your limit of ₦500,000, and you drafted it". Another owner or admin must send it. Taskiem does not tell them, so ask them yourself.
+If your business set a limit, the person who drafted a bigger order cannot send it. They see "is above your limit of ₦500,000, and you drafted it". Another owner or admin must send it. Taskiem tells the other owners and admins that it waits for them.
 
 **On the web**
 
@@ -266,7 +266,7 @@ Taskiem picks the supplier's oldest unpaid order that the amount fits. In chat y
 
 ### Cancel an order
 
-You can cancel while no goods have come. The supplier gets no message, even if the order was sent and even though the phone app says they are told. Call them.
+You can cancel while no goods have come. A supplier who is not on Taskiem gets no message, even if the order was sent. Taskiem says so before you cancel. Call them.
 
 **On the web**
 
@@ -280,7 +280,7 @@ You can cancel while no goods have come. The supplier gets no message, even if t
 
 **In chat**
 
-You can press **Cancel** only on an order Taskiem has just shown you, and that leaves it as a draft. To cancel it fully, use the web or the phone.
+You can press **Cancel** only on an order Taskiem has just shown you. It is not sent, and it stays a draft. In your chat with Taskiem in the app, the order's card then says **Not sent**. In WhatsApp or Telegram, or if you type `cancel`, Taskiem answers "Not sent. P-7QX4KD stays a draft in Orders to suppliers on the Stock page". To cancel it fully, use the web or the phone.
 
 **What happens next:** the order becomes **Cancelled**. If the supplier taps **Confirm** later, they are told the order can no longer be answered.
 
@@ -292,7 +292,7 @@ You can press **Cancel** only on an order Taskiem has just shown you, and that l
 
 1. In **Orders to suppliers**, press **Open** on the order. You see the total, what came, what is owed, each item, and **How each is treated**.
 
-The buttons to send, record goods and pay are on the list, not on this page. The list shows your newest 20 orders.
+The buttons to send, confirm, record goods, pay and cancel are under **What to do**, and on the list too. The list shows your newest 20 orders, and every older one that is still open.
 
 **On the phone**
 
@@ -382,6 +382,10 @@ If your text messages are used up, the order does not go, and Taskiem says the s
 
 Admins, cashiers and shift managers do not get these.
 
+**To the other owners and admins, in the bell and in the chat app they linked**
+
+- An order above the limit waits for one of them: "P-7QX4KD waits for you to approve it". It comes once for each order, when the person who drafted it tries to send it.
+
 ## If something goes wrong
 
 | What you see | What it means and what to do |
@@ -391,14 +395,13 @@ Admins, cashiers and shift managers do not get these.
 | "You do not have access to this. An owner can give it to you, under Team." | Your role cannot do this step. Ask an owner or an admin. |
 | "Suppliers and orders at Ada's Kitchen are kept by its owners and admins." (chat) | The same, in chat. |
 | "P-7QX4KD is above your limit of ₦500,000, and you drafted it" | Another owner or admin must send it. |
-| "Garri has no supplier Taskiem knows. Add the supplier, then give the item their name." | The item has no supplier, or names one you retired. |
+| "Garri has no supplier on your list." | The item has no supplier, or names one you retired. Open the item, choose **Change** and give it one of your suppliers. |
 | "only 1 of Vegetable oil are still to come on P-7QX4KD; record 1 here, and the rest as goods received on their own" | You typed more than was ordered. Record the number it says. Then, on the Stock page, use **Record stock** on the item and **Goods came in** for the extra. |
 | "all the Vegetable oil on P-7QX4KD has come already; record more as goods received on their own" | The order is complete for that item. Add the extra on the Stock page. |
 | "only ₦88,000 is left to pay on P-7QX4KD" | You typed more than is left on this order. Record the rest on another order. |
 | "P-7QX4KD is paid in full already" | Nothing is left to pay on it. An order of ₦0 says this too: set the price of its items first. |
 | "P-7QX4KD is a draft" | Send it first. |
 | "P-7QX4KD is part received; goods came in on it" | It is too late to cancel. |
-| "P-7QX4KD is to a supplier who is not linked: tell them where in your message to them" | **Delivered to** on a draft works only for suppliers on Taskiem. Tell the supplier your address yourself. |
 | "Nothing from Dangote Depot is low and waiting to be ordered." (chat) | No low item names that supplier, or it is ordered already. |
 | "No supplier is called Kola. Send suppliers for the list." (chat) | Check the name. |
 | "More than one supplier matches" (chat) | Type more of the name. |
@@ -408,7 +411,7 @@ Admins, cashiers and shift managers do not get these.
 
 **I can't see Orders to suppliers.** The Stock part may be off, your stock may not be started yet, or text messages may not be set up.
 
-**I can't find an old order on the web.** The list has only the newest 20. Use **Supplies** on the phone, or **Your orders** in the chat's Tools.
+**I can't find an old order on the web.** The list has the newest 20, and older ones only while they are open. Use **Supplies** on the phone, or **Your orders** in the chat's Tools.
 
 **Only some of the goods came, and the rest never will.** The order stays **Part received**. You cannot close it. You owe only for what came.
 

@@ -168,6 +168,45 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 	}
 }
 
+// TestQuoteNeedsAWayToPay: a price is not sent while the customer could
+// not pay it; with the Taskiem wallet taking money, a form that names no
+// connection is paid into it.
+func TestQuoteNeedsAWayToPay(t *testing.T) {
+	ctx := context.Background()
+	w, _, request := quoteWorld(t)
+	w.orders.TakesMoney = storefront.TakesMoneyTx // as in production
+	ref, _ := request()
+	for _, q := range []string{`DELETE FROM connections WHERE tenant_id = $1 AND connector = 'paystack'`, `UPDATE storefront_actions SET options = options - 'connection' WHERE tenant_id = $1 AND kind = 'quote'`} {
+		if _, err := w.env.DB.Admin.Exec(ctx, q, w.env.Tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.orders.Quote(ctx, w.env.Tenant, ref, 4500000, "user:ada"); !errors.Is(err, storefront.ErrQuoteNoWayToPay) {
+		t.Fatalf("no way to pay it: %v", err)
+	}
+	if o := w.order(ref); o.Status != "received" || o.PriceChange != nil {
+		t.Fatalf("still waiting for its price: %+v", o)
+	}
+	conn := uuid.New()
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status) VALUES ($1, $2, 'prod', 'iswallet', 'taskiem', 'none', 'active')`, conn, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO receive_money (tenant_id, connection_id, mode, wallet_id, owner_type, account_reference, account_number, bank_name, account_name, created_by)
+		VALUES ($1, $2, 'test', 'wal_1', 'client_end_business', 'ref_1', '9900112233', 'Wema Bank', 'ADA', 'user:ada')`, w.env.Tenant, conn); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := w.orders.Quote(ctx, w.env.Tenant, ref, 4500000, "user:ada"); err != nil || o.Status != "price_changed" {
+		t.Fatalf("with a wallet: %+v %v", o, err)
+	}
+	var pays string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT options->>'connection' FROM storefront_actions WHERE tenant_id = $1 AND kind = 'quote'`, w.env.Tenant).Scan(&pays); err != nil || pays != "iswallet/taskiem" {
+		t.Fatalf("paid into %q %v", pays, err)
+	}
+	if _, err := w.orders.Quote(ctx, w.env.Tenant, ref, 5000000, "user:ada"); err == nil || strings.Contains(err.Error(), "price_changed") || !strings.Contains(err.Error(), "sent already") {
+		t.Fatalf("a second price: %v", err)
+	}
+}
+
 // Custom fronts (§6, F7): a front takes a blank form, whose questions the
 // owner writes, and a question, call-back or quote form; list fields,
 // files and Taskiem's own names are refused.

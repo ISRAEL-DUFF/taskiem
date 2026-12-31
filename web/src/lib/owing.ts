@@ -193,6 +193,18 @@ export function foldedLine(total_kobo: number, count: number): string {
 /** The Debtors page's chips. */
 export type OwedChip = "all" | "late" | "soon" | "big";
 
+/** Whether digits typed (at least one) are in a phone number, shown whole or
+ * with its middle hidden ("+234•••4567"): a whole number typed is that one
+ * when the digits still shown are its own. */
+export function phoneMatches(shown: string, typed: string): boolean {
+  const all = shown.replace(/\D/g, "");
+  if (all.includes(typed.replace(/^0/, ""))) return true;
+  if (!shown.includes("•")) return false;
+  const [head = "", tail = ""] = shown.split(/•+/).map((x) => x.replace(/\D/g, ""));
+  const whole = typed.replace(/^0(?=\d{10}$)/, "234");
+  return tail.length >= 3 && whole.length >= 10 && whole.endsWith(tail) && (whole.startsWith(head) || whole.length === 10);
+}
+
 /** Who a search and a chip leave, in the order shown: the server's (late
  * first, then biggest), or biggest first. A search matches a name, or the
  * digits of a phone number. */
@@ -204,7 +216,7 @@ export function owedFilter(list: Debtor[], search: string, chip: OwedChip): Debt
     if (chip === "soon" && !d.due_soon) return false;
     if (!q) return true;
     if (d.name.toLowerCase().includes(q)) return true;
-    return digits.length > 0 && (d.phone ?? "").replace(/\D/g, "").includes(digits.replace(/^0/, ""));
+    return digits.length > 0 && phoneMatches(d.phone ?? "", digits);
   });
   return chip === "big" ? [...found].sort((a, b) => b.owed_kobo - a.owed_kobo) : found;
 }

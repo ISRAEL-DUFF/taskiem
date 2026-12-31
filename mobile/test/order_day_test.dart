@@ -475,7 +475,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
       expect(find.text('One message for each order'), findsOneWidget);
       expect(find.text('One message per order; every 5 minutes when more than 5 come in 5 minutes'), findsOneWidget);
-      expect(find.text('Cancellations, failed payments, sold out, complaints'), findsOneWidget);
+      expect(find.text('No message for new orders. Money to send back and low stock still come'), findsOneWidget);
       await looks(t, 'order-notifications');
       await t.tap(find.text('Only what needs me'));
       await settle(t);

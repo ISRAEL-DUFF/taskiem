@@ -3,7 +3,7 @@
 // order in the seller's business (GET /v1/trade-orders), and the seller's
 // side of it as the buyer's purchase order shows it.
 
-import { answersDelivery, purchaseWrong, type Purchase, type PurchaseLine } from "./purchases";
+import { allCameOpen, answersDelivery, purchaseWrong, type Purchase, type PurchaseLine } from "./purchases";
 import type { SaidLine } from "./ridervoice";
 import { byWords, draftPays, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 
@@ -234,6 +234,8 @@ export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "lin
   const back = refundOf(p);
   if (back) return `${refundLine(back, false, p.supplier)}.`;
   if (p.pay?.unpaid) return "It was not paid in time, so it cancelled itself. Nobody owes anything.";
+  // Cancelled while it waited to be paid: either side may have done it.
+  if (p.seller_status === "cancelled" && p.pay && !p.pay.paid_at) return "It was cancelled before it was paid. Nobody owes anything.";
   if (orderToBePaid(p)) return `${p.supplier} accepted it. Pay by ${byWords(p.pay?.by ?? "")}, or it cancels itself.`;
   switch (p.seller_status) {
     case undefined:
@@ -269,6 +271,8 @@ export function buyerSteps(p: Pick<Purchase, "status" | "seller_status" | "link_
     confirmProposed: proposed,
     acceptChange: !!p.link_id && open && p.seller_status === "changed" && !!p.change,
     cancel: proposed || (!!p.link_id && open && !p.cancel_asked_at && p.seller_status !== "delivered"),
+    allCame: allCameOpen(p),
+    // A dispute still, once the day passed or All came was pressed.
     answerDelivery: answersDelivery(p),
   };
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
@@ -71,7 +72,7 @@ func TestRepricePackages(t *testing.T) {
 func TestPriceChangedSMSFits(t *testing.T) {
 	gone := []string{"Smart Ear Cleaner – Medium, Black with the long cable", "Smart Ear Cleaner – Large", "Smart Ear Cleaner – Small", "Ear tips (pack of 20)", "Charging cradle"}
 	ord := Order{Reference: "ORD-7Q2K9X", PriceChange: &PriceChange{TotalKobo: 123456700, Gone: gone}}
-	text := priceChangedText(ord)
+	text := priceChangedText(lang.EN, ord)
 	if !strings.Contains(text, "and 2 more") || strings.Contains(text, "Charging cradle") {
 		t.Fatalf("gone not capped: %q", text)
 	}

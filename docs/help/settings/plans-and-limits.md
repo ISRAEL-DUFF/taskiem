@@ -89,10 +89,10 @@ A year costs the same as ten months.
 
 1. In the menu, open **Settings**, then **Billing**. **Usage** shows what is used of the main limits, such as "3 of 5,000".
 2. For every limit, open **Settings**, then **Secrets & settings**, and go down to **Plan limits**.
-3. **Value** is your limit. **In use** is what you have used, for the limits Taskiem counts there. 0 means no limit, except for `container_minutes_monthly`, where 0 means off.
+3. **Value** is your limit. **In use** is what you have used, for the limits Taskiem counts there. 0 means no limit, except for **Minutes of your own programs a month**, where 0 means off.
 4. **Reached lately** shows the limits you reached in the last days, with the day and how many times. It is there only if you reached one.
 
-The names in **Plan limits** are written as code. The tables under "Every setting" on this page say what each one is.
+The tables under "Every setting" on this page give the number for each plan, with the name used in **Plan limits** in bold.
 
 **In chat**
 
@@ -135,8 +135,8 @@ You do not change these one by one. Your plan sets them, and Taskiem can set ano
 | What | On the card | Starter Trader | Growing Business | Enterprise & Regulated |
 | --- | --- | --- | --- | --- |
 | Building workflows and pages with AI, and AI reading photos | **AI building** | Yes | Yes | Yes |
-| Customers pay when they order on your shop page | **storefront_pay_on_order** | Yes | Yes | Yes |
-| Receiving money through Taskiem | **receive_money** | Yes | Yes | Yes |
+| Customers pay when they order on your shop page | **Payment when a customer orders** | Yes | Yes | Yes |
+| Receiving money through Taskiem | **Receiving money with Taskiem** | Yes | Yes | Yes |
 | Keeping your workflows in Git, a store for program files | **Git integration** | No | Yes | Yes |
 | Staff sign in with your company's own sign-in service | **Single sign-on** | No | No | Yes |
 | People are added and removed from your company's staff list | **SCIM provisioning** | No | No | Yes |
@@ -158,9 +158,9 @@ Selling, invoices, stock, money, staff, linked businesses and schools are on eve
 
 | Limit | Name in Plan limits | Starter Trader | Growing Business | Enterprise & Regulated |
 | --- | --- | --- | --- | --- |
-| Working at once | `max_running_runs` | 5 | 25 | No limit |
-| Waiting behind them | `max_queued_runs` | 1,000 | 5,000 | 100,000 |
-| Started in a day or a month | `runs_per_day`, `runs_per_month` | No limit | No limit | No limit |
+| Working at once | **Automatic jobs at work at once** | 5 | 25 | No limit |
+| Waiting behind them | **Automatic jobs waiting** | 1,000 | 5,000 | 100,000 |
+| Started in a day or a month | **Automatic jobs a day**, **Automatic jobs a month** | No limit | No limit | No limit |
 
 **What counts:** only a run doing something right now. A shop order waiting for you, or a payment waiting for an OK, does not take a place. You can have as many open shop orders as you like on every plan.
 
@@ -183,14 +183,14 @@ When the waiting line is full too, new work is refused.
 
 | Limit | Starter Trader | Growing Business | Enterprise & Regulated | What happens past it |
 | --- | --- | --- | --- | --- |
-| Text messages to customers in a month (`sms_monthly`) | 1,000 | 1,000 | No limit | No more texts go, except codes. Email and WhatsApp still go. |
-| WhatsApp templates in a month (`whatsapp_templates_monthly`) | 500 | 2,000 | 100,000 | Marketing messages are held back. The rest still go, and each costs ₦11, before VAT, on the next bill that renews your plan. |
-| AI in a month (`ai_monthly_tokens`) | 500,000 tokens | 2,000,000 | 50,000,000 | AI stops until next month. You can still do everything by hand. On Enterprise it goes on, and each extra million tokens is billed at ₦15,000, before VAT. |
-| Voice minutes in a month (`voice_minutes_monthly`) | 600 | 1,500 | No limit | What staff say with the microphone, or to Taskiem on WhatsApp or Telegram, is kept but not read: play it and fill it in by hand. In the **Taskiem** chat in the app, type instead. Typing by voice stops too. |
-| Messages to forms left half-filled in a month (`form_followups`) | 1,000 | 1,000 | No limit | No more of them are sent. |
-| Messages to linked businesses in a day (`link_messages_daily`) | 1,000 | 2,000 | No limit | The next message is refused until tomorrow. |
-| Shop orders, and bookings, in a month (`storefront_orders_monthly`, `storefront_bookings_monthly`) | No limit | No limit | No limit | Where Taskiem set a number for you, your forms stop taking orders until next month, and every owner is told. |
-| Minutes of your own programs in a month (`container_minutes_monthly`) | Not included | Not included | 3,000 | That step of the workflow fails. |
+| Text messages to customers in a month (**SMS to customers a month**) | 1,000 | 1,000 | No limit | No more texts go, except codes. Email and WhatsApp still go. |
+| WhatsApp templates in a month (**WhatsApp messages Taskiem starts, a month**) | 500 | 2,000 | 100,000 | Marketing messages are held back. The rest still go, and each costs ₦11, before VAT, on the next bill that renews your plan. |
+| AI in a month (**Taskiem's AI help a month**) | 500,000 tokens | 2,000,000 | 50,000,000 | AI stops until next month. You can still do everything by hand. On Enterprise it goes on, and each extra million tokens is billed at ₦15,000, before VAT. |
+| Voice minutes in a month (**Minutes of voice a month**) | 600 | 1,500 | No limit | What staff say with the microphone, or to Taskiem on WhatsApp or Telegram, is kept but not read: play it and fill it in by hand. In the **Taskiem** chat in the app, type instead. Typing by voice stops too. |
+| Messages to forms left half-filled in a month (**Reminders of orders left unfinished, a month**) | 1,000 | 1,000 | No limit | No more of them are sent. |
+| Messages to linked businesses in a day (**Messages to linked businesses a day**) | 1,000 | 2,000 | No limit | The next message is refused until tomorrow. |
+| Shop orders, and bookings, in a month (**Shop orders a month**, **Bookings a month**) | No limit | No limit | No limit | Where Taskiem set a number for you, your forms stop taking orders until next month, and every owner is told. |
+| Minutes of your own programs in a month (**Minutes of your own programs a month**) | Not included | Not included | 3,000 | That step of the workflow fails. |
 
 Voice months start at midnight in Nigeria. The other months and the day start at 1am in Nigeria.
 
@@ -207,15 +207,15 @@ A business that Taskiem has not verified has its own daily limit of orders. It i
 
 | Limit | Starter Trader | Growing Business | Enterprise & Regulated | What happens past it |
 | --- | --- | --- | --- | --- |
-| Workflows (`max_workflows`), with those Taskiem made for you, such as Orders | 10 | No limit | No limit | You cannot add another. |
-| Products and services on your shop page (`storefront_items`) | 2,000 | 2,000 | No limit | You cannot publish the page. Products added later are left off it. |
-| Saved things: accounts, people, places, files (`max_saved_objects`) | 5,000 | 10,000 | 100,000 | You cannot save another. |
-| Data tables you make (`max_data_tables`) | 10 | 50 | 20 | You cannot add another. |
-| Columns in one table (`max_data_table_columns`) | 50 | 50 | 50 | You cannot add another. |
-| Pages you make, drafts counted (`max_pages`) | 10 | 50 | No limit | You cannot add another. |
-| Websites that show your shop or forms (`embed_sites`) | 10 | 10 | 10 | You cannot add another. |
-| Days a finished run's history is kept (`max_retention_days`) | 7 | 30 | 2,555 (7 years) | Older history is removed. The orders, invoices and money records themselves are not removed by this. |
-| Secrets and connections (`max_secrets`, `max_connections`) | No limit | No limit | No limit | |
+| Workflows (**Workflows**), with those Taskiem made for you, such as Orders | 10 | No limit | No limit | You cannot add another. |
+| Products and services on your shop page (**Products and services in your shop**) | 2,000 | 2,000 | No limit | You cannot publish the page. Products added later are left off it. |
+| Saved things: accounts, people, places, files (**Saved things**) | 5,000 | 10,000 | 100,000 | You cannot save another. |
+| Data tables you make (**Tables**) | 10 | 50 | 20 | You cannot add another. |
+| Columns in one table (**Columns in one table**) | 50 | 50 | 50 | You cannot add another. |
+| Pages you make, drafts counted (**Pages**) | 10 | 50 | No limit | You cannot add another. |
+| Websites that show your shop or forms (**Websites that show your shop or forms**) | 10 | 10 | 10 | You cannot add another. |
+| Days a finished run's history is kept (**Days a finished job's history is kept**) | 7 | 30 | 2,555 (7 years) | Older history is removed. The orders, invoices and money records themselves are not removed by this. |
+| Secrets and connections (**Secrets**, **Connections**) | No limit | No limit | No limit | |
 
 Tables that Taskiem keeps itself, such as Money log and Stock items, do not count.
 
@@ -232,13 +232,13 @@ Most businesses never meet these. They matter if another computer system sends w
 
 | Limit | Starter Trader | Growing Business | Enterprise & Regulated | What happens past it |
 | --- | --- | --- | --- | --- |
-| Messages from other systems each second (`ingest_rate`) | 5 | 25 | 250 | They are kept, and wait their turn. |
-| Arriving together in a rush (`ingest_burst`) | 25 | 125 | 1,250 | The same. |
-| The most each second (`ingest_ceiling`) | 20 | 75 | 500 | They are refused. The other system must send them again. |
-| The most in a rush (`ingest_ceiling_burst`) | 100 | 300 | 2,000 | The same. |
-| Largest message from another system (`max_payload_bytes`) | 1 MB | 1 MB | 1 MB | It is refused. |
-| Steps in one run (`max_steps_per_run`) | 10,000 | 50,000 | 100,000 | The run fails. |
-| Your own programs at the same time (`container_concurrency`) | 2 | 2 | 2 | The next one waits. |
+| Messages from other systems each second (**Incoming messages a second**) | 5 | 25 | 250 | They are kept, and wait their turn. |
+| Arriving together in a rush (**Incoming messages in one rush**) | 25 | 125 | 1,250 | The same. |
+| The most each second (**Most incoming messages a second**) | 20 | 75 | 500 | They are refused. The other system must send them again. |
+| The most in a rush (**Most incoming messages in one rush**) | 100 | 300 | 2,000 | The same. |
+| Largest message from another system (**Largest incoming message, in bytes**) | 1 MB | 1 MB | 1 MB | It is refused. |
+| Steps in one run (**Steps in one automatic job**) | 10,000 | 50,000 | 100,000 | The run fails. |
+| Your own programs at the same time (**Your own programs at work at once**) | 2 | 2 | 2 | The next one waits. |
 
 ## Messages it sends
 

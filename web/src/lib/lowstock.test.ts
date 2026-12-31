@@ -76,6 +76,9 @@ describe("the grouped low-stock card", () => {
   it("is titled by its count; one alone keeps its own title", () => {
     expect(lowTitle([rice, oil, paste])).toBe("3 items are running low");
     expect(lowTitle([rice])).toBe("Rice, 25kg bag is running low");
+    // Five are listed: the rest are counted, and said to be on the page.
+    expect(lowTitle([{ ...rice, more_low: 3 }, paste])).toBe("5 items are running low");
+    expect(lowLine([{ ...paste, more_low: 3 }])).toBe("3 more on the Stock page");
   });
 
   it("fills against the target level, else twice the reorder level", () => {

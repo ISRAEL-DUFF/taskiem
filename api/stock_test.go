@@ -60,6 +60,11 @@ func TestStockByAPI(t *testing.T) {
 	owner.must(200, "POST", "/v1/stock/setup", nil)
 
 	owner.must(400, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 5}) // no key
+	// A cashier may add something to count, never what it sells for.
+	cashier := addMember(t, w.world, owner, "cass", "cashier")
+	if r := cashier.must(403, "POST", "/v1/stock/items", map[string]any{"name": "Fanta", "quantity": 5, "price_kobo": 50000}, "Idempotency-Key", "c1"); !strings.Contains(r["error"].(string), "what things sell for") {
+		t.Fatalf("a cashier's price: %v", r)
+	}
 	owner.must(400, "POST", "/v1/stock/items", map[string]any{"name": "", "quantity": 5}, "Idempotency-Key", "i1")
 	add := owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 50, "unit": "carton", "cost_kobo": 850000},
 		"Idempotency-Key", "i2")

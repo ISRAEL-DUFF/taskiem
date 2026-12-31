@@ -153,7 +153,7 @@ func blockedErr(res moderation.Result) error {
 			why = append(why, fmt.Sprintf("%q (%s)", truncateRunes(f.Text, 60), f.Reason))
 		}
 	}
-	return fmt.Errorf("%w: this cannot go on a public page: %s. See what Taskiem does not allow: docs/moderation.md", storefront.ErrInvalid,
+	return fmt.Errorf("%w: this cannot go on a public page: %s. Change it, then publish again", storefront.ErrInvalid,
 		strings.Join(why, "; "))
 }
 
@@ -198,7 +198,7 @@ func (s *Server) publishGated(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return publishResult{}, err
 	}
 	if lim.StorefrontItems > 0 && len(items) > lim.StorefrontItems {
-		return publishResult{}, fmt.Errorf("%w: your plan shows up to %d products and services, and the page has %d: hide some, or change plan",
+		return publishResult{}, fmt.Errorf("%w: your plan shows up to %d products and services, and the page has %d: take some off your list, or change plan",
 			storefront.ErrInvalid, lim.StorefrontItems, len(items))
 	}
 	if payOnOrder, err := storefrontPaysOnOrder(ctx, tx, tenant); err != nil {
@@ -253,7 +253,7 @@ func publishRefusal(err error) (string, bool) {
 		return "your plan does not include this; change plan in Taskiem (Billing)", true
 	case errors.Is(err, storefront.ErrInvalid), errors.Is(err, storefront.ErrSlugTaken), errors.Is(err, storefront.ErrSuspended),
 		errors.Is(err, errNeedsVerification):
-		return plainError(err), true
+		return strings.TrimPrefix(plainError(err), errNeedsVerification.Error()+": "), true
 	}
 	return "", false
 }

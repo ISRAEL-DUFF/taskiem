@@ -202,20 +202,20 @@ Taskiem calls this voiding. **It cannot be undone.** If the invoice was sent, th
 
 **On the web**
 
-1. Open the invoice and press **Void**.
+1. Open the invoice and press **Void**. If something was paid on it, the box says how much, and what to do first.
 2. Write the **Reason**. It is kept on the invoice for you and your staff.
 3. Press **Void invoice**. You see "Invoice voided". If you changed your mind, press **Keep it** instead.
 
 **On the phone**
 
-1. Open the invoice. Tap the three dots at the top, then **Void**.
+1. Open the invoice. Tap the three dots at the top, then **Void**. If something was paid on it, you see how much.
 2. Write the **Reason**.
 3. Tap **Void invoice**, or **Keep it** to stop.
 
 **In chat**
 
 1. In your chat with Taskiem, type `void INV-0042` or `cancel INV-0042`. If the customer has only one open invoice, `void the last invoice for Bisi` works too.
-2. Taskiem repeats the number, the name and the amount. Tap **Yes, run it**, or reply `yes`. You see "INV-0042 is void." To stop, reply `no`. Typing the number works only when your numbers start with INV-.
+2. Taskiem repeats the number, the name and the amount. Tap **Yes, run it**, or reply `yes`. You see "INV-0042 is void." To stop, reply `no`. If your numbers start with something else, type it the same way: `void AK-0101`.
 
 You can also press the button with four squares, then **Invoices**, and tap the invoice. Press **Cancel invoice** (web) or **Cancel the invoice** (phone), write why, and press the red button.
 
@@ -287,17 +287,17 @@ There are two kinds of card with an **Undo** button. For a payment you recorded 
 
 ### Send it again as a reminder
 
-The customer gets another message each time. A text message counts towards your plan. The invoice's page does not ask "are you sure?".
+The customer gets another message each time. A text message counts towards your plan. The invoice's page asks before it sends.
 
 **On the web**
 
 1. Open the invoice.
-2. Press **Send again**. You see what was sent, such as "Sent by SMS and email."
+2. Press **Send again**, then **Send again** in the box. You see what was sent, such as "Sent by SMS and email."
 
 **On the phone**
 
 1. Open the invoice.
-2. Tap **Send again** at the top.
+2. Tap **Send again** at the top, then **Send again** when it asks.
 
 **In chat**
 
@@ -313,12 +313,12 @@ The customer gets another message each time. A text message counts towards your 
 
 **On the web**
 
-1. Open the invoice and press **Send again**. This sends the customer a message.
+1. Open the invoice and press **Send again**, then **Send again** in the box. This sends the customer a message.
 2. Copy the link beside **Its page**. The web shows it only just after you send.
 
 **On the phone**
 
-1. Open the invoice and tap **Send again**. This sends the customer a message.
+1. Open the invoice and tap **Send again**, then **Send again** when it asks. This sends the customer a message.
 2. Tap the share button at the top, **Share its page**, to send the link in another app. Or tap **Open its page** to see it yourself.
 
 **In chat**
@@ -453,10 +453,6 @@ You cannot turn these off or change the words here.
 - No **Show customer details**: your role cannot see customers' details. An owner can.
 - "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 
-### The invoice's page says "not found"
-
-This happens when the invoice's number has a / in it, such as AK/26-0100. In your chat with Taskiem, press the button with four squares beside the message box, then **Invoices**, and tap the invoice. There you can record a payment, send it or cancel it. For new invoices, take the / out of **Number prefix** in Invoice settings.
-
 ### The invoice will not amend
 
 | What it says | What to do |
@@ -497,13 +493,15 @@ The money stays on the void invoice, and the invoice still shows it under **Paym
 - "There is no invoice" and the number: check the number.
 - "has no open invoice to void.": they have nothing unpaid.
 - "has more than one open invoice": type the number of the one you mean, such as `void INV-0042`.
-- Taskiem answers with what the customer owes: it did not take your words as a request to void. Type `void` and the number.
-- "Sorry, I did not understand that.": your invoice numbers may start with something other than INV-. Void it from the invoice itself.
+- "Nothing was voided: more than one customer may be meant.": type `void` and the number.
+- "Sorry, I did not understand that.": type `void` and the invoice's number exactly, or void it from the invoice itself.
 - "You cannot make invoices in" and your business's name: your role does not include it.
 
 ### I sent it again and it says nothing was sent
 
-- "Nothing was sent: the customer has no phone number or email we can use.": the number or email may be wrong, or this person was sent too many messages in the last hour. Share the link beside **Its page** yourself, or try again in an hour. A sent invoice's number cannot be corrected: void it and make a new one. If the invoice is for a linked business, it is already in their bills and you can ignore this.
+- "Nothing was sent: the customer has had many messages this hour. Send it again later.": share the link beside **Its page** yourself, or try again in an hour.
+- "Nothing was sent: the customer has no phone number or email we can use.": share the link beside **Its page** yourself. A phone number cannot be added to a sent invoice: void it and make a new one.
+- "Sent: it is in their Bills on Taskiem.": it is for a linked business, and it arrived.
 - "SMS not sent: plan allowance used.": you have used this month's text messages. Copy the link beside **Its page** and send it yourself.
 - "is void" or "is paid": there is nothing to ask for, so it cannot be sent.
 

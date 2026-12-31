@@ -35,7 +35,7 @@ This page is about finding and reading orders. Accepting them, moving them on an
 
 - **To accept**: new orders waiting for your yes or no.
 - **Waiting for the customer**, as a step: you accepted, and the customer still has to do something, usually pay.
-- **Waiting for the customer**, as a separate list: orders you wrote for a customer and sent to them in a chat, which they have not confirmed yet.
+- **Waiting for their answer**: orders you wrote for a customer and sent to them in a chat, which they have not confirmed yet.
 - **Preparing**: accepted orders being made or packed. Your business may have given it another name, and may have added a second step after it.
 - **Ready**: made, and waiting to be collected or sent out.
 - **On the way**: out for delivery.
@@ -252,7 +252,7 @@ The web has no list by date. You can look through older orders.
 2. Beside **Show**, choose which orders: **Open**, **All**, **Completed**, **Declined**, **Expired**, **Refund due**, **New prices to confirm**, **Cancelled**, **No-show** or **Refunded**.
 3. For orders from linked businesses, go back and choose **All linked orders**.
 
-**All customer orders** shows only the 50 newest for each choice, with no way to see more. For an older one, type `order` and its number in chat.
+**All customer orders** shows the 50 newest for each choice. Press **Show more** for up to 200. For an older one, type `order` and its number in chat.
 
 **On the phone**
 
@@ -260,7 +260,7 @@ The phone has no list by date either.
 
 1. Tap the **Orders** tab and go down to **Older orders**.
 2. Tap **From customers** or **From linked businesses**.
-3. Under **From customers**, tap a group along the top, such as **Completed**. It shows the 50 newest in each group.
+3. Under **From customers**, tap a group along the top, such as **Completed**. It shows the 50 newest in each group, and up to 200 when you tap **Show more**.
 
 **In chat**
 
@@ -282,7 +282,7 @@ This list is for orders that are to be delivered, are accepted, and have no ride
 2. When an order needs a rider and no order is waiting to be accepted, the bar at the top says so, such as "7 orders today · 1 needs a rider". Press the bar.
 3. The Orders page opens on **Needs a rider**. Press an order's number to open it and give it to a rider.
 
-If orders are also waiting to be accepted, the bar opens **To accept** first. The Orders page itself has no button for this list.
+You can also press **Needs a rider** at the top of the Orders page. It shows how many there are, and only when there are some.
 
 **On the phone**
 
@@ -305,13 +305,13 @@ These are orders you wrote for a customer and sent to them in a chat to confirm.
 **On the web**
 
 1. In the menu, choose **Orders**, then **All customer orders**.
-2. Look under **Waiting for the customer**, above the list. It shows when **Show** is on **Open** or **All**, and only if something is waiting.
+2. Look under **Waiting for their answer**, above the list. It shows when **Show** is on **Open** or **All**, and only if something is waiting.
 3. Each one shows the customer, the total, how many items, when it was sent, and **Waiting** or **Changed since you sent it**.
 4. Press one to open your chat with that customer.
 
 **On the phone**
 
-1. Tap the **Orders** tab and go down to **Waiting for the customer**. It shows only if something is waiting.
+1. Tap the **Orders** tab and go down to **Waiting for their answer**. It shows only if something is waiting.
 2. Tap one to open your chat with that customer.
 
 **In chat**
@@ -329,13 +329,13 @@ This sends the customer a message. Do it when the order says **Changed since you
 **On the web**
 
 1. In the menu, choose **Orders**, then **All customer orders**.
-2. Under **Waiting for the customer**, find the order that says **Changed since you sent it**.
+2. Under **Waiting for their answer**, find the order that says **Changed since you sent it**.
 3. Press **Send again**. A box asks, for example, "Send the order to Amaka again?" and shows how many items and the total.
 4. Press **Send again**. You see "Sent again to Amaka". If you changed your mind, press **Cancel** instead.
 
 **On the phone**
 
-1. Tap the **Orders** tab and go down to **Waiting for the customer**.
+1. Tap the **Orders** tab and go down to **Waiting for their answer**.
 2. Find the order that says **Changed since you sent it**.
 3. Tap **Send again**, and confirm.
 
@@ -492,11 +492,11 @@ Looking at orders sends nothing. One button here sends a message: **Send again**
 
 **I cannot tick orders on the web.** You are on the board. Press **List** at the top.
 
-**I cannot find Needs a rider on the web.** It opens only from the bar at the top of your chat with Taskiem, and only when an order needs a rider and none needs accepting.
+**I cannot find Needs a rider on the web.** It is a link at the top of the Orders page. It shows only while an order needs a rider.
 
 ## What it does not do
 
-- **All customer orders** shows only the 50 newest for each choice.
+- **All customer orders** shows at most the 200 newest for each choice.
 - It has no search box and no list by date. For dates, type `orders last week` or a similar line in chat.
 - The web page does not show the day's total. The phone does.
 - It does not show how much money you have received. The totals are what the orders come to.
@@ -519,7 +519,7 @@ Looking at orders sends nothing. One button here sends a message: **Send again**
 
 **Why does my cashier see fewer orders than me?** They may be set to work only at certain places. They see only those places' orders.
 
-**What is the difference between the two "Waiting for the customer" lists?** The step on the Orders page holds orders you accepted that the customer still has to pay for or agree to. The list under **All customer orders** holds orders you wrote and sent to a customer who has not said yes.
+**What is the difference between Waiting for the customer and Waiting for their answer?** **Waiting for the customer** is a step on the Orders page. It holds orders you accepted that the customer still has to pay for or agree to. **Waiting for their answer** is a list under **All customer orders**. It holds orders you wrote and sent to a customer who has not said yes.
 
 **Do I have to refresh the page?** No. It reads itself again every 30 seconds.
 

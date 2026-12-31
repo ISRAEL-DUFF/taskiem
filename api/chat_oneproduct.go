@@ -328,7 +328,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 	err = s.makeOneProduct(ctx, c.p, storefront.NewOneProduct{Item: sh.Row, Packages: sh.Packages}, audit, func(tx pgx.Tx, m storefront.OneProductFront) error {
 		made = m
 		var err error
-		wf, held, err = s.setupActionTx(ctx, tx, c.p, *m.Action.ID, func(action, target string, detail map[string]any) error {
+		wf, _, held, err = s.setupActionTx(ctx, tx, c.p, *m.Action.ID, func(action, target string, detail map[string]any) error {
 			return audit(tx, action, target, detail)
 		})
 		if err != nil {
@@ -357,6 +357,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 	}
 	var sf storefront.Storefront
 	var f storefront.Front
+	edits := false
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		next := made.Action
 		next.Enabled = true
@@ -375,7 +376,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 		if sf, err = storefront.Get(ctx, tx, c.tenant.ID); err != nil {
 			return err
 		}
-		if sf.PublishedVersion > 0 {
+		if edits = pendingEdits(sf); sf.PublishedVersion > 0 {
 			res, err := s.publishGated(ctx, tx, c.tenant.ID, c.p.Actor())
 			if err != nil {
 				return err
@@ -399,6 +400,9 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 	msg := c.t("wa.page.made", "name", name, "link", s.frontLink(sf, f))
 	if !online {
 		msg += "\n" + c.t("wa.page.pay_at_door")
+	}
+	if edits {
+		msg += "\n" + c.t("wa.shop.other_edits_live")
 	}
 	return c.say(ctx, s, msg)
 }

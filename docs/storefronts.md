@@ -315,7 +315,7 @@ A **One product** front is one product on a page of its own, the landing page a 
 
 The page, at `/<its address>`, in the page's look:
 
-- **The promise line** at the top in the page's colour ("Pay on delivery nationwide", the owner's words, or none), and a **Pay on delivery** mark when the form takes payment at the door.
+- **The promise line** at the top in the page's colour ("Pay on delivery" to start with, the owner's words, or none), and a **Pay on delivery** mark when the form takes payment at the door.
 - **The stock line**, "Only 14 left", from the product's stock where it is kept, only when the owner turns it on; never a made-up number.
 - **The headline and the reason to buy**: the front's name and line (the product's name and words to start with).
 - **The photos**: the product's photo and the rest of its photos, to swipe.

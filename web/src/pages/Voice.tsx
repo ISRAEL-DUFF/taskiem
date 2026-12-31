@@ -136,10 +136,18 @@ export function VoiceAndOne() {
   return <VoiceCommands openId={id ?? ""} changed={changed} open={id && <VoiceCommandPage key={id} onChanged={onChanged} />} />;
 }
 
+type VoiceTab = "to_sort" | "notes" | "all";
+const voiceTabOf = (v: string | null): VoiceTab | undefined => (v === "to_sort" || v === "notes" || v === "all" ? v : undefined);
+
 /** Voice: Questions, Notes (with a search), or Everything. */
 function VoiceCommands({ openId, changed = null, open }: { /** Set, empty or not, when the open one stands beside the list. */ openId?: string; /** The one something was just done with. */ changed?: { id: string } | null; open?: ReactNode }) {
   const me = useAuth().me?.user?.id;
-  const [tab, setTab] = useState<"to_sort" | "notes" | "all">("to_sort");
+  // The bell's links name the tab they are about ("/voice?tab=all").
+  const asked = voiceTabOf(useSearchParams()[0].get("tab"));
+  const [tab, setTab] = useState(asked ?? "to_sort");
+  useEffect(() => {
+    if (asked) setTab(asked);
+  }, [asked]);
   const [q, setQ] = useState("");
   const voice = useVoice();
   const query = `${VOICE_API}?limit=${PAGE}${tab === "to_sort" ? "&tab=to_sort" : tab === "notes" ? `&tab=notes${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}` : ""}`;

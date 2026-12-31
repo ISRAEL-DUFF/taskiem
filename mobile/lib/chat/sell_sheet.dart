@@ -319,7 +319,7 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
       titleLines: 2,
       leading: _art(name),
       merge: false,
-      sub: '${naira(_int(it['price_kobo']) ?? 0)}${unit.isNotEmpty ? ' a $unit' : ''}${stock != null ? ' · ${stock <= 0 ? 'none left' : '$stock left'}' : ''}',
+      sub: '${naira(_int(it['price_kobo']) ?? 0)}${unit.isNotEmpty ? ' a $unit' : ''}${it['options'] is List && (it['options'] as List).isNotEmpty ? ', without its choices' : ''}${stock != null ? ' · ${stock <= 0 ? 'none left' : '$stock left'}' : ''}',
       underGap: 0,
       under: _over(it, _qty[it['id']] ?? 0),
       trailing: _stepper(name, it),
@@ -504,7 +504,7 @@ class _PaidSheetState extends State<_PaidSheet> with TkSending {
       children: [
         TkBill(lines: [for (final l in sale.lines) (name: '${l.item['name']} × ${l.quantity}', sub: '', amount: naira(l.quantity * (_int(l.item['price_kobo']) ?? 0)), under: null)], total: naira(sale.total)),
         tkOnLine(TkChoiceChips<String>(label: 'How it was paid', chips: _hows, on: _how, onPick: (h) => setState(() => _how = h))),
-        const TkQuiet('The stock goes down, and the money is written in your money log.'),
+        TkQuiet(_how == 'cash' ? 'The stock goes down, and the money is written in your money log.' : 'The stock goes down. The money is written in your money log once it is seen in your account.'),
         if (error != null) TkWrong(error!),
       ],
     );
@@ -679,7 +679,7 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
                                 TextSpan(
                                   children: [
                                     if (counted != null) TextSpan(text: cashWords(counted, sold), style: tkStandOut(counted == sold ? t.text : t.danger)),
-                                    TextSpan(text: '${counted == null ? '' : ' · '}${naira(sold)} sold in cash'),
+                                    TextSpan(text: counted == null ? '${naira(sold)} sold in cash. Take out the change the till started with first.' : ' · ${naira(sold)} sold in cash'),
                                   ],
                                 ),
                                 style: tkText(size: 14, lineHeight: 1.42, color: t.muted),

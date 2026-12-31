@@ -25294,6 +25294,17 @@ paths:
                           type: string
                       self:
                         type: boolean
+                  asked:
+                    type: object
+                    additionalProperties: false
+                    required: [details, needed_by]
+                    description: What a quote request asks for, for those who may price it (storefront.manage). Absent on anything else.
+                    properties:
+                      details:
+                        type: string
+                      needed_by:
+                        type: string
+                        description: The date they need it by, as they gave it; empty when none.
                   said:
                     type: array
                     description: "Its riders' steps said by voice (docs/spec/voice.md §33), oldest first: the order shows \"said by voice\" and the lines. Absent when none."
@@ -28600,6 +28611,9 @@ paths:
                           format: uuid
                         name:
                           type: string
+                        linked:
+                          type: boolean
+                          description: On Taskiem; its orders are made from its prices
         default:
           $ref: '#/components/responses/Error'
   /v1/things/{id}:
@@ -56988,7 +57002,7 @@ paths:
       tags:
       - Account
       summary: What a payment can be matched to
-      description: Every open invoice (not the debtor notebook's entries) and order money can be matched to, for an unmatched payment's Match it card; customers' names masked. Needs invoice.manage.
+      description: Every open invoice, the debtor notebook's debts too, and order money can be matched to, for an unmatched payment's Match it card; customers' names masked. Needs invoice.manage.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -64996,6 +65010,9 @@ components:
         on_order:
           type: string
           description: "low_stock in the answer to \"stock\": the open order the item is already on (P-K2M9PA); it has no reorder then"
+        more_low:
+          type: integer
+          description: "low_stock, on one of them: how many more items are low than are listed"
         reorder:
           type: object
           required: [link, supplier, seller_item_id, quantity, price_kobo]
@@ -72646,6 +72663,9 @@ components:
           - string
           - 'null'
           description: The slug the published version serves at; a slug changed in the draft serves once published
+        waiting_changes:
+          type: boolean
+          description: The draft of a published page says something the published version does not, so it waits for Publish
         logo_urls:
           $ref: '#/components/schemas/StorefrontImage'
         published_at:
@@ -81449,6 +81469,9 @@ components:
           type: string
         by:
           type: string
+        by_name:
+          type: string
+          description: Who made it, as a person reads it
         created_at:
           type: string
           format: date-time

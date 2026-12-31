@@ -61,7 +61,12 @@ func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, arg
 		if !ok {
 			return "", "", nil
 		}
-		if ok, err := has(adj.Name); err != nil || !ok {
+		ok, err := has(adj.Name)
+		if _, rest, said := unitOfName(adj.Name); err == nil && !ok && said {
+			// "1 glass of chapman", counted in glasses (waStockAdjust).
+			ok, err = has(rest)
+		}
+		if err != nil || !ok {
 			return "", "", err
 		}
 		return "adjust", a, nil

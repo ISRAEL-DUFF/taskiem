@@ -620,7 +620,7 @@ func (s *Server) RunStorefronts(ctx context.Context) error {
 // becomes "reserved name: \"www\"").
 func plainError(err error) string {
 	msg := err.Error()
-	for _, p := range []string{"storefront: invalid: ", "storefront: ", "publicnames: ", "embedsites: invalid site: ", "embedsites: ", "media: ", "sender: invalid message: "} {
+	for _, p := range []string{"storefront: invalid: ", "storefront: not allowed in the order's status: ", "storefront: ", "publicnames: ", "embedsites: invalid site: ", "embedsites: ", "media: ", "sender: invalid message: "} {
 		msg = strings.ReplaceAll(msg, p, "")
 	}
 	return msg

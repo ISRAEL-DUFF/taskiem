@@ -105,7 +105,7 @@ You need their mobile number. It cannot be changed later, so check it first.
 
 1. Type `suppliers`. Taskiem lists each one with open orders and what is owed.
 
-In chat, a supplier linked on Taskiem can show "owed ₦0" even when you have a bill from them to pay. For a linked supplier, look on the web or the phone, or open **Bills**.
+For a supplier linked on Taskiem, what is owed is their bills you have not paid.
 
 **What happens next:** nothing changes. You are only looking.
 
@@ -163,7 +163,7 @@ Retiring takes the supplier off your list. It does not cancel their open orders,
 **On the web**
 
 1. Open **Suppliers** and press **Retire** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list.
-2. You are asked "Their orders stay, and you can add them again." Press **OK**.
+2. You are asked "Their orders stay, and you can add them again. Items you buy from them need another supplier." Press **OK**.
 
 **On the phone**
 
@@ -175,7 +175,7 @@ Retiring takes the supplier off your list. It does not cancel their open orders,
 
 You cannot do this by typing to Taskiem. Use the web or the phone.
 
-**What happens next:** they move to your retired suppliers. They are not told. Items that name them keep the old name, and **Order what is low** then says those items have no supplier Taskiem knows. Give those items another supplier.
+**What happens next:** they move to your retired suppliers. They are not told. Items that name them keep the old name, and **Order what is low** then says those items have no supplier on your list. Give those items another supplier. If you add the same supplier again with the same name, the items are theirs again.
 
 **To undo it:** add them again with the same name and number. It starts a new entry. Their old orders stay with the old one.
 
@@ -334,7 +334,7 @@ If your text messages are used up, the link does not go, and Taskiem tells you s
 | "Suppliers and orders at Ada's Kitchen are kept by its owners and admins." (chat) | The same, in chat. Ask an owner or an admin to do it. |
 | "Stock is not turned on for your business." | An owner turns it on, on the web, in **Settings**, **What your business uses**. |
 | "Suppliers need text messages" | Text messages are not set up on your Taskiem, so suppliers cannot be used yet. |
-| "Mama Nkechi Foods (+234…) is already your supplier" | A supplier with that name or that number is on your list already. Use that one, or type another name. |
+| "Mama Nkechi Foods is already your supplier", or "that number is Mama Nkechi Foods's, who is already your supplier" | A supplier with that name or that number is on your list already. Use that one, or type another name. |
 | "is not a mobile number Taskiem can reach (like 0803 123 4567)" | Check the number. It must be a Nigerian mobile number. |
 | "a supplier's name is 1 to 80 characters" | Make the name shorter. |
 | "another supplier is called Dangote Depot" | You are changing a name to one that is taken. Choose another. |

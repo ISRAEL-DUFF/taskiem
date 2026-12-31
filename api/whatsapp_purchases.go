@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
@@ -421,11 +422,45 @@ func (s *Server) waSuppliers(ctx context.Context, c *chat) error {
 	if len(list) == 0 {
 		return c.say(ctx, s, c.t("wa.suppliers.none"))
 	}
+	owed, sees, err := s.linkedOwed(ctx, c, list)
+	if err != nil {
+		return err
+	}
 	lines := []string{c.t("wa.suppliers.title")}
 	for _, x := range list {
-		lines = append(lines, c.t("wa.suppliers.line", "name", whatsapp.SafeText(x.Name), "open", fmt.Sprint(x.Open), "owed", storefront.FormatNaira(x.OwedKobo)))
+		kobo := x.OwedKobo
+		if x.LinkID != nil {
+			if !sees {
+				// Its bills are not this person's to see: no figure, never ₦0.
+				lines = append(lines, c.t("wa.suppliers.line_no_owed", "name", whatsapp.SafeText(x.Name), "open", fmt.Sprint(x.Open)))
+				continue
+			}
+			kobo = owed[*x.LinkID]
+		}
+		lines = append(lines, c.t("wa.suppliers.line", "name", whatsapp.SafeText(x.Name), "open", fmt.Sprint(x.Open), "owed", storefront.FormatNaira(kobo)))
 	}
 	return c.say(ctx, s, strings.Join(lines, "\n"))
+}
+
+// linkedOwed is what is owed to each linked supplier, by its link: its open
+// bills alone, as the web's Suppliers page has it (business-links.md §6.1).
+// sees is false where the bills are not c's to see.
+func (s *Server) linkedOwed(ctx context.Context, c *chat, list []stock.Supplier) (owed map[uuid.UUID]int64, sees bool, err error) {
+	owed = map[uuid.UUID]int64{}
+	if !slices.ContainsFunc(list, func(x stock.Supplier) bool { return x.LinkID != nil }) {
+		return owed, true, nil
+	}
+	if !s.chatAreas(ctx, c).On(areas.Money) || !c.p.Can(PermInvoiceRead) {
+		return owed, false, nil
+	}
+	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		open, err := links.ListBillsTx(ctx, tx, "open", 200)
+		for _, b := range open {
+			owed[b.LinkID] += b.DueKobo
+		}
+		return err
+	})
+	return owed, true, err
 }
 
 // waAddSupplier answers "add supplier Dangote Depot 0803 123 4567 for
@@ -435,6 +470,12 @@ func (s *Server) waAddSupplier(ctx context.Context, c *chat, m []string) error {
 		return c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
 	}
 	name := strings.TrimSpace(m[1])
+	// One of the name already: said now, not after the Yes.
+	if list, err := s.chatSuppliers(ctx, c); err != nil {
+		return err
+	} else if i := slices.IndexFunc(list, func(x stock.Supplier) bool { return strings.EqualFold(x.Name, name) }); i >= 0 {
+		return c.say(ctx, s, c.t("wa.supplier.exists", "name", whatsapp.SafeText(list[i].Name)))
+	}
 	pc := &purchaseChat{Name: name, Phone: strings.Join(strings.Fields(m[2]), "")}
 	var names []string
 	if m[3] != "" {
@@ -712,11 +753,13 @@ func (s *Server) waPurchaseRef(ctx context.Context, c *chat, verb, ref string) e
 		return c.say(ctx, s, c.t("wa.supplier.denied", "org", c.tenant.Name))
 	}
 	var x stock.Purchase
+	var id uuid.UUID
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		o, err := stock.PurchaseByReferenceTx(ctx, tx, c.tenant.ID, ref)
 		if err != nil {
 			return err
 		}
+		id = o.ID
 		if verb == "send" {
 			x, err = s.Purchases.SendTx(ctx, tx, c.tenant.ID, o.ID, c.p.Actor())
 		} else {
@@ -728,6 +771,9 @@ func (s *Server) waPurchaseRef(ctx context.Context, c *chat, verb, ref string) e
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase."+verb, x.Reference, map[string]any{"purchase_id": x.ID})
 	})
 	if err != nil {
+		if verb == "send" && errors.Is(err, stock.ErrSecondApproval) {
+			s.tellSecondApproval(ctx, c.tenant.ID, c.p.UserID, id)
+		}
 		return s.purchaseChatFail(ctx, c, err)
 	}
 	if verb == "send" {

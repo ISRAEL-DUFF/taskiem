@@ -35,7 +35,7 @@ A big loss is also shown to you as a leak, so that somebody looks into it.
 - **15 → 12 cartons (3 fewer)**: Taskiem had 15 and you counted 12.
 - **missing**: what the lost goods cost you, at the price you paid for them.
 - **at cost**: at what you pay for one, not what you sell it for.
-- **This month**: how many came in, how many were sold and how many were lost since the 1st. Goods you took off as spoilt, lost or used are in "lost" too.
+- **This month**: how many came in, how many were sold and how many were lost since the 1st. Goods you took off as spoilt, lost or used are in "lost" too, less what you added back.
 - **every item**: that count covered everything you keep.
 - **C-DVBNEY**: a count's number. Every count has one.
 - **Leak**: money that may be going missing. Taskiem shows it so that you can look into it.
@@ -43,14 +43,14 @@ A big loss is also shown to you as a leak, so that somebody looks into it.
 ## Where to find it
 
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top, and go down to **Counts and losses**.
-- **Web, everyone else:** there is no Stock in your menu. Open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**, and go down to **Counts and losses**.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**, and go down to **Counts and losses**.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. The Stock page opens. Go down to **Counts and losses**.
 - **Chat:** in your chat with Taskiem, type `count`.
 
 ## Who can use it
 
 - **Owner, admin, shift manager, cashier and builder** can count and see the losses.
-- **Operator, auditor and viewer** can see the counts and losses but cannot count. On the web they still see **Count the shelf**, but saving ends with "You do not have access to this. An owner can give it to you, under Team."
+- **Operator, auditor and viewer** can see the counts and losses but cannot count.
 - **Only an owner or an admin** can change how big a loss must be to become a leak.
 
 The **Stock** part of Taskiem must be on. WhatsApp and Telegram may not be on yet for every business. Your chat with Taskiem inside the app answers the same words.
@@ -104,7 +104,7 @@ Use this if you wrote your count in a spreadsheet, such as Excel. Save the sheet
 2. Under **Or read a CSV**, choose your file.
 3. Look at the numbers that were filled in. Nothing is saved yet.
 4. If it says "No item is called" and a name, that row was left out. The name in the file must be the same as on your Stock page.
-5. Look for items that are still empty. A row where the number is not a whole number, such as "12 bags" or "two", is left out without a message.
+5. Look for items that are still empty. A row where the number is not a whole number, such as "12 bags" or "two", is left out. Taskiem names those rows, such as "Chapman, two".
 6. Correct what is wrong, then press **Record the count**.
 
 **On the phone**
@@ -131,7 +131,7 @@ You cannot scan on the web. Use the phone app.
 2. Point the camera at the barcode of each thing on the shelf, one after another. Each scan adds one, so ten bottles need ten scans.
 3. If a barcode is damaged, tap **Type the code instead**, type it and tap **Add**.
 4. Tap **Done**. The numbers are added to your count.
-5. If you see "Not one of your items yet", tap **Which item?** and choose the item. **You cannot take the barcode off that item later, so choose the right one.** Taskiem adds the scans to the item's count. The list shows only items that have no barcode yet.
+5. If you see "Not one of your items yet", tap **Which item?** and choose the item. If you choose the wrong one, change its barcode later on the item, with **Change**. Taskiem adds the scans to the item's count. The list shows only items that have no barcode yet.
 6. Tap **Record the count**.
 
 To scan a second time, tap **Scan to count** again. The new scans are added to the numbers already there.
@@ -142,7 +142,7 @@ You cannot scan in chat.
 
 **What happens next:** nothing is saved until you tap **Record the count**. The one exception is a barcode you gave to an item with **Which item?**. That is kept at once, even if you cancel the count.
 
-**To undo it:** before you save, change the number beside the item, or tap **Cancel**. A barcode you gave to an item cannot be taken off.
+**To undo it:** before you save, change the number beside the item, or tap **Cancel**. To take off a barcode you gave to an item, open the item, choose **Change** and empty **Barcode**.
 
 ### See what you lost this month
 
@@ -216,10 +216,11 @@ Nothing is sent to customers.
 | "Enter how many of at least one item." | Every box is empty. | Type at least one number. |
 | "How many is a whole number, like 12." | You typed letters, or a part such as 2.5. | Type a whole number. Use 0 for none. |
 | "No item is called Garri: those rows were left out." | A name in your file is not on your Stock page. | Write the name as it is on the Stock page, or type that number yourself. |
-| In chat: "Nothing in your catalogue is called rice." | No item has that name, or more than one item has that word in its name. Taskiem says the same for both. | Type the item's full name. If its name has a comma in it, count it on the Stock page. |
+| In chat: "Nothing in your catalogue is called rice." | No item has that name. | Check the name on the Stock page. |
+| In chat: "More than one item matches *rice*" and their names | More than one item has that word in its name. Nothing was counted. | Send the count again with the full name. If its name has a comma in it, count it on the Stock page. |
 | In chat: "Write it like *count rice 12, indomie 40*" | An item or a number was missing. | Send each item with its number, with commas between. |
 | In chat: "Send a whole number, like 12, or *skip*." | You sent something else during a count. | Send the number, `skip`, `done` or `cancel`. |
-| "Changing Ada's Kitchen's stock needs table.edit, which your role does not include." | Your role can see stock but not count it. | Ask an owner to change your role. |
+| "Your role in Ada's Kitchen can't change the stock. Ask an owner or an admin." | Your role can see stock but not count it. | Ask an owner to change your role. |
 | "Taskiem isn’t allowed to use the camera. Allow it in your phone’s settings." | You did not allow the camera. | Allow it in your phone's settings, or type the code. |
 | "Not taken" when you scan | The code is a kind Taskiem cannot use here. | Type the number beside the item. |
 | "a count has 1 to 1000 items" | There are too many items in one count. | Make two counts. |
@@ -227,7 +228,7 @@ Nothing is sent to customers.
 
 ## What it does not do
 
-- It does not say who took the goods, or why they are missing.
+- It does not say who took the goods, or why they are missing. The history shows who recorded each change.
 - It does not undo or delete a count.
 - It does not remind you to count.
 - It does not count each branch or shop apart. There is one number for the whole business.

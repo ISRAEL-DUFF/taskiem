@@ -388,6 +388,7 @@ test("a payment is split across a customer's invoices, held money says why, and 
     expect(vs, describe(`/invoices/${a.number} with the customer's money (${scheme})`, vs)).toEqual([]);
   }
   await money.getByRole("button", { name: /^Forget this payer/ }).click();
+  await page.getByTestId("confirm-ok").click();
   await expect(page.locator(".toast").filter({ hasText: "Payer forgotten" })).toBeVisible();
   await expect(money.getByTestId("payer")).toHaveCount(0);
   expect(sql(`SELECT count(*) FROM money_payers WHERE customer_id = '${customer}'`)).toBe("0");

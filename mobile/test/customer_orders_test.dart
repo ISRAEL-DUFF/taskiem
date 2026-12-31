@@ -103,6 +103,7 @@ void main() {
     List<Map<String, dynamic>> shops = const [],
     TkMode mode = TkMode.light,
     ValueNotifier<int>? reload,
+    List<Map<String, dynamic>>? items,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2400);
@@ -127,7 +128,7 @@ void main() {
               {'name': 'Lekki', 'fee_kobo': 250000},
             ],
             'pay_page': true,
-            'items': [
+            'items': items ?? [
               {'id': 'jr', 'name': 'Jollof rice', 'price_kobo': 500000},
               {'id': 'sc', 'name': 'Small chops', 'price_kobo': 300000},
             ],
@@ -252,14 +253,14 @@ void main() {
     final asked = _draft(status: 'asked', questions: 0, ready: true, more: {'to_confirm': true, 'note': 'Ring at the gate'});
     expect(sentState(asked, 'Bola'), (changed: false, words: 'Sent to Bola. Their yes confirms it'));
     expect(sentState(_draft(status: 'asked'), 'Bola'), isNull, reason: 'questions asked, not the order');
-    expect(saidWords(asked), 'tomorrow · Note to them: Ring at the gate');
+    expect(saidWords(asked), 'tomorrow · Note: Ring at the gate');
     var sent = await open(t, [asked], name: 'Bola');
     expect(find.text('Sent to Bola. Their yes confirms it'), findsOneWidget);
     expect(find.text('Waiting for them'), findsOneWidget);
     expect(find.bySemanticsLabel('Send again'), findsNothing);
     await see(t);
     expect(on(find.text('tomorrow')), findsOneWidget);
-    expect(on(find.text('Note to them: Ring at the gate')), findsOneWidget);
+    expect(on(find.text('Note: Ring at the gate')), findsOneWidget);
     expect(on(find.text('Sent to Bola. Their yes confirms it')), findsOneWidget);
 
     final changed = {...asked, 'changed_since_sent': true};
@@ -277,7 +278,56 @@ void main() {
     final sent = await open(t, [_draft(questions: 0, ready: true)], confirm: {'told': false, 'told_error': 'Outside the 24 hours'});
     await t.tap(find.bySemanticsLabel('Confirm'));
     await settle(t);
+    await t.tap(find.text('Confirm it'));
+    await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('sent to them to confirm the first time; a note saved; Drop asked first', (t) async {
+    final sent = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all})]);
+    expect(find.text('Send to confirm'), findsNothing, reason: 'on the whole order, not the small slip');
+    await see(t);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Note, they see it on the order')), matching: find.byType(EditableText)), 'Ring at the gate');
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Save the note'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"details","note":"Ring at the gate"}');
+    await t.tap(on(find.bySemanticsLabel('Drop')));
+    await settle(t);
+    await t.tap(find.text('Keep it'));
+    await settle(t);
+    expect(sent.where((x) => x.contains('/drop')), isEmpty);
+    await t.tap(on(find.bySemanticsLabel('Send to them to confirm')));
+    await settle(t);
+    expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an item with choices: those it has said, changed on their sheet', (t) async {
+    final sent = await open(t, [
+      _draft(questions: 0, ready: true, more: {
+        'lines': [
+          {'id': 'l1', 'item_id': 'sc', 'name': 'Shawarma', 'quantity': 1, 'price_kobo': 350000, 'picks': [[0], <int>[]], 'options': [{'name': 'Size', 'choice': 'Regular', 'price_kobo': 0}]},
+        ],
+      }),
+    ], items: [
+      {'id': 'sc', 'name': 'Shawarma', 'price_kobo': 350000, 'options': [
+        {'name': 'Size', 'choices': [{'name': 'Regular', 'price_kobo': 0}, {'name': 'Large', 'price_kobo': 100000}]},
+        {'name': 'Extras', 'any': true, 'choices': [{'name': 'Extra beef', 'price_kobo': 50000}]},
+      ]},
+    ]);
+    await see(t);
+    expect(on(find.text('Regular')), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change the choices of Shawarma'));
+    await settle(t);
+    await t.tap(find.text('Large').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Extra beef').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save').last);
+    await settle(t);
+    expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"options","line":0,"options":[[1],[0]]}');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -308,6 +358,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Ikeja branch, 12 Allen Avenue'));
     await settle(t);
+    await t.tap(find.text('Confirm it'));
+    await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
     await t.pump(const Duration(seconds: 5));
   });
@@ -326,12 +378,16 @@ void main() {
     expect(find.text('They pick it up · Ikeja branch'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Confirm'));
     await settle(t);
+    await t.tap(find.text('Confirm it'));
+    await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/confirm {"version":3,"pickup_place_id":"p2"}');
     await t.pump(const Duration(seconds: 5));
     final one = await open(t, [_draft(questions: 0, ready: true, more: {'lines': _all, 'fulfilment': 'pickup'})], shops: shops.take(1).toList());
     await see(t);
     expect(find.text('Pick up from'), findsNothing);
     await t.tap(on(find.bySemanticsLabel('Confirm')));
+    await settle(t);
+    await t.tap(find.text('Confirm it'));
     await settle(t);
     expect(one.last, 'POST /v1/order-drafts/OD1/confirm {"version":3}');
     await t.pump(const Duration(seconds: 5));
@@ -418,10 +474,14 @@ void main() {
     await t.pump();
     await t.tap(on(find.bySemanticsLabel('Confirm')));
     await settle(t);
+    await t.tap(find.text('Confirm it'));
+    await settle(t);
     expect(sent, isEmpty);
     await t.enterText(fee, '1,500');
     await t.pump();
     await t.tap(on(find.bySemanticsLabel('Confirm')));
+    await settle(t);
+    await t.tap(find.text('Confirm it'));
     await settle(t);
     expect(sent.first, allOf(startsWith('PUT /v1/order-drafts/OD1 '), contains('"op":"details"'), contains('"delivery_kobo":150000')));
     expect(sent.last, startsWith('POST /v1/order-drafts/OD1/confirm '));
@@ -509,6 +569,8 @@ void main() {
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"add","item_id":"sc","quantity":1}');
     await t.tap(on(find.bySemanticsLabel('Drop')));
     await settle(t);
+    await t.tap(find.text('Drop it'));
+    await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/drop {"version":3}');
     await t.pump(const Duration(seconds: 5));
   });
@@ -528,6 +590,8 @@ void main() {
       },
     );
     await t.tap(find.bySemanticsLabel('Confirm'));
+    await settle(t);
+    await t.tap(find.text('Confirm it'));
     await settle(t);
     expect(find.text('Not sent to them: Outside the 24 hours'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Send it again'));

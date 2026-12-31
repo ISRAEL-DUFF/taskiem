@@ -113,9 +113,9 @@ Check the invoice, the amount and the reasons first. Matching makes a receipt fo
 
 In WhatsApp or Telegram, if yours is linked to Taskiem, tap **Yes, match** under the message.
 
-**What happens next:** the money counts on the invoice at once. The invoice becomes **Paid**, or **Part-paid** if it still owes some. The page says, for example, "₦20,000 matched to INV-0009. If that is wrong, undo it on the invoice." The chat says "Matched to INV-0009. It is now paid." The payment leaves **To match**.
+**What happens next:** the money counts on the invoice at once. The invoice becomes **Paid**, or **Part-paid** if it still owes some. The page says, for example, "₦20,000 matched to INV-0009. If that is wrong, undo it on the invoice." The chat says "Matched to INV-0009. It is now paid." The payment leaves **To match**, and a card in chat that asked about it stops asking.
 
-If the payment is more than the invoice needs, the invoice takes only what is due. The rest stays in **To match**, with a line such as "₦17,350 of it is left to match". The chat says it too: "₦17,350 of this payment is left to match."
+If the payment is more than the invoice needs, the invoice takes only what is due. The rest stays in **To match**. The page says so, for example "₦20,000 matched to INV-0009. ₦17,350 of the payment is left, and still waits to be matched." The chat says it too: "₦17,350 of this payment is left to match."
 
 **To undo it:** in chat, tap **Undo** beside "Matched to". On the web or the phone, open the invoice and use **Undo** under **Payments**. The customer is told that the receipt was voided if they were sent it.
 
@@ -171,27 +171,26 @@ Some cards show one or two invoices under **May be for**. On the web, press **Ma
 
 ### Match a payment to a debt you wrote in your debt book
 
-A debt you only wrote down may not be in the list on **To match**, and it is not in the list on the chat cards. Use the money list in your chat tools. It shows invoices and notebook debts together.
+A debt you only wrote down has a number like an invoice, and is in the same lists.
 
 **On the web**
 
-1. Open your chat with Taskiem and press **Open tools**, beside the message box.
-2. Choose **Money**, then **To match**, and press the payment.
-3. Press **Match to an invoice**.
-4. Under **The invoice it pays**, choose the debt or invoice. Press **Match it**.
+1. Open **To match** and find the payment.
+2. Press **Match to another invoice or order…** and choose the debt by its number.
+3. Press **Match to this one**, or **Match to this invoice**.
 
 **On the phone**
 
-1. Open your chat with Taskiem and tap **Open tools**.
-2. Tap **Money**, find the payment and tap it.
-3. Tap **Match to an invoice**.
-4. Choose the debt or invoice, then tap **Match it**.
+1. Open **To match** and find the payment.
+2. Tap **Another invoice or order**, or **Another invoice**, and choose the debt.
+3. Tap **Match to this one**, or **Match to this invoice**.
 
 **In chat**
 
-The steps above are in your chat with Taskiem. You cannot do it by typing.
+1. On the card about the payment, press **Which is it for?**, **Another invoice** or **Match it**.
+2. Choose the debt in the list.
 
-**What happens next:** the money counts on that debt at once. You see "Saved". The rest of the payment, if any, stays to be matched. The customer may be sent a receipt.
+**What happens next:** the money counts on that debt at once. The rest of the payment, if any, stays to be matched. The customer may be sent a receipt.
 
 **To undo it:** open the debt from **Debtors** and use **Undo** under **Payments**.
 
@@ -249,7 +248,7 @@ Use this when one payment is for different customers, or for an invoice and an o
 
 You cannot split a payment by hand in chat. Use **To match** on the web or the phone.
 
-**What happens next:** each invoice or order takes its part. An invoice never takes more than it is owed, even if you type more. What is left stays in **To match**, unless you said what it was.
+**What happens next:** each invoice or order takes its part. An invoice never takes more than it is owed, even if you type more. What is left stays in **To match**, unless you said what it was. Then Taskiem says that too, such as "₦3,000 marked as Owner's money."
 
 **To undo it:** open each invoice and use **Undo** under **Payments**, or open the order and use **Undo the match**. What you said about the rest is undone on the payment's own page, under **Money**, **Transactions**, **What it was**, **Undo**.
 
@@ -472,17 +471,17 @@ You cannot do this in chat.
 
 When you match someone's payment to a customer, Taskiem remembers who paid, if it was told their name or account. The next time they pay, that customer comes first. Forget the payer if you matched it wrongly, or if they no longer pay for that customer.
 
-Taskiem does not ask you first.
-
 **On the web**
 
 1. Open an invoice of that customer and go down to **The customer's money**.
 2. Under **Payers remembered**, press **Forget this payer** beside the name.
+3. Taskiem asks if you are sure. Press **Forget**, or **Cancel** to keep them.
 
 **On the phone**
 
 1. Open an invoice of that customer and scroll to **The customer's money**.
 2. Under **Payers remembered**, tap **Forget this payer**.
+3. Tap **Forget**, or **Not now** to keep them.
 
 **In chat**
 
@@ -561,9 +560,9 @@ These are choices you make while matching. Whether Taskiem matches strong sugges
 
 ### Taskiem did not suggest the right invoice
 
-- The amount is different from what is due, and the invoice number is not in the payment's **Reference**. Taskiem does not look for the number in the bank's description of the transfer.
-- The money is dated before you sent the invoice. A line of a bank statement usually has a day but no time, so Taskiem reads it as the start of that day. If you sent the invoice and were paid on the same day, the line looks older than the invoice. Taskiem does not suggest a match, even when the amount and the invoice number are right. Match it yourself.
-- The line "It could be for INV-0015 (it takes part payments)." is only a guess. It may name another customer's invoice. Check your bank for who paid before you match.
+- The amount is different from what is due, and the invoice number is not in the payment's **Reference** or in the bank's description of the transfer.
+- The money is dated on a day before you sent the invoice.
+- Under **Could be owed**, "It could be part of what a customer owes. Check who paid before you match it." means the amount is smaller than what is due. Taskiem names no invoice, because it cannot tell whose it is. Check your bank for who paid, then match it yourself.
 - You pressed **Not this one** before.
 - The invoice is a draft, is void, or is already paid.
 
@@ -571,9 +570,7 @@ In all of these you can still choose an open invoice yourself, with **Match to a
 
 ### The invoice is not in the list
 
-- It is a draft, void or paid. Only invoices sent and not fully paid are listed.
-- It is a debt you only wrote down. In your chat with Taskiem, open the tools, then **Money**, the payment, and **Match to an invoice**.
-- It is old. On the web, the list on **To match** looks only at your newest 50 invoices. Use the phone, or the card in your chat with Taskiem.
+- It is a draft, void or paid. Only invoices sent and not fully paid, and debts you wrote down, are listed.
 - "No other invoice or order is waiting for payment.": nothing else is open.
 - "Nothing open to match" or "Nothing open like that": the search in chat found nothing. Try the invoice number, and remember that customers' names are hidden.
 
@@ -581,7 +578,7 @@ In all of these you can still choose an open invoice yourself, with **Match to a
 
 - "Nothing is due on invoice INV-0012; it takes no more.": it was paid in the meantime. Press **Not this one** and choose another.
 - "this payment is already counted towards invoice INV-0009", then "undo that first": the money is already used. Open that invoice and undo it there if it was wrong.
-- "this suggestion was confirmed", "this suggestion was closed" or "this suggestion was rejected": someone, or Taskiem, dealt with the payment already. A card in chat can go on asking after that. Look at the payment in **Money**, **Transactions**.
+- "this suggestion was confirmed", "this suggestion was closed" or "this suggestion was rejected": someone, or Taskiem, dealt with the payment already. Look at the payment in **Money**, **Transactions**.
 - "this payment was answered already": the card is old. Open **To match**.
 - "only money received and settled, with its amount, can be matched to an invoice or order": the money has not arrived yet, or it failed.
 - "this money was paid in", another country's money, and "not naira": Taskiem matches naira only.

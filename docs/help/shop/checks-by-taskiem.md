@@ -139,7 +139,7 @@ There is no screen for it. Open your chat with Taskiem in the app and type `appe
 
 Type `appeal` and your message in one go, such as `appeal these are original phones with receipts`.
 
-**What happens next:** in chat you read "Thank you. Taskiem will look at your page again and reply here, usually within a working day." On the web you see that your appeal waits. If a suspended page is approved, it is live again. If the page was turned down before it ever went live, do not only wait: change it and press **Publish** again.
+**What happens next:** in chat you read "Thank you. Taskiem will look at your page again and reply here, usually within a working day." On the web you see that your appeal waits. If Taskiem agrees, your page goes live and you are told. That is so for a suspended page, and for a page that was turned down before it ever went live. You can also change the page and press **Publish** again.
 
 **To undo it:** an appeal cannot be taken back. You can send a new message, and it takes the place of the one that waits.
 
@@ -234,7 +234,7 @@ There is no email about these. Other staff and your customers are not told.
 | Customers read "This page is unavailable" | The page is suspended. | Appeal. |
 | "Orders and bookings are paused." | You reached your plan's limit, or the day's limit of a business that is not verified. | Change plan, or verify your business. |
 | "taking payment when customers order needs a verified business: ask for payment after you accept instead, or ask Taskiem to verify the business" | Your form asks customers to pay first. | Choose payment after you accept, or verify your business. |
-| "your plan shows up to 30 products and services, and the page has 34: hide some, or change plan" | You have more than your plan shows. The numbers are your own. | Remove some, or change plan. |
+| "your plan shows up to 30 products and services, and the page has 34: take some off your list, or change plan" | You have more than your plan shows. The numbers are your own. | Remove some, or change plan. Hiding a product does not lower the number. |
 | "There is nothing to appeal: your page is not suspended or turned down." | Your page is fine. | Nothing to do. |
 | "Send APPEAL and your message" | You typed `appeal` alone. | Type your message after it. |
 | "the business is verified already" | It was done before. | Nothing to do. |

@@ -1145,8 +1145,34 @@ func (s *Server) settleReceiptLater(ctx context.Context, buyer, id uuid.UUID) er
 	if err != nil {
 		return err
 	}
+	if told != nil {
+		told.ByItself = true
+	}
 	s.tellOrder(ctx, told, links.StepIn{})
+	s.tellTakenByItself(ctx, buyer, id)
 	return nil
+}
+
+// tellTakenByItself tells the buyer's people that their supplier's count of
+// a delivery was taken, as nobody said what came within the day: they may
+// still say that not all of it did.
+func (s *Server) tellTakenByItself(ctx context.Context, buyer, id uuid.UUID) {
+	s.background(ctx, "linked order taken by itself", func(ctx context.Context) {
+		var x stock.Purchase
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			var err error
+			x, err = stock.PurchaseTx(ctx, tx, buyer, id, false)
+			return err
+		}); err != nil {
+			s.Logger.Warn("links: reading an order taken by itself", "tenant", buyer, "err", err)
+			return
+		}
+		args := []string{"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)}
+		// Who records what came, as when it was delivered.
+		s.tellHolders(ctx, buyer, []string{PermTableEdit}, "order:"+x.Reference+":taken", "/purchases/"+id.String(), func(l lang.Tag) (string, string) {
+			return tr(l, "order.link.taken_title", args...), tr(l, "order.link.taken", args...)
+		})
+	})
 }
 
 // --- telling people ---
@@ -1191,6 +1217,9 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 				words, note = "order.link.seller_countered", deal
 			}
 		}
+		if told.ByItself && words == "order.link.received" {
+			words = "order.link.received_auto" // nobody there said so
+		}
 		if words == "order.link.to_pay" {
 			s.tellToPay(ctx, told, pay, link, sent) // chat_order_pay.go
 			return
@@ -1198,7 +1227,8 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 		s.tellHoldersSent(ctx, told.Tenant, perms, "order:"+told.Reference+":"+told.Event, link, func(l lang.Tag) (string, string) {
 			n := whatsapp.SafeText(note)
 			if told.Event == "ordered" && pay != nil {
-				n = strings.TrimSpace(n + ". " + tr(l, "order.link.pays_now_note"))
+				// The message puts its own full stop after the note.
+				n = strings.TrimSuffix(strings.TrimSpace(n+". "+tr(l, "order.link.pays_now_note")), ".")
 			}
 			body := strings.TrimSpace(tr(l, words, pay.args(l, "from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
 			if pay.missingBack(told.Event) {
@@ -1481,7 +1511,7 @@ func (s *Server) putPurchaseDeliverTo(w http.ResponseWriter, r *http.Request) {
 	}
 	e164, err := s.Purchases.Book.Phone(d.Phone)
 	if err != nil {
-		s.fail(w, r, fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, strings.TrimSpace(d.Phone)))
+		s.fail(w, r, doorPhoneErr(d.Phone))
 		return
 	}
 	d.Phone = e164
@@ -1514,7 +1544,7 @@ func (s *Server) putDeliverTo(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(d.Address) != "" {
 		e164, err := s.Purchases.Book.Phone(d.Phone)
 		if err != nil {
-			s.fail(w, r, fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, strings.TrimSpace(d.Phone)))
+			s.fail(w, r, doorPhoneErr(d.Phone))
 			return
 		}
 		d.Phone = e164

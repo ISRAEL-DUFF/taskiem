@@ -5,7 +5,9 @@ import {
   limitInput,
   limitRequest,
   payProblem,
+  cancelAsk,
   purchaseActions,
+  shownPurchases,
   purchaseItems,
   purchaseSub,
   purchaseWrong,
@@ -151,7 +153,7 @@ describe("purchase orders", () => {
     const linked = { ...po, status: "confirmed" as const, link_id: "l1", seller_status: "accepted" as const };
     expect(purchaseActions(linked)).toMatchObject({ receive: false, answerDelivery: false });
     expect(purchaseActions({ ...linked, seller_status: "delivered" })).toMatchObject({ receive: false, answerDelivery: true });
-    expect(purchaseActions({ ...linked, status: "received", seller_status: "delivered" })).toMatchObject({ receive: false, answerDelivery: true });
+    expect(purchaseActions({ ...linked, status: "received", seller_status: "delivered" })).toMatchObject({ receive: false, answerDelivery: false });
     expect(purchaseActions({ ...linked, seller_status: "delivered", short_at: "x" }).answerDelivery).toBe(false);
     expect(purchaseActions({ ...po, status: "sent" }).confirm).toBe(true);
   });
@@ -169,6 +171,19 @@ describe("purchase orders", () => {
     expect(payProblem("")).toContain("amount");
     expect(payProblem("0")).toContain("amount");
     expect(payProblem("425,000")).toBeNull();
+  });
+});
+
+describe("orders on the Stock page", () => {
+  it("keeps every open one, however old", () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...po, id: `n${i}` }));
+    const old = { ...po, id: "n23" };
+    expect(shownPurchases(many, [...many.slice(2, 3), old]).map((p) => p.id)).toEqual([...many.slice(0, 20).map((p) => p.id), "n23"]);
+  });
+  it("says that a supplier not on Taskiem is not told of a cancel", () => {
+    expect(cancelAsk({ ...po, status: "sent" })).toBe("Cancel P-K2M9PA to Dangote Depot? Dangote Depot is sent nothing about it, so tell them yourself.");
+    expect(cancelAsk({ ...po, status: "drafted" })).toBe("Cancel P-K2M9PA to Dangote Depot?");
+    expect(cancelAsk({ ...po, status: "sent", link_id: "l1" })).toBe("Cancel P-K2M9PA to Dangote Depot?");
   });
 });
 

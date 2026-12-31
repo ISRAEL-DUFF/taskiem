@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ const (
 // authenticated group.
 func (s *Server) invoiceRoutes(r chi.Router) {
 	read, manage := s.need(PermInvoiceRead), s.need(PermInvoiceManage)
+	r = r.With(plainParams)
 	r.With(read).Get("/invoices", s.listInvoices)
 	r.With(manage, s.tenantWide).Post("/invoices", s.createInvoice)
 	r.With(read).Get("/invoices/{id}", s.getCustomerInvoice)
@@ -61,6 +63,22 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
 	s.moneyLabelRoutes(r)
+}
+
+// plainParams reads a route's parameters as they were meant when the path
+// has an escaped / in it: an invoice's number may ("AK/26-0100"), and the
+// router then matches the escaped path and leaves its parts escaped.
+func plainParams(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rc := chi.RouteContext(r.Context()); rc != nil && r.URL.RawPath != "" {
+			for i, v := range rc.URLParams.Values {
+				if plain, err := url.PathUnescape(v); err == nil {
+					rc.URLParams.Values[i] = plain
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func invoiceErr(err error) error {

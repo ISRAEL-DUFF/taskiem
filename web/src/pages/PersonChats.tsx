@@ -22,6 +22,7 @@ import {
   erasedWords,
   headLine,
   liveCard,
+  cardKicker,
   mayHaveArrived,
   mergeMessages,
   offersQuestion,
@@ -48,6 +49,7 @@ import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, yo
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
+import { starsWords } from "../lib/orderCard";
 import { RateSheet } from "./OrderCard";
 import { CustomerInvoiceCard } from "./PayByTransfer";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
@@ -961,7 +963,7 @@ export function PersonChatPage() {
               )}
               {card && card.type === "invoice" && card.invoice_id && !m.mine && (
                 // Paid by transfer from the chat (the payments flow, part 1).
-                <CustomerInvoiceCard chat={id} business={c?.business ?? id} card={card} mine={m.mine} />
+                <CustomerInvoiceCard chat={id} business={c?.business ?? id} name={name} card={card} mine={m.mine} />
               )}
               {card && !(card.type === "invoice" && card.invoice_id && !m.mine) && (
                 <AppCardView
@@ -1015,6 +1017,20 @@ export function PersonChatPage() {
                       <span className="tk-row-sub" data-testid="order-pay-how">
                         {ord.pay_how}
                       </span>
+                    ) : card.type === "rate" && card.reference ? (
+                      <>
+                        {card.rated && (
+                          <span className="tk-row-sub" data-testid="rate-card-rated">
+                            {card.rated.removed ? "Taskiem removed your rating" : `You rated it: ${starsWords(card.rated.stars)}`}
+                          </span>
+                        )}
+                        {(!card.rated || (card.rated.change && !card.rated.removed)) && (
+                          <button type="button" className={card.rated ? "tk-btn" : "tk-btn primary"} onClick={() => setRating(card.reference)} data-testid="rate-card-rate">
+                            {card.rated ? "Change your rating" : `Rate your ${cardKicker(card).toLowerCase()}`}
+                            <span className="sr-only"> {card.reference}</span>
+                          </button>
+                        )}
+                      </>
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
                       <button type="button" className="tk-btn primary" onClick={(e) => void openTool("book", e.currentTarget.getBoundingClientRect(), { service: card.service_id })}>
                         Book<span className="sr-only"> {card.title}</span>

@@ -33,11 +33,16 @@ import {
   isShopOrder,
   ridersCarry,
   ORDER_FILTERS,
+  ORDERS_FIRST,
+  ORDERS_MOST,
   ordersPath,
   isMasked,
   lineExtras,
   orderStatus,
   orderTotal,
+  daysWords,
+  hireDays,
+  lineWords,
   orderWhat,
   paymentSummary,
   priceChangeLine,
@@ -182,14 +187,16 @@ export function StorefrontOrders({ openRef, changed = 0 }: { openRef?: string; c
   const kept = useSplit() && params.size > 0 ? `?${params}` : "";
   const status = params.get("status") ?? "open";
   const front = params.get("front") ?? "";
+  // The newest fifty, then as many as the server lists (Show more).
+  const [limit, setLimit] = useState(ORDERS_FIRST);
   // A 404: this Taskiem takes no storefront orders (no public host key).
   const list = useLoad(
     () =>
-      get<{ orders: Order[] }>(ordersPath(status, front)).catch((e: unknown) => {
+      get<{ orders: Order[] }>(ordersPath(status, front, limit)).catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;
       }),
-    [status, front],
+    [status, front, limit],
   );
   // The fronts, to filter by and to name each submission's (fronts F3);
   // with one front there is nothing to choose.
@@ -389,6 +396,16 @@ export function StorefrontOrders({ openRef, changed = 0 }: { openRef?: string; c
           ))}
         </Items>
       )}
+      {orders && limit < ORDERS_MOST && orders.length >= limit && (
+        <p className="oq-more">
+          <button type="button" onClick={() => setLimit(ORDERS_MOST)} data-testid="orders-more">
+            Show more
+          </button>
+        </p>
+      )}
+      {orders && orders.length >= ORDERS_MOST && (
+        <p className="hint">The newest {ORDERS_MOST} are shown. Choose what to show above to find an older one.</p>
+      )}
     </>
   );
 }
@@ -455,6 +472,8 @@ export function StorefrontOrder({ of, moved = 0, onChanged, answer }: { of?: str
         customer_saved?: string;
         /** What it needs now, as its card in the Taskiem chat asks. */
         needs?: OrderNeeds;
+        /** What a quote asks for, to those who may price it. */
+        asked?: { details: string; needed_by: string };
         /** What its riders said by voice (voice V6). */
         said?: SaidLine[];
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
@@ -642,6 +661,27 @@ export function StorefrontOrder({ of, moved = 0, onChanged, answer }: { of?: str
                     {relativeAge(o.created_at)}{" "}
                     <span className="hint">({fmtTime(o.created_at)})</span>
                   </dd>
+                  {data?.asked && (
+                    <>
+                      <dt>What they need</dt>
+                      <dd style={{ whiteSpace: "pre-wrap" }}>{data.asked.details || <span className="hint">They gave no details</span>}</dd>
+                      {data.asked.needed_by && (
+                        <>
+                          <dt>Needed by</dt>
+                          <dd>{data.asked.needed_by}</dd>
+                        </>
+                      )}
+                      {o.status === "received" && (
+                        <>
+                          <dt>Your price</dt>
+                          <dd>
+                            Not sent yet. In <Link to="/chat?with=taskiem">your chat with Taskiem</Link>, type <b>quote {o.reference}</b> and the price, such as{" "}
+                            <b>quote {o.reference} 45000</b>.
+                          </dd>
+                        </>
+                      )}
+                    </>
+                  )}
                   {o.kind === "booking" && (
                     <>
                       <dt>Service</dt>
@@ -679,10 +719,11 @@ export function StorefrontOrder({ of, moved = 0, onChanged, answer }: { of?: str
                     <>
                       <dt>Items</dt>
                       <dd>
+                        {hireDays(o) > 0 && <div>For {daysWords(hireDays(o))}</div>}
                         <ul className="sf-lines">
                           {o.basket.map((l, i) => (
                             <li key={l.id ?? i}>
-                              {l.quantity ?? 1} × {l.name}
+                              {lineWords(o, l)}
                               {lineExtras(l) && <span className="hint"> ({lineExtras(l)})</span>}
                               {l.package_qty ? <span className="hint"> (package of {l.package_qty} for {formatPrice(l.package_kobo ?? 0)})</span> : null}
                               {l.line_kobo !== undefined && (

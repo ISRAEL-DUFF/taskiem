@@ -124,6 +124,9 @@ class AddToCountSheet extends StatefulWidget {
 
 class _AddToCountSheetState extends State<AddToCountSheet> with TkSending {
   bool? _sell;
+
+  /// Selling prices are set by who manages the storefront.
+  bool get _prices => widget.auth.can('storefront.manage');
   final _name = TextEditingController();
   final _quantity = TextEditingController();
   final _unit = TextEditingController();
@@ -229,8 +232,8 @@ class _AddToCountSheetState extends State<AddToCountSheet> with TkSending {
           children: [
             _field('Name', _name, max: 120, hint: _sell == false ? 'Ankara fabric, nylon bags' : 'What you call it'),
             TkTwoFields(_field('How many you have', _quantity, number: true), _field('Unit', _unit, max: 30, hint: 'yard, carton')),
-            if (_sell == true) TkTwoFields(TkMoneyField(label: 'Selling price', controller: _price, hint: '0'), cost) else cost,
-            if (_sell == true) const TkFieldNote('Without a selling price, it is not on your page.'),
+            if (_sell == true && _prices) TkTwoFields(TkMoneyField(label: 'Selling price', controller: _price, hint: '0'), cost) else cost,
+            if (_sell == true) TkFieldNote(_prices ? 'Without a selling price, it is not on your page.' : 'Not on your page yet: an owner or an admin sets its price.'),
             TkTwoFields(_field('Low at', _low, number: true), _field('Order up to', _target, number: true)),
             TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
           ],
@@ -259,7 +262,8 @@ class _SupplierBoxState extends State<SupplierBox> {
     if (_picking) return;
     _picking = true;
     try {
-      final r = (await widget.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+      // Names alone: a cashier changing an item may not see the rest.
+      final r = (await widget.auth.transport.send('GET', '/v1/things/suppliers') as Map).cast<String, dynamic>();
       final names = {for (final s in (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>()) if ('${s['name'] ?? ''}'.isNotEmpty) '${s['name']}'}.toList();
       if (!mounted) return;
       if (names.isEmpty) {

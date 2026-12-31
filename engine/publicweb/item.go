@@ -177,6 +177,11 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	switch {
 	case p.Status == "closed":
 		d.Note = c.Name + " is closed right now."
+		if p.ClosedMessage != "" {
+			d.Note += " " + p.ClosedMessage
+		}
+		// Closed: nobody is sent to order another way.
+		d.Whats, d.Phone = "", ""
 	case p.OrdersPaused:
 		d.Note = c.Name + " is not taking orders online right now."
 	case !hasBasket || !s.formsOpen():

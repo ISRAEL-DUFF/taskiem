@@ -16,6 +16,7 @@ import {
   formURL,
   paidOnline,
   paymentChoices,
+  setupLine,
   setupRequest,
   type ActionForm,
   type FormKind,
@@ -183,19 +184,21 @@ export function FormCard({
       // A built-in form's workflow from its template; any other action's
       // from its kind's, its trigger naming the action (fronts F3).
       let wfID: string;
+      let version = 1;
       if (copy) {
         const made = await tidy(
-          post<{ workflow_id: string }>(
+          post<{ workflow_id: string; version?: number }>(
             `/v1/storefront/actions/${action.id ?? ""}/setup`,
           ),
         );
         wfID = made.workflow_id;
+        version = made.version ?? 1; // one stopped before is put back
       } else {
         const req = setupRequest(kind);
         wfID = (await tidy(post<{ id: string }>(req.path, req.body))).id;
       }
       const p = await tidy(
-        post<{ state: string }>(`/v1/workflows/${wfID}/versions/1/publish`),
+        post<{ state: string }>(`/v1/workflows/${wfID}/versions/${version}/publish`),
       );
       if (p.state !== "published") {
         setNotice(
@@ -263,9 +266,7 @@ export function FormCard({
       {showSetup && (
         <div className="sf-setup">
           <p style={{ margin: "0 0 8px" }}>
-            {kind === "booking"
-              ? "Adds a workflow that asks you in WhatsApp or Telegram to confirm each booking, texts and reminds the customer, and asks you afterwards whether they came."
-              : "Adds a workflow that asks you in WhatsApp or Telegram to accept each order and texts the customer."}
+            {setupLine(kind)}
           </p>
           <ErrorBox error={setup.error} />
           {canSetup ? (
@@ -324,7 +325,7 @@ export function FormCard({
           )}
           {/* Always paid online: only where the money goes is chosen. */}
           {paidOnline(kind) && (
-            <PaymentsConnection value={form.connection || "main"} onChange={(connection) => set({ connection })} />
+            <PaymentsConnection value={form.connection} onChange={(connection) => set({ connection })} />
           )}
           {kind === "order" && (
             <OrderOptions
@@ -400,7 +401,7 @@ function PaymentOptions({
       )}
       {form.payment !== "none" && (
         <PaymentsConnection
-          value={form.connection || "main"}
+          value={form.connection}
           onChange={(connection) => set({ connection })}
         />
       )}
@@ -410,8 +411,12 @@ function PaymentOptions({
           hint={
             <span className={depositBad ? "error-text" : undefined}>
               {kind === "order"
-                ? "Paid online when ordering; the rest when the order is ready or delivered. Leave it empty, or 100, for the full price. A deposit under ₦1 is not asked for."
-                : "Paid online when booking; the rest at the appointment. Leave it empty for the full price."}
+                ? form.payment === "after_accept"
+                  ? "Paid online once you accept; the rest when the order is ready or delivered. Leave it empty, or 100, for the full price. A deposit under ₦1 is not asked for."
+                  : "Paid online when ordering; the rest when the order is ready or delivered. Leave it empty, or 100, for the full price. A deposit under ₦1 is not asked for."
+                : form.payment === "after_accept"
+                  ? "Paid online once you accept; the rest at the appointment. Leave it empty for the full price."
+                  : "Paid online when booking; the rest at the appointment. Leave it empty for the full price."}
             </span>
           }
         >
@@ -522,7 +527,12 @@ function OrderOptions({
         </Field>
       )}
       {form.delivery && <DeliveryAreas form={form} set={set} />}
-      {form.delivery && !hire && (
+      {form.delivery && !hire && form.payment === "none" && (
+        <p className="hint">
+          With no online payment, customers pay you when their order comes.
+        </p>
+      )}
+      {form.delivery && !hire && form.payment !== "none" && (
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -608,7 +618,7 @@ function DeliveryAreas({
  * transfer), or another rail that opens account numbers (bank transfer
  * only, N3). With no other rail, the Paystack picker as before. */
 function PaymentsConnection({
-  value,
+  value: chosen,
   onChange,
 }: {
   value: string;
@@ -627,6 +637,8 @@ function PaymentsConnection({
     connectors.data?.connectors ?? [],
   );
   const other = rails.some((r) => !r.card);
+  // None chosen yet: the wallet where there is no Paystack, as saving does.
+  const value = chosen || (rails.some((r) => r.card) ? "main" : (rails[0]?.value ?? "main"));
   const card = !value.includes("/") || value.startsWith("paystack/");
   if (!other && card) {
     return (

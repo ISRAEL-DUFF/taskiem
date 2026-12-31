@@ -39,6 +39,15 @@ func Reject(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, note string) (Stor
 	return s, err
 }
 
+// ApproveTurnedDown puts a page turned down at its first check live after
+// all, as an accepted appeal asks; false when it is not turned down (it
+// was sent again, or is live).
+func ApproveTurnedDown(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `UPDATE storefronts SET status = 'published', review_note = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND status = 'draft' AND review_note IS NOT NULL AND published_version > 0`, tenant)
+	return tag.RowsAffected() > 0, err
+}
+
 // Suspend takes a live page down: it says it is unavailable and its forms
 // take nothing. ok is false when it was not live (or already suspended).
 func Suspend(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reason, by string) (Storefront, bool, error) {

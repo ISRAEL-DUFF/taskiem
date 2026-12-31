@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
+import { PurchaseButtons } from "./StockPurchases";
 import { OnIt } from "./OrderQueue";
 import {
   LineTreatMark,
@@ -44,6 +45,7 @@ import {
   deliverToOpen,
   deliverToSub,
   linesWords,
+  purchaseActions,
   sizeParents,
   STATUS,
   unpriced,
@@ -380,7 +382,7 @@ export function TradeOrderPage({ id: of, moved = 0, onChanged }: { /** Beside th
             </div>
             <div>
               {!beside && steps}
-              <DocThread doc="order" reference={o.reference} />
+              <DocThread doc="order" reference={o.reference} other={o.buyer_name} />
               {o.connected === false ? (
                 <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
               ) : (
@@ -1254,7 +1256,7 @@ export function PurchasePage() {
               )}
               <BuyerPay p={p} onDone={reload} />
               {can("storefront.manage") &&
-                (p.link_id || p.status === "drafted") &&
+                p.link_id &&
                 p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
               <section className="card" aria-labelledby="purchase-lines">
                 <h2 id="purchase-lines">What you ordered</h2>
@@ -1350,13 +1352,14 @@ export function PurchasePage() {
                 p.status !== "cancelled" && (
                   <LinesTreatCard key={p.lines.map((l) => `${l.treatment}${l.label_id}${l.received}`).join()} p={p} onDone={reload} />
                 )}
+              <OwnSteps p={p} onDone={reload} />
               <BuyerActions
                 p={p}
                 onDone={reload}
                 manage={can("storefront.manage")}
                 receive={can("table.edit")}
               />
-              {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+              {p.link_id && <DocThread doc="purchase" reference={p.reference} other={p.supplier} />}
             </div>
           </div>
           {toPay && (
@@ -1603,6 +1606,26 @@ function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
   );
 }
 
+/** What is done here to an order no linked supplier has: one to a supplier
+ * not on Taskiem, or a draft not sent yet. As in Orders to suppliers. */
+function OwnSteps({ p, onDone }: { p: Purchase; onDone: () => void }) {
+  const act = useAction();
+  const { can } = useAuth();
+  if (p.link_id && (p.status !== "drafted" || p.seller_status)) return null;
+  const steps = purchaseActions(p);
+  const manage = can("storefront.manage");
+  if (!(manage && (steps.send || steps.confirm || steps.cancel || (steps.pay && p.owed_kobo > 0))) && !(can("table.edit") && steps.receive)) return null;
+  return (
+    <section className="card" aria-labelledby="purchase-own-steps" data-testid="purchase-own-steps">
+      <h2 id="purchase-own-steps">What to do</h2>
+      <ErrorBox error={act.error} />
+      <div className="row-actions">
+        <PurchaseButtons p={p} act={act} onDone={onDone} />
+      </div>
+    </section>
+  );
+}
+
 function BuyerActions({
   p,
   onDone,
@@ -1644,8 +1667,9 @@ function BuyerActions({
       <ErrorBox error={short ? undefined : act.error} />
       {receive && can.answerDelivery && (
         <p className="hint">
-          Within a day of the delivery; after that, {p.supplier}'s count is
-          taken.
+          {can.allCame
+            ? `Within a day of the delivery; after that, ${p.supplier}'s count is taken.`
+            : `You can still say that not all of it came. ${p.supplier} then agrees your count, or talks to you.`}
         </p>
       )}
       <div className="row-actions">
@@ -1663,16 +1687,18 @@ function BuyerActions({
         )}
         {receive && can.answerDelivery && (
           <>
-            <button
-              type="button"
-              className="primary"
-              disabled={act.busy}
-              onClick={() =>
-                void go("all-came", undefined, "Received, and your stock is up")
-              }
-            >
-              All came
-            </button>
+            {can.allCame && (
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                onClick={() =>
+                  void go("all-came", undefined, "Received, and your stock is up")
+                }
+              >
+                All came
+              </button>
+            )}
             <button
               type="button"
               onClick={() => (

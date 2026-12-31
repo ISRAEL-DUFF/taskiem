@@ -137,7 +137,7 @@ func TestWhatsAppMakeMyPage(t *testing.T) {
 	if r := w.say(t, on, "whenever we like"); !strings.Contains(r, "could not read those hours") {
 		t.Errorf("bad hours: %q", r)
 	}
-	if r := w.say(t, on, "mon-sat 8-6, closed sunday"); !strings.Contains(r, "5/5. Send a photo") {
+	if r := w.say(t, on, "mon-sat 8-6, closed sunday"); !strings.Contains(r, "5/5. Send your logo, or a photo") {
 		t.Fatalf("photo asked: %q", r)
 	}
 	if r := w.say(t, on, "later"); !strings.Contains(r, "Send a photo, or reply *skip*") {

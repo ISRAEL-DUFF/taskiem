@@ -426,7 +426,7 @@ Inside a menu you may see:
 | "Let's leave it for now." | On WhatsApp, Telegram or Slack, three answers in a row did not fit. Nothing was done. | Start again from the menu. |
 | "Which one?" and a list of numbers comes back | Taskiem is waiting for one of the list. | Reply with the number, or type `no` or `cancel`. |
 | "an item named Chapman is there already: record goods received on it instead" | You used **Add stock that came in** for something you already count. | Type `add 5 glasses of Chapman`, or use the Stock page. |
-| "handing a shift over is a shift manager's" | Only a shift manager can hand a shift over. | Ask the shift manager. |
+| "Only the owner, an admin or a shift manager can hand a shift over" | Your role may not do it. | Ask a shift manager, an admin or the owner. |
 | "slow down: a moment between messages" | You pressed or typed too fast. | Wait a moment and try again. |
 
 ## What it does not do

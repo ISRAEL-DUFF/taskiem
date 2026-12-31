@@ -80,8 +80,12 @@ OrderStart lowBag(List<ChatAlert> items) {
   return OrderStart(qty: qty, itemId: only?.sizes != null ? only!.sellerItemId : null);
 }
 
-/// lowstock.ts lowTitle: "3 items are running low"; one alone, its own.
-String lowTitle(List<ChatAlert> items) => items.length == 1 ? items.first.title : '${items.length} items are running low';
+/// lowstock.ts moreLow: how many more items are low than the card lists.
+int _moreLow(List<ChatAlert> items) => items.fold(0, (n, a) => n + (a.moreLow ?? 0));
+
+/// lowstock.ts lowTitle: "3 items are running low", those not listed counted
+/// too; one alone, its own.
+String lowTitle(List<ChatAlert> items) => items.length == 1 && _moreLow(items) == 0 ? items.first.title : '${items.length + _moreLow(items)} items are running low';
 
 /// lowstock.ts lowLine: "2 from Dangote Stores", "2 are on order
 /// P-K2M9PA", both with a dot between.
@@ -97,6 +101,7 @@ String lowLine(List<ChatAlert> items) {
   for (final g in lowBySupplier(items)) {
     parts.add('${g.items.length} from ${g.supplier}');
   }
+  if (_moreLow(items) > 0) parts.add('${_moreLow(items)} more on the Stock page');
   return parts.join(' · ');
 }
 

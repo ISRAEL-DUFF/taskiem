@@ -86,7 +86,7 @@ You cannot do this by typing. Use the web.
 
 You cannot do this on the phone.
 
-`make my page`, in your chat with Taskiem, asks for "a photo or your logo for the top of the page". That photo is not put at the top of the page today. Customers see your initials there until you add the logo on the web.
+`make my page`, in your chat with Taskiem, asks for your logo, "or a photo to stand for your business at the top of the page". Customers see it there as your logo. Change it on the web.
 
 **In chat**
 

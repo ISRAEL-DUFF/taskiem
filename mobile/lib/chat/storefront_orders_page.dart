@@ -39,7 +39,8 @@ import 'trade_orders_page.dart' show TradeOrdersPage, openTradeOrder;
 import 'words.dart' show CardTone, Tone, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/open_money.dart' show TkGoes, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_pages.dart' show TkShowMore;
 import '../kit/open_settings.dart' show TkEndWords;
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
@@ -114,10 +115,14 @@ const orderFilters = [
   ('refunded', 'Refunded'),
 ];
 
+/// Shown at first, and with Show more: the most the server lists.
+const ordersFirst = 50, ordersMost = 200;
+
 /// orders.ts ordersPath, as the query: "all" asks with no status.
-Map<String, String> ordersQuery(String filter, [String front = '']) => {
+Map<String, String> ordersQuery(String filter, [String front = '', int limit = ordersFirst]) => {
   if (filter != 'all') 'status': filter.isEmpty ? 'open' : filter,
   if (front.isNotEmpty) 'front': front,
+  if (limit != ordersFirst) 'limit': '$limit',
 };
 
 /// orders.ts isShopOrder: an order for things, wherever the customer made
@@ -207,16 +212,42 @@ String orderWhat(Map<String, dynamic> o) {
   if (o['kind'] == 'booking') {
     return [_str(o['service_name']), if (_str(o['starts_at']).isNotEmpty) whenLabel(_str(o['starts_at']))].where((x) => x.isNotEmpty).join(' · ');
   }
+  final days = hireDays(o);
   return [
     for (final l in _maps(o['basket']))
-      if (_str(l['name']).isNotEmpty) '${(l['quantity'] as num?)?.toInt() ?? 1} × ${l['name']}',
+      if (_str(l['name']).isNotEmpty)
+        o['kind'] == 'space' ? '${l['name']}, ${_spaceTime(l)}' : '${lineCount(o, l)} × ${l['name']}${lineExtras(l).isEmpty ? '' : ' (${lineExtras(l)})'}',
+    if (days > 0) daysWords(days),
   ].join(', ');
+}
+
+/// orders.ts hireDays: the days a hire is for; 0 for any other order.
+int hireDays(Map<String, dynamic> o) {
+  final from = DateTime.tryParse(_str(o['starts_at'])), to = DateTime.tryParse(_str(o['ends_at']));
+  if (o['kind'] != 'hire' || from == null || to == null) return 0;
+  final n = (to.difference(from).inHours / 24).round();
+  return n < 1 ? 1 : n;
+}
+
+String daysWords(int n) => n == 1 ? '1 day' : '$n days';
+
+/// How many of a line: a hire's as many as are held at once, not times its
+/// days (orders.ts lineWords).
+int lineCount(Map<String, dynamic> o, Map<String, dynamic> l) {
+  final n = (l['quantity'] as num?)?.toInt() ?? 1, days = hireDays(o);
+  return days > 1 && n >= days ? n ~/ days : n;
+}
+
+/// A space's line is time: "2 days", "3 hours".
+String _spaceTime(Map<String, dynamic> l) {
+  final n = (l['quantity'] as num?)?.toInt() ?? 1;
+  return l['unit'] == 'day' ? daysWords(n) : (n == 1 ? '1 hour' : '$n hours');
 }
 
 /// orders.ts orderTotal: a booking without a price is paid on the day.
 String orderTotal(Map<String, dynamic> o) {
   if (o['kind'] == 'booking') return _int(o['total_kobo']) > 0 ? naira(_int(o['total_kobo'])) : 'Price on the day';
-  return isShopOrder(o['kind']) ? naira(_int(o['total_kobo'])) : '—';
+  return isShopOrder(o['kind']) || (o['kind'] == 'trade' && _int(o['total_kobo']) > 0) ? naira(_int(o['total_kobo'])) : '—';
 }
 
 /// orders.ts priceChangeLine.
@@ -255,7 +286,7 @@ String paymentSummary(Map<String, dynamic> o) {
   }
   if (isShopOrder(o['kind']) && payment == 'on_delivery') return 'Pays at the door · $paid';
   if (!isShopOrder(o['kind']) || payment == 'none') {
-    if (paid != 'paid') return part.isEmpty ? 'No online payment' : part;
+    if (paid != 'paid') return part.isNotEmpty ? part : (o['kind'] == 'trade' ? 'Not paid yet' : 'No online payment');
     return o['paid_by'] == 'cash' ? 'Paid in cash' : 'Paid';
   }
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
@@ -516,10 +547,13 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
     }
   }
 
+  /// The newest fifty, then as many as the server lists (Show more).
+  int _limit = ordersFirst;
+
   Future<void> _load() async {
     final asked = ++_asked;
     try {
-      final r = (await _auth.transport.send('GET', '/v1/storefront/orders', query: ordersQuery(_status, _front)) as Map).cast<String, dynamic>();
+      final r = (await _auth.transport.send('GET', '/v1/storefront/orders', query: ordersQuery(_status, _front, _limit)) as Map).cast<String, dynamic>();
       if (mounted && asked == _asked) setState(() => (_orders = _maps(r['orders']), _none = false, _error = null));
     } on ApiError catch (e) {
       if (!mounted || asked != _asked) return;
@@ -627,8 +661,8 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                       [...extra.where((x) => x.isNotEmpty), relativeAge(_str(o['created_at']), now)].join(' · '),
                     ].join('\n'),
                     subLines: 5,
-                    amount: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
-                    amountKobo: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
+                    amount: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking' || o['kind'] == 'trade') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
+                    amountKobo: _int(o['total_kobo']) > 0 && (isShopOrder(o['kind']) || o['kind'] == 'booking' || o['kind'] == 'trade') ? _int(o['total_kobo']) : null,
                     status: st.label,
                     statusTone: _pillTone(st.tone),
                     // StorefrontOrders.tsx WAITING: the dot.
@@ -645,6 +679,15 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                 }(),
             ],
           ),
+        if (orders != null && _limit < ordersMost && orders.length >= _limit)
+          TkShowMore(
+            semantics: 'Show more orders',
+            onTap: () {
+              setState(() => _limit = ordersMost);
+              unawaited(_load());
+            },
+          ),
+        if (orders != null && orders.length >= ordersMost) const TkQuiet('The newest $ordersMost are shown. Choose what to show above to find an older one.'),
         PlacedPages(auth: _auth, areas: const ['orders', 'storefront'], backLabel: 'Back to Orders'),
       ],
     );
@@ -903,7 +946,19 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     final c = _map(o['customer']);
     final basket = _maps(o['basket']);
     final look = TkLook.of(context);
+    final asked = _map(_view?['asked']);
     final details = <Widget>[
+      // What a quote asks for, to those who may price it.
+      if (_str(asked['details']).isNotEmpty) TkListRow(title: 'What they need', sub: _str(asked['details']), subLines: 20, icon: 'b-note', square: look.violet),
+      if (_str(asked['needed_by']).isNotEmpty) TkListRow(title: 'Needed by', sub: _str(asked['needed_by']), icon: 'b-clock', square: look.orange),
+      if (asked.isNotEmpty && status == 'received')
+        TkListRow(
+          title: 'Your price',
+          sub: 'Not sent yet. In your chat with Taskiem, type quote ${_page.reference} and the price, such as quote ${_page.reference} 45000',
+          subLines: 6,
+          icon: 'b-cash',
+          square: look.lime,
+        ),
       // Whole, however long: it is what to do.
       if (_str(o['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(o['note']), subLines: 20, icon: 'b-note', square: look.violet),
       // The top says Not paid; here, when it is paid.
@@ -977,10 +1032,10 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         for (final l in basket)
           (
             name: _str(l['name']),
-            n: switch ((l['quantity'] as num?)?.toInt() ?? 1) { 1 => null, final n => n },
+            n: o['kind'] == 'space' ? null : switch (lineCount(o, l)) { 1 => null, final n => n },
             // A package of a form that sells (forms that sell §5.2): its
             // price is the package's, not each one's.
-            sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
+            sub: [if (o['kind'] == 'space') _spaceTime(l), if (hireDays(o) > 0) daysWords(hireDays(o)), lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
             amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
             icon: null,
           ),

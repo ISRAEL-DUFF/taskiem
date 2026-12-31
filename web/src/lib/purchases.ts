@@ -320,6 +320,27 @@ export const answersDelivery = (
   !p.short_at &&
   p.status !== "cancelled";
 
+/** Whether All came is still to say: not once the goods are received, by the
+ * buyer's own word or their day having passed (the server refuses it then). */
+export const allCameOpen = (
+  p: Pick<Purchase, "status" | "seller_status" | "link_id" | "short_at">,
+) => answersDelivery(p) && p.status !== "received";
+
+/** The orders the Stock page lists: the newest, then every older one still
+ * open, so none is left with no way to finish it. */
+export function shownPurchases(all: Purchase[], open: Purchase[], n = 20): Purchase[] {
+  const newest = all.slice(0, n);
+  const seen = new Set(newest.map((p) => p.id));
+  return [...newest, ...open.filter((p) => !seen.has(p.id))];
+}
+
+/** The question before an order is cancelled: a supplier who has it already
+ * and is not on Taskiem is sent nothing, so the buyer tells them. */
+export const cancelAsk = (
+  p: Pick<Purchase, "reference" | "supplier" | "status" | "link_id">,
+) =>
+  `Cancel ${p.reference} to ${p.supplier}?${p.link_id || p.status === "drafted" ? "" : ` ${p.supplier} is sent nothing about it, so tell them yourself.`}`;
+
 /** What the order's buttons may do in its status. */
 export function purchaseActions(p: Purchase) {
   return {
@@ -330,7 +351,7 @@ export function purchaseActions(p: Purchase) {
         p.status === "confirmed" ||
         p.status === "part_received") &&
       !linkedOrder(p),
-    answerDelivery: answersDelivery(p),
+    answerDelivery: allCameOpen(p),
     pay: p.status !== "drafted" && p.status !== "cancelled" && !p.pay && !p.on_bill,
     cancel:
       (p.status === "drafted" ||

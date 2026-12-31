@@ -5,6 +5,7 @@ import {
   autoAcceptTitle,
   changedFields,
   dayEndOptions,
+  dropSecondStepAsk,
   emptyStageWords,
   idleOptions,
   minutesLabel,
@@ -100,6 +101,12 @@ describe("what is sent", () => {
     expect(savedNotice({ day_end: "00:00" }, { ...S, day_end: "00:00" })).toBe("The day ends at Midnight");
     expect(savedNotice({ take_idle_minutes: 60 }, { ...S, take_idle_minutes: 60 })).toBe("Orders are let go after 1 hour");
     expect(savedNotice({ working2_name: "" }, S)).toBe("No second step");
+  });
+  it("says where the second step's orders go before it is dropped", () => {
+    const two = { ...S, working2_name: "Packing" };
+    expect(dropSecondStepAsk(two)).toBe("Stop using Packing? Unfinished orders in Packing move to Ready. Nobody is told.");
+    expect(dropSecondStepAsk({ ...two, ready_on: false })).toContain("move to On the way.");
+    expect(dropSecondStepAsk({ ...two, ready_on: false, on_the_way_on: false })).toContain("move to Preparing.");
   });
 });
 

@@ -136,7 +136,7 @@ for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 844 });
     await owner(page);
     const purchase = {
-      id: "p1", reference: "P-K2M9PA", supplier_id: "s1", supplier: "Dangote Depot", lines: [{ item_id: "1", item: "Indomie", unit: "carton", quantity: 4, cost_kobo: 850_000, received: 0 }],
+      id: "p1", reference: "P-K2M9PA", supplier_id: "s1", supplier: "Dangote Depot", link_id: "l1", lines: [{ item_id: "1", item: "Indomie", unit: "carton", quantity: 4, cost_kobo: 850_000, received: 0 }],
       total_kobo: 3_400_000, status: "drafted", drafted_by: "user:ada", approved_by: null, sent_at: null, confirmed_at: null, confirmed_how: null, counter: null, counter_at: null,
       received_at: null, cancelled_at: null, received_kobo: 0, paid_kobo: 0, owed_kobo: 0, created_at: now,
     };

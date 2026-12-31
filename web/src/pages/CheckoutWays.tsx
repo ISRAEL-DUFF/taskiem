@@ -366,7 +366,7 @@ export function CheckoutWays({
               </KitField>
               <KitField
                 label="Phone at the door"
-                hint="Optional. The number a rider calls."
+                hint="The number the rider calls. A delivery needs one."
               >
                 <input
                   type="tel"

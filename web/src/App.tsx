@@ -642,6 +642,15 @@ function SignedIn() {
       "storefront",
       can("storefront.manage") && areaOn(me.areas, "storefront"),
     ),
+    // Stock is a tab of the Storefront: a row of its own for whoever has no
+    // Storefront row (a cashier, a shop with no page).
+    entry(
+      "selling",
+      "/storefront/stock",
+      "Stock",
+      "package",
+      can("table.read") && areaOn(me.areas, "stock") && !(can("storefront.manage") && areaOn(me.areas, "storefront")),
+    ),
     // The E-commerce area (pages/Desk.tsx): off unless the business turned it on.
     entry("ecommerce", "/desk", "Desk", "phone", ecommerce && can("desk.work|desk.manage")),
     entry("ecommerce", "/desk/agents", "Agents", "package", ecommerce && can("desk.manage")),

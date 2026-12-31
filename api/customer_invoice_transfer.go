@@ -203,6 +203,8 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, customerSendErr{http.StatusTooManyRequests, "Too many numbers asked for this invoice. Try again in an hour, or pay on the invoice's page."})
 		return
 	case errors.Is(err, invoicing.ErrNoRail):
+		// The business is told once, as when the invoice's page asks.
+		s.Invoices.NoteUnavailable(ctx, business, x.ID, "transfer", err)
 		s.personFail(w, r, customerSendErr{http.StatusConflict, "They can't give an account number just now: pay on the invoice's page."})
 		return
 	case errors.Is(err, invoicing.ErrState):

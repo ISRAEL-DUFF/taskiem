@@ -204,7 +204,7 @@ export function OneProductSettingsCard({
       >
         <Field
           label="Promise line"
-          hint="At the top, in your colour: “Pay on delivery nationwide”. Optional."
+          hint="At the top, in your colour: “Pay on delivery in Lagos”. Optional."
         >
           <input
             value={rows.promise}

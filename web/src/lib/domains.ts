@@ -58,6 +58,14 @@ export function domainState(d: StorefrontDomain): string {
   }
 }
 
+/** Whether the domain opens the page: one of the records that point it (its
+ * own, not its www twin's) is there. Without, serving it would send every
+ * customer to an address that does not open. */
+export function pointsHere(d: Pick<StorefrontDomain, "domain">, c: DomainCheck): boolean {
+  const own = c.checks.filter((r) => r.purpose === "point" && r.name === d.domain);
+  return own.length === 0 || own.some((r) => r.ok);
+}
+
 /** The domains a domain serves, as the owner typed them first. */
 export const domainHosts = (d: StorefrontDomain) => (d.twin ? [d.domain, d.twin] : [d.domain]);
 

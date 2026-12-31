@@ -236,7 +236,7 @@ func offerWaits(c *chat, o storefront.Order) string {
 	case o.Status == "accepted":
 		return c.t("wa.dispatch.pay_first", "ref", o.Reference)
 	}
-	return c.t("wa.dispatch.not_open", "ref", o.Reference, "status", c.t("wa.shop.status."+o.Status))
+	return c.t("wa.dispatch.not_open", "ref", o.Reference, "status", orderStatusWords(c, o))
 }
 
 // waOfferOrder offers an order to the rider named (the start of a

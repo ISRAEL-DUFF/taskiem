@@ -283,6 +283,9 @@ func RetireItemTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, back boo
 type Item struct {
 	ID          string `json:"id"`
 	StockItemID string `json:"stock_item_id,omitempty"`
+	// CountedAs is, on a product, the name of the stock item it is counted
+	// by: the Stock page's own name for it.
+	CountedAs string `json:"-"`
 	// Material: a stock item that no product is counted by.
 	Material  bool   `json:"material,omitempty"`
 	Name      string `json:"name"`
@@ -492,6 +495,7 @@ func Items(rows []map[string]any, m storefront.Columns, stock []StockItem, links
 		if c, ok := links[it.ID]; ok {
 			if x, ok := byID[c.StockItemID]; ok {
 				it.withStock(x)
+				it.CountedAs = x.Name
 				it.Uses = c.Uses
 				counting[x.ID] = true
 			}

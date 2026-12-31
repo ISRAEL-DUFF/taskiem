@@ -61,7 +61,7 @@ func pickupPlacesOfTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]draft
 
 // errChoosePlace is a pickup order of a business with several pickup
 // places confirmed with none chosen.
-var errChoosePlace = badDraft("choose the shop they pick it up from (pickup_place_id): you have more than one")
+var errChoosePlace = badDraft("choose the shop they pick it up from: you have more than one")
 
 // errPlaceGone is a pickup place that is not one of the business's live
 // pickup places.

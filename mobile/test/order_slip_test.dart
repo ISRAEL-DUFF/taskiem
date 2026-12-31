@@ -252,6 +252,11 @@ void main() {
     );
     await t.tap(find.bySemanticsLabel('Confirm'));
     await _settle(t);
+    // Asked first, as they are told of it: a phone's whole height for that.
+    t.view.physicalSize = const Size(390, 844);
+    await _settle(t);
+    await t.tap(find.text('Confirm it'));
+    await _settle(t);
     expect(find.text('Not sent to them: Outside the 24 hours'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
     await _settle(t);

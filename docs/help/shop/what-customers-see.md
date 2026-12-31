@@ -126,7 +126,7 @@ Before you pay, check that the business and the amount are right. Taskiem never 
 **On the web**
 
 1. Open the link in the message that asks you to pay, or your order page. Some links open the business's payment page straight away, and you pay there.
-2. Your order page says "Pay for your order" and until when the order is held.
+2. Your order page says "Pay for your order" and until when the order is held, with the day if it is not today.
 3. To pay by card, press **Pay** and the amount. The business's payment page opens.
 4. To pay by transfer, press **Pay by bank transfer** or **Pay by bank transfer instead**. After a few seconds you see an account number, the bank, the name and the time it is valid until.
 5. Send exactly that amount from your bank app before that time.
@@ -155,7 +155,7 @@ A business may send you a price you asked for. Or its prices may change after yo
 
 Tap the link in the message. The same buttons are on the page.
 
-**What happens next:** if you say yes, the order goes on, and you are asked to pay if it is paid online. This can take up to half a minute. Refresh the page if it still shows the old words. If you say no, it is closed and nothing is paid.
+**What happens next:** if you say yes, the order goes on, and you are asked to pay if it is paid online. This can take up to half a minute. The page says "You accepted the price" and changes by itself. If you say no, it is closed and nothing is paid.
 
 **To undo it:** you cannot change your answer. Order again, or contact the business.
 
@@ -179,7 +179,7 @@ Open the booking's page in your phone's browser. The steps are the same as on a 
 
 ### Cancel your booking
 
-If you already paid, ask the business first whether you will get your money back. Some businesses keep it when a customer cancels, although the page says "Your payment will be refunded."
+If you already paid, read what the page says about your money before you cancel. Some businesses keep it when a customer cancels, and then the page says how much "will not be refunded".
 
 **On the web**
 
@@ -258,7 +258,7 @@ You cannot turn off the messages about your own order.
 
 | What it says | What to do |
 | --- | --- |
-| "is closed right now" | The business closed its shop for now. Look again later, or contact it. The page can still say **Open now** while the shop is closed. |
+| "is closed right now" | The business closed its shop for now. Look again later, or contact it. |
 | "is not taking orders online right now. Please contact them directly." | Call or write to the business. |
 | "Orders are not open on this page yet." | The business has not turned on ordering. Contact it. |
 | "Coming soon" | The page is not ready. |

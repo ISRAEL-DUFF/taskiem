@@ -1228,8 +1228,18 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if c.state == stateIdle {
 			return c.say(ctx, s, c.t("wa.nothing_to_cancel"))
 		}
+		// An order shown before it is sent is written already: not sending
+		// it leaves it a draft, and that is said; not when answered on its
+		// slip, which then says "Not sent" itself, with the order to open.
+		var draft string
+		if pc := c.asksOrder(); pc != nil && c.slip == uuid.Nil {
+			draft = s.keptDraft(ctx, c, pc.orders())
+		}
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
+		}
+		if draft != "" {
+			return c.say(ctx, s, draft)
 		}
 		if c.slip != uuid.Nil {
 			return nil // the slip it was answered on says it
@@ -1667,6 +1677,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// before stock's "how many rice".
 		if done, err := s.waAskCommand(ctx, c, text, cmd); done || err != nil {
 			return err
+		}
+		if !on.On(areas.Stock) {
+			// Stock's own words with the Stock part off: why they do nothing.
+			if done, err := s.waStockPartOff(ctx, c, text, cmd); done || err != nil {
+				return err
+			}
 		}
 		if on.On(areas.Storefront) || on.On(areas.Stock) {
 			// How a thing comes: "1 carton of Indomie is 40 pieces" (item_units.go).

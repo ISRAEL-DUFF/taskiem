@@ -251,6 +251,30 @@ func (pc *purchaseChat) orders() []uuid.UUID {
 	return []uuid.UUID{pc.Purchase}
 }
 
+// keptDraft says that orders not sent stay drafts on the Stock page, by
+// their references; "" when none is a draft any more.
+func (s *Server) keptDraft(ctx context.Context, c *chat, ids []uuid.UUID) string {
+	var refs []string
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		for _, id := range ids {
+			x, err := stock.PurchaseTx(ctx, tx, c.tenant.ID, id, false)
+			if err != nil {
+				return err
+			}
+			if x.Status == stock.Drafted {
+				refs = append(refs, x.Reference)
+			}
+		}
+		return nil
+	}); err != nil || len(refs) == 0 {
+		return ""
+	}
+	if len(refs) == 1 {
+		return c.t("wa.order.kept_draft", "reference", refs[0])
+	}
+	return c.t("wa.order.kept_drafts", "references", strings.Join(refs, ", "))
+}
+
 // waOrderAnswer takes an answer to orders shown before they are sent: a
 // button, or its words typed ("send order", "pay later"); false for any
 // other words.
@@ -348,6 +372,7 @@ func (s *Server) chatSendOrder(ctx context.Context, c *chat, id uuid.UUID, i, n 
 	if !errors.Is(err, stock.ErrSecondApproval) {
 		return x, false, err
 	}
+	s.tellSecondApproval(ctx, c.tenant.ID, c.p.UserID, id)
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		if err := links.SetPurchasePayTx(ctx, tx, c.tenant.ID, id, how); err != nil {
 			return err

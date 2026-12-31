@@ -132,7 +132,7 @@ show (data-cart-line). */}}
 comes after the catalogue (about, hours, address, more fronts) and the
 notices before it. A look's stylesheet draws them. */}}
 {{define "sfnotes"}}{{with .Front}}<section class="panel front" aria-labelledby="front-h"><h2 id="front-h">{{.Name}}</h2>{{with .Tagline}}<p>{{.}}</p>{{end}}<p><a href="{{$.Home}}">All of {{$.M.Card.Name}}</a></p></section>
-{{end}}{{if .Closed}}<p class="notice" role="status">{{.Closed}}</p>{{end}}{{if and .HasItems (not .Forms) (not .Closed)}}<p class="notice" role="status">Orders are not open on this page yet.{{with .M.WhatsLink}} <a href="{{.}}" rel="noopener">Message {{$.M.Card.Name}} on WhatsApp</a> to order.{{else}}{{with .Phone}} Call <a href="tel:{{.}}">{{.}}</a> to order.{{end}}{{end}}</p>{{end}}{{end}}
+{{end}}{{if .Closed}}<p class="notice" role="status">{{.Closed}}</p>{{end}}{{if or .Paused (and .HasItems (not .Forms) (not .Closed))}}<p class="notice" role="status">{{or .Paused "Orders are not open on this page yet."}}{{with .M.WhatsLink}} <a href="{{.}}" rel="noopener">Message {{$.M.Card.Name}} on WhatsApp</a> to order.{{else}}{{with .Phone}} Call <a href="tel:{{.}}">{{.}}</a> to order.{{end}}{{end}}</p>{{end}}{{end}}
 
 {{define "sfinfo"}}{{if not .Brand.Shop}}{{with .M.Card.About}}<section class="panel"><h2>About</h2><p>{{.}}</p></section>{{end}}{{end}}
 {{if .Hours}}<section class="panel hours">

@@ -440,8 +440,10 @@ class _InvoiceViewState extends State<InvoiceView> {
               if (_mode == 'void')
                 TkKitField(
                   label: 'Why cancel $_number?',
-                  hint: 'Kept with the invoice. The customer can no longer pay it.',
-                  child: TkTextBox(controller: _reason, lines: 2, hint: 'Made by mistake', max: 500),
+                  hint:
+                      'Kept with the invoice. The customer can no longer pay it. It cannot be undone.'
+                      '${_int(x['paid_kobo']) > 0 ? ' ${naira(_int(x['paid_kobo']))} was paid on it: that money stays on it, and is not the customer’s credit. To use it for something else, undo the payment on the invoice’s page first.' : ''}',
+                  child: TkTextBox(controller: _reason, lines: 2, hint: 'Made by mistake', max: 300),
                 ),
               if (_error != null) TkWrong(_error!),
             ],

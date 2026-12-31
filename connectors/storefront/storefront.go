@@ -136,6 +136,9 @@ func (a *actions) notify(ctx context.Context, req connector.Request) (connector.
 		}
 		var kv []string
 		if vars, ok := req.Input["vars"].(map[string]any); ok {
+			if fee, _ := vars["late_fee"].(string); say == "hire_late" && fee == "₦0" {
+				id = "customer.hire_late_no_fee" // no late fee is set: none is named
+			}
 			for k, v := range vars {
 				// What will be refunded is what they paid, whatever the step
 				// says the total was.

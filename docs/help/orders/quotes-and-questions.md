@@ -22,7 +22,7 @@ Customers can send you three kinds of request from your shop page that are not o
 - **A question**: they ask you something. You answer them yourself.
 - **A call-back**: they ask you to phone them, and may say the best time. You call them yourself.
 
-Example: Zainab asks for small chops for 80 guests. You type `quote AD-ME57SV 45000`. She sees ₦45,000 on her page, with ₦22,500 to pay now.
+Example: Zainab asks for small chops for 80 guests. You type `quote AD-ME57SV 45000` and answer `yes`. She sees ₦45,000 on her page, with ₦22,500 to pay now.
 
 ## When to use it
 
@@ -66,7 +66,7 @@ A role of your own making can be given these too, except the approvals, which go
 
 You need a shop page with the form turned on. Shop pages, text messages, WhatsApp and Telegram may not be on yet for every business.
 
-Before you send a price, make sure you can take money online: connect Paystack, on the web in **Connections**, **New connection**. Without a way to pay, a customer who accepts your quote cannot pay, and it closes after 30 minutes.
+Before you send a price, make sure you can take money online: connect Paystack, on the web in **Connections**, **New connection**, or set up your Taskiem wallet to receive money. Without a way to pay, Taskiem does not send the price, and tells you why.
 
 ## How to
 
@@ -78,7 +78,7 @@ Before you send a price, make sure you can take money online: connect Paystack, 
 2. Type `quotes` and send it.
 3. Read what each customer needs, and by when.
 
-**All customer orders** also shows each one as a **Quote**, but its page does not show what the customer asked for.
+**All customer orders** also shows each one as a **Quote**. Press one to read all of it, under **What they need** and **Needed by**, also after you have sent the price. An owner or admin sees these. A cashier or shift manager does not.
 
 **On the phone**
 
@@ -86,7 +86,7 @@ Before you send a price, make sure you can take money online: connect Paystack, 
 2. Type `quotes` and send it.
 3. Read what each customer needs, and by when.
 
-**From customers** also lists them, but does not show what the customer asked for.
+**From customers** also lists them. Tap one to read all of it, under **What they need** and **Needed by**. An owner or admin sees these.
 
 **In chat**
 
@@ -98,27 +98,27 @@ Type `quotes`. You see up to 20 requests, the oldest first, with the first 160 l
 
 ### Send a customer your price
 
-Check the price first. It is sent at once, with no "are you sure", and it can be sent only once. You cannot change it afterwards. Sending it messages the customer.
+Check the price first. Taskiem asks before it sends, but a price is sent only once, and you cannot change it afterwards. Sending it messages the customer.
 
 **On the web**
 
 1. Open **Chat**, then **Taskiem**.
-2. Type `quote`, the reference and the price, such as `quote AD-ME57SV 45000`.
-3. Send it.
+2. Type `quote`, the reference and the price, such as `quote AD-ME57SV 45000`, and send it.
+3. Read the price and what the customer pays to accept it, then answer `yes`. To send nothing, answer `no`.
 
-There is no button for this on the quote's own page.
+There is no button for this on the quote's own page, but the page shows what to type.
 
 **On the phone**
 
 1. Open **Chats**, then **Taskiem**.
-2. Type `quote`, the reference and the price, such as `quote AD-ME57SV 45000`.
-3. Send it.
+2. Type `quote`, the reference and the price, such as `quote AD-ME57SV 45000`, and send it.
+3. Read the price and what the customer pays to accept it, then answer `yes`. To send nothing, answer `no`.
 
 **In chat**
 
-Type `quote AD-ME57SV 45000`. You can write `350k` for ₦350,000. Write only the price after the reference, no other words.
+Type `quote AD-ME57SV 45000`. You can write `350k` for ₦350,000. Write only the price after the reference, no other words. Taskiem shows the price and what the customer pays to accept it. Answer `yes` to send it, or `no` to leave it.
 
-**What happens next:** Taskiem answers, for example, "Sent AD-ME57SV: ₦45,000, with ₦22,500 to pay on accepting. It stands until Tue 5 Jan." The customer is sent the price with a link to accept it. Their price stands for 7 days.
+**What happens next:** after your `yes`, Taskiem answers, for example, "Sent AD-ME57SV: ₦45,000, with ₦22,500 to pay on accepting. It stands until Tue 5 Jan." The customer is sent the price with a link to accept it. Their price stands for 7 days.
 
 **To undo it:** a price cannot be changed. If it was wrong, open the quote and press **Cancel order** before the customer accepts. The customer is told you cannot take it. Call them, and ask them to send a new request.
 
@@ -309,7 +309,7 @@ To the customer, by email if they gave one, or else by text message where it is 
 
 | When | What it says |
 | --- | --- |
-| They ask for a price | "We have your request AD-ME57SV. You will get a price by SMS, with a link to accept it." |
+| They ask for a price | "We have your request AD-ME57SV. We will send you the price, with a link to accept it." |
 | You send the price | "Your quote AD-ME57SV is ready: ₦45,000. Pay ₦22,500 to go ahead, by Tue 5 Jan:" and a link |
 | They accept and pay | "Thank you: AD-ME57SV is accepted and your payment is in. We will tell you when it is ready." |
 | They decline your price, do not accept it in 7 days, or accept and do not pay in time | "Your quote AD-ME57SV has closed. Contact us if you still want it." |
@@ -339,9 +339,13 @@ The price was not clear. Write only the reference and the number, such as `quote
 
 The reference is wrong. Type `quotes` and copy it from there.
 
-### A quote "cannot be quoted"
+### "No price was sent for AD-ME57SV"
 
-- "a quote is sent once, to a request waiting for one": you already sent a price, or the customer's request is closed.
+The words after it say why:
+
+- "its price was sent already, and the customer has not answered yet": a price is sent once. See "I sent the wrong price".
+- "it is no longer waiting for a price": the customer answered already, or the request is closed.
+- "the customer could not pay it online": you have no way to take money yet. Connect Paystack, or set up your Taskiem wallet to receive money, then send the price.
 - "a quote is ₦1 to ₦100,000,000": use a price between those.
 - "is not a quote request": the reference belongs to an order, a question or a call-back.
 
@@ -355,7 +359,7 @@ Check the phone number or email on their request, because the message goes there
 
 ### The customer accepted but cannot pay
 
-Their page stays on "We are preparing your payment". Your business has no way to take money online. Connect Paystack, then ask the customer to send a new request. The accepted one closes after 30 minutes.
+Your business had a way to take money when you sent the price, and has none now. The quote closes, and the customer and you are both told. Connect Paystack, or set up your Taskiem wallet to receive money, then ask the customer to send a new request.
 
 ### The message says •••
 
@@ -370,14 +374,15 @@ If your page took questions before 30 December 2026, one that was rejected, or l
 ## What it does not do
 
 - It does not send your answer to a question. You reply yourself.
-- It does not show what the customer asked for on the quote's own page. Read it by typing `quotes` **before** you send the price. After that it is no longer listed there.
 - It cannot change or take back a price you sent.
 - It cannot send a price with several lines or items. You send one total.
 - The phone and the web have no button to send a price. You type it.
 
 ## Questions people ask
 
-**How do I send a customer a price?** Type `quote`, the reference and the price to Taskiem, such as `quote AD-ME57SV 45000`.
+**How do I send a customer a price?** Type `quote`, the reference and the price to Taskiem, such as `quote AD-ME57SV 45000`, then answer `yes`.
+
+**Where do I read what the customer asked for?** On the quote's own page, under **What they need**, or by typing `quotes` before you send the price.
 
 **Can I change a price after sending it?** No. It is sent once.
 

@@ -157,7 +157,7 @@ void main() {
       await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
       await typeArea(t, 'Yaba');
       expect(
-        find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'),
+        find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses with a shop page on Taskiem, or that chose to be found, are listed.'),
         findsOneWidget,
       );
       expect(find.text('No businesses found'), findsOneWidget);
@@ -232,7 +232,7 @@ void main() {
       expect(kmWords(2.44), '2.4 km away');
       expect(kmWords(15.4), '15 km away');
       expect(openNowWords(false), 'Closed now');
-      expect(nothingFound(q: 'cake'), 'No business found for “cake”. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.');
+      expect(nothingFound(q: 'cake'), 'No business found for “cake”. Try other words, fewer filters or another area. Only businesses with a shop page on Taskiem, or that chose to be found, are listed.');
       expect(nothingFound(categoryNames: ['Food and drinks', 'Fashion']), startsWith('No business found in Food and drinks or Fashion.'));
       expect(categoriesWords(['A']), 'A');
       expect(categoriesWords(['A', 'B', 'C']), 'A, B or C');

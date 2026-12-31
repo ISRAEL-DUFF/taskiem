@@ -66,6 +66,11 @@ type OrderState struct {
 	DueKobo, PaidKobo, AskedKobo int64
 	// Ready: to be collected, and the customer was told it is ready.
 	Ready bool
+	// KeepsPayment: the booking form keeps what was paid when the customer
+	// cancels. PriceTaken: the customer took the price they were sent, and
+	// it is being put on the order. Waitlist: a name on a full class's
+	// waiting list.
+	KeepsPayment, PriceTaken, Waitlist bool
 }
 
 // OrderStatus reads a submission's state by its reference and the hash of
@@ -164,6 +169,11 @@ func DBOrderStatus(pool *pgxpool.Pool) OrderStatus {
 				return OrderState{}, false, err
 			}
 			if err := pool.QueryRow(ctx, `SELECT COALESCE(taskiem_public_order_ready($1, $2), false)`, reference, statusHash).Scan(&o.Ready); err != nil {
+				return OrderState{}, false, err
+			}
+			err = pool.QueryRow(ctx, `SELECT keeps_payment, price_taken, waitlist FROM taskiem_public_order_notes($1, $2)`, reference, statusHash).
+				Scan(&o.KeepsPayment, &o.PriceTaken, &o.Waitlist)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return OrderState{}, false, err
 			}
 		}

@@ -1133,7 +1133,7 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 	}
 	msg := "confirm " + x.confirm + " with your PIN, passkey or authenticator code"
 	if len(methods) == 0 {
-		msg = "set a PIN, or add a passkey under Account, first: " + x.doing + " needs one"
+		msg = "set a PIN, or add a passkey in your account settings, first: " + x.doing + " needs one"
 	}
 	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": x.op, "target": target})
 	return "", false

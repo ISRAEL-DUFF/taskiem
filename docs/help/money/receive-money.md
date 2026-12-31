@@ -80,10 +80,9 @@ Opening the wallet cannot be undone in Taskiem. There is no button to close it.
 
 1. Tap the **Wallet** tab.
 2. Tap **Open a wallet**.
-3. Type **Your business email** and **The director's BVN**.
-4. Tap **Open my wallet**.
-
-The phone does not ask whose money the wallet will hold. A business is given **Only my own money**. A business with Schools turned on is given **Other people's money too**. If you want the other one, open the wallet on the web.
+3. Under **Whose money will it hold?**, tap **Only my own money** or **Other people's money too, such as school fees**, as on the web. You choose this once.
+4. Type **Your business email** and **The director's BVN**.
+5. Tap **Open my wallet**.
 
 **In chat**
 
@@ -177,7 +176,7 @@ You cannot do this in chat. Use the web.
 - **Starts as:** **Only my own money**. With Schools turned on, **Other people's money too**.
 - **When you change it:** you can change it freely until you press **Turn it on**. After that you cannot. Ask a person at Taskiem under **Help**.
 - **Who can change it:** an owner.
-- **Where:** web only, in **Payments**, before the wallet is open. The phone does not ask and uses what it starts as. Afterwards the web shows the choice beside **Held**.
+- **Where:** on the web in **Payments**, and on the phone in **Open a Taskiem wallet**, before the wallet is open. Afterwards the web shows the choice beside **Held**.
 
 ### Your business email
 
@@ -266,7 +265,7 @@ Your role cannot see the business's money, so Taskiem does not give you the numb
 
 **Can my manager open the wallet for me?** Only if the manager is an owner in Taskiem. An admin or a shift manager cannot.
 
-**I opened it on my phone and it never asked whose money it holds. What did I get?** Look on the web under Settings, **Payments**, beside **Held**. To change it, ask a person at Taskiem under **Help**.
+**I opened it on my phone some time ago and it never asked whose money it holds. What did I get?** The app asks now, but it did not always. Look on the web under Settings, **Payments**, beside **Held**. To change it, ask a person at Taskiem under **Help**.
 
 **Can I use my own bank account number instead?** You can show it on invoices, but Taskiem cannot see the money come in there.
 

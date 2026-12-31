@@ -45,6 +45,13 @@ export interface OrderSettingsView {
   my_places?: string[];
 }
 
+/** Asked before the second step is no longer used: its unfinished orders
+ * are shown in the next step the business uses. */
+export function dropSecondStepAsk(s: OrderSettings): string {
+  const to = s.ready_on ? s.ready_name || "Ready" : s.on_the_way_on ? s.on_the_way_name || "On the way" : s.working_name || "Preparing";
+  return `Stop using ${s.working2_name}? Unfinished orders in ${s.working2_name} move to ${to}. Nobody is told.`;
+}
+
 export const SETTINGS_PATH = "/v1/order-settings";
 export const placePath = (id: string) => `/v1/order-places/${encodeURIComponent(id)}`;
 

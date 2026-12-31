@@ -425,6 +425,31 @@
       "text": "Mun karɓi tambayar ku ({reference}) kuma za mu amsa nan ba da daɗewa ba.",
       "reviewed": false
     },
+    "customer.booking_cancelled": {
+      "text": "Kasuwancin ya soke ajiyar ka {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled their booking"
+    },
+    "customer.hire_cancelled": {
+      "text": "Kasuwancin ya soke hayar ka {reference} ({service}, {when}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business cancelled a hire of theirs; {when} is its days"
+    },
+    "customer.cancelled_reason": {
+      "text": "Dalili: {reason}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: the business's own words for why"
+    },
+    "customer.cancelled_refund": {
+      "text": "Za a mayar maka da kuɗinka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After customer.booking_cancelled or hire_cancelled: it was paid"
+    },
+    "customer.booking_unanswered": {
+      "text": "Yi haƙuri, ba a tabbatar da ajiyar ka {reference} a kan lokaci ba. Za ka iya sake ajiye wani lokaci.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: the business never answered their booking, so it is closed"
+    },
     "customer.order_confirmed_delivery": {
       "text": "An tabbatar da odar ku {reference}. Za mu kawo muku ba da daɗewa ba.",
       "reviewed": false
@@ -639,6 +664,34 @@
     },
     "customer.order_link_expired": {
       "text": "Hanyar biyan kuɗi don {reference} ta ƙare, don haka an soke odar. Kuna iya sake yin odar.",
+      "reviewed": false
+    },
+    "customer.order_no_way_to_pay": {
+      "text": "Yi haƙuri, {reference} ba zai ci gaba ba: ba mu iya karɓar biya ta yanar gizo tukuna. Tuntuɓe mu kai tsaye don biya.",
+      "reviewed": false
+    },
+    "customer.order_unpaid_closed": {
+      "text": "Ba a biya odarka {reference} a kan lokaci ba, don haka an rufe ta. Kana iya sake yin oda.",
+      "reviewed": false
+    },
+    "customer.prices_changed": {
+      "text": "Farashi ya canza tun da ka aika {reference}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_gone": {
+      "text": "Ba a samu yanzu: {items}.",
+      "reviewed": false
+    },
+    "customer.prices_changed_total": {
+      "text": "Jimlar yanzu {total} ce. Ka tabbatar ko ka soke cikin kwana ɗaya: {link}",
+      "reviewed": false
+    },
+    "customer.refund_started": {
+      "text": "An fara mayar maka da {amount} na {reference}. Zai iso gare ka cikin kwanakin aiki 5 zuwa 10.",
+      "reviewed": false
+    },
+    "customer.refund_sent": {
+      "text": "An mayar maka da kuɗin da ka biya {amount} na {reference}. Tuntuɓe mu idan bai iso gare ka ba.",
       "reviewed": false
     },
     "customer.order_paid_delivery": {
@@ -3685,6 +3738,11 @@
       "text": "An matsar da ajiyar lokaci {ref} zuwa {to}. Za a sanar da abokin ciniki.",
       "reviewed": false
     },
+    "wa.booking.moved_waiting": {
+      "text": "An matsar da ajiyar {ref} zuwa {to}. Ba ka karɓe ta ba tukuna: za a sanar da abokin ciniki idan ka karɓa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A booking not accepted yet was moved: its customer hears once it is accepted"
+    },
     "wa.booking.none_today": {
       "text": "Babu ajiyar lokaci yau.",
       "reviewed": false
@@ -5026,6 +5084,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: which invoice to void"
     },
+    "wa.invoice.void_who": {
+      "text": "Ba a soke komai ba: ana iya nufin abokin ciniki fiye da ɗaya. Aika *void* da lambar takardar kuɗin.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void for a name several customers match; above what each owes"
+    },
     "wa.invoice.void_unknown": {
       "text": "Babu takardar kuɗi {number}.",
       "reviewed": false,
@@ -5034,6 +5097,11 @@
     "wa.invoice.how": {
       "text": "Faɗi wane ne, nawa ne kuma domin me, kamar haka: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false
+    },
+    "wa.invoice.due_unclear": {
+      "text": "Ban gane lokacin biya daga *{words}* ba. Ba a yi komai ba. Sake faɗa tare da ranar, kamar *by Friday*, ko ka bar shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice of several items whose due day could not be read; keep the example in English"
     },
     "wa.invoice.not_sent": {
       "text": "Ba a aika ba. Ba a ajiye komai ba.",
@@ -5260,7 +5328,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Ba zan iya mayar da shi ta rubutu ba. Buɗe shi ka mayar da shi a can: ciniki a Stock, da Undo this sale; kuɗi a Money, da Take it out; bashi a Customers. Abin da ka faɗa da murya, buɗe jerin muryarka ka taɓa Undo.",
+      "text": "Ba zan iya mayar da shi ta rubutu ba. Buɗe shi ka mayar da shi a can: ciniki a Stock, da Undo this sale; kuɗi a Money, da Take it out; bashi a Debtors. Abin da ka faɗa da murya, buɗe jerin muryarka ka taɓa Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -5769,8 +5837,9 @@
       "reviewed": false
     },
     "wa.shop.ask_photo": {
-      "text": "5/5. Aiko hoto ko tambarinka don saman shafin, ko amsa *skip*.",
-      "reviewed": false
+      "text": "5/5. Aiko tambarinka, ko hoton da zai wakilci kasuwancinka a saman shafin, ko amsa *skip*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Set-up question 5"
     },
     "wa.shop.ask_tagline": {
       "text": "2/5. A layi ɗaya, me kake sayarwa? Misali: Jollof na gida da small chops. Amsa *skip* don barin sa.",
@@ -5993,7 +6062,7 @@
       "reviewed": false
     },
     "wa.shop.hidden_now": {
-      "text": "Ya bar shafinka yanzu.",
+      "text": "Abokan ciniki har yanzu suna ganinsa a shafinka, an rubuta Unavailable, kuma ba za su iya yin odar sa ba.",
       "reviewed": false,
       "context": "Draft, not reviewed: After a product is hidden from the page of a published storefront"
     },
@@ -6001,12 +6070,55 @@
       "text": "Yana kan shafinka yanzu.",
       "reviewed": false
     },
+    "wa.shop.after_check": {
+      "text": "Abokan ciniki za su gan shi bayan Taskiem ya duba shafinka kuma ya fara aiki.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a change to a page that waits for its first check by Taskiem"
+    },
+    "wa.shop.item_refused": {
+      "text": "An ajiye shi, amma abokan ciniki ba za su gan shi ba: ba a yarda da shi a shafin jama'a ba ({reason}). Canza sunansa ko farashinsa a manhaja.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added whose words or price are not allowed on a public page; {reason} is why"
+    },
+    "wa.shop.item_checked": {
+      "text": "Yana kan shafinka yanzu. Taskiem ma zai duba shi, saboda sunansa ko farashinsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a product is added that is on the page and that a person at Taskiem will look at"
+    },
     "wa.shop.opened": {
       "text": "An sake buɗe shagonka.",
       "reviewed": false
     },
     "wa.shop.order_detail": {
       "text": "*{ref}*: {status}\n{items}\nJimla: {total}\nAbokin ciniki: {customer}\nAn karɓa {when}",
+      "reviewed": false
+    },
+    "wa.shop.kind.quote": {
+      "text": "neman farashi",
+      "reviewed": false
+    },
+    "wa.shop.status.received_quote": {
+      "text": "yana jiran farashinka",
+      "reviewed": false
+    },
+    "wa.shop.status.received_enquiry": {
+      "text": "yana jiran amsarka",
+      "reviewed": false
+    },
+    "wa.shop.status.received_callback": {
+      "text": "yana jiran kiranka",
+      "reviewed": false
+    },
+    "wa.shop.status.quoted": {
+      "text": "an aika farashi, ana jiran abokin ciniki ya karɓa",
+      "reviewed": false
+    },
+    "wa.shop.request_detail": {
+      "text": "*{ref}*: {status}\n{items}\nAbokin ciniki: {customer}\nAn karɓa {when}",
+      "reviewed": false
+    },
+    "wa.shop.order_settings": {
+      "text": "Saitunan oda suna kan yanar gizo da waya. A waya: Orders, sannan saitunansa. A yanar gizo: {url}",
       "reviewed": false
     },
     "wa.shop.orders_head": {
@@ -6145,6 +6257,11 @@
       "text": "An ƙara sabis *{name}*.",
       "reviewed": false
     },
+    "wa.shop.service_exists": {
+      "text": "*{name}* yana cikin ayyukanka tuni a {price}. Ba wannan wani suna, ko ka canza wancan a Services.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: add service with a name already there"
+    },
     "wa.shop.service_hint": {
       "text": "Abokan ciniki za su iya yin alƙawari idan an kunna: ku amsa *turn on orders*.",
       "reviewed": false
@@ -6258,7 +6375,11 @@
       "reviewed": false
     },
     "wa.stock.off_denied": {
-      "text": "{org} ba ta ajiye kaya ba tukuna, kuma farawa yana bukatar storefront.manage, wanda matsayinka ba shi da shi.",
+      "text": "{org} ba ta ajiye kaya a Taskiem ba tukuna, kuma matsayinka ba zai iya farawa ba. Tambayi mai shi ko admin.",
+      "reviewed": false
+    },
+    "wa.stock.part_off": {
+      "text": "An kashe ɓangaren Stock na Taskiem a {org}. Mai shi ne ke kunna shi a Settings, What your business uses.",
       "reviewed": false
     },
     "wa.stock.denied": {
@@ -6314,7 +6435,11 @@
       "reviewed": false
     },
     "wa.stock.reason_adjustment": {
-      "text": "an gyara da {qty}",
+      "text": "an ƙara {qty} da hannu",
+      "reviewed": false
+    },
+    "wa.stock.reason_adjustment_down": {
+      "text": "an cire {qty}",
       "reviewed": false
     },
     "wa.stock.reason_count": {
@@ -6724,6 +6849,10 @@
       "text": "A ƙara *{name}* a matsayin mai kawowa{items}? Za su sami hanyar haɗi ta SMS don karɓar odojinka a WhatsApp.",
       "reviewed": false
     },
+    "wa.supplier.exists": {
+      "text": "*{name}* ya riga ya zama mai kawo maka kaya. Aika *suppliers* don ganin jerin.",
+      "reviewed": false
+    },
     "wa.supplier.added": {
       "text": "An ƙara {name}. Aika *order from {name}* idan kayansu sun yi kaɗan.",
       "reviewed": false
@@ -6745,8 +6874,24 @@
       "text": "• {name}: odoji {open} a buɗe, bashi {owed}",
       "reviewed": false
     },
+    "wa.suppliers.line_no_owed": {
+      "text": "• {name}: odoji {open} a buɗe",
+      "reviewed": false
+    },
     "wa.order.which": {
       "text": "Masu kawowa fiye da ɗaya sun dace da *{name}*: {list}.",
+      "reviewed": false
+    },
+    "wa.order.which_item": {
+      "text": "Kaya fiye da ɗaya daga {business} sun dace da *{name}*: {list}. Sake aikawa da cikakken suna.",
+      "reviewed": false
+    },
+    "wa.order.kept_draft": {
+      "text": "Ba a aika ba. {reference} yana nan a matsayin daftari a Orders to suppliers a shafin Stock: aika shi daga can, ko ka soke shi a can.",
+      "reviewed": false
+    },
+    "wa.order.kept_drafts": {
+      "text": "Ba a aika ba. {references} suna nan a matsayin daftari a Orders to suppliers a shafin Stock: aika su daga can, ko ka soke su a can.",
       "reviewed": false
     },
     "wa.order.no_supplier": {
@@ -6772,6 +6917,14 @@
     },
     "wa.order.second": {
       "text": "An rubuta {reference}. Ya wuce iyakarka ta {limit}, don haka wani mai shi ko manaja ne zai aika: *send {reference}*, ko Approve and send a shafin Stock.",
+      "reviewed": false
+    },
+    "wa.order.second_ask_title": {
+      "text": "{reference} yana jiran amincewarka",
+      "reviewed": false
+    },
+    "wa.order.second_ask": {
+      "text": "Odar {reference} zuwa *{supplier}* ta {amount} ta wuce iyakarku, don haka mutum na biyu ne zai amince. Amince ka aika a Taskiem, ko ka aika *send {reference}* a hira.",
       "reviewed": false
     },
     "wa.order.marked_confirmed": {
@@ -6849,6 +7002,14 @@
       "text": "Ƙidayar kaya {count}:",
       "reviewed": false
     },
+    "wa.count.confirm_one": {
+      "text": "Ƙidayar kaya 1:",
+      "reviewed": false
+    },
+    "wa.count.which": {
+      "text": "Kaya fiye da ɗaya sun dace da *{name}*: {list}. Sake aika ƙidayar da cikakken suna.",
+      "reviewed": false
+    },
     "wa.count.line": {
       "text": "• {item}: {had} → {counted}",
       "reviewed": false,
@@ -6860,6 +7021,10 @@
     },
     "wa.count.done": {
       "text": "An ƙirga {reference}: kaya {changed} sun canza.",
+      "reviewed": false
+    },
+    "wa.count.done_one_changed": {
+      "text": "An ƙirga {reference}: kaya 1 ya canza.",
       "reviewed": false
     },
     "wa.count.done_one": {
@@ -7397,7 +7562,7 @@
       "reviewed": false
     },
     "wa.debt.denied_read": {
-      "text": "Ba za ka iya ganin waɗanda {org} ke bi bashi ba (yana buƙatar invoice.read).",
+      "text": "Ba za ka iya ganin waɗanda {org} ke bi bashi ba. Ka tambayi mai shi ko admin.",
       "reviewed": false
     },
     "wa.debt.no_one": {
@@ -7452,6 +7617,11 @@
       "text": "An gama: bashi {count} da ke buɗe yanzu suna bin waɗannan sharuɗɗan.",
       "reviewed": false
     },
+    "wa.debt.apply_no": {
+      "text": "Basussukan da aka riga aka rubuta za su kasance yadda suke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: new credit terms not applied to the debts already recorded"
+    },
     "wa.debt.transfer_rail": {
       "text": "Babu abin da za a rubuta: Taskiem yana ganin kuɗin da ke shiga {account}. Ma'aunin {name} zai ragu idan transfer ɗin ya iso aka daidaita shi.",
       "reviewed": false
@@ -7481,7 +7651,7 @@
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
-      "text": "Basussukan da aka rubuta ba za su sami ranar biya ko tunatarwa ba.",
+      "text": "Yanzu abokan ciniki ba su da ƙayyadadden lokacin biya. Sabbin basussukan da aka rubuta ba za su sami ranar biya ko tunatarwa ba.",
       "reviewed": false
     },
     "wa.debt.ask_apply": {
@@ -7649,7 +7819,7 @@
       "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
     },
     "wa.everyday.reminded_not": {
-      "text": "Ba a tuna wa: {names}. Sun biya tun lokacin, ko ba su da waya.",
+      "text": "Ba a tuna wa: {names}. Sun biya tun lokacin, ko ba su da waya ko imel, ko sun sami saƙonni da yawa a wannan sa'a.",
       "reviewed": false,
       "context": "Draft, not reviewed: Those not sent a reminder"
     },
@@ -9097,7 +9267,7 @@
       "reviewed": false
     },
     "bill.notice.declared": {
-      "text": "*{from}* ya ce ya biya {amount} {how} don {reference}. Za a lissafa shi idan kuɗin ya iso gare ku kuma aka haɗa shi.",
+      "text": "*{from}* ya ce ya biya {amount} {how} don {reference}. Duba ko kuɗin ya iso gare ku. Za a lissafa shi ne kawai idan kun danna Confirm received.",
       "reviewed": false
     },
     "bill.notice.queried_title": {
@@ -9250,6 +9420,22 @@
     },
     "order.link.received": {
       "text": "*{from}* ya ce duk abin da ke cikin oda {reference} ya iso.",
+      "reviewed": false
+    },
+    "order.link.received_auto_title": {
+      "text": "{reference}: an karɓi ƙidayarka ta abin da ya iso",
+      "reviewed": false
+    },
+    "order.link.received_auto": {
+      "text": "*{from}* bai faɗi abin da ya iso na oda {reference} cikin kwana ɗaya ba, don haka an karɓi ƙidayarka. Har yanzu zai iya cewa ba duka ya iso ba.",
+      "reviewed": false
+    },
+    "order.link.taken_title": {
+      "text": "An ƙidaya {reference} a matsayin an karɓa",
+      "reviewed": false
+    },
+    "order.link.taken": {
+      "text": "Ba wanda ya faɗi abin da ya iso na oda {reference} cikin kwana ɗaya, don haka an karɓi ƙidayar *{supplier}* kuma kayanka ya ƙaru da ita. Idan ba duka ya iso ba, buɗe odar ka danna Not all came.",
       "reviewed": false
     },
     "order.link.short_title": {
@@ -10029,6 +10215,10 @@
       "text": "An aika *{reference}*: {total}, {now} za a biya idan an karɓa. Yana nan har {until}.",
       "reviewed": false
     },
+    "wa.quote.confirm": {
+      "text": "A aika wa *{reference}* farashin {total}? Abokin ciniki zai biya {now} don karɓa. Za a sanar da shi nan take, kuma ba za ka iya canza farashin ba daga baya.",
+      "reviewed": false
+    },
     "wa.quote.price": {
       "text": "Faɗi farashin *{reference}* da naira, kamar *quote {reference} 45000*.",
       "reviewed": false
@@ -10038,7 +10228,7 @@
       "reviewed": false
     },
     "wa.quote.refused": {
-      "text": "Ba za a iya aika farashin *{reference}* ba: {why}",
+      "text": "Ba a aika farashi don *{reference}* ba: {why}",
       "reviewed": false
     },
     "wa.quotes.head": {
@@ -10170,7 +10360,7 @@
       "reviewed": false
     },
     "customer.quote_requested": {
-      "text": "Mun karɓi buƙatarka {reference}. Za ka sami farashi ta SMS, tare da hanyar karɓa.",
+      "text": "Mun karɓi buƙatarka {reference}. Za mu aiko maka da farashi, tare da hanyar karɓa.",
       "reviewed": false
     },
     "customer.quote_sent": {
@@ -10224,6 +10414,11 @@
     "customer.hire_late": {
       "text": "{reference} ya dawo bayan kwana {days} da lokaci, don haka an ƙara kuɗin jinkiri na {late_fee}. Saura biya: {balance}.",
       "reviewed": false
+    },
+    "customer.hire_late_no_fee": {
+      "text": "{reference} ya dawo a makare da kwanaki {days}. Abin da ya rage a biya: {balance}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: a hire returned late, with no late fee set, and what is left"
     },
     "customer.chat_order": {
       "text": "Odar ka {reference}:",
@@ -12537,7 +12732,7 @@
       "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
     },
     "wa.page.made": {
-      "text": "Shafinka na *{name}* yana kunne: {link}\nCanza alƙawarinsa, alamominsa da fakitocinsa a Fronts a manhajar yanar gizo.",
+      "text": "Shafinka na *{name}* yana kunne: {link}\nCanza alƙawarinsa da alamominsa a Fronts a manhajar yanar gizo. Ba a iya canza fakitocinsa ba tukuna.",
       "reviewed": false,
       "context": "Draft, not reviewed: sell <product> on a page: made and live"
     },
@@ -13890,7 +14085,7 @@
       "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
     },
     "wa.named.cannot_noshow": {
-      "text": "Ajiyar lokaci {ref} {status} ce: ba za a iya cewa ba su zo ba.",
+      "text": "Ba za a iya cewa ba su zo ba a ajiyar lokaci {ref} yanzu. Matsayinta: {status}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
     },
@@ -14301,6 +14496,16 @@
       "text": "A dakatar da {name}? Ba zai sake aiki ba sai ka sake wallafa shi.",
       "reviewed": false,
       "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_form": {
+      "text": "Ban dakatar da {name} ba: fom ɗinka na “{form}” yana amfani da shi kuma yana kunne. Abokan ciniki za su iya aikowa, ba tare da an tambayi kowa ya karɓa ba. Don dakatar da oda na ɗan lokaci, aika *close shop*. Don cire fom ɗin daga shafinka, kashe shi a wannan shafi:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop the automation a form on their page uses, while the form is on; {form} is the form's name, as its customers see it"
+    },
+    "wa.office.cancel_which": {
+      "text": "Wanne? Aika *{list}* don ganinsu, sannan lambarsa, kamar *{how}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: cancel a booking, cancel an order: which one; {list} is the word that lists them, {how} an example; keep the starred words in English"
     },
     "wa.office.end_kept": {
       "text": "To, {name} yana aiki har yanzu.",
@@ -14850,6 +15055,11 @@
     "wa.finish.not_out_not_picked_up": {
       "text": "{rider} bai ɗauki odar {ref} ba tukuna. Don karɓo ta: *release {ref}*",
       "reviewed": false
+    },
+    "wa.finish.not_out_still_full": {
+      "text": "Ajin har yanzu ya cika, don haka ba a ba da wuri ba. Buƙatar tana nan: amince da ita idan an sami wuri.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: yes to offering a class place from the waiting list, refused: no place is free"
     },
     "wa.finish.rider_has": {
       "text": "Odar {ref} na wurin {rider}. Don ka kai da kanka, fara karɓo ta: *release {ref}*",

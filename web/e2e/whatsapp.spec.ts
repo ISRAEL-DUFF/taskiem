@@ -664,8 +664,9 @@ test.describe("customers' conversations", () => {
       "4 Bode Thomas, Surulere",
     );
     await expect(card).toContainText("₦2,000.00");
-    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await expect(card.getByRole("button", { name: "Confirm", exact: true })).toBeDisabled();
     await card.getByRole("button", { name: "Drop" }).click();
+    await page.getByTestId("confirm-ok").click();
     await expect(
       pane.getByRole("button", { name: "Start an order" }),
     ).toBeVisible();
@@ -871,7 +872,7 @@ test.describe("customers' conversations", () => {
     await expect(card).toContainText("Add items to the order");
     await expect(card).not.toContainText("The order has no items");
     await expect(card.locator(".tk-pill")).toHaveText("New");
-    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await expect(card.getByRole("button", { name: "Confirm", exact: true })).toBeDisabled();
     await bothThemes(page, "an order just started");
     await card.getByRole("button", { name: "Fold the order" }).click();
     await expect(card.getByLabel("Add an item")).toHaveCount(0);
@@ -910,7 +911,7 @@ test.describe("customers' conversations", () => {
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card).toContainText("Ready to confirm");
     await expect(card).toContainText("₦10,500.00");
-    await expect(card.getByRole("button", { name: "Confirm" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled();
     await fits(page);
     await bothThemes(page, "an order on a customer's card");
     await page.setViewportSize({ width: 360, height: 640 });
@@ -933,7 +934,7 @@ test.describe("customers' conversations", () => {
       "Sent to Bola. Their yes confirms it",
       { timeout: 10_000 },
     );
-    await expect(card).toContainText("Note to them: Ring at the gate");
+    await expect(card).toContainText("Note: Ring at the gate");
     await expect(card.getByRole("button", { name: "Send again" })).toHaveCount(
       0,
     );
@@ -952,7 +953,8 @@ test.describe("customers' conversations", () => {
       "Sent to Bola. Their yes confirms it",
     );
 
-    await card.getByRole("button", { name: "Confirm" }).click();
+    await card.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByTestId("confirm-ok").click();
     // Confirmed: over the reply box only while it has not reached them.
     await expect(card).toContainText("Order BO-7QX4KD");
     await expect(card).toContainText("Not sent to them: Outside the 24 hours");

@@ -42,6 +42,21 @@ const (
 	HoldMinutes = 10
 )
 
+// Overlap is the first day with two periods that cross, or "": asked when
+// the hours are typed, not of what is kept.
+func (a Availability) Overlap() string {
+	for d, spans := range a.Days {
+		for i, x := range spans {
+			for _, y := range spans[i+1:] {
+				if minutes(x.Open) < minutes(y.Close) && minutes(y.Open) < minutes(x.Close) {
+					return dayNames[d]
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // Check normalises the settings and refuses what cannot be offered.
 func (a *Availability) Check() error {
 	for d, spans := range a.Days {

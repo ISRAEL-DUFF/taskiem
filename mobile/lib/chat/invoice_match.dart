@@ -23,7 +23,7 @@ import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show invoiceAccent, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
 import 'money_in_card.dart' show MatchAnswer, matchBody, moneyMatchPath;
@@ -163,14 +163,26 @@ bool isOrder(Map<String, dynamic> c) => c['target_kind'] == 'order';
 /// invoices.ts targetLabel.
 String targetLabel(Map<String, dynamic> c) => isOrder(c) ? 'Order ${c['number']}' : _str(c['number']);
 
-/// invoices.ts openInvoices: sent and not yet fully paid.
-List<Map<String, dynamic>> openInvoicesOf(List<Map<String, dynamic>> list) =>
-    list.where((x) => const {'sent', 'part_paid', 'overdue'}.contains(x['status'])).toList();
+/// invoices.ts OPEN_STATUSES: owed, sent or written in the debt book.
+const openStatuses = ['recorded', 'sent', 'part_paid', 'overdue'];
 
-/// invoices.ts matchedLine.
-String matchedLine(int? amount, String number, [String kind = 'invoice']) => kind == 'order'
-    ? '${amountWords(amount)} matched to order $number. If that is wrong, undo it on the order.'
-    : '${amountWords(amount)} matched to $number. If that is wrong, undo it on the invoice.';
+/// invoices.ts openInvoices: owed and not yet fully paid.
+List<Map<String, dynamic>> openInvoicesOf(List<Map<String, dynamic>> list) =>
+    list.where((x) => openStatuses.contains(x['status'])).toList();
+
+/// invoices.ts matchedLine: [left] what was left of the payment and [due]
+/// what the invoice or order still asked, before it: a payment bigger than
+/// that counts only that, and the rest still waits.
+String matchedLine(int? amount, String number, [String kind = 'invoice', int? left, int due = 0]) {
+  final was = left ?? amount;
+  final rest = was != null && due > 0 && was > due ? was - due : 0;
+  final to = kind == 'order' ? 'order $number' : number;
+  final waits = rest > 0 ? ' ${naira(rest)} of the payment is left, and still waits to be matched.' : '';
+  return '${amountWords(rest > 0 ? due : was)} matched to $to.$waits If that is wrong, undo it on the ${kind == 'order' ? 'order' : 'invoice'}.';
+}
+
+/// invoices.ts RECEIPT_NOTE: said before a match.
+const receiptNote = 'Matching money to an invoice may send its customer a receipt.';
 
 /// invoices.ts rejectedLine.
 String rejectedLine(String number, [String kind = 'invoice']) => '${kind == 'order' ? 'Order $number' : number} will not be suggested for this payment again.';
@@ -507,7 +519,7 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
           try {
             // Every open one, the old ones too: they are who owes longest.
             final got = await Future.wait([
-              for (final st in const ['sent', 'part_paid', 'overdue']) readPages(t, '/v1/invoices', 'invoices', query: {'status': st, 'limit': '200'}, want: 2000),
+              for (final st in openStatuses) readPages(t, '/v1/invoices', 'invoices', query: {'status': st, 'limit': '200'}, want: 2000),
             ]);
             final all = {for (final r in got) for (final x in r.rows) _str(x['id']): x}.values.toList()
               ..sort((a, b) => _str(b['created_at']).compareTo(_str(a['created_at'])));
@@ -583,6 +595,7 @@ class _InvoiceMatchPageState extends State<_InvoiceMatchPageOpen> with Polling {
           const TkQuiet('Find the money above and match it to the student’s fees, or dismiss a claim the school cannot find.'),
           for (final c in _claims) ClaimCard(key: ValueKey('claim card ${c['id']}'), auth: _page.auth, claim: c, onDone: _done),
         ],
+        if (_manage && ((waiting?.isNotEmpty ?? false) || owed.isNotEmpty || unexplained.isNotEmpty)) const TkQuiet(receiptNote),
         if (!_manage && waiting != null && waiting.isNotEmpty) const TkQuiet('You can see these. Someone who manages invoices can match them.'),
       ],
     );
@@ -642,7 +655,7 @@ class _WaitingCardState extends State<_WaitingCard> {
     final held = heldMatchLine(r);
     if (held != null) return held;
     final kind = isOrder(c) ? 'order' : 'invoice';
-    return action == 'confirm' ? matchedLine(_p.amount, _str(c['number']), kind) : rejectedLine(_str(c['number']), kind);
+    return action == 'confirm' ? matchedLine(_p.amount, _str(c['number']), kind, _p.left, _int(c['due_kobo'])) : rejectedLine(_str(c['number']), kind);
   });
 
   /// Yes: explained as Taskiem recognised it.
@@ -931,7 +944,7 @@ class _OtherMatchState extends State<_OtherMatch> with TkSending {
                   setState(() => (_busy = true, _error = null));
                   try {
                     final r = await keeping(_answer(widget.auth.transport.send('POST', entryMatchPath(_p.entry), body: matchRequest(_other))));
-                    widget.onDone(heldMatchLine(r) ?? matchedLine(_p.amount, chosen?.number ?? _other, chosen?.kind ?? 'invoice'));
+                    widget.onDone(heldMatchLine(r) ?? matchedLine(_p.amount, chosen?.number ?? _other, chosen?.kind ?? 'invoice', _p.left, chosen?.due ?? 0));
                   } on Object catch (e) {
                     if (mounted) setState(() => (_error = errorWords(e), _busy = false));
                   }
@@ -1351,6 +1364,15 @@ class _CustomerMatchingState extends State<CustomerMatching> {
                       onTap: _busy
                           ? null
                           : () async {
+                              final yes = await askSure(
+                                this.context,
+                                title: 'Forget ${p['payer']}?',
+                                body: 'Taskiem will not suggest this customer first when they pay again. It learns them again the next time you match their money.',
+                                ok: 'Forget',
+                                danger: true,
+                                face: _str(p['payer']),
+                              );
+                              if (!yes || !mounted) return;
                               setState(() => (_busy = true, _forgetError = null));
                               try {
                                 await widget.auth.transport.send('DELETE', '/v1/money/payers/${Uri.encodeComponent(_str(p['id']))}');

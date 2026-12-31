@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { get, postOnce, put } from "../api";
+import { useAuth } from "../auth";
 import { ErrorBox, Field, Items, Modal, Row, useAction, useLoad } from "../ui";
 import {
   countDiff,
@@ -34,6 +35,7 @@ export function CountsCard({
     [],
   );
   const [counting, setCounting] = useState(false);
+  const { can } = useAuth();
   const reload = () => {
     shrink.reload();
     counts.reload();
@@ -47,14 +49,16 @@ export function CountsCard({
         <h2 id="stock-counts" className="grow" style={{ margin: 0 }}>
           Counts and losses
         </h2>
-        <button
-          type="button"
-          className="small primary"
-          disabled={items.length === 0}
-          onClick={() => setCounting(true)}
-        >
-          Count the shelf
-        </button>
+        {can("table.edit") && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={items.length === 0}
+            onClick={() => setCounting(true)}
+          >
+            Count the shelf
+          </button>
+        )}
       </div>
       <ErrorBox error={shrink.error ?? counts.error} />
       {s && (
@@ -184,6 +188,7 @@ function CountModal({
   const [sheet, setSheet] = useState<CountSheet>({});
   const [reason, setReason] = useState("");
   const [unknown, setUnknown] = useState<string[]>([]);
+  const [unread, setUnread] = useState<string[]>([]);
   const [key] = useState(() => crypto.randomUUID());
   const act = useAction();
   const problem = countProblem(sheet);
@@ -224,6 +229,7 @@ function CountModal({
                 const out = countFromCSV(text, items);
                 setSheet((x) => ({ ...x, ...out.sheet }));
                 setUnknown(out.unknown);
+                setUnread(out.unread);
               });
             }}
           />
@@ -231,6 +237,11 @@ function CountModal({
         {unknown.length > 0 && (
           <div className="notice" role="status">
             No item is called {unknown.join(", ")}: those rows were left out.
+          </div>
+        )}
+        {unread.length > 0 && (
+          <div className="notice" role="status">
+            How many {unread.join(", ")} is not a whole number: those rows were left out.
           </div>
         )}
         {items.map((it) => {

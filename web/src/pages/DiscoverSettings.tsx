@@ -246,7 +246,7 @@ function Place({ s, busy, save }: { s: Settings; busy: boolean; save: Save }) {
   };
   const here = () => {
     setProblem(undefined);
-    if (!("geolocation" in navigator)) return setProblem(placeProblem(2));
+    if (!("geolocation" in navigator)) return setProblem(placeProblem(2, true));
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (p) => {
@@ -258,7 +258,7 @@ function Place({ s, busy, save }: { s: Settings; busy: boolean; save: Save }) {
       },
       (e) => {
         setLocating(false);
-        setProblem(placeProblem(e.code));
+        setProblem(placeProblem(e.code, true));
       },
       { enableHighAccuracy: true, timeout: 20000 },
     );

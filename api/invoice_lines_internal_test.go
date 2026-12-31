@@ -33,6 +33,22 @@ func TestParseInvoiceLines(t *testing.T) {
 	}
 }
 
+// When the lines are due, said after the last, is taken off them; a "by"
+// that is part of what is sold is not.
+func TestInvoiceLinesDue(t *testing.T) {
+	for _, c := range []struct{ in, lines, due string }{
+		{"invoice Zainab cake 5,000 and delivery 1,500 by Friday", "invoice Zainab cake 5,000 and delivery 1,500", "by Friday"},
+		{"invoice Bisi 3 chairs 4,500 each, 1 table 20k, due 5 Jan", "invoice Bisi 3 chairs 4,500 each, 1 table 20k", "due 5 Jan"},
+		{"invoice Bisi 2 cakes at 5,000 each by 5pm tomorrow", "invoice Bisi 2 cakes at 5,000 each", "by 5pm tomorrow"},
+		{"invoice Bisi 2 cakes at 5,000 and delivery by bike 1,500", "invoice Bisi 2 cakes at 5,000 and delivery by bike 1,500", ""},
+		{"invoice Bisi 5,000", "invoice Bisi 5,000", ""},
+	} {
+		if lines, due := invoiceLinesDue(c.in); lines != c.lines || due != c.due {
+			t.Errorf("%q: %q, %q", c.in, lines, due)
+		}
+	}
+}
+
 func TestInvoiceLineNameKeepsLetters(t *testing.T) {
 	for in, want := range map[string]string{"ẹ̀wà": "Ẹ̀wà", "cakes": "Cakes", "ọ̀gẹ̀dẹ̀": "Ọ̀gẹ̀dẹ̀"} {
 		if got := invoiceLineName(in); got != want {

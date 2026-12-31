@@ -348,7 +348,7 @@ func (s *Server) serveBack(w http.ResponseWriter, r *http.Request, site Site, to
 }
 
 // restoreURL is the order form a restore opens, with the choice kept: the
-// package, its size and the area, or the basket's first item.
+// package, its size and the area, or all the basket's items.
 func restoreURL(p StorefrontPage, got Restored) (string, bool) {
 	if got.Action == nil {
 		return "", false
@@ -372,8 +372,8 @@ func restoreURL(p StorefrontPage, got Restored) (string, bool) {
 			if got.Choice.Zone != "" {
 				q.Set("zone", got.Choice.Zone)
 			}
-			if len(got.Choice.Lines) > 0 {
-				q.Set(oneItemQuery, got.Choice.Lines[0].ID)
+			for _, l := range got.Choice.Lines {
+				q.Set(quantityField+l.ID, strconv.Itoa(l.Qty))
 			}
 			loc := base + "/a/" + a.Ref()
 			if len(q) > 0 {

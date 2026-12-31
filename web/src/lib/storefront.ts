@@ -70,6 +70,8 @@ export interface Storefront {
   catalogue_synced_at: string | null;
   catalogue_error: string | null;
   updated_at: string;
+  /** What is saved is not all on the live page: it waits for Publish. */
+  waiting_changes?: boolean;
   /** Why a first publish was turned down (the page is a draft again). */
   review_note?: string | null;
   suspended_reason?: string | null;
@@ -247,10 +249,14 @@ export const MAPPING: { key: MappingKey; label: string; types: ColumnType[]; req
   { key: "description", label: "Description", types: ["text"], help: "A line about the item" },
   { key: "category", label: "Category", types: ["text"], help: "Groups items on the page" },
   { key: "photo", label: "Photo", types: ["text"], help: "Holds the photos you add below" },
-  { key: "available", label: "Available", types: ["boolean"], help: "No hides the item" },
+  { key: "available", label: "Available", types: ["boolean"], help: "No marks it Unavailable: customers still see it and cannot order it" },
   { key: "stock", label: "Stock", types: ["integer"], help: "How many are left: orders above it are refused, and accepting an order lowers it" },
-  { key: "sort", label: "Sort", types: ["integer", "number"], help: "Order on the page; otherwise by name" },
+  { key: "sort", label: "Sort", types: ["integer", "number"], help: "Order on the page; otherwise as they were added" },
 ];
+
+/** What a column may hold, in plain words: "a number". */
+export const typeWords = (types: readonly ColumnType[]): string =>
+  types.includes("text") ? "a column of words" : types.includes("boolean") ? "a Yes or No column" : types.includes("number") ? "a number column" : "a whole number column";
 
 /** The columns that may fill a catalogue field: of an allowed type, and never personal. */
 export function columnsFor(columns: Column[], types: readonly ColumnType[]): Column[] {

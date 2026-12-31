@@ -1,12 +1,14 @@
 package storefront
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -57,6 +59,9 @@ type Storefront struct {
 	CatalogueSynced *time.Time `json:"catalogue_synced_at"`
 	CatalogueError  *string    `json:"catalogue_error"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+	// WaitingChanges is true when the draft of a page that was published
+	// says something its published version does not: it waits for Publish.
+	WaitingChanges bool `json:"waiting_changes"`
 	// ReviewNote is why a first publish was turned down (status draft
 	// again); SuspendedReason why the page is suspended; OrdersPaused why
 	// orders and bookings are paused, when they are (docs/moderation.md).
@@ -297,14 +302,15 @@ const cols = `id, slug, status, draft, catalogue_table, catalogue_columns, publi
 	catalogue_synced_at, catalogue_error, updated_at, services_table, services_columns, availability, review_note, suspended_reason, orders_paused,
 	(SELECT m.urls FROM storefront_media m WHERE m.tenant_id = storefronts.tenant_id AND m.id::text = storefronts.draft->>'logo' AND m.moderation <> 'rejected'),
 	(SELECT d.host FROM storefront_domains d WHERE d.storefront_id = storefronts.id AND d.verified_at IS NOT NULL
-	  ORDER BY d.is_primary DESC, d.verified_at, d.host LIMIT 1), retention_days`
+	  ORDER BY d.is_primary DESC, d.verified_at, d.host LIMIT 1), retention_days,
+	(SELECT v.model->'card' FROM storefront_snapshots v WHERE v.storefront_id = storefronts.id AND v.version = storefronts.published_version)`
 
 func scan(r pgx.Row) (Storefront, error) {
 	var s Storefront
-	var draft, columns, scols, avail, logo []byte
+	var draft, columns, scols, avail, logo, live []byte
 	err := r.Scan(&s.ID, &s.Slug, &s.Status, &draft, &s.CatalogueTable, &columns, &s.PublishedVersion, &s.PublishedSlug, &s.PublishedAt,
 		&s.ClosedMessage, &s.CatalogueSynced, &s.CatalogueError, &s.UpdatedAt, &s.ServicesTable, &scols, &avail,
-		&s.ReviewNote, &s.SuspendedReason, &s.OrdersPaused, &logo, &s.Domain, &s.RetentionDays)
+		&s.ReviewNote, &s.SuspendedReason, &s.OrdersPaused, &logo, &s.Domain, &s.RetentionDays, &live)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Storefront{}, ErrNotFound
 	}
@@ -318,7 +324,22 @@ func scan(r pgx.Row) (Storefront, error) {
 	if logo != nil {
 		_ = json.Unmarshal(logo, &s.LogoURLs)
 	}
+	if live != nil {
+		s.WaitingChanges = s.PublishedSlug != nil && *s.PublishedSlug != s.Slug || !sameCard(s.Draft, live)
+	}
 	return s, nil
+}
+
+// sameCard reports whether a draft would publish as the published card
+// is. A draft that cannot be published says something else.
+func sameCard(draft Card, live []byte) bool {
+	var card Card
+	if json.Unmarshal(live, &card) != nil || draft.Check() != nil || card.Check() != nil {
+		return false
+	}
+	a, _ := json.Marshal(draft)
+	b, _ := json.Marshal(card)
+	return bytes.Equal(a, b)
 }
 
 // Get reads the tenant's storefront.
@@ -506,10 +527,13 @@ func PublishedModel(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Model, er
 // DefaultClosedMessage is what a page closed without a message says.
 const DefaultClosedMessage = "We are closed for now. Please check back soon."
 
+// bareSite is a website named without www, such as ada.com.
+var bareSite = regexp.MustCompile(`(?i)\b[a-z0-9-]+\.(com|ng|net|org|shop|store|co)\b`)
+
 // CheckClosedMessage refuses a closed message longer than 200 characters
 // or holding a link.
 func CheckClosedMessage(message string) error {
-	if len([]rune(message)) > 200 || hasLink(message) {
+	if len([]rune(message)) > 200 || hasLink(message) || bareSite.MatchString(message) {
 		return fmt.Errorf("%w: a closed message is up to 200 characters, with no links", ErrInvalid)
 	}
 	return nil

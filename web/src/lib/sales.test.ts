@@ -5,8 +5,10 @@ import {
   docOpen,
   emptySide,
   emptyWords,
+  invoicedWords,
   landingSide,
   progressWords,
+  saleDo,
   saleEnd,
   saleHero,
   saleRefs,
@@ -24,6 +26,7 @@ import {
   stepBox,
   stepDone,
   type Sale,
+  type SalePage,
   type SalesList,
   type SaleStep,
   type SaleStepDoc,
@@ -136,7 +139,8 @@ describe("the rows", () => {
     expect(salesQuery({ kind: "link", id: "k1", side: "seller" }, { filter: "all", q: " INV ", cursor: "x" })).toBe("/v1/link-chats/k1/sales?side=seller&q=INV&cursor=x");
     expect(salesQuery({ kind: "customer", id: "c1" }, { filter: "paid", summary: true })).toBe("/v1/customer-chats/c1/sales?filter=paid&summary=true");
     expect(chatRoute({ kind: "link", id: "k1" }, "m9")).toBe("/chat?with=k1&msg=m9");
-    expect(chatRoute({ kind: "customer", id: "c1" }, "m9")).toBe("/chat?with=c-c1");
+    expect(chatRoute({ kind: "customer", id: "c1" }, "m9")).toBe("/chat?with=c-c1&msg=m9");
+    expect(chatRoute({ kind: "customer", id: "c1" })).toBe("/chat?with=c-c1");
   });
 });
 
@@ -220,5 +224,26 @@ describe("a sale's page", () => {
     expect(progressWords({ status: "received", at: "2026-12-10T20:02:00Z" }, true)).toBe("Placed");
     expect(progressWords({ status: "accepted", at: "2026-12-10T20:10:00Z" }, false)).toBe("Accepted 21:10");
     expect(seeInChat(steps)).toBe("m3");
+  });
+});
+
+describe("the sale's next thing to do", () => {
+  const page = (actions: SalePage["actions"]) =>
+    ({ ...sale("s1", "2026-11-11T09:00:00Z"), title_party: "Bola", steps: [{ kind: "invoice", at: "", title: "", doc: { type: "invoice", id: "i1", number: "INV-7" } }], actions }) as unknown as SalePage;
+  it("sends, reminds or invoices as the server says, each asked first", () => {
+    const path = "/v1/invoices/i1/send";
+    expect(saleDo(page({ send: { invoice_id: "i1", path } }))).toMatchObject({ label: "Send invoice", path, title: "Send INV-7 to Bola?", body: "₦25,000 is left to pay." });
+    expect(saleDo(page({ remind: { invoice_id: "i1", path } }))).toMatchObject({ label: "Remind them", path, title: "Send INV-7 to Bola again?", ok: "Send again" });
+    expect(saleDo(page({ invoice_order: { order_reference: "P-1", path: "/v1/storefront/orders/P-1/invoice" } }))).toMatchObject({
+      label: "Invoice this order",
+      path: "/v1/storefront/orders/P-1/invoice",
+      title: "Invoice order P-1?",
+    });
+    expect(saleDo(page({}))).toBeUndefined();
+    expect(saleDo(page(undefined))).toBeUndefined();
+  });
+  it("says when an invoice was made and did not go", () => {
+    expect(invoicedWords({ invoice: { number: "INV-8" }, sent: true })).toBe("Invoice INV-8 sent");
+    expect(invoicedWords({ invoice: { number: "INV-8" }, sent: false, problem: "no phone" })).toBe("Invoice INV-8 made but not sent: no phone. Send it from the sale.");
   });
 });

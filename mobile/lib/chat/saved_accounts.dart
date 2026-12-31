@@ -28,7 +28,7 @@ import '../kit/modal.dart';
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkWordsFoot, showTkOpenSheet;
 import '../kit/open_saved.dart' show showTkAbout;
-import '../kit/open_settings.dart' show TkEndWords;
+import '../kit/open_settings.dart' show TkEndWords, TkPickRow;
 import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
@@ -898,7 +898,8 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> with TkSending {
 
 /// Open a Taskiem wallet (POST /v1/settings/receive-money): the business's
 /// email and the director's BVN, sent once to the partner bank; Taskiem
-/// does not keep the BVN. Pops true when it is open.
+/// does not keep the BVN. A business says whose money it will hold, as on the
+/// web: chosen once. Pops true when it is open.
 class OpenWalletSheet extends StatefulWidget {
   const OpenWalletSheet({super.key, required this.auth, this.why = const {}});
   final Auth auth;
@@ -911,9 +912,36 @@ class OpenWalletSheet extends StatefulWidget {
   State<OpenWalletSheet> createState() => _OpenWalletSheetState();
 }
 
+/// Whose money a business's wallet holds, in the web's words
+/// (web/src/lib/receiveMoney.ts OWNER_TYPES).
+const _walletOwners = [
+  ('client_end_business', 'Only my own money', 'Kept with the partner bank’s other money and counted as yours. The usual choice for a shop or a trader.'),
+  ('client_end_user_business', 'Other people’s money too, such as school fees', 'Kept in an account of your own at the partner bank. The money itself reaches your account within minutes.'),
+];
+
 class _OpenWalletSheetState extends State<OpenWalletSheet> with TkSending {
   final _email = TextEditingController();
   final _bvn = TextEditingController();
+
+  /// Whose money it will hold (`owner_type`): the server's usual choice for
+  /// this business until another is ticked; '' until it has answered.
+  String _owner = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.auth.isYou) unawaited(_usual());
+  }
+
+  Future<void> _usual() async {
+    try {
+      final r = await widget.auth.transport.send('GET', '/v1/settings/receive-money');
+      final usual = r is Map ? r['default_owner_type'] : null;
+      if (mounted && _owner.isEmpty && usual is String) setState(() => _owner = usual);
+    } on Object {
+      // Not read: nothing is ticked, and the person chooses.
+    }
+  }
 
   @override
   void dispose() {
@@ -927,11 +955,12 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> with TkSending {
     final bvn = _bvn.text.replaceAll(RegExp(r'\D'), '');
     final you = widget.auth.isYou;
     if (!email.contains('@') || bvn.length != 11) return setState(() => error = you ? 'Give your email and your 11-digit BVN.' : 'Give your business email and the director’s 11-digit BVN.');
+    if (!you && _owner.isEmpty) return setState(() => error = 'Say whose money it will hold.');
     await sending(() async {
       if (you) {
         await widget.auth.api.openYouWallet(body: OpenYouWalletRequest(email: email, bvn: bvn));
       } else {
-        await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
+        await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'owner_type': _owner, 'business_email': email, 'bvn': bvn});
       }
       return true;
     });
@@ -955,6 +984,22 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> with TkSending {
             sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
             color: look.lime,
             subLines: 3,
+          ),
+        if (!you)
+          TkSection(
+            title: 'Whose money will it hold?',
+            inset: 4,
+            children: [
+              for (final (value, title, sub) in _walletOwners)
+                TkPickRow(
+                  title: title,
+                  sub: sub,
+                  on: _owner == value,
+                  ring: true,
+                  onTap: busy ? null : () => setState(() => (_owner = value, error = null)),
+                ),
+              const Padding(padding: EdgeInsets.only(top: 12), child: TkQuiet('You choose this once. To change it later, ask Taskiem’s support.')),
+            ],
           ),
         TkFormGroup(
           children: you

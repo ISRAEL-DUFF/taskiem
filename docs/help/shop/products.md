@@ -212,19 +212,19 @@ A photo can go in only while you add a new product: send it with the name and pr
 
 ### Choose the main photo, or remove a photo
 
-A removed photo cannot be brought back. You are not asked to confirm. Keep your own copy.
+A removed photo cannot be brought back. Keep your own copy.
 
 **On the web**
 
 1. Open the **Products** tool in your chat with Taskiem and press the product.
-2. Under the photo, press **Make main** or **Remove**.
+2. Under the photo, press **Make main** or **Remove**. Taskiem asks before it removes a photo.
 
 The same two buttons are under each extra photo in **Storefront**, **Catalogue**.
 
 **On the phone**
 
 1. Open **Today**, **Products**, then **Your products**, and tap the product.
-2. Under the photo, tap **Make main** or **Remove**.
+2. Under the photo, tap **Make main** or **Remove**. Taskiem asks before it removes a photo.
 
 **In chat**
 
@@ -438,7 +438,7 @@ None to customers or suppliers. When you change a product in the **Products** to
 | "this image was not accepted for a public page", or "That photo was not accepted for a public page. Nothing was added." | Taskiem's check did not accept it. | Use another photo. |
 | "an item's name is 1 to 120 characters", or "a category is up to 60 characters" | It is too long, or the name is empty. | Shorten it. |
 | "the catalogue holds at most 500 items" | You have 500 products. | Remove what you no longer sell. |
-| "your plan shows up to ... products and services, and the page has ...: hide some, or change plan" | Your plan has a lower limit. You see it when you publish. | Remove some, or change plan. |
+| "your plan shows up to ... products and services, and the page has ...: take some off your list, or change plan" | Your plan has a lower limit. You see it when you publish. | Remove some, or change plan. Hiding them is not enough. |
 | "Your products table has as many columns as your plan allows: remove one you do not use on the Tables page, then set the category again." | Your table is full, so the category could not be kept. | Remove a column you do not use on the **Tables** page. |
 | "Add a category column to use categories: on the Tables page, open your products table and add a text column called category." | Your own table has nowhere to keep a category. | Add that column on the **Tables** page. |
 | "None of your tables can be a catalogue yet" | No table has a column for a name. | Press **Make my catalogue**. |

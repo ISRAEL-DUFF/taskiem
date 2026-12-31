@@ -788,6 +788,24 @@ func (m *Matcher) Reject(ctx context.Context, tenant, suggestion uuid.UUID, by s
 	})
 }
 
+// liveSuggestion is a suggestion (g) a person can still say yes to: open,
+// and its invoice can still take money. One whose invoice other money paid,
+// or that was voided, is not offered while it is so; undo that, and it is.
+const liveSuggestion = `g.status = 'open' AND (g.invoice_id IS NULL OR EXISTS (SELECT 1 FROM customer_invoices gi
+	WHERE gi.id = g.invoice_id AND gi.status IN ('recorded', 'sent', 'part_paid', 'overdue', 'awaiting_payment')))`
+
+// LiveSuggestion is a payment's best suggestion still to be answered, and
+// uuid.Nil when it has none.
+func LiveSuggestion(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT g.id FROM money_suggestions g WHERE g.tenant_id = $1 AND g.entry_id = $2 AND `+liveSuggestion+`
+		ORDER BY g.score DESC, g.created_at, g.id LIMIT 1`, tenant, entry).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
+	}
+	return id, err
+}
+
 // Open lists the suggestions waiting for a person, newest payment first,
 // with the payment's details and what is due on the invoice or order.
 // Customer is left for the caller to fill (and mask).
@@ -800,7 +818,7 @@ func Open(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]Waitin
 			s.score, s.reasons, e.amount_kobo, taskiem_money_entry_left(e.id), e.channel, e.reference, COALESCE(e.occurred_at, e.recorded_at), e.kind
 		FROM money_suggestions s JOIN money_entries e ON e.id = s.entry_id
 			LEFT JOIN customer_invoices i ON i.id = s.invoice_id LEFT JOIN storefront_orders o ON o.id = s.order_id
-		WHERE s.tenant_id = $1 AND s.status = 'open' ORDER BY e.recorded_at DESC, s.score DESC LIMIT $2`, tenant, limit)
+		WHERE s.tenant_id = $1 AND EXISTS (SELECT 1 FROM money_suggestions g WHERE g.id = s.id AND `+liveSuggestion+`) ORDER BY e.recorded_at DESC, s.score DESC LIMIT $2`, tenant, limit)
 	if err != nil {
 		return nil, err
 	}

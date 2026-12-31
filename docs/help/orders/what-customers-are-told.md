@@ -108,7 +108,7 @@ Only an owner or an admin can do this. Languages other than English may not be o
 
 You cannot choose the customers' language from chat.
 
-**What happens next:** new messages go in that language. A few are always in English: the messages about a whole refund, and about prices that changed.
+**What happens next:** new messages go in that language.
 
 **To undo it:** choose the old language again. Messages already sent stay as they were.
 
@@ -224,7 +224,7 @@ You cannot rate by replying to the message. Open the link.
 - **What it does:** sets the language of the messages to your customers, and the language Taskiem answers your business in.
 - **Choices:** English, and any of Pidgin, Yoruba, Hausa and Igbo that is turned on.
 - **Starts as:** English.
-- **When you change it:** new messages go in that language. Messages already sent stay as they were. Messages about a whole refund, and about prices that changed, stay in English.
+- **When you change it:** new messages go in that language. Messages already sent stay as they were.
 - **Who can change it:** an owner or an admin.
 - **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, your **You** page, **Voice**, **Languages**.
 
@@ -270,11 +270,12 @@ A customer who orders on your page is not sent a message then. Their order page 
 | Their payment after you accepted came in, delivery | "Payment received for AD-3HZ8YY. We will deliver it soon." |
 | Their payment after you accepted came in, pickup | "Payment received for AD-3HZ8YY. We will text you when it is ready to collect." |
 | They did not pay the link in time | "The payment link for AD-3HZ8YY has expired, so the order is cancelled. You are welcome to order again." |
+| They were to pay while ordering, and did not pay in time | "Your order AD-3HZ8YY was not paid in time, so it is closed. You are welcome to order again." |
+| They were to pay online, and you have no way to take the money | "Sorry, AD-3HZ8YY cannot go ahead: we cannot take payment online yet. Contact us directly to pay." |
 | They paid only part before the time ran out | "Your order AD-3HZ8YY was not paid in full in time, so it is cancelled. The ₦3,000 you paid will be sent back to you." |
 
 If you mark an accepted order paid in cash and it was not waiting for a payment, no message is sent.
 
-A customer who was meant to pay while ordering, and did not pay at all, is not sent a message. Their order page says "Your order expired".
 
 ### Receipts
 
@@ -295,6 +296,7 @@ A customer who ordered on your page is not sent the receipt.
 | You mark a pickup order ready, and only its deposit was paid | The same words, then "₦4,750 is left to pay:" and a link. With no way to pay online: "₦4,750 is left to pay when you collect it." |
 | You mark a delivery order ready, and only its deposit was paid | "Your order AD-3HZ8YY is ready to go out. ₦4,750 is left to pay:" and a link |
 | You add the address of a place after customers were left without one | "Collect your order AD-3HZ8YY from" and the place |
+| You close the place they were to collect an accepted order from | The same words, with your main place's address |
 | You deliver it yourself | "Your order AD-3HZ8YY is on its way." |
 | A rider picks it up | "Your order AD-3HZ8YY is on its way with Musa (0803 000 0000)." This gives the rider's first name and phone number |
 | The rider is at the door and the customer pays there by transfer | "Your rider is at the door with AD-3HZ8YY. Pay ₦9,500 by transfer to" the account number, bank and name, "by" a time |
@@ -325,7 +327,7 @@ The customer is never told the reason you wrote for declining.
 
 | When | What the customer is told |
 | --- | --- |
-| They asked for a price | "We have your request AD-3HZ8YY. You will get a price by SMS, with a link to accept it." |
+| They asked for a price | "We have your request AD-3HZ8YY. We will send you the price, with a link to accept it." |
 | You send the price | "Your quote AD-3HZ8YY is ready: ₦80,000. Pay ₦40,000 to go ahead, by" a day, and a link |
 | They accept it and their first payment comes | "Thank you: AD-3HZ8YY is accepted and your payment is in. We will tell you when it is ready." |
 | They declined the price, or did not accept or pay in time | "Your quote AD-3HZ8YY has closed. Contact us if you still want it." |

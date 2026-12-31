@@ -209,7 +209,7 @@ func (p *Prover) Prove(ctx context.Context, s Site) (ok, inconclusive bool, err 
 	}
 	resp, err := c.Do(req) //nolint:gosec // the site's own host, through the egress guard (public addresses only)
 	if err != nil {
-		return false, !errors.Is(err, egress.ErrDenied), fmt.Errorf("%s could not be fetched: %w", s.Origin+WellKnownPath, err)
+		return false, !errors.Is(err, egress.ErrDenied), fmt.Errorf("%s could not be opened. Check that the website is up and the file is at that address", s.Origin+WellKnownPath)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))

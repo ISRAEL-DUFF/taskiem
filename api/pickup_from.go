@@ -254,6 +254,12 @@ func (s *Server) putPickupAddress(w http.ResponseWriter, r *http.Request) {
 // tellWhere tells the customers of refs where to collect their order, once
 // each.
 func (s *Server) tellWhere(ctx context.Context, tenant uuid.UUID, refs []string) {
+	s.tellCollectFrom(ctx, tenant, refs, "where:")
+}
+
+// tellCollectFrom is tellWhere under a key of its own: told again when
+// where they collect has changed.
+func (s *Server) tellCollectFrom(ctx context.Context, tenant uuid.UUID, refs []string, key string) {
 	if len(refs) == 0 || s.Orders == nil {
 		return
 	}
@@ -262,7 +268,7 @@ func (s *Server) tellWhere(ctx context.Context, tenant uuid.UUID, refs []string)
 	for _, ref := range refs {
 		at, _, err := s.collectedAt(ctx, tenant, ref)
 		if err == nil && at.Address != "" {
-			_, err = s.Orders.NotifyCustomer(ctx, tenant, ref, tr(l, "customer.order_collect_at", "reference", ref, "place", at.placeTold()), "", "where:"+ref)
+			_, err = s.Orders.NotifyCustomer(ctx, tenant, ref, tr(l, "customer.order_collect_at", "reference", ref, "place", at.placeTold()), "", key+ref)
 		}
 		if err != nil {
 			s.Logger.Warn("orders: telling a customer where to collect", "tenant", tenant, "reference", ref, "err", err)

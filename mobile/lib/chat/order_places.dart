@@ -2,7 +2,7 @@
 // with several", 17 December 2026; the open look, 24 December 2026): the business's branches and pickup
 // points, from Orders settings. The list, in its order (the first serves
 // an area two serve; Reorder puts it in order with up and down, the main
-// place too: PUT /v1/order-places {order}) (each place's address, whether
+// place always first: PUT /v1/order-places {order}) (each place's address, whether
 // customers collect there, the delivery areas it serves and how many work
 // there; Main on the main place; where a new order goes; Staff by place;
 // Add a place), a place's own page (its name and address, Customers can
@@ -314,7 +314,7 @@ class _PlacesPageState extends State<PlacesPage> {
     );
   }
 
-  /// Reorder: the places with up and down at each, the main place too;
+  /// Reorder: the places with up and down at each, the main place always first;
   /// Done saves the order, Cancel leaves it.
   Widget _reorder(BuildContext context, List<Map<String, dynamic>> order) {
     void cancel() {
@@ -338,7 +338,7 @@ class _PlacesPageState extends State<PlacesPage> {
           cta: TkCta(label: _saving ? 'Saving…' : 'Done', waits: false, onTap: _saving ? null : () => unawaited(_saveOrder())),
         ),
         children: [
-          _says(context, 'The first to serve an area gets its orders'),
+          _says(context, 'The first to serve an area gets its orders. Your main place stays first.'),
           TkSection(
             inset: 74,
             children: [
@@ -357,8 +357,8 @@ class _PlacesPageState extends State<PlacesPage> {
                   semanticsLabel: i == 0 ? 'First' : '${i + 1}${_nth(i + 1)}',
                   trailing: TkUpDown(
                     what: _str(p['name']),
-                    onUp: _saving || i == 0 ? null : () => _move(i, -1),
-                    onDown: _saving || i == order.length - 1 ? null : () => _move(i, 1),
+                    onUp: _saving || i == 0 || order[i - 1]['main'] == true ? null : () => _move(i, -1),
+                    onDown: _saving || i == order.length - 1 || p['main'] == true ? null : () => _move(i, 1),
                   ),
                 ),
             ],
@@ -505,7 +505,7 @@ class _PlacePageState extends State<PlacePage> {
     final yes = await askSure(
       context,
       title: 'Close $name?',
-      body: main == null ? null : 'Its open orders move to ${_str(main['name'])}. Customers who chose to collect here are not told: message them first.',
+      body: main == null ? null : 'Its open orders move to ${_str(main['name'])}. Customers with an accepted order to collect here are sent its address.',
       ok: 'Close it',
       danger: true,
       icon: 'b-store',

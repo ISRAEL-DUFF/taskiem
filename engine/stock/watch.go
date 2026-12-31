@@ -155,7 +155,9 @@ func (w *Watch) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			return err
 		}
 		for _, s := range list {
-			fresh, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: AlertLowWeek, Dedup: s.id + ":" + s.since.UTC().Format(time.RFC3339),
+			// To each owner's own chat too, as what runs out in some days is,
+			// a line of its own in the bell for each item.
+			fresh, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: AlertLowWeek, Dedup: s.id + ":" + s.since.UTC().Format(time.RFC3339), Group: s.id,
 				Title: s.item + " has been low for a week",
 				Body:  fmt.Sprintf("%s has been at or below its reorder level since %s, and nothing is ordered. Order it from its supplier on the Stock page, or send *order from* and the supplier's name.", s.item, s.since.In(storefront.Lagos).Format("2 Jan")),
 				Link:  "/storefront/stock"})

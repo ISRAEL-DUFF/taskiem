@@ -318,6 +318,28 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('an account number through a payments account that asks for a parent’s BVN or NIN: asked first, as on the web', (t) async {
+    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
+      if (r.method == 'GET' && r.url.path == '/v1/schools/students/S1/accounts') return _json({'issuing_connection': 'flutterwave/main', 'accounts': <Object>[]});
+      if (r.url.path == '/v1/settings/schools') return _json({'issuers': [{'connection': 'flutterwave/main', 'needs_bvn': true}]});
+      return null;
+    });
+    await t.tap(find.bySemanticsLabel('Issue the account number'));
+    await settle(t);
+    expect(find.text('A parent’s BVN or NIN'), findsOneWidget);
+    expect(sent, isEmpty);
+    await t.tap(find.text('Issue the account number'));
+    await settle(t);
+    expect(find.text('Give a parent’s BVN or NIN.'), findsOneWidget);
+    await snap(t, 'parent-id');
+    await t.enterText(find.byType(EditableText).first, '22212345678');
+    await t.tap(find.text('Issue the account number'));
+    await settle(t);
+    expect(sent.single.path, '/v1/schools/students/S1/account');
+    expect(sent.single.body, {'bvn': '22212345678'});
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('students: the classes did not load; asked for again before one is added, and by the filter', (t) async {
     var down = true;
     await open(t, (c) => StudentsPage(auth: c.auth), also: (r) async => down && r.url.path == '/v1/schools/classes' ? _json({'error': 'The server is busy.'}, 503) : null);

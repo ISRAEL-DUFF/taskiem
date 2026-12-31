@@ -246,6 +246,11 @@ func (s *Server) waStopAutomation(ctx context.Context, c *chat, name string) err
 			a = x
 		}
 	}
+	if form, err := s.formOn(ctx, c, a.ID); err != nil {
+		return err
+	} else if form != "" {
+		return c.say(ctx, s, c.t("wa.office.end_form", "name", whatsapp.SafeText(a.Name), "form", whatsapp.SafeText(form))+s.linkLine(c, "/storefront"))
+	}
 	inApp := false
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		if err := s.refuseGitManaged(ctx, tx, a.ID); err != nil {

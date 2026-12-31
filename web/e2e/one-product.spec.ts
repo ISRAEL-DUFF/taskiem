@@ -129,7 +129,7 @@ test("an owner makes a One product page from a product and a buyer orders two fr
   await expect(page.getByRole("heading", { name: "Smart Ear Cleaner", level: 1 })).toBeVisible();
   const card = page.getByRole("region", { name: "The page" });
   await expect(card.getByText("Smart Ear Cleaner, in 3 packages")).toBeVisible();
-  await expect(card.getByLabel("Promise line")).toHaveValue("Pay on delivery nationwide");
+  await expect(card.getByLabel("Promise line")).toHaveValue("Pay on delivery");
   await card.getByLabel("Promise line").fill("Pay on delivery nationwide + free delivery today");
   await card.getByRole("button", { name: "Add a chip" }).click();
   await card.getByLabel("Icon of chip 3").selectOption("shield");

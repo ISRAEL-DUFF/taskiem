@@ -49,6 +49,10 @@ func TestRefund(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Told in the language chosen for customers.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO tenant_channel_settings (tenant_id, languages, default_language, updated_by) VALUES ($1, '{pcm}', 'pcm', 'user:ada')`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
 	before := w.messages(ref)
 	o, err := w.orders.Refund(ctx, w.env.Tenant, ref, "user:ada")
 	if err != nil || o.Status != "refunded" || w.pay.refunded["pay-1"] != 1 {
@@ -59,6 +63,9 @@ func TestRefund(t *testing.T) {
 	}
 	if n := w.messages(ref); n != before+1 {
 		t.Fatalf("the customer was not told: %d messages", n)
+	}
+	if got := w.texts(); !strings.Contains(got[len(got)-1], "We don start your refund of") {
+		t.Fatalf("the refund was not told in their language: %q", got)
 	}
 	if _, err := w.orders.Refund(ctx, w.env.Tenant, ref, "user:ada"); err != nil || w.pay.refunded["pay-1"] != 1 {
 		t.Fatalf("twice: %v %v", err, w.pay.refunded)

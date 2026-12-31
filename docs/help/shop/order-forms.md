@@ -106,7 +106,7 @@ The app has no switch for one form. Use your phone's browser.
 
 You cannot turn one form off in chat. You can type `close shop`, which stops orders, questions and bookings on all your pages until you type `open shop`. Customers can still open your page and read your message.
 
-**Do not type `turn off orders`.** If you press **Stop it** after that, your button stays on the page and customers can still order, but you are no longer asked to accept each order.
+`turn off orders` does the same as `close shop`: Taskiem asks first if you want to close your shop. The steps behind a form that is on cannot be stopped in chat, so you are always asked to accept what comes in.
 
 **What happens next:** the button goes, and an old link to the form says "Page not found". Your products stay on the page. Requests already sent are not touched, and nobody is told.
 
@@ -192,7 +192,7 @@ These are on the web, under **Forms**. Nothing is kept until you press **Save** 
 
 - **What it does:** the account that takes the money customers pay on this form.
 - **Choices:** a Paystack account you connected, or another payment service of yours that takes bank transfers.
-- **Starts as:** the Paystack connection called "main".
+- **Starts as:** the Paystack connection called "main". If you have only a Taskiem wallet that receives money, it starts as your wallet.
 - **When you change it:** payments asked for from then on go to the new account.
 - **Who can change it:** an owner and an admin.
 - **Where:** web, on **Orders** and **Bookings**, unless you chose no online payment. It is called **Payments connection** when you have more than Paystack to choose from.
@@ -208,7 +208,7 @@ These are on the web, under **Forms**. Nothing is kept until you press **Save** 
 
 ### Keep the deposit when a customer cancels a paid booking
 
-- **What it does:** when a customer cancels a booking they paid for, you keep what they paid, even if it was the full price. Their page still tells them "Your payment will be refunded." before they cancel, so tell customers your rule yourself.
+- **What it does:** when a customer cancels a booking they paid for, you keep what they paid, even if it was the full price. Before they cancel, their page says that you keep it, and how much. You are told too.
 - **Choices:** on or off. Off, they are refunded in full.
 - **Starts as:** off.
 - **When you change it:** it counts for every booking cancelled from then on, also one made before you changed it.
@@ -267,7 +267,7 @@ These are on the web, under **Forms**. Nothing is kept until you press **Save** 
 - **Starts as:** off. A **One product** page starts with it on.
 - **When you change it:** customers who choose delivery are asked **When do you pay?** and can choose **When it arrives**. For the transfer, your Taskiem wallet must be able to receive money. Until then Taskiem says "Pay on delivery is cash only for now".
 - **Who can change it:** an owner and an admin.
-- **Where:** web, on **Orders**, when **Delivery** is ticked. It is not kept while **Payment** is **No online payment**: the tick is gone after you save. With that choice, you take payment yourself for every order anyway.
+- **Where:** web, on **Orders**, when **Delivery** is ticked. It is not there while **Payment** is **No online payment**: with that choice, you take payment yourself for every order anyway.
 
 ### Line above the button
 
@@ -323,21 +323,17 @@ You find what comes in under **Orders**, or **Bookings** for a booking. Customer
 | "no workflow is deployed for this form" | The form is not set up yet. Press **Set up**, then turn it on. |
 | "Setting up a form needs someone who can edit and publish workflows." | Ask an owner or an admin to press **Set up**. |
 | "publishing needs a verified phone" | Link your WhatsApp or Telegram under your account, then save again. |
-| "your plan shows up to" a number of "products and services" | Hide some products, or change your plan. |
+| "your plan shows up to" a number of "products and services" | Take some products off your list, or change your plan. Hiding them is not enough. |
 
 ### "The workflow waits for a second person to publish it under Approvals"
 
 Your business has a rule that two people must agree to such changes. Ask somebody else who may approve to open **Approvals**. Then come back and turn the form on.
 
-### I typed "turn off orders" in chat, and now orders come in but nobody asks me to accept them
+### Orders come in but nobody asks me to accept them
 
-The form is still on, but the steps behind it are stopped. On **Storefront**, the form says "No workflow set up yet.", and **Set up** answers that the form "already runs" another workflow. `turn on orders` and `publish` in chat do not mend it either. On the web:
+The form is still on, but somebody stopped the steps behind it. On **Storefront**, the form says "No workflow set up yet." Press **Set up** on the form, or type `turn on orders` in chat and reply `yes`. Both put back the steps you had.
 
-1. In the menu, under **Build**, open **Workflows**, then **Orders**.
-2. Press **Settings** and write anything in **Description**, such as "Shop orders".
-3. Press **Publish**. You see that a new version is published, such as "Version 2 is published; new runs use it."
-
-To stop taking orders after that, untick **Show this form on your page** on the form. Do not type `turn off orders` again.
+To stop taking orders, untick **Show this form on your page** on the form.
 
 Orders sent in between are on the **Orders** page, marked "No workflow is deployed for this form". Accept or decline each one there. The customer is then told.
 

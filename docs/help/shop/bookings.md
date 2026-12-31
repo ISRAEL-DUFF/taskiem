@@ -78,7 +78,7 @@ Pages open to the public, WhatsApp, Telegram, text messages and email may not be
 1. Tap the **Orders** tab, the round **+**, then **Booking**.
 2. At the top you see how many are to come, and how many are waiting for you to accept.
 3. Tap **This week** or **Next 30 days**.
-4. For the customer's full name and number, tap the **Orders** tab, go down to **Older orders** and tap **From customers**. Open the booking and tap **Show** beside **Details hidden**. Then you can tap **Call**.
+4. For the customer's full number, tap the booking, then **Show number**. Then you can tap **Call** or **Text**. Taskiem keeps a record that you looked.
 
 **In chat**
 
@@ -101,18 +101,20 @@ The customer is told either way, and you cannot take the message back. If you do
 3. Add a comment if you like. It is for your own records. The customer does not see it.
 4. Press **Confirm**.
 
-You can also do it in **Chat**, in your chat with **Taskiem**: find the card **Accept or decline the booking**. The card does not say which booking it is. Press **Approve** or **Decline** to see the details, then press the same word again, or **Not now** to leave it.
+You can also do it in **Chat**, in your chat with **Taskiem**: find the card **Accept or decline the booking**. It says which booking, the service and the time. Press **Approve** or **Decline** to see the details, then press the same word again, or **Not now** to leave it.
+
+Or open the booking from the **Orders** page and press **Accept** or **Decline** there.
 
 **On the phone**
 
 1. Open **Chats**, then your chat with **Taskiem**.
 2. Find the card **Accept or decline the booking**.
-3. Tap **Approve** or **Decline**. You see which booking it is, the service and the time.
+3. The card says which booking it is, the service and the time. Tap **Approve** or **Decline** to see all of it.
 4. Tap **Approve** or **Decline** again. Tap **Not now** to leave it.
 
 **In chat**
 
-Taskiem sends the owner the request in WhatsApp or Telegram, if one of them is connected. Answer it there. You cannot accept a booking by typing its number.
+Taskiem sends the owner the request in WhatsApp or Telegram, if one of them is connected. Answer it there. Or type `accept order` or `decline order` and the booking's reference, such as `accept order AD-7QX4KD`.
 
 **What happens next:** accepted, the booking becomes **Accepted** and the customer is told "Booked: Braids, Sat 24 Oct, 10:30", with a link to change it. If your form takes payment after you confirm, they also get a link to pay, and must pay within a day. If you cannot take payment online yet, no link goes out, also when the form asks for payment at booking. Tell the customer yourself how to pay. Declined, the customer is told you cannot take it and may choose another time. The time is free again.
 
@@ -155,7 +157,7 @@ The customer is told and the time is free for others at once. You cannot bring t
 2. Press **Cancel** beside the booking in the list. In the week, press the booking first.
 3. Press **Cancel the booking**. **Keep it** leaves it as it was.
 
-You cannot give a reason on the web. If you want to, do it on the phone.
+If you like, type a **Reason** first. The customer is sent it with the cancellation.
 
 **On the phone**
 
@@ -169,7 +171,7 @@ To give a reason: in your chat with **Taskiem**, open the menu, tap **Bookings**
 1. Type `booking`, the reference and `cancel`, such as `booking AD-7QX4KD cancel`.
 2. Taskiem asks if it is right. Answer **Yes**.
 
-Always type the reference. Just "cancel a booking" can be taken as something else.
+If you type only `cancel a booking`, Taskiem asks which one.
 
 **What happens next:** the customer is told your business cancelled it, and why if you said why. If they had paid, the booking shows **Refund due** and they are told the payment will be refunded. Taskiem does not send the money by itself. Give it back as in Cancelling and refunds (`orders/cancelling-and-refunds`).
 
@@ -254,7 +256,7 @@ Open the same link in your phone's browser.
 
 You cannot do it by typing. Use the link, or write to the business.
 
-**What happens next:** the business is told. If you moved a booking they had accepted, it stays accepted and you get a message with the new time. If you cancel, you see "Your booking was cancelled". If you had paid and the money is coming back, that page also says "Your payment will be refunded." If it does not say so, ask the business.
+**What happens next:** the business is told. If you moved a booking they had accepted, it stays accepted and you get a message with the new time. If you cancel, you see "Your booking was cancelled". If you had paid, the page tells you before you cancel if the money comes back: "Your payment will be refunded.", or that the business keeps what you paid.
 
 **To undo it:** you can move it again. You cannot bring back a cancelled booking: press **Book another time**.
 
@@ -301,7 +303,7 @@ There is nothing to set up on this page. Services, booking hours, days off and t
 | They must pay after you accept | The amount and a link to pay within a day |
 | They do not pay in time | "The payment link for AD-7QX4KD has expired, so the booking is cancelled. You are welcome to book again." |
 | You or they move an accepted booking | The new time and the link |
-| You cancel | That your business cancelled it, and your reason |
+| You cancel | That your business cancelled it, and your reason. If they paid, that it will be refunded |
 | A day before | "Reminder:", the service and the time |
 | 2 hours before | "See you soon:", the service and the time |
 
@@ -313,8 +315,7 @@ A reminder is not sent when its time had already passed when the booking was mad
 
 | What you see | What to do |
 | --- | --- |
-| "It is still being set up. Try again in a minute." on the **Orders** page | A booking cannot be accepted or declined on the Orders page, even after a minute. Use the card in your chat with Taskiem, or **Approvals**. |
-| "Order AD-7QX4KD is waiting for you to accept: there is nothing to accept." | You typed `accept order` for a booking. Use the card, or **Approvals**. |
+| "It is still being set up. Try again in a minute." on the **Orders** page | The booking came a moment ago. Wait a minute and press it again. |
 | "That time is not free" | Another booking is on it. Choose another time. |
 | "the new time has passed" | Choose a time still to come. |
 | "is not a booking that can be changed" | It is cancelled, declined or finished already. |
@@ -324,7 +325,7 @@ A reminder is not sent when its time had already passed when the booking was mad
 | "I could not read that time. Try: move AD-7QX4KD to Sat 11:00" | Write the day or the date, then the time, such as `Sat 11:00` or `6 Jan 09:30`. |
 | "I could not read that day. Try: off 25 Dec" | Type one day that is still to come. |
 | "Reply yes to save the change, or cancel." | Taskiem still waits for your answer to the question before. Answer it first, or your next Yes is taken for that one. |
-| **Move** or **Cancel** says "Requires storefront.manage" | Your role cannot change bookings. Ask an owner or an admin. |
+| You do not see **Move** or **Cancel** on a booking | Your role cannot change bookings. Ask an owner or an admin. |
 | "You have no storefront yet. Create your storefront first, then set up bookings here." | Make your page first. See Set up your shop (`shop/set-up-your-shop`). |
 
 **If you are the customer**

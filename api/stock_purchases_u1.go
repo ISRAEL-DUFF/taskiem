@@ -286,10 +286,12 @@ func (s *Server) thingSuppliers(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		ID   uuid.UUID `json:"id"`
 		Name string    `json:"name"`
+		// Linked is one on Taskiem, whose orders are made from its prices.
+		Linked bool `json:"linked,omitempty"`
 	}
 	list := []row{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT id, name FROM suppliers WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY lower(name), id LIMIT 2000`, principalFrom(r.Context()).TenantID)
+		rows, err := tx.Query(r.Context(), `SELECT id, name, link_id IS NOT NULL FROM suppliers WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY lower(name), id LIMIT 2000`, principalFrom(r.Context()).TenantID)
 		if err != nil {
 			return err
 		}

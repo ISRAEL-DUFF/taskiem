@@ -84,7 +84,7 @@ You cannot make a list by typing. Use the web or the phone.
 **On the web**
 
 1. On the **Price lists** page, press **Items** beside the list. On a wide screen, press the list's name, then **Change its items**.
-2. Tick each product you want on it. Tick only things you sell. If you tick something you only use, such as packaging, the list is not saved.
+2. Tick each product you want on it. Only things you sell are listed.
 3. Type its **Price (₦)**. It starts at the price on your shop page.
 4. Under **At least**, type the fewest a business can order. It starts at 1.
 5. If the product has sizes or colours, open the line that says "some cost more or less" to give one size its own price. Leave a box empty to use the price above.
@@ -138,7 +138,7 @@ You must be linked with the business first, and it must buy from you.
 **On the web**
 
 1. On the **Price lists** page, press **Share** beside the list. On a wide screen, press the list's name first.
-2. Tick each business that should see it.
+2. Tick each business that should see it. Only businesses that buy from you are listed.
 3. Press **Save**.
 
 **On the phone**
@@ -344,10 +344,8 @@ You cannot do this by typing. Use the web or the phone.
 | What you see | What it means and what to do |
 | --- | --- |
 | "there is a price list called Trade prices already" | Choose another name. |
-| "Rice, 25kg bag is not sold: only products go on a price list" | You ticked something you only use. Take that tick off and save. |
 | "Jollof rice needs a price and a whole number for “At least”." | Fill in both boxes. Save stays off until you do. |
 | "Each price is lower than the one before it." or "Each quantity is more than the one before it." | Correct the steps under that product. The first step must also be below the main price. |
-| "Bayo Rice Mills does not buy from you on Taskiem" | You are linked with them only as your supplier. Take the tick off to save the others. |
 | "Not offered: it does not show on your storefront." | The product is hidden, so businesses do not see it on this list. Turn on **Show on your storefront** for it. |
 | "No linked businesses yet. Link with them on the Chat page." | Link with a business first, then share. |
 | "Keep your stock on Taskiem first: its items are what a price list sells." | Start keeping stock, then add your products. |

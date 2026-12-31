@@ -213,6 +213,9 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 			break
 		}
 		bookingWords(&d, b)
+		if b.Status == "cancelled" && o.PaidKobo > 0 {
+			d.Lines = append(d.Lines, "You paid "+storefront.FormatNaira(o.PaidKobo)+". It is not refunded. Contact "+d.Business+" if you have questions.")
+		}
 		// Another visit, another day: the form again (shopping plan F17).
 		another = liveBooking(b.Status) && s.bookingsOpen()
 		if !liveBooking(b.Status) || !s.changesOpen() {
@@ -328,6 +331,11 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	}
 	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)
 	v.Title, v.Tickets = receiptTitle(o.Kind), ticketViews(r)
+	if len(v.Tickets) > 0 && o.Status == "paid" {
+		// Their codes are here: nothing more is confirmed.
+		d.Headline = "Your tickets are ready"
+		d.Lines = []string{"Your payment has been received.", "Show the code of each ticket at the door."}
+	}
 	// The days or times held, while they are: an order ended holds none.
 	switch o.Status {
 	case "cancelled", "refund_due", "declined", "expired":
@@ -572,6 +580,10 @@ func bookingWords(d *statusData, b BookingState) {
 		d.Headline = "Your booking was cancelled"
 		d.Lines = []string{what, "Your payment will be refunded."}
 		price = ""
+	case "refunded":
+		d.Headline = "Your payment was refunded"
+		d.Lines = []string{what, "This booking was cancelled, and " + bn + " has sent your money back. If you do not see it, contact them directly."}
+		price = ""
 	case "expired":
 		d.Headline = "Your booking expired"
 		d.Lines = []string{what, "It was not confirmed or paid for in time. You can book again."}
@@ -619,6 +631,12 @@ func statusWords(d *statusData, o OrderState) {
 			d.Headline, d.Refresh = "Sending your request", true
 			return
 		case "received":
+			if o.PriceTaken {
+				// The price was taken; its payment is being prepared.
+				d.Headline, d.Refresh = "You accepted the price", true
+				d.Lines = []string{"This page will update in a moment."}
+				return
+			}
 			d.Headline = "Your request was sent"
 			d.Lines = []string{b + " will send you a price in a message, with a link to accept it here."}
 			return
@@ -702,6 +720,10 @@ func statusWords(d *statusData, o OrderState) {
 		d.Lines = []string{b + " will send you a message to confirm."}
 		if o.Status == "paid" {
 			d.Lines = append([]string{"Your payment has been received."}, d.Lines...)
+		}
+		if o.Waitlist {
+			d.Headline = "You are on the waiting list"
+			d.Lines = []string{"This class is full, so you do not have a place yet. " + b + " will send you a message if one is free for you."}
 		}
 	case "accepted":
 		d.Headline = "Your order was accepted"

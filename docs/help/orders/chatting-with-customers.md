@@ -141,7 +141,7 @@ You can edit only your own words, within 30 minutes of sending them.
 3. Change the words.
 4. Press **Enter**. To leave it as it was, press the X beside **Editing message**.
 
-On the web this is only for a message sent in the app. To edit one that went on WhatsApp, use the phone.
+A message that went on WhatsApp can be edited too. WhatsApp cannot change it, so the customer gets your new words as a message.
 
 **On the phone**
 
@@ -160,7 +160,7 @@ This works only for a customer in the app. It goes at once, without asking, and 
 **On the web**
 
 1. Open the customer's chat.
-2. Press the paper clip, **Send a photo, PDF or voice note**.
+2. Press the paper clip, **Send a photo, PDF or sound file**.
 3. Choose the file. It is sent as soon as you choose it. You can send photos, PDFs, Word and Excel files and sound files.
 
 **On the phone**
@@ -476,7 +476,9 @@ Leave out the first 0. Type `8035550101`, or only the last few digits, at least 
 | "the reply is required (up to 2000 characters)" | The message is empty or longer than 2,000 characters. Shorten it, or send it in two parts. |
 | "Too long to send now: after a day, a reply can be up to 900 characters." | The customer last wrote on WhatsApp more than a day ago. Shorten your message, or send it in parts. |
 | "WhatsApp has not yet approved the message that reaches them after that" | You cannot write until the customer writes again. Call them if it is urgent. |
-| "WhatsApp did not take the message" and a reason | WhatsApp refused it. Read the reason and try again. |
+| "WhatsApp did not take the message: this number is not on WhatsApp, or cannot get messages now." | Call the customer instead. |
+| "WhatsApp did not take the message: too many went in a short time." | Wait a few minutes, then send it again. |
+| "WhatsApp did not take the message." | Send it again in a few minutes. |
 | "too many replies at once; try again in a moment" | Wait a moment, then send it again. |
 | "Not delivered" and a reason, with "!" | The message did not reach them. Send it again, or call them. |
 

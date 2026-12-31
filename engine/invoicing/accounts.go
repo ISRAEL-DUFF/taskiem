@@ -755,6 +755,14 @@ func (s *Invoices) keepOverWhy(ctx context.Context, tx pgx.Tx, tenant, invoice, 
 	return true, s.creditNote(ctx, tx, tenant, invoice, entry, left, reason, "system:"+connection)
 }
 
+// NoteUnavailable records, and tells the business once, that a customer
+// asked to pay an invoice by kind (transfer or checkout) and no payments
+// connection could do it: for a caller of IssueFor that answers the
+// customer itself. A cause other than ErrNoRail is nothing to it.
+func (s *Invoices) NoteUnavailable(ctx context.Context, tenant, invoice uuid.UUID, kind string, cause error) {
+	s.noteUnavailable(ctx, Request{Tenant: tenant, Invoice: invoice, Kind: kind}, cause)
+}
+
 // noteUnavailable records that a request found no payments connection able
 // to do it, so the page can say so instead of looking as if nothing
 // happened, and tells the business once (PayUnavailable). Anything else

@@ -62,16 +62,21 @@ describe("orders from linked businesses", () => {
     expect(sellerLine({ ...p, seller_status: "changed" })).toBe("Dangote asks to change it.");
     expect(sellerLine({ ...p, seller_status: "accepted", cancel_asked_at: "x" })).toBe("You asked Dangote to cancel it.");
     expect(sellerLine({ supplier: "Dangote", seller_status: "accepted" })).toBe("");
+    // Cancelled while it waited to be paid: whoever did it, never "Dangote cancelled it".
+    expect(sellerLine({ ...p, seller_status: "cancelled", pay: { by: "2026-12-30T10:00:00Z" } as never })).toBe("It was cancelled before it was paid. Nobody owes anything.");
   });
   it("offers the buyer's steps", () => {
     const p = { status: "sent" as const, link_id: "l1", seller_status: "changed" as const, change: [] };
-    expect(buyerSteps(p)).toEqual({ confirmProposed: false, acceptChange: true, cancel: true, answerDelivery: false });
+    expect(buyerSteps(p)).toEqual({ confirmProposed: false, acceptChange: true, cancel: true, allCame: false, answerDelivery: false });
     expect(buyerSteps({ ...p, status: "confirmed", seller_status: "delivered", change: undefined })).toEqual({
       confirmProposed: false,
       acceptChange: false,
       cancel: false,
+      allCame: true,
       answerDelivery: true,
     });
+    // Received, by the day's end or All came: only a dispute is still to say.
+    expect(buyerSteps({ ...p, status: "received", seller_status: "delivered", change: undefined })).toMatchObject({ allCame: false, answerDelivery: true });
     expect(buyerSteps({ ...p, status: "drafted", seller_status: "proposed" })).toMatchObject({ confirmProposed: true, cancel: true });
     expect(buyerSteps({ ...p, seller_status: "delivered", short_at: "x" }).answerDelivery).toBe(false);
     expect(buyerSteps({ ...p, link_id: undefined }).cancel).toBe(false);

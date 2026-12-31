@@ -154,7 +154,7 @@ Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => a
   title: 'Cancel booking ${b['reference']}?',
   body:
       '${b['service_name'] ?? ''}${b['starts_at'] != null ? ', ${whenLabel(b['starts_at'] as String)}' : ''}. The time is freed and the customer is texted that you cancelled.'
-      '${b['paid_at'] != null ? ' They have paid, so the booking shows as Refund due until you refund them in Paystack.' : ''}',
+      '${b['paid_at'] != null ? ' They have paid, so the booking shows as Refund due until you refund them, from the order\'s page.' : ''}',
   ok: 'Cancel the booking',
   cancel: 'Keep it',
   danger: true,
@@ -165,7 +165,7 @@ Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => a
 Future<String> cancelBooking(Auth auth, Map<String, dynamic> b, {String reason = ''}) async {
   final body = {if (reason.trim().isNotEmpty) 'reason': reason.trim()};
   final r = (await auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(b['reference'] as String)}/cancel', body: body) as Map)['booking'] as Map;
-  return r['status'] == 'refund_due' ? '${r['reference']} is cancelled. They had paid: refund them in Paystack.' : '${r['reference']} is cancelled; the customer is told.';
+  return r['status'] == 'refund_due' ? '${r['reference']} is cancelled. They had paid: refund them from the order\'s page.' : '${r['reference']} is cancelled; the customer is told.';
 }
 
 /// StorefrontBookings.tsx MoveDialog: a new day and time; answers what to
@@ -176,8 +176,13 @@ Future<String?> moveBooking(BuildContext context, Auth auth, Map<String, dynamic
 Future<String?> typeMove(BuildContext context, Auth auth, Map<String, dynamic> b) async {
   final moved = await showTkOpenSheet<Map<String, dynamic>>(context, (_) => _MoveForm(auth: auth, booking: b));
   if (moved == null) return null;
-  return '${moved['reference']} is moved to ${moved['starts_at'] != null ? whenLabel(moved['starts_at'] as String) : 'its new time'}; the customer is told.';
+  return movedLine(moved);
 }
+
+/// What a moved booking is told with. One not accepted yet: the customer
+/// hears of the new time when it is.
+String movedLine(Map<dynamic, dynamic> r) =>
+    '${r['reference']} is moved to ${r['starts_at'] != null ? whenLabel(r['starts_at'] as String) : 'its new time'}; the customer is told${r['status'] == 'received' ? ' once you accept it' : ''}.';
 
 /// A booking in its day, as a diary's line: its times, a bar in the colour of
 /// how it stands, then who, what for, and that state in words. [end] at the
@@ -487,6 +492,12 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
           }
           if (_minutes(s.close.text) <= _minutes(s.open.text)) {
             out.add('Booking hours on ${days[i]} must end after they start, the same day.');
+            break;
+          }
+        }
+        for (var a = 0; a < d.spans.length; a++) {
+          if (d.spans.skip(a + 1).any((y) => _minutes(d.spans[a].open.text) < _minutes(y.close.text) && _minutes(y.open.text) < _minutes(d.spans[a].close.text))) {
+            out.add('Two booking periods on ${days[i]} overlap. Give them times that do not cross.');
             break;
           }
         }
@@ -1220,6 +1231,22 @@ class _BookingSheetState extends State<BookingSheet> with TkSending {
   String _time = '';
   bool _cantRead = false;
 
+  /// Who booked, in full, once asked for: a booking comes with its phone
+  /// hidden, and seeing it is kept in the record (pii.reveal).
+  Map<String, dynamic>? _customer;
+
+  Future<void> _showNumber() async {
+    if (busy) return;
+    setState(() => (busy = true, error = null));
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/storefront/orders/${Uri.encodeComponent(_ref)}', query: {'reveal': 'true'}) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _customer = ((r['order'] as Map?)?['customer'] as Map?)?.cast<String, dynamic>());
+    } on Object catch (e) {
+      if (mounted) setState(() => error = errorWords(e));
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
   Map<String, dynamic> get _b => widget.booking;
   String get _ref => _b['reference'] as String? ?? '';
 
@@ -1264,7 +1291,7 @@ class _BookingSheetState extends State<BookingSheet> with TkSending {
     final time = _time;
     await sending(() async {
       final r = (await widget.auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(_ref)}/move', body: {'starts_at': time}) as Map)['booking'] as Map;
-      return '${r['reference']} is moved to ${r['starts_at'] != null ? whenLabel(r['starts_at'] as String) : 'its new time'}; the customer is told.';
+      return movedLine(r);
     });
   }
 
@@ -1292,7 +1319,7 @@ class _BookingSheetState extends State<BookingSheet> with TkSending {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final c = (_b['customer'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final c = _customer ?? (_b['customer'] as Map?)?.cast<String, dynamic>() ?? const {};
     final name = (c['name'] as String? ?? '').isEmpty ? 'The customer' : c['name'] as String;
     final phone = c['phone'] as String? ?? '';
     final shown = phone.isNotEmpty && !phone.contains('•');
@@ -1333,6 +1360,10 @@ class _BookingSheetState extends State<BookingSheet> with TkSending {
                 ],
               ),
             ],
+            if (!shown && phone.isNotEmpty && widget.auth.can('pii.reveal')) ...[
+              const SizedBox(height: 14),
+              Center(child: TkInWords(label: 'Show number', icon: 'b-phone', worded: true, size: 15, onTap: busy ? null : _showNumber)),
+            ],
             const SizedBox(height: 18),
             tkOnLine(const TkOpenLine()),
             const SizedBox(height: 16),
@@ -1351,7 +1382,7 @@ class _BookingSheetState extends State<BookingSheet> with TkSending {
                   TkChoiceChips<String>(label: 'Times on ${dayLabel(_day)}', chips: [for (final x in _times!) (x, lagosTime(x))], on: _time, onPick: (x) => setState(() => _time = x)),
                 ),
               const SizedBox(height: 12),
-              const TkQuiet('Free times only · the customer is texted the new time'),
+              TkQuiet('Free times only · the customer is texted the new time${_b['status'] == 'received' ? ' once you accept it' : ''}'),
             ],
             if (error != null) TkWrong(error!),
             TkWordsLine(

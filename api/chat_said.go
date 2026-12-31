@@ -62,7 +62,6 @@ var chatActsNow = []chatActNow{
 		return "Mark order " + strings.ToUpper(m[2]) + " as confirmed by the supplier?"
 	}},
 	actNow(deliverToSaved, "Change where this order is delivered?"),
-	actNow(quoteCmd, "Send this price to the customer?"),
 	actNow(checkInCmd, "Check in $1?"),
 	actNow(dealCounterCmd, "Send this price to them?"),
 	actNow(followupsCmd, "Turn follow-ups $1?"),

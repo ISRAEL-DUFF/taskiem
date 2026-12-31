@@ -56,7 +56,7 @@ Using your own web address may not be on yet for every business.
 
 ### Put your page on your own domain
 
-Use a computer if you can. You will move between two websites. Create all the records before you press **Check now**. Once Taskiem finds the proof, it starts sending your visitors to the domain, and if the other records are not ready, customers cannot open your page until they are.
+Use a computer if you can. You will move between two websites. Create all the records before you press **Check now**. Taskiem starts sending your visitors to the domain only when it finds the proof and the record that points the domain at your page.
 
 If a website is on the domain already, these records take its place. To keep that website, use a part of the domain instead, such as shop.adakitchen.ng.
 
@@ -77,7 +77,7 @@ You cannot do this on the phone. Use the web.
 
 You cannot do this by typing. Use the web.
 
-**What happens next:** Taskiem lists each record, with a tick or a cross and what to fix. Records can take from a few minutes to a few hours to show, so check again later if one is missing. When the proof is found you see that the domain "is live. Your page's address is now" your domain. Your Taskiem address still works: it sends visitors to the new one. No customer is told.
+**What happens next:** Taskiem lists each record, with a tick or a cross and what to fix. Records can take from a few minutes to a few hours to show, so check again later if one is missing. When the proof is found, and the domain opens your page, you see that the domain "is live. Your page's address is now" your domain. Your Taskiem address still works: it sends visitors to the new one. No customer is told.
 
 Keep the `_taskiem-verify` record for as long as you use the domain. Taskiem looks for it every few hours.
 
@@ -158,16 +158,17 @@ Customers are not told anything.
 | The record "is not there yet" | Wait a few hours and check again. If it is still missing, see that you added it on the right domain and pressed save. |
 | "There is a TXT record named _taskiem-verify, but its value is not the one Taskiem gave you." | Copy the value again and paste it over the old one. |
 | An address "points at" something else, or "points somewhere else" | An older record is in the way. Change it to the value shown, and delete the other records for that name. |
+| "The domain is yours, but it does not open your page yet" | The proof is there, but the record that points the domain at Taskiem is not. Put it right and check again. If the domain is behind a service such as Cloudflare, Taskiem may not see the record: open the domain yourself, and press **use it anyway** only if it is set to open your page. |
 | "Taskiem could not look" it "up just now. Try again in a few minutes." | Try again later. |
 
 ### It was refused
 
 | What it says | What to do |
 | --- | --- |
-| "invalid domain: needs at least two labels" | Type the whole domain, with its ending, such as adakitchen.ng. |
+| "that domain cannot be used: type the whole domain, such as adakitchen.com" | Type the whole domain, with its ending, such as adakitchen.ng. |
 | It "is not a website address" | Take out spaces and other signs. |
-| "invalid domain: public suffix only" | You typed only an ending, such as com.ng. Type your own name in front. |
-| "invalid domain: government domain" | Government addresses cannot be used. |
+| "that domain cannot be used: it is only an ending" | You typed only an ending, such as com.ng. Type your own name in front. |
+| "that domain cannot be used: it is a government domain" | Government addresses cannot be used. |
 | "protected name:" and a name | The domain has the name of a bank or a big company in it. Use another one. |
 | "the domain is already added" | It is in your list. www and the name without it count as one domain. |
 | "too many domains: at most 5" | The box to add one goes away when you have 5. Remove one first. |

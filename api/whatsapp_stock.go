@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/productstock"
@@ -64,6 +65,28 @@ type stockChat struct {
 	// Material: something new counted in was answered No to "Do you sell
 	// it?" (stock_new): a stock item with no product.
 	Material bool `json:"material,omitempty"`
+}
+
+// waStockPartOff answers stock's own words when the business has the Stock
+// part of Taskiem off: that is why they do nothing, not the person's role.
+// "stock rice 12" stays the shop's word while the shop is on.
+func (s *Server) waStockPartOff(ctx context.Context, c *chat, text, cmd string) (bool, error) {
+	words := strings.Fields(cmd)
+	if !s.Stock.Ready() || len(words) == 0 || c.p == nil {
+		return false, nil
+	}
+	ours := cmd == "stock" || cmd == "low stock" || cmd == "stock low" || cmd == "count stock"
+	if words[0] == "stock" && len(words) > 1 {
+		_, err := strconv.ParseInt(words[len(words)-1], 10, 64)
+		ours = err != nil || !s.chatAreas(ctx, c).On(areas.Storefront)
+	}
+	if a, ok := stock.ParseCountIn(text); ok && a.Unit != "" && words[0] == "add" {
+		ours = true // "add 5 bags of salt"
+	}
+	if !ours {
+		return false, nil
+	}
+	return true, c.say(ctx, s, c.t("wa.stock.part_off", "org", c.tenant.Name))
 }
 
 // waStockCommand acts on a stock command; false when cmd is not one (or
@@ -119,8 +142,16 @@ func (s *Server) waStockCommand(ctx context.Context, c *chat, text, cmd string) 
 		}
 		return true, s.waStockShow(ctx, c, name)
 	case words[0] == "stock" && len(words) >= 2:
-		if _, err := strconv.ParseInt(words[len(words)-1], 10, 64); err == nil {
-			return false, nil // "stock rice 12": a count, the storefront's word
+		if _, err := strconv.ParseInt(words[len(words)-1], 10, 64); err == nil && len(words) > 2 {
+			// "stock rice 12": a count, the storefront's word. Whoever only
+			// keeps the stock, and what is not sold, count as "count rice 12".
+			args := strings.Join(strings.Fields(text)[1:], " ")
+			if only, err := s.countsOnly(ctx, c, args); err != nil || !only {
+				return false, err
+			}
+			return true, s.waStockCount(ctx, c, args)
+		} else if err == nil {
+			return false, nil
 		}
 		return true, s.waStockShow(ctx, c, strings.Join(strings.Fields(text)[1:], " "))
 	case words[0] == "adjust":
@@ -137,6 +168,25 @@ func (s *Server) waStockCommand(ctx context.Context, c *chat, text, cmd string) 
 
 // categoryPage is how many of a category's items one message lists.
 const categoryPage = 10
+
+// countsOnly reports whether "stock <item> <n>" is a stock count alone: c may
+// not change the shop (a cashier), the shop is off, or the item is only used
+// and in no catalogue.
+func (s *Server) countsOnly(ctx context.Context, c *chat, args string) (bool, error) {
+	if !c.p.Can(PermStorefrontManage) {
+		return c.p.Can(PermTableEdit), nil
+	}
+	if !s.chatAreas(ctx, c).On(areas.Storefront) {
+		return true, nil
+	}
+	_, items, err := s.stockItems(s.waTablesCtx(ctx, c), c.tenant.ID)
+	if err != nil {
+		return false, nil //nolint:nilerr // the storefront's words say what is wrong
+	}
+	f := strings.Fields(args)
+	match := matchStock(items, strings.Join(f[:len(f)-1], " "))
+	return len(match) > 0 && !slices.ContainsFunc(match, func(it stock.Item) bool { return !it.Material }), nil
+}
 
 // stockCategory is the category a name asks for, as the items spell it,
 // a plural or singular alike; "" when none matches.
@@ -275,6 +325,11 @@ func matchStock(items []stock.Item, name string) []stock.Item {
 			}
 		}
 	}
+	if len(out) == 0 {
+		// The name on the Stock page of what is sold under another name:
+		// "Pepper soup", sold as "Goat pepper soup, bowl".
+		out = byStockName(items, name)
+	}
 	held := stockHolders(items, out)
 	// "air max 90 size 42", "air max 90 black": a product sold in sizes
 	// named with values said after it.
@@ -289,6 +344,30 @@ func matchStock(items []stock.Item, name string) []stock.Item {
 		}
 	}
 	return held
+}
+
+// byStockName finds the products counted by a stock item called name, or by
+// one whose name starts so.
+func byStockName(items []stock.Item, name string) []stock.Item {
+	cat := make([]storefront.Item, 0, len(items))
+	for _, it := range items {
+		if it.CountedAs != "" && !strings.EqualFold(it.CountedAs, it.Name) {
+			cat = append(cat, storefront.Item{ID: it.ID, Name: it.CountedAs})
+		}
+	}
+	found := matchItems(cat, name)
+	if len(found) == 0 && stock.Singular(name) != name {
+		found = matchItems(cat, stock.Singular(name))
+	}
+	var out []stock.Item
+	for _, f := range found {
+		for _, it := range items {
+			if it.ID == f.ID {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
 }
 
 // stockHolders narrows matches to the items that hold stock: a product
@@ -473,7 +552,11 @@ func stockWhat(c *chat, it stock.Item, m stock.Movement) string {
 	if m.Reason == stock.Count {
 		qty = whatsapp.SafeText(it.Quantity(*m.SetTo))
 	}
-	return c.t("wa.stock.reason_"+m.Reason, "qty", qty, "reference", whatsapp.SafeText(m.Reference))
+	reason := m.Reason
+	if reason == stock.Adjustment && (m.Change != nil && *m.Change < 0 || m.Change == nil && m.Delta != nil && *m.Delta < 0) {
+		reason += "_down"
+	}
+	return c.t("wa.stock.reason_"+reason, "qty", qty, "reference", whatsapp.SafeText(m.Reference))
 }
 
 func stockWhen(m stock.Movement) string {
@@ -712,6 +795,13 @@ func (s *Server) waStockAdjust(ctx context.Context, c *chat, args string) error 
 	}
 	sh := &chatShop{Action: "stock_adjust", Name: a.Name, StockChat: &stockChat{Change: a.Change, Note: a.Note, Unit: unit}}
 	match := matchStock(items, a.Name)
+	if u, rest, said := unitOfName(a.Name); len(match) == 0 && unit == "" && said {
+		// "1 glass of chapman lost": a unit of the business's own, never
+		// before an item whose name has the words ("Leg of lamb").
+		if m := matchStock(items, rest); len(m) > 0 {
+			match, a.Name, sh.Name, sh.StockChat.Unit = m, rest, rest, u
+		}
+	}
 	switch {
 	case len(match) == 0:
 		if done, err := s.sizeNotSold(ctx, c, items, a.Name); done || err != nil {
@@ -853,6 +943,15 @@ func adjustSaid(args string) (stock.Adjusted, string, bool) {
 		}
 	}
 	return a, "", true
+}
+
+// unitOfName splits "glass of chapman" into its unit and the thing.
+func unitOfName(name string) (unit, rest string, ok bool) {
+	f := strings.Fields(name)
+	if len(f) < 3 || !strings.EqualFold(f[1], "of") {
+		return "", "", false
+	}
+	return f[0], strings.Join(f[2:], " "), true
 }
 
 // waStockApply writes a confirmed stock change.

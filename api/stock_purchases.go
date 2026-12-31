@@ -16,8 +16,11 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Suppliers and purchase orders (docs/spec/stock.md §6, K3): the web's
@@ -617,6 +620,9 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 		}
 		return auditTx(r, tx, action, x.Reference, map[string]any{"purchase_id": x.ID, "status": x.Status})
 	}); err != nil {
+		if errors.Is(err, stock.ErrSecondApproval) && action == "purchase.send" {
+			s.tellSecondApproval(r.Context(), p.TenantID, p.UserID, id)
+		}
 		s.purchaseFail(w, r, err)
 		return false
 	}
@@ -627,6 +633,38 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"purchase": x})
 	return true
+}
+
+// tellSecondApproval tells everyone who may approve an order, but the
+// person who asked for it (none for a workflow), that it is above the
+// business's limit and waits for one of them. Once an order: pressing Send
+// again tells nobody twice.
+func (s *Server) tellSecondApproval(ctx context.Context, tenant, by, id uuid.UUID) {
+	s.background(ctx, "an order for a second person", func(ctx context.Context) {
+		var x stock.Purchase
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			x, err = stock.PurchaseTx(ctx, tx, tenant, id, false)
+			return err
+		}); err != nil {
+			s.Logger.Warn("stock: an order for a second person", "tenant", tenant, "err", err)
+			return
+		}
+		if x.Status != stock.Drafted {
+			return
+		}
+		group := "purchase_second:" + id.String()
+		args := []string{"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier), "amount", storefront.FormatNaira(x.TotalKobo)}
+		s.tellPeopleSent(ctx, tenant, func(tx pgx.Tx) ([]uuid.UUID, error) {
+			var told bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notifications WHERE tenant_id = $1 AND group_key = $2)`, tenant, group).Scan(&told); err != nil || told {
+				return nil, err
+			}
+			return holdersTx(withoutUser(ctx, by), tx, PermStorefrontManage)
+		}, group, "/purchases/"+id.String(), func(l lang.Tag) (string, string) {
+			return tr(l, "wa.order.second_ask_title", args...), tr(l, "wa.order.second_ask", args...)
+		}, nil, nil)
+	})
 }
 
 // sendPurchase is POST /v1/stock/purchases/{id}/send {pay?}: approved and

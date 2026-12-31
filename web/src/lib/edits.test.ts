@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import { canEdit, editBlock, editRefusal, editTarget, lastEditable, refusedForTime, setEditor } from "./edits";
+import { canEdit, canEditReply, editBlock, editRefusal, editTarget, lastEditable, refusedForTime, setEditor } from "./edits";
 
 // The rules the menu shows Edit by (chat-previews-and-editing.md §3.1).
 const now = Date.parse("2026-11-26T12:00:00Z");
@@ -35,6 +35,8 @@ describe("Edit in the menu", () => {
     expect(editBlock(msg({ forwarded: true }), now)).toBe("forwarded");
     expect(editBlock(msg({ deleted: true }), now)).toBe("deleted");
     expect(editBlock(msg({ line: "whatsapp" }), now)).toBe("elsewhere");
+    expect(canEditReply(msg({ line: "whatsapp" }), now)).toBe(true);
+    expect(canEditReply(msg({ line: "whatsapp", mine: false }), now)).toBe(false);
     expect(editBlock(msg({ local: "sending" }), now)).toBe("not_yours");
   });
 

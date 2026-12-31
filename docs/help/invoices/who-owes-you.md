@@ -96,7 +96,7 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 **On the web**
 
 1. In the menu, choose **Money**, then **Debtors**.
-2. Type the customer's name in **Search a name or number**. A phone number is found only by its last three or four digits.
+2. Type the customer's name, or their phone number, in **Search a name or number**.
 3. Press the customer. They open beside the list, or over the page on a smaller screen. You see what they owe in all, each debt with its number and when it is due, and any credit you hold for them.
 
 **On the phone**
@@ -207,7 +207,7 @@ These are your credit terms. They decide when a debt you write down is due, if y
 
 ### Record that someone paid
 
-Check the name and amount first. When you record a payment, Taskiem may send the customer a receipt, and the form does not say so.
+Check the name and amount first. When you record a payment, Taskiem may send the customer a receipt.
 
 **On the web**
 
@@ -217,7 +217,7 @@ Check the name and amount first. When you record a payment, Taskiem may send the
 4. Under **How did they pay?**, choose **Cash** or **Transfer**.
 5. For a transfer, choose the account under **Into which account?**. If it is not there, choose **Another account** and type its bank and a short name, like `gtbank/shop`.
 6. Read **It pays**. It shows which debts this money pays, and what is left after. The oldest debt is paid first. If they owe more than one debt, choose another one under **Pay first**.
-7. Press **Record** with the amount, such as **Record ₦9,000**. You see "Recorded ₦9,000 from" and the name.
+7. Press **Record** with the amount, such as **Record ₦9,000**. You see "Recorded ₦9,000 from" and the name, with **Undo** beside it until you leave the page.
 
 **On the phone**
 
@@ -236,7 +236,7 @@ Check the name and amount first. When you record a payment, Taskiem may send the
 2. If you did not say how, Taskiem asks. Send `1` for cash or `2` for transfer. For a transfer it asks which account.
 3. Taskiem repeats it and says what the customer will still owe. Reply `yes`, or `cancel` to stop. In chat the oldest debt is always paid first.
 
-**What happens next:** what the customer owes goes down at once. If they paid more than they owe, the rest is kept as their credit. (Money that came in by itself and that you match on **To match** is different: there, what is over can stay in **To match**.) If you recorded it from the Taskiem chat, a card shows **Payment recorded** with **Undo** and **Receipt**. If you recorded it on the **Debtors** page, you see only a short message. The customer is sent a receipt for each debt it paid, if Taskiem can reach them. For a linked business, the receipt goes into your chat with them.
+**What happens next:** what the customer owes goes down at once. If they paid more than they owe, or owe nothing, the rest is kept as their credit, and Taskiem says so. (Money that came in by itself and that you match on **To match** is different: there, what is over can stay in **To match**.) If you recorded it from the Taskiem chat, a card shows **Payment recorded** with **Undo** and **Receipt**. If you recorded it on the **Debtors** page on the web, a line at the top of the page has **Undo** until you leave. The customer is sent a receipt for each debt it paid, if Taskiem can reach them. For a linked business, the receipt goes into your chat with them.
 
 **To undo it:** use **Undo** on the **Payment recorded** card, or on the invoice's own page. Cash and transfers both work.
 
@@ -252,7 +252,9 @@ For a cash payment you recorded in the Taskiem chat:
 2. Press **Undo**. It asks "Undo this payment?"
 3. Press **Undo** again. You see "Payment undone".
 
-For a transfer, or a payment you recorded on the **Debtors** page:
+For a payment you just recorded on the **Debtors** page: press **Undo** on the line at the top of the page, then **Undo** again.
+
+For a transfer, or a payment you recorded there earlier:
 
 1. In the menu, under Money, choose **Invoices**, and open the debt or invoice it paid.
 2. Under **Payments**, press **Undo** beside the payment.
@@ -303,6 +305,8 @@ A reminder is a message to your customer. It cannot be taken back.
 
 **What happens next:** the customer is sent what they owe in all, with a way to pay. A debt that was only in your notebook now shows as sent, because the customer has seen it.
 
+A linked business gets a notice on Taskiem about its bill, with what it still has to pay on the invoices you sent. It is not told about debts you only wrote down.
+
 **To undo it:** a message that was sent cannot be taken back.
 
 ### Remind everyone who owes you
@@ -313,7 +317,7 @@ This sends a message to every customer who owes you, including those who are not
 
 1. In the menu, choose **Money**, then **Debtors**.
 2. Press **Remind all**. It asks, for example, "Send to 3 customers?"
-3. Press **Send**. You see how many were sent, for example "Sent to 2; 1 could not be reached".
+3. Press **Send**. You see how many were sent, for example "Sent to 2; 1 could not be reached". If none went, it says why.
 
 **On the phone**
 
@@ -360,12 +364,11 @@ Only an owner can do this. All debts, payments and credit of one customer move t
 
 **On the web**
 
-Do this from the card in your chat with Taskiem, because **Undo** shows only there.
+1. In the menu, choose **Money**, then **Debtors**. Press one of the two customers, choose the other under **Merge with another customer…**, and press **Merge**.
+2. It asks "Keep which name?" Choose the name to keep.
+3. You see "Merged", the two names, and **Undo**.
 
-1. Open your chat with Taskiem and type `who owes me`.
-2. If the card says that two customers "may be the same customer", press **Merge**. If it does not, press one of the two customers, choose the other under **Merge with another customer…**, and press **Merge**.
-3. It asks "Keep which name?" Choose the name to keep.
-4. You see "Merged", the two names, and **Undo**.
+You can also do it from the card in your chat with Taskiem. Type `who owes me`. If the card says that two customers "may be the same customer", press **Merge**.
 
 **On the phone**
 
@@ -380,7 +383,7 @@ You cannot merge customers by typing. Use the card in the Taskiem chat on the we
 
 **What happens next:** one customer is left, with everything both of them owed. New invoices to the other one go to the customer you kept. Neither customer is told.
 
-**To undo it:** press **Undo** right away. On the phone it shows for a few seconds. On the web it goes when you load the chat again. After that there is no place to undo it, so check the two names before you merge.
+**To undo it:** press **Undo** right away. On the phone it shows for a few seconds. On the web it goes when you leave the page or load it again. After that there is no place to undo it, so check the two names before you merge.
 
 ### If you are the customer: see and pay what you owe
 
@@ -482,7 +485,7 @@ Writing down a debt, looking at a balance, and merging two customers send the cu
 - "Money and invoices is not turned on for your business.": an owner turns it on, on the web, in **Settings**, **What your business uses**.
 - **See all** is missing on the card: it shows only when more than 4 customers owe you.
 - "Your debtors did not load" (phone): check your internet and open it again.
-- "No one here now." (web) or "Nothing matches" (phone): no customer fits your search or choice. Press **All** and clear the search. For a phone number, type only the last three or four digits.
+- "No one here now." (web) or "Nothing matches" (phone): no customer fits your search or choice. Press **All** and clear the search. Check the phone number you typed.
 
 ### A debt or a payment was not recorded
 
@@ -506,7 +509,8 @@ Writing down a debt, looking at a balance, and merging two customers send the cu
 
 | What it says | What to do |
 | --- | --- |
-| "the customer has no phone number or email to send to" | Add their phone number by typing `Kemi's number is 0803 123 4567` in chat. You cannot add an email there. For a linked business, send a message in your chat with them. |
+| "the customer has no phone number or email to send to" | Add their phone number by typing `Kemi's number is 0803 123 4567` in chat. You cannot add an email there. |
+| "they queried the bill: settle the query first" | A linked business says your invoice is wrong. Open the invoice and settle the query, then remind them. |
 | "has no phone number yet" | Send the number in chat, then send the reminder again. |
 | "Nothing went to" and the name | They were sent too many messages, or your plan's text messages are used up. Try again later. |
 | "Nothing went: no one could be reached" | None of these customers can be reached now. Check that you have their phone numbers. |
@@ -519,7 +523,7 @@ One person can be sent at most 5 messages in an hour and 20 in a day.
 - "it was undone already": somebody undid this payment before you. There is nothing more to do.
 - "it was paid, matched, sent, counted or changed since; change it where it is kept": the money is already used for something else. Open the invoice it paid.
 - "I can't undo by typing.": use **Undo** on the card or on the invoice's page.
-- There is no **Undo**: the payment was recorded on the **Debtors** page. Open the invoice it paid and undo it there.
+- There is no **Undo**: you left the **Debtors** page after you recorded it. Open the invoice it paid and undo it there.
 
 ### Two customers cannot be merged
 
@@ -540,7 +544,6 @@ Look at the customer. If no phone number or email shows, Taskiem could not reach
 - There is no box for the day a debt is due. You say it in words when you write it down. You cannot change the day on one saved debt. Void it and write it again with the right day, if nothing was paid on it.
 - The **Debtors** page has no button to write down a debt. Use your chat with Taskiem.
 - You cannot delete a debt. You can void it on its invoice page.
-- You cannot find a customer by a full phone number, only by its last three or four digits.
 - There is no list of customers you merged before.
 - On the phone, the full page opens only from **See all** on the card.
 

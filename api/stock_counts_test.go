@@ -34,7 +34,7 @@ func TestStockCounts(t *testing.T) {
 	if !strings.Contains(r, "Count of 2 items:\n• Rice: 20 → 17 bags\n1 as Taskiem has them.") {
 		t.Fatalf("count: %q", r)
 	}
-	if r := w.yes(t, on); !strings.Contains(r, "items changed.") || !strings.Contains(r, ": 1 items changed. Missing: ₦120,000 at cost.") {
+	if r := w.yes(t, on); !strings.Contains(r, ": 1 item changed. Missing: ₦120,000 at cost.") {
 		t.Fatalf("counted: %q", r)
 	}
 	if items := itemsByName(t, owner.must(200, "GET", "/v1/stock", nil)); items["Rice"]["stock"] != float64(17) {
@@ -56,10 +56,10 @@ func TestStockCounts(t *testing.T) {
 	if r := w.say(t, on, "8"); !strings.Contains(r, "How many *Rice*? (Taskiem has 17 bags.)") {
 		t.Fatalf("next: %q", r)
 	}
-	if r := w.say(t, on, "skip"); !strings.Contains(r, "Count of 1 items:\n• Indomie: 10 → 8 cartons") {
+	if r := w.say(t, on, "skip"); !strings.Contains(r, "Count of 1 item:\n• Indomie: 10 → 8 cartons") {
 		t.Fatalf("shown: %q", r)
 	}
-	if r := w.yes(t, on); !strings.Contains(r, "1 items changed.") || strings.Contains(r, "Missing") {
+	if r := w.yes(t, on); !strings.Contains(r, "1 item changed.") || strings.Contains(r, "Missing") {
 		t.Fatalf("counted: %q", r)
 	}
 

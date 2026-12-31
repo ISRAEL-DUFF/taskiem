@@ -155,6 +155,9 @@ func CheckSlug(s string) (string, error) {
 // Check normalises a card in place and refuses what may not be published.
 func (c *Card) Check() error {
 	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" {
+		return fmt.Errorf("%w: the page has no business name: type one", ErrInvalid)
+	}
 	if err := publicnames.CheckDisplayName(c.Name); err != nil {
 		return fmt.Errorf("%w: the name: %w", ErrInvalid, err)
 	}
@@ -172,15 +175,18 @@ func (c *Card) Check() error {
 			return fmt.Errorf("%w: the %s may not hold links or email addresses", ErrInvalid, f.name)
 		}
 	}
-	for _, p := range []*string{&c.Phone, &c.WhatsApp} {
-		if *p == "" {
+	for _, f := range []struct {
+		v    *string
+		name string
+	}{{&c.Phone, "phone"}, {&c.WhatsApp, "WhatsApp number"}} {
+		if *f.v == "" {
 			continue
 		}
-		n, err := sender.NormalisePhone(*p, []string{"234"})
+		n, err := sender.NormalisePhone(*f.v, []string{"234"})
 		if err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalid, err)
+			return fmt.Errorf("%w: the %s must be a Nigerian mobile number, such as 0803 123 4567", ErrInvalid, f.name)
 		}
-		*p = n
+		*f.v = n
 	}
 	if err := c.Hours.Check(); err != nil {
 		return err

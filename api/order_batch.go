@@ -90,9 +90,18 @@ func itemsWords(lines []storefront.Line) string {
 			parts = append(parts, fmt.Sprintf("%d more", len(lines)-3))
 			break
 		}
-		parts = append(parts, fmt.Sprintf("%d × %s", max(l.Quantity, 1), l.Name))
+		parts = append(parts, fmt.Sprintf("%d × %s", max(l.Quantity, 1), l.LineName()))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// queueWhat is itemsWords for an order; a booking, a hire or a space says
+// its time instead (Order.What).
+func queueWhat(o storefront.Order) string {
+	if o.Kind == "booking" || o.Kind == "hire" || o.Kind == "space" {
+		return o.What()
+	}
+	return itemsWords(o.Basket)
 }
 
 // paymentWord is how an order stands for money: paid, part_paid,
@@ -195,7 +204,7 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if !slicesContains(set.Used(), stage) {
-			return fmt.Errorf("%w: stage is one of %s", errBadRequest, strings.Join(set.Used(), ", "))
+			return fmt.Errorf("%w: That is not a step your orders go through. Choose a step from the list", errBadRequest)
 		}
 		q.Stages, q.Day = set.Members(stage), set.Day(time.Now())
 		if q.NeedsRider {
@@ -219,7 +228,7 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
 		for _, o := range list {
 			x := queueRow{ID: o.ID, Reference: o.Reference, Kind: o.Kind, Linked: o.Kind == "trade", Stage: set.Shown(o.Stage),
-				Items: itemsWords(o.Basket), TotalKobo: o.TotalKobo, Payment: paymentWord(o.Order), Note: strings.TrimSpace(o.Customer.Message) != "",
+				Items: queueWhat(o.Order), TotalKobo: o.TotalKobo, Payment: paymentWord(o.Order), Note: strings.TrimSpace(o.Customer.Message) != "",
 				Fulfilment: o.Fulfilment, Zone: o.Zone, PlaceID: o.PlaceID, CreatedAt: o.CreatedAt, Auto: o.AcceptedByItself || strings.HasPrefix(o.DecidedBy, "system:")}
 			x.StageName = set.Name(x.Stage)
 			if n := set.Next(x.Stage, o.Fulfilment == "pickup"); n != "" {
@@ -525,7 +534,16 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 			}
 			return s.subCall(r, s.tradeOrderStep, map[string]string{"id": ref, "step": action}, body)
 		}
-		if o.run == nil || !s.approvalOpen(ctx, p.TenantID, *o.run, "decide") {
+		ask := ""
+		if o.run != nil {
+			for _, step := range acceptSteps {
+				if s.approvalOpen(ctx, p.TenantID, *o.run, step) && (step != offerStep || action == "accept") {
+					ask = step
+					break
+				}
+			}
+		}
+		if ask == "" {
 			return s.decideNoRequest(r, p, ref, action, note, o.run)
 		}
 		body := map[string]any{"decision": "approved"}
@@ -535,7 +553,7 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 		if note != "" {
 			body["comment"] = note
 		}
-		return s.subCall(r, s.decide, map[string]string{"run": o.run.String(), "step": "decide"}, body)
+		return s.subCall(r, s.decide, map[string]string{"run": o.run.String(), "step": ask}, body)
 	case "done":
 		if o.stage == orderqueue.ToAccept || o.stage == orderqueue.Awaiting {
 			return "Accept it first."
@@ -684,6 +702,11 @@ func (s *Server) heldWords(r *http.Request, by uuid.UUID) string {
 	}
 	return "Someone else is on it."
 }
+
+// acceptSteps are the shop's own workflows' approvals that take what a
+// customer sent or turn it down: an order's, a booking's, hire's or
+// space's, and the place offered to someone on a class's waiting list.
+var acceptSteps = []string{"decide", "ask", offerStep}
 
 // startWait is how long a new order may take to get its request; one
 // without it after that will not get one.

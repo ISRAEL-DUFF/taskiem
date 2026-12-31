@@ -4,13 +4,15 @@
 // A small slip above a customer's reply box: what the order comes to, where
 // it stands, and what it waits for one question at a time. See the order
 // brings the whole of it up over the chat, to change. Nothing goes to the
-// customer until a person presses Ask them, Send again or Confirm.
+// customer until a person presses Ask them, Send to confirm, Send again or
+// Confirm.
 
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../api/api.g.dart' show ItemOption;
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/boxes.dart' show TkBoxesWait;
@@ -28,6 +30,8 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'groups.dart' show askSure;
+import 'option_groups.dart' show pickChoices;
 import 'stock_page.dart' as stock show feeKobo;
 import 'words.dart' show CardTone, naira;
 
@@ -80,9 +84,9 @@ bool _empty(Map<String, dynamic> d) => d['status'] == 'open' && _maps(d['lines']
   return null;
 }
 
-/// customerorders.ts saidWords: when, and the note that goes to them with
-/// the order, labelled as New order labels it.
-String saidWords(Map<String, dynamic> d) => [_str(d['when']), if (_str(d['note']).isNotEmpty) 'Note to them: ${_str(d['note'])}'].where((x) => x.isNotEmpty).join(' · ');
+/// customerorders.ts saidWords: when, and the order's note: theirs or the
+/// staff's, it is on the order they are sent.
+String saidWords(Map<String, dynamic> d) => [_str(d['when']), if (_str(d['note']).isNotEmpty) 'Note: ${_str(d['note'])}'].where((x) => x.isNotEmpty).join(' · ');
 
 /// customerorders.ts PAY_WORDS.
 const payWords = {
@@ -115,7 +119,8 @@ bool lineIsItem(Map<String, dynamic> l) => _str(l['item_id']).isNotEmpty || l['o
 
 String lineWords(Map<String, dynamic> l) {
   if (!lineIsItem(l)) return '“${_str(l['said'])}”';
-  return '${_int(l['quantity']) > 0 ? '${_int(l['quantity'])} × ' : ''}${_str(l['name'])}';
+  final chose = lineChose(l);
+  return '${_int(l['quantity']) > 0 ? '${_int(l['quantity'])} × ' : ''}${_str(l['name'])}${chose.isEmpty ? '' : ' ($chose)'}';
 }
 
 const _units = {
@@ -196,6 +201,9 @@ String askedFor(Map<String, dynamic> l) {
   if (_str(l['said_unit']).isNotEmpty && _int(l['said_quantity']) > 0) return 'Asked for ${_int(l['said_quantity'])} ${_str(l['said_unit'])}';
   return '';
 }
+
+/// The choices a line has, as said: "Large, Extra beef"; '' for none.
+String lineChose(Map<String, dynamic> l) => _maps(l['options']).map((o) => _str(o['choice'])).where((x) => x.isNotEmpty).join(', ');
 
 /// customerorders.ts lineKobo: what a line comes to, if it can be said.
 int? lineKobo(Map<String, dynamic> l) {
@@ -474,6 +482,8 @@ class _Work extends ChangeNotifier {
   _Work({required this.auth, required this.d, required this.data, required this.name, required this.canSend, required this.onChanged, required this.onTold}) {
     address.text = _str(d['address']);
     fee.text = _feeOf(d);
+    note.text = _str(d['note']);
+    note.addListener(_say);
     address.addListener(_say);
     fee.addListener(_say);
   }
@@ -493,7 +503,7 @@ class _Work extends ChangeNotifier {
 
   // The choices show at once; the saved order follows.
   String? _pay, _getBy;
-  final address = TextEditingController(), fee = TextEditingController();
+  final address = TextEditingController(), fee = TextEditingController(), note = TextEditingController();
   final _written = <String, _Written>{};
   int _holders = 1;
   bool _gone = false;
@@ -507,6 +517,7 @@ class _Work extends ChangeNotifier {
     _gone = true;
     address.dispose();
     fee.dispose();
+    note.dispose();
     for (final w in _written.values) {
       w.dispose();
     }
@@ -544,6 +555,7 @@ class _Work extends ChangeNotifier {
     d = now;
     this.data = data;
     if (old['address'] != d['address']) address.text = _str(d['address']);
+    if (old['note'] != d['note']) note.text = _str(d['note']);
     if (old['delivery_kobo'] != d['delivery_kobo']) fee.text = _feeOf(d);
     if (old['fulfilment'] != d['fulfilment']) _getBy = null;
     if (old['pay'] != d['pay'] || old['fulfilment'] != d['fulfilment']) _pay = null;
@@ -583,6 +595,11 @@ class _Work extends ChangeNotifier {
   int get feeKobo => fee.text.trim().isEmpty ? 0 : (stock.feeKobo(fee.text) ?? -1);
   bool get dirty => address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']) || (feeAsk && fee.text.trim().isNotEmpty);
 
+  /// The note as typed is not the one saved.
+  bool get newNote => note.text.trim() != _str(d['note']);
+
+  Future<void> saveNote() => change({'op': 'details', 'note': note.text.trim()});
+
   /// Its address is in none of the business's delivery areas: the fee is
   /// asked for, and an empty box is no answer ("0" is free).
   bool get feeAsk => d['fee_ask'] == true;
@@ -615,10 +632,14 @@ class _Work extends ChangeNotifier {
   /// The address and fee as typed, saved.
   Future<void> saveDetails() => change({'op': 'details', 'address': address.text, if (!feeAsk || fee.text.trim().isNotEmpty) 'delivery_kobo': feeKobo});
 
-  /// Before the order goes to them: an address or fee typed and not saved is
+  /// Before the order goes to them: a note, an address or fee typed and not saved is
   /// saved first, so what is confirmed is what is on the slip. False: it
   /// could not be, and says why.
   Future<bool> _settled() async {
+    if (newNote) {
+      await saveNote();
+      if (error != null) return false;
+    }
     if (pickup || !dirty) return true;
     if (feeKobo < 0) {
       error = 'The delivery fee is an amount, like 1500.';
@@ -652,7 +673,22 @@ class _Work extends ChangeNotifier {
       if (pick == null || !context.mounted) return;
       shop = pick;
     }
+    final yes = await askSure(
+      context,
+      title: 'Confirm this order?',
+      body: '${(name ?? '').isEmpty ? 'The customer' : name} is told now${pay == 'transfer' ? ', with the page to pay on' : ''}. Confirm it only if they have agreed to it.',
+      ok: 'Confirm it',
+      icon: 'b-check-ring',
+    );
+    if (!yes || !context.mounted) return;
     await step(context, 'confirm', 'Order confirmed', extra: {if (asks && shop.isNotEmpty) 'pickup_place_id': shop}, sent: sent);
+  }
+
+  /// Drop, asked first: it cannot be brought back.
+  Future<void> drop(BuildContext context, {VoidCallback? sent}) async {
+    final yes = await askSure(context, title: 'Drop this order?', body: 'It is gone for good. The customer is not told.', ok: 'Drop it', cancel: 'Keep it', danger: true, icon: 'b-trash');
+    if (!yes || !context.mounted) return;
+    await step(context, 'drop', 'Order dropped', sent: sent);
   }
 
   /// Ask them, Confirm, Drop; [sent] once the server has it.
@@ -678,12 +714,13 @@ class _Work extends ChangeNotifier {
 
   /// What the order is answered with, at the foot of both slips: Ask them
   /// while questions wait, else Confirm (and Send again when it changed
-  /// since it was sent). [sent] closes the whole order.
+  /// since it was sent, Send to confirm the first time on the whole order).
+  /// [sent] closes the whole order.
   /// [add] takes the place of [see] on an order with nothing on it yet.
   List<TkSlipAnswer> answers(BuildContext context, {VoidCallback? see, VoidCallback? add, VoidCallback? sent}) {
     VoidCallback? go(String path, String done, [bool can = true]) => busy || over || !can ? null : () => unawaited(step(context, path, done, sent: sent));
     return [
-      slipAnswer('Drop', go('drop', 'Order dropped'), quiet: true),
+      slipAnswer('Drop', busy || over ? null : () => unawaited(drop(context, sent: sent)), quiet: true),
       if (add != null && empty && items.isNotEmpty)
         slipAnswer('Add items', busy || over ? null : add)
       else if (see != null)
@@ -692,6 +729,8 @@ class _Work extends ChangeNotifier {
         slipAnswer('Ask them', go('ask', 'Asked them'))
       else ...[
         if (sentState(d, name)?.changed == true && canSend) slipAnswer('Send again', go('ask', 'Sent again', ready)),
+        if (see == null && add == null && ready && !empty && d['status'] == 'open' && canSend)
+          slipAnswer('Send to confirm', go('ask', 'Sent to them to confirm'), said: 'Send to them to confirm'),
         slipAnswer('Confirm', busy || over || !ready || !canSend ? null : () => unawaited(confirm(context, sent: sent)), said: waits.isEmpty ? null : 'Confirm. $waits'),
       ],
     ];
@@ -1108,7 +1147,7 @@ class _WholeOrderState extends State<_WholeOrder> {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [if (when.isNotEmpty) TkSlipSays('b-clock', when), if (note.isNotEmpty) TkSlipSays('b-note', 'Note to them: $note')],
+                children: [if (when.isNotEmpty) TkSlipSays('b-clock', when), if (note.isNotEmpty) TkSlipSays('b-note', 'Note: $note')],
               ),
             ),
             const SizedBox(width: 8),
@@ -1153,6 +1192,8 @@ class _WholeOrderState extends State<_WholeOrder> {
         TkSlipGrow(child: TkIn(key: ValueKey(w.getBy), duration: still ? Duration.zero : const Duration(milliseconds: 260), dy: 5, child: w.pickup ? _pickup() : _delivery())),
         head('How they pay'),
         TkSlipBoxes<String>(label: 'How they pay', choices: [for (final p in w.payWays) (p, payWords[p] ?? p)], on: (p) => p == w.pay, onPick: w.pickPay),
+        const SizedBox(height: 8),
+        _note(),
         const SizedBox(height: 12),
         rule,
         const SizedBox(height: 8),
@@ -1247,6 +1288,34 @@ class _WholeOrderState extends State<_WholeOrder> {
     );
   }
 
+  /// Which choices of its item a line has (a dish's size, extras), changed
+  /// on the sheet a shop's customer picks them on; on the order as shown.
+  Future<void> _choices(Map<String, dynamic> l, int i, List<ItemOption> options) async {
+    final version = _w.d['version'];
+    final now = l['picks'] is List ? [for (final g in l['picks'] as List) [for (final n in (g as List? ?? const [])) (n as num).toInt()]] : <List<int>>[];
+    final picks = await pickChoices(context, name: _what(l), options: options, now: now);
+    if (picks != null) await _w.change({'op': 'options', 'line': i, 'options': picks, 'version': version});
+  }
+
+  /// The note on the order: they see it on what they are sent.
+  Widget _note() {
+    final w = _w;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSlipField(label: 'Note, they see it on the order', child: TkTextBox(controller: w.note, max: 500, bare: true)),
+        if (w.newNote)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TkBoxesWait(
+              onTap: w.busy ? null : () => unawaited(w.saveNote()),
+              builder: (go) => TkSlipWord(slipAnswer('Save', go, said: 'Save the note')),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// A line, its price, what they wrote, why it waits and what answers it;
   /// how many between − and +, and the bin.
   Widget _line(Map<String, dynamic> l, int i, Widget rule) {
@@ -1259,6 +1328,7 @@ class _WholeOrderState extends State<_WholeOrder> {
     final what = _what(l);
     final qty = _int(l['quantity']);
     final note = l['ask'] != null || !waits ? lineNote(l) : '';
+    final options = l['own'] == true ? const <ItemOption>[] : [for (final o in _maps(w.items.where((x) => x['id'] == l['item_id']).firstOrNull?['options'])) ItemOption.fromJson(o)];
     final quiet = tkText(size: 13.5, lineHeight: 1.38, color: t.muted);
     final name = tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text);
     void change(String op, [Map<String, Object?> more = const {}]) => unawaited(w.change({'op': op, 'line': i, ...more}));
@@ -1283,6 +1353,15 @@ class _WholeOrderState extends State<_WholeOrder> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (_str(l['said']).isNotEmpty && item) Text('They wrote “${l['said']}”', style: quiet),
+                        if (lineChose(l).isNotEmpty) Text(lineChose(l), style: quiet),
+                        if (options.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TkSlipWord(
+                              slipAnswer('Change the choices', w.busy ? null : () => unawaited(_choices(l, i, options)), said: 'Change the choices of $what'),
+                              size: 14.2,
+                            ),
+                          ),
                         if (askedFor(l).isNotEmpty) Text(askedFor(l), style: quiet),
                         if (l['own'] == true) Text('On this order only', style: quiet),
                         if (note.isNotEmpty) Text(note, style: tkText(size: 13.5, weight: 600, lineHeight: 1.38, color: orange)),

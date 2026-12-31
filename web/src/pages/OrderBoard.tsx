@@ -172,7 +172,7 @@ function Board({ open, views }: { open: OpenOrder | null; views?: ReactNode }) {
       <SendBackCallout />
       <div className="board-bar">
         <OrdersNarrow options={queuePlaceOptions(places)} place={place} onPlace={(id) => navigate(boardPath(id))} filter={filter} onFilter={setFilter} />
-        <OrdersLinks>
+        <OrdersLinks needRider={today.data?.need_rider}>
           {ended.map((t) => (
             <Link key={t.stage} to={`/orders?stage=${t.stage}${place ? `&place=${encodeURIComponent(place)}` : ""}`}>
               {t.name} {t.orders}

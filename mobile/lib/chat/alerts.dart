@@ -53,6 +53,11 @@ String ago(DateTime at, DateTime now) {
   return '${l.day} ${months[l.month - 1]}';
 }
 
+/// approvals.ts askedOf: which one is asked about, when no amount or payee
+/// says it ("BK-7QX4KD · Haircut · Sat 24 Oct, 10:30").
+String askedOf(List<(String, String)> rest) =>
+    rest.where((r) => r.$1 != 'Action' && !const {'Yes', 'No', ''}.contains(r.$2)).take(3).map((r) => r.$2).join(' · ');
+
 /// approvals.ts subjectWords: the amount, who it goes to and the account,
 /// when the approval's subject names them.
 ({String? amount, String? to, String? account, List<(String, String)> rest}) subjectWords(Object? subject) {
@@ -1242,6 +1247,9 @@ class _ApprovalCard extends StatelessWidget {
             if (w.amount != null) TkSlipHead(figure: w.amount!),
             if (pays || w.to != null) Text(pays ? w.to! : 'To ${w.to}', style: tkText(size: 15.5, weight: 620, lineHeight: 1.35, color: t.text)),
             if (w.account != null) TkSlipSmall(w.account!, size: 13),
+            // Which booking or hire it is, when no amount says it.
+            if (ap != null && w.amount == null && w.to == null)
+              if (askedOf(w.rest) case final which when which.isNotEmpty) TkSlipSmall(which, size: 14),
             // The student's class, how it was paid, and the invoice.
             if (sp != null)
               if ([?sp.class_, if (sp.details['how'] is String) '${sp.details['how']}', ?sp.invoiceNumber].where((x) => x.isNotEmpty).join(' · ') case final line when line.isNotEmpty) TkSlipSmall(line, size: 13),

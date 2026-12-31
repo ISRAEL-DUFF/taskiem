@@ -1,15 +1,18 @@
 // Orders from customers' messages (docs/spec/chat-five-more-flows.md,
 // phase 2): the card above a customer's reply box. What Taskiem read from
 // their message, with its questions; staff answer them, change it, ask the
-// customer, and confirm it. Nothing goes to the customer until a person
-// taps Ask them or Confirm.
+// customer, send it to them to confirm, or confirm it. Nothing goes to the
+// customer until a person taps Ask them, Send to them to confirm or Confirm.
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
 import {
+  canSendToConfirm,
+  confirmAsk,
   CONFIRMED_PAY_WORDS,
+  DROP_ASK,
   emptyOrder,
   emptyWords,
   lineKobo,
@@ -33,12 +36,14 @@ import {
   type OrdersOfChat,
   confirmBody,
   unsavedDetails,
+  unsavedNote,
   draftPickup,
   type PickItem,
 } from "../lib/customerorders";
 import { ErrorBox, useAction, useLoad } from "../ui";
 import type { ItemOption } from "../lib/fronts";
 import { firstPicks, pickLimit } from "../lib/personchat";
+import { useConfirm } from "./ConfirmSheet";
 
 export function CustomerOrders({
   chatId,
@@ -46,6 +51,7 @@ export function CustomerOrders({
   canSend,
   reloadKey = 0,
   voiceDrafts = [],
+  onChange,
 }: {
   chatId: string;
   /** The customer's name: "Sent to Bola. Their yes confirms it". */
@@ -56,6 +62,8 @@ export function CustomerOrders({
   /** Orders read from a voice note: their card starts folded, so it does
    * not cover the thread; the note's own card offers Make the order. */
   voiceDrafts?: string[];
+  /** The order changed here: the thread's own card of it is read again. */
+  onChange?: () => void;
   /** The customer can be written to (not stopped, not erased). */
   canSend: boolean;
 }) {
@@ -77,7 +85,10 @@ export function CustomerOrders({
   const data = load.data;
   const working = workingOn(data?.orders);
   const unsent = unsentOrder(data?.orders, told?.id);
-  const reload = () => setTick((n) => n + 1);
+  const reload = () => {
+    setTick((n) => n + 1);
+    onChange?.();
+  };
 
   if (!data) return <ErrorBox error={load.error} />;
   return (
@@ -207,6 +218,7 @@ function OrderCard({
   onTold: (id: string, error?: string) => void;
 }) {
   const act = useAction();
+  const sure = useConfirm();
   const [open, setOpen] = useState(!startFolded);
   // Folded once it is known to come from a voice note (the thread may load
   // after the orders), unless someone opened it; Change it opens it.
@@ -241,7 +253,9 @@ function OrderCard({
   // An address or fee typed and not saved goes with the order: it is saved
   // before the order is confirmed or sent, so what goes is what is shown.
   const typed = useRef<Record<string, unknown> | null>(null);
-  const step = (path: string, done: string) =>
+  const step = async (path: string, done: string) => {
+    if (path === "confirm" && !(await sure.confirm(confirmAsk(d, naira, pay, name)))) return;
+    if (path === "drop" && !(await sure.confirm({ ...DROP_ASK, danger: true }))) return;
     void act
       .run(async () => {
         try {
@@ -267,6 +281,7 @@ function OrderCard({
         onChanged();
       }, done)
       .then(() => undefined);
+  };
   const saved = payNow(d, data.pay_page);
   const [pay, setPay] = useState(saved);
   useEffect(() => setPay(saved), [saved]);
@@ -400,7 +415,7 @@ function OrderCard({
             type="button"
             className="small"
             disabled={act.busy}
-            onClick={() => step("ask", "Asked them")}
+            onClick={() => void step("ask", "Asked them")}
           >
             Ask them
           </button>
@@ -420,9 +435,19 @@ function OrderCard({
             type="button"
             className="small primary"
             disabled={act.busy || !d.ready}
-            onClick={() => step("ask", "Sent again")}
+            onClick={() => void step("ask", "Sent again")}
           >
             Send again
+          </button>
+        )}
+        {canSendToConfirm(d) && canSend && (
+          <button
+            type="button"
+            className="small"
+            disabled={act.busy}
+            onClick={() => void step("ask", "Sent to them to confirm")}
+          >
+            Send to them to confirm
           </button>
         )}
         <button
@@ -430,7 +455,7 @@ function OrderCard({
           className={changed || empty ? "small" : "small primary"}
           disabled={act.busy || !d.ready || pickup.missing || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
-          onClick={() => step("confirm", "Order confirmed")}
+          onClick={() => void step("confirm", "Order confirmed")}
         >
           Confirm
         </button>
@@ -438,11 +463,12 @@ function OrderCard({
           type="button"
           className="small"
           disabled={act.busy}
-          onClick={() => step("drop", "Order dropped")}
+          onClick={() => void step("drop", "Order dropped")}
         >
           Drop
         </button>
       </span>
+      {sure.node}
       {waitsWhy && !empty && (
         <span className="tk-chatcard-sub" id={`${ids}-why`}>
           {waitsWhy}
@@ -835,7 +861,7 @@ function AddItem({
   );
 }
 
-/** Delivered or picked up; where, and the delivery fee. */
+/** Delivered or picked up; where, the delivery fee, and the note. */
 function Details({
   d,
   data,
@@ -865,9 +891,13 @@ function Details({
     () => setFee(d.delivery_kobo ? String(d.delivery_kobo / 100) : ""),
     [d.delivery_kobo],
   );
+  const [note, setNote] = useState(d.note ?? "");
+  useEffect(() => setNote(d.note ?? ""), [d.note]);
   const unsaved = unsavedDetails(d, address, fee);
+  const newNote = unsavedNote(d, note);
   useEffect(() => {
-    typed.current = getBy === "delivery" ? unsaved : null;
+    const there = getBy === "delivery" ? unsaved : null;
+    typed.current = there || newNote ? { ...there, ...newNote } : null;
     return () => {
       typed.current = null;
     };
@@ -973,6 +1003,23 @@ function Details({
             </button>
           )}
         </>
+      )}
+      <label htmlFor={`${ids}-note`}>Note, they see it on the order</label>
+      <input
+        id={`${ids}-note`}
+        value={note}
+        maxLength={500}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      {newNote && (
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => change(newNote)}
+        >
+          Save the note
+        </button>
       )}
     </div>
   );

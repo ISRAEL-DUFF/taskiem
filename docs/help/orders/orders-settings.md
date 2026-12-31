@@ -136,19 +136,19 @@ You cannot add a step in chat. Use the web or the phone.
 
 ### Remove the second step
 
-Move the orders out of the second step first. Orders still in it are shown under **Ready** when you remove it, even if they are not finished.
+Move the orders out of the second step first. Orders still in it move to **Ready** when you remove it, even if they are not finished. You are asked before it happens.
 
 **On the web**
 
 1. In the menu, choose **Orders**, then **Settings**.
 2. Under **Second step**, clear the box **Second step's name**.
-3. Press **Save**. You see "No second step".
+3. Press **Save**. A box asks "Stop using Packing?" and says where its unfinished orders go. Press **Stop using it**, or **Keep it**. You then see "No second step".
 
 **On the phone**
 
 1. Tap the **Orders** tab, then the gear.
 2. Under **Stages you use**, tap your second step.
-3. Tap **Remove**.
+3. Tap **Remove**. The phone asks "Stop using Packing?" Tap **Stop using it**, or **Keep it**.
 
 **In chat**
 

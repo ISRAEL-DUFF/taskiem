@@ -127,7 +127,7 @@ An amount finds a sale only if it is the whole amount, the amount left, or the a
 **On the web**
 
 1. Open the sale.
-2. Press **See in chat**. The customer's chat opens.
+2. Press **See in chat**. The customer's chat opens at the message about this sale. If nothing about the sale was sent in the chat, it opens at the end.
 
 **On the phone**
 
@@ -161,13 +161,10 @@ This sends a message to the customer. It cannot be taken back.
 
 **On the web**
 
-The sale's page on the web has no button for this. Use the invoice's own page. It does not ask "are you sure?".
-
-1. Open the sale.
-2. Under **What happened**, press **View invoice**.
-3. Press **Send** if it was not sent yet, or **Send again** to remind the customer. You see "Invoice sent".
-
-If the order has no invoice, make it on the phone.
+1. Open the sale. The first button depends on what is needed.
+2. If the invoice was made but not sent, press **Send invoice**. A box shows what is left to pay. Press **Send invoice**.
+3. If the invoice was sent and is not fully paid, press **Remind them**. A box asks if you want to send it again. Press **Send again**.
+4. If the order has no invoice, press **Invoice this order**. A box shows what is left to pay. Press **Send the invoice**.
 
 **On the phone**
 
@@ -189,7 +186,7 @@ There is nothing to set up on this page.
 Looking at sales sends nothing. Only these send something to the customer:
 
 - **Send invoice** and **Invoice this order**: the customer gets the invoice.
-- **Remind them** (phone) and **Send again** (web, on the invoice's page): the customer gets the same invoice again.
+- **Remind them**, and **Send again** on the invoice's own page: the customer gets the same invoice again.
 
 ## If something goes wrong
 
@@ -214,7 +211,6 @@ The payment has not been recorded. If they paid cash or sent a transfer, record 
 
 ### There is no Send invoice or Remind them button
 
-- You are on the web. Open the invoice from the sale and use **Send again** there.
 - Your role cannot send invoices. An owner, an admin or a shift manager can.
 - The sale is paid in full or cancelled, so there is nothing to ask for.
 
@@ -227,7 +223,7 @@ The payment has not been recorded. If they paid cash or sent a transfer, record 
 | "is paid in full: there is nothing to invoice" | Nothing is left to pay. |
 | "was cancelled" | A cancelled order cannot be invoiced. |
 | "'s customer has no phone number or email to send an invoice to" | There is nowhere to send it. Call or message the customer another way. |
-| "Invoice" and a number "made but not sent" | It is saved. Tap **Send invoice** on the sale to try again. |
+| "Invoice" and a number "made but not sent" | It is saved. Press **Send invoice** on the sale to try again. |
 
 ### It says "not found" or "no such customer conversation"
 
@@ -242,7 +238,6 @@ You see "No sale matches" and your words. Check the spelling, choose **All**, an
 - It does not list customers side by side. You see one customer at a time.
 - It does not show sales you made without knowing the customer, such as a cash sale at the counter with no name.
 - It cannot change an order, a price or a payment. Open the order or the invoice to do that.
-- The web page of a sale cannot send an invoice, send a reminder or make an invoice.
 - It cannot send the papers to the customer. **Download all** saves them for you.
 - It does not add up sales for a week or a month. It lists them under each month.
 

@@ -7,13 +7,15 @@ import { ErrorBox, Field, Items, Modal, Row, Skeleton, useAction, useLoad } from
 /** How long it lasts, on the Stock page (docs/spec/ecommerce.md §10.4):
  * each item's days left at the pace it went with orders delivered in the
  * last 14 days, the soonest out first, and under how many days you are
- * told. Your riders' stock counts as yours. */
-export function DaysLeftCard() {
+ * told. Your riders' stock counts as yours. quiet: nothing is shown until
+ * something was delivered (E-commerce off: you are told all the same). */
+export function DaysLeftCard({ quiet = false }: { quiet?: boolean }) {
   const { can } = useAuth();
   const view = useLoad(() => get<DaysLeftView>("/v1/stock/days-left"), []);
   const [changing, setChanging] = useState(false);
   const v = view.data;
   const { paced, none } = withPace(v?.items ?? []);
+  if (quiet && paced.length === 0) return null;
   return (
     <section className="card" aria-labelledby="stock-days-left">
       <h2 id="stock-days-left" style={{ marginTop: 0 }}>

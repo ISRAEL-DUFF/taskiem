@@ -580,7 +580,7 @@ func (o *Orders) process(ctx context.Context, x inboxRow) error {
 func (o *Orders) carryOn(ctx context.Context, tenant uuid.UUID, ord Order, slug, connection string, c Customer, statusKey string) error {
 	switch {
 	case ord.Status == "price_changed":
-		return o.tell(ctx, tenant, ord.Reference, priceChangedText(ord), "price:"+ord.Reference)
+		return o.tell(ctx, tenant, ord.Reference, priceChangedText(o.CustomerLanguage(ctx, tenant), ord), "price:"+ord.Reference)
 	case ord.Status == "cancelled" || ord.Status == "expired":
 		if ord.Note == "" {
 			return nil
@@ -791,17 +791,16 @@ func (o *Orders) publishedForm(ctx context.Context, x inboxRow) (PackagesField, 
 	return pf, only, err
 }
 
-func priceChangedText(ord Order) string {
+func priceChangedText(l lang.Tag, ord Order) string {
 	pc := ord.PriceChange
 	if pc == nil {
 		return ""
 	}
-	t := "Prices have changed since you sent " + ord.Reference + "."
+	t := lang.Default().Text(l, "customer.prices_changed", "reference", ord.Reference)
 	if len(pc.Gone) > 0 {
-		t += " No longer available: " + goneList(pc.Gone) + "."
+		t += " " + lang.Default().Text(l, "customer.prices_changed_gone", "items", goneList(pc.Gone))
 	}
-	t += " The total is now " + FormatNaira(pc.TotalKobo) + ". Confirm or cancel within a day: {link}"
-	return t
+	return t + " " + lang.Default().Text(l, "customer.prices_changed_total", "total", FormatNaira(pc.TotalKobo), "link", "{link}")
 }
 
 // goneList names at most three gone lines, each clipped, and counts the
@@ -1224,7 +1223,12 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 			return err
 		}
 		if !takes {
-			return o.tell(ctx, tenant, ord.Reference, "Sorry, "+ord.Reference+" cannot go ahead: we cannot take payment online yet. Contact us directly to pay.", "gone:"+ord.Reference)
+			if err := o.tell(ctx, tenant, ord.Reference, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.order_no_way_to_pay", "reference", ord.Reference), "gone:"+ord.Reference); err != nil {
+				return err
+			}
+			// The business too: a customer it lost, until it can take money.
+			return o.tellOwner(ctx, tenant, ord.ID, ord.Reference+" was cancelled: your customer had no way to pay",
+				"Connect Paystack, or set up your Taskiem wallet to receive money. Then ask them to order again, or call them.")
 		}
 	}
 	name, card := paystackConnection(connection)
@@ -1467,6 +1471,10 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 		} else {
 			err = tx.QueryRow(ctx, `SELECT workflow_id, version FROM triggers WHERE type = 'storefront' AND storefront_action = 'order' AND environment = 'prod'`).Scan(&wf, &version)
 		}
+		if errors.Is(err, pgx.ErrNoRows) && ord.Kind == "trade" {
+			// A linked business's order, worked by hand: nothing to set up.
+			return nil
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			_, err = tx.Exec(ctx, `UPDATE storefront_orders SET note = 'No workflow is deployed for this form: set it up under Storefront.', updated_at = now()
 				WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID)
@@ -1587,6 +1595,37 @@ func Summary(lines []Line) string {
 		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineWords())
 	}
 	return strings.Join(parts, ", ")
+}
+
+// What is what an order is for, in one line: its basket; a booking's
+// service and time; a hire's things, as many as are held at once, and its
+// days; or a space and how long. Unlike Summary, it does not multiply the
+// things by the days they are paid for.
+func (ord Order) What() string {
+	days := func(n int) string {
+		if n == 1 {
+			return "1 day"
+		}
+		return fmt.Sprintf("%d days", n)
+	}
+	timed := ord.StartsAt != nil && ord.EndsAt != nil
+	switch {
+	case ord.Kind == "booking" && len(ord.Basket) == 0:
+		if ord.StartsAt == nil {
+			return ord.ServiceName
+		}
+		return ord.ServiceName + ", " + When(*ord.StartsAt)
+	case ord.Kind == "hire" && timed && len(ord.Basket) > 0:
+		n := int(ord.EndsAt.Sub(*ord.StartsAt).Hours()/24 + 0.5)
+		return heldSummary(heldItems(ord, n)) + ", " + days(max(n, 1))
+	case ord.Kind == "space" && timed && len(ord.Basket) == 1:
+		l := ord.Basket[0]
+		if l.Unit == "day" {
+			return l.Name + ", " + days(l.Quantity)
+		}
+		return l.Name + ", " + When(*ord.StartsAt) + " to " + ord.EndsAt.In(Lagos).Format("15:04")
+	}
+	return Summary(ord.Basket)
 }
 
 // --- payments ---
@@ -1732,6 +1771,15 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 					}
 				}
 				continue
+			}
+			// An order paid at once has no run yet to say it closed: its
+			// customer, who may think they ordered, is told from here. (One
+			// placed in the Taskiem app says so on its card.)
+			if d.kind == "order" && !decided && next == "expired" {
+				text := lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.order_unpaid_closed", "reference", d.reference)
+				if err := o.tell(ctx, tenant, d.reference, text, "expired:"+d.reference); err != nil {
+					o.log().Warn("storefront: telling a customer their unpaid order closed", "reference", d.reference, "err", err)
+				}
 			}
 			// A run waiting for the payment of an accepted order hears it
 			// expired, and takes its expired path.

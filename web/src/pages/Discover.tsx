@@ -290,7 +290,7 @@ export function Discover() {
   const moreSaid = discoverProblem(moreError, "search");
   return (
     <div className="tk-x discover" data-testid="discover">
-      <PageHeader title="Discover" description="Find businesses near you, chat with them, order and book. Only businesses that chose to be found are here." />
+      <PageHeader title="Discover" description="Find businesses near you, chat with them, order and book. It lists businesses with a shop page on Taskiem, and others that chose to be found." />
       <div className="tk-x-search discover-search" role="search">
         <label>
           <span className="sr-only">Search businesses</span>

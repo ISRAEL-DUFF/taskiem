@@ -15,7 +15,7 @@ export const TREATMENTS: { value: Treatment; label: string; hint: string }[] = [
   {
     value: "record",
     label: "Just record it",
-    hint: "What it cost goes into your spending. Nothing is counted.",
+    hint: "Nothing is counted. What you pay for it goes into your spending, as with the other two.",
   },
   {
     value: "stock",

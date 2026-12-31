@@ -5,6 +5,7 @@ import { pickName, sendPhoto, type PhotoPick } from "../lib/photos";
 import { thumb, type Catalogue, type Image } from "../lib/storefront";
 import { tileLetters, toneOf } from "../lib/tone";
 import { ErrorBox, errorText, useLoad } from "../ui";
+import { useConfirm } from "./ConfirmSheet";
 import { PhotoAdd } from "./PhotoAdd";
 import { MAX_GALLERY } from "./PhotoStrip";
 
@@ -130,6 +131,7 @@ export function ProductPhotos({
     setFailed(bad);
     await refresh();
   };
+  const { confirm, node } = useConfirm();
   const act = async (fn: () => Promise<unknown>) => {
     setError(undefined);
     try {
@@ -192,9 +194,17 @@ export function ProductPhotos({
                     className="link"
                     disabled={quiet}
                     onClick={() =>
-                      void act(() =>
-                        del(`${path}?media=${encodeURIComponent(id)}`),
-                      )
+                      void confirm({
+                        title: `Remove ${which}?`,
+                        body: `Customers no longer see it on ${name}. To have it back, add it again.`,
+                        ok: "Remove",
+                        danger: true,
+                      }).then((yes) => {
+                        if (yes)
+                          void act(() =>
+                            del(`${path}?media=${encodeURIComponent(id)}`),
+                          );
+                      })
                     }
                   >
                     Remove
@@ -220,6 +230,7 @@ export function ProductPhotos({
         onRetry={() => void send(failed.map((f) => f.pick))}
       />
       <ErrorBox error={error} />
+      {node}
     </div>
   );
 }
@@ -238,11 +249,20 @@ export function PendingPhotos({
 }) {
   const [urls, setUrls] = useState<Map<File, string>>(new Map());
   useEffect(() => {
-    const m = new Map<File, string>();
+    // Read as data: the page's security rules show no blob: pictures.
+    let live = true;
     for (const p of picks)
-      if ("file" in p) m.set(p.file, URL.createObjectURL(p.file));
-    setUrls(m);
-    return () => m.forEach((u) => URL.revokeObjectURL(u));
+      if ("file" in p) {
+        const r = new FileReader();
+        r.onload = () => {
+          if (live && typeof r.result === "string")
+            setUrls((m) => new Map(m).set(p.file, r.result as string));
+        };
+        r.readAsDataURL(p.file);
+      }
+    return () => {
+      live = false;
+    };
   }, [picks]);
   return (
     <div className="tk-product-photos">

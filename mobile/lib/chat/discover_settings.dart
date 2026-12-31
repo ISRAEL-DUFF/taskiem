@@ -253,7 +253,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                       padding: const EdgeInsets.only(left: 48, right: 4),
                       child: TkWordsLine(
                         TkInWords(
-                          label: s.default_ ? 'Use the default: on while you’re found in Explore' : 'Use the default: off while you aren’t found in Explore',
+                          label: s.default_ ? 'Use the default: on while you’re found in Explore or your shop page is up' : 'Use the default: off while you aren’t found in Explore and have no shop page up',
                           size: 15,
                           flush: true,
                           onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(default_: true)),

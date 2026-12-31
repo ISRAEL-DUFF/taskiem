@@ -278,7 +278,12 @@ This sends the customer a message with the invoice. The invoice is for what is l
 
 **On the web**
 
-The web has no button for this. Use the phone.
+1. In the menu, choose **Chat**, then the customer.
+2. Press the three dots at the top, then **Sales**, and open the sale for this order.
+3. Press **Invoice this order**. It shows only when the order counts as a sale, has something left to pay and has no invoice yet.
+4. A box shows what is left to pay. Press **Send the invoice**.
+
+The order's own page has no button for this.
 
 **On the phone**
 

@@ -42,6 +42,9 @@ export interface ChatAlert {
   /** In the answer to "stock": the open order the item is already on
    * (P-K2M9PA); it has no reorder then. */
   on_order?: string;
+  /** On one of the low stock alerts: how many more items are low than are
+   * listed (five of a kind are). */
+  more_low?: number;
   reorder?: {
     link: string;
     supplier: string;

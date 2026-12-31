@@ -66,6 +66,7 @@ import {
   slugError,
   slugify,
   thumb,
+  typeWords,
   tidy,
   type Catalogue,
   type Columns,
@@ -220,8 +221,17 @@ function StorefrontEditor({
   };
 
   const publish = async () => {
-    if (dirty) await save();
-    const out = await tidy(post<SF>("/v1/storefront/publish"));
+    setNotice("");
+    const wasDirty = dirty;
+    if (wasDirty) await save();
+    let out: SF;
+    try {
+      out = await tidy(post<SF>("/v1/storefront/publish"));
+    } catch (e) {
+      // Beside why it was refused: what did happen.
+      setNotice(wasDirty ? "Your changes are saved, but they are not on your page." : "");
+      throw e;
+    }
     changed(out, publishNotice(out));
     setCatalogueTick((n) => n + 1);
     reloadTrust();
@@ -415,6 +425,13 @@ function StorefrontEditor({
                         Changes show on your page once you publish them.
                       </span>
                     )}
+                    {!dirty && live && saved.waiting_changes && (
+                      <span className="hint" data-testid="sf-waiting">
+                        You have saved changes that customers do not see yet.
+                        Press Publish to show them. Turning one of your pages on
+                        or off, or changing your page in chat, shows them too.
+                      </span>
+                    )}
                   </div>
                 )}
               </>
@@ -510,7 +527,7 @@ function StorefrontEditor({
             </p>
             <TextInput
               label="Map search"
-              hint="What a map link searches for. Left empty, your name and address are used."
+              hint="What the Directions button looks for. Left empty, your name and address are used; with no address either, there is no Directions button."
               value={form.text.map_query}
               max={LIMITS.map_query}
               onChange={(v) => setText("map_query", v)}
@@ -931,7 +948,7 @@ function CatalogueMapping({
                     ? `${m.label} column`
                     : `${m.label} column (optional)`
                 }
-                hint={`${m.help} (${m.types.join(" or ")}).`}
+                hint={`${m.help} (${typeWords(m.types)}).`}
               >
                 <select
                   value={form.columns[m.key] ?? ""}
@@ -1493,9 +1510,12 @@ function CloseDialog({
 /** The storefront's pages: the page itself, the orders it brings, and its bookings. */
 export function StorefrontTabs() {
   const desk = useMediaQuery(DESK_FROM);
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const orders = areaOn(me?.areas, "orders");
   const stock = areaOn(me?.areas, "stock");
+  // Only what this person may open: a cashier has Stock, not the page.
+  const runs = can("storefront.manage");
+  const handles = can("storefront.manage|order.handle");
   // A field agent never sees customers' orders or bookings (docs/agents.md).
   if (currentAgentSession()) return null;
   const tab = (to: string, label: string, end = false) => (
@@ -1504,17 +1524,17 @@ export function StorefrontTabs() {
     </NavLink>
   );
   const groups = [
-    { name: "Your page", links: [tab("/storefront", "Page", true), tab("/storefront/look", "Look"), tab("/storefront/fronts", "Fronts")] },
+    { name: "Your page", links: !runs ? [] : [tab("/storefront", "Page", true), tab("/storefront/look", "Look"), tab("/storefront/fronts", "Fronts")] },
     {
       name: "Customers",
       links: [
-        orders && tab("/orders", "Orders"),
-        tab("/storefront/bookings", "Bookings"),
-        tab("/storefront/riders", "Riders", true),
-        tab("/storefront/deliveries", "Deliveries"),
+        orders && handles && tab("/orders", "Orders"),
+        runs && tab("/storefront/bookings", "Bookings"),
+        handles && tab("/storefront/riders", "Riders", true),
+        handles && tab("/storefront/deliveries", "Deliveries"),
       ],
     },
-    { name: "Goods", links: stock ? [tab("/storefront/stock", "Stock"), tab("/storefront/suppliers", "Suppliers"), tab("/storefront/price-lists", "Price lists")] : [] },
+    { name: "Goods", links: stock ? [tab("/storefront/stock", "Stock"), runs && tab("/storefront/suppliers", "Suppliers"), tab("/storefront/price-lists", "Price lists")] : [] },
   ];
   const own = <AreaPageTabs key="own" areas={["storefront", ...(orders ? ["orders"] : []), ...(stock ? ["stock"] : [])]} />;
   if (desk) return <TabGroups label="Storefront" groups={groups.map((g, i) => (i === 0 ? { ...g, links: [...g.links, own] } : g))} />;

@@ -142,7 +142,9 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			{"unmatched", `SELECT e.id::text, e.id, NULL::uuid, l.left_kobo,
 				` + nairaSQL("l.left_kobo") + ` || ' came in on ' || e.channel || ' on ' || to_char(COALESCE(e.occurred_at, e.recorded_at) AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' and matches no invoice yet. ' || l.why
 				FROM money_entries e JOIN money_match_state s ON s.entry_id = e.id
-				CROSS JOIN LATERAL (SELECT COALESCE(taskiem_money_entry_left(e.id), 0) AS left_kobo, taskiem_money_could_be_owed(e.id) AS why) l
+				CROSS JOIN LATERAL (SELECT COALESCE(taskiem_money_entry_left(e.id), 0) AS left_kobo, 
+					-- named no invoice picked only for being bigger (matching.OwedWords)
+					regexp_replace(taskiem_money_could_be_owed(e.id), '^It could be for .* \(it takes part payments\)\.$', 'It could be part of what a customer owes. Check who paid before you match it.') AS why) l
 				WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled' AND e.kind IN ('payment', 'account_credit', 'statement')
 				  AND e.currency = 'NGN' AND s.state IN ('unmatched', 'suggested') AND e.recorded_at < $2
 				  AND l.left_kobo > 0 AND l.why IS NOT NULL
@@ -218,14 +220,15 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				FROM rider_remittances m LEFT JOIN dispatch_settings s ON s.tenant_id = m.tenant_id
 				WHERE m.tenant_id = $1 AND m.settled_at IS NULL
 				GROUP BY m.rider_id, s.owe_limit_kobo HAVING sum(m.amount_kobo - m.paid_kobo) > COALESCE(s.owe_limit_kobo, 2000000)`},
-			// Stock (stock K4): a sale of more than the shelf had, a count
+			// Stock (stock K4): a sale of more than the shelf had (never a
+			// number taken off by hand, where nothing was sold), a count
 			// below zero in the table, and a count's loss above the
 			// business's limit (₦5,000 unless set), each valued at the
 			// item's cost when it moved (else its last known cost; units
 			// only where it has none). They stay until closed.
 			{"stock_short", `SELECT m.id::text, NULL::uuid, NULL::uuid, m.short * ` + stockCostSQL + `,
 				'sold ' || m.short || ' more ' || m.item || ' than the stock held' || COALESCE(' (' || m.reference || ')', '') || ', worth ' || ` + nairaSQL("(m.short * "+stockCostSQL+")") + ` || ' at cost'
-				FROM stock_movements m WHERE m.tenant_id = $1 AND m.short > 0`},
+				FROM stock_movements m WHERE m.tenant_id = $1 AND m.short > 0 AND m.reason IN ('sale', 'order')`},
 			{"stock_negative", `SELECT m.id::text, NULL::uuid, NULL::uuid, -m.count_after * ` + stockCostSQL + `,
 				m.item || ' went below zero (' || m.count_after || ') in your table, worth ' || ` + nairaSQL("(-m.count_after * "+stockCostSQL+")") + ` || ' at cost'
 				FROM stock_movements m WHERE m.tenant_id = $1 AND m.count_after < 0`},

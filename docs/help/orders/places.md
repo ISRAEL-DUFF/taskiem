@@ -65,7 +65,7 @@ The **Orders** part of Taskiem must be on for your business. An owner turns it o
 
 1. In the menu, choose **Orders**, then **Settings**.
 2. Under **Places**, press **Add a place**.
-3. Type its **Name**, such as Lekki shop, up to 60 letters. Two places can have the same name, so choose one that your staff and customers will not mix up.
+3. Type its **Name**, such as Lekki shop, up to 60 letters. Two places cannot have the same name.
 4. Type its **Address**. Customers who collect there see it.
 5. Leave **Customers can pick up here** on if customers can collect there. Turn it off for a kitchen that only sends out deliveries.
 6. Under **Delivery areas it serves**, press each area this place delivers to.
@@ -146,7 +146,7 @@ You cannot set hours in chat. Use the web or the phone.
 
 ### Put your places in order
 
-The order matters when two places serve the same delivery area. The one higher in the list gets the orders. Your main place always stays first, even if you try to move it.
+The order matters when two places serve the same delivery area. The one higher in the list gets the orders. Your main place always stays first, so it cannot be moved, and nothing can go above it.
 
 **On the web**
 
@@ -200,7 +200,7 @@ You cannot do this in chat. Use the web or the phone.
 
 ### Close a place
 
-Closing cannot be undone. Its open orders move to your main place, and customers are not told. The box reminds you of this. Before you close it, tell any customer who was going to collect there.
+Closing cannot be undone. Its open orders move to your main place. Customers with an accepted order to collect there are sent your main place's address, so make sure it is right first. The box reminds you of this.
 
 **On the web**
 
@@ -218,9 +218,9 @@ Closing cannot be undone. Its open orders move to your main place, and customers
 
 You cannot close a place in chat. Use the web or the phone.
 
-**What happens next:** the place goes from your list, and customers can no longer choose it. Its open orders are now at your main place. Staff who worked only there now see your main place's orders.
+**What happens next:** the place goes from your list, and customers can no longer choose it. Its open orders are now at your main place. Each customer with an accepted order to collect there is told where to collect it now, if your main place has an address. Staff who worked only there now see your main place's orders.
 
-**To undo it:** a closed place cannot be opened again. You can add a new place with the same name and address, but the orders stay at your main place.
+**To undo it:** a closed place cannot be opened again. You can add a new place with the same name and address, but the orders stay at your main place, and customers who were told to go there are not told again.
 
 ### Give the address where customers collect
 
@@ -356,7 +356,9 @@ You choose only when the business has two or more places where you can collect. 
 - **When an order to collect is ready**, the message says the place's name and address.
 - **When you turn on "Accept orders by itself"**, customers whose orders were waiting at that place are told they are accepted.
 
-Nobody is told when you add, change or close a place, or when you change who works where. There is no setting to turn off the messages above.
+- **When you close a place**, each customer with an accepted order to collect there is told your main place's address, in the same way.
+
+Nobody is told when you add or change a place, or when you change who works where. There is no setting to turn off the messages above.
 
 ## If something goes wrong
 
@@ -374,15 +376,16 @@ Nobody is told when you add, change or close a place, or when you change who wor
 | "A place's name is 1 to 60 characters." | Make the name shorter. |
 | "An address is at most 300 characters." | Make the address shorter. |
 | An area "is not one of your shop's delivery areas" | That area was taken off your order form. On the web, press the area to take it off the place, then save. |
+| "You already have a place called" and the name | Another of your places has that name. Choose one that your staff and customers can tell apart, such as its street. |
 | "At most 50 places." | You have 50 places. Close one first. |
 | "Give Monday's opening and closing times.", or another day | Fill in both times for that day, or untick it. |
 | "Monday opens and closes at the same time.", or another day | Change one of the two times. |
 | "Open at least one day." (phone) | Turn on a day, or use your shop's hours. |
 | "Opening hours are times like 08:00 to 18:30" (phone) | Type each time with four numbers, such as 08:00. |
 
-### I pressed Up, but the place did not move
+### I cannot press Up on a place
 
-It is just below your main place. The main place always stays first, though the screen says the other one moved. Only the other places can change their order.
+It is just below your main place, and the main place always stays first. Only the other places can change their order.
 
 ### I can't close a place
 
@@ -419,7 +422,7 @@ They are asked only when two or more places have **Customers can pick up here** 
 - It cannot open a closed place again.
 - It cannot stop orders outside a place's opening hours.
 - It does not give each place its own prices, delivery fees, order steps or day end.
-- It does not tell customers when a place closes or its address changes.
+- It does not tell customers when a place's address changes.
 - In a chat, a customer is shown at most 10 places in the list. If you have more, they can still type the name of the one they want. Buttons show only when there are three places or fewer.
 - Staff by place does not limit everything in the chat with Taskiem. Do not rely on it to keep a branch's orders private.
 
@@ -435,7 +438,7 @@ They are asked only when two or more places have **Customers can pick up here** 
 
 **Can I limit an admin to one place?** No. Owners, admins and others who manage the shop always see every place.
 
-**What happens to open orders when I close a branch?** They move to your main place. The customers are not told.
+**What happens to open orders when I close a branch?** They move to your main place. Customers with an accepted order to collect there are sent your main place's address.
 
 **Can I bring back a branch I closed?** No. Add it again as a new place.
 

@@ -156,6 +156,73 @@ type entry struct {
 	nameClash bool
 }
 
+// offer rates a target, numbered number, for the entry with score, reading
+// what a bank statement leaves out or puts elsewhere: a line with a day and
+// no time is taken as the end of its day (the invoice may have gone out
+// that morning), and a number standing alone in the bank's description is
+// read as the reference is. Either is offered for a person to confirm,
+// never strong enough to match by itself.
+func (e *entry) offer(number string, score func(reference string, when time.Time) (Suggestion, bool)) (Suggestion, bool) {
+	s, ok := score(e.Reference, e.When)
+	when := e.When
+	if !ok && e.dayOnly() {
+		when = when.Add(24*time.Hour - time.Second)
+		if s, ok = score(e.Reference, when); ok {
+			s.Score = min(s.Score, Auto-1)
+		}
+	}
+	if e.Kind == "statement" && !mentions(e.Reference, number) && namesNumber(e.Description, number) {
+		if d, dok := score(e.Reference+" "+number, when); dok && (!ok || d.Score > s.Score) {
+			d.Score = max(s.Score, min(d.Score, Auto-1))
+			if !ok {
+				d.Score = min(d.Score, Auto-1)
+			}
+			for i, r := range d.Reasons {
+				if r == "the reference mentions "+number {
+					d.Reasons[i] = "the bank's description names " + number
+				}
+			}
+			return d, d.Score >= Suggest
+		}
+	}
+	return s, ok
+}
+
+// dayOnly reports whether the entry is a statement line that gives its day
+// and no time: midnight, here or in UTC.
+func (e *entry) dayOnly() bool {
+	if e.Kind != "statement" {
+		return false
+	}
+	for _, t := range []time.Time{e.When.UTC(), e.When.In(lagos)} {
+		if h, m, s := t.Clock(); h == 0 && m == 0 && s == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// namesNumber reports whether words name an invoice's or order's number by
+// itself ("TRF/INV-0104/ADA", "inv 0104"), never inside a longer one; a
+// number of digits alone is not looked for, as banks write many.
+func namesNumber(words, number string) bool {
+	parts := strings.FieldsFunc(strings.ToLower(number), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	if len(strings.Join(parts, "")) < 4 || !strings.ContainsFunc(number, unicode.IsLetter) {
+		return false
+	}
+	want := strings.Join(parts, "")
+	in := strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i := range in {
+		got := ""
+		for j := i; j < len(in) && len(got) < len(want); j++ {
+			if got += in[j]; got == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // HeldCurrency is why money in another currency waits for a person:
 // invoices and orders are in naira, and Taskiem does not convert.
 func HeldCurrency(currency string) string {
@@ -415,7 +482,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e *entry) error
 			if nameMatch(e.Payer, x.Customer.Name) == 2 {
 				e.nameClash = true
 			}
-			if s, ok := ScoreRemembered(e.AmountKobo, e.Payer, e.Reference, e.When, x, remembered[x.CustomerID()]); ok {
+			if s, ok := e.offer(x.Number, func(reference string, when time.Time) (Suggestion, bool) {
+				return ScoreRemembered(e.AmountKobo, e.Payer, reference, when, x, remembered[x.CustomerID()])
+			}); ok {
 				found = append(found, s)
 			}
 		}
@@ -430,7 +499,9 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e *entry) error
 			if nameMatch(e.Payer, x.Customer.Name) == 2 {
 				e.nameClash = true
 			}
-			if s, ok := ScoreOrderRemembered(e.AmountKobo, e.Payer, e.Reference, e.When, x, remembered[x.CustomerID()]); ok {
+			if s, ok := e.offer(x.Reference, func(reference string, when time.Time) (Suggestion, bool) {
+				return ScoreOrderRemembered(e.AmountKobo, e.Payer, reference, when, x, remembered[x.CustomerID()])
+			}); ok {
 				found = append(found, s)
 			}
 		}

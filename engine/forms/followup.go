@@ -445,6 +445,8 @@ type LeftRow struct {
 	// Outcome is why it was not followed up: capped, stopped, limit, off,
 	// stale or failed; empty while waiting or held, or once followed up.
 	Outcome string `json:"outcome,omitempty"`
+
+	lines []ChoiceLine // a basket's, for Product
 }
 
 // Left reads a form's counts since since and the records it keeps.
@@ -464,11 +466,42 @@ func Left(ctx context.Context, tx pgx.Tx, tenant, scope uuid.UUID, since time.Ti
 		var x LeftRow
 		var ch Choice
 		err := r.Scan(&x.ID, &x.Kind, &x.Contact, &ch, &x.At, &x.Waiting, &x.FollowedAt, &x.CameBackAt, &x.Channel, &x.Outcome)
-		x.Package, x.Zone = ch.Package, ch.Zone
+		x.Package, x.Zone, x.lines = ch.Package, ch.Zone, ch.Lines
 		if x.Outcome == "followed" {
 			x.Outcome = ""
 		}
 		return x, err
 	})
-	return sum, list, err
+	if err != nil {
+		return sum, nil, err
+	}
+	for i := range list {
+		if list[i].Product, err = linesWords(ctx, tx, tenant, list[i].lines); err != nil {
+			return sum, nil, err
+		}
+	}
+	return sum, list, nil
+}
+
+// linesWords is a basket as the owner reads it: "2 × Jollof rice, 1 ×
+// Malt", the first three of a longer one and how many more; "" for none.
+func linesWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []ChoiceLine) (string, error) {
+	const most = 3
+	var words []string
+	for _, l := range lines[:min(len(lines), most)] {
+		name := ""
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT c.item->>'name' FROM storefront_catalogue c JOIN storefronts s ON s.id = c.storefront_id
+			WHERE s.tenant_id = $1 AND c.row_id = $2 LIMIT 1), '')`, tenant, l.ID).Scan(&name); err != nil {
+			return "", err
+		}
+		if name == "" {
+			name = "an item no longer on your page"
+		}
+		words = append(words, fmt.Sprintf("%d × %s", l.Qty, name))
+	}
+	out := strings.Join(words, ", ")
+	if n := len(lines) - most; n > 0 {
+		out += fmt.Sprintf(" and %d more", n)
+	}
+	return out, nil
 }

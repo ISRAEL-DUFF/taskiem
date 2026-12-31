@@ -109,6 +109,15 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 		"pay":        pay})
 }
 
+// doorPhoneErr refuses the number a rider calls at the door: none given, or
+// one Taskiem cannot reach.
+func doorPhoneErr(phone string) error {
+	if phone = strings.TrimSpace(phone); phone == "" {
+		return fmt.Errorf("%w: a delivery needs the phone number the rider calls at the door, like 0803 123 4567", errBadRequest)
+	}
+	return fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, phone)
+}
+
 // cleanChoice checks the choice's own shape and puts its phone in E.164.
 func (s *Server) cleanChoice(c *orderChoiceIn) error {
 	c.Fulfilment, c.Zone = strings.TrimSpace(c.Fulfilment), strings.TrimSpace(c.Zone)
@@ -125,7 +134,7 @@ func (s *Server) cleanChoice(c *orderChoiceIn) error {
 	if c.DeliverTo != nil && strings.TrimSpace(c.DeliverTo.Address) != "" {
 		e164, err := s.Purchases.Book.Phone(c.DeliverTo.Phone)
 		if err != nil {
-			return fmt.Errorf("%w: %s is not a mobile number Taskiem can reach (like 0803 123 4567)", errBadRequest, strings.TrimSpace(c.DeliverTo.Phone))
+			return doorPhoneErr(c.DeliverTo.Phone)
 		}
 		c.DeliverTo.Phone = e164
 	}

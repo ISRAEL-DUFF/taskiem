@@ -123,7 +123,7 @@ export function PaymentsPage({ openId, changed = 0, beside }: { openId?: string;
         description={
           you
             ? "Money sent from your Taskiem wallet: to someone you saved, or any account number the bank names. Each one is confirmed with your PIN or passkey."
-            : "People paid from your business's own payments account. Each one is checked with the bank and confirmed with a passkey."
+            : "People paid from your business's own payments account. Each one is checked with the bank and confirmed with your passkey, or your PIN for small amounts."
         }
         actions={buttons}
       />

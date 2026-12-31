@@ -51,7 +51,7 @@ Example: Amaka writes "I want 2 jollof rice and 1 parfait, deliver to 12 Herbert
 - **Phone:** tap **Chats** at the bottom, then the customer, under **Customers**. The slip is above the box. Tap **See the order** to see all of it.
 - **Chat:** your own chat with Taskiem shows "Order from" and the customer's name when a slip is waiting. Tap **Open the order** to go to that customer's chat. You cannot fill in a slip by typing to Taskiem.
 
-Orders sent to customers who have not answered are listed under **Waiting for the customer**. On the web it is at the top of **Orders**, **All customer orders**. On the phone it is on the **Orders** tab.
+Orders sent to customers who have not answered are listed under **Waiting for their answer**. On the web it is at the top of **Orders**, **All customer orders**. On the phone it is on the **Orders** tab.
 
 ## Who can use it
 
@@ -68,7 +68,7 @@ These may not be on yet for every business: WhatsApp, voice notes, and reading a
 
 ### Check and confirm an order a customer wrote
 
-Confirming makes a real order and sends the customer a message. Neither the web nor the phone asks "are you sure?", so check the slip first.
+Confirming makes a real order and sends the customer a message. You are asked once more before it happens. Confirm only an order the customer has agreed to: to ask them first, see "Send the order to the customer to confirm".
 
 **On the web**
 
@@ -76,13 +76,13 @@ Confirming makes a real order and sends the customer a message. Neither the web 
 2. On the slip, press the arrow to open it.
 3. Compare each line with **They wrote**, then check the address, the delivery fee and the total.
 4. If you typed an address or a fee, press **Save**. What you typed is not on the order until you save it.
-5. Press **Confirm**. You see "Order confirmed", and the slip leaves the chat. The order is now on the Orders page, and in the customer's **Sales**.
+5. Press **Confirm**, then **Confirm it**. You see "Order confirmed", and the slip leaves the chat. The order is now on the Orders page, and in the customer's **Sales**.
 
 **On the phone**
 
 1. Tap **Chats**, then the customer.
 2. On the slip, tap **See the order** and check every line, the address, the delivery fee and the total.
-3. Tap **Confirm**. If they are picking up and you have more than one shop, the phone asks "Where will they pick it up?" Choose the shop. The slip then leaves the chat, and the order is in the **Orders** tab.
+3. Tap **Confirm**. If they are picking up and you have more than one shop, the phone asks "Where will they pick it up?" Choose the shop. Then tap **Confirm it**. The slip then leaves the chat, and the order is in the **Orders** tab.
 
 **In chat**
 
@@ -94,13 +94,13 @@ You cannot confirm an order by typing to Taskiem. Tap **Open the order** on the 
 
 ### Make the order straight from their message
 
-Under the customer's message is a card, **An order in their words**. Use it when it is right as it stands. Making the order sends the customer a message, and you are not asked "are you sure?".
+Under the customer's message is a card, **An order in their words**. Use it when it is right as it stands. Making the order sends the customer a message.
 
 **On the web**
 
 1. In the customer's chat, find the card under their message and read it.
 2. If it asks **Pick up from**, choose the shop.
-3. Press **Make the order**. You see "Order AD-3HZ8YY made".
+3. Press **Make the order**. A box shows the order. Press **Make it**. You see "Order AD-3HZ8YY made".
 4. If something is wrong, press **Change it** instead. The slip opens for you to correct.
 
 **On the phone**
@@ -127,16 +127,16 @@ Use this when Taskiem did not make a slip, or you agreed the order in several me
 2. The slip says **New**. Press **Add items** and choose each thing they want. Press + for more of it.
 3. Under **How they get it**, choose **Delivered** or **They pick it up**, and fill in what it asks.
 4. Under **How they pay**, choose how.
-5. Press **Confirm**. The customer is sent the order.
+5. Press **Confirm**, then **Confirm it**. The customer is sent the order.
 
 **On the phone**
 
 1. Open the customer's chat and tap **Start an order**, above the box.
 2. The slip says **New**. Tap **Add items** and choose the first thing they want. The whole order then opens, for you to add the rest.
 3. Choose how they get it and how they pay.
-4. Tap **Confirm**. The customer is sent the order.
+4. Tap **Confirm**, then **Confirm it**. The customer is sent the order.
 
-You can also use **New order** on the phone. It has your whole product list on one page, and it can send the order to the customer to confirm first.
+You can also use **New order** on the phone. It has your whole product list on one page.
 
 **In chat**
 
@@ -205,7 +205,9 @@ Some items have choices, such as Regular or Large, or extras.
 
 **On the phone**
 
-The slip on the phone does not show these choices, and you cannot change them there. The first choice of each kind, such as Regular, is used. Change it on the web. Or drop the slip and use **New order**, which asks for the choices when you add the item.
+1. Tap **See the order**. The choices an item has are under it. Until you choose, the first of each kind, such as Regular, is used.
+2. Tap **Change the choices** under the item.
+3. Tap the ones the customer wants, then **Save**.
 
 **In chat**
 
@@ -285,20 +287,64 @@ You cannot do this by typing to Taskiem.
 
 **To undo it:** a message that was sent cannot be taken back. You can still settle the lines without waiting.
 
+### Write a note on the order
+
+The customer sees this note on the order, so write nothing private in it.
+
+**On the web**
+
+1. Open the slip and type in **Note, they see it on the order**, up to 500 letters.
+2. Press **Save the note**. If you do not, **Confirm** saves it for you first.
+
+**On the phone**
+
+1. Tap **See the order**.
+2. Type in **Note, they see it on the order**, then tap **Save** beside it.
+
+**In chat**
+
+You cannot do this by typing to Taskiem.
+
+**What happens next:** the slip shows "Note:" and the words. If the customer gave a note in their own message, it is in the same box. What you type takes its place.
+
+**To undo it:** clear the box and save it again, before you confirm.
+
+### Send the order to the customer to confirm
+
+Use this when you wrote the order and want the customer to say yes before it is made. It sends the customer a message. The button shows when nothing on the slip is unclear.
+
+**On the web**
+
+1. In the customer's chat, open the slip and check it.
+2. Press **Send to them to confirm**. You see "Sent to them to confirm".
+
+**On the phone**
+
+1. In the customer's chat, tap **See the order** and check it.
+2. Tap **Send to confirm**. You see "Sent to them to confirm".
+
+**In chat**
+
+You cannot do this by typing to Taskiem.
+
+**What happens next:** they get the items, the total and "Reply YES to confirm it, or tell us what to change." Their yes makes the order. Until then the slip says **Waiting for them**.
+
+**To undo it:** a message that was sent cannot be taken back. Change the slip and send it again, or drop it.
+
 ### Send the order again after changing it
 
-Only an order that was already sent to the customer to confirm can be sent again. The first time is done with **New order** on the phone. Sending again messages the customer.
+Only an order that was already sent to the customer to confirm can be sent again. Sending again messages the customer.
 
 **On the web**
 
 1. In the customer's chat, open the slip marked **Changed** and check it.
 2. Press **Send again**. You see "Sent again".
 
-You can also do it from **Orders**, **All customer orders**, under **Waiting for the customer**. There the web asks you to confirm first.
+You can also do it from **Orders**, **All customer orders**, under **Waiting for their answer**. There the web asks you to confirm first.
 
 **On the phone**
 
-1. In the customer's chat, tap **Send again** on the slip. Or tap the **Orders** tab, and **Send again** beside their name under **Waiting for the customer**. There the phone asks you to confirm first.
+1. In the customer's chat, tap **Send again** on the slip. Or tap the **Orders** tab, and **Send again** beside their name under **Waiting for their answer**. There the phone asks you to confirm first.
 
 **In chat**
 
@@ -310,15 +356,15 @@ You cannot do this by typing to Taskiem.
 
 ### Drop a slip
 
-Dropping cannot be undone, and you are not asked "are you sure?".
+Dropping cannot be undone. You are asked before it happens.
 
 **On the web**
 
-1. In the customer's chat, press **Drop** on the slip. You see "Order dropped".
+1. In the customer's chat, press **Drop** on the slip, then **Drop it**. You see "Order dropped".
 
 **On the phone**
 
-1. In the customer's chat, tap **Drop** on the slip.
+1. In the customer's chat, tap **Drop** on the slip, then **Drop it**. To stop, tap **Keep it**.
 
 **In chat**
 
@@ -412,7 +458,7 @@ There are no settings on the slip itself. These, set elsewhere, change what it s
 All of these go to the customer in the same chat.
 
 - **Ask them**: "To get your order right:" and the questions, numbered.
-- **Send again**: "Here is your order:", the items and the total, then "Reply YES to confirm it, or tell us what to change." A **Confirm** button may come with it.
+- **Send to them to confirm** or **Send again**: "Here is your order:", the items and the total, then "Reply YES to confirm it, or tell us what to change." A **Confirm** button may come with it.
 - **Confirm** or **Make the order**: "Your order AD-3HZ8YY:", the items, the delivery or the pickup address, and the total. If you marked something as not sold, it says "Sorry, we don't sell:" and what they asked for. It ends with how they pay, except when you said you would arrange payment.
 - **Their yes to an order that has changed or cannot be made now**: "Thanks, we'll get back to you shortly."
 - **Not paid in 48 hours**: "Your order AD-3HZ8YY was not paid in time, so it is cancelled. Write to us to order again."
@@ -483,8 +529,6 @@ A confirmed order cannot be changed. Tell whoever is delivering, or cancel the o
 
 - It does not confirm an order by itself. Either you press **Confirm** or the customer says yes.
 - It does not read orders that customers type in the Taskiem app.
-- The slip cannot send a finished order to a customer to confirm for the first time. Use **New order** on the phone.
-- The slip has no box to write a note. A note the customer gave, or one written in **New order**, is only shown.
 - It cannot change the price of an item that has a price. Change it in your products.
 - It cannot give a discount.
 - One slip holds up to 30 lines, a product name up to 120 letters, an address up to 300 letters and a note up to 500 letters.
@@ -493,6 +537,8 @@ A confirmed order cannot be changed. Tell whoever is delivering, or cancel the o
 ## Questions people ask
 
 **Does Taskiem confirm the order without me?** No. It only fills in the slip. You confirm it, or the customer does by saying yes to an order you sent them.
+
+**Can the customer say yes before the order is made?** Yes. Press **Send to them to confirm** on the slip. Their yes makes it.
 
 **Must I pay for AI to use this?** No. A plain order such as "I want 2 jollof rice and 1 parfait" is read without it. AI helps with looser words and with answers to your questions.
 

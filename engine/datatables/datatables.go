@@ -260,6 +260,9 @@ var (
 	dateRe  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
+// lagos is Nigeria's time, for a date and time typed without a zone.
+var lagos = time.FixedZone("WAT", 3600)
+
 // CheckValue checks one value against its column's type and returns it
 // as the data API should get it: text as a string, integer as an int64,
 // number as a float64, boolean as a bool, date as YYYY-MM-DD, datetime as
@@ -359,14 +362,16 @@ func CheckValue(c Column, v any) (any, error) {
 	case "datetime":
 		s, ok := v.(string)
 		if !ok {
-			return nil, bad("a date and time, like 2026-10-17T09:30:00+01:00")
+			return nil, bad("a date and time, like 2026-10-17 09:30")
 		}
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
 			if d, err2 := time.Parse("2006-01-02 15:04:05", s); err2 == nil {
 				t = d.UTC()
+			} else if d, err2 := time.ParseInLocation("2006-01-02 15:04", strings.Replace(s, "T", " ", 1), lagos); err2 == nil {
+				t = d // typed by a person: Nigeria's time
 			} else {
-				return nil, bad("a date and time, like 2026-10-17T09:30:00+01:00")
+				return nil, bad("a date and time, like 2026-10-17 09:30")
 			}
 		}
 		return t.Format(time.RFC3339), nil

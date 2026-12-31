@@ -67,7 +67,7 @@ The next number can only go up. **You cannot bring it back down**, so check it b
 **On the web**
 
 1. In the menu, choose **Invoices**, then **Settings**.
-2. Type the **Number prefix**, such as `AK-`. Use letters, digits and -. Do not use /, because an invoice with / in its number does not open on its own page.
+2. Type the **Number prefix**, such as `AK-`. Use letters, digits, -, _ or /.
 3. Type the **Next number**. Under it you see "The next invoice is" and the number it will have.
 4. Press **Save settings**. You see "Settings saved".
 
@@ -81,7 +81,7 @@ The next number can only go up. **You cannot bring it back down**, so check it b
 
 You cannot change numbers from chat.
 
-**What happens next:** the next invoice gets the new number. Debts you write down in chat take numbers from the same list. Invoices you already made keep their numbers. If your numbers no longer start with INV-, you cannot void an invoice in chat by typing its number.
+**What happens next:** the next invoice gets the new number. Debts you write down in chat take numbers from the same list. Invoices you already made keep their numbers.
 
 **To undo it:** you can change the prefix back. The number cannot go back down.
 
@@ -237,7 +237,7 @@ You cannot change this from chat.
 ### Number prefix
 
 - **What it does:** sets what comes in front of each new invoice's number.
-- **Choices:** up to 12 characters: letters, digits, -, _ or /. Leave out /, because an invoice with / in its number does not open on its own page.
+- **Choices:** up to 12 characters: letters, digits, -, _ or /.
 - **Starts as:** INV-
 - **When you change it:** only new invoices and new debts use it.
 - **Who can change it:** anyone who can manage invoices.
@@ -347,7 +347,7 @@ Owners see these in Taskiem's notifications, and on WhatsApp or Telegram if they
 | "The prefix uses letters, digits, -, _ or / only." | Take out spaces and other signs. |
 | "The next number is a whole number, 1 or more." | Type figures only. |
 | "The next number can only move forward, so no number is given twice." | Type the number it shows, or a higher one. |
-| "The next number cannot go back below" and a number | Someone made an invoice while you had the page open. Open the page again, then make your change. |
+| "The next number cannot go back below" and a number | You typed a lower number than the one Taskiem has now. Type that number or a higher one. |
 
 ### The credit terms will not save
 

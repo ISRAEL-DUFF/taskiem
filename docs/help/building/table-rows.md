@@ -275,7 +275,7 @@ There are no settings here. These are the ways to write each kind of value:
 | Number | 5000, 5,000 or 2500.50 | 2500,50 |
 | Yes or no | yes or no | paid |
 | Date | 2026-10-17 | 17/10/2026 |
-| Date and time | 2026-10-17T09:30:00+01:00 | 9.30am |
+| Date and time | 2026-10-17 09:30 | 9.30am |
 | Phone number | 08031234567 or 2348031234567 | a name |
 | Email | ada@example.com | |
 

@@ -26,6 +26,7 @@ import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'groups.dart' show askSure;
 import 'order_places.dart' show PlacesPage, askAutoAccept;
 import 'pay_later_page.dart' show PayLaterPage, PayLaterRead, payLaterCount, readPayLater;
 
@@ -164,6 +165,17 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   Future<void> _rename(String field, String now, {required String title, bool empty = false}) async {
     final name = await showTkOpenSheet<String>(context, (_) => _NameSheet(title: title, name: now, empty: empty));
     if (name == null || name == now) return;
+    if (field == 'working2_name' && name.trim().isEmpty) {
+      // Its unfinished orders move on: said before, as no press brings
+      // them back.
+      final s = _s ?? const <String, dynamic>{};
+      final to = s['ready_on'] != false
+          ? _named(s, 'ready_name', 'Ready')
+          : s['on_the_way_on'] != false
+          ? _named(s, 'on_the_way_name', 'On the way')
+          : _named(s, 'working_name', 'Preparing');
+      if (!mounted || !await askSure(context, title: 'Stop using $now?', body: 'Unfinished orders in $now move to $to. Nobody is told.', ok: 'Stop using it', cancel: 'Keep it', icon: 'b-list') || !mounted) return;
+    }
     await _save({field: name});
   }
 

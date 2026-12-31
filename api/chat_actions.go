@@ -162,6 +162,11 @@ func ridersMay(p string, dispatch bool) func(*Server, *chat, areas.State) bool {
 }
 
 var (
+	// handsOver: those who may hand a shift over (postHandover's rule), so
+	// nobody fills it in to be refused at the end.
+	handsOver = func(_ *Server, c *chat, _ areas.State) bool {
+		return c.p.Can(PermInvoiceManage) || c.p.Can(PermStorefrontManage)
+	}
 	stockOn     = func(s *Server, _ *chat, _ areas.State) bool { return s.Stock.Ready() }
 	ordersOn    = func(s *Server, _ *chat, _ areas.State) bool { return s.Orders != nil }
 	purchasesOn = func(s *Server, _ *chat, _ areas.State) bool { return s.Purchases.Ready() }
@@ -266,7 +271,7 @@ var chatActions = []chatAction{
 	{ID: "sales.week", Topic: "sales", Title: "How we did this week", Line: "Sales, money in and out", Icon: "money", Does: doesShow, Opens: opensShow,
 		Shortcut: "how did we do this week", may: perm(PermTableRead)},
 	{ID: "sales.handover", Topic: "sales", Title: "Hand over a shift", Line: "Cash and stock at the change", Icon: "handover", Does: doesChanges, Opens: opensForm,
-		Shortcut: "/handover", Tool: "handover", may: both(permIn(PermTableRead, areas.Stock), stockOn)},
+		Shortcut: "/handover", Tool: "handover", may: both(permIn(PermTableRead, areas.Stock), stockOn, handsOver)},
 
 	// Stock
 	{ID: "stock.low", Topic: "stock", Title: "See what's low", Line: "Items about to run out", Icon: "stock", Does: doesShow, Opens: opensShow,

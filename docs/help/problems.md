@@ -4,165 +4,77 @@ Faults and gaps in Taskiem found on 28 December 2026 while every feature was lis
 
 When one is fixed, take it off this list and correct the help page it touches.
 
-## People are told something that is not so
-
-| Problem | Where | Checked |
-| --- | --- | --- |
-| Opening a wallet on the phone does not ask whose money it will hold, a choice made once on the web; the server picks one | `mobile/lib/chat/saved_accounts.dart:934`; `web/src/pages/ReceiveMoney.tsx:154`; `api/receive_money.go:296` | Yes |
-| The Payments page says every payment is confirmed with a passkey; a PIN or a fingerprint also works | `web/src/pages/Payments.tsx:96`; `mobile/lib/chat/payments_page.dart:296` | No |
-| The phone says customers' voice notes on Telegram are taken; they are taken on the business's own WhatsApp number and in the app | `mobile/lib/voice/voice_customers.dart:708`; `api/customer_chat.go:213` | No |
-| A new API key ends after 90 days, and the form that makes it does not say so | `api/auth.go:1111`; `web/src/pages/Members.tsx:369` | Partly |
-| Wallet messages on You say to change things "under Account"; You has no such page | `api/you_wallet.go:534`; `mobile/lib/chat/you_wallet.dart:699` | No |
-
-## A person gets stuck
-
-| Problem | Where | Checked |
-| --- | --- | --- |
-| Issuing one student's account number through Flutterwave fails on the phone, which never asks for the parent's BVN or NIN | `engine/schools/accounts.go:944`; `mobile/lib/school/students_page.dart:893` | Yes |
-| The voice bell's link always opens Questions | `web/src/pages/Voice.tsx` | No |
-
 ## Found while writing the Orders pages
 
-On 29 December 2026 the 16 Orders pages were written by doing the steps on the web and in chat in a demo business. Phone steps were read in the code, not tried. **Tried** says which it was for each fault. "State by SQL" means the order was put in that state in the database first, then used as normal.
+On 29 December 2026 the 16 Orders pages were written by doing the steps on the web and in chat in a demo business. On 31 December 2026 the list was gone over again: what is below is what is left. **Tried** says whether each fault was seen happening or read in the code.
 
-### Money, privacy and orders finished by mistake
+### For the user to decide
 
-| Problem | Where | Tried |
+| Question | Choices | What I would choose |
 | --- | --- | --- |
-| A customer can accept a quote when the business has no way to take money: their page stays on "We are preparing your payment" and the quote closes after 30 minutes. The owner is not told, before or after. | `engine/storefront/bookings.go` (acceptPrices); `engine/storefront/paystack.go:24`; `web/src/lib/orders.ts:408` | Stuck page yes; the missing choice read |
-
-### Someone who should be told is not
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| Closing a place moves its open orders to the main place. The box now warns that customers who chose to collect there are not told, but nothing tells them | `web/src/pages/OrderPlaces.tsx`; `api/order_places.go` | Yes |
-| The question, call-back and quote workflows were corrected on 29 December 2026: a question turned down is closed, and a declined quote is told to its customer. A business that turned them on before keeps its old copy until it installs them again | `templates/library/storefront-enquiry.json`, `storefront-callback.json` | Read only |
-| A customer who ordered to pay at once and did not pay is sent nothing when the order closes | `engine/storefront/orders.go` | Read only |
-| Messages about a whole refund, and about changed prices, are always in English, whatever language is chosen for customers | `engine/storefront/refunds.go:110`; `engine/storefront/transfers.go:211`; `engine/storefront/orders.go:764` | Read only |
-| **Only what needs me** is described as "Cancellations, failed payments, sold out, complaints". I found no message to staff for a customer's failed payment or a complaint. Those that exist (linked cancellations, low stock, money to send back) do not depend on the choice | `web/src/lib/orderDay.ts`; `mobile/lib/chat/order_notices.dart` | Read only |
+| Who besides the owner may read a question a customer sends, and see the number and best time of a call-back? Today a cashier, a shift manager or an admin sees that one came in and cannot help (`api/storefront_orders.go`; `engine/access/access.go`; the two workflows ask only the owner) | 1. Only the owner, as now. 2. The owner and admins. 3. Everyone who looks after orders, for these two only | 3: the customer wrote so that someone answers. Each look is recorded |
+| May a business set the deposit on a quote, and how long its price stands? The server takes both; no screen or chat command sets them, so every quote is 50% and 7 days (`engine/storefront/actions.go`) | 1. Leave both fixed. 2. Two boxes on the quote form's settings. 3. Asked with each price | 2 |
+| Should a place's opening hours stop orders? Today they are only shown in the app, and an order to collect at a place closed every day is taken (`api/order_places.go`) | 1. Only shown, as now. 2. Taken, and the customer is told when it opens. 3. Refused while closed | 2: no sale is lost, and nobody travels for nothing |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| What a customer asked for in a quote is not on the quote's page on the web or the phone. It is only in `quotes` (first 160 letters) and the owner's message, and `quotes` drops it once the price is sent | `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart`; `api/chat_fronts.go:1170` | Yes on the web, read on the phone |
-| A price is sent the moment it is typed, with no "are you sure", and cannot be changed or taken back. The owner can only cancel the quote and ask for a new request | `api/chat_fronts.go:1143`; `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart:950` | Yes on the web, read on the phone |
-| Only the owner can read a question, or see the number and best time of a call-back, and only the owner is asked to mark them done. A cashier or shift manager sees that one came in and cannot help | `api/storefront_orders.go:199`; `engine/access/access.go`; the two templates (`approver_role` owner) | Yes as a shift manager; cashier and admin read |
-| The deposit (50%) and how long a price stands (7 days) can be set by the server but on no screen and not in chat | `engine/storefront/actions.go:83`; `web/src/lib/orders.ts:408` | Read only |
-| Neither slip can send a finished order to the customer to confirm the first time. Only New order on the phone can | `web/src/pages/CustomerOrders.tsx:395`; `mobile/lib/chat/customer_orders.dart` | Yes on the web, read on the phone |
-| The phone's slip cannot show or change an item's choices | `mobile/lib/chat/customer_orders.dart` (`_line`) | Read only |
-| An order a customer types in the Taskiem app is not read into a slip; only WhatsApp ones are | `api/customer_chat.go:337` | Yes |
-| No place on either slip to write a note, and the customer's own words are shown as "Note to them" | `web/src/pages/CustomerOrders.tsx`; `mobile/lib/chat/customer_orders.dart` | Read only |
-| The web hides **Edit** on replies sent on WhatsApp, while the server supports it (it sends a follow-up) and the phone offers it. | `web/src/lib/edits.ts:72`, `api/message_edits.go:1006`, `mobile/lib/chat/customer.dart:1127` | Read only |
-| The web's page of a customer's sale has no **Send invoice**, **Remind them** or **Invoice this order**, though the server offers these actions and the phone has them. On the web you must go to the invoice's page, and I found no way there to invoice an order that has none. | `web/src/pages/Sales.tsx:394`, `mobile/lib/chat/sales.dart`, `api/sales.go` (actionsOf) | Yes (web), phone read |
-| On the web, **See in chat** on a customer's sale opens the chat, not the message about the sale; the phone goes to the message. | `web/src/lib/sales.ts:133` | Yes (web), phone read |
-| The list of orders that need a rider can be opened on the web only from the bar in the Taskiem chat, and only when nothing waits to be accepted | `web/src/pages/ChatOrderDay.tsx:85` | Yes |
-| Typing `orders settings` in chat is answered "No front is called settings. Your fronts: ...", with no way to the page | `api/chat_fronts.go` | Yes |
-| All customer orders shows only the newest 50 on the web and the phone, with no "more", no search and no dates | `api/storefront_orders.go:151`; `web/src/pages/StorefrontOrders.tsx:154` | Read only |
-| On the Orders page, Enter after pressing a filter presses the filter again instead of opening the order, and after choosing a Place the arrow keys change the place | `web/src/pages/OrderQueue.tsx` | Partly yes |
+| A business that turned on questions, call-backs or quotes before 29 December 2026 keeps its old workflow until it installs it again: a question turned down may stay **New**, and a declined quote is not told to its customer. Left: changing workflows a business already has needs a way to offer it the newer one, which is a new feature | `templates/library/storefront-enquiry.json`, `storefront-callback.json`, `storefront-quote.json` | Read only |
+| A price sent for a quote cannot be changed or taken back. Taskiem now asks before it is sent. Left: sending a second price, and closing the first one safely if the customer is paying it, is a new feature. The owner cancels the quote and asks for a new request | `engine/storefront/quotes.go` | Yes |
+| All customer orders has no search and no dates. **Show more** now gives up to 200. Left: search and dates are a new part of the page | `api/storefront_orders.go`; `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart` | Read only |
+| An order a customer types in the Taskiem app is not read into a slip; only WhatsApp ones are. Left on purpose: the app has its own shop to order from (`docs/spec/voice.md`) | `api/customer_chat.go` | Yes |
 
 ### Something said or shown is wrong, or hard to understand
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| The words for a deposit received ("We have your payment of ... is left to pay.") are in the catalogue, but no ready-made flow sends them | `engine/lang/messages/en.json` (deposit_received) | Read only |
-| A second price is answered "cannot be quoted: not allowed in the order's status: AD-ME57SV is price_changed; ..." (code words) | `api/chat_fronts.go:1153`; `engine/storefront/quotes.go:44` | Yes |
-| In chat, `order` with a quote's, question's or call-back's number says "waiting for you to accept", though there is nothing to accept. A quote with a price sent shows "Total: ₦0" there. The message to someone who asks for a price says "by SMS" also when it goes by email | `api/whatsapp_storefront.go`; `engine/lang/messages/en.json` | Yes |
-| The slip's message card keeps an old total after a change (₦9,000 beside ₦10,600), and a chosen extra is not visibly marked on the web | `web/src/pages/CustomerVoice.tsx`; `web/src/pages/CustomerOrders.tsx` | Yes |
-| A failed send shows code words: "whatsapp 400 (code 131026): ...". Two refusals also do: "(pickup_place_id)" and "needs table.edit" | `api/order_drafts_places.go`; `engine/lang/messages/en.json` | The first yes, the refusals read |
-| Two different lists are called **Waiting for the customer**. The one on the Orders page shows 0 while orders sent to confirm wait on All customer orders | `web/src/pages/WaitingOrders.tsx`; `web/src/pages/OrderQueue.tsx` | Yes |
-| **Make the order**, **Confirm** and **Drop** on the web slip have no "are you sure". Confirm messages the customer and Drop cannot be undone | `web/src/pages/CustomerOrders.tsx` | Yes |
-| The box that turns off Orders lists the same step names twice and calls them workflows | `web/src/pages/Areas.tsx` (TurnOff) | Yes |
-| A wrong step in the page's address shows "stage is one of to_accept, awaiting, working..." | the Orders page's server answer | Yes |
-| Removing the second step moves the unfinished orders in it to **Ready** with no warning | `engine/orderqueue/orderqueue.go:150`; `web/src/pages/OrderSettings.tsx` | Yes |
-| **Put in order**: pressing Up on the place under the main one says "Lekki shop moved up. An area two places serve goes to the first.", but nothing moves: the main place is always listed first | `engine/orderqueue/orderqueue.go:539`; `web/src/pages/OrderPlaces.tsx` | Yes |
-| A place's opening hours do nothing but show in the app. An order to collect at a place closed on every day was taken | `engine/db/migrations/01840_pickup_from.sql`; `api/order_places.go` | Yes |
-| Two places can have the same name, so customers and staff cannot tell them apart | `api/order_places.go` | Yes |
-| On All customer orders, an order from a linked business shows "—" for its total, "No online payment" when it is on credit (one paid as soon as it is accepted says so since 28 December 2026), and "No workflow is deployed for this form: set it up under Storefront." | `web/src/lib/orders.ts` (orderTotal); `engine/storefront/orders.go:1324` | Yes |
-| The clip button in a customer's chat says "Send a photo, PDF or voice note", but nothing there records a voice note: the web can only attach a sound file, and the phone has only a photo and a PDF. | `web/src/pages/CustomerChat.tsx:1061` | Web yes, phone read |
-| On the web, **Send again** on an invoice's page sends to the customer at once, with no question; the phone's **Remind them** asks first. | `web/src/pages/Invoices.tsx:1871` | Yes (web), phone read |
-| The chat's top line "Owes ₦5,500.00 on 1 invoice" and the Sales page's **Still owed** ₦8,500 differ for the same customer: the first leaves out accepted orders with no invoice. An owner can read it as the whole debt. | `web/src/pages/CustomerChat.tsx`; `api/sales.go` | Yes |
-| The web's **Archived** view shows "No archived chats." under an archived customer. | `web/src/pages/Links.tsx:931` | Yes |
-| Minor: **Sales** in the web chat menu is a plain link among menu items, without the menu item role, so a screen reader does not count it. | `web/src/pages/Sales.tsx:86` | Yes |
+| New, found while fixing: two messages to customers are always in English, whatever language is chosen for them: an order that cannot go ahead ("Sorry, ... cannot go ahead: ..."), and a booking whose payment link ran out | `engine/storefront/orders.go` (carryOn, checkTenant) | Read only |
+| The chat's top line "Owes ₦5,500.00 on 1 invoice" and the Sales page's **Still owed** ₦8,500 differ for the same customer: the first counts only invoices, and says so. Left: counting accepted orders there would also call an order that is paid on delivery a debt. The help page explains it | `web/src/pages/CustomerChat.tsx`; `api/sales.go` | Yes |
+| The words for a deposit received ("We have your payment of ... is left to pay.") are written, but no ready-made workflow sends them. The customer is told their payment is in, and is asked for the rest when the work is ready. Left: sending both would tell them twice | `engine/lang/messages/en.json` (deposit_received) | Read only |
 
 ## Found while writing the Invoices pages
 
-On 29 December 2026 the web and chat steps on the 7 Invoices pages were tried in demo businesses, except where a page's writer could only read the code; phone steps were read in the code and its pictures. No payment company can be connected there, so paying online was read only. **Tried** says which. Ten of the rows first listed here, the seven worst among them, were fixed the same day: money counted twice, a stock sale taking an invoice's money, receipts too long to send, and customers not told that an invoice changed or was cancelled.
+On 29 December 2026 the web and chat steps on the 7 Invoices pages were tried in demo businesses, except where a page's writer could only read the code; phone steps were read in the code and its pictures. No payment company can be connected there, so paying online was read only. **Tried** says which. The list was gone over again on 31 December 2026 and most of it was mended; what is here is what is left, and why.
 
 ### Money counted twice, lost, or on the wrong person
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| In chat, a list of items with a due date is misread. `invoice Zainab cake 5,000 and delivery 1,500 by Friday` offers an invoice to a customer called "Zainab cake 5,000 and delivery" for ₦1,500. | `api/whatsapp_invoices.go:130` | Yes |
-| Voiding a part-paid invoice leaves the money on the void invoice. It is not offered as credit, for a refund or in To match, and nothing warns you first. "The customer's money" then says Credit: None. The person must know to press Undo on the payment. Typing "void INV-0010" in chat refuses for this reason, but **Cancel invoice** in the chat's Invoices tool does it with no warning. | `web/src/pages/Invoices.tsx` (void box), `web/src/pages/ChatMoney.tsx` (`cancel`), `mobile/lib/chat/money_sheets.dart`, `engine/invoicing/invoicing.go` (`Void`) | Yes (web), phone read |
-| "It could be for INV-… (it takes part payments)" shows for almost any smaller payment and names whichever invoice comes first, whoever the customer is. It invites a match to the wrong customer, who then gets a receipt. | `engine/matching/unmatched.go` | Yes |
-| Undoing, on the invoice's page, a payment recorded by hand for a customer loses whose money it was. It goes to **To match** with a reference such as "chat:ee18e634-…" and "It could be for INV-0006", another customer's invoice. | `engine/invoicing/invoicing.go:1511` | Yes |
-| **Record payment** on a linked business counts on their invoice and puts a receipt in the shared chat. Taskiem's chat says "Their invoices on Taskiem are not changed: they pay those from their bills". The page and the chat also show different amounts for the same business (₦96,000 and ₦0). | `api/debtors.go:460`, `api/chat_debtors.go`, `api/who_search.go` | Yes |
-| There is no way to remove or correct an account number given to a customer. | `engine/invoicing/customers.go:94`, `web/src/pages/Invoices.tsx` (`GiveAccount`) | Yes |
+| Voiding a part-paid invoice leaves the money on the void invoice. It is not the customer's credit, not for a refund and not in To match. Every void box now says so first, and what to do instead; what should happen to the money is for the user to decide (below). | `engine/invoicing/invoicing.go` (`Void`) | Yes (web), phone read |
+| **Record payment** on a linked business counts on their invoice and puts a receipt in the shared chat, while Taskiem's chat says "Their invoices on Taskiem are not changed: they pay those from their bills". The page and the chat also show different amounts for the same business (₦96,000 and ₦0). For the user to decide (below). | `api/debtors.go`, `api/chat_debtors.go`, `api/who_search.go` | Yes |
+| There is no way to remove or correct an account number given to a customer. Needs a new feature: money may still come to the old number. | `engine/invoicing/customers.go` (`GiveAccount`), `web/src/pages/Invoices.tsx` (`GiveAccount`) | Yes |
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A customer who presses **Pay by transfer** on an invoice's card in the Taskiem app, when the business has no payment company, is sent to the invoice's page, which cannot take it either. The business is never told. It is told only when the page or a WhatsApp or Telegram button was used. | `api/customer_invoice_transfer.go`, `engine/invoicing/accounts.go:755` | Yes |
-| After **I didn't get it**, the web says "Told" and the customer's name even when the server answers that the message was not sent (`told: false`). | `web/src/pages/Invoices.tsx:2395`, `api/payment_claims.go:294` | Read only |
-| The notice to the seller, and the buyer's form on the web, say a payment made outside Taskiem counts "when the money reaches you and is matched". It counts when the seller confirms it. A seller can wait for something that never happens. | `engine/lang/messages/en.json:9668`, `web/src/pages/Bills.tsx:362` | Yes |
-| Recording a payment, or matching one, can send the customer a receipt. Undoing it tells them it was voided. The buttons and boxes do not say so first. | `web/src/pages/ChatOwing.tsx`, `web/src/pages/Invoices.tsx`, `api/receipts.go` | Yes |
-| A payment larger than the invoice, matched in one press, is said to be matched in full on the web and the phone ("₦40,800 matched to INV-0015"). The chat says "It is now paid." Neither says that the rest is still waiting. | `web/src/lib/invoices.ts` (`matchedLine`), `api/chat_money_in_card.go:523` | Yes in chat; web and phone read only |
-| A payment made for a customer who owes nothing becomes their credit, and the web does not say so. The message reads "Recorded ₦4,000 from" with no name. | `api/debtors.go` | Yes |
+| New, seen while mending the same thing for invoices: a customer who asks for an account number to pay an **order** in the Taskiem app, when the business has no payment company, is told to pay another way, but the business is never told. | `api/customer_order_transfer.go` | Read only |
 
 ### Someone gets stuck, or has to go somewhere else
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| An invoice whose number has a / in it cannot be opened. The settings allow / in the prefix ("Up to 12 letters, digits, -, _ or /."), but the invoice's page then says "not found", so it cannot be edited, amended or its payments undone. Only the short view in the Taskiem chat opens it, because it uses the invoice's id. Seen with AK/26-0100. | `engine/invoicing/invoicing.go:388` (`validPrefix`), `api/invoices.go:34` (the routes' `{id}`), `web/src/pages/Invoices.tsx:1756`; the phone builds the same path (read only) | Yes (web and server) |
-| Money from a bank statement dated the same day the invoice was sent is never suggested, even with the exact amount and the invoice's number. A statement line has no time, so it counts as midnight, before the invoice. A ₦20,100 transfer with "INV-0017" in its reference showed "It could be for INV-0015 (it takes part payments)", another customer's invoice. | `engine/matching/matching.go:623` | Yes |
-| A mistyped phone number cannot be corrected: the invoice counts as Sent though nothing went out, so it cannot be edited. It has to be voided and made again. | `engine/invoicing/invoicing.go:880` | Read only |
-| Linked businesses cannot be reminded from **Debtors**: "the customer has no phone number or email to send to". | `engine/invoicing/customerlink.go:249` | Yes |
-| When money is matched, explained or taken by a sale on the **To match** page, the card in the Taskiem chat goes on asking. Pressing it gives "this suggestion was closed" or "this suggestion was confirmed". | `api/chat_money_in_card.go` (only answers given in chat change the cards) | Yes |
-| A suggestion stays after its invoice is paid by other money. Pressing **Match** then says "Nothing is due on invoice INV-0012; it takes no more." | `engine/matching/confirm.go` (only the payment's own suggestions are closed) | Yes |
-| The web's list under **Match to another invoice or order…** looks only at the newest 50 invoices, paid ones too. An old invoice, the one most likely to be waiting for money, is not offered. The phone reads them all. | `web/src/pages/Invoices.tsx:262`, `engine/invoicing/invoicing.go:530` | Read only |
-| The chat's list for matching leaves out debts written in the debt book. The web's list leaves out those never sent. Only the chat's **Money** tool offers them. | `api/chat_alerts.go:924`, `web/src/lib/invoices.ts:967` | Yes |
-| In chat, only numbers that start with INV- can be voided by typing. A business that changed its prefix gets "Sorry, I did not understand that." for `void AK-0101`. | `api/invoice_words.go:33` | Yes |
-| "void the last invoice for Femi" is not understood when Femi is saved as "Femi Ade" and has two open invoices: Taskiem lists what he owes and does not say that nothing was voided. | `api/invoice_words.go` | Yes |
-| Saving any invoice setting sends the next number as it was when the page opened. If someone made an invoice since, ticking a box is refused with "The next number cannot go back below 104.", which seems to have nothing to do with it. | `web/src/pages/Invoices.tsx` (`SettingsEditor`), `engine/invoicing/invoicing.go` (`SaveSettings`) | Yes |
-| On the web, a customer's "I paid another way" card in their chat is labelled "PRODUCT" and has no **Confirm received** or **I didn't get it**. The seller must open the invoice. | the web's customer chat cards | Yes |
-| A customer on Taskiem's website has no **I paid another way** button. Only the phone app has it. | the web's customer chat cards; `mobile/lib/chat/door.dart:526` | Yes |
-| The web lists only the newest 50 invoices, with no search and nothing to load more. | `web/src/pages/Invoices.tsx` | Read only |
-| The invoice's link shows only just after sending. Later there is no way to copy it without sending the customer another message. | `web/src/pages/Invoices.tsx:1841`, `mobile/lib/chat/invoices_page.dart:723` | Yes (web), phone read |
-| A bad phone number is refused only when the invoice is sent. By then a draft is already saved, and trying again can make a second one. | `web/src/pages/Invoices.tsx`, `engine/invoicing/invoicing.go` | Yes (draft saved), second one read |
-| When chat asks for the customer's phone number or email, "no" and new commands are taken as a wrong number. Only `cancel` stops it. | `api/whatsapp_invoices.go` | Yes |
-| **Merge** on the web's **Debtors** page says "You can undo it" but then shows no message and no **Undo**. On the chat card, **Undo** is gone once the page is opened again. There is no list of merges. | `web/src/pages/WhoOwes.tsx:115`, `web/src/pages/ChatOwing.tsx:365` | Yes |
-| **Forget this payer** forgets at once, with no question and no undo. | `web/src/pages/Invoices.tsx:988` | Yes |
-| A payer is never remembered from an uploaded bank statement, though the page says "Taskiem remembers the payer". The invoice's number in the bank's description is not read either, only in the reference. | `engine/matching/payers.go:126`, `engine/matching/matching.go:418` | Yes (payers), description read only |
-| A payment recorded on the web's **Debtors** page has no **Undo** there. | `web/src/pages/WhoOwes.tsx` | Yes |
-| Searching **Debtors** with a full phone number finds nobody. Only the last three or four digits work. | `web/src/lib/owing.ts` (`owedFilter`), `api/debtors.go:78`, `mobile/lib/chat/owing.dart` | Yes (web), phone read |
-| The form for a new debt has no box for the day it is due. It can only be said in words. | the **Someone owes you** form | Yes |
+| A mistyped phone number, one that looks right but is another person's, cannot be corrected once the invoice is sent. It has to be voided and made again. Needs a new feature: correcting who a sent invoice is for. | `engine/invoicing/invoicing.go` | Read only |
+| The list of invoices has no search, on the web or the phone. **Show more** now brings the older ones on both. Needs a new feature. | `web/src/pages/Invoices.tsx`, `mobile/lib/chat/invoices_page.dart` | Read only |
+| The invoice's link shows only just after sending. Later there is no way to copy it without sending the customer another message. Needs a new route: the link is not kept where the page can read it. | `web/src/pages/Invoices.tsx`, `mobile/lib/chat/invoices_page.dart` | Yes (web), phone read |
+| There is no list of merges, so a merge can be undone only until the page or the chat is left. Needs a new screen. | `web/src/pages/WhoOwes.tsx`, `web/src/pages/ChatOwing.tsx` | Yes |
+| A payer is never remembered from an uploaded bank statement: the statement does not say who paid in a way Taskiem can trust. The invoice's number in the bank's description is now read. | `engine/matching/payers.go` | Yes |
+| The form for a new debt has no box for the day it is due. On purpose: the day is taken when the words say it, and never asked for. | `api/chat_actions.go` (`owe.add`) | Yes |
 
-### Something said or shown is wrong, or hard to understand
+### For the user to decide
 
-| Problem | Where | Tried |
-| --- | --- | --- |
-| A cashier sees customers' full names in chat with `/invoices`, though the Invoices page hides them. | `api/chat_invoices_list.go:27` | Yes |
-| Sending an invoice to a linked business says "Nothing was sent: the customer has no phone number or email we can use.", though it reached its Bills. | `web/src/lib/invoices.ts:428`, `mobile/lib/chat/invoices_page.dart:113` | Yes (web), phone read |
-| When one person has had too many messages in an hour, **Send again** gives the same wrong reason: "the customer has no phone number or email we can use." | `web/src/lib/invoices.ts:428`, `engine/sender/sender.go` | Yes |
-| When too many messages went out, chat says "They have paid since, or have no phone.", which is not the reason. The web says nothing went, without why. | `api/chat_everyday_answers.go`, `engine/lang/messages/en.json` (`wa.everyday.reminded_not`) | Yes |
-| After sending, the page does not say when an invoice went by WhatsApp or Telegram. If only those were used, it says nothing was sent. | `web/src/lib/invoices.ts:428`, `mobile/lib/chat/invoices_page.dart:113` | Read only |
-| The customer's note, such as "Paid at the shop to Musa", is not shown under **They say they paid** on the web. | `web/src/pages/Invoices.tsx:2358` | Yes |
-| On a void invoice, the web still shows **Confirm received** for a payment the customer said they made. Pressing it is refused. | `web/src/pages/Invoices.tsx:2353` | Yes (list seen on the web, refusal from the server) |
-| New invoice says "Once sent, it cannot be changed." A sent invoice can be changed with **Amend…**. | `web/src/pages/Invoices.tsx:1678`, `mobile/lib/chat/invoices_page.dart:2058` | Yes |
-| An item's price over ₦1,000,000,000 is refused with "needs a quantity of at least 1 and a price of at least 1 kobo", which is not the reason. | `engine/invoicing/invoicing.go:627` | Yes |
-| Right after voiding, "The customer's money" on the same page still lists the void invoice as owed, until the page is opened again. | `web/src/pages/Invoices.tsx` (`CustomerDetails`) | Yes |
-| The chat's hint when you cancel an invoice ("Kept with the invoice. The customer can no longer pay it.") does not say it cannot be undone. The box takes 500 letters, and the server refuses a reason over 300. | `web/src/pages/ChatMoney.tsx:184`, `mobile/lib/chat/money_sheets.dart:436` | Yes (the hint); the length read only |
-| Settling a query with an amount off takes a **Why** of 500 letters on the phone, but it is saved as an amendment's reason, which may have 300. | `mobile/lib/chat/invoices_page.dart:1409`, `api/bills.go:1299` | Read only |
-| After setting credit terms in chat, answering "no" to "Apply them to the debts already recorded too" gets no answer at all. | `api/chat_debtors.go:1234` | Yes |
-| The draft editor and the "Only a draft can be changed" note tell people to void a sent invoice and send a new one. They do not mention **Amend…**. | `web/src/pages/Invoices.tsx:1362` | Yes |
-| After **Match these parts** with the rest explained, the web does not say that the rest was marked. The phone does. | `web/src/lib/invoices.ts:782` (`splitLine`) | Yes (web), phone read |
-| Refusals in chat use words from the code, such as "(it takes invoice.manage)". | `api/chat_debtors.go` | Yes |
-| Typing `undo` says debts are "in Customers", which is not where they are. | `engine/lang/messages/en.json` | Yes |
-| "Last paid ₦5,000" shows after a payment of ₦6,000 that was shared over two debts. | `api/chat_debtors.go` (`waStatement`) | Yes |
-| The chat's record of a match made on the web shows a long code in place of the invoice's number ("Matched a payment to invoice 9b204a29-…"). | `api/matching.go` | Yes |
-| With no credit terms, chat says "Customers now have No fixed time (no reminders) to pay". | `api/chat_debtors.go` | Yes |
+1. **When an invoice that was partly paid is voided, what should happen to the money?**
+   - It stays on the void invoice, with the warning shown now.
+   - Taskiem refuses, until the payment is undone.
+   - It becomes the customer's credit, to use on their next invoice or to give back.
+
+   I would choose the third. The money is the customer's, and it is then seen in one place.
+2. **May a seller record a payment by hand on the invoice of a linked business?**
+   - Yes, everywhere, and the chat then says the same.
+   - No, nowhere: the buyer says "I paid another way" and the seller confirms it.
+
+   I would choose the first. Linked businesses also pay cash, and the buyer sees the receipt.
 
 ## Found while writing the Money pages
 
@@ -172,174 +84,48 @@ On 29 December 2026 the web and chat steps on the 18 Money pages were tried in d
 
 On 29 December 2026 the web and chat steps on the 13 Stock pages were tried in four demo businesses. Phone steps were read in the code, not tried. **Tried** says which it was for each fault.
 
-The faults that made money or goods come out wrong were put right the same day, on the web, the phone and in chat, and the pages say what happens now. The ones below are still open.
+The list was gone over again on 31 December 2026 and most of it was put right, on the web, the phone and in chat. The ones below are still open. Each says why.
 
 ### People are told something that is not so, or nobody is told
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **We're out for today** on a product with sizes or colours says "No order waiting has it." though orders have it (AD-HJZXC8 had a size 41). Those orders cannot be taken off or declined from there, and the person thinks no customer is waiting. | `api/order_made_daily.go:189-192` (`itemOrdersAtTx` looks for the product's id, the order has the size's) | Yes |
-| With more than one place, the shop page reads **Most a day** and "out for today" from the main place only, so it can show an item on sale and then refuse the order. | `engine/db/migrations/01521_places_fixes.sql` (`taskiem_product_left`) against `engine/storefront/made_daily.go` (`OverDailyTx`) | Read only |
-| In chat, `suppliers` says you owe a linked supplier ₦0 when the web page shows ₦1,270,000 | `api/whatsapp_purchases.go` (waSuppliers) | Yes |
-| Cancelling an order already sent to a supplier not on Taskiem tells them nothing. The phone says "is told" before you cancel | `mobile/lib/chat/purchases_page.dart:598`; `engine/stock/purchases.go` (CancelTx) | Yes on the server; phone words read only |
-| After the supplier's count is taken by itself a day after delivery, the supplier is told "Ada's Kitchen says all of order … came", though Ada's Kitchen said nothing, and Ada's Kitchen is not told. | `engine/lang/messages/en.json` (`order.link.received`), `engine/links/orders.go:1487` | Yes (day passed by SQL) |
-| When the buyer cancels an order that was accepted and still to be paid, the order's page says the supplier cancelled it, with the supplier's older note after it ("Bayo Rice Mills cancelled it. “Only 4 bags left”"). | `web/src/lib/tradeorders.ts` (`sellerLine`), `mobile/lib/chat/purchases_page.dart:86` | Yes |
-| An order above the limit waits for a second person, but no owner or admin is told | `engine/stock/purchases.go:1232` | Yes |
-| Taking off more than there is (a typing mistake, 500 for 5) opens a leak that says "Sold 5 more salt than the stock held", though nothing was sold. It stays after the count is put right | `engine/leaks/leaks.go` (stock_short takes any reason); `engine/stock/stock.go` | Yes; that it stays is read only |
-| Correcting a mistake does not take it off the month's losses. 77 bottles taken off and added back still count as lost at cost. Things used, such as flour, are called lost too | `engine/stock/counts.go` (ShrinkTx) | Yes |
-| On the web, emptying **Cost price**, **Selling price**, **Reorder at** or **Order up to** and pressing **Save** says "Saved" and keeps the old number. The phone clears the cost and the two levels | `web/src/lib/stock.ts` (changeRequest) | Yes, for cost and the two levels; price read only |
+| Things used, such as flour, count in the month's losses as if they were lost. Left: Taskiem keeps no reason of its own for things used, so it needs a new one, on the web, the phone and in chat | `engine/stock/counts.go` (ShrinkTx) | Yes |
 
 ### Stuck, or harder than it should be
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| On the web, a cashier, a shift manager, and an owner whose **Online shop** is off have no way to Stock in the menu. They must go through the chat's Stock tool or Search | `web/src/App.tsx`; `web/src/pages/Storefront.tsx` | Yes |
-| Neither **Every change** nor **History** says who made a change, though the server sends it. The **Stock movements** table shows only a long code under By | `web/src/lib/stock.ts`; `mobile/lib/chat/stock_page.dart`; `engine/stock/mirror.go` | Yes on the web; phone read only |
-| When the Stock part is off, typing `stock` answers a shift manager "Your role in Ada's Kitchen does not include this", which is not the reason. `add 5 bags of salt` answers "No data table matches..." | `api/whatsapp_stock.go`; `api/chat_actions.go` | Yes |
-| `stock rice 12` is refused to a cashier, and does not find things you only use, while `count rice 12` does both. Chat itself tells people to send "stock Peak milk 12" | `api/whatsapp_storefront.go`; `engine/lang/messages/en.json` | Yes |
-| An item sold under another name cannot be found in chat by the name on the Stock page. "Pepper soup" is listed as low there, and `stock pepper soup` says "Nothing in your catalogue is called pepper soup." | `api/whatsapp_stock.go` (matchStock) | Yes |
-| An item cannot be deleted or put away. A product removed from the catalogue stays on the Stock page as **Not sold** for ever | `engine/stock/items.go` (RetireItemTx is used only for sizes) | Yes |
-| A barcode cannot be changed or cleared on any screen, but the refusal says "Clear it there first" | `mobile/lib/chat/stock_page.dart`; `api/stock.go` | Read only |
-| **Change** lets an item take a name another item has. Adding one refuses it | `api/stock.go` | Yes |
-| The Stock page shows an auditor and a viewer **Add something to count**, **Record stock** and **Change**. They fill in the form and are refused at the end | `web/src/pages/StorefrontStock.tsx` | Yes |
-| On the phone, **Choose** beside Supplier fails for a cashier or shift manager, because only an owner or admin may read suppliers | `mobile/lib/chat/stock_items.dart`; `api/server.go` | Read only |
-| Pressing **History** on the web changes a list at the far end of the page and does not go there, so nothing seems to happen. The phone moves to it | `web/src/pages/StorefrontStock.tsx` | Yes |
-| `stock milo` after 2 were taken off says "Last: adjusted by 2 cartons". It does not say up or down | `api/whatsapp_stock.go`; `engine/lang/messages/en.json` | Yes |
-| `lost 1 carton of milo` is understood, and `lost 1 glass of chapman` is not, though the item is counted in glasses | `engine/stock/words.go` | Yes |
-| With one item, chat says "Count of 1 items" and "1 items changed" | `engine/lang/messages/en.json` | Yes |
-| In the bell, all items running out are one line that names only the last one: "Ibrahim's Zobo runs out in 1 day (6 times)" hid "Coke (50cl) has run out" and "Jollof rice runs out in 4 days". An owner who has not linked a chat app is never told which | `engine/alerts/people.go:90`; `engine/notices/notices.go:105` | Yes (deliveries made by SQL) |
-| The low stock card says "5 items are running low" when 8 were. It holds five of a kind and counts only those | `api/chat_alerts.go` (`perKind`); `web/src/lib/lowstock.ts` | Yes |
-| In a count, a name that fits several items is answered "Nothing in your catalogue is called rice." though there are two kinds of rice. A sale says "More than one item matches" | `api/stock_counts.go` (`countFrom`) | Yes |
-| A count's file leaves out rows whose number is not whole ("Chapman,two") without a word; only unknown names are listed | `web/src/lib/stock.ts:560` | Yes |
-| Notices that stock runs out in some days are sent with **E-commerce** off, but the only place to see the days or change the number shows only with it on | `engine/dispatch/dispatch.go:1438`; `web/src/pages/StorefrontStock.tsx:232` | Yes |
-| "has been low for a week" goes only to the bell, not to WhatsApp or Telegram as the other stock notices do, so an owner who uses only the phone is not told | `engine/stock/watch.go` (`alerts.Notify`) | Read only |
-| The phone's **Record a sale** form offers things that are only counted, not sold. The server then refuses the whole sale | `mobile/lib/chat/stock_page.dart` (`_sale`) | Read only |
-| A sale recorded in the Stock page's form, from the phone's **+**, or in words has no **Send receipt**. Only one made with the Sell tool in the Taskiem chat has | `api/stock_sale_card.go`; `mobile/lib/chat/sale_page.dart` | Yes on the web, read on the phone |
-| Chat refusals use inner names: "it takes invoice.manage", "needs table.edit" | `engine/lang/messages/en.json` (`wa.debt.denied`, `wa.stock.denied`) | Yes |
-| The same choice is **Terminal** on the Stock page and **POS** in the Sell tool | `web/src/pages/StorefrontStock.tsx`; `web/src/pages/ChatStaff.tsx` | Yes |
-| The web list shows only the newest 20 orders and an order's own page has no send, goods, pay or cancel buttons for a supplier not on Taskiem. An older open order cannot be finished on the web | `web/src/pages/StockPurchases.tsx:81` | Yes |
-| In chat, Cancel on an order just written says "Cancelled." but leaves it as a draft on the list. Low items on it are then not ordered again by "Order what is low" | `api/supplier_lines.go:197` | Yes |
-| A cashier and a shift manager see Approve and send, Cancel, Record a payment and New order, and are refused. Their New order form has an empty supplier list | `web/src/pages/StockPurchases.tsx` | Yes |
-| A draft to a supplier not on Taskiem shows "Delivered to … Change". It is always refused, and the words point to a message to the supplier that no screen has | `web/src/pages/TradeOrders.tsx:1215` | Yes |
-| "Just record it" says "What it cost goes into your spending", as if the other two do not. All three go into spending, and only when a payment is recorded | `web/src/lib/treat.ts`; `mobile/lib/chat/treat_line.dart:640` | Yes |
-| A part received order can never be closed when the rest will not come | `engine/stock/purchases.go` (CancelTx) | Yes |
-| The items, numbers and prices of a draft cannot be changed, and a supplier's asked change must be done as a new order | `engine/stock/purchases.go` | Read only |
-| In chat, adding a supplier who is there already is refused only after the Yes, and the refusal hides the number: "Dangote Depot ([phone]) is already your supplier." | `api/whatsapp_purchases.go` | Yes |
-| When New order on the web fails, a new label typed on it is made all the same | `web/src/pages/StockPurchases.tsx:535` | Yes |
-| Items still name a supplier you retired, so "Order what is low" says they have no supplier Taskiem knows | `engine/stock/purchases.go` | Yes |
-| The 3 days before "has not come" cannot be set | `engine/stock/watch.go` | Read only |
-| **Decline all** for something finished asks "Each customer is told it is sold out today", but an ordinary customer's message is only "Sorry, we cannot take your order …". The reason is not in it. | `web/src/pages/MadeDaily.tsx` (OutDialog), `api/storefront_bookings.go:372`, `api/order_batch.go:729` | Web dialog seen; the message read only |
-| Choosing **Made daily**, **Made to order** or **Not limited** does not turn off a stock count: a product whose old count is 0 stays sold out in the shop, while its page says "On sale". | `engine/db/migrations/01521_places_fixes.sql` (`taskiem_product_left`), `web/src/pages/MadeDaily.tsx` (Today) | Yes |
-| An order delivered short by the supplier (9 of 10) and answered with **All came** still shows **All came** and **Not all came**. Pressing again says "you said what came of … already". | `web/src/pages/TradeOrders.tsx` (BuyerActions), `web/src/lib/purchases.ts` (`answersDelivery`) | Yes |
-| **Phone at the door** says "Optional. The number a rider calls.", but a delivery with no phone is refused with " is not a mobile number Taskiem can reach (like 0803 123 4567)", which begins with a blank where the number should be. The same blank message shows when **Where linked suppliers deliver** is saved with no number. | `web/src/pages/ChatBuyer.tsx`, `api/link_checkout.go:128-131` | Yes |
-| The note "Waiting: this order takes you past the … credit" stays on the order after the supplier accepts it, and is read out again in the message that it was delivered. | `engine/lang/messages/en.json` (`order.link.over_limit_note`) | Yes |
-| A draft to a linked supplier has no Send and no Cancel on its own page; both are only in **Orders to suppliers** on the Stock page. | `web/src/pages/TradeOrders.tsx` | Yes |
-| **Items** of a price list on the web and the phone offers things that are only used (packaging, raw materials). Ticking one makes the whole save fail. | `web/src/pages/PriceLists.tsx:267`, `mobile/lib/chat/price_lists_page.dart:357` | Yes |
-| **Share** lists businesses that only supply you. Ticking one fails: "… does not buy from you on Taskiem". | `web/src/pages/PriceLists.tsx` (ShareModal) | Yes |
-| A cashier, shift manager or builder is shown the buttons to put a photo on a colour, but is refused after choosing the photo. | `web/src/pages/SizesForms.tsx` (ColourPhotos), `api/server.go:815` | Yes |
-| Typing `order 20 bags of rice from Bayo Rice Mills` when several items fit answers "More than one supplier matches bags of rice: Rice, 50kg bag, …", which lists items, not suppliers. | `api/price_lists_chat.go` (`wa.order.which`) | Yes |
-| **To make today** on the web leaves out things that are **Not limited**, though they were ordered today; the phone shows them. A size that was once a product of its own shows as "An item". | `web/src/lib/madeDaily.ts:307` (`toMakeSections`) | Yes on the web |
-| The money-to-send-back and how-it-is-sold pages tell staff "Only an owner or a manager can …", but a shift manager cannot; it is an owner or an admin. | `web/src/pages/MadeDaily.tsx` | Yes |
-| On the order's own page the messages say "They is preparing order P-…". | `web/src/pages/TradeOrders.tsx` (DocThread) | Yes |
-| The message to a seller for a new linked order has two full stops: "They pay once you accept.. Accept, change or decline it in Taskiem." | `engine/lang/messages/en.json` | Yes |
+| A part received order can never be closed when the rest will not come. Left: needs a new step | `engine/stock/purchases.go` (CancelTx) | Yes |
+| The items, numbers and prices of a draft cannot be changed, and a supplier's asked change must be done as a new order. Left: needs a new screen | `engine/stock/purchases.go` | Read only |
+| An item cannot be deleted or put away. A product removed from the catalogue stays on the Stock page as **Not sold** for ever. Left: needs a new step, and a place to see what was put away | `engine/stock/items.go` (RetireItemTx is used only for sizes) | Yes |
+| A sale recorded in the Stock page's form, from the phone's **+**, or in words has no **Send receipt**. Only one made with the Sell tool in the Taskiem chat has. Left: needs a new button on two screens and a new way to ask for the link | `api/stock_sale_card.go`; `mobile/lib/chat/sale_page.dart` | Yes on the web, read on the phone |
+| The 3 days before "has not come" cannot be set. Left: needs a new setting | `engine/stock/watch.go` | Read only |
+| When New order on the web fails, a new label typed on it is made all the same. Trying again uses the same label. Left: the label is made before the order, so the server must learn to make both at once | `web/src/pages/StockPurchases.tsx` | Yes |
 
 ## Found while writing the Shop pages
 
-On 29 December 2026 the web and chat steps were tried in demo businesses, and the public pages too. Phone steps were read in the code, not tried. The worst are first. The seven worst were fixed on 30 December 2026 and are not in this list any more.
+On 29 December 2026 the web and chat steps were tried in demo businesses, and the public pages too. Phone steps were read in the code, not tried. The list was gone over again on 31 December 2026: what was fixed or no longer true is taken out, and each row left says why. The worst are first.
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Changes saved with **Save draft** on a live page leave no sign that they wait to be published: the status says Live, and the hint goes away once they are saved. A later `hours`, or turning another page on or off, publishes them without asking | `web/src/pages/Storefront.tsx:365`; `api/storefront_fronts.go` (patchFront) | Yes (the last part read only) |
-| `turn off orders` in chat, then **Stop it**, stops only the steps behind the form. The form stays **On** and customers can still order, but the owner is no longer asked to accept. After that **Set up** and `turn on orders` fail, and `publish Orders` says it works but changes nothing. Only changing and publishing the workflow on the web mended it. | `api/chat_office_find.go`, `api/chat_publish.go`, `api/storefront_orders.go` | Yes |
-| With "keep the deposit" on, a customer who cancels a paid booking is told "Your payment will be refunded." Nothing is refunded, the owner's notice does not mention money, and the whole price is kept when no deposit was set (option and paid state set by SQL) | `engine/publicweb/changes.go`; `engine/db/migrations/00285_storefront_claims.sql:134` | Yes |
-| **Offering a class place while the class is still full** takes the approval, then fails. The request is gone, the person stays on the waiting list for good, and nobody is told except "failed" in the bell | `templates/library/storefront-classes.json` (w_offer); `engine/storefront/classes.go` | Yes |
-| Typing `cancel a booking` in chat asks "Stop Storefront bookings? It will not run again until you publish it again." Saying yes stops all handling of bookings | `api/chat_said.go:80` | Yes (up to the question) |
-| **Accept** and **Decline** on the **Orders** page never work for a booking, a hire or a space: "It is still being set up. Try again in a minute." The order page and the phone still tell people to accept there | `api/order_batch.go:523-527`, `:712` (looks for a step named "decide"; these are named "ask") | Yes for a booking; Read only for hire and space |
-| **Check now** on a domain makes it live, and the main address, as soon as the TXT record is found, even when the records that point it at Taskiem are missing. The free Taskiem address then sends every customer to a domain that does not open | `web/src/pages/StorefrontDomains.tsx:49`; `api/storefront_domains.go` (verifyStorefrontDomain); `engine/publicweb/publicweb.go` | Partly: the redirect was seen with the domain set live by SQL; the check itself was read |
-| A cashier can put a new product with a price on the live shop: adding an item with a price checks only that they may change stock, not that they may set prices | `api/stock.go:542`; Stock, "Add something to count" | Yes |
-| **Add product** starts **In stock now** at 0 and sends it, so a new product shows "Sold out" to customers at once, with no warning | `web/src/pages/ChatToolForms.tsx` (ProductAdd); `mobile/lib/chat/product_form.dart:1369` | Yes on the web |
-| Hiding a product does not hide it: chat says "It is off your page now." and the setting says "No hides the item", but customers still see its name and price, marked Unavailable | `engine/lang/messages/en.json`; `web/src/pages/Storefront.tsx`; `engine/publicweb/templates/kitchen/storefront.html` | Yes |
-| The web's list of orders and the answer to `order` in chat leave out the size and extras a customer picked: staff see "1 × Jollof rice" for a Large with plantain, and may prepare the wrong thing. The order's own page shows them | `web/src/pages/StorefrontOrders.tsx`; `engine/storefront/orders.go:1458` | Yes |
-| The link in a follow-up message brings back only the first item, one of it. The message and its page say "what you chose is kept". The link is used up by then, so a customer may send a smaller order without noticing. | `engine/publicweb/back.go` (restoreURL) | Yes, with a link of my own put in by SQL |
-| Discover tells people "Only businesses that chose to be found are here", but a business is listed by default when it publishes its shop page, without choosing. It is told once, afterwards. | `web/src/pages/Discover.tsx`, `web/src/lib/discover.ts`, `mobile/lib/chat/discover.dart`, `engine/discover/discover.go` | Yes |
-| When Taskiem accepts the appeal of a page turned down before it ever went live, nothing changes and the owner is not told: only a suspended page is restored | `api/trust.go:540` | Read only |
-| `make my page` asks for "a photo or your logo for the top of the page" and says "(with your photo at the top)", but the page shows the initials. The photo is kept only for link previews, and only if it is 800 or more wide. The page uses the logo from **Look** | `api/whatsapp_storefront.go:986`; `engine/publicweb/look.go:109`; `engine/publicweb/storefront.go:620` | Yes |
-| On a phone, the buttons on a public shop page run over their edges when there are four (Order now's row: **WhatsApp** and **Directions** are wider than their buttons at 360 and 393 wide) | `engine/publicweb/static/theme-clean.css:50` | Yes, measured |
-| The logo and cover photo chosen on **Look** are never the picture shown when the shop's link is shared | `engine/publicweb/storefront.go:620` | Read only |
-| While a page is with Taskiem for its first check, `hours …` answers "It is on your page now.", though nobody can see the page | `api/whatsapp_storefront.go:1322`, `:1939` | Yes |
-| A closed shop's page still says **Open now** inside its opening hours | `engine/publicweb/templates/clean/storefront.html:13` and the other themes | Yes |
-| An item's own page in a closed shop does not show the owner's message, and tells the customer to order on WhatsApp | `engine/publicweb/item.go` | Yes |
-| `my page` with no page starts the questions, so typing `make my page` next becomes the business's name and its address | `api/whatsapp_storefront.go:171` | Yes |
-| While the page is in its check, `close shop` asks to confirm, then says "Your page is not published yet. Reply publish to put it online." | `api/whatsapp_storefront.go:1396` | Yes |
-| The web lets two fronts have the same name, and chat then cannot tell them apart (`front Snacks on`). Chat itself refuses a second one | `engine/storefront/fronts.go`; `api/chat_fronts.go` | Yes (the switch read only) |
-| On the **Grocery** theme the cover photo is never shown on a phone, where most customers are, and nothing says so on **Look**. On **Kitchen**, **Fashion** and **Salon** the logo is not shown when there is a cover or a product photo | `engine/publicweb/static/theme-grocery.css:55`; `engine/publicweb/templates/shared/shop.html:180` | Yes |
-| "No links" lets through an address written without www, such as ada.com, in the closed message and the card | `engine/storefront/model.go:240` | Yes |
-| Refusals are in code words: "the name: invalid display name: length 0", "invalid domain: needs at least two labels", "invalid domain: public suffix only", "SMS cannot go to …'s country" for a page's phone, and a file that is not there answers "could not be fetched: Get "https://…": resolve …: not_sent" | `engine/publicnames/publicnames.go`; `engine/sender/sender.go`; `engine/embedsites/embedsites.go:211` | Yes |
-| In chat a refused publish begins "verification needed: publishing needs …" | `api/moderation.go:33`, `:189` | Yes |
-| With only **Area** filled there is no Directions button, though the hint on **Map search** says the name and address are used | `engine/storefront/model.go:344`; `web/src/pages/Storefront.tsx:463` | Read only |
-| The web says "front", the phone says "Other pages", and chat says both | `web/src/pages/StorefrontFronts.tsx`; `mobile/lib/chat/front_items_page.dart:164`; `api/chat_actions.go` | Yes |
-| The server's words say a page address is 3 to 40 long; the limit is 30 | `engine/publicnames/publicnames.go:33` | Read only |
-| A refused publish leaves "Draft saved." beside the error | `web/src/pages/Storefront.tsx` | Yes |
-| A product whose words are not allowed is added by typing with "It is on your page now."; the only word that it needs a look is one line far down under Trust (tried with a medicine's name) | `api/whatsapp_storefront.go`; `web/src/pages/StorefrontTrust.tsx` | Yes |
-| A refused publish sends owners to "docs/moderation.md", a file they cannot open, and tells them to "publish without them and appeal", which is then refused: there is nothing to appeal | `api/moderation.go:155`; `web/src/lib/trust.ts:210` | Yes |
-| A publish refused for no linked phone also offers "ask Taskiem to verify your business below", which does not unlock publishing | `web/src/lib/trust.ts:209` | Yes |
-| A new page for one product starts with "Pay on delivery nationwide" at the top, whatever areas the business delivers to: a customer elsewhere reads it and then cannot choose their area | `engine/storefront/kinds/one-product.json`; `api/chat_oneproduct.go` | Yes |
-| Making a page for one product by typing publishes the shop page again with every saved change, and does not say so, as adding a product or a service does | `api/chat_oneproduct.go:377` | Read only |
-| Chat and the Forms page say to change a page's packages "under Fronts"; nothing there can change them. The only way is a new form with the old one turned off | `engine/lang/messages/en.json` (`wa.page.made`); `web/src/pages/Forms.tsx:241`; `api/storefront_quotes.go:140` has no screen | Yes |
-| The Sell tool says "the money is written in your money log" whichever way was chosen; a transfer or a card payment is not written until the money is seen | `web/src/pages/ChatStaff.tsx` (SellSheet); `mobile/lib/chat/sell_sheet.dart` | Yes on the web |
-| The three packages Taskiem fills in are rounded to ₦500, so for a cheap product a package is dearer than single ones (₦700 each, 2 for ₦1,500) | `web/src/lib/sell.ts` (startingRows) | Yes |
-| **Remove this front** says "is turned off instead"; it is refused and stays on, and every one product page made in chat can never be removed | `web/src/pages/StorefrontFronts.tsx:422` | Yes |
-| The Sell tool sells a product with choices at its plain price and never asks for the size or extras, so a large plate sold at the counter is recorded for less than was paid | `web/src/pages/ChatStaff.tsx` (SellSheet) | Yes |
-| Removing a photo of a product asks nothing first and cannot be undone | `web/src/pages/ProductPhotos.tsx`; `mobile/lib/chat/product_form.dart:720` | Yes on the web |
-| Emptying the price of a service and saving says "saved" but keeps the old price | `web/src/pages/ChatToolForms.tsx:1077`; `mobile/lib/chat/service_form.dart:30` | Yes on the web |
-| Photos chosen in **Add product** show as broken pictures before saving: the app's own security rules do not allow the preview | `web/src/pages/ProductPhotos.tsx:243`; `engine/httpsec/httpsec.go:11` | Yes |
-| With the Stock or Online shop part off, the Sell, Products, Services, Stock and Price lists tools stay on show and say only "Could not load", never which part to turn on | `web/src/lib/tools.ts:586` | Yes |
-| The catalogue settings say products show "by name" when there is no Sort column; they show in the order they were added | `engine/storefront/store.go:779`; `web/src/pages/Storefront.tsx` | Yes |
-| The catalogue and services settings use technical words (integer, boolean, text) | `web/src/pages/Storefront.tsx`; `web/src/pages/StorefrontBookings.tsx` | Yes |
-| A cashier is offered **Hand over a shift** under `menu`, Sales, can fill it all in, and is refused only at the end, in lower case: "handing a shift over is a shift manager's" | `api/chat_actions.go:268` | Yes |
-| The handover form counts the change a till started with as money over: it has no place for a starting float, and does not say so | `web/src/pages/ChatStaff.tsx` (HandoverSheet) | Yes |
-| With orders paused, the shop page still shows **Order now** and prices; the customer learns only after pressing it | `engine/publicweb/templates/kitchen/storefront.html` | Yes |
-| On a suspended page, `publish` in chat first asks to go ahead and gives the address, then refuses | `api/chat_publish.go` | Yes |
-| "your plan shows up to N products and services …: hide some, or change plan": hiding does not lower the number, as a hidden product still counts and still shows | `api/moderation.go` (publishGated); `engine/storefront/store.go` (Catalogue) | Read only |
-| A listing taken out of Discover or put back is told on WhatsApp and Telegram only. A business with neither connected is told nothing. When a listing is hidden because of reports, nothing is sent at all. | `api/discover.go`, `api/trust.go` (tellOwnersAt) | Read only |
-| Paying at the door, ticked together with **No online payment**, is dropped although the page says it is saved. | `engine/storefront/actions.go` (SaveAction), `web/src/pages/StorefrontForms.tsx` | Yes |
-| With a Taskiem wallet but no Paystack, turning a form on in chat sets **No online payment**, though customers could pay by bank transfer. | `api/chat_publish.go:488`, `api/chat_fronts.go` | Read only |
-| After a customer accepts a quote, the order page goes back to "Your request was sent" and says a price will come, for up to about half a minute, and does not refresh by itself. | `engine/publicweb/status.go` | Yes |
-| `turn on questions for` with the home page's name offers to turn on orders instead. | `api/chat_fronts.go:945` | Yes |
-| **Set up** on question, call-back, quote, hire and class forms describes the wrong thing: "asks you to accept each order". | `web/src/pages/StorefrontForms.tsx` (showSetup) | Yes |
-| When two order forms have the same button name, `follow ups off` asks "Which order form: Order now, Order now?" and does not give the page names, which are what tells them apart. | `api/chat_followups.go` | Read only |
-| In the app, follow-ups cannot be turned on for the first time: the page opens only from a card, and the card comes only when follow-ups are on. | `mobile/lib/chat/alerts.dart`, `mobile/lib/chat/left_page.dart` | Read only |
-| The list of people who left shows only "Your order form, to Yaba" on a basket form, although the page says it shows what they chose. | `engine/forms/left.go`, `web/src/lib/left.ts` | Yes |
-| The app says of Discover's default "on while you're found in Explore". It is also on while the shop page is published. | `mobile/lib/chat/discover_settings.dart` | Read only |
-| If the browser refuses to share the place, the business's Discover settings say "You can still search by area", which is meant for customers. | `web/src/pages/DiscoverSettings.tsx`, `web/src/lib/discover.ts` (placeProblem) | Yes |
-| "held until 20:01" on the order page gives no day when an item is held up to a day. | `engine/publicweb/ordertransfer.go` (heldLine) | Yes, with the state set by SQL |
-| "Refund the customer?" for a declined booking shows the full price as the total (₦85,000) when only a deposit (₦34,000) was paid, so an owner may send back too much | `templates/library/storefront-booking.json` (ask_refund, total) | Yes |
-| A form's account starts on Paystack even when the business has only a Taskiem wallet. It saves with a warning, but customers can't pay until the owner finds **Payments connection** | `web/src/pages/StorefrontForms.tsx`; `api/storefront_orders.go` | Yes |
-| Moving a form from Paystack to another account stops Taskiem refunding card orders paid before: the refund looks at the form's account now, not the order's | `engine/storefront/refunds.go` (Refund) | Read only |
-| Moving a booking that is not yet accepted says the customer is told, but no message goes until it is accepted | `api/storefront_bookings.go`; `engine/storefront/bookings.go` | Yes |
-| Only an owner or an admin can check tickets in at the door. There is no way for a cashier or gate helper | `api/chat_fronts.go` (one permission for all these words) | Yes |
-| The item form for events, classes and hire never asks how many, the date or the place. A new event has 1 ticket and no date. They are set in **Tables**, where the date must be typed like 2027-02-14T18:00:00+01:00, and any other way is refused with "takes a time as RFC 3339" | `web/src/pages/FrontItems.tsx`; `api/storefront_front_items.go:200` | Yes |
-| Someone who bought tickets still reads "Order received ... will send you a message to confirm" beside their codes. Someone on a waiting list is not told on the page that it is a waiting list | `engine/publicweb/status.go` | Yes |
-| The card "Accept or decline the booking" in the owner's chat does not say which booking it is until it is pressed | `web/src/pages/ChatAlerts.tsx`; `mobile/lib/chat/alerts.dart` | Yes on the web; Read only on the phone |
-| Only the owner role is asked to accept bookings, hires and spaces, and to say things are back. An admin can't answer | `templates/library/storefront-booking.json`; `api/approvals.go:205` | Read only |
-| Saving booking settings on the web drops the "Comes to you" and "Travels to" columns of a services table Taskiem made | `web/src/lib/bookings.ts` (cleanServiceColumns) | Yes |
-| A customer is asked "How was your booking?" on the web, but a booking can't be rated there, and a rating can't be changed there. The card "How was your order?" has no stars and no button on the web | `web/src/pages/PersonChats.tsx:911` | Yes for an order; Read only for a booking |
-| The business is not told when a new rating comes in | `api/ratings.go` | Yes |
-| The deposit, late fee, instalments, most per order, and a space's hours or booking by the hour can be set by the server but on no screen. A late hire's message says a late fee of ₦0 is added | `engine/storefront/actions.go`; `engine/storefront/kinds/*.json` | Read only |
-| `add item ... to Events` starts an eight-question table form when the page has the same name as its table (Events, Classes, Spaces) | `api/chat_fronts.go`; `api/whatsapp_tables.go` | Yes |
-| A hire's or space's order page multiplies the number by the days: "40 × Plastic chair" for 20 chairs over 2 days | `web/src/pages/StorefrontOrders.tsx`; `engine/storefront/orders.go` (summary) | Yes |
-| A class, hire or space cannot be cancelled in chat ("it can't be cancelled here") though the web can | `api/chat_order_steps.go` | Yes for a class and a space |
-| On the phone's Bookings page **Call** and **Text** never show, because the server hides the number | `api/storefront_bookings.go` (maskCustomer); `mobile/lib/chat/bookings_page.dart` | Read only |
-| A refunded booking's customer page has no words about the refund | `engine/publicweb/status.go` (bookingWords) | Yes |
-| Cancelling a paid booking on the web says to refund it in Paystack, also when it was paid by transfer | `web/src/pages/StorefrontBookings.tsx` (CancelDialog) | Yes (paid by SQL) |
-| A cashier sees **Move** and **Cancel** on a booking, then gets "Requires storefront.manage" | `web/src/pages/StorefrontBookings.tsx` | Yes |
-| A customer's texts when the business cancels, or never answers a booking, are always in English | `engine/storefront/bookings.go:391` | Read only |
-| Cancelling a booking on the web has no place for a reason, though the phone and the server do | `web/src/pages/StorefrontBookings.tsx` | Yes |
-| The deposit's hint always says "Paid online when ordering", also when payment is after you accept | `web/src/pages/StorefrontForms.tsx:408` | Yes |
-| Two periods that overlap on one day, and the same service twice, are saved without a word | `api/storefront_bookings.go`; `api/whatsapp_storefront.go` | Yes |
-| A booking shows "Items" empty on its order page and sits under **Preparing** on the Orders page | `web/src/pages/StorefrontOrders.tsx` | Yes |
-| Marking a second no-show in chat answers with broken words ("is did not come") | `api/whatsapp_bookings.go` | Yes |
-| The wallet is named "taskiem (iswallet: bank transfer)" in **Payments connection**, which an owner will not know as their wallet | `web/src/lib/orders.ts:785` | Yes |
+| Moving a form from Paystack to another account stops Taskiem refunding card orders paid before: the refund looks at the form's account now, not the order's. Left: an order does not keep which account it was paid to, so it needs a new column in the database | `engine/storefront/refunds.go` (Refund) | Read only |
+| The Sell tool sells a product with extras at its plain price and never asks for the size or extras, so a large plate sold at the counter is recorded for less than was paid. It now says "without its choices" beside the price. Left: needs a new step in the tool, on the web and the phone | `web/src/pages/ChatStaff.tsx` (SellSheet); `mobile/lib/chat/sell_sheet.dart` | Yes on the web |
+| The item form for events, classes and hire never asks how many, the date or the place. A new event has 1 ticket and no date. They are set in **Tables**, where the date can now be typed like 2027-02-14 18:00. Left: needs new fields in the form, on the web and the phone | `web/src/pages/FrontItems.tsx`; `api/storefront_front_items.go:200` | Yes |
+| The deposit, late fee, instalments, most per order, and a space's hours or booking by the hour can be set by the server but on no screen for some kinds of form. Left: needs a new screen | `engine/storefront/actions.go`; `engine/storefront/kinds/*.json` | Read only |
+| The packages of a page for one product cannot be changed. The only way is a new form with the old one turned off, and chat and the Forms page now say so. Left: needs a new screen | `api/storefront_quotes.go:140` has no screen | Yes |
+| In the app, follow-ups cannot be turned on for the first time by a button: the page opens only from a card, and the card comes only when follow-ups are on. Typing `follow ups on` works. Left: needs a new place in the app | `mobile/lib/chat/alerts.dart`, `mobile/lib/chat/left_page.dart` | Read only |
+| The business is not told when a new rating comes in. Left: a message the moment it comes could give away who gave stars without a name, so it needs a daily summary, which is new | `api/ratings.go` | Yes |
+| A booking sits under **Preparing** on the Orders page once accepted. Its row now says the service and the time. Left: needs a step of its own for bookings | `api/order_batch.go`; `web/src/pages/OrderQueue.tsx` | Yes |
+| "No links" lets through an address written without www, such as ada.com, in the tagline, About and the other lines of the card. The closed message refuses it now. Left: a page that has one already would be refused at its next save | `engine/storefront/model.go:246` | Yes |
+
+### For the user to decide
+
+- **A customer cancels a paid booking, "keep the deposit" is on, but no deposit was set, so they paid the full price. What do you keep?** Today the business keeps the full price, and the customer's page now says so before they cancel. (a) Keep the full price. (b) Give the full price back. (c) Do not let the setting be turned on without a deposit. I would choose (b): the setting speaks of a deposit, and there is none.
+- **Who may accept bookings, hires and spaces, and say that hired things are back?** Today only the owner is asked. (a) Only the owner. (b) The owner and admins. (c) Everybody who may accept orders. I would choose (c), so that it is the same as for orders.
+- **Who may check tickets in at the door?** Today only an owner or an admin. (a) As now. (b) Also everybody who works on orders, such as a cashier. I would choose (b): the person at the gate is seldom the owner. They would only check in, not cancel or refund.
+- **What should a shop's extra pages be called?** The web says "front", the phone says "Other pages", and chat says both. (a) "Page" everywhere. (b) "Front" everywhere. I would choose (a): people know the word.
+- **When reports hide a listing in Discover, should the business be told?** Today nothing is sent; it is told only when Taskiem itself takes the listing out or puts it back. (a) Tell nobody, as now. (b) Tell the owner that it is hidden while Taskiem looks, without saying who reported it. I would choose (b).
 
 ## Found while writing the Linked businesses pages
 
@@ -655,7 +441,6 @@ On 30 December 2026 the web and chat steps on the 26 Settings pages were tried i
 | `pay` in chat for a business on a granted plan answers "Paying could not start: conflict: the subscription is comped; change plans with POST /v1/billing/plan"; the same words come for a paid plan | `api/chat_doors.go:705`; `engine/billing/change.go:157` | Yes |
 | Cancel subscription and **Keep my subscription** say "Subscription cancelled" and "Subscription resumed", though nothing has ended yet | `web/src/pages/Billing.tsx:160,238` | Yes |
 | Enterprise & Regulated allows only 20 data tables, fewer than Growing Business (50): the plan names no number, so Taskiem's starting number is used. A business with more than 20 cannot move up to it | `deploy/plans.yaml` (enterprise); `engine/runtime/limits.go:235` | Yes (read from the limits of a business put on it) |
-| Plan limits, on Secrets & settings, shows code names (`max_running_runs`, `ingest_ceiling_burst`) and words for engineers ("worker", "429", "deliveries/s"), and marks the plan's own numbers "(default)" | `web/src/pages/Settings.tsx:278`; `engine/runtime/limits.go:181` | Yes |
 | Nothing on Billing, in the emails about bills or in chat says how to reach a person at Taskiem. Somebody charged twice, or who wants a card removed or a bill corrected, has nowhere to ask | `web/src/pages/Billing.tsx`; `engine/billing/job.go` | Yes (looked for one) |
 | The days a business was paused are charged: a bill paid on day 20 covers the month from the day it was made, so 13 days without paying people or automatic work are paid for. Only when the whole month has passed does a new one start on the day of payment. Nothing says so before paying | `engine/billing/subscription.go:152` | Read only |
 | With **Orders** off, the shop's public page still has **Chat with us**, which opens "is not taking chats in Taskiem right now." | `api/areas.go:361` (republishForChat) | Yes |
@@ -1257,13 +1042,6 @@ The server can do these, and no screen or chat offers them.
 - Approve a colleague's change that came through Git. Turn AI repair on or off.
 
 Only by typing in chat: price a quote, turn a workflow off, change a table's title, sign out everywhere.
-
-## Technical words an owner sees
-
-| Problem | Where | Checked |
-| --- | --- | --- |
-| The plan cards show `storefront_pay_on_order` and `receive_money` | `web/src/lib/billing.ts:166`; `web/src/pages/Billing.tsx:213` | Yes |
-| The plan's limits show their code names | `web/src/pages/Settings.tsx:278` | No |
 
 ## On the web only, or the phone only
 

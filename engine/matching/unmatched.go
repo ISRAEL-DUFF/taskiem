@@ -2,6 +2,7 @@ package matching
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,6 +29,10 @@ type Payment struct {
 	// Currency is the money's when it is not naira ("USD"): the amounts
 	// are then in that currency's smallest unit, and nothing counts it.
 	Currency string `json:"currency,omitempty"`
+	// PaidBy is whose payment a person said it was as they recorded it by
+	// hand ("Paid by Ada Obi"), for one undone since; the API says it, the
+	// name masked, in place of a Reference made for the record's own use.
+	PaidBy string `json:"-"`
 	// CouldBeOwed is money that may be for an invoice or order (docs/spec/
 	// money-in-not-for-an-invoice.md 5.1), with why: To match lists it
 	// under Could be owed, the rest under Not explained yet.
@@ -64,10 +69,13 @@ func Unmatched(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]P
 	// Left for a person: what is not counted yet of money matching did not
 	// match, held, or a person matched only part of; never a customer's
 	// credit (money_entry_customers), which counts towards their invoices.
+	// Money whose every suggestion can take no money now (liveSuggestion)
+	// is left for a person too.
 	rows, err := tx.Query(ctx, `SELECT e.id, e.amount_kobo, taskiem_money_entry_left(e.id), e.channel, e.reference, COALESCE(e.occurred_at, e.recorded_at), e.kind,
-			COALESCE(s.held_reason, ''), CASE WHEN e.currency <> 'NGN' THEN e.currency ELSE '' END, COALESCE(taskiem_money_could_be_owed(e.id), '')
+			CASE WHEN e.source = 'entered' AND (e.reference LIKE 'api-paid:%' OR e.reference LIKE 'chat:%') AND e.description LIKE 'Paid by _%' THEN substr(e.description, 9) ELSE '' END,
+			COALESCE(s.held_reason, ''), CASE WHEN e.currency <> 'NGN' THEN e.currency ELSE '' END, COALESCE(taskiem_money_could_be_owed(e.id), ''), s.state = 'suggested'
 		FROM money_match_state s JOIN money_entries e ON e.id = s.entry_id
-		WHERE s.tenant_id = $1 AND s.state = 'unmatched'
+		WHERE s.tenant_id = $1 AND (s.state = 'unmatched' OR s.state = 'suggested' AND NOT EXISTS (SELECT 1 FROM money_suggestions g WHERE g.entry_id = e.id AND `+liveSuggestion+`))
 		  AND (taskiem_money_entry_left(e.id) > 0 OR e.amount_kobo IS NULL AND taskiem_money_entry_counted(e.id) = 0)
 		  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)
 		ORDER BY e.recorded_at DESC LIMIT $2`, tenant, limit)
@@ -76,14 +84,31 @@ func Unmatched(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]P
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
-		err := r.Scan(&p.EntryID, &p.AmountKobo, &p.LeftKobo, &p.Channel, &p.Reference, &p.When, &p.Kind, &p.HeldReason, &p.Currency, &p.OwedWhy)
+		var stale bool
+		err := r.Scan(&p.EntryID, &p.AmountKobo, &p.LeftKobo, &p.Channel, &p.Reference, &p.When, &p.Kind, &p.PaidBy, &p.HeldReason, &p.Currency, &p.OwedWhy, &stale)
 		p.CouldBeOwed = p.OwedWhy != ""
+		switch {
+		case stale && strings.HasSuffix(p.OwedWhy, " (Taskiem suggested it)."):
+			p.OwedWhy = "The invoice it was suggested for takes no more money now."
+		default:
+			p.OwedWhy = OwedWords(p.OwedWhy)
+		}
 		return p, err
 	})
 	if out == nil {
 		out = []Payment{}
 	}
 	return out, err
+}
+
+// OwedWords says why money could be owed without naming an invoice picked
+// only because it is bigger and takes part payments: it would be whichever
+// was sent last, whoever the payer is.
+func OwedWords(why string) string {
+	if strings.HasPrefix(why, "It could be for ") && strings.HasSuffix(why, " (it takes part payments).") {
+		return "It could be part of what a customer owes. Check who paid before you match it."
+	}
+	return why
 }
 
 // Claim is an "I have paid" claim a family made on its page (decision

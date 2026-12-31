@@ -809,6 +809,7 @@ export function CountAdd({
   const [count, setCount] = useState(0);
   const [sells, setSells] = useState<boolean | null>(null);
   const [price, setPrice] = useState("");
+  const prices = useAuth().can("storefront.manage"); // who sets selling prices
   const kobo = nairaKobo(price);
   const f = { ...emptyItem(), name, unit, quantity: String(count) };
   const ok =
@@ -873,7 +874,12 @@ export function CountAdd({
           No, I don't
         </label>
       </fieldset>
-      {sells === true && (
+      {sells === true && !prices && (
+        <p className="tk-form-now">
+          It is not on your page yet: an owner or an admin sets its price.
+        </p>
+      )}
+      {sells === true && prices && (
         <Money
           label="Price"
           value={price}
@@ -905,6 +911,7 @@ export function ProductAdd({
   // then sent to it. One that does not go leaves the product added and
   // the form open, to send it again.
   const { can } = useAuth();
+  // Its photos and its price are for who manages the storefront.
   const photosOK = can("storefront.manage");
   const [picks, setPicks] = useState<PhotoPick[]>([]);
   const [added, setAdded] = useState<string>();
@@ -919,7 +926,7 @@ export function ProductAdd({
         key(),
         {
           name: name.trim(),
-          price_kobo: kobo,
+          ...(photosOK ? { price_kobo: kobo } : {}),
           unit: unit.trim(),
           quantity: count,
           ...(category.trim() ? { category: category.trim() } : {}),
@@ -945,14 +952,16 @@ export function ProductAdd({
         );
       }
     }
-    return productLine(name.trim(), kobo, unit.trim() || undefined);
+    return photosOK
+      ? productLine(name.trim(), kobo, unit.trim() || undefined)
+      : `New product: ${name.trim()}, with no price yet`;
   };
   return (
     <FormFrame
       save={save}
       onSaved={onSaved}
       saveWords={added ? "Send the photos again" : "Add product"}
-      ready={name.trim() !== "" && kobo > 0}
+      ready={name.trim() !== "" && (kobo > 0 || !photosOK)}
     >
       <SendingLine sending={sending} />
       {photosOK &&
@@ -974,12 +983,25 @@ export function ProductAdd({
             />
           </KitField>
           <CategoryField value={category} onChange={setCategory} />
-          <Money label="Price" value={price} onChange={setPrice} />
+          {photosOK ? (
+            <Money label="Price" value={price} onChange={setPrice} />
+          ) : (
+            <p className="tk-form-now">
+              It is not on your page yet: an owner or an admin sets its price.
+            </p>
+          )}
           <KitField label="Sold by the" hint="bag, carton, piece…">
             <input value={unit} onChange={(e) => setUnit(e.target.value)} />
           </KitField>
           <div className="tk-form-row">
-            <span className="tk-form-row-title">In stock now</span>
+            <span>
+              <span className="tk-form-row-title">In stock now</span>
+              {count === 0 && photosOK && (
+                <span className="tk-form-row-sub">
+                  At 0, customers see it as sold out
+                </span>
+              )}
+            </span>
             <Stepper label="In stock now" value={count} onChange={setCount} />
           </div>
         </>
@@ -1077,6 +1099,19 @@ export function ServiceForm({
   const save: Saver = async () => {
     const made = serviceRow(cols, name, String(minutes), price);
     if ("error" in made) throw new Error(made.error);
+    if (!service) {
+      const has = await get<{ items: Service[] }>("/v1/storefront/services");
+      const same = has.items.find(
+        (x) => x.name.trim().toLowerCase() === name.trim().toLowerCase(),
+      );
+      if (same)
+        throw new Error(
+          `${same.name} is in your services already. Open it to change it, or give this one another name.`,
+        );
+    }
+    // Emptied, it has no price now: priced on the day.
+    if (service && price.trim() === "" && cols.price)
+      made.row[cols.price] = null;
     if (service)
       await patch(
         `/v1/tables/${table}/rows/${encodeURIComponent(service.id)}`,

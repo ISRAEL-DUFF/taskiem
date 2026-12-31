@@ -202,7 +202,7 @@ If you see **Order in a chat**, press it to order by message.
 
 - **What it does:** how many items, the price for all of them, and your own words.
 - **Choices:** up to 6 packages. Each is 1 to 20 items, from ₦1 to ₦100,000,000, with words up to 60 letters. Two packages cannot have the same number of items. On a new page for one product there is no box for words.
-- **Starts as:** 1 at the usual price, 2 at about a tenth off, 3 at about 15 in 100 off, rounded to ₦500. For a cheap product the rounding can make a package cost more than single ones, so check them.
+- **Starts as:** 1 at the usual price, 2 at about a tenth off, 3 at about 15 in 100 off, rounded to ₦500, or to less for a cheap product. A package never starts dearer than its items one by one.
 - **When you change it:** you cannot, after the form is made. Add a new form.
 - **Who can change it:** owner, admin.
 - **Where:** web, when you add the page or the form. In chat, when you type the page.
@@ -238,7 +238,7 @@ If you see **Order in a chat**, press it to order by message.
 
 - **What it does:** shows your promise at the top of a one product page.
 - **Choices:** up to 80 letters, with no links. You may leave it empty.
-- **Starts as:** "Pay on delivery nationwide". Change it if you do not deliver everywhere.
+- **Starts as:** "Pay on delivery". Say where you deliver if you like, such as "Pay on delivery in Lagos".
 - **When you change it:** the page shows the new words.
 - **Who can change it:** owner, admin.
 - **Where:** web, on the page, under **The page**.

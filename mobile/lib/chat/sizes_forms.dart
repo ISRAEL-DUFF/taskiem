@@ -735,7 +735,8 @@ class _SizesEditorState extends State<SizesEditor> {
             ),
         ],
         if (problem.isNotEmpty) TkWrong(problem),
-        if (_was.isNotEmpty) ColourPhotos(auth: widget.auth, item: _it, pickers: widget.pickers),
+        // Setting one is an owner's or an admin's.
+        if (_was.isNotEmpty && widget.auth.can('storefront.manage')) ColourPhotos(auth: widget.auth, item: _it, pickers: widget.pickers),
         if (_was.isNotEmpty) _StopSizes(auth: widget.auth, item: _it, onSaved: widget.onSaved, dark: dark),
       ],
     );

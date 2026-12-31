@@ -431,7 +431,7 @@ export function StorefrontFront() {
                 className="danger"
                 disabled={act.busy}
                 onClick={() =>
-                  confirm(`Remove ${f.name}? A front with orders or a workflow is turned off instead.`) &&
+                  confirm(`Remove ${f.name}? This cannot be undone. If it has had orders, or its form was ever set up, it cannot be removed: turn it off instead.`) &&
                   void act.run(async () => {
                     await del(`/v1/storefront/fronts/${f.id}`);
                     navigate("/storefront/fronts");

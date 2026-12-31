@@ -605,7 +605,7 @@ func (s *Server) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(ids) == 0 {
-		s.fail(w, r, fmt.Errorf("%w: you have no passkey; add one under Account", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: you have no passkey; add one in your account settings", errBadRequest))
 		return
 	}
 	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, stepUpScope(req.Operation, req.Target))

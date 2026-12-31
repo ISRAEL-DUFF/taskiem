@@ -76,6 +76,10 @@ describe("debtors", () => {
     expect(ids(owedFilter(list, "0803 123", "all"))).toEqual(["a"]);
     expect(ids(owedFilter(list, "4321", "all"))).toEqual(["c"]);
     expect(ids(owedFilter(list, "sule", "soon"))).toEqual([]);
+    // A whole number typed finds the one shown with its middle hidden.
+    expect(ids(owedFilter(list, "0803 123 4321", "all"))).toEqual(["c"]);
+    expect(ids(owedFilter(list, "+234 803 123 4321", "all"))).toEqual(["c"]);
+    expect(ids(owedFilter(list, "0803 123 4322", "all"))).toEqual([]);
   });
 
   it("keeps a card folded per message, and opens without storage", () => {

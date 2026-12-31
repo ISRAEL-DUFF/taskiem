@@ -575,6 +575,17 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 				tell = [2]string{"Your page is back", "Taskiem checked your page and it is live again."}
+				break
+			}
+			// Turned down before it ever went live: the version Taskiem
+			// turned down goes live after all.
+			if rev.Kind != "appeal" {
+				break
+			}
+			if live, err := storefront.ApproveTurnedDown(ctx, tx, rev.TenantID); err != nil {
+				return err
+			} else if live {
+				tell = [2]string{"Your page is live", "Taskiem looked at your page again and it is now live. Share its link and QR code with your customers."}
 			}
 		case rev.Kind == "reports":
 			if err := closeReportsTx(ctx, tx, rev.StorefrontID, "actioned", o.Actor()); err != nil {

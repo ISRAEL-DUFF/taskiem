@@ -199,7 +199,7 @@ Your note can be 500 letters at most.
 
 **I am late. What do I do?** Write to or call the business. It decides if it can still take you.
 
-**Can I give stars after?** Yes, on the phone. See Order in a chat (`you/order-in-a-chat`).
+**Can I give stars after?** Yes, on the web and on the phone. See Order in a chat (`you/order-in-a-chat`).
 
 **Where can I get help?** For the booking, the business. For Taskiem itself: on **You**, open **Settings**, go to **Help**, and ask a person at Taskiem.
 

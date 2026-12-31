@@ -534,19 +534,26 @@ func yesNoButtons(c *chat) []whatsapp.Button {
 // republished. A form set up before keeps its settings; a new one is paid
 // after acceptance when the money can be taken online (Paystack, or the
 // Taskiem wallet), otherwise on delivery or collection.
-func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
+// kind is "", or "enquiry" or "callback" for that form of the page alone.
+func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat, kind string) error {
 	if !c.p.Can(PermWorkflowEdit) || !c.p.Can(PermWorkflowPublish) {
 		return c.say(ctx, s, c.t("wa.publish.denied", "org", c.tenant.Name))
 	}
 	type form struct{ kind, template, name string }
 	forms := []form{{"order", "storefront-order", "Storefront orders"}}
+	switch kind {
+	case "enquiry":
+		forms = []form{{"enquiry", "storefront-enquiry", "Storefront questions"}}
+	case "callback":
+		forms = []form{{"callback", "storefront-callback", "Storefront call-backs"}}
+	}
 	var actions []storefront.Action
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		sf, err := storefront.Get(ctx, tx, c.tenant.ID)
 		if err != nil {
 			return err
 		}
-		if sf.ServicesTable != nil {
+		if kind == "" && sf.ServicesTable != nil {
 			forms = append(forms, form{"booking", "storefront-booking", "Storefront bookings"})
 		}
 		actions, err = storefront.Actions(ctx, tx, c.tenant.ID)
@@ -568,7 +575,7 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 				have, next = a.Workflow, a
 			}
 		}
-		isNew := next.ID == nil
+		isNew, formID := next.ID == nil, next.ID
 		next.ID, next.Enabled = nil, true // a built-in form is saved by its kind
 		if have == nil {
 			tpl, ok := templates.Default().Get(f.template)
@@ -576,8 +583,14 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 				continue
 			}
 			var wf uuid.UUID
+			version := 1
 			if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-				var err error
+				// One stopped before is put back, not made again.
+				was, v, err := stoppedFormTx(ctx, tx, f.kind, formID)
+				if err != nil || v > 0 {
+					wf, version = was, v
+					return err
+				}
 				wf, _, err = s.instantiateTx(ctx, tx, c.p, tpl, map[string]any{}, f.name, func(action, target string, detail map[string]any) error {
 					return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 				})
@@ -585,7 +598,7 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 			}); err != nil {
 				return err
 			}
-			state, needs, err := s.publishFromChat(ctx, c, wf, 1)
+			state, needs, err := s.publishFromChat(ctx, c, wf, version)
 			if err != nil {
 				return c.say(ctx, s, c.t("wa.publish.failed", "reason", whatsapp.SafeText(publishRefused(err))))
 			}
@@ -594,7 +607,9 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 			}
 		}
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-			if isNew {
+			if isNew && f.kind == "enquiry" || isNew && f.kind == "callback" {
+				next.Payment = "none"
+			} else if isNew {
 				// Paid after we accept, where the money can be taken; else
 				// when they collect or receive it.
 				_, way, err := storefront.WayToPayTx(ctx, tx, "")
@@ -630,6 +645,13 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 			return err
 		}
 		on = append(on, f.kind)
+	}
+	if kind != "" {
+		name := c.tenant.Name
+		if c.data.Shop != nil && c.data.Shop.FrontName != "" {
+			name = c.data.Shop.FrontName
+		}
+		return c.say(ctx, s, c.t("wa.front.form_on", "front", whatsapp.SafeText(name), "what", turnOnWord(kind)))
 	}
 	msg := c.t("wa.shop.orders_on")
 	if slices.Contains(on, "booking") {

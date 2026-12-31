@@ -9,9 +9,11 @@ import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import {
   CHANGED_LINE,
+  COUNTED_OUT_LINE,
   KIND_CHOICES,
   PART_REFUNDS_PATH,
   capLine,
+  countedOut,
   declineAsk,
   declineLabel,
   handLine,
@@ -129,7 +131,7 @@ function useEvery15s(reload: () => void) {
  * count, and We're out for today. */
 export function ItemSoldPage() {
   const { can } = useAuth();
-  if (!can(ORDERS)) return <Cannot title="How it is sold" line="You cannot work the orders here. Ask an owner or a manager for the access." />;
+  if (!can(ORDERS)) return <Cannot title="How it is sold" line="You cannot work the orders here. Ask an owner or an admin for the access." />;
   return <ItemSold />;
 }
 
@@ -140,9 +142,11 @@ function ItemSold() {
   const manage = can(MANAGE);
   const view = useLoad(() => get<KindView>(kindPath(id)), [id]);
   // Its name, from the link that opened it (every link to this page names
-  // it); else from the stock list.
+  // it); else from the stock list, which also says when its count is 0:
+  // a count still sells it out, whichever way it is sold.
   const named = params.get("name")?.trim() || undefined;
-  const stock = useLoad(() => (named ? Promise.resolve(null) : get<StockView>("/v1/stock").catch(() => null)), [named]);
+  const stock = useLoad(() => get<StockView>("/v1/stock").catch(() => null), []);
+  const noneLeft = countedOut(stock.data?.items.find((x) => x.id === id));
   const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
   const name = named ?? stock.data?.items.find((x) => x.id === id)?.name ?? "This item";
   const [notice, setNotice] = useState<{ line: string; result?: OutResult } | null>(null);
@@ -223,7 +227,9 @@ function ItemSold() {
             <p className="hint" data-testid="md-out-line">
               {day?.out
                 ? `Out for today${atName ? ` at ${atName}` : ""}: it shows sold out in your shop until tomorrow.`
-                : "On sale. When you run out, say so and your shop shows it sold out until tomorrow."}
+                : noneLeft
+                  ? COUNTED_OUT_LINE
+                  : "On sale. When you run out, say so and your shop shows it sold out until tomorrow."}
             </p>
             {daily && day && (
               <p className="hint" data-testid="md-made-line">
@@ -341,7 +347,7 @@ function HowSold({
   return (
     <section className="card" aria-labelledby={`${base}-h`} data-testid="md-how">
       <h2 id={`${base}-h`}>How it is sold</h2>
-      {!manage && <p className="hint">Only an owner or a manager can change how it is sold.</p>}
+      {!manage && <p className="hint">Only an owner or an admin can change how it is sold.</p>}
       <fieldset className="sf-choices tk-notice-choices md-kinds" disabled={!manage || busy}>
         <legend className="sr-only">How it is sold</legend>
         {KIND_CHOICES.map((c) => (
@@ -569,7 +575,7 @@ function OutDialog({
                   Mark out for today
                 </button>
               </div>
-              <p className="hint">The orders keep it. An owner or a manager can take it off them.</p>
+              <p className="hint">The orders keep it. An owner or an admin can take it off them.</p>
             </>
           )}
         </div>
@@ -587,7 +593,7 @@ function OutDialog({
 
 export function ToMakePage() {
   const { can } = useAuth();
-  if (!can(ORDERS)) return <Cannot title="To make today" line="You cannot work the orders here. Ask an owner or a manager for the access." />;
+  if (!can(ORDERS)) return <Cannot title="To make today" line="You cannot work the orders here. Ask an owner or an admin for the access." />;
   return <ToMake />;
 }
 
@@ -777,7 +783,7 @@ export function SendBackCallout() {
 
 export function SendBackPage() {
   const { can } = useAuth();
-  if (!can(MANAGE)) return <Cannot title="Money to send back" line="Only an owner or a manager can see the money to send back." />;
+  if (!can(MANAGE)) return <Cannot title="Money to send back" line="Only an owner or an admin can see the money to send back." />;
   return <SendBack />;
 }
 

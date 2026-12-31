@@ -72,6 +72,9 @@ describe("forms that sell", () => {
       ["3", "64000"],
     ]);
     expect(startingRows(null)[0]?.price).toBe("");
+    // A cheap item's packages never cost more than its items one by one.
+    expect(startingRows(70000).map((r) => r.price)).toEqual(["700", "1300", "1800"]);
+    expect(startingRows(5000).map((r) => r.price)).toEqual(["50", "90", "130"]);
   });
 
   it("reads the area a refusal names", () => {

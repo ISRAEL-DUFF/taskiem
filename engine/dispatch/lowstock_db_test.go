@@ -26,6 +26,13 @@ func TestStockDaysLeft(t *testing.T) {
 	w.d.Now = func() time.Time { return now }
 	musa := w.rider("Musa", "+2348031110001", "Lekki")
 	chidi := w.rider("Chidi", "+2348031110002", "Lekki")
+	owner := uuid.New()
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'Ada Obi')`, owner, owner.String()+"@own.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')`, w.env.Tenant, owner); err != nil {
+		t.Fatal(err)
+	}
 
 	n := 0
 	move := func(product, name, reason string, delta int64, cost *int64) {
@@ -185,6 +192,12 @@ func TestStockDaysLeft(t *testing.T) {
 	sweep()
 	if got := titles(); len(got) != 2 || got[1] != "Jollof rice runs out in 4 days" {
 		t.Fatalf("rice under: %v", got)
+	}
+	// Each has its own line in an owner's bell: none hides another.
+	var lines, owners int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*), count(DISTINCT user_id) FROM notifications WHERE tenant_id = $1 AND group_key LIKE 'setup:' || $2 || ':%'`,
+		w.env.Tenant, dispatch.AlertLowStock).Scan(&lines, &owners); err != nil || owners != 1 || lines != 2 {
+		t.Fatalf("%d lines in the bell of %d owners: %v", lines, owners, err)
 	}
 	var body string
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT body FROM alerts WHERE tenant_id = $1 AND kind = $2 AND title = $3`, w.env.Tenant, dispatch.AlertLowStock, "Jollof rice runs out in 4 days").Scan(&body); err != nil {

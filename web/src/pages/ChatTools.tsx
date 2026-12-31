@@ -44,6 +44,7 @@ import {
   filterRows,
   categoryChips,
   madeIcon,
+  partOffFor,
   toolsFor,
   type MadeTool,
   type Tool,
@@ -426,7 +427,7 @@ export function ToolsPanel({
               r === undefined
                 ? " "
                 : r === "failed"
-                  ? "Could not load"
+                  ? partOffFor(t, me?.areas) ?? "Could not load"
                   : t.line(r);
             return (
               <button

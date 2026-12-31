@@ -18,9 +18,11 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -168,10 +170,48 @@ type itemOrder struct {
 	RefundKobo int64 `json:"refund_kobo,omitempty"`
 	// Whole: the item is all the order has (Remove declines it).
 	Whole bool `json:"whole,omitempty"`
+	// lines are the ids its lines have the item under: its own, or its
+	// sizes' and colours', in the order's order.
+	lines []string
+}
+
+// withSizesTx is product with the ids of its sizes and colours: an order's
+// line names the size, not the product.
+func withSizesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, product string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT z->>'id' FROM storefront_catalogue c JOIN storefronts f ON f.id = c.storefront_id,
+		     jsonb_array_elements(CASE WHEN jsonb_typeof(c.item->'sizes') = 'array' THEN c.item->'sizes' ELSE '[]'::jsonb END) z
+		WHERE f.tenant_id = $1 AND c.row_id = $2 AND COALESCE(z->>'id', '') NOT IN ('', $2)`, tenant, product)
+	if err != nil {
+		return nil, err
+	}
+	sizes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return append([]string{product}, sizes...), err
+}
+
+// sizeNameTx is the full name of a size or colour ("Trainers – 42,
+// Black"), "" when id is none's.
+func sizeNameTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, id string) (string, error) {
+	var it storefront.Item
+	err := tx.QueryRow(ctx, `SELECT c.item FROM storefront_catalogue c JOIN storefronts f ON f.id = c.storefront_id
+		WHERE f.tenant_id = $1 AND jsonb_typeof(c.item->'sizes') = 'array'
+		  AND c.item->'sizes' @> jsonb_build_array(jsonb_build_object('id', $2::text)) ORDER BY c.row_id LIMIT 1`, tenant, id).Scan(&it)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, z := range it.Sizes {
+		if z.ID == id {
+			return z.Name(it), nil
+		}
+	}
+	return "", nil
 }
 
 // itemOrdersTx are the orders at place not made yet (to accept, waiting
-// to be paid, being made) that have product, oldest first; the first names
+// to be paid, being made) that have product, or a size or colour of it,
+// oldest first; the first names
 // of them with their customer's (masked) name, the rest without (opening
 // a customer's sealed details is the costly part), all when names < 0.
 func (s *Server) itemOrdersTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, product string, names int) ([]itemOrder, error) {
@@ -186,10 +226,22 @@ func (s *Server) itemOrdersAtTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if len(places) == 0 {
 		return []itemOrder{}, nil
 	}
+	ids, err := withSizesTx(ctx, tx, tenant, product)
+	if err != nil {
+		return nil, err
+	}
+	holds := make([]string, len(ids))
+	for i, id := range ids {
+		b, err := json.Marshal([]map[string]string{{"id": id}})
+		if err != nil {
+			return nil, err
+		}
+		holds[i] = string(b)
+	}
 	rows, err := tx.Query(ctx, `SELECT reference, kind, stage, paid_kobo, part_refunded_kobo, total_kobo, extra_kobo, basket FROM storefront_orders
 		WHERE tenant_id = $1 AND place_id = ANY ($2) AND stage IN ('to_accept', 'awaiting', 'working', 'working2')
-		  AND kind IN ('order', 'app', 'chat', 'trade') AND basket @> jsonb_build_array(jsonb_build_object('id', $3::text))
-		ORDER BY created_at LIMIT 500`, tenant, places, product)
+		  AND kind IN ('order', 'app', 'chat', 'trade') AND basket @> ANY ($3::text[]::jsonb[])
+		ORDER BY created_at LIMIT 500`, tenant, places, holds)
 	if err != nil {
 		return nil, err
 	}
@@ -203,10 +255,13 @@ func (s *Server) itemOrdersAtTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		x.Paid = paid > 0
 		others := 0
 		for _, l := range basket {
-			if l.ID == product {
+			if slices.Contains(ids, l.ID) {
 				x.Quantity += l.Quantity
 				x.LineKobo += l.LineKobo
 				x.Name = l.Name
+				if !slices.Contains(x.lines, l.ID) {
+					x.lines = append(x.lines, l.ID)
+				}
 			} else {
 				others++
 			}
@@ -367,7 +422,11 @@ func (s *Server) itemOut(w http.ResponseWriter, r *http.Request) {
 		for _, o := range list {
 			why := ""
 			if in.Orders == "remove" && !o.Whole {
-				why = s.removeFromOrder(r, p, o, id, &card, &hand)
+				for _, line := range o.lines {
+					if why = s.removeFromOrder(r, p, o, line, &card, &hand); why != "" {
+						break
+					}
+				}
 			} else {
 				why = s.declineForOut(r, p, o)
 			}
@@ -610,7 +669,11 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 			       cardinality($2::uuid[]) > 0 AND COALESCE(d.outs, 0) = cardinality($2::uuid[]),
 			       COALESCE((SELECT sum(COALESCE((x->>'quantity')::int, 0)) FROM storefront_orders o, jsonb_array_elements(o.basket) x
 			                  WHERE o.tenant_id = $1 AND o.place_id = ANY ($2) AND o.business_day = $3 AND o.stage = 'awaiting'
-			                    AND o.kind IN ('order', 'app', 'chat', 'trade') AND x->>'id' = i.product_id), 0)::int
+			                    AND o.kind IN ('order', 'app', 'chat', 'trade')
+			                    AND (x->>'id' = i.product_id OR x->>'id' IN (
+			                      SELECT z->>'id' FROM storefront_catalogue c JOIN storefronts f ON f.id = c.storefront_id,
+			                             jsonb_array_elements(CASE WHEN jsonb_typeof(c.item->'sizes') = 'array' THEN c.item->'sizes' ELSE '[]'::jsonb END) z
+			                       WHERE f.tenant_id = $1 AND c.row_id = i.product_id))), 0)::int
 			  FROM ids i
 			  LEFT JOIN product_kinds k ON k.tenant_id = $1 AND k.product_id = i.product_id
 			  LEFT JOIN LATERAL (SELECT count(*) AS n, sum(x.daily_limit) AS total FROM product_place_limits x
@@ -632,6 +695,11 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 		}
 		var counted []string
 		for i := range out {
+			if out[i].Name == "" {
+				if out[i].Name, err = sizeNameTx(ctx, tx, p.TenantID, out[i].ProductID); err != nil {
+					return err
+				}
+			}
 			switch out[i].Kind {
 			case orderqueue.KindCounted:
 				counted = append(counted, out[i].ProductID)

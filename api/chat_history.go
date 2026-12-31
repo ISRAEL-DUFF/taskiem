@@ -1089,6 +1089,9 @@ func (s *Server) taskiemRowsTx(ctx context.Context, tx pgx.Tx, p *Principal, row
 	if err := s.attachMoneyInHeld(ctx, tx, p, out); err != nil { // chat_money_in_card.go
 		return nil, err
 	}
+	if err := s.attachMoneyInSettled(ctx, tx, p, out); err != nil { // chat_money_in_card.go
+		return nil, err
+	}
 	if err := s.attachApprovalCards(ctx, tx, p, out); err != nil { // chat_approval_card.go
 		return nil, err
 	}

@@ -858,6 +858,7 @@ func (s *Server) linkPlaceOrder(ctx context.Context, p *Principal, c linkconn.Ca
 		return wfAudit(ctx, tx, p, "purchase.send", y.Reference, map[string]any{"purchase_id": y.ID})
 	})
 	if errors.Is(err, stock.ErrSecondApproval) {
+		s.tellSecondApproval(ctx, p.TenantID, uuid.Nil, x.ID)
 		out["status"], out["reason"] = "drafted", plainRefusal(err)
 		return out, nil
 	}

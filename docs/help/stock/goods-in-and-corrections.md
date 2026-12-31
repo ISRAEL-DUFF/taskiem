@@ -40,13 +40,13 @@ Each change is kept in the item's history with its reason. A change cannot be ed
 ## Where to find it
 
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. Press the item's name, then **Record stock**. On a small screen, **Record stock** is beside the item.
-- **Web, everyone else:** open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**. An owner whose **Online shop** part is off uses this way too.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**. An owner whose **Online shop** part is off sees it there too.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. Tap the item, then **Record stock**.
 - **Chat:** in your chat with Taskiem, type what happened, such as `add 50 cartons of Indomie at 8,500`.
 
 ## Who can use it
 
-An owner, admin, shift manager, cashier and builder can record these changes. An operator, auditor and viewer can only see them. When they try, the web says "You do not have access to this. An owner can give it to you, under Team."
+An owner, admin, shift manager, cashier and builder can record these changes. An operator, auditor and viewer can only see them.
 
 The **Stock** part of Taskiem must be on. An owner turns it on in Settings, under **What your business uses**. WhatsApp and Telegram may not be on yet for every business.
 
@@ -110,7 +110,7 @@ You cannot do many at once by typing. Name one size at a time.
 
 ### Take off what was spoilt, lost or used
 
-Do not take off more than there is. The count stops at 0, and the rest may show in **Leaks** as sold beyond your stock.
+Do not take off more than there is. The count stops at 0.
 
 **On the web**
 
@@ -132,7 +132,7 @@ Type `adjust rice -2 spoilt`, or `used 3 bags of flour`. Check the numbers, then
 
 **What happens next:** the count goes down at once. What you took off is added to the month's losses under **Counts and losses**, valued at cost. This is true for things you used too. No money moves.
 
-**To undo it:** add the same number back with **Add them**. The count is then right, but the month's losses still include what you took off.
+**To undo it:** add the same number back with **Add them**. The count is then right, and what you added back comes off the month's losses.
 
 ### Add what was found or given
 
@@ -201,13 +201,11 @@ Recording stock sends nothing to customers or suppliers. If the chat tools are o
 | "The reason is up to 200 characters." | The reason is too long. | Make it shorter. |
 | "That is more than Taskiem keeps for one item." | You typed more than 1,000,000. | Check the number. |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role can see stock but not change it. | Ask an owner. |
-| In chat, "Changing Ada's Kitchen's stock needs table.edit, which your role does not include." | It means the same: your role cannot change stock. | Ask an owner. |
+| In chat, "Your role in Ada's Kitchen can't change the stock. Ask an owner or an admin." | It means the same: your role cannot change stock. | Ask an owner. |
 | In chat, "Write it like *adjust rice -2 spoilt*: the item, the change, and why." | Taskiem did not find a number in your message. | Type the item, then the number with a minus for less, then why. |
 | In chat, "Nothing in your catalogue is called jolof rice." | The name does not match. | Check the spelling, or look on the Stock page. |
-| In chat, `stock rice 12` says "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." or cannot find the item | Those words are for an owner or admin, and only for things you sell. | Type `count rice 12`. |
 | In chat, "*Zobo* is counted in bottles. How many bottles is 1 carton?" | You used a different unit from the one you count in. | Answer as it shows, then send the first message again. |
 | In chat, "I can't undo by typing." | Typing `undo` does not take a change back. | Record the opposite change. |
-| **Leaks** says you sold more than the stock held, but you only typed a wrong number | You took off more than there was. | Correct the count, then close the leak in **Money**, **Leaks**. |
 
 ## What it does not do
 
@@ -221,9 +219,9 @@ Recording stock sends nothing to customers or suppliers. If the chat tools are o
 
 **Do I pay the supplier from here?** No. This only counts the goods. To write down what you paid, record the expense or use an order to the supplier.
 
-**I typed 500 in place of 50. What do I do?** Press **Record stock**, choose the shelf count, and type all that is on the shelf now, not only the 50. Or take the extra 450 off and say "typed wrong". Both ways the count is right, but the 450 is added to this month's losses, and it may show in Leaks. If it does, close the leak as **Not a leak**.
+**I typed 500 in place of 50. What do I do?** Press **Record stock**, choose the shelf count, and type all that is on the shelf now, not only the 50. Or take the extra 450 off and say "typed wrong". Both ways the count is right, but the 450 is added to this month's losses. A shelf count may also show it in Leaks. If it does, close the leak as **Not a leak**.
 
-**Can I see who took the goods off?** Not on the Stock page. It shows the reason and the time, not the person.
+**Can I see who took the goods off?** Yes. The item's history shows who recorded each change, with the reason and the time.
 
 **Must I record what I sold here?** No. Use **Record a sale**, so the money is written too.
 

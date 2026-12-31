@@ -614,6 +614,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
               color: look.teal,
             ),
           ),
+        if (p != null && p.parts.isNotEmpty) const TkQuiet('The customer may be sent a receipt.'),
         // What is left once it is recorded, right over the button.
         if (p != null) ...[
           const TkOpenLine(dashed: true),
@@ -953,10 +954,18 @@ bool debtorMatches(Debtor d, String typed) {
   if (d.name.toLowerCase().contains(q)) return true;
   final digits = q.replaceAll(RegExp(r'\D'), '');
   if (digits.length < 3) return false;
-  final phone = (d.phone ?? (d.customerId.startsWith('phone:') ? d.customerId.substring(6) : '')).replaceAll(RegExp(r'\D'), '');
+  final shown = d.phone ?? (d.customerId.startsWith('phone:') ? d.customerId.substring(6) : '');
+  final phone = shown.replaceAll(RegExp(r'\D'), '');
   if (phone.isEmpty) return false;
   if (phone.contains(digits)) return true;
-  return digits.startsWith('0') && phone.contains('234${digits.substring(1)}');
+  final whole = digits.startsWith('0') ? '234${digits.substring(1)}' : digits;
+  if (phone.contains(whole)) return true;
+  // Its middle hidden ("+234•••4567"): a whole number typed is that one when
+  // the digits still shown are its own (owing.ts phoneMatches).
+  if (!shown.contains('•')) return false;
+  final head = shown.split('•').first.replaceAll(RegExp(r'\D'), '');
+  final tail = shown.split('•').last.replaceAll(RegExp(r'\D'), '');
+  return tail.length >= 3 && whole.length >= 10 && whole.endsWith(tail) && (whole.startsWith(head) || whole.length == 10);
 }
 
 /// Everyone who owes, on its own page (the founder's drawing, 19 December
@@ -1435,7 +1444,7 @@ class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
 
   Future<void> _undo() async {
     final c = widget.card;
-    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again.', ok: 'Undo payment', danger: true, face: c.name, icon: 'undo', sum: ('Payment', naira(c.amountKobo)), cancel: 'Keep it');
+    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again. If a receipt was sent, it is voided and they are told.', ok: 'Undo payment', danger: true, face: c.name, icon: 'undo', sum: ('Payment', naira(c.amountKobo)), cancel: 'Keep it');
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {

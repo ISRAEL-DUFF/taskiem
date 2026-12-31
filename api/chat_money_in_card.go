@@ -284,7 +284,7 @@ func (s *Server) moneyInOf(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.
 		if err := tx.QueryRow(ctx, `SELECT state FROM money_match_state WHERE entry_id = $1`, entryID).Scan(&state); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		if state == "unmatched" {
+		if state == "unmatched" || state == "suggested" {
 			card.State = "none"
 			return card, nil
 		}
@@ -305,14 +305,12 @@ func (s *Server) moneyInOf(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.
 // topSuggestion is a payment's best open suggestion, its customer masked;
 // nil when none is open.
 func (s *Server) topSuggestion(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID) (*moneyInSuggestion, error) {
-	var id uuid.UUID
-	var invoice, order *uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id, invoice_id, order_id FROM money_suggestions WHERE tenant_id = $1 AND entry_id = $2 AND status = 'open'
-		ORDER BY score DESC, created_at, id LIMIT 1`, tenant, entryID).Scan(&id, &invoice, &order)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	id, err := matching.LiveSuggestion(ctx, tx, tenant, entryID)
+	if err != nil || id == uuid.Nil {
+		return nil, err
 	}
-	if err != nil {
+	var invoice, order *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT invoice_id, order_id FROM money_suggestions WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&invoice, &order); err != nil {
 		return nil, err
 	}
 	out := &moneyInSuggestion{ID: id}
@@ -820,6 +818,81 @@ func (s *Server) attachMoneyInHeld(ctx context.Context, tx pgx.Tx, p *Principal,
 					return
 				}
 				x.State, x.Done = "declined", "The match was not approved."
+			}
+		}
+		cards, err := s.answerMoneyIn(ctx, tx, p.TenantID, p.UserID, c.EntryID, change)
+		if err != nil {
+			return err
+		}
+		for _, x := range cards {
+			if x.ID == m.ID {
+				msgs[i].Text = x.Text
+			}
+		}
+	}
+	return nil
+}
+
+// attachMoneyInSettled brings a money-in card that still asks up to date
+// with what was done elsewhere (To match, a sale, other money paying the
+// invoice it asks about): settled, it says so and asks no more; the
+// invoice it names taking no more money, it asks about the next one, or
+// which it is for. Every member's card of that payment is written.
+func (s *Server) attachMoneyInSettled(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
+	for i, m := range msgs {
+		if m.Kind != "money_in" {
+			continue
+		}
+		var c moneyInCard
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.State != "ask" && c.State != "none" {
+			continue
+		}
+		var waiting bool
+		err := tx.QueryRow(ctx, `SELECT COALESCE(taskiem_money_entry_left(e.id), 1) > 0
+				AND NOT EXISTS (SELECT 1 FROM money_entry_customers x WHERE x.entry_id = e.id)
+				AND COALESCE((SELECT s.state FROM money_match_state s WHERE s.entry_id = e.id), '') NOT IN ('matched', 'explained')
+			FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, p.TenantID, c.EntryID).Scan(&waiting)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		asks := func(x *moneyInCard) bool { return x.State == "ask" || x.State == "none" }
+		var change func(*moneyInCard)
+		if !waiting {
+			number, err := matchedNumber(ctx, tx, p.TenantID, c.EntryID)
+			if err != nil {
+				return err
+			}
+			change = func(x *moneyInCard) {
+				if !asks(x) {
+					return
+				}
+				if x.Suggestion = nil; number != "" {
+					x.State, x.Number, x.Done = "matched", number, "Matched to "+number+"."
+				} else {
+					x.State, x.Done = "declined", "Answered in To match."
+				}
+			}
+		} else {
+			if c.State == "none" {
+				continue
+			}
+			sug, err := s.topSuggestion(ctx, tx, p.TenantID, c.EntryID)
+			if err != nil {
+				return err
+			}
+			if sug != nil && c.Suggestion != nil && sug.ID == c.Suggestion.ID {
+				continue
+			}
+			change = func(x *moneyInCard) {
+				if x.State != "ask" {
+					return
+				}
+				if x.Suggestion = sug; sug == nil {
+					x.State = "none"
+				}
 			}
 		}
 		cards, err := s.answerMoneyIn(ctx, tx, p.TenantID, p.UserID, c.EntryID, change)

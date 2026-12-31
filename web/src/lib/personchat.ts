@@ -31,7 +31,13 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer" | "receipt" | "credit";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer" | "receipt" | "credit" | "claim" | "rate";
+  /** The person's side, on a card that asks to rate (type rate): what they gave, and whether Change is still offered. */
+  rated?: { stars: number; change: boolean; removed?: boolean };
+  /** A payment the person said they made another way (type claim), as it stands now. */
+  claim?: { id: string; status: string; amount_kobo: number; how: string; note?: string; invoice_id: string; invoice_number: string };
+  /** The person's side, on an invoice card still due: I paid another way. */
+  can_declare?: boolean;
   /** A receipt Taskiem made for the business (§6.7); `status` paid or voided, live. */
   receipt?: ReceiptCard;
   /** A credit note: `line` says what happened to the money. */
@@ -511,11 +517,14 @@ export function cardKicker(c: AppCard): string {
   switch (c.type) {
     case "order":
       return c.title.startsWith("Booking") ? "Booking" : "Order";
+    case "rate":
+      return c.title.toLowerCase().includes("booking") ? "Booking" : "Order";
     case "pay":
       return "Pay";
     case "booking":
       return c.reference ? "Booking" : "Book";
     case "invoice":
+    case "claim":
       return "Invoice";
     case "receipt":
       return "Receipt";
@@ -572,7 +581,9 @@ export function invoiceWords(status: string | undefined): { label: string; tone:
 }
 
 /** A card's pill: its state as the card's kind says it. */
-export function cardState(c: Pick<AppCard, "type" | "status">): { label: string; tone: Tone } {
+export function cardState(c: Pick<AppCard, "type" | "status" | "claim">): { label: string; tone: Tone } {
+  if (c.type === "claim")
+    return c.claim?.status === "confirmed" ? { label: "Counted", tone: "lime" } : c.claim?.status === "not_received" ? { label: "Not received", tone: "plain" } : { label: "Not confirmed yet", tone: "warn" };
   if (c.type === "delivery") return deliveryWords(c.status);
   if (c.type === "invoice") return invoiceWords(c.status);
   if (c.type === "receipt") return c.status === "voided" ? { label: "Voided", tone: "plain" } : { label: "Paid", tone: "lime" };

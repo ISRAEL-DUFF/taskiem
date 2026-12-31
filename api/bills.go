@@ -54,7 +54,7 @@ func (s *Server) billRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/bills/{id}/payments/{payment}/confirm-pair", s.confirmBillPair)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/declare", s.declareBillPaid)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/query", s.queryBill)
-	r.With(manage, s.tenantWide).Post("/invoices/{id}/settle-query", s.settleInvoiceQuery)
+	r.With(manage, s.tenantWide, plainParams).Post("/invoices/{id}/settle-query", s.settleInvoiceQuery)
 }
 
 type billsOut struct {

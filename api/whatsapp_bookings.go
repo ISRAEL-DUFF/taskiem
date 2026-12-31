@@ -258,8 +258,13 @@ func (s *Server) waBookingApply(ctx context.Context, c *chat) error {
 			return c.say(ctx, s, c.t("wa.booking.marked_refunded", "ref", b.Reference, "total", storefront.FormatNaira(o.RefundKobo())))
 		}
 	case "move":
-		if _, err = s.Orders.OwnerMove(ctx, c.tenant.ID, b.Reference, b.Start, actor); err == nil {
-			return c.say(ctx, s, c.t("wa.booking.moved", "ref", b.Reference, "to", storefront.When(b.Start)))
+		var o storefront.Order
+		if o, err = s.Orders.OwnerMove(ctx, c.tenant.ID, b.Reference, b.Start, actor); err == nil {
+			said := "wa.booking.moved"
+			if o.Status == "received" {
+				said = "wa.booking.moved_waiting" // told its time once accepted
+			}
+			return c.say(ctx, s, c.t(said, "ref", b.Reference, "to", storefront.When(b.Start)))
 		}
 		if errors.Is(err, storefront.ErrSlotTaken) {
 			return c.say(ctx, s, c.t("wa.booking.taken", "to", storefront.When(b.Start)))

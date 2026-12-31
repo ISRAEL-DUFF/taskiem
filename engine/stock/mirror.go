@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
+	"github.com/israel-duff/taskiem/engine/matching"
 )
 
 // KeptTable names the kept data table movements are copied to, in the
@@ -131,18 +132,27 @@ func (m *Mirror) Tenant(ctx context.Context, tenant uuid.UUID) error {
 		return err
 	}
 	var list []Movement
+	names := map[string]string{} // who made each, as a person reads it
 	if err := m.Stock.inTx(ctx, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+movementCols+` FROM stock_movements WHERE tenant_id = $1 AND mirrored_at IS NULL
 			ORDER BY created_at, id LIMIT 200`, tenant)
 		if err != nil {
 			return err
 		}
-		list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Movement, error) { return scanMovement(r) })
-		return err
+		if list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Movement, error) { return scanMovement(r) }); err != nil {
+			return err
+		}
+		for _, mv := range list {
+			if _, ok := names[mv.Actor]; !ok {
+				names[mv.Actor] = matching.ActorName(ctx, tx, tenant, mv.Actor)
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
 	for _, mv := range list {
+		mv.Actor = names[mv.Actor]
 		found, err := m.Rows.Call(ctx, tenant, "read_rows", map[string]any{"table": KeptTable, "limit": 1, "select": "movement_id",
 			"filters": []any{map[string]any{"column": "movement_id", "op": "eq", "value": mv.ID.String()}}}, "")
 		if err != nil {

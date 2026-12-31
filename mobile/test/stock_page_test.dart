@@ -54,6 +54,7 @@ void main() {
     expect(stockLine({'stock': null}), 'No count');
     expect(movementTitle({'item': 'Indomie', 'reason': 'received', 'change': 50}), 'Indomie +50');
     expect(movementTitle({'item': 'Rice', 'reason': 'count', 'set_to': 12}), 'Rice: counted 12');
+    expect(movementSub({'item': 'Rice', 'reason': 'adjustment', 'note': 'spoilt', 'by_name': 'Ada Obi', 'created_at': '2026-11-12T09:00:00Z'}), endsWith(' · spoilt · by Ada Obi'));
   });
 
   test('what a stock item is sold as, in words; a product’s sizes under it', () {

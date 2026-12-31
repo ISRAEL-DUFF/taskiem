@@ -36,8 +36,9 @@ import { Pill, useMediaQuery } from "../kit";
 import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { InvoicePreview } from "./InvoicePreview";
 import { useStepUp } from "../stepup";
+import { useConfirm } from "./ConfirmSheet";
 import { BankPicker } from "./PaySheet";
-import { ConfirmClaimSheet } from "./ConfirmClaim";
+import { ConfirmClaimSheet, declineClaim } from "./ConfirmClaim";
 import { claimHowWords, type PaymentClaim } from "../lib/claims";
 import type { BankList } from "../lib/saved";
 import {
@@ -82,7 +83,11 @@ import { invoicePDF,
   matchChoices,
   matchRequest,
   matchedLine,
+  OPEN_STATUSES,
   openInvoices,
+  RECEIPT_NOTE,
+  SEND_AGAIN_NOTE,
+  readInvoices,
   pickerWords,
   rejectedLine,
   targetLabel,
@@ -105,7 +110,6 @@ import { invoicePDF,
   invoiceProblem,
   invoiceHero,
   invoiceStatus,
-  invoicesPath,
   itemTotal,
   naira,
   newInvoiceForm,
@@ -262,12 +266,18 @@ export function InvoiceMatch() {
   );
   useLiveRefresh(list.reload);
   useLiveRefresh(left.reload);
-  // The invoices a payment can be matched to by hand.
+  // The invoices a payment can be matched to by hand: every open one, the
+  // old ones too, and those written in the debt book.
   const invoices = useLoad(
-    () =>
-      manage
-        ? get<{ invoices: CustomerInvoice[] | null }>("/v1/invoices")
-        : Promise.resolve({ invoices: [] }),
+    async () => ({
+      invoices: manage
+        ? (
+            await Promise.all(
+              OPEN_STATUSES.map((s) => readInvoices((path) => get(path), s, 2000)),
+            )
+          ).flatMap((r) => r.invoices)
+        : [],
+    }),
     [manage],
   );
   const [said, setSaid] = useState("");
@@ -313,6 +323,11 @@ export function InvoiceMatch() {
             matched to their invoice as they come in.
           </EmptyState>
         )}
+      {manage && !!(waiting?.length || unmatched.length) && (
+        <p className="hint" data-testid="receipt-note">
+          {RECEIPT_NOTE}
+        </p>
+      )}
       {!!waiting?.length && (
         <div className="card-pairs">
           {waiting.map((p) => (
@@ -419,7 +434,7 @@ function WaitingCard({
       const kind = isOrder(c) ? "order" : "invoice";
       onDone(
         action === "confirm"
-          ? matchedLine(p.amount_kobo, c.number, kind)
+          ? matchedLine(p.amount_kobo, c.number, kind, c.left_kobo ?? p.left_kobo, c.due_kobo)
           : rejectedLine(c.number, kind),
       );
     }, false);
@@ -601,6 +616,8 @@ function WaitingCard({
                         p.amount_kobo,
                         chosen?.number ?? other,
                         chosen?.kind,
+                        p.left_kobo,
+                        chosen?.due_kobo,
                       ),
                     );
                   }, false);
@@ -915,9 +932,10 @@ function CustomerMatching({
 }) {
   const view = useLoad(
     () => get<InvoiceCustomerView>(invoiceCustomerPath(invoice.id)),
-    [invoice.id, invoice.paid_kobo],
+    [invoice.id, invoice.paid_kobo, invoice.status],
   );
   const forget = useAction();
+  const { confirm, node: asking } = useConfirm();
   const v = view.data;
   return (
     <section
@@ -1000,12 +1018,21 @@ function CustomerMatching({
                       type="button"
                       disabled={forget.busy}
                       aria-label={`Forget this payer: ${p.payer}`}
-                      onClick={() =>
+                      onClick={async () => {
+                        if (
+                          !(await confirm({
+                            title: `Forget ${p.payer}?`,
+                            body: "Taskiem will not suggest this customer first when they pay again. It learns them again the next time you match their money.",
+                            ok: "Forget",
+                            danger: true,
+                          }))
+                        )
+                          return;
                         void forget.run(async () => {
                           await plainly(del(payerPath(p.id)));
                           view.reload();
-                        }, "Payer forgotten")
-                      }
+                        }, "Payer forgotten");
+                      }}
                     >
                       Forget this payer
                     </button>
@@ -1017,6 +1044,7 @@ function CustomerMatching({
           <ErrorBox error={forget.error} />
         </>
       )}
+      {asking}
     </section>
   );
 }
@@ -1281,6 +1309,9 @@ const QUICK_FILTERS = INVOICE_FILTERS.filter((f) =>
   ["", "draft", "sent", "overdue", "paid"].includes(f.value),
 );
 
+/** Invoices shown at first, and added by Show more. */
+const LIST_PAGE = 50;
+
 /** The business's invoices (GET /v1/invoices), newest first, customers masked. */
 function Invoices({
   owed,
@@ -1299,9 +1330,11 @@ function Invoices({
   const desk = useMediaQuery(DESK_FROM);
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
+  // How many are asked for: Show more asks for more.
+  const [want, setWant] = useState(LIST_PAGE);
   const list = useLoad(
-    () => get<{ invoices: CustomerInvoice[] | null }>(invoicesPath(status)),
-    [status],
+    () => readInvoices((path) => get(path), status, want),
+    [status, want],
   );
   const reload = () => (list.reload(), onReload());
   useLiveRefresh(reload);
@@ -1310,9 +1343,11 @@ function Invoices({
   }, [changed, list.reload]);
   // Beside the open one the list keeps what it shows.
   const kept = beside && status ? `?${params}` : "";
-  const choose = (v: string) =>
+  const choose = (v: string) => {
+    setWant(LIST_PAGE);
     setParams(v ? { status: v } : {}, { replace: true });
-  const invoices = list.data ? (list.data.invoices ?? []) : undefined;
+  };
+  const invoices = list.data?.invoices;
   const newButton = invoiceAccess(can).manage ? (
     <Link className="button primary" to="/invoices/new">
       New invoice
@@ -1417,6 +1452,13 @@ function Invoices({
           ))}
         </Items>
       )}
+      {list.data?.more && (
+        <p>
+          <button type="button" onClick={() => setWant(want + LIST_PAGE)}>
+            Show more<span className="sr-only"> invoices</span>
+          </button>
+        </p>
+      )}
     </>
   );
 }
@@ -1454,7 +1496,7 @@ export function InvoiceNew() {
   );
 }
 
-/** Changing a draft. Once sent, an invoice is voided and a new one sent instead. */
+/** Changing a draft. Once sent, an invoice is amended (or voided) on its page. */
 export function InvoiceEdit() {
   const { id = "" } = useParams();
   const { can } = useAuth();
@@ -1485,8 +1527,9 @@ export function InvoiceEdit() {
       {!x && !error && <Skeleton rows={4} label="Loading the invoice…" />}
       {x && x.status !== "draft" && (
         <div className="notice" role="status">
-          Only a draft can be changed. This invoice has been sent: to correct
-          it, void it with the reason and send a new one.
+          Only a draft can be edited. This invoice has been sent: to add an
+          item, take one out or give a discount, press Amend… on its page. For
+          anything else, void it with the reason and send a new one.
         </div>
       )}
       {x && x.status === "draft" && (
@@ -1510,6 +1553,9 @@ export function InvoiceEdit() {
     </>
   );
 }
+
+/** What can be changed once an invoice is sent. */
+const ONCE_SENT = "Once sent, only its items and total can change, with Amend… on its page.";
 
 function InvoiceEditor({
   initial,
@@ -1807,8 +1853,8 @@ function InvoiceEditor({
         </div>
         <p className="hint">
           {form.linked
-            ? `Sending puts it in ${form.name}'s bills on Taskiem. Once sent, it cannot be changed.`
-            : "Sending sends it to the customer by SMS and email, with a link to its page. Once sent, it cannot be changed."}
+            ? `Sending puts it in ${form.name}'s bills on Taskiem. ${ONCE_SENT}`
+            : `Sending sends it to the customer by SMS and email, with a link to its page. ${ONCE_SENT}`}
         </p>
       </form>
       {cols && <InvoicePreview form={form} number={saved?.number ?? number} />}
@@ -1901,6 +1947,7 @@ function InvoicePage({
     () => (location.state as { sent?: InvoiceSent } | null)?.sent,
   );
   const [sendKey, setSendKey] = useState(newRequestKey);
+  const { confirm, node: asking } = useConfirm();
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");
   const [voidTried, setVoidTried] = useState(false);
@@ -2138,7 +2185,7 @@ function InvoicePage({
           <InvoiceHero invoice={x} />
           {x.disputed && <SettleQuery number={x.number} onDone={reload} />}
           {x.customer.key?.startsWith("link:") && (
-            <DocThread doc="invoice" reference={x.number} />
+            <DocThread doc="invoice" reference={x.number} other={x.customer.name} />
           )}
           {x.customer.key && (
             <p data-testid="invoice-customer-notes">
@@ -2189,7 +2236,19 @@ function InvoicePage({
                 </button>
               )}
               {may.sendAgain && (
-                <button disabled={send.busy} onClick={() => doSend(x)}>
+                <button
+                  disabled={send.busy}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        title: `Send ${x.number} again?`,
+                        body: SEND_AGAIN_NOTE,
+                        ok: "Send again",
+                      })
+                    )
+                      doSend(x);
+                  }}
+                >
                   Send again
                 </button>
               )}
@@ -2201,6 +2260,7 @@ function InvoicePage({
             </div>
           )}
           <ErrorBox error={send.error} />
+          {asking}
 
           {voiding && may.void && (
             <section className="card" aria-labelledby="void-title">
@@ -2212,6 +2272,14 @@ function InvoicePage({
                 It cannot be undone: to ask for the money again, send a new
                 invoice.
               </p>
+              {x.paid_kobo > 0 && (
+                <div className="notice" data-testid="void-paid">
+                  {naira(x.paid_kobo)} was paid on it. That money stays on the
+                  void invoice, and is not the customer's credit. To use it for
+                  something else, press Keep it, then Undo on the payment, before
+                  you void.
+                </div>
+              )}
               <Field label="Reason">
                 <VoiceTextarea
                   value={reason}
@@ -2539,7 +2607,11 @@ function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoi
               {c.status === "not_received" ? " · not received" : ""}
               {c.waits_approval ? " · confirmed, waiting for a second person to approve" : ""}
             </div>
-            {manage && !c.waits_approval && (
+            {c.note && <div data-testid="claim-note">“{c.note}”</div>}
+            {invoice.status === "void" && (
+              <div className="hint">This invoice is void: no payment can be confirmed on it.</div>
+            )}
+            {manage && !c.waits_approval && invoice.status !== "void" && (
               <span className="row-actions">
                 <button type="button" className="small primary" disabled={act.busy} onClick={() => setConfirming(base(c))}>
                   {c.status === "open" ? "Confirm received" : "It came after all: confirm"}
@@ -2552,11 +2624,9 @@ function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoi
                     disabled={act.busy}
                     onClick={() =>
                       void act.run(async () => {
-                        await post(`${base(c)}/decline`, {
-                          words: `We haven't received ${naira(c.amount_kobo)} for ${invoice.number} yet. Please send the transfer receipt.`,
-                        });
+                        await declineClaim(base(c), c.amount_kobo, invoice.number, c.from);
                         claims.reload();
-                      }, `Told ${c.from}`)
+                      }, false)
                     }
                   >
                     I didn&apos;t get it<span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
@@ -2706,6 +2776,13 @@ function Payments({
                         {rc &&
                           !rc.voided &&
                           ` Receipt ${rc.number} is voided, and the family is told if they were sent it.`}
+                        {!rc &&
+                          p.receipt_number &&
+                          ` Receipt ${p.receipt_number} is voided, and the customer is told if they were sent it.`}
+                      </p>
+                      <p className="hint">
+                        The money then waits in To match, unless it is still the
+                        customer's own credit.
                       </p>
                       <div className="toolbar" style={{ marginBottom: 0 }}>
                         <button
@@ -3167,7 +3244,10 @@ function SettingsEditor({ saved: initial }: { saved: InvoiceSettings }) {
         if (problem || !manage) return;
         void act.run(async () => {
           const s = await plainly(
-            put<InvoiceSettings>("/v1/invoice-settings", settingsRequest(form)),
+            put<InvoiceSettings>(
+              "/v1/invoice-settings",
+              settingsRequest(form, saved, await get<InvoiceSettings>("/v1/invoice-settings")),
+            ),
           );
           setSaved(s);
           setForm(settingsForm(s));
@@ -3288,7 +3368,8 @@ function SettleQuery({
   const act = useAction();
   const kobo = toKobo(amount);
   const ready =
-    how === "as_it_stands" || (!!kobo && kobo > 0 && note.trim() !== "");
+    how === "as_it_stands" ||
+    (!!kobo && kobo > 0 && note.trim() !== "" && note.trim().length <= INVOICE_LIMITS.voided);
   return (
     <section
       className="card"
@@ -3345,7 +3426,7 @@ function SettleQuery({
           >
             <input
               value={note}
-              maxLength={500}
+              maxLength={how === "discount" ? INVOICE_LIMITS.voided : 500}
               onChange={(e) => setNote(e.target.value)}
             />
           </Field>

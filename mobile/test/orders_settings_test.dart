@@ -296,7 +296,7 @@ void main() {
     await tap(t, find.text('Lekki shop'));
     await tap(t, find.bySemanticsLabel(RegExp('^Close this place')));
     expect(find.text('Close Lekki shop?'), findsOneWidget);
-    expect(find.textContaining('Its open orders move to Main. Customers who chose to collect here are not told'), findsOneWidget);
+    expect(find.textContaining('Its open orders move to Main. Customers with an accepted order to collect here are sent its address'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Close it'));
     expect(s.sent.last, 'DELETE /v1/order-places/$_lekki ');
     expect(find.text('Lekki shop'), findsNothing);
@@ -304,7 +304,7 @@ void main() {
   });
 
   for (final mode in [TkMode.light, TkMode.dark]) {
-    testWidgets('places put in order: Reorder, up and down (the main place too), Done sends the order (${mode.name})', (t) async {
+    testWidgets('places put in order: Reorder, up and down (the main place stays first), Done sends the order (${mode.name})', (t) async {
       final s = _Server(two: true);
       s.places.add({'id': _lekki, 'name': 'Lekki shop', 'pickup': false, 'zones': <String>['Lekki'], 'main': false, 'auto_accept': false});
       await show(t, PlacesPage(auth: auth(s)), height: 1100, mode: mode);
@@ -314,16 +314,17 @@ void main() {
       expect(find.text('Reorder places'), findsOneWidget);
       expect(t.widget<Semantics>(find.ancestor(of: find.bySemanticsLabel('Move Main up'), matching: find.byType(Semantics)).first).properties.enabled, isNot(true), reason: 'the first cannot go up');
       if (mode == TkMode.light) await looks(t, 'places-reorder');
-      // Lekki shop to the top, Main down one.
+      // Lekki shop up one: just after Main, which does not move.
       await tap(t, find.bySemanticsLabel('Move Lekki shop up'));
-      await tap(t, find.bySemanticsLabel('Move Lekki shop up'));
-      await tap(t, find.bySemanticsLabel('Move Main down'));
+      for (final no in ['Move Lekki shop up', 'Move Main down']) {
+        expect(t.widget<Semantics>(find.ancestor(of: find.bySemanticsLabel(no), matching: find.byType(Semantics)).first).properties.enabled, isNot(true), reason: 'the main place stays first');
+      }
       expect(s.sent, isEmpty, reason: 'nothing sent before Done');
       await tap(t, find.bySemanticsLabel('Done'));
-      expect(s.sent.last, 'PUT /v1/order-places {"order":["$_lekki","$_ikeja","$_main"]}');
+      expect(s.sent.last, 'PUT /v1/order-places {"order":["$_main","$_lekki","$_ikeja"]}');
       expect(find.text('Places put in order'), findsOneWidget);
       expect(find.text('Reorder places'), findsNothing);
-      final ys = [for (final n in ['Lekki shop', 'Ikeja branch', 'Main  Main place']) t.getTopLeft(find.text(n, findRichText: true).first).dy];
+      final ys = [for (final n in ['Main  Main place', 'Lekki shop', 'Ikeja branch']) t.getTopLeft(find.text(n, findRichText: true).first).dy];
       expect(ys, orderedEquals([...ys]..sort()), reason: 'shown in the new order');
       await t.pump(const Duration(seconds: 4));
     });
@@ -333,7 +334,6 @@ void main() {
     final s = _Server(two: true);
     await show(t, PlacesPage(auth: auth(s)), height: 1100);
     await tap(t, find.bySemanticsLabel('Put your places in order'));
-    await tap(t, find.bySemanticsLabel('Move Ikeja branch up'));
     await tap(t, find.bySemanticsLabel('Leave the order as it was'));
     expect(find.text('Reorder places'), findsNothing);
     await tap(t, find.bySemanticsLabel('Put your places in order'));
@@ -435,6 +435,29 @@ void main() {
     expect(find.text('Packing'), findsNWidgets(2));
     expect(find.text('Second step · Change', findRichText: true), findsOneWidget);
     await looks(t, 'orders-settings-two-steps');
+    // Taken away: its orders move on, so it is asked first.
+    Future<void> emptied() async {
+      await tap(t, find.bySemanticsLabel(RegExp('^Second step: Packing')));
+      await t.enterText(find.byType(EditableText), '');
+      await settle(t);
+      await tap(t, find.bySemanticsLabel('Save'));
+      expect(find.text('Stop using Packing?'), findsOneWidget);
+      expect(find.text('Unfinished orders in Packing move to Ready. Nobody is told.'), findsOneWidget);
+    }
+
+    final before = s.sent.length;
+    await emptied();
+    await tap(t, find.text('Keep it'));
+    expect(s.sent, hasLength(before));
+    expect(find.text('Packing'), findsNWidgets(2));
+    await emptied();
+    await tap(t, find.text('Stop using it'));
+    expect(s.sent.last, 'PUT /v1/order-settings {"working2_name":""}');
+    expect(find.text('Add a second step'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel(RegExp('^Second step: none')));
+    await t.enterText(find.byType(EditableText), 'Packing');
+    await settle(t);
+    await tap(t, find.bySemanticsLabel('Save'));
     // Each stage off; the last refused with the server's words.
     await tap(t, find.bySemanticsLabel('Use Cooking'));
     expect(s.sent.last, 'PUT /v1/order-settings {"working_on":false}');

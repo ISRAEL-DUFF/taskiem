@@ -100,7 +100,7 @@ func TestOneProductEndToEnd(t *testing.T) {
 	// The page in the video.
 	page := w.at(t, sellStoreAt, "/smart-ear-cleaner", nil)
 	body := page.Body.String()
-	for _, want := range []string{`<p class="op-promise">Pay on delivery nationwide</p>`, `<h1 class="op-h">Smart Ear Cleaner</h1>`,
+	for _, want := range []string{`<p class="op-promise">Pay on delivery</p>`, `<h1 class="op-h">Smart Ear Cleaner</h1>`,
 		`class="op-chips"`, "Pay when it arrives", "Pay on delivery", `class="packages"`, "<strong>2 items</strong>", "Lekki, ₦1,500 delivery",
 		"ready to receive it in 2 to 4 days", `class="op-bar"`, "From ₦25,000", `action="/smart-ear-cleaner/a/order-now"`,
 		// Forms that sell L3: a One product page follows up from the start.
@@ -139,7 +139,7 @@ func TestOneProductEndToEnd(t *testing.T) {
 	}
 	sells, _ := front["sells"].(map[string]any)
 	if front["kind"] != "one-product" || sells == nil || sells["item"] != ear || sells["name"] != "Smart Ear Cleaner" || len(sells["packages"].([]any)) != 3 ||
-		front["settings"].(map[string]any)["promise"] != "Pay on delivery nationwide" {
+		front["settings"].(map[string]any)["promise"] != "Pay on delivery" {
 		t.Fatalf("the front on the web: %v", front)
 	}
 	kinds := ada.must(200, "GET", "/v1/storefront/fronts", nil)["kinds"].([]any)

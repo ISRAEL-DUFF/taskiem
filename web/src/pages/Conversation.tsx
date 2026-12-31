@@ -2796,9 +2796,12 @@ export function ConversationPane({
 export function DocThread({
   doc,
   reference,
+  other,
 }: {
   doc: "order" | "purchase" | "invoice" | "bill";
   reference: string;
+  /** The other business, by name: who its cards say did what. */
+  other: string;
 }) {
   const { can } = useAuth();
   const thread = useLoad(
@@ -2835,7 +2838,7 @@ export function DocThread({
           <Bubble
             key={m.id}
             m={m}
-            other="They"
+            other={other}
             canReply={false}
             onReply={() => undefined}
           />

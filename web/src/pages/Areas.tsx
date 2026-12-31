@@ -189,10 +189,8 @@ export function TurnOff({ row, affected, onClose, onTurnOff }: { row: Pick<AreaR
         <div className="warning" role="note">
           <p>These workflows of yours use it, and will stop at that step:</p>
           <ul>
-            {affected.map((u, i) => (
-              <li key={i}>
-                {u.workflow} ({u.step})
-              </li>
+            {[...new Set(affected.map((u) => `${u.workflow} (${u.step})`))].map((u) => (
+              <li key={u}>{u}</li>
             ))}
           </ul>
         </div>

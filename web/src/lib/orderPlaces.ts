@@ -256,6 +256,13 @@ export function itemPlaceAt<D extends { place_id: string }>(today: D[] | undefin
 
 // --- the places in order ---
 
+/** Whether a place can move up (-1) or down (+1): the main place stays
+ * first, whatever the order. */
+export function canMovePlace(places: Pick<OrderPlace, "main">[], i: number, by: -1 | 1): boolean {
+  const j = i + by;
+  return !places[i]?.main && j >= 0 && j < places.length && !places[j]?.main;
+}
+
 /** The places' ids with one moved up (-1) or down (+1); as they were at
  * either end. */
 export function movePlaceInOrder(ids: string[], id: string, by: -1 | 1): string[] {

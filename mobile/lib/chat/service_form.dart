@@ -123,7 +123,19 @@ class _ServiceFormState extends State<ServiceForm> {
     final s = widget.service;
     Future<String?> save() async {
       final made = serviceRow(cols, _name.text, '$_minutes', _price.text);
+      // Emptied, it has no price now: priced on the day.
+      final priceCol = cols['price'] as String?;
+      if (widget.service != null && _price.text.trim().isEmpty && priceCol != null && priceCol.isNotEmpty) made.row?[priceCol] = null;
       if (made.error != null) throw FormProblem(made.error!);
+      if (s == null) {
+        final has = await _t.send('GET', '/v1/storefront/services');
+        for (final x in ((has as Map?)?['items'] as List? ?? const []).cast<Map>()) {
+          final same = '${x['name'] ?? ''}'.trim();
+          if (same.toLowerCase() == _name.text.trim().toLowerCase()) {
+            throw FormProblem('$same is in your services already. Open it to change it, or give this one another name.');
+          }
+        }
+      }
       if (s != null) {
         await _t.send('PATCH', '/v1/tables/$table/rows/${Uri.encodeComponent(s['id'] as String)}', body: {'set': made.row});
       } else {

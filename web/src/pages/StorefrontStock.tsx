@@ -94,6 +94,8 @@ export function StorefrontStock() {
   // those who work the orders while Orders is on.
   const { can, me } = useAuth();
   const howSold = can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
+  // Who only looks (an auditor, a viewer) is offered nothing to change.
+  const edits = can("table.edit");
   const v = view.data;
   const [show, setShow] = useState<StockShow>("all");
   const counted = useLoad(
@@ -166,7 +168,13 @@ export function StorefrontStock() {
   const low = all?.items.filter((r) => r.low) ?? [];
   // What can be sold: products, not materials.
   const sellable = v?.items.filter((i) => !i.material) ?? [];
-  useNew("sale", () => setSelling({}), sellable.length > 0);
+  useNew("sale", () => setSelling({}), edits && sellable.length > 0);
+  // Its changes are at the foot of the page: the page goes there.
+  const changes = useRef<HTMLElement>(null);
+  const showHistory = (id: string) => {
+    setItem(id);
+    changes.current?.scrollIntoView({ block: "start" });
+  };
   const named = (id: string) =>
     all?.items.find((r) => r.id === id)?.name ??
     counted.data?.items.find((r) => r.id === id)?.name ??
@@ -194,13 +202,15 @@ export function StorefrontStock() {
               sub={<span className="sub">{rowSub(r)}</span>}
               testid="low-item"
             >
-              <button
-                type="button"
-                className="small"
-                onClick={() => setMoving(r)}
-              >
-                Record stock<span className="sr-only"> of {r.name}</span>
-              </button>
+              {edits && (
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => setMoving(r)}
+                >
+                  Record stock<span className="sr-only"> of {r.name}</span>
+                </button>
+              )}
             </Row>
           ))}
         </Items>
@@ -301,25 +311,29 @@ export function StorefrontStock() {
                     }
                     testid="stock-row"
                   >
+                    {edits && (
+                      <>
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={() => setMoving(x.row)}
+                        >
+                          Record stock
+                          <span className="sr-only"> of {x.row.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={() => setEditing(x.row)}
+                        >
+                          Change<span className="sr-only"> {x.row.name}</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="small"
-                      onClick={() => setMoving(x.row)}
-                    >
-                      Record stock
-                      <span className="sr-only"> of {x.row.name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => setEditing(x.row)}
-                    >
-                      Change<span className="sr-only"> {x.row.name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => setItem(x.row.id)}
+                      onClick={() => showHistory(x.row.id)}
                     >
                       History<span className="sr-only"> of {x.row.name}</span>
                     </button>
@@ -337,7 +351,7 @@ export function StorefrontStock() {
     </section>
   );
   const changesCard = (
-    <section className="card" aria-labelledby="stock-moves">
+    <section className="card" aria-labelledby="stock-moves" ref={changes}>
       <div className="toolbar" style={{ marginBottom: 6 }}>
         <h2 id="stock-moves" className="grow" style={{ margin: 0 }}>
           {item ? `${named(item)}: every change` : "Every change"}
@@ -399,8 +413,8 @@ export function StorefrontStock() {
       tick={tick}
       howSold={howSold}
       beside={split}
-      onRecord={() => setMoving(opened)}
-      onChange={() => setEditing(opened)}
+      onRecord={edits ? () => setMoving(opened) : undefined}
+      onChange={edits ? () => setEditing(opened) : undefined}
     />
   ) : all ? (
     <EmptyState icon="tables">This item is not counted any more.</EmptyState>
@@ -420,7 +434,7 @@ export function StorefrontStock() {
         title="Stock"
         description="What you count and how many are left: what you sell, and what you use. Every change is kept, so a count can always be explained."
         actions={
-          v?.keeps_stock && (
+          v?.keeps_stock && edits && (
             <button
               type="button"
               className="primary"
@@ -449,21 +463,25 @@ export function StorefrontStock() {
             On WhatsApp, send{" "}
             <strong>add 50 cartons of Indomie at 8,500</strong>.
           </p>
-          <div className="toolbar">
-            <button
-              type="button"
-              className="primary"
-              disabled={act.busy}
-              onClick={() =>
-                void act.run(
-                  async () => (await post("/v1/stock/setup"), reload()),
-                  "Stock is on",
-                )
-              }
-            >
-              Keep my stock
-            </button>
-          </div>
+          {can("storefront.manage") ? (
+            <div className="toolbar">
+              <button
+                type="button"
+                className="primary"
+                disabled={act.busy}
+                onClick={() =>
+                  void act.run(
+                    async () => (await post("/v1/stock/setup"), reload()),
+                    "Stock is on",
+                  )
+                }
+              >
+                Keep my stock
+              </button>
+            </div>
+          ) : (
+            <p className="hint">An owner or an admin turns it on.</p>
+          )}
           {/* Beside the button that was pressed, where the person is looking. */}
           <ErrorBox error={act.error} />
         </section>
@@ -483,7 +501,7 @@ export function StorefrontStock() {
                 <SalesToday
                   day={sales.data}
                   onSell={(entry) => setSelling({ entry })}
-                  canSell={sellable.length > 0}
+                  canSell={edits && sellable.length > 0}
                   onUndo={can("table.edit") ? undoSale : undefined}
                   undoing={act.busy}
                 />
@@ -493,8 +511,10 @@ export function StorefrontStock() {
           </div>
           {table && <Split list={countedCard} open={itemOpen} label={opened?.name ?? "The item"} closed="/storefront/stock" at={openId} />}
           <div className="card-pairs">
-            {/* How long it lasts, at the pace orders are delivered (e-commerce). */}
-            {areaOn(me?.areas, "ecommerce") && <DaysLeftCard />}
+            {/* How long it lasts, at the pace orders are delivered. You are
+                told when something runs out with E-commerce off too, so it is
+                shown then as soon as there is a pace. */}
+            <DaysLeftCard quiet={!areaOn(me?.areas, "ecommerce")} />
             <PurchasesCard onChanged={reload} />
             <CountsCard items={v.items} onChanged={reload} />
             <ThingsCard />
@@ -669,8 +689,9 @@ function StockItemOpen({
   tick: number;
   howSold: boolean;
   beside: boolean;
-  onRecord: () => void;
-  onChange: () => void;
+  /** Not given to who only looks. */
+  onRecord?: () => void;
+  onChange?: () => void;
 }) {
   const moves = useLoad(
     () => get<{ movements: Movement[] }>(`/v1/stock/movements?limit=50&item=${encodeURIComponent(r.id)}`),
@@ -691,12 +712,16 @@ function StockItemOpen({
       </p>
       <p className="hint">{soldAsLine(r)}.</p>
       <div className="toolbar">
-        <button type="button" className="primary" onClick={onRecord}>
-          Record stock<span className="sr-only"> of {r.name}</span>
-        </button>
-        <button type="button" onClick={onChange}>
-          Change<span className="sr-only"> {r.name}</span>
-        </button>
+        {onRecord && (
+          <button type="button" className="primary" onClick={onRecord}>
+            Record stock<span className="sr-only"> of {r.name}</span>
+          </button>
+        )}
+        {onChange && (
+          <button type="button" onClick={onChange}>
+            Change<span className="sr-only"> {r.name}</span>
+          </button>
+        )}
         {howSold && soldProducts(r).map((p, _, all) => <HowSoldLink key={p.product_id} id={p.product_id} name={p.name} named={all.length > 1} />)}
       </div>
       <dl className="kv">
@@ -808,6 +833,7 @@ function SalesToday({
   undoing: boolean;
 }) {
   const by = byHowLine(day);
+  const sells = useAuth().can("table.edit"); // who only looks records none
   // Another day's sales, to look at or to undo a wrong one of them.
   const today = lagosDay(Date.now());
   const [on, setOn] = useState(today);
@@ -840,14 +866,16 @@ function SalesToday({
             : `${day.count === 1 ? "1 sale" : `${day.count} sales`}${by ? ` · ${by}` : ""}`}
         </p>
         <div className="toolbar">
-          <button
-            type="button"
-            className="primary"
-            disabled={!canSell}
-            onClick={() => onSell()}
-          >
-            Record a sale
-          </button>
+          {sells && (
+            <button
+              type="button"
+              className="primary"
+              disabled={!canSell}
+              onClick={() => onSell()}
+            >
+              Record a sale
+            </button>
+          )}
         </div>
       </section>
       {day.unsold.length > 0 && (
@@ -871,18 +899,20 @@ function SalesToday({
                 }
                 testid="unsold"
               >
-                <button
-                  type="button"
-                  className="small"
-                  disabled={!canSell}
-                  onClick={() => onSell(u)}
-                >
-                  Say what was sold
-                  <span className="sr-only">
-                    {" "}
-                    for {formatPrice(u.amount_kobo)}
-                  </span>
-                </button>
+                {sells && (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={!canSell}
+                    onClick={() => onSell(u)}
+                  >
+                    Say what was sold
+                    <span className="sr-only">
+                      {" "}
+                      for {formatPrice(u.amount_kobo)}
+                    </span>
+                  </button>
+                )}
               </Row>
             ))}
           </Items>
@@ -1149,6 +1179,8 @@ function AddModal({
 }) {
   const [f, setF] = useState<ItemForm>(emptyItem);
   const [sells, setSells] = useState<boolean | null>(null);
+  // Selling prices are set by who manages the storefront.
+  const prices = useAuth().can("storefront.manage");
   const [key] = useState(() => crypto.randomUUID());
   const act = useAction();
   const set = (p: Partial<ItemForm>) => setF((x) => ({ ...x, ...p }));
@@ -1243,7 +1275,13 @@ function AddModal({
             onChange={(e) => set({ cost: e.target.value })}
           />
         </Field>
-        {sells && (
+        {sells && !prices && (
+          <p className="hint">
+            It is not on your page yet: an owner or an admin sets its selling
+            price.
+          </p>
+        )}
+        {sells && prices && (
           <Field
             label="Selling price (₦)"
             hint="Shown on your page once it is published. Without one, it is not shown."
@@ -1337,7 +1375,7 @@ function ChangeModal({
   const [f, setF] = useState<ItemForm>(before);
   const act = useAction();
   const set = (p: Partial<ItemForm>) => setF((x) => ({ ...x, ...p }));
-  const problem = itemProblem(f, false);
+  const problem = itemProblem(f, false, before);
   return (
     <Modal title={`Change ${row.name}`} onClose={onClose}>
       <form
@@ -1410,6 +1448,14 @@ function ChangeModal({
           </Field>
         )}
         <LevelFields f={f} set={set} />
+        <Field label="Barcode" hint="What Scan reads on it. Leave it empty for none.">
+          <input
+            value={f.code ?? ""}
+            maxLength={64}
+            autoComplete="off"
+            onChange={(e) => set({ code: e.target.value })}
+          />
+        </Field>
         {problem && <p className="error-text">{problem}</p>}
         <ErrorBox error={act.error} />
         <div className="toolbar">

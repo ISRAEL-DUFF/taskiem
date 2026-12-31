@@ -348,6 +348,9 @@ type Told struct {
 	// acted: the conversation both sides' cards go in (L3).
 	Link       uuid.UUID
 	FromTenant uuid.UUID
+	// ByItself: nobody at From said it; a day passed and it was taken so
+	// (a delivery's receipt).
+	ByItself bool
 }
 
 const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.buyer_name, o.purchase_reference, o.lines, s.total_kobo, o.note,
@@ -1187,6 +1190,10 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		}
 		// Over the buyer's limit, the seller's accept is its own call (L5):
 		// the flag goes with it.
+		// So does the word on why it waited (HeldNoteTx): it waits no more.
+		if _, err := tx.Exec(ctx, `UPDATE link_orders SET seller_note = NULL WHERE order_id = $1 AND seller_note IS NOT NULL`, o.ID); err != nil {
+			return o, "", err
+		}
 		if o.OverLimitAt != nil {
 			if _, err := tx.Exec(ctx, `UPDATE link_orders SET over_limit_at = NULL WHERE order_id = $1`, o.ID); err != nil {
 				return o, "", err

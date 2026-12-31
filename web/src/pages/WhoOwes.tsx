@@ -10,7 +10,7 @@ import { DESK_FROM } from "../lib/frame";
 import { naira } from "../lib/invoices";
 import { OWING_CHANGED, isLate, owedFilter, owedSub, type Debtor, type DebtorsList, type OwedChip } from "../lib/owing";
 import { EmptyState, ErrorBox, PageHeader, Skeleton } from "../ui";
-import { CustomerOwingSheet, DebtorRow, SomeonePaidSheet, remindAllDebtors } from "./ChatOwing";
+import { CustomerOwingSheet, DebtorRow, MergedLine, SomeonePaidSheet, remindAllDebtors, undoDebtPayment, type DebtPaid, type Merged } from "./ChatOwing";
 import { useConfirm } from "./ConfirmSheet";
 import { MoneyTabs } from "./Money";
 
@@ -33,6 +33,9 @@ export function WhoOwesPage() {
   const [rows, setRows] = useState(PAGE);
   const [open, setOpen] = useState<Debtor>();
   const [paying, setPaying] = useState(false);
+  // Done here just now: each can be undone here.
+  const [merged, setMerged] = useState<Merged>();
+  const [paid, setPaid] = useState<DebtPaid>();
   const { confirm, node } = useConfirm();
   const desk = useMediaQuery(DESK_FROM);
   const split = useSplit();
@@ -93,6 +96,17 @@ export function WhoOwesPage() {
               </button>
             </div>
           )}
+          {merged && <MergedLine merged={merged} onUndone={() => setMerged(undefined)} onError={setError} />}
+          {paid && (
+            <span className="tk-owing-merge" data-testid="paid-here">
+              <span>
+                Recorded {naira(paid.amount_kobo)} from {paid.name}.
+              </span>
+              <button type="button" className="link" onClick={() => void undoDebtPayment(paid.entry_id, paid.name, confirm).then((ok) => ok && setPaid(undefined), setError)}>
+                Undo
+              </button>
+            </span>
+          )}
           {debtors.length === 0 ? (
             <EmptyState icon="money">Nobody owes you anything now. A debt you record shows here until it is paid.</EmptyState>
           ) : (
@@ -128,8 +142,8 @@ export function WhoOwesPage() {
         </>
       )}
       {node}
-      {open && !split && createPortal(<CustomerOwingSheet d={open} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onClose={() => setOpen(undefined)} />, document.body)}
-      {paying && createPortal(<SomeonePaidSheet onClose={() => setPaying(false)} />, document.body)}
+      {open && !split && createPortal(<CustomerOwingSheet d={open} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onMerged={setMerged} onPaid={setPaid} onClose={() => setOpen(undefined)} />, document.body)}
+      {paying && createPortal(<SomeonePaidSheet onPaid={setPaid} onClose={() => setPaying(false)} />, document.body)}
     </>
   );
   if (!split) return page;
@@ -139,7 +153,7 @@ export function WhoOwesPage() {
     <Split
       head={head}
       list={page}
-      open={beside && <CustomerOwingSheet key={beside.customer_id} d={beside} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onClose={() => undefined} beside />}
+      open={beside && <CustomerOwingSheet key={beside.customer_id} d={beside} inChat={false} may={may} owner={!!list?.can_merge} others={debtors} onMerged={setMerged} onPaid={setPaid} onClose={() => undefined} beside />}
       label="The open customer"
       closed="/money/owed"
       at={openId}

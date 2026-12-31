@@ -46,6 +46,7 @@ import {
   kindWords,
   matchedLine,
   openInvoices,
+  readInvoices,
   rejectedLine,
   scoreWords,
   suggestionPath,
@@ -144,6 +145,22 @@ describe("statuses and the list", () => {
     expect(invoicesPath("nonsense")).toBe("/v1/invoices");
   });
 
+  it("reads the list a page at a time, up to what is asked", async () => {
+    const all = Array.from({ length: 450 }, (_, i) => ({ id: String(i) }) as unknown as CustomerInvoice);
+    const asked: string[] = [];
+    const read = async (path: string) => {
+      asked.push(path);
+      const q = new URLSearchParams(path.split("?")[1]);
+      const [limit, offset] = [Number(q.get("limit")), Number(q.get("offset"))];
+      return { invoices: all.slice(offset, offset + limit), next_offset: offset + limit < all.length ? offset + limit : undefined };
+    };
+    const some = await readInvoices(read, "", 50);
+    expect([some.invoices.length, some.more]).toEqual([50, true]);
+    const every = await readInvoices(read, "credit", 2000);
+    expect([every.invoices.length, every.more]).toEqual([450, false]);
+    expect(asked).toEqual(["/v1/invoices?limit=50&offset=0", ...[0, 200, 400].map((o) => `/v1/invoices?kind=credit&limit=200&offset=${o}`)]);
+  });
+
   it("words and sends the credit terms", () => {
     expect(creditTermsWords({ credit_days: 14, credit_terms_at: null })).toContain("Not chosen yet");
     expect(creditTermsWords({ credit_days: null, credit_terms_at: "2026-10-30T10:00:00Z" })).toContain("never overdue");
@@ -225,6 +242,11 @@ describe("who may see and do what", () => {
 
 describe("the form", () => {
   const filled = (patch: Partial<InvoiceForm> = {}): InvoiceForm => ({ ...newInvoiceForm(), name: "Ada Obi", phone: "08031234567", amount: "25,000.50", ...patch });
+
+  it("refuses a phone number an invoice could not be sent to", () => {
+    for (const p of ["08031234567", "0803 123 4567", "+234 803 123 4567", "+234 0803 123 4567", "+44 20 7946 0958", ""]) expect(invoiceProblem(filled({ phone: p, email: "ada@example.ng" }))).toBeNull();
+    for (const p of ["0803123456", "080312345678", "0103 123 4567", "ada", "12345"]) expect(invoiceProblem(filled({ phone: p }))).toContain("phone number does not look right");
+  });
 
   it("starts from the business's settings", () => {
     expect(newInvoiceForm({ fee_paid_by: "customer", allow_part_payments: true })).toMatchObject({ feePaidBy: "customer", partPayments: true, mode: "amount" });
@@ -360,6 +382,12 @@ describe("sending, voiding and undoing", () => {
     expect(sentLines({ queued: ["email"], sms_over_allowance: true })).toEqual(["Sent by email.", "SMS not sent: plan allowance used."]);
     expect(sentLines({ queued: ["sms"] })).toEqual(["Sent by SMS."]);
     expect(sentLines({ queued: null })[0]).toMatch(/^Nothing was sent/);
+    expect(sentLines({ queued: ["sms", "email", "whatsapp"] })).toEqual(["Sent by SMS, email and WhatsApp."]);
+    expect(sentLines({ queued: ["telegram"] })).toEqual(["Sent by Telegram."]);
+    const to = (customer: Partial<CustomerInvoice["customer"]>) => sentLines({ queued: [], invoice: { customer: { name: "Ada", ...customer } as CustomerInvoice["customer"] } });
+    expect(to({ key: "link:abc" })).toEqual(["Sent: it is in their Bills on Taskiem."]);
+    expect(to({ phone: "+234•••4567" })[0]).toContain("many messages this hour");
+    expect(to({})[0]).toContain("no phone number or email");
   });
 
   it("needs a reason to void", () => {
@@ -445,8 +473,9 @@ describe("matching money to invoices", () => {
   });
 
   it("offers only open invoices to match by hand", () => {
-    const x = (status: string) => ({ id: status, number: status, status }) as unknown as CustomerInvoice;
-    expect(openInvoices(["draft", "sent", "part_paid", "paid", "overdue", "void"].map(x)).map((i) => i.status)).toEqual(["sent", "part_paid", "overdue"]);
+    const x = (status: string) => ({ id: status, number: status, status, due_kobo: 5000 }) as unknown as CustomerInvoice;
+    // Debts written in the debt book, never sent, too.
+    expect(openInvoices(["draft", "recorded", "sent", "part_paid", "paid", "overdue", "void"].map(x)).map((i) => i.status)).toEqual(["recorded", "sent", "part_paid", "overdue"]);
     expect(openInvoices(undefined)).toEqual([]);
   });
 
@@ -455,6 +484,9 @@ describe("matching money to invoices", () => {
     expect(suggestionPath("x", "reject")).toBe("/v1/money/suggestions/x/reject");
     expect(entryMatchPath("e1")).toBe("/v1/money/entries/e1/match");
     expect(matchedLine(2500000, "INV-0003")).toMatch(/matched to INV-0003\. If that is wrong, undo it on the invoice\.$/);
+    // More than the invoice asks: only that counts, and the rest waits.
+    expect(matchedLine(4080000, "INV-0015", "invoice", 4080000, 4000000)).toBe(`${naira(4000000)} matched to INV-0015. ${naira(80000)} of the payment is left, and still waits to be matched. If that is wrong, undo it on the invoice.`);
+    expect(matchedLine(4080000, "INV-0015", "invoice", 80000, 4000000)).toBe(`${naira(80000)} matched to INV-0015. If that is wrong, undo it on the invoice.`);
     expect(rejectedLine("INV-0004")).toBe("INV-0004 will not be suggested for this payment again.");
   });
 });
@@ -477,6 +509,10 @@ describe("settings", () => {
     expect(body).toEqual(on);
     expect(Object.keys(body).sort()).toEqual(["allow_part_payments", "auto_match", "connection", "fee_paid_by", "next_number", "prefix"]);
     expect(settingsRequest({ ...f, autoMatch: false }).auto_match).toBe(false);
+    // An invoice made since the page opened moved the next number on: one
+    // not changed here goes as it is now; one changed goes as typed.
+    expect(settingsRequest(f, on, { next_number: 12 }).next_number).toBe(12);
+    expect(settingsRequest({ ...f, nextNumber: "20" }, on, { next_number: 12 }).next_number).toBe(20);
     expect(numberPreview("INV-", 7)).toBe("INV-0007");
     expect(numberPreview("A/", 12345)).toBe("A/12345");
   });

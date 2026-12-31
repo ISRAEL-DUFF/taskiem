@@ -595,7 +595,7 @@ func (s *Server) postChatHandover(w http.ResponseWriter, r *http.Request) {
 	// A handover is a shift manager's (or the owner's): those who run the
 	// shift's money or the storefront, not every member who reads stock.
 	if !p.Can(PermInvoiceManage) && !p.Can(PermStorefrontManage) {
-		s.fail(w, r, fmt.Errorf("%w: handing a shift over is a shift manager's", errForbidden))
+		s.fail(w, r, fmt.Errorf("%w: Only the owner, an admin or a shift manager can hand a shift over", errForbidden))
 		return
 	}
 	var on bool

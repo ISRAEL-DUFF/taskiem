@@ -26,10 +26,10 @@ export const SERVICE_MAPPING: { key: ServiceKey; label: string; types: ColumnTyp
   { key: "description", label: "Description", types: ["text"], help: "A line about the service" },
   { key: "category", label: "Category", types: ["text"], help: "Groups services on the page" },
   { key: "photo", label: "Photo", types: ["text"], help: "Holds a photo of the service" },
-  { key: "available", label: "Available", types: ["boolean"], help: "No hides the service" },
+  { key: "available", label: "Available", types: ["boolean"], help: "No marks it Unavailable: customers still see it and cannot book it" },
   { key: "capacity", label: "Capacity", types: ["integer", "number"], help: "How many customers at once; empty means one" },
   { key: "buffer", label: "Buffer", types: ["integer", "number"], help: "Minutes kept free after each booking" },
-  { key: "sort", label: "Sort", types: ["integer", "number"], help: "Order on the page; otherwise by name" },
+  { key: "sort", label: "Sort", types: ["integer", "number"], help: "Order on the page; otherwise as they were added" },
 ];
 
 /** The tables services can come from: a text column for the name and a number column for the duration, neither personal. */
@@ -212,6 +212,8 @@ export function availabilityErrors(f: AvailabilityForm): { day: number; message:
           break;
         }
       }
+      if (d.spans.some((x, a) => d.spans.some((y, b) => a < b && toMinutes(x.open) < toMinutes(y.close) && toMinutes(y.open) < toMinutes(x.close))))
+        out.push({ day: i, message: `Two booking periods on ${DAYS[i]} overlap. Give them times that do not cross.` });
     });
     if (!f.days.some((d) => d.open)) out.push({ day: -1, message: "Open at least one day for bookings, or use your opening hours." });
   }

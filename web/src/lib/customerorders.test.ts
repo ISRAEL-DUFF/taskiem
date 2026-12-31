@@ -16,7 +16,10 @@ import {
   priceKobo,
   priceProblem,
   askedFor,
+  canSendToConfirm,
+  confirmAsk,
   saidWords,
+  unsavedNote,
   sentState,
   confirmBody,
   draftPickup,
@@ -58,11 +61,36 @@ describe("customer orders", () => {
     expect(sentState(draft({ ready: true, to_confirm: true }))).toBeUndefined();
   });
 
-  it("labels the note as one that goes to them", () => {
+  it("says when, and the note, theirs or the staff’s", () => {
     expect(saidWords(draft({ when: "Friday", note: "Ring at the gate" }))).toBe(
-      "Friday · Note to them: Ring at the gate",
+      "Friday · Note: Ring at the gate",
     );
     expect(saidWords(draft({}))).toBe("");
+  });
+
+  it("saves a note typed on the card, and takes one off", () => {
+    expect(unsavedNote(draft({}), "")).toBeNull();
+    expect(unsavedNote(draft({ note: "Ring" }), "Ring ")).toBeNull();
+    expect(unsavedNote(draft({}), " Ring ")).toEqual({ op: "details", note: "Ring" });
+    expect(unsavedNote(draft({ note: "Ring" }), "")).toEqual({ op: "details", note: "" });
+  });
+
+  it("sends a finished order to be confirmed, a first time", () => {
+    const l = [{ item_id: "a", name: "Rice", quantity: 1, price_kobo: 100 }];
+    expect(canSendToConfirm(draft({ ready: true, questions: 0, lines: l }))).toBe(true);
+    expect(canSendToConfirm(draft({ ready: true, questions: 0, lines: [] }))).toBe(false);
+    expect(canSendToConfirm(draft({ ready: false, questions: 0, lines: l }))).toBe(false);
+    expect(canSendToConfirm(draft({ ready: true, questions: 0, lines: l, status: "asked" }))).toBe(false);
+  });
+
+  it("asks before Confirm, saying what they are sent", () => {
+    const n = (k: number) => `₦${k / 100}`;
+    expect(confirmAsk({ total_kobo: 900000 }, n, "transfer", "Bola")).toEqual({
+      title: "Confirm this order, ₦9000?",
+      body: "Bola is told now, with the page to pay on. Confirm it only if they have agreed to it.",
+      ok: "Confirm it",
+    });
+    expect(confirmAsk({ total_kobo: 900000 }, n, "later").body).toBe("The customer is told now. Confirm it only if they have agreed to it.");
   });
 
   it("finds the one being worked on, and a confirmed one that did not reach them", () => {

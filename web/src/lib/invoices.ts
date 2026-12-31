@@ -163,7 +163,7 @@ export interface InvoiceDraft {
 export interface InvoiceSent {
   invoice: CustomerInvoice;
   link?: string;
-  queued: ("sms" | "email")[] | null;
+  queued: ("sms" | "email" | "whatsapp" | "telegram")[] | null;
   sms_over_allowance?: boolean;
   /** How much of the customer's credit this send counted towards the invoice. */
   credit_kobo?: number;
@@ -426,11 +426,16 @@ export function voidProblem(reason: string): string | null {
 // --- sending ---
 
 /** What Send did, in words: the channels it queued, and SMS held back by the plan. */
-export function sentLines(s: Pick<InvoiceSent, "queued" | "sms_over_allowance" | "credit_kobo">): string[] {
+export function sentLines(s: Pick<InvoiceSent, "queued" | "sms_over_allowance" | "credit_kobo"> & { invoice?: Pick<CustomerInvoice, "customer"> }): string[] {
   const q = s.queued ?? [];
   const out: string[] = [];
-  const by = [q.includes("sms") ? "SMS" : "", q.includes("email") ? "email" : ""].filter(Boolean);
-  out.push(by.length ? `Sent by ${by.join(" and ")}.` : "Nothing was sent: the customer has no phone number or email we can use.");
+  const to = s.invoice?.customer;
+  const by = [q.includes("sms") ? "SMS" : "", q.includes("email") ? "email" : "", q.includes("whatsapp") ? "WhatsApp" : "", q.includes("telegram") ? "Telegram" : ""].filter(Boolean);
+  if (by.length) out.push(`Sent by ${by.length > 1 ? `${by.slice(0, -1).join(", ")} and ${by[by.length - 1]}` : by[0]}.`);
+  else if (to?.key?.startsWith(LINK_KEY)) out.push("Sent: it is in their Bills on Taskiem.");
+  else if (s.sms_over_allowance) out.push("Nothing was sent.");
+  else if (to?.phone || to?.email) out.push("Nothing was sent: the customer has had many messages this hour. Send it again later.");
+  else out.push("Nothing was sent: the customer has no phone number or email we can use.");
   if (s.sms_over_allowance) out.push("SMS not sent: plan allowance used.");
   if (s.credit_kobo) out.push(`${naira(s.credit_kobo)} of the customer's credit counts towards it.`);
   return out;
@@ -578,11 +583,24 @@ export function formTotal(f: InvoiceForm): number {
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+/** Whether an invoice could be sent to a phone number as typed: refused
+ * here, before a draft is saved, as the server refuses it when it is sent. */
+export function phoneLooksRight(typed: string): boolean {
+  let d = typed.replace(/[\s().-]/g, "");
+  if (d.startsWith("+")) d = d.slice(1);
+  else if (d.startsWith("00")) d = d.slice(2);
+  else if (/^0\d{10}$/.test(d)) d = `234${d.slice(1)}`;
+  if (/^2340\d{10}$/.test(d)) d = `234${d.slice(4)}`;
+  if (!/^[1-9]\d{7,14}$/.test(d)) return false;
+  return !d.startsWith("234") || /^234[789]\d{9}$/.test(d);
+}
+
 /** Why the form will be refused, or null. The server checks too; its words are shown as they come. */
 export function invoiceProblem(f: InvoiceForm): string | null {
   if (!f.name.trim()) return "Give the customer's name.";
   if (f.name.trim().length > INVOICE_LIMITS.name) return `The customer's name is at most ${INVOICE_LIMITS.name} characters.`;
   if (!f.linked && !f.phone.trim() && !f.email.trim()) return "Give the customer's phone number or email, or both, so the invoice can be sent.";
+  if (!f.linked && f.phone.trim() && !phoneLooksRight(f.phone)) return "The phone number does not look right. Give a mobile number, such as 0803 123 4567.";
   if (f.email.trim() && !EMAIL.test(f.email.trim())) return "The email does not look right.";
   if (f.mode === "amount") {
     const k = toKobo(f.amount);
@@ -663,10 +681,14 @@ export function settingsProblem(f: SettingsForm, saved: Pick<InvoiceSettings, "n
   return null;
 }
 
-export function settingsRequest(f: SettingsForm): InvoiceSettings {
+/** The PUT body. now is the settings as they are at the press: a next
+ * number not changed here is sent as it is now, not as it was when the page
+ * opened (an invoice made since has moved it on). */
+export function settingsRequest(f: SettingsForm, saved?: Pick<InvoiceSettings, "next_number">, now?: Pick<InvoiceSettings, "next_number">): InvoiceSettings {
+  const typed = Number(f.nextNumber.trim());
   return {
     prefix: f.prefix.trim(),
-    next_number: Number(f.nextNumber.trim()),
+    next_number: saved && now && typed === saved.next_number ? now.next_number : typed,
     connection: f.connection.trim() || "main",
     fee_paid_by: f.feePaidBy,
     allow_part_payments: f.partPayments,
@@ -781,6 +803,8 @@ export interface MoneySplit {
   parts: { target: string; amount_kobo: number }[] | null;
   left_kobo: number;
   credit_kobo: number;
+  /** What the rest was said to be, when it was marked. */
+  rest?: { amount_kobo: number; what_it_was: string };
 }
 
 /** What the To match view says after a split. */
@@ -788,6 +812,7 @@ export function splitLine(s: MoneySplit): string {
   const parts = (s.parts ?? []).map((x) => `${x.target.replace(/^invoice:/, "").replace(/^order:/, "order ")} ${naira(x.amount_kobo)}`);
   let line = `Matched in parts: ${parts.join(", ")}.`;
   if (s.credit_kobo > 0) line += ` ${naira(s.credit_kobo)} is the customer's credit, counted towards their next invoice.`;
+  if (s.rest) line += ` ${naira(s.rest.amount_kobo)} marked as ${s.rest.what_it_was}.`;
   if (s.left_kobo > 0) line += ` ${naira(s.left_kobo)} is left to match.`;
   return line;
 }
@@ -973,16 +998,41 @@ export const amountWords = (kobo: number | null | undefined, currency?: string) 
 export const otherMoney = (units: number, currency: string) =>
   `${currency} ${(units / 100).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** The invoices a payment can be matched to: sent and not yet fully paid. */
+/** The statuses money can be matched to: owed, sent or written in the debt book. */
+export const OPEN_STATUSES: InvoiceStatus[] = ["recorded", "sent", "part_paid", "overdue"];
+
+/** The invoices a payment can be matched to: owed and not yet fully paid. */
 export function openInvoices(list: CustomerInvoice[] | null | undefined): CustomerInvoice[] {
-  return (list ?? []).filter((x) => x.status === "sent" || x.status === "part_paid" || x.status === "overdue");
+  return (list ?? []).filter((x) => OPEN_STATUSES.includes(x.status) && x.due_kobo > 0);
 }
 
-/** What the To match view says after a match. */
-export function matchedLine(amountKobo: number | null, number: string, kind: "invoice" | "order" = "invoice"): string {
-  if (kind === "order") return `${amountWords(amountKobo)} matched to order ${number}. If that is wrong, undo it on the order.`;
-  return `${amountWords(amountKobo)} matched to ${number}. If that is wrong, undo it on the invoice.`;
+/** The invoices of a status (or all), newest first, a page of 200 at a time up to want; more when there are others. */
+export async function readInvoices(read: (path: string) => Promise<{ invoices: CustomerInvoice[] | null; next_offset?: number }>, status: string, want: number): Promise<{ invoices: CustomerInvoice[]; more: boolean }> {
+  const out: CustomerInvoice[] = [];
+  const path = invoicesPath(status);
+  let offset = 0;
+  for (;;) {
+    const page = new URLSearchParams({ limit: String(Math.min(200, want - out.length)), offset: String(offset) });
+    const r = await read(`${path}${path.includes("?") ? "&" : "?"}${page}`);
+    out.push(...(r.invoices ?? []));
+    offset = r.next_offset ?? 0;
+    if (!offset || out.length >= want) return { invoices: out, more: offset > 0 };
+  }
 }
+
+/** What the To match view says after a match. left is what was left of the
+ * payment and due what the invoice or order still asked, before it: a
+ * payment bigger than that counts only that, and the rest still waits. */
+export function matchedLine(amountKobo: number | null, number: string, kind: "invoice" | "order" = "invoice", left?: number | null, due?: number): string {
+  const was = left ?? amountKobo;
+  const rest = was !== null && due !== undefined && due > 0 && was > due ? was - due : 0;
+  const counted = amountWords(rest > 0 ? (due as number) : was);
+  const wrong = kind === "order" ? "If that is wrong, undo it on the order." : "If that is wrong, undo it on the invoice.";
+  return `${counted} matched to ${kind === "order" ? `order ${number}` : number}.${rest > 0 ? ` ${naira(rest)} of the payment is left, and still waits to be matched.` : ""} ${wrong}`;
+}
+
+/** Said before a match: the receipt it may send. */
+export const RECEIPT_NOTE = "Matching money to an invoice may send its customer a receipt.";
 
 /** What the To match view says after "Not this one". */
 export function rejectedLine(number: string, kind: "invoice" | "order" = "invoice"): string {
@@ -1236,3 +1286,6 @@ export function accountWords(a: CustomerAccount): string {
 
 /** An invoice's PDF (GET /v1/invoices/{id}/pdf): the customer's details shown when revealed. */
 export const invoicePDF = (id: string, reveal = false) => `/v1/invoices/${encodeURIComponent(id)}/pdf${reveal ? "?reveal=true" : ""}`;
+
+/** Asked before Send again: they get another message. */
+export const SEND_AGAIN_NOTE = "They get another message about it, with what is left to pay.";

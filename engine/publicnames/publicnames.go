@@ -30,11 +30,11 @@ import (
 // The errors returned, usable with errors.Is. Each is wrapped with what
 // was wrong or the name that matched.
 var (
-	ErrSlugFormat  = errors.New("publicnames: slug must be 3 to 40 of a-z, 0-9 and single inner hyphens")
+	ErrSlugFormat  = errors.New("publicnames: an address is 3 to 30 small letters, digits and single hyphens between them")
 	ErrReserved    = errors.New("publicnames: reserved name")
 	ErrProtected   = errors.New("publicnames: protected name")
-	ErrDisplayName = errors.New("publicnames: invalid display name")
-	ErrDomain      = errors.New("publicnames: invalid domain")
+	ErrDisplayName = errors.New("publicnames: that name cannot be used")
+	ErrDomain      = errors.New("publicnames: that domain cannot be used")
 )
 
 // Slug length bounds, in characters.
@@ -244,7 +244,7 @@ func squash(s string) string {
 	return Skeleton(strings.ReplaceAll(s, "-", ""))
 }
 
-// NormalizeSlug trims and lowercases s and checks its form: 3 to 40 of
+// NormalizeSlug trims and lowercases s and checks its form: 3 to 30 of
 // a-z, 0-9 and hyphens, with no hyphen at either end and none doubled.
 // It does not check reserved or protected names; CheckSlug does.
 func NormalizeSlug(s string) (string, error) {
@@ -340,19 +340,22 @@ var (
 // adjacent words run together, such as "GT Bank" (ErrProtected).
 func CheckDisplayName(name string) error {
 	if !utf8.ValidString(name) {
-		return fmt.Errorf("%w: not valid UTF-8", ErrDisplayName)
+		return fmt.Errorf("%w: it has a letter that cannot be shown", ErrDisplayName)
 	}
 	name = strings.TrimSpace(name)
 	if n := utf8.RuneCountInString(name); n < 1 || n > MaxDisplayNameLen {
-		return fmt.Errorf("%w: length %d", ErrDisplayName, n)
+		if n < 1 {
+			return fmt.Errorf("%w: it is empty", ErrDisplayName)
+		}
+		return fmt.Errorf("%w: it has %d letters, and the most is %d", ErrDisplayName, n, MaxDisplayNameLen)
 	}
 	for _, r := range name {
 		if unicode.IsControl(r) || bidi[r] {
-			return fmt.Errorf("%w: character %U", ErrDisplayName, r)
+			return fmt.Errorf("%w: it has a letter that cannot be shown (%U)", ErrDisplayName, r)
 		}
 	}
 	if urlRe.MatchString(name) || emailRe.MatchString(name) {
-		return fmt.Errorf("%w: contains a link or email address", ErrDisplayName)
+		return fmt.Errorf("%w: it has a link or email address in it", ErrDisplayName)
 	}
 	words := strings.FieldsFunc(Skeleton(name), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
@@ -395,14 +398,17 @@ func publicSuffix(labels []string) int {
 func CheckDomain(domain string) (string, error) {
 	d := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
 	if d == "" || len(d) > 253 {
-		return "", fmt.Errorf("%w: length %d", ErrDomain, len(d))
+		if d == "" {
+			return "", fmt.Errorf("%w: it is empty", ErrDomain)
+		}
+		return "", fmt.Errorf("%w: it is too long", ErrDomain)
 	}
 	if net.ParseIP(d) != nil {
-		return "", fmt.Errorf("%w: IP address", ErrDomain)
+		return "", fmt.Errorf("%w: it is an IP address", ErrDomain)
 	}
 	labels := strings.Split(d, ".")
 	if len(labels) < 2 {
-		return "", fmt.Errorf("%w: needs at least two labels", ErrDomain)
+		return "", fmt.Errorf("%w: type the whole domain, such as adakitchen.com", ErrDomain)
 	}
 	for _, l := range labels {
 		if err := checkLabel(l); err != nil {
@@ -411,18 +417,18 @@ func CheckDomain(domain string) (string, error) {
 	}
 	tld := labels[len(labels)-1]
 	if strings.Trim(tld, "0123456789") == "" {
-		return "", fmt.Errorf("%w: numeric top-level label", ErrDomain)
+		return "", fmt.Errorf("%w: it cannot end in a number", ErrDomain)
 	}
 	if tld == "localhost" || tld == "local" {
-		return "", fmt.Errorf("%w: local name", ErrDomain)
+		return "", fmt.Errorf("%w: it is only for one computer or office", ErrDomain)
 	}
 	n := publicSuffix(labels)
 	suffix := strings.Join(labels[len(labels)-n:], ".")
 	if suffix == "gov.ng" || suffix == "mil.ng" {
-		return "", fmt.Errorf("%w: government domain", ErrDomain)
+		return "", fmt.Errorf("%w: it is a government domain", ErrDomain)
 	}
 	if len(labels) == n {
-		return "", fmt.Errorf("%w: public suffix only", ErrDomain)
+		return "", fmt.Errorf("%w: it is only an ending; type your own name before it, such as adakitchen.com.ng", ErrDomain)
 	}
 	for _, l := range labels[:len(labels)-n] {
 		if p, ok := matchProtected(l); ok {
@@ -435,13 +441,16 @@ func CheckDomain(domain string) (string, error) {
 // checkLabel checks one label of a hostname.
 func checkLabel(l string) error {
 	if l == "" || len(l) > 63 {
-		return fmt.Errorf("%w: label length %d", ErrDomain, len(l))
+		if l == "" {
+			return fmt.Errorf("%w: it has two dots together, or starts with one", ErrDomain)
+		}
+		return fmt.Errorf("%w: a part of it is longer than 63 letters", ErrDomain)
 	}
 	if strings.HasPrefix(l, "xn--") {
-		return fmt.Errorf("%w: punycode label %q", ErrDomain, l)
+		return fmt.Errorf("%w: it has letters outside a to z (%s)", ErrDomain, l)
 	}
 	if l[0] == '-' || l[len(l)-1] == '-' {
-		return fmt.Errorf("%w: label %q starts or ends with a hyphen", ErrDomain, l)
+		return fmt.Errorf("%w: %q starts or ends with a hyphen", ErrDomain, l)
 	}
 	for _, r := range l {
 		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {

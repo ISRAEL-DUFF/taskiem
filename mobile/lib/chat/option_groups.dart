@@ -485,21 +485,26 @@ int pickLimit(ItemOption g) => g.any != true ? 1 : (g.most != null && g.most! > 
 /// Choices picked for one of an item (staff's New order): each group its
 /// chips, as the shop's item page; the button adds it at what one comes to.
 /// Null when put away.
-Future<List<List<int>>?> pickChoices(BuildContext context, {required String name, required List<ItemOption> options, int? priceKobo}) =>
-    showTkOpenSheet<List<List<int>>>(context, (_) => _ChoicesSheet(name: name, options: options, priceKobo: priceKobo));
+Future<List<List<int>>?> pickChoices(BuildContext context, {required String name, required List<ItemOption> options, int? priceKobo, List<List<int>>? now}) =>
+    showTkOpenSheet<List<List<int>>>(context, (_) => _ChoicesSheet(name: name, options: options, priceKobo: priceKobo, now: now));
 
 class _ChoicesSheet extends StatefulWidget {
-  const _ChoicesSheet({required this.name, required this.options, this.priceKobo});
+  const _ChoicesSheet({required this.name, required this.options, this.priceKobo, this.now});
   final String name;
   final List<ItemOption> options;
   final int? priceKobo;
+
+  /// Those picked already, by group; a group not in it is as the shop takes it.
+  final List<List<int>>? now;
 
   @override
   State<_ChoicesSheet> createState() => _ChoicesSheetState();
 }
 
 class _ChoicesSheetState extends State<_ChoicesSheet> {
-  late List<List<int>> _picks = firstPicks(widget.options);
+  late List<List<int>> _picks = [
+    for (final (i, p) in firstPicks(widget.options).indexed) i < (widget.now?.length ?? 0) ? widget.now![i] : p,
+  ];
 
   void _pick(int gi, int ci) => setState(() {
     final g = widget.options[gi];
@@ -553,7 +558,7 @@ class _ChoicesSheetState extends State<_ChoicesSheet> {
     return TkFormSheet(
       title: widget.name,
       fit: true,
-      action: price == null ? 'Add' : 'Add · ${naira(price + add)}',
+      action: widget.now != null ? 'Save' : price == null ? 'Add' : 'Add · ${naira(price + add)}',
       onAction: () => Navigator.of(context).pop(_picks),
       children: [
         for (final (gi, g) in widget.options.indexed)

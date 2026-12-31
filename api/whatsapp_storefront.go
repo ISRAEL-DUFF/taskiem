@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/areas"
+	"github.com/israel-duff/taskiem/engine/brand"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
@@ -168,7 +170,7 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 	// the storefront's.
 	need := PermStorefrontManage
 	switch {
-	case cmd == "make my page" || cmd == "make my shop" || cmd == "my page" || cmd == "my shop" || cmd == "my storefront":
+	case myPageCmd(cmd):
 		do = func() error { return s.waMyPage(ctx, c) }
 	case cmd == "publish" || cmd == "publish my page" || cmd == "publish my shop":
 		do = func() error { return s.waShopPublishAsk(ctx, c) }
@@ -359,7 +361,7 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 // saysOrderCommand reports whether cmd is a command to an order by its
 // reference.
 func saysOrderCommand(cmd string) bool {
-	return slices.ContainsFunc([]*regexp.Regexp{orderCmd, orderStepCmd, orderGotCmd, orderPaidCmd, orderCashUndoCmd, orderRefund, orderRefunded},
+	return slices.ContainsFunc([]*regexp.Regexp{quoteCmd, orderCmd, orderStepCmd, orderGotCmd, orderPaidCmd, orderCashUndoCmd, orderRefund, orderRefunded},
 		func(re *regexp.Regexp) bool { return re.MatchString(cmd) })
 }
 
@@ -416,6 +418,11 @@ func (s *Server) shopLink(sf storefront.Storefront) string {
 }
 
 // --- make my page ---
+
+// myPageCmd reports whether cmd asks for the page, or to make one.
+func myPageCmd(cmd string) bool {
+	return cmd == "make my page" || cmd == "make my shop" || cmd == "my page" || cmd == "my shop" || cmd == "my storefront"
+}
 
 // waMyPage starts the set-up when there is no storefront yet, and shows
 // the one there is otherwise: its link, its status and today's orders.
@@ -487,7 +494,8 @@ func (s *Server) waShopSetup(ctx context.Context, c *chat, text string) error {
 	}
 	switch sh.Step {
 	case "name":
-		if text == "" || skip {
+		// "make my page" said again starts it; it is nobody's name.
+		if text == "" || skip || myPageCmd(strings.ToLower(text)) {
 			return c.say(ctx, s, s.shopPrompt(c, "name"))
 		}
 		card.Name = text
@@ -581,6 +589,9 @@ func (s *Server) waShopCreate(ctx context.Context, c *chat, card storefront.Card
 				return err
 			}
 			saved = true
+			if err := setFirstLogo(ctx, tx, c.tenant.ID, card.Logo); err != nil {
+				return err
+			}
 			return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.save", sf.Slug, map[string]any{"setup": true})
 		}
 		return nil
@@ -621,6 +632,38 @@ func (s *Server) waShopCreate(ctx context.Context, c *chat, card storefront.Card
 		msg += "\n\n" + note
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "publish"}, msg+"\n\n"+c.t("wa.shop.confirm_publish"))
+}
+
+// setFirstLogo gives the business's look the photo its page was set up
+// with, when it has no logo yet: the pages show the look's.
+func setFirstLogo(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, id string) error {
+	if id == "" {
+		return nil
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(brand, '{}') FROM tenants WHERE id = $1`, tenant).Scan(&raw); err != nil {
+		return err
+	}
+	var b brand.Brand
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return err
+	}
+	if b.Logo != "" {
+		return nil
+	}
+	urls, err := storefront.MediaImage(ctx, tx, tenant, id)
+	if errors.Is(err, storefront.ErrInvalid) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b.Logo, b.LogoURLs = id, urls
+	if raw, err = json.Marshal(b); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE tenants SET brand = $2 WHERE id = $1`, tenant, raw)
+	return err
 }
 
 func hasHours(h storefront.Hours) bool {
@@ -747,6 +790,9 @@ func (s *Server) waShopPublishAsk(ctx context.Context, c *chat) error {
 	sf, ok, err := s.shopNeed(ctx, c)
 	if !ok || err != nil {
 		return err
+	}
+	if sf.Status == "suspended" {
+		return s.waMyPage(ctx, c) // refused: said now, with why, not after a yes
 	}
 	msg := c.t("wa.shop.confirm_publish_again", "name", whatsapp.SafeText(sf.Draft.Name))
 	if d := s.previewDomain(); d != "" {
@@ -1340,10 +1386,39 @@ func countValue(v any) int64 {
 // shopPublishedNote says where a change shows: on the page now, or once
 // it is published.
 func (s *Server) shopPublishedNote(c *chat, sf storefront.Storefront) string {
-	if sf.PublishedVersion > 0 {
+	switch {
+	case sf.Status == "in_review":
+		return c.t("wa.shop.after_check")
+	case sf.PublishedVersion > 0 && sf.Status != "draft":
 		return c.t("wa.shop.on_page")
 	}
 	return c.t("wa.shop.publish_hint")
+}
+
+// shopItemNote is shopPublishedNote for an item just added: said too when
+// the page left it out because its words or price are not allowed there,
+// or keeps it while Taskiem looks at it (moderateItems).
+func (s *Server) shopItemNote(ctx context.Context, c *chat, sf storefront.Storefront, row string) string {
+	if sf.PublishedVersion == 0 || sf.Status == "draft" || row == "" {
+		return s.shopPublishedNote(c, sf)
+	}
+	var on bool
+	var why string
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefront_catalogue WHERE storefront_id = $1 AND row_id = $2),
+			COALESCE((SELECT f->>'reason' FROM storefront_reviews r, jsonb_array_elements(r.findings) f
+				WHERE r.storefront_id = $1 AND r.kind = 'catalogue' AND r.status = 'pending' AND f->>'field' = 'item ' || $2 LIMIT 1), '')`, sf.ID, row).Scan(&on, &why)
+	}); err != nil {
+		s.Logger.Warn("chat: reading an item's checks", "tenant", c.tenant.ID, "err", err)
+		return s.shopPublishedNote(c, sf)
+	}
+	switch {
+	case why != "" && !on:
+		return c.t("wa.shop.item_refused", "reason", whatsapp.SafeText(why))
+	case why != "" && sf.Status != "in_review":
+		return c.t("wa.shop.item_checked")
+	}
+	return s.shopPublishedNote(c, sf)
 }
 
 // shopRepublish refreshes the copies and, when the storefront is
@@ -1395,6 +1470,21 @@ func (s *Server) waShopService(ctx context.Context, c *chat, args string) error 
 			return err
 		}
 	}
+	if sf.ServicesTable != nil {
+		var items []storefront.Item
+		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+			var err error
+			items, err = storefront.Services(ctx, tx, c.tenant.ID)
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, it := range items {
+			if matchKey(it.Name) == matchKey(name) {
+				return c.say(ctx, s, c.t("wa.shop.service_exists", "name", whatsapp.SafeText(it.Name), "price", priceText(c, it.PriceKobo)))
+			}
+		}
+	}
 	sh := &chatShop{Action: "service", Name: name, Minutes: minutes, PriceKobo: &kobo}
 	return s.shopAsk(ctx, c, sh, c.t("wa.shop.confirm_service", "name", whatsapp.SafeText(name), "minutes", strconv.Itoa(minutes), "price", storefront.FormatNaira(kobo)))
 }
@@ -1420,6 +1510,9 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 	}
 	if sf.PublishedVersion == 0 {
 		return c.say(ctx, s, c.t("wa.shop.not_published"))
+	}
+	if sf.Status != "published" && sf.Status != "closed" {
+		return s.waMyPage(ctx, c) // in its check, suspended or turned down
 	}
 	msg := rest
 	var reopen *time.Time
@@ -1478,24 +1571,41 @@ func (s *Server) waShopOpen(ctx context.Context, c *chat) error {
 // shopOrderLine is an order in a list: reference, what, total, status
 // and the customer, masked.
 func (s *Server) shopOrderLine(c *chat, o storefront.Order) string {
-	what := whatsapp.SafeText(storefront.Summary(o.Basket))
+	what := whatsapp.SafeText(o.What())
 	switch o.Kind {
-	case "booking":
-		what = whatsapp.SafeText(o.ServiceName)
-		if o.StartsAt != nil {
-			what += ", " + storefront.When(*o.StartsAt)
-		}
-	case "enquiry", "callback":
+	case "enquiry", "callback", "quote":
 		what = c.t("wa.shop.kind." + o.Kind)
 	}
 	cust := o.Customer
 	maskCustomer(&cust)
 	parts := []string{"*" + o.Reference + "*", what}
-	if o.TotalKobo > 0 {
-		parts = append(parts, storefront.FormatNaira(o.TotalKobo))
+	if total := askedTotal(o); total > 0 {
+		parts = append(parts, storefront.FormatNaira(total))
 	}
-	parts = append(parts, c.t("wa.shop.status."+o.Status), strings.TrimSpace(cust.Name+" "+cust.Phone))
+	parts = append(parts, orderStatusWords(c, o), strings.TrimSpace(cust.Name+" "+cust.Phone))
 	return "• " + strings.Join(parts, " · ")
+}
+
+// orderStatusWords is an order's status, said for what it is: a question,
+// a call-back or a quote just sent in waits for an answer, a call or a
+// price, not to be accepted.
+func orderStatusWords(c *chat, o storefront.Order) string {
+	if o.Status == "received" && (o.Kind == "enquiry" || o.Kind == "callback" || o.Kind == "quote") {
+		return c.t("wa.shop.status.received_" + o.Kind)
+	}
+	if o.Status == "price_changed" && o.Kind == "quote" {
+		return c.t("wa.shop.status.quoted")
+	}
+	return c.t("wa.shop.status." + o.Status)
+}
+
+// askedTotal is an order's total: a quote's price while its customer has
+// it to answer.
+func askedTotal(o storefront.Order) int64 {
+	if o.Kind == "quote" && o.TotalKobo == 0 && o.PriceChange != nil {
+		return o.PriceChange.TotalKobo
+	}
+	return o.TotalKobo
 }
 
 // waShopOrders lists the open orders, newest first.
@@ -1586,9 +1696,31 @@ func (s *Server) waShopOrder(ctx context.Context, c *chat, ref string) error {
 		items = append(items, line)
 	case "enquiry", "callback":
 		items = append(items, c.t("wa.shop.kind."+o.Kind))
+	case "quote":
+		items = append(items, c.t("wa.shop.kind.quote"))
+		// What was asked for, to those "quotes" shows it to.
+		if c.p.Can(PermStorefrontManage) {
+			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				details, by := s.Orders.QuoteDetails(ctx, tx, c.tenant.ID, o)
+				if by != "" {
+					details = strings.TrimSpace(details + " " + c.t("wa.quotes.by", "date", by))
+				}
+				if details != "" {
+					items = append(items, whatsapp.SafeText(details))
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 	}
-	for _, l := range o.Basket {
-		items = append(items, fmt.Sprintf("%d × %s  %s", l.Quantity, whatsapp.SafeText(l.Name), storefront.FormatNaira(l.LineKobo)))
+	if o.Kind == "hire" || o.Kind == "space" {
+		// Its things and days, not the things times the days.
+		items = append(items, whatsapp.SafeText(o.What()))
+	} else {
+		for _, l := range o.Basket {
+			items = append(items, fmt.Sprintf("%d × %s  %s", l.Quantity, whatsapp.SafeText(l.LineWords()), storefront.FormatNaira(l.LineKobo)))
+		}
 	}
 	if o.Fulfilment != "" {
 		items = append(items, whatsapp.SafeText(o.Fulfilment))
@@ -1600,8 +1732,12 @@ func (s *Server) waShopOrder(ctx context.Context, c *chat, ref string) error {
 	}
 	cust := o.Customer
 	maskCustomer(&cust)
-	return c.say(ctx, s, c.t("wa.shop.order_detail", "ref", o.Reference, "status", c.t("wa.shop.status."+o.Status), "items", strings.Join(items, "\n"),
-		"total", storefront.FormatNaira(o.TotalKobo), "customer", strings.TrimSpace(cust.Name+" "+cust.Phone), "when", storefront.When(o.CreatedAt)))
+	detail := "wa.shop.order_detail"
+	if askedTotal(o) == 0 && (o.Kind == "enquiry" || o.Kind == "callback" || o.Kind == "quote") {
+		detail = "wa.shop.request_detail" // nothing is priced: no total to say
+	}
+	return c.say(ctx, s, c.t(detail, "ref", o.Reference, "status", orderStatusWords(c, o), "items", strings.Join(items, "\n"),
+		"total", storefront.FormatNaira(askedTotal(o)), "customer", strings.TrimSpace(cust.Name+" "+cust.Phone), "when", storefront.When(o.CreatedAt)))
 }
 
 // waShopOrderMove answers "order <ref> ready" and "order <ref>
@@ -1617,7 +1753,7 @@ func (s *Server) waShopOrderMove(ctx context.Context, c *chat, ref, move string)
 	if !ok || err != nil {
 		return err
 	}
-	status := c.t("wa.shop.status." + o.Status)
+	status := orderStatusWords(c, o)
 	if move == "ready" {
 		if !isOrder(o) || o.Status != "accepted" && o.Status != "paid" {
 			return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", status))
@@ -1738,12 +1874,14 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 		return s.shopComplete(ctx, c, sh.Reference)
 	case "accept", "decline", "cancel", "got", "noshow":
 		return s.shopOrderStep(ctx, c, sh.Action, sh.Reference)
+	case "quote":
+		return s.shopQuote(ctx, c, sh.Reference, *sh.PriceKobo)
 	case "paid_cash":
 		return s.shopOrderPaidCash(ctx, c, sh)
 	case "paid_transfer":
 		return s.shopOrderPaidTransfer(ctx, c, sh)
 	case "orders_on":
-		return s.shopTurnOnOrders(ctx, c)
+		return s.shopTurnOnOrders(ctx, c, sh.Kind)
 	case "deliveries_on":
 		return s.shopTurnOnDeliveries(ctx, c, nil)
 	}
@@ -1785,7 +1923,7 @@ func (s *Server) shopAddProduct(ctx context.Context, c *chat) error {
 	if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
-	return c.say(ctx, s, c.t("wa.shop.product_added", "name", whatsapp.SafeText(sh.Name), "price", priceText(c, sh.PriceKobo))+" "+s.shopPublishedNote(c, sf))
+	return c.say(ctx, s, c.t("wa.shop.product_added", "name", whatsapp.SafeText(sh.Name), "price", priceText(c, sh.PriceKobo))+" "+s.shopItemNote(ctx, c, sf, id))
 }
 
 func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
@@ -1869,7 +2007,7 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
 	note := s.shopPublishedNote(c, sf)
-	if sh.Action == "hide" && sf.PublishedVersion > 0 {
+	if sh.Action == "hide" && (sf.Status == "published" || sf.Status == "closed") {
 		note = c.t("wa.shop.hidden_now")
 	}
 	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+note)
@@ -1998,7 +2136,7 @@ func (s *Server) shopSaveHours(ctx context.Context, c *chat, h storefront.Hours)
 // saved since it was published: republishing for one change from chat
 // makes those live too, and the owner is told (N6).
 func pendingEdits(sf storefront.Storefront) bool {
-	return sf.PublishedVersion > 0 && sf.PublishedAt != nil && sf.UpdatedAt.After(sf.PublishedAt.Add(time.Second))
+	return sf.PublishedVersion > 0 && sf.WaitingChanges
 }
 
 func (s *Server) shopCloseOpen(ctx context.Context, c *chat, action, message string, reopen *time.Time) error {
@@ -2036,7 +2174,7 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 		return err
 	}
 	if !isOrder(o) || o.Status != "accepted" && o.Status != "paid" {
-		return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+		return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", orderStatusWords(c, o)))
 	}
 	if held, err := s.shopHeld(ctx, c, o); held || err != nil {
 		return err
@@ -2134,7 +2272,7 @@ func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
 		if !ok || err != nil {
 			return err
 		}
-		return c.say(ctx, s, c.t("wa.shop.cannot_complete", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+		return c.say(ctx, s, c.t("wa.shop.cannot_complete", "ref", ref, "status", orderStatusWords(c, o)))
 	case err != nil:
 		return err
 	}
@@ -2172,7 +2310,7 @@ func (s *Server) shopOnTheWay(ctx context.Context, c *chat, ref string) error {
 	case errors.As(err, &self) && self.why == "pickup":
 		return c.say(ctx, s, c.t("wa.finish.is_pickup", "ref", ref))
 	case errors.As(err, &self), errors.As(err, &taken), errors.Is(err, orderqueue.ErrMove), errors.Is(err, orderqueue.ErrClosed), errors.Is(err, orderqueue.ErrNotYours):
-		return c.say(ctx, s, c.t("wa.finish.cannot_go", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+		return c.say(ctx, s, c.t("wa.finish.cannot_go", "ref", ref, "status", orderStatusWords(c, o)))
 	case err != nil:
 		return err
 	}

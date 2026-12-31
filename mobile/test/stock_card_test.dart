@@ -115,6 +115,9 @@ void main() {
     expect(lowTitle(items), '4 items are running low');
     expect(lowTitle(items.take(1).toList()), 'Rice, 25kg bag is running low');
     expect(lowLine(items), '2 from Dangote Stores · 1 from Bayo Mills');
+    final more = [ChatAlert.fromJson({..._paste, 'more_low': 3}), ChatAlert.fromJson(_rice)];
+    expect(lowTitle(more), '5 items are running low', reason: 'those not listed are counted');
+    expect(lowLine(more), endsWith('3 more on the Stock page'));
     expect(lowFill(items[0]), closeTo(3 / 13, 1e-9), reason: 'against the target');
     expect(lowFill(items[3]), closeTo(1 / 6, 1e-9), reason: 'no target: twice the reorder level');
     final ordered = [

@@ -45,6 +45,8 @@ func TestStorefrontBookings(t *testing.T) {
 		{"services_table": table, "services_columns": map[string]any{"name": "name", "duration": "stylist_phone"}},
 		{"services_table": table, "services_columns": cols, "availability": map[string]any{"days": []any{[]any{map[string]any{"open": "18:00", "close": "09:00"}}, nil, nil, nil, nil, nil, nil}}},
 		{"services_table": table, "services_columns": cols, "availability": map[string]any{"off": []any{"next week"}}},
+		// Two periods that cross.
+		{"services_table": table, "services_columns": cols, "availability": map[string]any{"days": []any{[]any{map[string]any{"open": "09:00", "close": "13:00"}, map[string]any{"open": "12:00", "close": "17:00"}}, nil, nil, nil, nil, nil, nil}}},
 	} {
 		owner.must(400, "PUT", "/v1/storefront/bookings", bad)
 	}

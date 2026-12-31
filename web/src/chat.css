@@ -499,6 +499,9 @@ img.tk-live-tile { object-fit: cover; }
 .customer-order-changed { color: var(--tk-warn-ink); }
 .customer-order-ask { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
 .customer-order-ask .tk-chatcard-actions button.small { white-space: normal; text-align: left; }
+/* A choice picked (a size, an extra): ticked and dark, even while it cannot be pressed again. */
+.customer-order-ask .tk-chatcard-actions button[aria-pressed="true"], .customer-order-ask .tk-chatcard-actions button[aria-pressed="true"]:disabled { background: var(--text); color: var(--bg); opacity: 1; }
+.customer-order-ask .tk-chatcard-actions button[aria-pressed="true"]::before { content: "✓ " / ""; }
 .customer-order-tools { justify-content: flex-end; }
 .customer-order-details, .customer-order-pay { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; }
 .customer-order-details fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }

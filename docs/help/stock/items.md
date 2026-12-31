@@ -43,13 +43,13 @@ Some items are things you sell. Others are things you only use, such as packagin
 ## Where to find it
 
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top.
-- **Web, everyone else:** open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**. An owner whose **Online shop** part is off uses this way too.
+- **Web, everyone else:** in the menu, under Selling, choose **Stock**. An owner whose **Online shop** part is off sees it there too.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**.
 - **Chat:** in your chat with Taskiem, type `add 20 yards of ankara fabric`.
 
 ## Who can use it
 
-An owner, admin, shift manager, cashier and builder can add and change items. An operator, auditor and viewer can see them but not change them. When they try, the web says "You do not have access to this. An owner can give it to you, under Team."
+An owner, admin, shift manager, cashier and builder can add and change items. An operator, auditor and viewer can see them but not change them.
 
 Only an owner or an admin can change what an item sells for, hide a product or remove one. A cashier and a shift manager have the **Stock** tool in the chat in place of **Products**. Everyone else who can see items can open **Products**.
 
@@ -99,13 +99,13 @@ If you change the unit, the number stays the same. 50 cartons becomes 50 boxes, 
 2. Press **Change**. On a small screen, **Change** is beside the item.
 3. Change what you need and press **Save**.
 
-On the web, a box you empty for a price, **Reorder at** or **Order up to** keeps its old number. To clear the cost or those two numbers, use the phone.
+To clear the cost, **Reorder at**, **Order up to** or the barcode, empty its box first. A selling price cannot be emptied. To stop selling something, hide it.
 
 **On the phone**
 
 1. Open the Stock page and tap the item.
 2. Tap **Change**.
-3. Change what you need and tap **Save**. To clear the cost, the low number or the order up to number, empty its box first.
+3. Change what you need and tap **Save**. To clear the cost, the low number, the order up to number or the barcode, empty its box first.
 
 **In chat**
 
@@ -271,16 +271,16 @@ On WhatsApp or Telegram, send the file and choose **Add to table**. This does no
 - **Starts as:** empty.
 - **When you change it:** the next order for this item goes to the new supplier. The supplier is not told.
 - **Who can change it:** owner, admin, shift manager, cashier, builder.
-- **Where:** Stock, when you add or change an item. On the phone you can type the name, and an owner or admin can also tap **Choose**. Not in chat.
+- **Where:** Stock, when you add or change an item. On the phone you can type the name or tap **Choose**. Not in chat.
 
 ### Barcode
 
 - **What it does:** lets the phone's camera know the item when you count the shelf.
 - **Choices:** the code on the packet. Two items cannot have the same one.
 - **Starts as:** empty.
-- **When you change it:** once an item has a barcode, no screen can change or remove it.
+- **When you change it:** the camera knows the item by the new code. Empty the box to take the code off.
 - **Who can change it:** owner, admin, shift manager, cashier, builder.
-- **Where:** only on the phone. On the Stock page, tap **Count the shelf**, then **Scan to count**. When Taskiem does not know a code, tap it and choose the item.
+- **Where:** on the web and the phone, **Change** on the item. On the phone you can also scan it: on the Stock page, tap **Count the shelf**, then **Scan to count**. When Taskiem does not know a code, tap it and choose the item. Not in chat.
 
 ## Messages it sends
 
@@ -295,13 +295,13 @@ Adding or changing an item sends nothing to customers or suppliers. If the chat 
 | "How many there are is a whole number, like 50." | You typed a part, such as 2.5. | Use a whole number, or a smaller unit, such as cups in place of bags. |
 | "Order up to more than the reorder level." On the phone, "Order up to more than the low level." | The number to buy up to is not bigger than the low number. | Make it bigger. |
 | "Dangote is not one of your suppliers yet: add them on the Suppliers page first" | No supplier of yours has that name. | Add the supplier first, or leave the box empty. |
-| "Write the selling price. To stop selling it, take it off your storefront." on the phone | You emptied the price of something you sell. | Put the price back, or hide the product. |
+| "Write the selling price. To stop selling it, take it off your storefront." | You emptied the price of something you sell. | Put the price back, or hide the product. |
 | "An owner or an admin changes what things sell for." | Your role can count stock but not set selling prices. | Ask an owner or an admin. |
 | The shop page says "Unavailable" | The product is hidden, or it has no price. | Give it a price, or turn on **Show on your storefront** in Products, or type `show` and its name. |
-| You cleared a number on the web, it said "Saved", and the old number is still there | The web does not clear prices or the two low numbers. | Clear it on the phone, or type a new number. |
+| "Another item is named Indomie already. Give this one a different name." | You typed a name another item has. | Use a different name. |
 | "No data table matches..." after typing `add jollof rice 5` | The number must come first. | Type `add 5 plates of jollof rice`. |
 | "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." | Only an owner or an admin can change a price or hide a product by typing. | Ask one of them. |
-| "That barcode is X's already. Clear it there first, or scan another." | Another item has that code. No screen can clear it. | Count this item by typing its number. |
+| "That barcode is X's already. Clear it there first, or scan another." | Another item has that code. | Open that item, choose **Change** and empty **Barcode**. Then try again. |
 
 ## What it does not do
 
@@ -310,7 +310,7 @@ Adding or changing an item sends nothing to customers or suppliers. If the chat 
 - It does not count parts, such as half a bag.
 - It does not bring counts, costs or low numbers in from a file.
 - It does not keep expiry dates or batch numbers.
-- It does not let you add a barcode on the web or in chat.
+- It does not let you add a barcode in chat.
 
 ## Questions people ask
 

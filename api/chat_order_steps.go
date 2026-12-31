@@ -52,12 +52,13 @@ func (s *Server) waOrderStep(ctx context.Context, c *chat, step, ref string) err
 	if !ok || err != nil {
 		return err
 	}
-	status := c.t("wa.shop.status." + o.Status)
+	status := orderStatusWords(c, o)
 	no := func() error { return c.say(ctx, s, c.t("wa.named.cannot_"+step, "ref", ref, "status", status)) }
-	args := []string{"ref", ref, "what", whatsapp.SafeText(storefront.Summary(o.Basket)), "total", storefront.FormatNaira(o.TotalKobo)}
+	args := []string{"ref", ref, "what", whatsapp.SafeText(o.What()), "total", storefront.FormatNaira(o.TotalKobo)}
 	switch step {
 	case "accept", "decline":
-		if o.Status != "received" || !isOrder(o) {
+		// A booking, a hire or a space is accepted as an order is.
+		if o.Status != "received" || !isOrder(o) && o.Kind != "booking" && o.Kind != "hire" && o.Kind != "space" {
 			return no()
 		}
 	case "cancel":

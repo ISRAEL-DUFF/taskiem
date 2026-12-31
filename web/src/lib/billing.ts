@@ -175,6 +175,8 @@ export const featureNames: Record<string, string> = {
   git: "Git integration",
   ai: "AI building",
   embedded: "Embedding and partner API",
+  storefront_pay_on_order: "Payment when a customer orders",
+  receive_money: "Receiving money with Taskiem",
 };
 
 export type PaymentStatus = "pending" | "success" | "failed" | "abandoned" | "mismatch";

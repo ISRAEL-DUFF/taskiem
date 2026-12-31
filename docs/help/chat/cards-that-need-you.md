@@ -251,7 +251,7 @@ On the web, a new card about an order, money or an approval can come with a shor
 | "The briefing didn't load. Try again." | Check your network and type `briefing` again. |
 | "That didn't go through. Try Got it again." | Check your network and press **Got it** again. |
 | "You're offline. Try again when you're back online." | Your network is off. Nothing was done. Try again when it is back. |
-| The low stock card says 5 items, but more are low | It shows at most 5. Open **Stock** to see all. |
+| The low stock card says 8 items, but lists only 5 | It lists at most 5. Open **Stock** to see all. |
 | "1 order needs you", but there is no card for it | Orders are answered on **Orders**. Press the bar at the top of the chat. |
 | The chart says ₦0, but we sold | The sales were not recorded in Taskiem, or your role may not see where they were counted. |
 | "a passkey" or "a code" is asked for when you approve | Approve it with your own fingerprint, face or code. Never give a code, a PIN or a password to anybody, Taskiem included. |

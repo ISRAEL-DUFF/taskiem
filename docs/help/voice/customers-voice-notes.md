@@ -100,7 +100,7 @@ A plain order reads best, such as "I want 2 jollof rice, I will pick it up" or "
 
 1. Under the voice note, read the card **An order in their words**: the items, the area and the total.
 2. Play the voice note if you are not sure.
-3. Press **Make the order**.
+3. Press **Make the order**, then **Make it** in the box.
 4. If the customer will pick it up and you have two or more shops for pickup, choose one under **Pick up from**. Then press **Make the order** again.
 
 **On the phone**

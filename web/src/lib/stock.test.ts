@@ -222,6 +222,7 @@ describe("stock", () => {
     };
     expect(movementTitle(m)).toBe("Indomie: received +50");
     expect(movementSub(m)).toContain("0 → 50 · PO-12");
+    expect(movementSub({ ...m, by_name: "Ada Obi" })).toMatch(/ · by Ada Obi$/);
     expect(movementTitle({ ...m, reason: "sale", change: -2 })).toBe(
       "Indomie: sold -2",
     );
@@ -306,6 +307,19 @@ describe("stock", () => {
     });
   });
 
+  it("clears a cost, a level and a barcode emptied, never a price", () => {
+    const f = { ...rowForm(bottles), cost: "250", reorder: "10", target: "40", price: "9500", code: "615" };
+    expect(changeRequest(f, { ...f, cost: "", reorder: " ", target: "" })).toEqual({
+      clear: ["cost_kobo", "reorder_level", "target_level"],
+    });
+    expect(changeRequest(f, { ...f, code: " 616 " })).toEqual({ code: "616" });
+    expect(changeRequest(f, { ...f, code: "" })).toEqual({ code: "" });
+    expect(itemProblem({ ...f, price: "" }, false, f)).toBe(
+      "Write the selling price. To stop selling it, take it off your storefront.",
+    );
+    expect(itemProblem({ ...f, cost: "" }, false, f)).toBeNull();
+  });
+
   it("checks and previews a stock change", () => {
     expect(
       moveProblem({ kind: "received", amount: "", off: false, note: "" }),
@@ -372,7 +386,7 @@ describe("sales", () => {
     const d = {
       by_how: { cash: 9000000, transfer: 0, pos: 450000 },
     } as SalesDay;
-    expect(byHowLine(d)).toBe("Cash ₦90,000 · Terminal ₦4,500");
+    expect(byHowLine(d)).toBe("Cash ₦90,000 · POS ₦4,500");
     expect(byHowLine({ ...d, by_how: { cash: 100000, credit: 4500000 } })).toBe("Cash ₦1,000 · On credit ₦45,000");
   });
   it("titles a sale and says whether its money came", () => {
@@ -406,7 +420,7 @@ describe("sales", () => {
     };
     expect(saleTitle(s)).toBe("2 bags Rice, 1 carton Indomie");
     expect(saleSub(s)).toContain(
-      "Terminal · waiting for the terminal's report · S-7QX4KD · more Indomie sold than counted",
+      "POS · waiting for the terminal's report · S-7QX4KD · more Indomie sold than counted",
     );
     expect(saleSub({ ...s, status: "matched" })).toContain("money came in");
   });
@@ -501,11 +515,13 @@ describe("counts", () => {
   });
   it("reads a CSV of names and counts", () => {
     const out = countFromCSV(
-      'Item,Count\nindomie,37\n"Rice";"1,200"\nGarri,4\n\n',
+      'Item,Count\nindomie,37\n"Rice";"1,200"\nGarri,4\nChapman,two\n\n',
       items,
     );
     expect(out.sheet).toEqual({ "1": "37", "2": "1200" });
     expect(out.unknown).toEqual(["Garri"]);
+    expect(out.unread).toEqual(["Chapman"]);
+    expect(countFromCSV("rice,two\nindomie,3", items).unread).toEqual(["rice"]);
   });
   it("says a month's shrinkage", () => {
     const base = { from: "", to: "", items: [] };

@@ -444,7 +444,7 @@ func TestChatCreditTermsOwnTime(t *testing.T) {
 		}
 	}
 	asked()
-	if r := answer(on, "none"); !strings.Contains(r, "No fixed time") || !strings.Contains(r, "Record that Ada owes ₦5,000?") {
+	if r := answer(on, "none"); !strings.Contains(r, "no fixed time") || !strings.Contains(r, "Record that Ada owes ₦5,000?") {
 		t.Errorf("none: %q", r)
 	}
 	if r := w.say(t, on, "no"); !strings.Contains(r, "Nothing was recorded") {

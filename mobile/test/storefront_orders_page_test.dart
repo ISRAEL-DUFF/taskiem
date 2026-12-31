@@ -56,6 +56,7 @@ void main() {
   test('an order’s words, as the web’s', () {
     expect(ordersQuery('open'), {'status': 'open'});
     expect(ordersQuery('all', 'F2'), {'front': 'F2'});
+    expect(ordersQuery('all', '', ordersMost), {'limit': '200'});
     expect(relativeAge('2026-11-12T11:59:30Z', _now), 'just now');
     expect(relativeAge('2026-11-12T11:55:00Z', _now), '5 min ago');
     expect(relativeAge('2026-11-11T11:00:00Z', _now), 'yesterday');
@@ -64,6 +65,8 @@ void main() {
     expect(timeLeft('2026-11-12T11:00:00Z', _now), 'now');
     expect(orderTotal({'kind': 'booking', 'total_kobo': 0}), 'Price on the day');
     expect(orderTotal({'kind': 'enquiry', 'total_kobo': 0}), '—');
+    expect(orderTotal({'kind': 'trade', 'total_kobo': 1200000}), '₦12,000');
+    expect(paymentSummary({'kind': 'trade', 'payment': 'none'}), 'Not paid yet');
     expect(paymentSummary(_order()), 'Pays when ordering · paid');
     expect(paymentSummary({'kind': 'order', 'payment': 'at_order', 'paid_at': '2026-12-20T12:00:00Z', 'deposit_kobo': 300000, 'paid_kobo': 300000, 'total_kobo': 1000000}),
         contains('₦3,000 paid, ₦7,000 still to pay'));

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { get } from "../api";
+import { get, postOnce } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
-import { naira } from "../lib/invoices";
+import { naira, newRequestKey } from "../lib/invoices";
 import type { LinkRole } from "../lib/links";
 import {
   byMonth,
@@ -12,10 +12,12 @@ import {
   emptySide,
   emptyWords,
   hasAny,
+  invoicedWords,
   landingSide,
   progressOn,
   progressWords,
   SALE_FILTERS,
+  saleDo,
   saleDay,
   saleEnd,
   saleHero,
@@ -34,13 +36,15 @@ import {
   seeInChat,
   stepBox,
   stepDone,
+  type SaleDo,
   type SalePage,
   type SalesList,
   type SalesWith,
   type SaleStep,
   type SaleTotals,
 } from "../lib/sales";
-import { EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, useAction, useLoad } from "../ui";
+import { useConfirm } from "./ConfirmSheet";
 import { MoreRows } from "./MoreRows";
 
 // A chat's sales (docs/spec/invoices-and-money-log.md §6.8; the phone's
@@ -83,7 +87,7 @@ export function useSalesNote(w: SalesWith, twoWay: boolean, on: boolean): string
 /** The ⋯ menu's Sales entry: a link to the chat's sales, its note under it. */
 export function SalesMenuLink({ w, note, onGo }: { w: SalesWith; note: string; onGo: () => void }) {
   return (
-    <Link className="menu-link" to={salesRoute(w)} onClick={onGo} data-testid="chat-sales">
+    <Link className="menu-link" role="menuitem" to={salesRoute(w)} onClick={onGo} data-testid="chat-sales">
       Sales
       {note && <span className="menu-note">{note}</span>}
     </Link>
@@ -354,12 +358,27 @@ export function SaleDetailPage() {
         </p>
       )}
       <ErrorBox error={page.error} />
-      {!p ? !page.error && <Skeleton rows={4} label="Loading the sale…" /> : <SaleBody p={p} w={w} />}
+      {!p ? !page.error && <Skeleton rows={4} label="Loading the sale…" /> : <SaleBody p={p} w={w} onDone={page.reload} />}
     </div>
   );
 }
 
-function SaleBody({ p, w }: { p: SalePage; w: SalesWith }) {
+function SaleBody({ p, w, onDone }: { p: SalePage; w: SalesWith; onDone: () => void }) {
+  const act = useAction();
+  const { confirm, node: asking } = useConfirm();
+  // A second press of the same thing sends nothing more.
+  const [key, setKey] = useState(newRequestKey);
+  const [said, setSaid] = useState("");
+  const todo = saleDo(p);
+  const doIt = async (d: SaleDo) => {
+    if (!(await confirm({ title: d.title, body: d.body, ok: d.ok }))) return;
+    await act.run(async () => {
+      const r = await postOnce<{ invoice: { number: string }; sent: boolean; problem?: string }>(d.path, key);
+      setKey(newRequestKey());
+      setSaid(d.done || invoicedWords(r));
+      onDone();
+    }, false);
+  };
   const h = saleHero(p);
   const stages = saleStages(p);
   const end = saleEnd(p);
@@ -388,7 +407,18 @@ function SaleBody({ p, w }: { p: SalePage; w: SalesWith }) {
           </div>
         ))}
       </div>
+      {said && (
+        <p className="notice" role="status" data-testid="sale-said">
+          {said}
+        </p>
+      )}
+      <ErrorBox error={act.error} />
       <div className="page-actions sale-actions">
+        {todo && (
+          <button type="button" className="primary" disabled={act.busy} onClick={() => void doIt(todo)} data-testid="sale-do">
+            {todo.label}
+          </button>
+        )}
         {p.chat?.id && (
           message || w.kind === "customer" ? (
             <Link className="button" to={chatRoute(w, message)} data-testid="sale-see-in-chat">
@@ -424,6 +454,7 @@ function SaleBody({ p, w }: { p: SalePage; w: SalesWith }) {
           )}
         </ol>
       </section>
+      {asking}
     </>
   );
 }

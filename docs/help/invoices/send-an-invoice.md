@@ -65,7 +65,7 @@ Text messages, email, WhatsApp, Telegram and paying by card or transfer through 
 
 **On the web**
 
-1. In the menu, choose **Invoices**. The newest are first. The page shows the newest 50.
+1. In the menu, choose **Invoices**. The newest are first. The page shows 50 at a time: press **Show more** at the end for older ones.
 2. Read **Owed to you** at the top. It adds up what customers owe you, with how many they are and how many are late. It shows only when somebody owes you. Press **See who owes** for each customer.
 3. To see one kind, press **Draft**, **Sent**, **Overdue** or **Paid** above the list. **Notebook debts**, **Recorded**, **Part-paid** and **Void** are in the **Other…** list. Press **All** to see everything again.
 4. Press an invoice to open it. It opens beside the list, or on its own page on a smaller screen. Press **Refresh** to read the list again.
@@ -115,12 +115,12 @@ Sending costs a text message from your plan and tells the customer. A sent invoi
 **In chat**
 
 1. In your chat with Taskiem, type who, how much and what for: `invoice Ngozi 25,000 for 5 bags of rice`. For someone you saved, use their short name: `invoice @zainab 5k`.
-2. If Taskiem has no phone number or email for them, it asks for one. Type it. To stop, type `cancel`.
+2. If Taskiem has no phone number or email for them, it asks for one. Type it. To stop, type `no` or `cancel`.
 3. Taskiem shows the invoice and asks. Tap **Yes, run it**, or reply `yes`. You see "Sent INV-0009" and the customer's name. To stop, tap **Cancel**, or reply `no`.
 
 You can also type `money` and choose **Send an invoice**. It asks who, how much and what for.
 
-**What happens next:** the invoice says what was sent, for example "Sent by SMS and email." The customer gets a link to its page. If you owe the customer money from before, that credit is counted first. The invoice becomes **Paid** when all the money is counted.
+**What happens next:** the invoice says what was sent, for example "Sent by SMS and email.", with WhatsApp or Telegram if it went there too. The customer gets a link to its page. If you owe the customer money from before, that credit is counted first. The invoice becomes **Paid** when all the money is counted.
 
 **To undo it:** you cannot take back a sent invoice. You can void it or add a change to it.
 
@@ -163,7 +163,7 @@ When you type an invoice to Taskiem, you cannot keep it as a draft: `yes` sends 
 
 **In chat**
 
-Name the items with their prices: `invoice Ngozi 2 cakes at 5,000 and delivery 1,500`. Taskiem shows "₦11,500: 2 × Cakes ₦5,000, Delivery ₦1,500". If you write `2 cakes 10,000`, it takes 10,000 as the price of both together. Check what it shows before you say yes. Do not add a due date to a message with several items. Use the web or the phone for that.
+Name the items with their prices: `invoice Ngozi 2 cakes at 5,000 and delivery 1,500`. Taskiem shows "₦11,500: 2 × Cakes ₦5,000, Delivery ₦1,500". If you write `2 cakes 10,000`, it takes 10,000 as the price of both together. Check what it shows before you say yes. You can add when it is due at the end, such as `by Friday`.
 
 **What happens next:** the customer sees each item, its price and the total on the invoice's page.
 
@@ -185,7 +185,7 @@ Name the items with their prices: `invoice Ngozi 2 cakes at 5,000 and delivery 1
 
 **In chat**
 
-Add it to the end: `invoice Ngozi 25,000 for 5 bags of rice by Friday 5pm`. This works with one amount, not with several items.
+Add it to the end: `invoice Ngozi 25,000 for 5 bags of rice by Friday 5pm`. It works with several items too: `invoice Ngozi cake 5,000 and delivery 1,500 by Friday`. If Taskiem cannot read the day, it says so and makes nothing.
 
 **What happens next:** the customer sees the due date. The invoice becomes **Overdue** when it passes and money is still due.
 
@@ -253,7 +253,12 @@ The invoice is for what is left to pay on the order. It is sent to the customer 
 
 **On the web**
 
-The web has no button for this. Use the phone.
+1. In the menu, choose **Chat**, then the customer.
+2. Press the three dots at the top, then **Sales**, and open the sale for this order.
+3. Press **Invoice this order**. It shows only when the order counts as a sale, has something left to pay and has no invoice yet.
+4. A box shows what is left to pay. Press **Send the invoice**.
+
+The order's own page has no button for this.
 
 **On the phone**
 
@@ -295,17 +300,17 @@ You cannot do this from your chat with Taskiem.
 
 ### Send an invoice again, or share its page
 
-Each time you send again, the customer gets another message. It does not ask first.
+Each time you send again, the customer gets another message. You are asked before it goes.
 
 **On the web**
 
 1. Open the invoice.
-2. Press **Send again**. You see what was sent, and the link beside **Its page**. You can copy that link and send it yourself. The web shows the link only just after you send, so copy it then.
+2. Press **Send again**, then **Send again** in the box. You see what was sent, and the link beside **Its page**. You can copy that link and send it yourself. The web shows the link only just after you send, so copy it then.
 
 **On the phone**
 
 1. Open the invoice.
-2. Tap **Send again**. Just after sending, you can also tap the share button at the top, **Share its page**, to send the link in another app.
+2. Tap **Send again**, then **Send again** when it asks. Just after sending, you can also tap the share button at the top, **Share its page**, to send the link in another app.
 
 **In chat**
 
@@ -403,9 +408,9 @@ You cannot change the words. To send no message, use **Save draft**.
 - "You cannot make invoices in" and the business's name (in chat): your role does not include it.
 - "No invoices with this status.": on the web, press **All** above the list. On the phone, choose **All** under **Show**.
 
-### An invoice is missing from the web list
+### An invoice is missing from the list
 
-The web shows only the newest 50. Choose a status above the list, such as **Overdue**, to narrow it, or use the phone, where **Show more** brings older ones.
+The newest 50 show first. Press **Show more** at the end of the list, or choose a status above it, such as **Overdue**, to narrow it.
 
 ### The form will not save or send
 
@@ -414,11 +419,13 @@ The web shows only the newest 50. Choose a status above the list, such as **Over
 | "Give the customer's name." | Type a name. It can be up to 120 characters. |
 | "Give the customer's phone number or email, or both, so the invoice can be sent." | Fill in at least one. |
 | "The email does not look right.", or "is not an email address" | Check the email. |
-| "is not a phone number" | Check the number. If you had pressed **Save and send**, the invoice is already saved as a draft. Open it, press **Edit**, correct the number, then send it. Do not make it again. |
+| "The phone number does not look right. Give a mobile number, such as 0803 123 4567." (web) | Check the number. Nothing is saved yet. |
+| "is not a phone number" | Check the number. If you had pressed **Save and send**, the invoice may already be saved as a draft. Look on the **Invoices** page: open it, press **Edit**, correct the number, then send it. Do not make it again. |
 | "SMS cannot go to" a number's country | Text messages do not go to that country. Take the number out and use an email. |
 | "Give the amount." or "The amount is a number of naira, such as 25000 or 25000.50." | Type the amount in figures. |
 | "the total must be at least ₦1" | Charge ₦1 or more. |
 | "the total is more than ₦1,000,000,000" | Split it into more than one invoice. |
+| "has a price of more than ₦1,000,000,000" or "has a quantity of more than 1,000,000" | Check the figures of that item. |
 | "Add at least one item." | Fill in an item, or choose **One amount**. |
 | "Item 2 needs a description." | Say what the item is, in up to 200 characters. |
 | "quantity is a whole number, 1 or more" or "price is a number of naira" | Correct that item. |
@@ -429,10 +436,9 @@ The web shows only the newest 50. Choose a status above the list, such as **Over
 
 ### It was saved but nothing was sent
 
-- "Nothing was sent: the customer has no phone number or email we can use." This has more than one cause:
-  - The phone number or email is wrong. The invoice counts as sent all the same, so you cannot correct it there. Share the link beside **Its page** yourself, or void the invoice and make a new one with the right number or email.
-  - The same person has been sent too many messages in the last hour. The link beside **Its page** still works, so share it yourself, or wait an hour and press **Send again**.
-  - It is for a linked business. It did arrive, in their **Bills**. Do not send it again.
+- "Nothing was sent: the customer has no phone number or email we can use.": there is no phone number or email on the invoice. The invoice counts as sent all the same, so you cannot add one there. Share the link beside **Its page** yourself, or void the invoice and make a new one with the right number or email.
+- "Nothing was sent: the customer has had many messages this hour. Send it again later.": the link beside **Its page** still works, so share it yourself, or wait an hour and press **Send again**.
+- "Sent: it is in their Bills on Taskiem.": it went to a linked business. It did arrive. Do not send it again.
 - "SMS not sent: plan allowance used.": you have used this month's text messages. The link beside **Its page** still works, so you can send it to the customer yourself.
 - In chat, "is saved but could not be sent: messages to customers are not set up": the invoice is a draft on the **Invoices** page.
 
@@ -443,7 +449,7 @@ Open the invoice and check what it says was sent. Check their number or email. T
 ### Taskiem gets it wrong in chat
 
 - "Say who, how much and what for, like this: invoice Ada 25,000 for 5 bags of rice": write all three.
-- "That is not a phone number or an email.": Taskiem is still waiting for one. Type it, or type `cancel` to stop.
+- "That is not a phone number or an email.": Taskiem is still waiting for one. Type it, or type `no` or `cancel` to stop.
 - "You have nothing saved as" a name: check the short name, or write their full name.
 - "is a place: an invoice goes to a person or a business": you used the short name of a place.
 - "Reply yes to send the invoice or no to leave it.": answer the question first.
@@ -466,12 +472,12 @@ Open the invoice and check what it says was sent. Check their number or email. T
 ## What it does not do
 
 - It does not take back a sent invoice or its messages.
-- It does not ask "are you sure?" on the web or the phone when you press **Save and send**, **Send** or **Send again**. In chat it asks.
+- It does not ask "are you sure?" on the web or the phone when you press **Save and send** or **Send**. It asks for **Send again**, and in chat it always asks.
 - It cannot be sent on a later day by itself. Save a draft and send it when you are ready.
 - It does not repeat by itself every week or month from this page.
 - You cannot delete an invoice. You can void it.
 - You cannot mark an invoice paid by pressing a button on its own. It is marked paid by the payments counted towards it.
-- The web list has no search and shows only the newest 50.
+- The list has no search. Choose a status above it to narrow it.
 - In chat you cannot save a draft, write a note or choose payment options.
 - It is in naira only.
 - It has no setting for VAT or tax. You can type tax as its own item in **A list of items**.

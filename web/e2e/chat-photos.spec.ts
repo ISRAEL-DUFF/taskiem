@@ -384,6 +384,7 @@ test("a product's photos: make one the main photo, remove one, add one", async (
   await fits(page);
   await form.getByRole("button", { name: /^Make main\s*, photo 3$/ }).click();
   await form.getByRole("button", { name: /^Remove\s*, photo 2$/ }).click();
+  await page.getByTestId("confirm-ok").click();
   await form.getByRole("button", { name: "Paste a link" }).click();
   await form
     .getByRole("textbox", { name: /Link to a picture/ })

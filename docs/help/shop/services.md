@@ -86,13 +86,13 @@ The first service you add this way starts your list.
 2. Change the **Name**, **Takes** or **Price**.
 3. Press **Save**.
 
-If you empty the price, the old price stays.
+If you empty the price, the service has none and shows as priced on the day.
 
 **On the phone**
 
 1. In your chat with Taskiem, open the **Services** tool and tap the service.
 2. Change the name, the minutes or the price.
-3. Tap **Save**. If you empty the price, the old price stays.
+3. Tap **Save**. If you empty the price, the service has none and shows as priced on the day.
 
 **In chat**
 
@@ -197,6 +197,7 @@ None to customers. A short line about what you did appears in your own chat with
 | "Services are not set up yet" | You have no list of services. | Press **Open services**, then **Make my services** on the web. Or type `add service Haircut 30 2000`. |
 | "Say how long it takes in minutes, from 5 to 480." | The minutes are missing, too few or too many. | Type a number from 5 to 480. |
 | "Write the price as a number of naira, such as 1500." | The price has letters in it. | Type numbers only. |
+| "… is in your services already" or "… is already in your services" | You have a service with that name. | Change that one, or use another name. |
 | "Give the item a name." | The name is empty. | Type a name. |
 | "Write it like add service Haircut 30 2000: the name, the minutes it takes, then the price." | Something is missing or in the wrong order. | Type the name first, then minutes, then price. |
 | You added a service and customers cannot book it | Your booking form is off, or your page is not live. | Turn bookings on. See Booking settings. |

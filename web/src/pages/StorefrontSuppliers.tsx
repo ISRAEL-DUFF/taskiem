@@ -160,7 +160,7 @@ export function StorefrontSuppliers() {
           disabled={act.busy}
           onClick={() =>
             confirm(
-              `Retire ${s.name}? Their orders stay, and you can add them again.`,
+              `Retire ${s.name}? Their orders stay, and you can add them again. Items you buy from them need another supplier.`,
             ) &&
             void act.run(
               async () => (

@@ -81,7 +81,7 @@ Any other money in gets up to three suggestions among the business's open invoic
 | --- | --- |
 | Same amount as what is due (for an order, what is paid online: the deposit, or the total) | 50 |
 | Part of what is due, on an invoice that takes part payments (orders take none) | 15 |
-| The payment's reference names the invoice or order ("INV-0104", "inv0104", "AK-7QX4KD") | 40 |
+| The payment's reference, or a statement line's description, names the invoice or order ("INV-0104", "inv0104", "AK-7QX4KD") | 40 |
 | The payer's name matches the customer's (every word of it, in any order) | 35 |
 | The payer shares a name with the customer | 20 |
 | The paying account paid for this customer before ([payer memory](#payer-memory)) | 75 |
@@ -90,7 +90,7 @@ Any other money in gets up to three suggestions among the business's open invoic
 | Within 14 days | 10 |
 | Within 60 days | 5 |
 
-The score is the sum of the reasons, at most 100. A remembered payer alone with a payment within 3 days scores 85 (70 + 15), enough to be matched automatically when it is clear; with the same amount it scores 100. A remembered paying account within 14 days scores 85. Invoices and orders scoring under 40 are not suggested. A payment made before an invoice was sent, or an order placed, is never suggested for it. Only the business's own invoices and orders are ever suggested.
+The score is the sum of the reasons, at most 100. A remembered payer alone with a payment within 3 days scores 85 (70 + 15), enough to be matched automatically when it is clear; with the same amount it scores 100. A remembered paying account within 14 days scores 85. Invoices and orders scoring under 40 are not suggested. A payment made before an invoice was sent, or an order placed, is never suggested for it. A bank statement's line with a day and no time counts as the end of that day, so money that came on the day the invoice went out is suggested; one suggested only for that, or for a number in the bank's description, waits for a person and is never matched by itself. A suggestion shows only while its invoice or order still takes money. Only the business's own invoices and orders are ever suggested.
 
 Reasons say what matched, never anyone's name: "the payer's name matches the customer's".
 

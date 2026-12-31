@@ -206,8 +206,8 @@ export function refusalMessage(msg: string): string {
 
 /** What to do about each refusal. */
 export const REFUSAL_HELP: Record<Refusal, string> = {
-  verification: "Verify first: link WhatsApp or Telegram under Account for your phone, or ask Taskiem to verify your business below.",
-  moderation: "Change the words named above, then publish again. If you think this is wrong, publish without them and appeal.",
+  verification: "Link WhatsApp or Telegram under Account: that verifies your phone. Payment when ordering needs your business verified too: ask Taskiem below.",
+  moderation: "Change the words named above, then publish again.",
   plan: "Your plan does not include this. Change plan under Billing.",
   suspended: "Your page is suspended. Appeal below, and Taskiem looks at it again.",
 };

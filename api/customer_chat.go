@@ -1264,6 +1264,22 @@ func (s *Server) customerSendFail(w http.ResponseWriter, r *http.Request, err er
 	s.customerChatFail(w, r, err)
 }
 
+// whatsAppRefused is why WhatsApp did not take a message to a customer, as
+// staff are told it: never the service's own words or its code (the log has
+// them).
+func whatsAppRefused(err error) string {
+	var ge *whatsapp.GraphError
+	if errors.As(err, &ge) {
+		switch {
+		case ge.Code == 131026:
+			return "WhatsApp did not take the message: this number is not on WhatsApp, or cannot get messages now. Call them instead."
+		case ge.Code == 130429 || ge.Code == 131048 || ge.Code == 131056 || ge.Code == 80007:
+			return "WhatsApp did not take the message: too many went in a short time. Wait a few minutes and send it again."
+		}
+	}
+	return "WhatsApp did not take the message. Send it again in a few minutes."
+}
+
 // customerRepeat is the message a customer's thread already has under
 // clientID, on either of its lines (chats: the thread's rows, §11): a
 // client_id is one per customer, so a repeat after the reply line moved
@@ -1473,7 +1489,8 @@ func (s *Server) sendCustomer(ctx context.Context, tenant uuid.UUID, threadID st
 		case errors.Is(err, whatsapp.ErrTemplateNotApproved), errors.Is(err, whatsapp.ErrWindowClosed):
 			return customerMessageView{}, false, customerSendErr{http.StatusConflict, "more than a day has passed since this customer last wrote, and WhatsApp has not yet approved the message that reaches them after that; your reply can go when they write again"}
 		default:
-			return customerMessageView{}, false, customerSendErr{http.StatusBadGateway, "WhatsApp did not take the message: " + err.Error()}
+			s.Logger.Warn("customer chat: WhatsApp did not take a message", "tenant", tenant, "err", err)
+			return customerMessageView{}, false, customerSendErr{http.StatusBadGateway, whatsAppRefused(err)}
 		}
 	}
 	out.SentAs, out.Delivery = sentAs, "sent"

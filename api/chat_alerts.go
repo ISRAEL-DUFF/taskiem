@@ -72,6 +72,9 @@ type chatAlert struct {
 	// OnOrder is, in the answer to "stock", the open order a low item is
 	// already on (P-K2M9PA): it has no Reorder then.
 	OnOrder string `json:"on_order,omitempty"`
+	// MoreLow is, on one of the low stock alerts, how many more items are
+	// low than are here: the grouped card says how many in all.
+	MoreLow int `json:"more_low,omitempty"`
 	// Approval is the approval waiting, as the Approvals page has it, and
 	// Who asked for it ("Tunde (cashier)").
 	Approval *approvalItem `json:"approval,omitempty"`
@@ -216,6 +219,20 @@ func capAlerts(all []chatAlert) []chatAlert {
 			}
 			n[a.Kind]++
 			out = append(out, a)
+		}
+	}
+	low := 0
+	for _, a := range all {
+		if a.Kind == "low_stock" {
+			low++
+		}
+	}
+	if more := low - n["low_stock"]; more > 0 {
+		for i := range out {
+			if out[i].Kind == "low_stock" {
+				out[i].MoreLow = more
+				break
+			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
@@ -728,11 +745,13 @@ func (s *Server) unmatchedAlerts(ctx context.Context, p *Principal) ([]chatAlert
 		if x.Kind == "statement" {
 			line = x.When.In(lagosTZ).Format("2 Jan")
 		}
-		if ref := statementRef(x.Reference); ref != "" {
+		if x.PaidBy != "" {
+			line = "Paid by " + maskName(x.PaidBy) + ", recorded by hand · " + line
+		} else if ref := statementRef(x.Reference); ref != "" {
 			line = "Reference " + ref + " · " + line
 		}
 		a := chatAlert{Key: "unmatched:" + x.EntryID.String(), Kind: "unmatched", At: x.When, ID: x.EntryID.String(),
-			Reference: x.Reference, Title: title, Line: line, AmountKobo: amount}
+			Reference: handReference(x, false), Title: title, Line: line, AmountKobo: amount}
 		if p.Can(PermInvoiceManage) && p.UserID != uuid.Nil {
 			a.NotForInvoice = s.notForInvoiceReply(p.TenantID, x.EntryID, p.UserID)
 		}
@@ -917,8 +936,8 @@ type matchOption struct {
 }
 
 // getMatchOptions is GET /v1/chat-alerts/match-options: every open invoice
-// (not the debtor notebook's entries) and order money can be matched to,
-// for Match it; names masked, as the money pages show them unrevealed.
+// and debt in the debt book, and order, money can be matched to, for Match
+// it; names masked, as the money pages show them unrevealed.
 func (s *Server) getMatchOptions(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !p.Can(PermInvoiceManage) {
@@ -931,16 +950,24 @@ func (s *Server) getMatchOptions(w http.ResponseWriter, r *http.Request) {
 	out := []matchOption{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		for _, st := range []string{"overdue", "part_paid", "sent", "recorded"} {
-			list, err := s.Invoices.ListOf(r.Context(), tx, p.TenantID, st, "invoice", 500)
-			if err != nil {
-				return err
-			}
-			for _, x := range list {
-				if x.DueKobo <= 0 {
-					continue
+			// A page at a time, the old ones too: they are the likeliest to
+			// be waiting for money.
+			for from := 0; from < 1000; {
+				list, next, err := s.Invoices.ListFrom(r.Context(), tx, p.TenantID, st, "", 200, from)
+				if err != nil {
+					return err
 				}
-				maskInvoice(&x)
-				out = append(out, matchOption{Kind: "invoice", Number: x.Number, Customer: x.Customer.Name, DueKobo: x.DueKobo})
+				for _, x := range list {
+					if x.DueKobo <= 0 {
+						continue
+					}
+					maskInvoice(&x)
+					out = append(out, matchOption{Kind: "invoice", Number: x.Number, Customer: x.Customer.Name, DueKobo: x.DueKobo})
+				}
+				if next == 0 {
+					break
+				}
+				from = next
 			}
 		}
 		orders, err := s.matcher().OpenOrders(r.Context(), tx, p.TenantID, 200)

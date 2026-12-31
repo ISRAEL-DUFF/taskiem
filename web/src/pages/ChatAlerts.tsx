@@ -26,7 +26,7 @@ import {
   type AlertProof,
   type ChatAlert,
 } from "../lib/alerts";
-import { subjectWords } from "../lib/approvals";
+import { askedOf, subjectWords } from "../lib/approvals";
 import { riderAside, riderEnd, riderRowLine, ridersInOrder } from "../lib/pageorder";
 import type { Rider } from "../lib/riders";
 import { customerKey } from "../lib/customerchat";
@@ -681,6 +681,9 @@ function ApprovalCard({
           </span>
         )}
       </span>
+      {!w.amount && !w.to && askedOf(w.rest) && (
+        <span className="tk-approve-ask">{askedOf(w.rest)}</span>
+      )}
       <ApprovalNotes ap={ap} />
       {ap.not_yours ? (
         <span className="tk-approve-ask" data-testid="not-yours">

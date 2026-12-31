@@ -301,9 +301,9 @@ func (s *Server) voiceWhyNotTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	case "sale":
 		return "That sale's money was matched, paid or changed since, so I can't undo it by voice. Change it in Money.", nil
 	case "debt":
-		return "Something was paid on that debt since, so I can't undo it by voice. Change it in Customers.", nil
+		return "Something was paid on that debt since, so I can't undo it by voice. Change it in Debtors.", nil
 	case "debt_payment":
-		return "That payment was used or changed since, so I can't undo it by voice. Change it in Customers.", nil
+		return "That payment was used or changed since, so I can't undo it by voice. Change it in Debtors.", nil
 	case "money":
 		return "That one was matched or changed since, so I can't undo it by voice. Change it in Money.", nil
 	case "school_payment":

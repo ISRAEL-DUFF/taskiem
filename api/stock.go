@@ -972,8 +972,18 @@ func (s *Server) listStockMovements(w http.ResponseWriter, r *http.Request) {
 	var list []stock.Movement
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		list, err = stock.ListTx(r.Context(), tx, principalFrom(r.Context()).TenantID, f)
-		return err
+		tenant := principalFrom(r.Context()).TenantID
+		if list, err = stock.ListTx(r.Context(), tx, tenant, f); err != nil {
+			return err
+		}
+		names := map[string]string{} // each person looked up once
+		for i, m := range list {
+			if _, ok := names[m.Actor]; !ok {
+				names[m.Actor] = matching.ActorName(r.Context(), tx, tenant, m.Actor)
+			}
+			list[i].ByName = names[m.Actor]
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -1031,6 +1041,12 @@ func (s *Server) addStockItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	// What it sells for is for who manages the storefront, as changing it
+	// is (editStockItem): with a price it would be on the page at once.
+	if in.PriceKobo != nil && !p.Can(PermStorefrontManage) {
+		s.fail(w, r, errPricesNotYours)
+		return
+	}
 	it, mv, err := s.stockAdd(r.Context(), p.TenantID, p.Actor(), "api-"+key, in, func(tx pgx.Tx, action, target string, detail map[string]any) error {
 		return auditTx(r, tx, action, target, detail)
 	})
@@ -1127,6 +1143,22 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 	if before.Material && (in.PriceKobo != nil || in.Available != nil) {
 		s.fail(w, r, fmt.Errorf("%w: %s is not sold, so it has no price and is not on your storefront", errBadRequest, before.Name))
 		return
+	}
+	// A name another item has is refused, as adding one is: two of one name
+	// cannot be told apart in chat or on a count.
+	if in.Name != nil && !strings.EqualFold(strings.TrimSpace(*in.Name), before.Name) {
+		_, items, err := s.stockItems(r.Context(), p.TenantID)
+		if err != nil {
+			s.stockFail(w, r, err)
+			return
+		}
+		for _, it := range items {
+			if it.ID != before.ID && !it.Retired() && strings.EqualFold(it.Name, strings.TrimSpace(*in.Name)) {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": "Another item is named " + it.Name + " already. Give this one a different name.",
+					"code": "item_exists", "item_id": it.ID})
+				return
+			}
+		}
 	}
 	// Its barcode is its stock item's: checked here, set first below.
 	var codeItem uuid.UUID
