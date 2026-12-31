@@ -138,6 +138,33 @@ type Reply struct {
 	Listed *Choices `json:"listed,omitempty"`
 	// Full answers a command asked for its longer answer.
 	Full *Full `json:"full,omitempty"`
+	// Called answers a request of kind call.
+	Called *Called `json:"called,omitempty"`
+}
+
+// Called is what a company's system answered one of its own workflows.
+type Called struct {
+	Data map[string]any `json:"data"`
+}
+
+// ReadCall reads a 200's body to a request of kind call: data for the
+// workflow, or sorry with words for the person.
+func ReadCall(raw []byte, doc *Document, links []string) (Reply, error) {
+	var top struct {
+		Data  json.RawMessage `json:"data"`
+		Sorry json.RawMessage `json:"sorry"`
+	}
+	if len(raw) > MaxResponse || !utf8.Valid(raw) || json.Unmarshal(raw, &top) != nil {
+		return Reply{}, fmt.Errorf("%w: it is not of the contract's shape", ErrAnswer)
+	}
+	if top.Sorry != nil {
+		return ReadReply(raw, doc, links)
+	}
+	var data map[string]any
+	if top.Data == nil || json.Unmarshal(top.Data, &data) != nil || data == nil {
+		return Reply{}, fmt.Errorf("%w: a request of kind call is answered with data, an object, or sorry", ErrAnswer)
+	}
+	return Reply{Called: &Called{Data: data}}, nil
 }
 
 // Empty reports whether there was nothing to say.

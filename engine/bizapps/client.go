@@ -159,6 +159,8 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 		res.Reply, err = ReadLink(res.Got, q.Doc, q.Links)
 	case KindChoices:
 		res.Reply, err = ReadChoices(res.Got, q.Doc, q.Links)
+	case KindCall:
+		res.Reply, err = ReadCall(res.Got, q.Doc, q.Links)
 	default:
 		res.Reply, err = ReadReply(res.Got, q.Doc, q.Links)
 	}

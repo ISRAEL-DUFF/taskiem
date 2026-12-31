@@ -1035,7 +1035,7 @@ function PaymentsTab({ pays }: { pays: boolean }) {
                     {p.refunds.map((r) => (
                       <div key={r.ref} className="sub">
                         {appRefundWords(r, naira(r.amount_kobo))}
-                        {r.reason === "twice" ? ": they paid twice" : r.reason === "wrong_amount" ? ": it was not the amount asked" : ""}
+                        {r.reason === "twice" ? ": they paid twice" : r.reason === "wrong_amount" ? ": it was not the amount asked" : r.reason === "late" ? ": they paid after the time was over" : ""}
                       </div>
                     ))}
                   </>

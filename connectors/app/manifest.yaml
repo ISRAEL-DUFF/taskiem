@@ -1,0 +1,103 @@
+# The app platform connector (docs/spec/business-apps.md §9.5): what a
+# workflow that answers a command of the business's app does on the way.
+# It asks the business's own system, asks the person for their PIN with
+# the business, and asks them to pay the business. Who is asking is read
+# from the run and never from the input: only a run a person's command
+# started may ask. ask_pin and ask_to_pay wait for the person: when a run
+# starts, engine/expansion makes each into the asking, the waiting and
+# what came of it. It needs no connection.
+manifest: connector/v1
+id: app
+version: 1.0.0
+name: Your app
+category: other
+regions: [NG]
+auth:
+  type: none
+actions:
+  call:
+    title: Ask your system
+    description: Asks your own system, at the address under Your app, Connection. Taskiem signs the request and adds who is asking, as your app's commands do; the person cannot change it. Your system answers data, which the next steps read as output.data, or sorry with words for the person. Only in a workflow a command of your app started.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
+    input:
+      type: object
+      required: [ask]
+      properties:
+        ask:   { type: string, minLength: 1, maxLength: 24, pattern: "^[a-z][a-z0-9_-]*$", description: "What is asked, a word of your own that your system reads (get-balance)" }
+        with:  { type: object, description: What it is asked with }
+        pin:   { type: string, description: "The locked PIN an Ask for their PIN step gave (=steps.<id>.output.pin). Only your system opens it, and it is good for one ask" }
+        reads: { type: boolean, default: false, description: "True when it changes nothing: the command then answers without a yes first" }
+        idempotency_key: { type: string }
+    output:
+      type: object
+      properties:
+        ok:    { type: boolean, description: False when your system said sorry }
+        data:  { type: object, description: What your system answered }
+        sorry: { type: string, description: "Why not, in your system's words" }
+  ask_pin:
+    title: Ask for their PIN
+    description: Asks the person for their PIN with your business, not their Taskiem PIN, and waits up to 30 minutes. It is locked on their phone with the key under Your app, Connection, so only your own system can open it, on an Ask your system step. A business with no system of its own cannot have a PIN.
+    class: read
+    input:
+      type: object
+      required: [for]
+      properties:
+        for: { type: string, minLength: 1, maxLength: 120, description: "What the PIN is for, as the person reads it (Withdraw ₦5,000)" }
+    output:
+      type: object
+      properties:
+        given: { type: boolean, description: False when they did not give it }
+        pin:   { type: string, description: The locked PIN }
+        ask:   { type: string }
+  ask_to_pay:
+    title: Ask them to pay
+    description: Asks the person to pay you, into your Taskiem wallet, and waits until they paid, said not now, or the time was over. They pay from their own wallet or by transfer, on Taskiem's payment screen. Ask for a payment last - after one, the workflow asks the person for nothing else.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
+    input:
+      type: object
+      required: [amount_kobo, for, ref]
+      properties:
+        amount_kobo: { type: integer, minimum: 100, description: How much, in kobo }
+        for:  { type: string, minLength: 1, maxLength: 40, description: "What it is for (Braids, Saturday 10:00)" }
+        ref:  { type: string, minLength: 1, maxLength: 64, description: "Your own number for this payment (BK-102): the person is asked once for each" }
+        wait: { type: string, pattern: "^[0-9]+(m|h)$", default: "30m", description: "How long to wait, from 1m to 24h; written out, not worked out" }
+        idempotency_key: { type: string }
+    output:
+      type: object
+      properties:
+        paid:        { type: boolean }
+        status:      { type: string, enum: [asked, paid, declined, expired] }
+        payment:     { type: string, description: Taskiem's number for the payment }
+        ref:         { type: string }
+        amount_kobo: { type: integer, description: What was paid }
+        paid_at:     { type: string, format: date-time }
+  payment:
+    title: Look up a payment in your app
+    description: How a payment your app asked for stands now, by Taskiem's number for it.
+    class: read
+    input:
+      type: object
+      required: [payment]
+      properties:
+        payment: { type: string, description: "Taskiem's number for the payment (pay_…)" }
+    output:
+      type: object
+      properties:
+        paid:        { type: boolean }
+        status:      { type: string, enum: [asked, paid, declined, expired] }
+        payment:     { type: string }
+        ref:         { type: string }
+        amount_kobo: { type: integer }
+        paid_at:     { type: string, format: date-time }

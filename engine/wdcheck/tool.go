@@ -147,6 +147,9 @@ func stepCare(st *wd.Step, reg connector.Lookup) string {
 		if st.Type == "connector" && spendsMoney[st.Connector+"/"+st.Action] {
 			return CareStepUp
 		}
+		if st.Type == "connector" && st.Connector == appConnector && st.Action == "call" && callReads(st) {
+			return CareAnswers // it says it changes nothing
+		}
 		switch templates.StepEffect(st, reg) {
 		case templates.EffectMovesMoney:
 			return CareStepUp
@@ -271,14 +274,14 @@ func expandedDef(doc []byte, find expansion.Templates) (*wd.Definition, error) {
 // reads, so it answers without a yes once the app was added, and the steps
 // that look somebody up by what was typed. Its template steps are expanded
 // with find.
-func AppFit(doc []byte, reg connector.Lookup, find expansion.Templates) (reads bool, typed []TypedLookup, err error) {
+func AppFit(doc []byte, reg connector.Lookup, find expansion.Templates) (reads bool, typed []TypedLookup, steps AppSteps, err error) {
 	def, err := expandedDef(doc, find)
 	if err != nil {
-		return false, nil, err
+		return false, nil, steps, err
 	}
 	reads = true
 	def.Walk(func(st *wd.Step) { reads = reads && stepCare(st, reg) == CareAnswers })
-	return reads, TypedLookups(def, reg), nil
+	return reads, TypedLookups(def, reg), appSteps(def), nil
 }
 
 // typedPerson are inputs that say who somebody is: a phone number, an
@@ -320,7 +323,8 @@ func TypedLookups(def *wd.Definition, reg connector.Lookup) []TypedLookup {
 		default:
 			return
 		}
-		if stepCare(st, reg) != CareAnswers {
+		if stepCare(st, reg) != CareAnswers || st.Connector == appConnector {
+			// The app's own steps always say who is asking.
 			return
 		}
 		raw := string(st.RawInput) + string(st.RawConfig)

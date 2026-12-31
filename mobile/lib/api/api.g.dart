@@ -11415,8 +11415,11 @@ class ListMyChatsResponse {
 /// One of a person's chats with a business, as their own side shows it
 /// (taskiem-for-everyone §7, §8).
 class PersonChat {
-  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
+  const PersonChat({this.app, required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
 
+  /// One conversation only: the business’s app, offered to someone who has
+  /// not added it (docs/spec/business-apps.md §7.2)
+  final PersonChatApp? app;
   final bool archived;
   /// Ask it now (once, at the first chat or order). False once answered, once
   /// shown and passed over (`PUT {offers_asked: true}`), and while either side
@@ -11463,6 +11466,7 @@ class PersonChat {
   final String? voiceNotice;
 
   factory PersonChat.fromJson(Map<String, dynamic> j) => PersonChat(
+        app: j['app'] == null ? null : PersonChatApp.fromJson(j['app'] as Map<String, dynamic>),
         archived: j['archived'] as bool,
         askOffers: j['ask_offers'] as bool,
         blocked: j['blocked'] as bool,
@@ -11487,6 +11491,7 @@ class PersonChat {
       );
 
   Map<String, dynamic> toJson() => {
+        'app': ?app?.toJson(),
         'archived': archived,
         'ask_offers': askOffers,
         'blocked': blocked,
@@ -11508,6 +11513,28 @@ class PersonChat {
         'unread': unread,
         'verified': ?verified?.toJson(),
         'voice_notice': ?voiceNotice,
+      };
+}
+
+/// One conversation only: the business’s app, offered to someone who has not
+/// added it (docs/spec/business-apps.md §7.2)
+class PersonChatApp {
+  const PersonChatApp({required this.about, required this.handle, required this.name});
+
+  final String about;
+  final String handle;
+  final String name;
+
+  factory PersonChatApp.fromJson(Map<String, dynamic> j) => PersonChatApp(
+        about: j['about'] as String,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'handle': handle,
+        'name': name,
       };
 }
 

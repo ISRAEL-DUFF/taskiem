@@ -79,7 +79,7 @@ func CheckCallable(d *Definition, outputs []Output) []Problem {
 	d.Walk(func(st *Step) {
 		path := "step " + st.ID
 		switch {
-		case st.Origin != nil:
+		case st.Origin != nil || d.Expanded:
 			// A step expansion made from a template step: the rules on
 			// ids hold for the definition as written.
 		case len(st.ID) > MaxCalledStepID:

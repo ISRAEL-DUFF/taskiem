@@ -353,7 +353,7 @@ export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
   return r.state;
 }
 
-const KINDS: Record<string, string> = { choices: "The choices of a form", tell: "You sent a message", link: "Someone brings their account", unlinked: "An account was let go", stopped: "Someone stopped waiting", added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
+const KINDS: Record<string, string> = { call: "Your workflow asked your system", choices: "The choices of a form", tell: "You sent a message", link: "Someone brings their account", unlinked: "An account was let go", stopped: "Someone stopped waiting", added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
 /** What was asked: the command's name, or what happened. */
 export const requestTitle = (r: Pick<AppRequest, "kind" | "command">, d: AppDoc | null) => {
   const c = d?.commands.find((x) => x.name === r.command);

@@ -60,18 +60,21 @@ func (r *Refusal) Error() string { return "step " + r.Step + ": " + r.Message }
 
 func (r *Refusal) Unwrap() error { return r.Err }
 
-// Has reports whether a definition has capability or template steps: steps
-// a run expands before it starts.
+// Has reports whether a definition has capability or template steps, or
+// steps that ask a person in the business's app: steps a run expands
+// before it starts.
 func Has(d *wd.Definition) bool {
 	found := false
-	d.Walk(func(s *wd.Step) { found = found || s.Type == "capability" || s.Type == "template" })
+	d.Walk(func(s *wd.Step) { found = found || s.Type == "capability" || s.Type == "template" || stepAsks(s) })
 	return found
 }
 
-// HasCapabilities reports whether a definition has capability steps.
+// HasCapabilities reports whether a definition has capability steps, or
+// steps that ask a person in the business's app (appask.go), which are
+// expanded with them.
 func HasCapabilities(d *wd.Definition) bool {
 	found := false
-	d.Walk(func(s *wd.Step) { found = found || s.Type == "capability" })
+	d.Walk(func(s *wd.Step) { found = found || s.Type == "capability" || stepAsks(s) })
 	return found
 }
 
@@ -90,11 +93,12 @@ func Expand(doc []byte, resolve Resolver) ([]byte, []Choice, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	x := &expander{def: d, resolve: resolve, rails: map[string]Rail{}}
+	x := &expander{def: d, resolve: resolve, rails: map[string]Rail{}, choices: []Choice{}}
 	m := root.(map[string]any)
 	if m["steps"], err = x.steps(m["steps"].([]any)); err != nil {
 		return nil, nil, err
 	}
+	m["expanded"] = true
 	out, err := json.Marshal(m)
 	if err != nil {
 		return nil, nil, err
@@ -121,13 +125,16 @@ func (x *expander) steps(list []any) ([]any, error) {
 		if err := x.nested(st); err != nil {
 			return nil, err
 		}
-		if st["type"] != "capability" {
+		asks := rawAsks(st)
+		if st["type"] != "capability" && !asks {
 			out = append(out, st)
 			continue
 		}
 		var exp []any
 		var err error
-		switch uses := st["uses"].(string); {
+		switch uses, _ := st["uses"].(string); {
+		case asks:
+			exp, err = x.appAsk(st)
 		case uses == "await_payment":
 			exp, err = x.awaitPayment(st)
 		case wd.IsWait(uses):

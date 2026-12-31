@@ -22,6 +22,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -443,6 +444,8 @@ type appJob struct {
 	// labels are the words of what was chosen from the company's own lists.
 	labels map[string]string
 	pin    string
+	// asks is what a workflow asked, answered now.
+	asks *uuid.UUID
 }
 
 // appToolJob is the customers' tool behind a command.
@@ -842,13 +845,13 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	var body map[string]any
 	var err error
 	switch {
-	case reply.Answer == nil && reply.Sorry == nil && reply.Full == nil && len(j.got) > 0:
+	case reply.Answer == nil && reply.Sorry == nil && reply.Full == nil && reply.Called == nil && len(j.got) > 0:
 		// Not one that can be shown: kept as it came, for the company to
 		// see what was wrong with it.
 		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, map[string]any{"not_shown": cutRunes(strings.ToValidUTF8(string(j.got), "?"), 4000), "status": j.status}); err != nil {
 			return err
 		}
-	case reply.Answer != nil || reply.Sorry != nil || reply.Full != nil:
+	case reply.Answer != nil || reply.Sorry != nil || reply.Full != nil || reply.Called != nil:
 		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, reply); err != nil {
 			return err
 		}
@@ -966,6 +969,12 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 	}); err != nil {
 		return card, err
 	}
+	return s.waitAppRun(ctx, a, j, run, card)
+}
+
+// waitAppRun waits a little for a workflow's answer, or for what it asks
+// the person on the way.
+func (s *Server) waitAppRun(ctx context.Context, a *personApp, j *appJob, run uuid.UUID, card appCard) (appCard, error) {
 	for until := time.Now().Add(appToolWait); ; {
 		reply, t, ended, err := s.appToolReply(ctx, a.Tenant, j.cust.ID, run, j.reads)
 		if err != nil {
@@ -974,6 +983,9 @@ func (s *Server) runAppTool(ctx context.Context, who appWho, a *personApp, j *ap
 		if ended {
 			card.State = "" // a run that failed did not leave it unknown
 			return s.settleApp(ctx, a, j, bizapps.Result{Reply: reply}, t, card)
+		}
+		if asks, err := s.appRunAsks(ctx, a, j.id, &card); err != nil || asks {
+			return card, err
 		}
 		if time.Now().After(until) {
 			card.View, card.State, card.Help = "waiting", "working", &a.Doc.Help
@@ -1777,7 +1789,14 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 	req, a, err := s.myAppRequest(ctx, person, chi.URLParam(r, "id"))
 	if err == nil {
 		var waits, pays bool
+		var need appNeeds
 		err = s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
+			var env map[string]any
+			if err := tx.QueryRow(ctx, `SELECT needs FROM app_requests WHERE id = $1 AND person_id = $2 AND state = 'needs' FOR UPDATE`, req, person).Scan(&env); err == nil {
+				s.openSealed(ctx, tx, a.Tenant, env, &need)
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			tag, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE id = $1 AND person_id = $2 AND kind <> 'tell' AND state IN ('asking', 'needs')`, req, person)
 			if err != nil || tag.RowsAffected() > 0 {
 				return err
@@ -1787,7 +1806,9 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 			}
 			return customerSendErr{http.StatusConflict, "That was answered already."}
 		})
-		if err == nil && waits {
+		if err == nil && need.Run != nil {
+			err = s.wakeAppRun(ctx, a.Tenant, expansion.SignalPinGiven, need.Run.String(), map[string]any{"given": false})
+		} else if err == nil && waits {
 			err = s.stopApp(ctx, s.appWhoOf(r), a, req)
 		} else if err == nil && pays {
 			err = s.declineApp(ctx, s.appWhoOf(r), a, req)

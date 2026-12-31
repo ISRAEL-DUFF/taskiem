@@ -8,6 +8,11 @@
 --   are told when it is set and a week before (app_customers.closing_told
 --   is the last thing each was told), and told again if it is not to close.
 -- * in_chats: the business's chats with people offer the app.
+-- * A workflow that answers a command asks the business's own system on the
+--   way (app_requests of kind call), and asks the person to pay
+--   (app_payments.run_id): money that comes after it stopped waiting goes
+--   back (reason late).
+-- * The app may be written in Git: git_path is the file.
 -- * Describe it drafts an app as it does a page: an ai_builds row of kind
 --   app, saved once the app was made from it.
 
@@ -24,7 +29,14 @@ ALTER TABLE business_app_versions
   ADD COLUMN over_at timestamptz;
 CREATE UNIQUE INDEX business_app_versions_some ON business_app_versions (tenant_id) WHERE state = 'some';
 
+ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check,
+  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked', 'tell', 'choices', 'call'));
+ALTER TABLE app_payments ADD COLUMN run_id uuid;
+ALTER TABLE app_payment_refunds DROP CONSTRAINT app_payment_refunds_reason_check,
+  ADD CONSTRAINT app_payment_refunds_reason_check CHECK (reason IN ('company', 'twice', 'wrong_amount', 'late'));
+
 ALTER TABLE business_apps
+  ADD COLUMN git_path text,
   ADD COLUMN some_version int,
   ADD COLUMN some_share int NOT NULL DEFAULT 0 CHECK (some_share IN (0, 10, 50)),
   ADD COLUMN some_at timestamptz,
@@ -33,7 +45,7 @@ ALTER TABLE business_apps
 ALTER TABLE app_customers ADD COLUMN closing_told text;
 CREATE INDEX app_customers_closing ON app_customers (tenant_id) WHERE closing_told IS NOT NULL AND removed_at IS NULL;
 
-GRANT INSERT (some_version, some_share, some_at, closes_on, in_chats), UPDATE (some_version, some_share, some_at, closes_on, in_chats) ON business_apps TO taskiem_app;
+GRANT INSERT (git_path, some_version, some_share, some_at, closes_on, in_chats), UPDATE (git_path, some_version, some_share, some_at, closes_on, in_chats) ON business_apps TO taskiem_app;
 GRANT SELECT (some_version, some_share, closes_on, in_chats) ON business_apps TO taskiem_dispatch;
 GRANT SELECT (tenant_id, customer_id, closing_told) ON app_customers TO taskiem_dispatch;
 
@@ -190,9 +202,16 @@ GRANT EXECUTE ON FUNCTION taskiem_app_find(text) TO taskiem_app;
 ALTER FUNCTION taskiem_person_app_list(uuid) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_person_app_list(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_person_app_list(uuid) TO taskiem_app;
+DELETE FROM app_requests WHERE kind = 'call';
+ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check,
+  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked', 'tell', 'choices'));
+ALTER TABLE app_payments DROP COLUMN run_id;
+UPDATE app_payment_refunds SET reason = 'wrong_amount' WHERE reason = 'late';
+ALTER TABLE app_payment_refunds DROP CONSTRAINT app_payment_refunds_reason_check,
+  ADD CONSTRAINT app_payment_refunds_reason_check CHECK (reason IN ('company', 'twice', 'wrong_amount'));
 DROP INDEX app_customers_closing;
 ALTER TABLE app_customers DROP COLUMN closing_told;
-ALTER TABLE business_apps DROP COLUMN some_version, DROP COLUMN some_share, DROP COLUMN some_at, DROP COLUMN closes_on, DROP COLUMN in_chats;
+ALTER TABLE business_apps DROP COLUMN git_path, DROP COLUMN some_version, DROP COLUMN some_share, DROP COLUMN some_at, DROP COLUMN closes_on, DROP COLUMN in_chats;
 DROP INDEX business_app_versions_some;
 UPDATE business_app_versions SET state = 'past' WHERE state = 'some';
 ALTER TABLE business_app_versions DROP COLUMN share, DROP COLUMN live_at, DROP COLUMN over_at;

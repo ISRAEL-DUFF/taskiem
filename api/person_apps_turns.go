@@ -46,6 +46,9 @@ type appNeeds struct {
 	Code *bizapps.LinkReply `json:"code,omitempty"`
 	// Then is the request asked again once the account is here.
 	Then *uuid.UUID `json:"then,omitempty"`
+	// Run is the number of what a workflow asks: the answer wakes it
+	// (person_apps_steps.go).
+	Run *uuid.UUID `json:"run,omitempty"`
 }
 
 // appAskOut is a question on a card.
@@ -270,6 +273,9 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 		return card, err
 	}
 	card.Values = j.input
+	if j.asks != nil {
+		return s.resumeAppRun(ctx, a, j, card)
+	}
 	if !j.reads && j.tries == 0 {
 		return s.previewApp(ctx, a, j, card)
 	}
@@ -323,7 +329,11 @@ func (s *Server) pinAppRequest(w http.ResponseWriter, r *http.Request) {
 		if n.Pin == nil || a.Doc.Pin == nil {
 			return customerSendErr{http.StatusConflict, "It does not ask for a PIN now."}
 		}
-		if bizapps.CheckPIN(req.Pin, a.Doc.Pin.Key, bizapps.TurnID(j.id, false, j.turn+1)) != nil {
+		number := bizapps.TurnID(j.id, false, j.turn+1)
+		if n.Run != nil {
+			number, j.asks = bizapps.RequestID(*n.Run, false), n.Run
+		}
+		if bizapps.CheckPIN(req.Pin, a.Doc.Pin.Key, number) != nil {
 			return customerSendErr{http.StatusUnprocessableEntity, "That was not locked for " + a.Doc.Name + ". Enter your " + a.Doc.Name + " PIN again."}
 		}
 		j.pin = req.Pin

@@ -65798,6 +65798,17 @@ components:
           description: 'the last day it answers'
         in_chats:
           type: boolean
+        git:
+          type: object
+          description: 'where the app is written, when a Git repository leads it: PUT /v1/app is then refused'
+          required:
+          - path
+          - repo
+          properties:
+            path:
+              type: string
+            repo:
+              type: string
         refused:
           $ref: '#/components/schemas/AppVersion'
         connection:
@@ -66065,7 +66076,7 @@ components:
                 enum: [due, short, sent, by_hand]
               reason:
                 type: string
-                enum: [company, twice, wrong_amount]
+                enum: [company, twice, wrong_amount, late]
               short_kobo:
                 type: integer
               created_at:
@@ -68362,6 +68373,10 @@ components:
           type: boolean
         problems:
           $ref: '#/components/schemas/Problems'
+        notes:
+          description: What its makers should know, though it stops nothing.
+          allOf:
+          - $ref: '#/components/schemas/Problems'
     StartRunRequest:
       type: object
       properties:
@@ -79084,6 +79099,21 @@ components:
       required: [id, business, name, last, last_mine, last_at, unread, muted, archived, blocked, blocked_you, offers, ask_offers]
       description: One of a person's chats with a business, as their own side shows it (taskiem-for-everyone §7, §8).
       properties:
+        app:
+          type: object
+          description: 'One conversation only: the business’s app, offered to someone who has not added it (docs/spec/business-apps.md §7.2)'
+          additionalProperties: false
+          required:
+          - handle
+          - name
+          - about
+          properties:
+            handle:
+              type: string
+            name:
+              type: string
+            about:
+              type: string
         voice_notice:
           type: string
           description: 'Once the person has sent a voice note: "Voice notes you send are kept 30 days so Bola Stores can play them back." Shown once in the thread (docs/spec/voice.md §36).'
@@ -80653,20 +80683,6 @@ components:
           type: string
         saved:
           $ref: '#/components/schemas/SavedCard'
-        type: object
-        description: 'One conversation only: the business’s app, offered to someone who has not added it (docs/spec/business-apps.md §7.2)'
-        additionalProperties: false
-        required:
-        - handle
-        - name
-        - about
-        properties:
-          handle:
-            type: string
-          name:
-            type: string
-          about:
-            type: string
         app:
           $ref: '#/components/schemas/AppShareCard'
         business_id:
@@ -90932,6 +90948,7 @@ components:
                     - created
                     - published
                     - unchanged
+                    - draft
                   version:
                     type: integer
         requested_at:

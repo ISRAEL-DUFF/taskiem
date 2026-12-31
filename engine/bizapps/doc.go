@@ -322,9 +322,6 @@ func (d *Document) Problems() []Problem {
 	if d.Accounts && !d.CallsSystem() {
 		bad("/accounts", "Your own system finds the account someone has with you, and no command of yours goes to one.")
 	}
-	if d.Pays && !d.CallsSystem() {
-		bad("/pays", "Your own system asks people to pay, and no command of yours goes to one.")
-	}
 	line("/help/hours", "your hours", d.Help.Hours, 80, false)
 	return out
 }
@@ -334,8 +331,8 @@ func (d *Document) pinProblems(bad func(path, format string, args ...any), line 
 	if p == nil {
 		return
 	}
-	if !d.CallsSystem() {
-		bad("/pin", "A PIN is opened and checked by your own system, and no command of yours goes to one.")
+	if d.Connection == nil {
+		bad("/pin", "A PIN is opened and checked by your own system. Say where it answers, under Connection.")
 	}
 	line("/pin/why", "why you ask for a PIN", p.Why, maxAbout, true)
 	if p.Digits < 4 || p.Digits > 8 {

@@ -237,7 +237,7 @@ func TestBusinessApp(t *testing.T) {
 	}
 
 	// What it does: the list, when the word after is none of its own.
-	if c := saysApp(t, tolu, "/gorro dance for me", "pick"); len(c["options"].([]any)) != 4 {
+	if c := saysApp(t, tolu, "/gorro dance for me", "pick"); len(c["options"].([]any)) != 5 {
 		t.Fatalf("the list: %v", c)
 	}
 

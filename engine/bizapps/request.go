@@ -43,6 +43,10 @@ const (
 	// KindPaid: the person paid what the company asked for (pay.go), told
 	// until it answers.
 	KindPaid = "paid"
+	// KindCall: a workflow of the company's own asks its system something
+	// on the way (app@1/call): answered with data, not with what a person
+	// reads.
+	KindCall = "call"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.

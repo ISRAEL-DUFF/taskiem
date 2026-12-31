@@ -104,6 +104,48 @@ export const anchor = {
   verify_account: (input: AnchorVerifyAccountInput, extra?: ConnectorExtra): StepSpec => connector("anchor@1", "verify_account", input, extra),
 };
 
+// Your app (app@1)
+export interface AppAskPinInput {
+  /** What the PIN is for, as the person reads it (Withdraw ₦5,000) */
+  for: Val<string>;
+}
+export interface AppAskToPayInput {
+  /** How much */
+  amount_kobo: Val<number>;
+  /** What it is for (Braids, Saturday 10:00) */
+  for: Val<string>;
+  idempotency_key?: Val<string>;
+  /** Your own number for this payment (BK-102): the person is asked once for each */
+  ref: Val<string>;
+  /** How long to wait, from 1m to 24h; written out, not worked out */
+  wait?: Val<string>;
+}
+export interface AppCallInput {
+  /** What is asked, a word of your own that your system reads (get-balance) */
+  ask: Val<string>;
+  idempotency_key?: Val<string>;
+  /** The locked PIN an Ask for their PIN step gave (=steps.<id>.output.pin). Only your system opens it, and it is good for one ask */
+  pin?: Val<string>;
+  /** True when it changes nothing: the command then answers without a yes first */
+  reads?: Val<boolean>;
+  /** What it is asked with */
+  with?: Value;
+}
+export interface AppPaymentInput {
+  /** Taskiem's number for the payment (pay_…) */
+  payment: Val<string>;
+}
+export const app = {
+  /** Ask for their PIN (read) */
+  ask_pin: (input: AppAskPinInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "ask_pin", input, extra),
+  /** Ask them to pay (idempotent_write) */
+  ask_to_pay: (input: AppAskToPayInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "ask_to_pay", input, extra),
+  /** Ask your system (idempotent_write) */
+  call: (input: AppCallInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "call", input, extra),
+  /** Look up a payment in your app (read) */
+  payment: (input: AppPaymentInput, extra?: ConnectorExtra): StepSpec => connector("app@1", "payment", input, extra),
+};
+
 // Bills (bills@1)
 export interface BillsFinishBillPaymentInput {
   /** The bank's name for the account */
@@ -4004,6 +4046,7 @@ export const zoho_mail = {
 export const CONNECTOR_HELPERS: Record<string, string> = {
   "africastalking@1": "africastalking",
   "anchor@1": "anchor",
+  "app@1": "app",
   "bills@1": "bills",
   "breet@1": "breet",
   "brevo@1": "brevo",
@@ -4060,6 +4103,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
 export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "africastalking@1": ["fetch_messages", "get_airtime_status", "get_balance", "send_airtime", "send_sms"],
   "anchor@1": ["book_transfer", "get_balance", "get_transfer", "get_transfer_by_reference", "list_banks", "transfer", "verify_account"],
+  "app@1": ["ask_pin", "ask_to_pay", "call", "payment"],
   "bills@1": ["finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],

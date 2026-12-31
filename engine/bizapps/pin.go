@@ -115,6 +115,17 @@ func readPIN(jwe string) (pinHeader, []string, error) {
 	return h, parts, nil
 }
 
+// PinFor is the number of the request a locked PIN says it is for; false
+// when it is not a locked PIN.
+func PinFor(jwe string) (string, bool) {
+	h, _, err := readPIN(jwe)
+	if err != nil {
+		return "", false
+	}
+	raw, err := b64.DecodeString(h.Apv)
+	return string(raw), err == nil
+}
+
 // CheckPIN reports whether jwe is locked with key for request, as far as
 // one who cannot open it can tell: nothing in the clear is passed on, and
 // one made for another request, or another company, goes nowhere.

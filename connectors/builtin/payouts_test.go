@@ -22,6 +22,7 @@ func TestHoldsKnowWhatSendsMoney(t *testing.T) {
 		"moniepoint_pos request_payment":    "a customer pays at the terminal",
 		"opay close_payment":                "ends a customer's payment page",
 		"opay create_bank_transfer_payment": "a customer pays the business",
+		"app ask_to_pay":                    "a customer pays the business",
 		"opay create_cashier_payment":       "a customer pays the business",
 		"opay_business request_payment":     "a customer pays at the terminal",
 		"paystack pay_with_transfer":        "a customer pays the business",

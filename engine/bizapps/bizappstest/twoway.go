@@ -128,6 +128,8 @@ func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 		return map[string]any{"account": t.old}, true
 	case q.Kind == bizapps.KindLink:
 		return map[string]any{"link": map[string]any{"error": "wrong", "tries_left": 2}}, true
+	case q.Kind == bizapps.KindCall:
+		return c.called(id, q), true
 	case q.Kind != bizapps.KindCommand:
 		return nil, false
 	}
@@ -209,6 +211,28 @@ func (c *Company) withdraw(id string, q bizapps.Request) any {
 	t.left = 3
 	t.taken += int64(n)
 	return says(naira(int64(n)) + " is on its way to your wallet.")
+}
+
+// called is what its system answers a workflow of its own that asks it
+// something on the way (app@1/call).
+func (c *Company) called(id string, q bizapps.Request) any {
+	t := &c.two
+	switch q.Command {
+	case "get-balance":
+		return map[string]any{"data": map[string]any{"naira": c.saved[q.Customer.Phone], "first": q.First}}
+	case "take":
+		got, err := bizapps.OpenPIN(q.Pin, t.key, id)
+		if err != nil {
+			return sorry("That PIN was not for this.")
+		}
+		if got != t.pin {
+			return sorry("That is not your Gorro PIN.")
+		}
+		n, _ := q.Input["amount"].(float64)
+		t.taken += int64(n)
+		return map[string]any{"data": map[string]any{"left": c.saved[q.Customer.Phone] - int64(n)}}
+	}
+	return map[string]any{"answer": map[string]any{"type": "text", "text": "Not data"}}
 }
 
 // TwoWayDocument is the company's app with what takes more than one turn.

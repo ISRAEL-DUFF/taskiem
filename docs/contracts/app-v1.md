@@ -29,7 +29,7 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | Field | Meaning |
 | --- | --- |
 | `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
-| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start); `choices` for [a field of a form](#choices-from-your-system); `paid` for [a payment](#being-paid). Answer `204` to a kind you do not know |
+| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start); `choices` for [a field of a form](#choices-from-your-system); `paid` for [a payment](#being-paid); `call` for [a workflow of yours that asks](#a-workflow-that-asks-your-system). Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
@@ -377,9 +377,27 @@ One person gets at most three a day from you, `security` apart. Times are Nigeri
 
 An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), and `for`, how long it may be answered (`1h` to `144h`; 72 hours unless you say). It has no other buttons. The answer comes to your address as a request of kind `event`, with `"event": { "id": "your id", "yes": true }`. Answer it with `answer` or `sorry`, or `204`. When we do not hear from you it comes again under the same number: count it once.
 
+## A workflow that asks your system
+
+A command may be answered by a workflow you made in Taskiem instead of by your system (`commands[].workflow`). On its way the workflow can do three things a command of yours does. Find them under **Your app** in the workflow builder.
+
+| Step | What it does |
+| --- | --- |
+| **Ask your system** (`app@1/call`) | Asks your system, signed as everything else, with who is asking added by us. The next steps read what it answered |
+| **Ask for their PIN** (`app@1/ask_pin`) | Asks for [their PIN with you](#your-pin) and waits up to 30 minutes. The workflow gets it locked: give it to one **Ask your system** step, which only your system can open it on |
+| **Ask them to pay** (`app@1/ask_to_pay`) | Asks for [a payment](#being-paid) and waits, 30 minutes unless you say (up to 24 hours). The workflow goes on when they paid, said not now, or the time was over; your system is not told apart from it. Money that comes later than that goes back by itself. Ask for a payment last: after one, the workflow asks the person for nothing else |
+
+An ask comes as `"kind": "call"`: `command` is the word the step asks with, `input` what it asked with, `first` the number of the command the person gave, and `pin` the locked PIN when the step has one (`apv` is this request's number). Answer in 8 seconds with data for the workflow, not with a card, or with `sorry`, or `204` for nothing to say:
+
+```json
+{"data": {"balance_kobo": 4500000, "account": "Everyday"}}
+```
+
+No answer, or a `5xx`, is tried again under the same number. What you answer is kept with the run, as every step's output is: send only what the workflow needs.
+
 ## The document
 
-**Your app** writes it for you; it is also what `GET` and `PUT /v1/app` hold.
+**Your app** writes it for you; it is also what `GET` and `PUT /v1/app` hold, and one file, `app.json`, [in Git](../git.md#repository-layout).
 
 ```json
 {

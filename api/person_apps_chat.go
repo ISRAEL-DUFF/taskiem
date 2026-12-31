@@ -413,7 +413,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 			c.View, c.Answer, c.Pairs = "unknown", nil, nil
 		}
 		if ok && c.View == "waiting" && x.run != nil {
-			if err := s.fillAppRun(ctx, x.tenant, *x.run, x.state, strOr(x.cust), x.reads, &c); err != nil {
+			if err := s.fillAppRun(ctx, p, x.tenant, *x.run, x.state, strOr(x.cust), x.reads, &c); err != nil {
 				s.Logger.Warn("apps: reading a workflow's answer", "err", err)
 			}
 			ended = c.View != "waiting"
@@ -448,9 +448,30 @@ func (s *Server) rekeepAppCard(ctx context.Context, p *Principal, id uuid.UUID, 
 }
 
 // fillAppRun fills in a card that waited for a workflow, once it ended.
-func (s *Server) fillAppRun(ctx context.Context, tenant, run uuid.UUID, state, customer string, reads bool, c *appCard) error {
+func (s *Server) fillAppRun(ctx context.Context, p *Principal, tenant, run uuid.UUID, state, customer string, reads bool, c *appCard) error {
 	reply, t, ended, err := s.appToolReply(ctx, tenant, customer, run, reads)
-	if err != nil || !ended {
+	if err != nil {
+		return err
+	}
+	if !ended {
+		if state != "needs" && state != "paying" {
+			return nil
+		}
+		// It asks the person something on the way.
+		apps, err := s.personApps(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		for i := range apps {
+			if apps[i].Tenant == tenant {
+				if _, err := s.appRunAsks(ctx, &apps[i], *c.Request, c); err != nil {
+					return err
+				}
+			}
+		}
+		if c.View == "pay" {
+			_, err = s.fillAppPays(ctx, p, []*appCard{c})
+		}
 		return err
 	}
 	if state == "working" {

@@ -224,6 +224,7 @@ type appTool struct {
 	Reads bool `json:"reads"`
 	// Problem is why a command cannot use it as it is.
 	Problem string `json:"problem,omitempty"`
+	steps   wdcheck.AppSteps
 }
 
 // appFit is wdcheck.AppFit of a version, kept: a version does not change.
@@ -233,6 +234,7 @@ type appFit struct {
 	// secret is the field of its form that asks for a PIN, a password or
 	// the like, which no app may.
 	secret string
+	steps  wdcheck.AppSteps
 }
 
 func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte) (appFit, error) {
@@ -249,7 +251,7 @@ func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t 
 		return appFit{}, err
 	}
 	var f appFit
-	if f.reads, f.typed, err = wdcheck.AppFit(def, reg, find); err != nil {
+	if f.reads, f.typed, f.steps, err = wdcheck.AppFit(def, reg, find); err != nil {
 		return appFit{}, err
 	}
 	if d, err := s.definitionFor(t.Workflow, t.Version, def); err == nil && d.RawInputs != nil {
@@ -286,7 +288,7 @@ func (s *Server) appTools(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]a
 			if err != nil {
 				return nil, err
 			}
-			x.Reads = fit.reads
+			x.Reads, x.steps = fit.reads, fit.steps
 			typed := fit.typed
 			if fit.secret != "" {
 				x.Problem = fmt.Sprintf("%s asks for %q. No app may ask for a PIN, a password, a one-time code, a BVN, a NIN or a card.", t.Name, fit.secret)
@@ -313,6 +315,7 @@ func (s *Server) appProblems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d
 	if err != nil {
 		return nil, nil, err
 	}
+	calls := d.CallsSystem()
 	for i, c := range d.Commands {
 		if c.Workflow == "" {
 			continue
@@ -326,6 +329,22 @@ func (s *Server) appProblems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d
 			out = append(out, bizapps.Problem{Path: at, Message: tools[j].Problem})
 		case d.Home != nil && d.Home.Command == c.Name && !tools[j].Reads:
 			out = append(out, bizapps.Problem{Path: "/home/command", Message: "The home card is drawn without asking, so " + c.Label() + " must only read."})
+		case d.Home != nil && d.Home.Command == c.Name && tools[j].steps.Pin:
+			out = append(out, bizapps.Problem{Path: "/home/command", Message: "The home card is drawn without asking, so " + c.Label() + " cannot ask for a PIN."})
+		}
+		if j < 0 {
+			continue
+		}
+		steps := tools[j].steps
+		calls = calls || steps.Calls
+		if steps.Calls && d.Connection == nil {
+			out = append(out, bizapps.Problem{Path: "/connection", Message: tools[j].Name + " asks your own system. Say where it answers."})
+		}
+		if steps.Pin && d.Pin == nil {
+			out = append(out, bizapps.Problem{Path: "/pin", Message: tools[j].Name + " asks for your customers' PIN, and your app does not say it has one."})
+		}
+		if steps.Pays && !d.Pays {
+			out = append(out, bizapps.Problem{Path: "/pays", Message: tools[j].Name + " asks people to pay. Turn on “People can pay us in it”."})
 		}
 	}
 	if d.Pays {
@@ -337,7 +356,7 @@ func (s *Server) appProblems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d
 			out = append(out, bizapps.Problem{Path: "/pays", Message: "People pay into your business's Taskiem wallet. Open one first, under Receive money."})
 		}
 	}
-	if d.Connection != nil && d.CallsSystem() {
+	if d.Connection != nil && calls {
 		for _, a := range []struct{ path, url string }{{"/connection/url", d.Connection.URL}, {"/connection/test_url", d.Connection.TestURL}} {
 			if u, err := url.Parse(a.url); err == nil && u.Hostname() != "" && !bizapps.OnHosts(u.Hostname(), hosts) {
 				out = append(out, bizapps.Problem{Path: a.path, Message: "Prove that " + u.Hostname() + " is yours first, under Your websites: people's details go only to an address you own."})
@@ -422,7 +441,9 @@ type businessAppOut struct {
 	// ClosesOn is the last day it answers (2027-01-31).
 	ClosesOn string `json:"closes_on,omitempty"`
 	// InChats: the business's chats with people offer the app.
-	InChats    bool       `json:"in_chats"`
+	InChats bool `json:"in_chats"`
+	// Git is where the app is written, when a repository leads it.
+	Git        *appGit    `json:"git,omitempty"`
 	Connection *appHealth `json:"connection,omitempty"`
 	CheckedAs  *string    `json:"checked_as,omitempty"`
 	CheckedAt  *time.Time `json:"checked_at,omitempty"`
@@ -435,6 +456,11 @@ type businessAppOut struct {
 	Colours    []string   `json:"colours"`
 	Sees       []string   `json:"sees"`
 	CanPublish bool       `json:"can_publish"`
+}
+
+type appGit struct {
+	Path string `json:"path"`
+	Repo string `json:"repo"`
 }
 
 // businessAppStands is the business's app as its page shows it.
@@ -460,6 +486,11 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 		out.Status, out.Rev, out.Document, out.CheckedAs, out.CheckedAt, out.StoppedAt, out.StopNote = a.Status, a.Rev, a.Draft, a.CheckedAs, a.CheckedAt, a.StoppedAt, a.StoppedNote
 		if out.InChats = a.InChats; a.ClosesOn != nil && a.Status != "closed" {
 			out.ClosesOn = a.ClosesOn.Format(time.DateOnly)
+		}
+		if path, repo, err := appInGit(ctx, tx, p.TenantID); err != nil {
+			return err
+		} else if path != "" {
+			out.Git = &appGit{Path: path, Repo: repo}
 		}
 		conn, err := loadAppConn(ctx, tx, p.TenantID)
 		if err != nil {
@@ -552,6 +583,11 @@ func (s *Server) putBusinessApp(w http.ResponseWriter, r *http.Request) {
 	d.App = bizapps.Version
 	raw, _ := json.Marshal(d)
 	err = s.tx(r, func(tx pgx.Tx) error {
+		if path, repo, err := appInGit(ctx, tx, p.TenantID); err != nil {
+			return err
+		} else if path != "" {
+			return fmt.Errorf("%w: your app is kept in Git: change %s in %s and push", errConflict, path, repo)
+		}
 		tag, err := tx.Exec(ctx, `INSERT INTO business_apps (tenant_id, draft, updated_by) VALUES ($1, $2, $3) ON CONFLICT (tenant_id) DO UPDATE
 			SET draft = $2, draft_rev = business_apps.draft_rev + 1, updated_at = now(), updated_by = $3 WHERE business_apps.draft_rev = $4 AND business_apps.status <> 'closed'`,
 			p.TenantID, raw, p.Actor(), req.Rev)
@@ -855,6 +891,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 	}
 	var why []string
 	var notAllowed []bizapps.Problem
+	version := 0
 	err = s.tx(r, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
@@ -909,7 +946,6 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := json.Marshal(d)
 		tried, _ := json.Marshal(got.Tried)
-		var version int
 		if err := tx.QueryRow(ctx, `INSERT INTO business_app_versions (tenant_id, version, document, links, state, why, tried, published_by, share)
 			SELECT $1, COALESCE(max(version), 0) + 1, $2, $3, 'waiting', $4, $5, $6, $7::int FROM business_app_versions WHERE tenant_id = $1 RETURNING version`,
 			p.TenantID, raw, hosts, nonNil(why), tried, p.Actor(), share).Scan(&version); err != nil {
@@ -930,6 +966,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.background(ctx, "app to git", func(ctx context.Context) { s.proposeAppToGit(ctx, p.TenantID, version, d, p.Actor()) })
 	s.background(ctx, "app published", func(ctx context.Context) {
 		if len(why) > 0 {
 			s.tellOwnersAt(ctx, p.TenantID, "Your app is waiting for Taskiem", "/"+d.Handle+" was sent to be checked. We tell you when it is live.", "/app")

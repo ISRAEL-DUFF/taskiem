@@ -127,6 +127,10 @@
         }
       }
     },
+    "expanded": {
+      "description": "Set when capability steps, and steps that ask a person, are expanded for a run (docs/contracts/wd-v1.md). Never written by hand.",
+      "type": "boolean"
+    },
     "tool": {
       "$ref": "#/$defs/tool"
     }

@@ -65,6 +65,9 @@ func check(doc []byte, reg connector.Lookup, find expansion.Templates) []Problem
 	if err != nil {
 		return []Problem{pr("/", err.Error())}
 	}
+	if def.Expanded {
+		out = append(out, pr("/expanded", "set when a run's steps are expanded; leave it out"))
+	}
 	def.Walk(func(st *wd.Step) {
 		if st.Origin != nil {
 			out = append(out, pr("/steps/"+st.ID+"/origin", "set when a template step is expanded; write a template step instead"))
@@ -109,6 +112,9 @@ func check(doc []byte, reg connector.Lookup, find expansion.Templates) []Problem
 					for _, msg := range c.CheckInput(st.Action, st.Input) {
 						out = append(out, pr(path+"/input", msg))
 					}
+				}
+				for _, msg := range appStepProblems(def, st) {
+					out = append(out, pr(path, msg))
 				}
 				if st.Capability != nil {
 					out = append(out, pr(path+"/capability", "set when a capability step is expanded; write a capability step instead"))

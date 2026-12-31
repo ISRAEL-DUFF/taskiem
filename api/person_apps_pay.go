@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
@@ -108,8 +109,12 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 		return wrong("it asked to be paid for " + p.Ref + ", which this person has paid. Give each payment a number of its own")
 	}
 	card.View, card.State, card.Turn, card.Answer, card.Help = "pay", "asked", 0, ans, &a.Doc.Help
-	card.Pay = &appPayOut{ID: id, AmountKobo: p.AmountKobo, For: p.For, To: cmp.Or(strOr(a.CheckedAs), a.Business), Until: until}
+	card.Pay = a.payOut(id, p.AmountKobo, p.For, until)
 	return card, nil
+}
+
+func (a *personApp) payOut(id uuid.UUID, amount int64, what string, until time.Time) *appPayOut {
+	return &appPayOut{ID: id, AmountKobo: amount, For: what, To: cmp.Or(strOr(a.CheckedAs), a.Business), Until: until.UTC()}
 }
 
 // lockAppPayRef has one thing at a time done about a company's own number
@@ -250,15 +255,18 @@ type appPayRow struct {
 	GaveUp   *time.Time
 	Why      *string
 	Created  time.Time
+	// Run is the workflow that asked for it, when one did
+	// (person_apps_steps.go).
+	Run *uuid.UUID
 }
 
 const appPayCols = `id, tenant_id, person_id, customer_id, request_id, turn, command, language, ref, what_for, amount_kobo, state, until, paid_at, paid_kobo, paid_how, entry_id, late,
-	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at`
+	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at, run_id`
 
 func scanAppPay(row pgx.Row) (appPayRow, error) {
 	var y appPayRow
 	err := row.Scan(&y.ID, &y.Tenant, &y.Person, &y.Customer, &y.Request, &y.Turn, &y.Command, &y.Language, &y.Ref, &y.For, &y.Amount, &y.State, &y.Until, &y.PaidAt, &y.Paid, &y.How, &y.Entry, &y.Late,
-		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created)
+		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created, &y.Run)
 	return y, err
 }
 
@@ -296,9 +304,11 @@ func (s *Server) appPaidTx(ctx context.Context, tx pgx.Tx, tenant, id, entry uui
 		reason = "twice"
 	case amount < y.Amount:
 		reason = "wrong_amount"
+	case appRunLate(y, now):
+		reason = "late"
 	}
 	if reason != "" {
-		if _, err := matching.ExplainTx(ctx, tx, tenant, entry, matching.Explain{Reason: matching.ReasonNotOurs, Note: cutRunes(map[string]string{"twice": "Paid twice in your app: ", "wrong_amount": "Less than your app asked for: "}[reason]+y.For, 120)}, "system:app", now); err != nil {
+		if _, err := matching.ExplainTx(ctx, tx, tenant, entry, matching.Explain{Reason: matching.ReasonNotOurs, Note: cutRunes(map[string]string{"twice": "Paid twice in your app: ", "wrong_amount": "Less than your app asked for: ", "late": "Paid too late in your app: "}[reason]+y.For, 120)}, "system:app", now); err != nil {
 			return "", err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO app_payment_refunds (id, tenant_id, payment_id, ref, amount_kobo, entry_id, reason) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -454,6 +464,9 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if y.Run != nil {
+		return s.tellAppRunPaid(ctx, y)
+	}
 	var res bizapps.Result
 	t := &bizapps.Trouble{Kind: bizapps.Down, Why: "there is no live app to tell"}
 	if a != nil {
@@ -590,6 +603,9 @@ func (s *Server) declineApp(ctx context.Context, who appWho, a *personApp, req u
 		return err
 	}); err != nil {
 		return err
+	}
+	if y.Run != nil {
+		return s.wakeAppRun(ctx, a.Tenant, expansion.SignalPaid, bizapps.PaymentID(y.ID), map[string]any{"paid": false})
 	}
 	s.background(ctx, "app pay declined", func(ctx context.Context) {
 		if _, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.TurnID(y.Request, false, y.Turn), Timeout: bizapps.CommandTimeout, Request: bizapps.Request{
@@ -770,12 +786,23 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 
 func (s *Server) fillAppPaid(ctx context.Context, c *appCard, y appPayRow, req string, wait *time.Time, ended map[*appCard]bool) {
 	c.Pay.PaidAt, c.Pay.How, c.Pay.AmountKobo, c.Pay.Late = y.PaidAt, deref(y.How), *y.Paid, y.Late
+	goes, went := false, false
+	if y.Run != nil && y.ToldAt != nil {
+		// A workflow asked for it, and goes on now that it is paid.
+		if req == "working" {
+			var err error
+			if req, err = s.endAppRun(ctx, y); err != nil {
+				s.Logger.Warn("apps: reading a workflow's answer to a payment", "err", err)
+			}
+		}
+		goes, went = req == "working", req == "trouble"
+	}
 	var env map[string]any
 	if err := s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo), 0) FROM app_payment_refunds WHERE payment_id = $1 AND reason = 'company' AND state = 'sent'`, y.ID).Scan(&c.Pay.BackKobo); err != nil {
 			return err
 		}
-		if c.State == "paid" || y.ToldAt == nil || req == "waiting" {
+		if c.State == "paid" || y.ToldAt == nil || req == "waiting" || goes || went {
 			return nil
 		}
 		if err := tx.QueryRow(ctx, `SELECT answer FROM app_requests WHERE id = $1`, y.Request).Scan(&env); err != nil {
@@ -792,6 +819,13 @@ func (s *Server) fillAppPaid(ctx context.Context, c *appCard, y appPayRow, req s
 		return
 	}
 	switch {
+	case goes:
+		if c.State = "telling"; time.Since(*y.PaidAt) > bizapps.PayChecking {
+			c.State = "checking"
+		}
+	case went:
+		ended[c] = c.State != "untold"
+		c.State = "untold"
 	case y.ToldAt != nil && req == "waiting":
 		c.State, c.Note, c.Until, c.Answer = "later", strOr(y.Why), wait, nil
 	case y.ToldAt != nil:

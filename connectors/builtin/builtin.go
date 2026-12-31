@@ -5,6 +5,7 @@ package builtin
 import (
 	"github.com/israel-duff/taskiem/connectors/africastalking"
 	"github.com/israel-duff/taskiem/connectors/anchor"
+	appconn "github.com/israel-duff/taskiem/connectors/app"
 	"github.com/israel-duff/taskiem/connectors/bills"
 	"github.com/israel-duff/taskiem/connectors/breet"
 	"github.com/israel-duff/taskiem/connectors/brevo"
@@ -119,6 +120,9 @@ type Options struct {
 	// Desk binds the desk platform connector (docs/spec/ecommerce.md §5);
 	// nil: its action fails plainly.
 	Desk desk.Ops
+	// App binds the app platform connector (docs/spec/business-apps.md §9.5);
+	// nil: its actions fail plainly.
+	App appconn.Ops
 	// Bills binds the bills platform connector (business links, paying a
 	// linked supplier's bill); nil: its action fails plainly.
 	Bills bills.Ops
@@ -194,6 +198,7 @@ func Register(r *connector.Registry, o Options) error {
 		storefront.New(o.Storefront),
 		riders.New(o.Riders),
 		desk.New(o.Desk),
+		appconn.New(o.App),
 		bills.New(o.Bills),
 		payments.New(o.Payments),
 		linkconn.New(o.Link),
