@@ -51,6 +51,27 @@ export interface AppButton {
   token?: string;
   call?: string;
   link?: string;
+  /** A card for their chats, as it will look there. */
+  share?: AppShare;
+}
+export interface AppShare {
+  title: string;
+  sub?: string;
+  pairs?: { label: string; value: string }[];
+  progress?: AppProgress;
+  buttons: { label: string; command?: string; link?: string }[];
+}
+export interface AppProgress {
+  value: string;
+  target: string;
+  percent: number;
+}
+/** An app's card in a chat between people. */
+export interface AppShareCard {
+  handle: string;
+  name: string;
+  colour?: string;
+  share: AppShare;
 }
 export interface AppState {
   text: string;
@@ -69,6 +90,9 @@ export interface AppAnswer {
   empty?: string;
   steps?: { title: string; sub?: string; state?: string }[];
   tiles?: { label: string; value: string; sub?: string }[];
+  people?: { name: string; sub?: string; state?: string; turn?: boolean }[];
+  progress?: AppProgress;
+  terms?: { get?: { label: string; value: string }; give?: { label: string; value: string }; document?: { label: string; link: string } };
   buttons?: AppButton[];
 }
 
@@ -181,6 +205,33 @@ export function appSeesWords(sees: string[] = []): string {
   if (w.length === 0) return "None of your details";
   return `Your ${w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`}`;
 }
+
+/** One to choose from the company's own list. */
+export interface AppChoice {
+  value: string;
+  label: string;
+  sub?: string;
+  note?: string;
+}
+
+/** The fields of a form chosen from the company's own list, and those that
+ * must be filled in before each. */
+export function liveFields(form?: JSONSchema): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, s] of Object.entries(form?.properties ?? {})) {
+    const x = s as { choices?: unknown; choices_after?: string[] };
+    if (typeof x.choices === "string") out[k] = x.choices_after ?? [];
+  }
+  return out;
+}
+
+/** What someone in a list of people did, in a word. */
+export const appPersonWords = (state = "") => ({ done: "done", waiting: "waiting", late: "late", no: "said no" })[state] ?? "";
+/** "Bola Ige" is BI. */
+export const initials = (name: string) => {
+  const w = name.trim().split(/\s+/);
+  return ((Array.from(w[0] ?? "")[0] ?? "") + (w.length > 1 ? (Array.from(w[w.length - 1] ?? "")[0] ?? "") : "")).toUpperCase();
+};
 
 /** Why an app did not answer, in words. */
 export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): string {

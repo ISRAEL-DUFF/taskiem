@@ -276,7 +276,8 @@ class SchemaField {
   final String label;
 
   /// text, long, number, money, yes_no, choice, choices, scan (a code
-  /// the phone reads, or typed: device fields D2), device, other.
+  /// the phone reads, or typed: device fields D2), device, live (chosen from
+  /// a list of an app's own system: business apps), other.
   final String kind;
   final bool required;
   final String? hint;
@@ -306,6 +307,8 @@ List<SchemaField> schemaFields(Map<String, dynamic>? schema) {
         ? 'yes_no'
         : type == 'array' && items?['enum'] is List
         ? 'choices'
+        : p['choices'] is String
+        ? 'live'
         : p['enum'] is List
         ? 'choice'
         : type == 'integer' || type == 'number'
@@ -428,7 +431,7 @@ class FormValues {
       switch (f.kind) {
         case 'yes_no':
           picked[f.name] = v == true;
-        case 'choice':
+        case 'choice' || 'live':
           if (v != null) picked[f.name] = v;
         case 'choices':
           picked[f.name] = v is List ? [...v] : <Object?>[];
@@ -549,7 +552,7 @@ class FormValues {
     return switch (f.kind) {
       'yes_no' || 'other' => true,
       'device' => answered(f),
-      'choice' => picked[f.name] != null,
+      'choice' || 'live' => picked[f.name] != null,
       'choices' => (picked[f.name] as List).isNotEmpty,
       _ => boxes[f.name]!.text.trim().isNotEmpty,
     };
@@ -563,7 +566,7 @@ class FormValues {
       switch (f.kind) {
         case 'yes_no':
           out[f.name] = picked[f.name] == true;
-        case 'choice':
+        case 'choice' || 'live':
           if (picked[f.name] != null) out[f.name] = picked[f.name];
         case 'choices':
           if ((picked[f.name] as List).isNotEmpty) out[f.name] = picked[f.name];
@@ -592,7 +595,10 @@ class FormValues {
 
 /// The tool's form: a field for each input, in a form group.
 class SchemaForm extends StatelessWidget {
-  const SchemaForm({super.key, required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}});
+  const SchemaForm({super.key, required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}, this.live});
+
+  /// A field chosen from a list of an app's own system: read and drawn there.
+  final Widget Function(SchemaField f)? live;
 
   /// How many times words filled each field: its ground lights up then.
   final Map<String, int> filled;
@@ -615,7 +621,7 @@ class SchemaForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fields = values.fields.where((f) => f.kind != 'other' && (f.kind != 'device' || onDevice != null)).toList();
+    final fields = values.fields.where((f) => f.kind != 'other' && (f.kind != 'device' || onDevice != null) && (f.kind != 'live' || live != null)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) Padding(padding: const EdgeInsets.only(top: 13), child: _JustFilled(times: filled[f.name] ?? 0, child: _field(context, f)))],
@@ -678,6 +684,8 @@ class SchemaForm extends StatelessWidget {
 
   Widget _field(BuildContext context, SchemaField f) {
     switch (f.kind) {
+      case 'live':
+        return live!(f);
       case 'yes_no':
         return TkYesNo(
           f.label,

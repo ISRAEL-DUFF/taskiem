@@ -52,6 +52,7 @@ import 'cards.dart' show chatCardColor;
 import 'group_info.dart';
 import 'groups.dart';
 import 'menu.dart';
+import 'biz_app_share.dart';
 import 'my_chat.dart' show OpenMyChat, sayFailure;
 import 'quote.dart';
 import 'people.dart';
@@ -1202,7 +1203,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
       reply: write && live ? () => setState(() => _reply = m) : null,
       words: live && m.card == null ? m.body : '',
       edit: edit ? () => _startEdit(m) : null,
-      forward: live && m.card?.type != 'split',
+      forward: live && m.card?.type != 'split' && m.card?.type != 'app',
       star: live ? () => d.star(m) : null,
       starred: m.starred == true,
       info: m.mine && live ? () => showReadBy(context, d, m) : null,
@@ -1342,6 +1343,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
       quoteMissing: m.replyTo != null && quoted == null,
       busy: _paying == m.id,
       spans: (words, style) => mentionSpans(words, style, names: names, mine: _myNames, ink: look.limeInk, mark: look.lime.withValues(alpha: 0.35)),
+      onApp: m.card?.app == null || m.deleted == true || x.local ? null : (i) => pressAppShare(context, d.auth, group: d.id, message: m.id, button: i, now: d.now),
       onOpenCard: m.card == null || m.card!.type == 'split'
           ? null
           : m.card!.type == 'saved'

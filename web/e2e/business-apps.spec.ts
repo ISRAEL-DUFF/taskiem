@@ -559,3 +559,112 @@ test("a message a company starts: its buttons, its yes, and muted", async ({ pag
   await expect(page.getByRole("switch", { name: "Offers from Gorro" })).toBeChecked();
   expect(patched).toEqual([{ reminders: false }, { reminders: true }, { offers: true }]);
 });
+
+test("a form whose choices come from the company, terms, and a card shared in a chat", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const app = { handle: "gorro", name: "Gorro", about: "Save", colour: "purple", company: "Gorro Technologies Ltd", checked_at: "2026-12-20T09:00:00Z", status: "live", commands: [{ name: "visit", title: "Book a visit" }], asks: ["name"], sees: [], added: false, reminders: true, help: { phone: "+2348031234567" } };
+  type M = { id: string; channel: string; inbound: boolean; kind: string; text: string; created_at: string };
+  const rows: M[] = [];
+  const say = (view: string, more: Record<string, unknown>) => {
+    const m = { id: `m${rows.length + 1}`, channel: "web", inbound: false, kind: "app", text: JSON.stringify({ v: 1, view, handle: "gorro", name: "Gorro", colour: "purple", at: new Date().toISOString(), ...more }), created_at: new Date(Date.now() - 60_000 + rows.length * 1000).toISOString() };
+    rows.push(m);
+    return m;
+  };
+  const share = { title: "₦10,000 a week", sub: "An Ajo with Gorro", pairs: [{ label: "Each turn gets", value: "₦80,000" }, { label: "Order", value: "By draw" }], progress: { value: "6", target: "8 have agreed", percent: 75 }, buttons: [{ label: "Read the rules", link: "https://gorro.example/ajo" }, { label: "Join", command: "join" }] };
+  const terms = { type: "terms", title: "Your offer", sub: "From Gorro Technologies Ltd", terms: { get: { label: "You receive", value: "₦60,000" }, give: { label: "You repay", value: "₦63,000" }, document: { label: "The whole agreement", link: "https://gorro.example/terms" } }, pairs: [{ label: "Interest", value: "₦3,000" }, { label: "Fees", value: "None" }, { label: "In a year, that is", value: "60%" }, { label: "Due", value: "8 January 2027" }, { label: "If you pay late", value: "₦200 a day, ₦3,000 at most" }] };
+  const names = ["Bola Ige", "Ngozi Ade", "Tunde Adeyemi", "Kemi Obi", "Fatima Musa", "Sade Umar", "Chika Eze", "Hauwa Ali"];
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => r.fulfill(json({ messages: rows })));
+  await page.route("**/v1/me/apps", (r) => {
+    if (r.request().method() === "POST") app.added = true;
+    return r.fulfill(json(r.request().method() === "POST" ? { messages: [] } : { apps: [app] }));
+  });
+
+  // A list that depends on the day, and none on a Sunday.
+  say("form", { command: "visit", title: "Book a visit", form: { type: "object", required: ["day", "time"], properties: { day: { type: "string", title: "Day", enum: ["Monday", "Sunday"] }, time: { type: "string", title: "Time", choices: "times", choices_after: ["day"] } } } });
+  let fails = true;
+  await page.route("**/v1/me/apps/gorro/commands/visit/choices/time", (r) => {
+    if (fails) {
+      fails = false;
+      return r.fulfill(json({ error: "Gorro is not answering now. Try again." }, 503));
+    }
+    const { input } = r.request().postDataJSON() as { input: { day: string } };
+    return r.fulfill(json(input.day === "Sunday" ? { choices: [], empty: "We are closed on Sundays." } : { choices: [{ value: "t9", label: "9 in the morning", sub: "With Ada", note: "Free" }, { value: "t2", label: "2 in the afternoon", note: "₦500" }] }));
+  });
+  let asked: unknown;
+  await page.route("**/v1/me/apps/gorro/commands/visit", (r) => {
+    asked = r.request().postDataJSON();
+    return r.fulfill(json({ messages: [say("confirm", { title: "Your offer", request: "r1", state: "asking", answer: terms })] }));
+  });
+  await page.goto("/you/taskiem");
+  await page.getByTestId("app-fill").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Fill in “Day” first.");
+  const day = sheet.getByLabel(/^Day/);
+  await day.selectOption({ label: "Monday" });
+  await expect(sheet).toContainText("Gorro is not answering now.");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await sheet.getByLabel(/2 in the afternoon/).check();
+  await look(page, "more-choices");
+  await day.selectOption({ label: "Sunday" });
+  await expect(sheet).toContainText("We are closed on Sundays.");
+  await expect(sheet.getByRole("button", { name: "Go on" })).toBeDisabled();
+  await day.selectOption({ label: "Monday" });
+  await sheet.getByLabel(/2 in the afternoon/).check();
+  await sheet.getByRole("button", { name: "Go on" }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(asked).toEqual({ input: { day: "Monday", time: "t2" }, form: true, labels: { time: "2 in the afternoon" } });
+  await expect(page.getByTestId("app-yes")).toContainText("Agree");
+  await look(page, "more-terms");
+
+  // People, and their card shared with a group.
+  rows.length = 0;
+  say("answer", { title: "Ajo", answer: { type: "people", title: "Market women", sub: "₦10,000 a week · 8 people", state: { text: "Round 3 of 8", tone: "good" }, people: names.map((name, i) => ({ name, state: i % 3 === 0 ? "waiting" : "done", turn: i === 0 })), pairs: [{ label: "This week", value: "Bola Ige gets ₦80,000" }], buttons: [{ label: "Share it", token: "q1.0", share }] } });
+  say("answer", { title: "Cluster", answer: { type: "people", title: "₦150,000", people: [{ name: "Fatima Musa", sub: "Agreed, 09:40", state: "done" }, { name: "You", sub: "Waiting", state: "waiting", turn: true }, { name: "Sam Udo", sub: "Said no", state: "no" }] } });
+  say("answer", { title: "Rent", answer: { type: "progress", title: "Rent", progress: { value: "₦35,000", target: "₦100,000", percent: 35 } } });
+  const G = "0197aaaa-0000-7000-8000-000000000001";
+  const group = { id: G, name: "Market women", can_post: true, members: 8, unread: 0, member_count: 8 };
+  await page.route(/\/v1\/me\/people(\?|$)/, (r) => r.fulfill(json({ chats: [] })));
+  await page.route(/\/v1\/me\/groups(\?|$)/, (r) => r.fulfill(json({ groups: [group] })));
+  let shared: { card?: unknown } = {};
+  await page.route(`**/v1/me/groups/${G}/messages`, (r) => {
+    shared = r.request().postDataJSON() as typeof shared;
+    return r.fulfill(json({ id: "x" }, 201));
+  });
+  await page.reload();
+  await expect(page.getByText("Market women")).toBeVisible();
+  await look(page, "more-people");
+  await page.getByRole("button", { name: "Share it" }).click();
+  await expect(sheet).toContainText("Gorro will not see your chats.");
+  await sheet.getByLabel(/Market women/).check();
+  await sheet.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(shared.card).toEqual({ type: "app", app: "q1.0" });
+
+  // In a chat: Join adds the app first, then asks it as the one who pressed.
+  const C = "0197aaaa-0000-7000-8000-000000000002";
+  await page.route(`**/v1/me/people/${C}`, (r) => r.fulfill(json({ id: C, name: "Bola Ige", person_id: "p2", unread: 0 })));
+  await page.route(new RegExp(`/v1/me/people/${C}/messages`), (r) => r.fulfill(json({ more: false, messages: [{ id: "c1", mine: false, kind: "card", body: "₦10,000 a week", status: "read", created_at: new Date().toISOString(), card: { type: "app", title: "₦10,000 a week", business: "Gorro", app: { handle: "gorro", name: "Gorro", colour: "purple", share } } }] })));
+  const pressed: unknown[] = [];
+  await page.route("**/v1/me/app-shares", (r) => {
+    pressed.push(r.request().postDataJSON());
+    return r.fulfill(json(app.added ? { messages: [say("confirm", { title: "Join Market women", request: "r2", state: "asking", answer: { ...terms, title: "Join Market women" } })] } : { add: app }));
+  });
+  await page.goto(`/you/people/${C}`);
+  const card = page.getByTestId("people-card");
+  await expect(card).toContainText("Gorro cannot read this chat");
+  await look(page, "more-shared");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await look(page, "more-shared-wide");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await card.getByRole("button", { name: "Join" }).click();
+  await page.getByTestId("app-add-go").click();
+  await page.waitForURL("**/you/taskiem");
+  await expect(page.getByText("Join Market women").last()).toBeVisible();
+  expect(pressed).toEqual([0, 1].map(() => ({ chat: C, message: "c1", button: 1 })));
+});

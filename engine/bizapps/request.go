@@ -38,6 +38,8 @@ const (
 	KindUnlinked = "unlinked"
 	// KindEvent: what a person said to a yes or no the company sent (tell.go).
 	KindEvent = "event"
+	// KindChoices asks what a field of a form may be chosen from.
+	KindChoices = "choices"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.
@@ -76,6 +78,8 @@ type Request struct {
 	Link *LinkStep `json:"link,omitempty"`
 	// Event is the yes or no of a request of kind event.
 	Event *Event `json:"event,omitempty"`
+	// Choices is which list a request of kind choices wants.
+	Choices *ChoicesAsk `json:"choices,omitempty"`
 }
 
 // Customer is who is asking, filled in by Taskiem's server from the person

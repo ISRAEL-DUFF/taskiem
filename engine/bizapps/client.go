@@ -27,6 +27,7 @@ import (
 const (
 	CommandTimeout = 8 * time.Second
 	HomeTimeout    = 3 * time.Second
+	ChoicesTimeout = 3 * time.Second
 )
 
 // Caller calls companies' systems.
@@ -153,9 +154,12 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 	default:
 		return res, &Trouble{Kind: Down, Why: fmt.Sprintf("it answered %d", s), Maybe: s != http.StatusTooManyRequests}
 	}
-	if q.Request.Kind == KindLink {
+	switch q.Request.Kind {
+	case KindLink:
 		res.Reply, err = ReadLink(res.Got, q.Doc, q.Links)
-	} else {
+	case KindChoices:
+		res.Reply, err = ReadChoices(res.Got, q.Doc, q.Links)
+	default:
 		res.Reply, err = ReadReply(res.Got, q.Doc, q.Links)
 	}
 	if err == nil && q.Request.Preview && (res.Reply.Pin != nil || res.Reply.Wait != nil) {

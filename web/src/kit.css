@@ -1385,6 +1385,31 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .ba-pairs > div { display: flex; justify-content: space-between; gap: 14px; padding: 5px 0; font-size: 14.5px; line-height: 1.32; }
 .ba-pairs dt { flex: 0 1 auto; max-width: 55%; color: var(--muted); }
 .ba-pairs dd { margin: 0; font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ba-pairs.big > div { font-size: 16px; }
+.ba-pairs.big dd { font-size: 18px; font-weight: 700; }
+.ba-pairs.big + .ba-pairs { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
+.ba-progress { margin: 11px 0 2px; font-size: 14px; color: var(--muted); }
+.ba-progress > i { display: block; height: 7px; margin-top: 7px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.ba-progress > i > i { display: block; height: 100%; border-radius: 4px; background: var(--ok); }
+.ba-faces { display: flex; flex-wrap: wrap; gap: 9px 7px; margin: 12px 0 4px; padding: 0; list-style: none; }
+.ba-faces > li { position: relative; }
+.ba-faces b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 11.5px; font-weight: 650; background: var(--fact-phone-bg); color: var(--fact-phone-ink); }
+.ba-faces > li:nth-child(4n + 2) b { background: var(--fact-account-bg); color: var(--fact-account-ink); }
+.ba-faces > li:nth-child(4n + 3) b { background: var(--fact-email-bg); color: var(--fact-email-ink); }
+.ba-faces > li:nth-child(4n) b { background: var(--fact-address-bg); color: var(--fact-address-ink); }
+.ba-faces .turn b { outline: 2px solid var(--ok); outline-offset: 1px; }
+.ba-faces svg { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; padding: 1px; border-radius: 50%; background: var(--panel); color: var(--warn); }
+.ba-faces .done svg, .ba-people .done svg { color: var(--ok); }
+.ba-faces .no svg, .ba-people .no svg { color: var(--danger); }
+.ba-people > li:not(.done):not(.no) svg { color: var(--warn); }
+.ba-live { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ba-live legend { margin-bottom: 4px; padding: 0; font-size: 14px; color: var(--muted); }
+.ba-live label { display: flex; align-items: center; gap: 12px; min-height: 50px; margin: 0; padding: 8px 0; font-weight: 400; }
+.ba-live label + label { border-top: 1px solid var(--border); }
+.ba-live input { flex: none; width: 20px; height: 20px; margin: 0; }
+.ba-live .ba-row-words { flex: 1; }
+.ba-live .link { justify-self: start; min-height: 44px; }
+.tk-approval.ba-shared { width: 100%; max-width: none; margin: 0; padding: 8px 6px 2px; border: 0; background: none; box-shadow: none; }
 .ba-rows, .ba-steps, .ba-options, .ba-about { margin: 4px 0 0; padding: 0; list-style: none; }
 .ba-rows > li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
 .ba-rows > li + li, .ba-options > li + li { border-top: 1px solid var(--border); }

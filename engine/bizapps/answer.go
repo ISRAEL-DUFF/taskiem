@@ -28,6 +28,10 @@ const (
 	TypeList  = "list"
 	TypeSteps = "steps"
 	TypeHome  = "home"
+	// Of phase A2 (more.go).
+	TypePeople   = "people"
+	TypeProgress = "progress"
+	TypeTerms    = "terms"
 )
 
 // Limits of an answer.
@@ -46,17 +50,20 @@ const (
 
 // Answer is what a person is shown.
 type Answer struct {
-	Type    string   `json:"type"`
-	Title   string   `json:"title,omitempty"`
-	Sub     string   `json:"sub,omitempty"`
-	Text    string   `json:"text,omitempty"`
-	State   *State   `json:"state,omitempty"`
-	Pairs   []Pair   `json:"pairs,omitempty"`
-	Rows    []Row    `json:"rows,omitempty"`
-	Empty   string   `json:"empty,omitempty"`
-	Steps   []Step   `json:"steps,omitempty"`
-	Tiles   []Tile   `json:"tiles,omitempty"`
-	Buttons []Button `json:"buttons,omitempty"`
+	Type     string    `json:"type"`
+	Title    string    `json:"title,omitempty"`
+	Sub      string    `json:"sub,omitempty"`
+	Text     string    `json:"text,omitempty"`
+	State    *State    `json:"state,omitempty"`
+	Pairs    []Pair    `json:"pairs,omitempty"`
+	Rows     []Row     `json:"rows,omitempty"`
+	Empty    string    `json:"empty,omitempty"`
+	Steps    []Step    `json:"steps,omitempty"`
+	Tiles    []Tile    `json:"tiles,omitempty"`
+	People   []Person  `json:"people,omitempty"`
+	Progress *Progress `json:"progress,omitempty"`
+	Terms    *Terms    `json:"terms,omitempty"`
+	Buttons  []Button  `json:"buttons,omitempty"`
 }
 
 // State is a word about the whole, with its tone: good, warn, bad or none.
@@ -102,6 +109,8 @@ type Button struct {
 	Input   map[string]any `json:"input,omitempty"`
 	Call    string         `json:"call,omitempty"`
 	Link    string         `json:"link,omitempty"`
+	// Share is a card the person may send in one of their own chats.
+	Share *Share `json:"share,omitempty"`
 	// Token presses it: set by Taskiem as the answer is kept, in place of
 	// Input, which is not told to the phone.
 	Token string `json:"token,omitempty"`
@@ -120,6 +129,8 @@ type Reply struct {
 	Link bool    `json:"link,omitempty"`
 	// Linked answers a request of kind link.
 	Linked *LinkReply `json:"linked,omitempty"`
+	// Listed answers a request of kind choices.
+	Listed *Choices `json:"listed,omitempty"`
 }
 
 // Empty reports whether there was nothing to say.
@@ -316,18 +327,15 @@ func (r *reader) answer(a *Answer) {
 	}
 	// Only its own type's parts are read; the rest is let go.
 	pairs, rows, steps, tiles, text, empty := a.Pairs, a.Rows, a.Steps, a.Tiles, a.Text, a.Empty
+	persons, progress, terms := a.People, a.Progress, a.Terms
 	a.Pairs, a.Rows, a.Steps, a.Tiles, a.Text, a.Empty = nil, nil, nil, nil, "", ""
+	a.People, a.Progress, a.Terms = nil, nil, nil
 	switch a.Type {
 	case TypeText:
 		a.Text = r.text("answer.text", text, maxText, true)
 	case TypeCard:
 		a.Text = r.text("answer.text", text, maxText, false)
-		most("pairs", len(pairs), maxPairs)
-		for i, p := range pairs {
-			at := fmt.Sprintf("answer.pairs[%d]", i)
-			l := r.text(at+".label", p.Label, maxTitle, true)
-			a.Pairs = append(a.Pairs, Pair{Label: l, Value: r.figure(at+".value", l, p.Value)})
-		}
+		a.Pairs = r.pairs("answer.pairs", pairs)
 	case TypeList:
 		a.Empty = r.text("answer.empty", empty, maxLine, len(rows) == 0)
 		most("rows", len(rows), maxRows)
@@ -364,8 +372,21 @@ func (r *reader) answer(a *Answer) {
 			l := r.text(at+".label", t.Label, maxLabel, true)
 			a.Tiles = append(a.Tiles, Tile{Label: l, Value: r.figure(at+".value", l, t.Value), Sub: r.text(at+".sub", t.Sub, maxTitle, false)})
 		}
+	case TypePeople:
+		a.Text = r.text("answer.text", text, maxText, false)
+		a.People, a.Pairs = r.people(persons), r.pairs("answer.pairs", pairs)
+	case TypeProgress:
+		if progress == nil {
+			r.fail("answer.progress is missing")
+			return
+		}
+		a.Text = r.text("answer.text", text, maxText, false)
+		a.Progress, a.Pairs = r.progress("answer.progress", progress), r.pairs("answer.pairs", pairs)
+	case TypeTerms:
+		a.Text = r.text("answer.text", text, maxText, false)
+		r.terms(a, terms, pairs)
 	default:
-		r.fail("answer.type is %q, and it is text, card, list, steps or home", a.Type)
+		r.fail("answer.type is %q, and it is text, card, list, steps, people, progress, terms or home", a.Type)
 	}
 }
 
@@ -379,7 +400,9 @@ func (r *reader) buttons(at string, bs []Button) []Button {
 		here := fmt.Sprintf("%s[%d]", at, i)
 		o := Button{Label: r.text(here+".label", b.Label, maxLabel, true)}
 		switch {
-		case b.Command != "" && b.Call == "" && b.Link == "":
+		case b.Share != nil && b.Command == "" && b.Call == "" && b.Link == "":
+			o.Share = r.share(here+".share", b.Share)
+		case b.Command != "" && b.Call == "" && b.Link == "" && b.Share == nil:
 			c, ok := r.doc.Command(b.Command)
 			if !ok {
 				r.fail("%s starts %q, which is not one of the app's commands", here, b.Command)
@@ -395,21 +418,21 @@ func (r *reader) buttons(at string, bs []Button) []Button {
 				}
 			}
 			o.Input = b.Input
-		case b.Call != "" && b.Command == "" && b.Link == "":
+		case b.Call != "" && b.Command == "" && b.Link == "" && b.Share == nil:
 			n, err := phone.Normalise(b.Call)
 			if err != nil {
 				r.fail("%s calls %q, which is not a phone number", here, b.Call)
 				continue
 			}
 			o.Call = n
-		case b.Link != "" && b.Command == "" && b.Call == "":
+		case b.Link != "" && b.Command == "" && b.Call == "" && b.Share == nil:
 			if !ownLink(b.Link, r.links) {
 				r.fail("%s opens a page that is not on a website you have proved is yours", here)
 				continue
 			}
 			o.Link = b.Link
 		default:
-			r.fail("%s does one thing: a command, a call or a link", here)
+			r.fail("%s does one thing: a command, a call, a link or a card to share", here)
 			continue
 		}
 		out = append(out, o)
@@ -521,8 +544,18 @@ func (a *Answer) Words() string {
 	for _, t := range a.Tiles {
 		add(t.Label+": "+t.Value, t.Sub)
 	}
+	if t := a.Terms; t != nil {
+		add(t.Get.Label + ": " + t.Get.Value)
+		add(t.Give.Label + ": " + t.Give.Value)
+	}
+	if p := a.Progress; p != nil {
+		add(p.Value + " of " + p.Target)
+	}
 	for _, p := range a.Pairs {
 		add(p.Label + ": " + p.Value)
+	}
+	for _, p := range a.People {
+		add(map[string]string{"done": "✓ ", "waiting": "○ ", "late": "! ", "no": "✗ "}[p.State]+p.Name, p.Sub)
 	}
 	for _, r := range a.Rows {
 		add(r.Title, r.Sub, r.Value, word(r.State))

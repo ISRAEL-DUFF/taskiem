@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, del, patch, post } from "../api";
-import { SchemaForm } from "../forms/SchemaForm";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import {
@@ -14,17 +13,20 @@ import {
   appsNamed,
   appOld,
   appOver,
+  appPersonWords,
   appStale,
   appStands,
   appTroubleWords,
   appTryAgain,
   findApp,
+  initials,
   isFigure,
   linkHost,
   readApps,
   type AppAnswer,
   type AppButton,
   type AppCard,
+  type AppProgress,
   type PersonApp,
 } from "../lib/bizapps";
 import { clock } from "../lib/linkchat";
@@ -33,8 +35,10 @@ import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
+import { AppFormSheet } from "./BizAppForm";
 import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
 import { SlipAct, SlipActs } from "./ChatBuySlip";
+import { ShareCardSheet } from "./ForwardSheet";
 
 // Business apps in the Taskiem chat on You (docs/spec/business-apps.md §9;
 // the phone app's biz_app_card.dart draws the same). A company sends facts
@@ -72,7 +76,7 @@ function whenWords(at: string): string {
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
 
-export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code"; card: AppCard } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
+export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code"; card: AppCard } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
 
 export interface AppActs {
   /** What the server answered, for the conversation. */
@@ -108,7 +112,17 @@ export function AppFacts({ a, onButton, busy }: { a: AppAnswer; onButton?: (b: A
           ))}
         </ul>
       )}
+      {!!a.people?.length && <People all={a.people} />}
+      {a.progress && <Progress p={a.progress} />}
+      {a.terms && <Pairs pairs={[a.terms.get, a.terms.give].filter((x) => !!x)} big />}
       {!!a.pairs?.length && <Pairs pairs={a.pairs} />}
+      {a.terms?.document && /^https:\/\//.test(a.terms.document.link) && (
+        <p className="ba-sub">
+          <a href={a.terms.document.link} target="_blank" rel="noopener noreferrer">
+            {a.terms.document.label} <span className="ba-link-host">{linkHost(a.terms.document.link)}</span>
+          </a>
+        </p>
+      )}
       {a.type === "list" && rows.length === 0 && <p className="ba-sub">{a.empty || "Nothing here yet."}</p>}
       {shown.length > 0 && (
         <ul className="ba-rows">
@@ -154,9 +168,53 @@ export function AppFacts({ a, onButton, busy }: { a: AppAnswer; onButton?: (b: A
   );
 }
 
-export function Pairs({ pairs }: { pairs: { label: string; value: string }[] }) {
+/** Who has done their part: faces in a row, or a line each when the company
+ * says something of each. */
+function People({ all }: { all: NonNullable<AppAnswer["people"]> }) {
+  const mark = (state?: string) => (state === "done" ? <Icon name="check" /> : state === "no" ? <Icon name="close" /> : state ? <Icon name="clock" /> : null);
+  const lines = all.some((x) => x.sub);
   return (
-    <dl className="ba-pairs">
+    <ul className={lines ? "ba-steps ba-people" : "ba-faces"}>
+      {all.map((x, i) => (
+        <li key={i} className={`${x.state ?? ""}${x.turn ? " turn" : ""}`} title={lines ? undefined : x.name}>
+          {lines ? (
+            <>
+              {mark(x.state) ?? <i aria-hidden="true" />}
+              <span>
+                <span className="ba-row-title">{x.name}</span>
+                {x.sub && <span className="ba-row-sub">{x.sub}</span>}
+              </span>
+            </>
+          ) : (
+            <>
+              <b aria-hidden="true">{initials(x.name)}</b>
+              {mark(x.state)}
+              <span className="sr-only">{x.name}</span>
+            </>
+          )}
+          {(x.turn || x.state) && <span className="sr-only">{[x.turn && "their turn", appPersonWords(x.state)].filter(Boolean).map((w) => `, ${w}`)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Progress({ p }: { p: AppProgress }) {
+  return (
+    <div className="ba-progress">
+      <span>
+        {p.value} of {p.target}
+      </span>
+      <i aria-hidden="true">
+        <i style={{ width: `${Math.min(100, Math.max(0, p.percent))}%` }} />
+      </i>
+    </div>
+  );
+}
+
+export function Pairs({ pairs, big = false }: { pairs: { label: string; value: string }[]; big?: boolean }) {
+  return (
+    <dl className={`ba-pairs${big ? " big" : ""}`}>
       {pairs.map((p, i) => (
         <div key={i}>
           <dt>{p.label}</dt>
@@ -250,7 +308,10 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     }
   };
   const ask = (handle: string, command: string, input: Record<string, unknown> = {}) => void run(() => post<{ messages: TaskiemMessage[] }>(appPath(handle, "commands", command), { input }).then(said));
-  const press = (b: AppButton) => b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
+  const press = (b: AppButton) =>
+    b.token && b.share
+      ? onSheet({ k: "share", name: c.name, token: b.token })
+      : b.token && void run(() => post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said));
   const yes = async () => {
     if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "confirm")).then(said))) setChose("yes");
     onChanged();
@@ -409,12 +470,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
                 No
               </SlipAct>
               <SlipAct disabled={busy} what={`to ${c.title}`} onClick={() => void yes()} testid="app-yes">
-                {busy ? `Asking ${c.name}…` : "Yes"}
+                {busy ? `Asking ${c.name}…` : c.answer?.type === "terms" ? "Agree" : "Yes"}
               </SlipAct>
             </SlipActs>
           ) : (
             <p className="ba-sub" role="status">
-              {c.state === "cancelled" || chose === "no" ? "You said no. Nothing was done." : c.state === "expired" ? "This waited too long, so nothing was done. Ask again if you still want it." : "You said yes"}
+              {c.state === "cancelled" || chose === "no" ? "You said no. Nothing was done." : c.state === "expired" ? "This waited too long, so nothing was done. Ask again if you still want it." : c.answer?.type === "terms" ? "You agreed" : "You said yes"}
             </p>
           )}
         </>,
@@ -679,6 +740,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
 /** The sheet over the chat: Add, a command's form, or Report. */
 export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppSheetOf; onSheet: (s: AppSheetOf | undefined) => void; onSaid: (m: TaskiemMessage[]) => void; onChanged: () => void }) {
   const close = () => onSheet(undefined);
+  if (sheet.k === "share") return <ShareCardSheet card={{ type: "app", app: sheet.token }} sub={`${sheet.name} will not see your chats.`} onClose={close} />;
   if (sheet.k === "report") return <AppReportSheet app={sheet.app} onClose={close} />;
   if (sheet.k === "ask") return <AppAskSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;
   if (sheet.k === "code") return <AppCodeSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;
@@ -744,7 +806,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
 
 export const addApp = (a: PersonApp, reminders: boolean) => post<{ messages: TaskiemMessage[] }>("/v1/me/apps", { handle: a.handle, sees: a.asks ?? [], reminders }).then(said);
 
-function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; onClose: () => void; onReport: () => void; onAdded: (m: TaskiemMessage[]) => void }) {
+export function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; onClose: () => void; onReport: () => void; onAdded: (m: TaskiemMessage[]) => void }) {
   const [reminders, setReminders] = useState(true);
   const act = useAction();
   // Paused, closed or stopped: said, and not offered.
@@ -774,38 +836,6 @@ function AddAppSheet({ app: a, onClose, onReport, onAdded }: { app: PersonApp; o
         <button type="button" className="link" onClick={onReport}>
           Report this app
         </button>
-      </div>
-    </Sheet>
-  );
-}
-
-function AppFormSheet({ card: c, onClose, onSaid }: { card: AppCard; onClose: () => void; onSaid: (m: TaskiemMessage[]) => void }) {
-  const [input, setInput] = useState<Record<string, unknown> | undefined>(c.values);
-  const act = useAction();
-  const missing = (c.form?.required ?? []).some((k) => input?.[k] === undefined || input[k] === "");
-  const go = () =>
-    void act.run(async () => {
-      const r = await post<{ messages: TaskiemMessage[] }>(appPath(c.handle, "commands", c.command ?? ""), { input: input ?? {}, form: true });
-      onSaid(r.messages);
-      onClose();
-    }, false);
-  return (
-    <Sheet
-      title={c.title ?? c.name}
-      sub={c.name}
-      lead={<AppMark name={c.name} colour={c.colour} size={46} />}
-      onClose={onClose}
-      testid="app-form"
-      footer={
-        <button type="button" className="tk-cta" disabled={act.busy || missing} onClick={go}>
-          {act.busy ? `Asking ${c.name}…` : "Go on"}
-        </button>
-      }
-    >
-      <div className="ba-sheet tk-form-body">
-        {c.note && <p className="ba-sub">{c.note}</p>}
-        <SchemaForm schema={c.form} value={input} expressions={false} person onChange={setInput} />
-        <ErrorBox error={act.error} />
       </div>
     </Sheet>
   );

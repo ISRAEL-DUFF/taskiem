@@ -154,7 +154,10 @@ func (c *appCard) reply(r bizapps.Reply) {
 		if b.Command != "" && c.Request != nil {
 			b.Token = c.Request.String() + "." + strconv.Itoa(i)
 		}
-		b.Input = nil
+		if b.Share != nil && c.Request != nil {
+			b.Token = c.Request.String() + "." + strconv.Itoa(i)
+		}
+		b.Input, b.Share = nil, b.Share.Known()
 	}
 	c.View = "answer"
 	if own.Sorry != nil {
@@ -541,10 +544,15 @@ func appValues(fields []whatsapp.Field, said map[string]string, l lang.Tag) map[
 	return out
 }
 
-// appFieldsOf is a command's form, a workflow's read through the door.
+// appFieldsOf is what words may fill in of a command's form, a workflow's
+// read through the door.
 func (s *Server) appFieldsOf(ctx context.Context, person uuid.UUID, a *personApp, cm bizapps.Command) ([]whatsapp.Field, error) {
 	if cm.Workflow == "" {
-		return cm.Fields()
+		fs, err := cm.Fields()
+		live := cm.Live()
+		// A choice only the company's system lists is the person's to make,
+		// on the form: neither words nor the model can name one.
+		return slices.DeleteFunc(fs, func(f whatsapp.Field) bool { return live[f.Name].List != "" }), err
 	}
 	j := &appJob{cmd: cm}
 	err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error { return s.appFormTx(ctx, tx, a, j) })

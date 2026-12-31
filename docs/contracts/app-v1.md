@@ -29,7 +29,7 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | Field | Meaning |
 | --- | --- |
 | `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
-| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start). Answer `204` to a kind you do not know |
+| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start); `choices` for [a field of a form](#choices-from-your-system). Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
@@ -84,11 +84,11 @@ A check to try yours with: key `tak_example`, `t` `1799229720`, body `{"v":1}` g
 
 - A command that only shows something is tried once more by itself, when your system failed quickly. One that took too long is not: the person has waited already.
 - One that changes something is sent once after the person's yes. If we do not hear back, the person is told we do not know, and asking again uses the **same** number, for 7 days.
-- `added` and `removed` are told once, with one more quick try. Do not count on them: the first request from a `customer.id` you do not know is a new person.
+- `added` is told once, with one more quick try; `removed` again for three days until you hear it, under the same number. Do not count on them: the first request from a `customer.id` you do not know is a new person.
 
 ## The answer
 
-Answer `200` with one of these, or `204` when there is nothing to say, within **8 seconds** (**3** for the home card) and 64 KB. Redirects are not followed.
+Answer `200` with one of these, or `204` when there is nothing to say, within **8 seconds** (**3** for the home card and for choices) and 64 KB. Redirects are not followed.
 
 ```json
 {"answer": {"type": "card", "title": "₦45,000", "state": {"text": "On track", "tone": "good"},
@@ -106,14 +106,46 @@ Answer `200` with one of these, or `204` when there is nothing to say, within **
 | `card` | `title`, and `sub`, `state`, `text`, `pairs` (`label`, `value`) | 8 pairs |
 | `list` | `title`, `rows` (`title`, `sub`, `value`, `state`, `button`), and `empty`: what to say when there are none | 20 rows |
 | `steps` | `title`, `steps` (`title`, `sub`, `state`: `done`, `now` or `next`) | 10 steps |
+| `people` | `title`, `people` (`name`, `sub`, `state`: `done`, `waiting`, `late` or `no`, and `turn`: true for whose turn it is), and `sub`, `state`, `text`, `pairs` | 30 people, 8 pairs |
+| `progress` | `title`, `progress` (`value`, `target`, `percent`), and `sub`, `state`, `text`, `pairs` | 8 pairs |
+| `terms` | `title`, `terms`, and `sub`, `text`, `pairs`: see [Terms](#terms) | 12 pairs |
 | `home` | `title`, `tiles` (`label`, `value`, `sub`) | 4 tiles |
 
-- Any answer may have up to 4 `buttons`. Each does one thing: `command` with `input` (one of your own commands), `call` (a phone number), or `link` (an `https` page on a website you proved).
+- Any answer may have up to 4 `buttons`. Each does one thing: `command` with `input` (one of your own commands), `call` (a phone number), `link` (an `https` page on a website you proved), or `share` ([a card for their chats](#a-card-to-share)).
 - `state.tone` is `good`, `warn` or `bad`.
 - Write a figure as it should be read (`"₦45,000"`). A `value` has at most 40 letters and is never cut: a longer one is refused.
 - Titles and labels that are too long are cut with "…". Control characters and `https://` are taken out of words.
 - An account number written beside a bank's name or the word account is shown with its last four digits only.
 - An answer that asks a person to type a PIN (use [`pin`](#your-pin)), a code, a password, a BVN or a card is refused.
+
+### Terms
+
+What a person gets, what they give, and everything else before they agree. Send it as the answer to a **preview**: the button under it says **Agree**, and their yes is the request without `preview`.
+
+```json
+{"answer": {"type": "terms", "title": "Your offer", "sub": "From Gorro Technologies Ltd",
+            "terms": {"loan": {"received": "₦60,000", "repaid": "₦63,000", "interest": "₦3,000", "fees": "None",
+                               "yearly_rate": "60%", "due": "8 January 2027", "late": "₦200 a day, ₦3,000 at most"}},
+            "pairs": [{"label": "Repayments", "value": "3, of ₦21,000"}]}}
+```
+
+- **A loan** goes in `loan`, with every one of those seven. One that is empty is refused, and so are terms that read as a loan's and are not sent as one. Write `"None"` when there is none.
+- **Anything else** (a gym contract, a booking) has `get` and `give`, each a `label` and a `value`, and the rest in `pairs`.
+- `document` is a `label` and a `link` to the whole paper, on a website you proved.
+
+### A card to share
+
+```json
+{"answer": {"type": "people", "title": "Market women", "sub": "₦10,000 a week", "state": {"text": "Round 3 of 8"},
+            "people": [{"name": "Bola Ige", "state": "waiting", "turn": true}, {"name": "Ngozi A.", "state": "done"}],
+            "buttons": [{"label": "Share it", "share": {
+              "title": "₦10,000 a week", "sub": "Market women, an Ajo with Gorro",
+              "pairs": [{"label": "Each turn gets", "value": "₦80,000"}],
+              "progress": {"value": "6", "target": "8 have agreed", "percent": 75},
+              "buttons": [{"label": "Join", "command": "save", "input": {"amount": 10000}}]}}]}}
+```
+
+The person chooses one of their chats or groups, and your card goes there as their message. It has one or two `buttons`, each a `command` or a `link`. Whoever presses **Join** adds your app if they have not, and that command comes to you as **theirs**, with the `input` you put on it: put your invitation's code there. You learn who pressed, and nothing of the chat, who else is in it or who shared it. The card stays as it was shared, and cannot be forwarded.
 
 Anything else is trouble. The person is told in plain words, and you see why under **Activity**:
 
@@ -154,6 +186,16 @@ A command need not be over in one go. Instead of `answer` or `sorry`, send one o
 ```
 
 Up to 20 choices: `value` comes back in `input`, the rest is shown. For something typed, give a `schema` in place of `choices`, written as a field of a form: `{"name": "amount", "schema": {"type": "number", "minimum": 100}}`. Something you always need belongs on the command's form.
+
+### Choices from your system
+
+When a field of a form can only be chosen from what you know (their parcels, the free times on a day), name the list in the document: `"parcel": {"type": "string", "title": "Parcel", "choices": "parcels"}`. As the form opens we send `"kind": "choices"`, with `"choices": {"name": "parcels", "field": "parcel"}` and in `input` what is filled in so far. Answer in **3 seconds**:
+
+```json
+{"choices": [{"value": "SG-1182", "label": "Shoes, to Lekki", "sub": "On the way", "note": "₦1,800"}], "empty": "You have no parcels yet."}
+```
+
+Up to 50. Always give `empty` when the list may be empty. When the choices depend on other fields, say which: `"choices_after": ["day"]`; the list is asked for once they are filled in, and again when one changes. What was chosen comes back as the field's `value`; check it, as anything that comes from outside. Words in a chat never fill such a field in: the person chooses.
 
 ### Your PIN
 
@@ -307,7 +349,7 @@ An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), 
 | `sees` | Any of `name`, `phone`, `email`, `wallet_account` |
 | `home` | A command that answers at once and needs nothing filled in |
 | `commands` | 1 to 24. `help`, `remove`, `report` and `settings` are Taskiem's in every app |
-| `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits. No PIN, password, code, BVN, NIN or card, and no field called `customer` |
+| `commands[].input` | Up to 10 fields: `string`, `number`, `integer` or `boolean`, each with a `title`; `enum`, `format`, limits, or `choices` from [your system](#choices-from-your-system). No PIN, password, code, BVN, NIN or card, and no field called `customer` |
 | `commands[].answers_at_once` | It only reads. Say it only when it is true: nobody is asked first |
 | `commands[].workflow` | The id of a workflow of yours that is a tool for customers, in place of your system. Take `input` and `answers_at_once` out: the workflow says them. Inside it, `trigger.customer` is who is asking |
 | `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |
@@ -316,10 +358,10 @@ An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), 
 
 ## What is tried before it is published
 
-Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
+Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); every list of choices that depends on nothing; a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
 
 What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word, another web address or another key for its PIN, and closing it, ask you for a passkey or an authenticator code.
 
 ## Still to come
 
-Not accepted yet, and refused if sent: `pay`, in phase A3. Choices from your system in a form come later in A2.
+Not accepted yet, and refused if sent: `pay`, in phase A3.

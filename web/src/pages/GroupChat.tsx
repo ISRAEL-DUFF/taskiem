@@ -57,7 +57,8 @@ import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
-import { asDataURL, CardSheet, DeleteAsk, ForwardSheet, PeopleCardView, PeopleTicks, PlaceSheet, PlaceView, REACTION_NAMES, ShareSheet, SplitSheet } from "./PeopleChat";
+import { asDataURL, CardSheet, DeleteAsk, PeopleCardView, PeopleTicks, PlaceSheet, PlaceView, REACTION_NAMES, ShareSheet, SplitSheet } from "./PeopleChat";
+import { ForwardSheet } from "./ForwardSheet";
 import { livePoll, usePeopleLive } from "./PeopleLive";
 
 // A people group on You (docs/spec/people-chatting.md §9, §13; "As built:
@@ -570,6 +571,7 @@ export function GroupChatPage() {
             return (
               <GroupBubble
                 m={m}
+                group={id}
                 first={first}
                 quoted={m.reply_to ? byID.get(m.reply_to) : undefined}
                 sender={m.sender_id ? byPerson.get(m.sender_id) : undefined}
@@ -669,6 +671,7 @@ export function GroupChatPage() {
  * ticks, the warnings on a stranger's message. */
 function GroupBubble({
   m,
+  group,
   first,
   quoted,
   sender,
@@ -690,6 +693,8 @@ function GroupBubble({
   onSavePhoto,
 }: {
   m: GroupMessage;
+  /** The group it is in. */
+  group: string;
   first: boolean;
   quoted?: GroupMessage;
   sender?: GroupMember;
@@ -770,7 +775,7 @@ function GroupBubble({
                   {onEdit && <EditItem onClick={() => (close(), onEdit())} />}
                   {!card && m.body && <SaveAsItem text={m.body} onSave={onSaveAs} close={close} />}
                   {m.attachment?.kind === "photo" && <PhotoAccountItems url={fileURL} message={m.id} close={close} saveAccount={onSavePhoto} />}
-                  {card?.type !== "split" && card?.type !== "basket" && (
+                  {card?.type !== "split" && card?.type !== "basket" && card?.type !== "app" && (
                     <PopItem icon="forward" onClick={() => (close(), onSheet("forward"))}>
                       Forward
                     </PopItem>
@@ -846,7 +851,7 @@ function GroupBubble({
           <Icon name="minus" /> {m.mine ? "You deleted this message" : "This message was deleted"}
         </span>
       )}
-      {card && <PeopleCardView card={card} onOpen={card.type !== "split" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} wallet={wallet} />}
+      {card && <PeopleCardView card={card} at={live && !m.local ? { group, message: m.id } : undefined} onOpen={card.type !== "split" ? () => onSheet("card") : undefined} mine={m.mine} onPaid={card.type === "split" && live && current ? onPaid : undefined} busy={busy} wallet={wallet} />}
       {m.attachment && !m.deleted && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : fileURL} preview={m.localPreview} who={who} mine={m.mine} />}
       {m.location && !m.deleted && <PlaceView place={m.location} />}
       {m.preview && !m.deleted && !m.local && <LinkCard p={m.preview} src={previewURL} />}

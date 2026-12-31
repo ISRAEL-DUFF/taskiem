@@ -60,11 +60,11 @@ final _home = {
   ],
 };
 
-Map<String, dynamic> _card(String view, [Map<String, dynamic> more = const {}]) => {'v': 1, 'view': view, 'handle': 'gorro', 'name': 'Gorro', 'colour': 'green', 'at': '2026-12-29T13:22:00Z', ...more};
+Map<String, dynamic> appCard(String view, [Map<String, dynamic> more = const {}]) => {'v': 1, 'view': view, 'handle': 'gorro', 'name': 'Gorro', 'colour': 'green', 'at': '2026-12-29T13:22:00Z', ...more};
 
 /// The server, with its conversation.
-class _World {
-  _World({bool added = true}) : app = _gorro(added: added) {
+class AppWorld {
+  AppWorld({bool added = true}) : app = _gorro(added: added) {
     api.routes['GET /v1/me/taskiem-chat'] = (_) => {'messages': [for (final r in rows) _row(r)]};
     api.routes['GET /v1/me/chat/actions'] = (_) => {'topics': <Object>[]};
     api.routes['GET /v1/me/apps'] = (_) => {'apps': [if (app['added'] == true) app]};
@@ -77,7 +77,7 @@ class _World {
     };
     api.routes['POST /v1/me/apps'] = (_) {
       app = _gorro(added: true);
-      return _says(_card('answer', {'answer': _home}));
+      return says(appCard('answer', {'answer': _home}));
     };
     api.routes['POST /v1/me/apps/gorro/report'] = (_) => http.Response(jsonEncode({'reported': true, 'words': 'Thank you. Taskiem’s people will look at Gorro.'}), 202, headers: {'content-type': 'application/json; charset=utf-8'});
     api.routes['GET /v1/me/apps/gorro/sent'] = (_) => {
@@ -100,7 +100,7 @@ class _World {
   final api = Api();
   Map<String, dynamic> app;
   final rows = <Map<String, dynamic>>[];
-  final answers = <String, Map<String, dynamic>>{'/gorro': _card('answer', {'answer': _home})};
+  final answers = <String, Map<String, dynamic>>{'/gorro': appCard('answer', {'answer': _home})};
 
   Map<String, dynamic> _row(Map<String, dynamic> r) {
     final n = rows.indexOf(r);
@@ -115,7 +115,7 @@ class _World {
   }
 
   /// Said by the server, in the conversation from now.
-  Map<String, dynamic> _says(Map<String, dynamic> card) {
+  Map<String, dynamic> says(Map<String, dynamic> card) {
     rows.add({'kind': 'app', 'card': card});
     return {'messages': [_row(rows.last)]};
   }
@@ -146,7 +146,7 @@ void main() {
   setUpAll(loadFonts);
 
   testWidgets('"/gor" of an app not added finds nothing; "/gorro" offers it, its sheet says what it sees, and its home card comes', (t) async {
-    final w = _World(added: false);
+    final w = AppWorld(added: false);
     await w.open(t);
     await _type(t, '/gorr');
     expect(_says('Save, borrow and ajo'), findsNothing);
@@ -167,8 +167,8 @@ void main() {
   });
 
   testWidgets('an added app: what it does after its name, said as words', (t) async {
-    final w = _World();
-    w.answers['/gorro save'] = _card('form', {
+    final w = AppWorld();
+    w.answers['/gorro save'] = appCard('form', {
       'command': 'save',
       'title': 'Save money',
       'form': {
@@ -195,7 +195,7 @@ void main() {
     await press(t, find.text('Save money'));
     expect(w.api.sent('POST', '/v1/me/taskiem-chat').map(w.api.body).single, {'text': '/gorro save'});
     expect(_words(t), '');
-    w.api.routes['POST /v1/me/apps/gorro/commands/save'] = (r) => w._says(_card('confirm', {'command': 'save', 'title': 'Save money', 'request': 'q9', 'state': 'asking', 'pairs': [{'label': 'How much', 'value': '₦20,000'}, {'label': 'Which plan', 'value': 'Rent'}]}));
+    w.api.routes['POST /v1/me/apps/gorro/commands/save'] = (r) => w.says(appCard('confirm', {'command': 'save', 'title': 'Save money', 'request': 'q9', 'state': 'asking', 'pairs': [{'label': 'How much', 'value': '₦20,000'}, {'label': 'Which plan', 'value': 'Rent'}]}));
     await press(t, find.text('Fill it in'));
     expect(find.byType(AppFormSheet), findsOneWidget);
     await looks(t, 'app-form');
@@ -203,11 +203,11 @@ void main() {
   });
 
   testWidgets('the home card, a card and a list: buttons go by their token', (t) async {
-    final w = _World();
-    w.api.routes['POST /v1/me/app-buttons/q1.0'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'Your ₦20,000 is saved.'}}));
+    final w = AppWorld();
+    w.api.routes['POST /v1/me/app-buttons/q1.0'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'Your ₦20,000 is saved.'}}));
     await w.open(t, [
-      _card('answer', {'answer': _home}),
-      _card('answer', {
+      appCard('answer', {'answer': _home}),
+      appCard('answer', {
         'command': 'loan', 'title': 'Loan',
         'answer': {
           'type': 'card', 'title': '₦105,000', 'sub': 'left to pay on your loan', 'state': {'text': 'On time', 'tone': 'good'},
@@ -225,12 +225,12 @@ void main() {
   });
 
   testWidgets('a list and steps, and the rest of a long list', (t) async {
-    final w = _World();
+    final w = AppWorld();
     await w.open(t, [
-      _card('answer', {
+      appCard('answer', {
         'answer': {'type': 'steps', 'title': 'Waybill 4471', 'sub': 'Lagos to Ibadan', 'steps': [{'title': 'Picked up', 'sub': 'Yaba, Monday 10:12', 'state': 'done'}, {'title': 'On the road', 'sub': 'Left Lagos this morning', 'state': 'now'}, {'title': 'With you', 'sub': 'Tuesday', 'state': 'next'}], 'buttons': [{'label': 'Call the rider', 'call': '+2348030000000'}]},
       }),
-      _card('answer', {
+      appCard('answer', {
         'answer': {'type': 'list', 'title': 'Your savings', 'rows': [for (var i = 1; i < 9; i++) {'title': 'Plan $i', 'sub': 'Since May', 'value': '₦${i}0,000', if (i == 2) 'state': {'text': 'Late', 'tone': 'bad'}}]},
       }),
     ]);
@@ -242,11 +242,11 @@ void main() {
   });
 
   testWidgets('a yes goes once, and the card then says it; a no asks nothing', (t) async {
-    final w = _World();
-    final asks = _card('confirm', {'command': 'save', 'title': 'Save money', 'request': 'q9', 'state': 'asking', 'pairs': [{'label': 'How much', 'value': '₦20,000'}, {'label': 'Which plan', 'value': 'Rent'}]});
+    final w = AppWorld();
+    final asks = appCard('confirm', {'command': 'save', 'title': 'Save money', 'request': 'q9', 'state': 'asking', 'pairs': [{'label': 'How much', 'value': '₦20,000'}, {'label': 'Which plan', 'value': 'Rent'}]});
     w.api.routes['POST /v1/me/app-requests/q9/confirm'] = (_) {
       asks['state'] = 'done';
-      return w._says(_card('answer', {'answer': {'type': 'text', 'text': 'Saved. Rent now has ₦60,000.'}}));
+      return w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'Saved. Rent now has ₦60,000.'}}));
     };
     await w.open(t, [asks]);
     await looks(t, 'app-confirm');
@@ -260,17 +260,17 @@ void main() {
   });
 
   testWidgets('trouble shows the last card with its time, one in doubt asks again, and one stopped says why', (t) async {
-    final w = _World();
-    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'You have ₦120,000.'}}));
+    final w = AppWorld();
+    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'You have ₦120,000.'}}));
     await w.open(t, [
-      _card('trouble', {'command': 'balance', 'title': 'Balance', 'trouble': 'down', 'last': _home, 'last_at': '2026-12-29T13:20:00Z', 'help': {'phone': '+2348031234567'}}),
-      _card('unknown', {'command': 'save', 'title': 'Save money', 'request': 'q8', 'state': 'unknown'}),
+      appCard('trouble', {'command': 'balance', 'title': 'Balance', 'trouble': 'down', 'last': _home, 'last_at': '2026-12-29T13:20:00Z', 'help': {'phone': '+2348031234567'}}),
+      appCard('unknown', {'command': 'save', 'title': 'Save money', 'request': 'q8', 'state': 'unknown'}),
     ]);
     expect(_says('Gorro is not answering now. What you see below is from'), findsOneWidget);
     await looks(t, 'app-trouble');
     await press(t, find.text('Try again'));
     expect(_says('You have ₦120,000.'), findsOneWidget);
-    w.api.routes['POST /v1/me/app-requests/q8/confirm'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'It was saved.'}}));
+    w.api.routes['POST /v1/me/app-requests/q8/confirm'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'It was saved.'}}));
     await press(t, find.text('Ask again'));
     expect(_says('It was saved.'), findsOneWidget);
     await drain(t);
@@ -278,7 +278,7 @@ void main() {
 
   testWidgets('a link to an app: added from its sheet, or its commands ready in the box', (t) async {
     phone(t, 844);
-    final w = _World(added: false);
+    final w = AppWorld(added: false);
     Widget at(String app) => TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: YouTaskiemScreen(auth: w.api.auth(), follow: false, now: () => _at, app: app));
     await t.pumpWidget(at('gorro'));
     await settle(t);
@@ -297,12 +297,12 @@ void main() {
   });
 
   testWidgets('several commands to choose from, help, and one to remove', (t) async {
-    final w = _World();
+    final w = AppWorld();
     Map<String, dynamic> option(String handle, String name, String colour, String command, String title) => {'handle': handle, 'name': name, 'colour': colour, 'command': command, 'title': title, 'about': 'What you have saved', 'values': {'plan': 'Rent'}};
-    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'Rent has ₦40,000.'}}));
+    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'Rent has ₦40,000.'}}));
     await w.open(t, [
-      _card('pick', {'options': [option('gorro', 'Gorro', 'green', 'balance', 'Balance'), option('kudi', 'Kudi', 'purple', 'balance', 'Balance')]}),
-      _card('remove', {}),
+      appCard('pick', {'options': [option('gorro', 'Gorro', 'green', 'balance', 'Balance'), option('kudi', 'Kudi', 'purple', 'balance', 'Balance')]}),
+      appCard('remove', {}),
     ]);
     await looks(t, 'app-pick');
     await press(t, find.text('Remove'));
@@ -314,7 +314,7 @@ void main() {
 
   testWidgets('Your apps: one opened, its reminders off, what went to it, reported and removed', (t) async {
     phone(t, 844);
-    final w = _World();
+    final w = AppWorld();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: AppsPage(auth: w.api.auth(), now: () => _at)));
     await settle(t);
     await looks(t, 'apps-yours');
@@ -348,9 +348,9 @@ void main() {
   });
 
   testWidgets('cards that are old: asked again after an hour, no buttons after a week, and one never known says to call', (t) async {
-    final w = _World();
-    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w._says(_card('answer', {'answer': {'type': 'text', 'text': 'You have ₦130,000.'}, 'at': _at.toIso8601String()}));
-    Map<String, dynamic> balance(String at, String value, String button) => _card('answer', {
+    final w = AppWorld();
+    w.api.routes['POST /v1/me/apps/gorro/commands/balance'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'You have ₦130,000.'}, 'at': _at.toIso8601String()}));
+    Map<String, dynamic> balance(String at, String value, String button) => appCard('answer', {
       'at': at,
       'command': 'balance',
       'title': 'Balance',
@@ -364,7 +364,7 @@ void main() {
     await w.open(t, [
       balance('2026-12-20T09:00:00Z', 'Eight days ago', 'Save old'),
       balance('2026-12-29T12:00:00Z', 'Two hours ago', 'Save now'),
-      _card('unknown', {'command': 'save', 'title': 'Save money', 'request': 'q8', 'state': 'lost', 'help': {'phone': '+2348031234567'}}),
+      appCard('unknown', {'command': 'save', 'title': 'Save money', 'request': 'q8', 'state': 'lost', 'help': {'phone': '+2348031234567'}}),
     ]);
     expect(find.text('Save old'), findsNothing);
     expect(find.text('Save now'), findsOneWidget);
@@ -379,11 +379,11 @@ void main() {
   });
 
   testWidgets('one kept says so, and a form says what did not fit', (t) async {
-    final w = _World();
+    final w = AppWorld();
     w.api.routes['POST /v1/me/apps/gorro/commands/save'] = (_) => http.Response(jsonEncode({'error': 'How much: it must be 1 or more.'}), 422, headers: {'content-type': 'application/json; charset=utf-8'});
     await w.open(t, [
-      _card('remove', {}),
-      _card('form', {
+      appCard('remove', {}),
+      appCard('form', {
         'command': 'save',
         'title': 'Save money',
         'note': 'How much: it must be 100 or more.',

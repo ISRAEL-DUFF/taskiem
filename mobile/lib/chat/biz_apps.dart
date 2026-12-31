@@ -12,14 +12,16 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/icon.dart';
+import '../kit/kit.dart' show TkLink;
 import '../kit/mobile.dart';
 import '../kit/open_chats.dart' show TkMiddleSheet;
 import '../kit/open_money.dart';
-import '../kit/sheet.dart' show TkCta;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'discover.dart' show discoverReportReasons;
-import 'made_tools.dart' show FormValues, SchemaForm, schemaFields;
+import 'groups.dart' show pickOneOf;
+import 'made_tools.dart' show FormValues, SchemaField, SchemaForm, schemaFields;
 import 'my_chat.dart' show sayFailure;
 import 'people.dart' show PeopleReportFields;
 import 'tags.dart';
@@ -96,6 +98,9 @@ String appStands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.
 /// Something asked of an app before (GET …/sent).
 typedef AppSent = ({String title, String state, String trouble, DateTime? at, List<(String, String)> values});
 
+/// One to choose from a company's own list.
+typedef AppChoice = ({String value, String label, String sub, String note});
+
 /// A person's apps on the server.
 class AppsApi {
   AppsApi(this.auth);
@@ -150,8 +155,21 @@ class AppsApi {
 
   /// A command asked with what was filled in: what it answered, as messages.
   /// [form]: filled in on a sheet still open, where what does not fit is said.
-  Future<List<TaskiemMessage>> ask(String handle, String command, Map<String, dynamic> input, {bool form = false}) async =>
-      _said(await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}', body: {'input': input, if (form) 'form': true}));
+  Future<List<TaskiemMessage>> ask(String handle, String command, Map<String, dynamic> input, {bool form = false, Map<String, String> labels = const {}}) async =>
+      _said(await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}', body: {'input': input, if (form) 'form': true, if (labels.isNotEmpty) 'labels': labels}));
+
+  /// What a field may be chosen from, asked of the company's own system.
+  Future<({List<AppChoice> choices, String empty})> choices(String handle, String command, String field, Map<String, dynamic> input) async {
+    final j = await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}/choices/${Uri.encodeComponent(field)}', body: {'input': input});
+    return (choices: [for (final x in _maps(j['choices'])) (value: _s(x['value']), label: _s(x['label']), sub: _s(x['sub']), note: _s(x['note']))], empty: _s(j['empty']));
+  }
+
+  /// A button of an app's card in a chat between people pressed: what it
+  /// answered in the Taskiem chat, or the app to add first.
+  Future<PersonApp?> pressShare({String? chat, String? group, required String message, required int button}) async {
+    final j = await _send('POST', '/v1/me/app-shares', body: {'chat': ?chat, 'group': ?group, 'message': message, 'button': button});
+    return j['add'] is Map ? PersonApp.fromJson((j['add'] as Map).cast<String, dynamic>()) : null;
+  }
 
   /// Yes; or asked again, for one nobody knows the end of.
   Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/confirm'));
@@ -380,8 +398,39 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
   void initState() {
     super.initState();
     for (final b in _values.boxes.values) {
-      b.addListener(() => setState(() {}));
+      b.addListener(_changed);
     }
+    _was = _values.input();
+  }
+
+  /// The words of what was chosen from the company's own lists.
+  final _labels = <String, String>{};
+  Map<String, dynamic> _was = const {};
+
+  static List<String> _after(SchemaField f) => [for (final x in f.prop['choices_after'] is List ? f.prop['choices_after'] as List : const []) if (x is String) x];
+
+  /// A list that depends on what changed is chosen from again.
+  void _changed() {
+    var now = _values.input();
+    // One that depends on another list goes with it.
+    for (var i = 0; i < _values.fields.length; i++) {
+      final gone = [for (final f in _values.fields) if (f.kind == 'live' && _values.picked[f.name] != null && _after(f).any((k) => now[k] != _was[k])) f.name];
+      if (gone.isEmpty) break;
+      for (final k in gone) {
+        _values.picked[k] = null;
+      }
+      now = _values.input();
+    }
+    setState(() => _was = now);
+  }
+
+  /// What must be filled in before [f]'s list can be read; null when all is.
+  String? _firstBefore(SchemaField f) {
+    final now = _values.input();
+    for (final k in _after(f)) {
+      if (now[k] == null) return _values.fields.where((x) => x.name == k).firstOrNull?.label ?? k;
+    }
+    return null;
   }
 
   /// What was wrong with what was heard, until it is put right.
@@ -396,7 +445,7 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
   Future<void> _go() async {
     setState(() => (busy = true, error = null));
     try {
-      final got = await keeping(AppsApi(widget.auth).ask(widget.handle, widget.command, _values.input(), form: true));
+      final got = await keeping(AppsApi(widget.auth).ask(widget.handle, widget.command, _values.input(), form: true, labels: {for (final e in _labels.entries) if (_values.picked[e.key] != null) e.key: e.value}));
       if (mounted) Navigator.of(context).pop(got);
     } on Object catch (e) {
       if (mounted) setState(() => (busy = false, error = sayFailure(e)));
@@ -415,10 +464,143 @@ class _AppFormSheetState extends State<AppFormSheet> with TkSending {
     children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: SchemaForm(values: _values, onChanged: () => setState(() {}), busy: busy),
+        child: SchemaForm(
+          values: _values,
+          onChanged: _changed,
+          busy: busy,
+          live: (f) => AppLiveField(
+            key: ValueKey(f.name),
+            auth: widget.auth,
+            handle: widget.handle,
+            name: widget.name,
+            command: widget.command,
+            field: f,
+            input: _values.input(),
+            first: _firstBefore(f),
+            on: _values.picked[f.name] as String?,
+            shown: _labels[f.name],
+            onPick: (c) {
+              _values.picked[f.name] = c?.value;
+              _labels[f.name] = c?.label ?? '';
+              _changed();
+            },
+          ),
+        ),
       ),
     ],
   );
+}
+
+/// A field chosen from a list only the company knows: read from its system
+/// as the form opens, and again when what it depends on changes.
+class AppLiveField extends StatefulWidget {
+  const AppLiveField({super.key, required this.auth, required this.handle, required this.name, required this.command, required this.field, required this.input, required this.first, required this.on, required this.shown, required this.onPick});
+  final Auth auth;
+  final String handle, name, command;
+  final SchemaField field;
+  final Map<String, dynamic> input;
+
+  /// What to fill in before it.
+  final String? first;
+  final String? on, shown;
+  final void Function(AppChoice? c) onPick;
+
+  @override
+  State<AppLiveField> createState() => _AppLiveFieldState();
+}
+
+class _AppLiveFieldState extends State<AppLiveField> {
+  ({List<AppChoice> choices, String empty})? _got;
+  String? _wrong;
+  int _turn = 0;
+  Timer? _soon;
+  String _asked = '';
+
+  String get _asks => [for (final k in _AppFormSheetState._after(widget.field)) '${widget.input[k]}'].join('\n');
+
+  @override
+  void initState() {
+    super.initState();
+    _asked = _asks;
+    if (widget.first == null) unawaited(_read());
+  }
+
+  @override
+  void didUpdateWidget(AppLiveField old) {
+    super.didUpdateWidget(old);
+    if (_asks == _asked) return;
+    _asked = _asks;
+    _turn++;
+    _soon?.cancel();
+    _got = null;
+    _wrong = null;
+    // What they type is let settle first.
+    if (widget.first == null) _soon = Timer(const Duration(milliseconds: 400), () => unawaited(_read()));
+  }
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final mine = ++_turn;
+    if (_wrong != null) setState(() => _wrong = null);
+    try {
+      final got = await AppsApi(widget.auth).choices(widget.handle, widget.command, widget.field.name, widget.input);
+      if (mounted && mine == _turn) setState(() => _got = got);
+    } on Object catch (e) {
+      if (mounted && mine == _turn) setState(() => _wrong = sayFailure(e));
+    }
+  }
+
+  Future<void> _pick() async {
+    final all = _got!.choices;
+    final f = widget.field;
+    final got = await pickOneOf(
+      context,
+      title: f.label,
+      value: widget.on,
+      subLines: 2,
+      searchHint: all.length > 8 ? 'Search' : null,
+      choices: [
+        for (final c in all) (c.value, c.label, [c.sub, c.note].where((x) => x.isNotEmpty).join(' · ')),
+        if (!f.required && widget.on != null) ('', 'None', ''),
+      ],
+    );
+    if (got == null || !mounted) return;
+    widget.onPick(all.where((c) => c.value == got).firstOrNull);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.field;
+    final got = _got;
+    Widget says(String words) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Semantics(liveRegion: true, child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
+    );
+    return TkKitField(
+      label: f.required ? f.label : '${f.label} (optional)',
+      hint: f.hint,
+      field: false,
+      child: widget.first != null
+          ? says('Fill in “${widget.first}” first.')
+          : _wrong != null
+          ? Row(
+              children: [
+                Expanded(child: says(_wrong!)),
+                TkLink(label: 'Try again', bold: true, onTap: () => unawaited(_read())),
+              ],
+            )
+          : got == null
+          ? says('Asking ${widget.name}…')
+          : got.choices.isEmpty
+          ? says(got.empty)
+          : TkPickBox(label: f.label, shown: widget.on == null ? 'Choose…' : widget.shown ?? 'Chosen', empty: widget.on == null, onTap: () => unawaited(_pick())),
+    );
+  }
 }
 
 /// What "/" and a word finds among the apps: those the person added, by

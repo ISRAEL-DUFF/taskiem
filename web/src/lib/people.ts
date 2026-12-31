@@ -1,3 +1,4 @@
+import type { AppShareCard } from "./bizapps";
 import type { LinkPreview } from "./linkchat";
 // People chatting with people (docs/spec/people-chatting.md, decision 0069),
 // stage 5a on the web: what the API answers for You's one Chats list, a
@@ -176,10 +177,12 @@ export interface PayoutAccount {
 
 /** A card in a people chat (§10.1, §11 A). */
 export interface PeopleCard {
-  type: "product" | "business" | "order" | "delivery" | "split" | "basket" | "saved";
+  type: "product" | "business" | "order" | "delivery" | "split" | "basket" | "saved" | "app";
   title: string;
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
+  /** An app's card, as the company made it. */
+  app?: AppShareCard;
   business_id?: string;
   business?: string;
   area?: string;
@@ -215,6 +218,8 @@ export interface CardAsk {
   /** A saved thing to share: one of the sender's own; confirm says yes to
    * sharing what is sensitive in it. */
   saved?: SavedShare;
+  /** An app's: the token of the Share button of its answer. */
+  app?: string;
 }
 
 export interface PeopleAttachment {
@@ -415,7 +420,7 @@ function nairaPlain(kobo: number): string {
 
 /** A card's line above its title. */
 export function cardKind(c: Pick<PeopleCard, "type">): string {
-  return { product: "Product", business: "Business", order: "Order", delivery: "Delivery", split: "Your share", basket: "Order together", saved: "Shared" }[c.type];
+  return { product: "Product", business: "Business", order: "Order", delivery: "Delivery", split: "Your share", basket: "Order together", saved: "Shared", app: "From an app" }[c.type];
 }
 
 /** The code in a person's link, typed or pasted as a link or bare: "", when it is not one. */

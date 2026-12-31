@@ -412,6 +412,9 @@ func (c Command) Fields() ([]whatsapp.Field, error) {
 		if err := fieldProblem(name, p); err != nil {
 			return nil, err
 		}
+		if err := liveProblem(name, p, schema.Properties); err != nil {
+			return nil, err
+		}
 	}
 	raw := c.schema()
 	if err := schemacheck.New(formID, raw).Check(); err != nil {
@@ -425,7 +428,7 @@ func (c Command) Fields() ([]whatsapp.Field, error) {
 }
 
 // fieldKeys are what a field may say.
-var fieldKeys = []string{"type", "title", "description", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "x-field", "default"}
+var fieldKeys = []string{"type", "title", "description", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "x-field", "default", "choices", "choices_after"}
 
 func fieldProblem(name string, p map[string]json.RawMessage) error {
 	if name == "customer" {
@@ -435,9 +438,6 @@ func fieldProblem(name string, p map[string]json.RawMessage) error {
 		return fmt.Errorf("%q cannot be a field's name: use small letters, digits and underscores.", name) //nolint:revive,staticcheck // a sentence for a person
 	}
 	for k := range p {
-		if k == "choices" {
-			return fmt.Errorf("%s: choices that come from your system are not here yet. List them with enum.", name) //nolint:revive,staticcheck // a sentence for a person
-		}
 		if !slices.Contains(fieldKeys, k) {
 			return fmt.Errorf("%s: a field cannot say %q.", name, k) //nolint:revive,staticcheck // a sentence for a person
 		}
@@ -475,7 +475,10 @@ func fieldProblem(name string, p map[string]json.RawMessage) error {
 
 // schema is the form as a schema an answer is checked with: nothing beside
 // its fields, and no string longer than a form should send.
-func (c Command) schema() json.RawMessage {
+func (c Command) schema() json.RawMessage { return c.schemaWith(false) }
+
+// schemaWith keeps where choices come from too, for the screen that asks.
+func (c Command) schemaWith(live bool) json.RawMessage {
 	if len(bytes.TrimSpace(c.Input)) == 0 {
 		return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`)
 	}
@@ -489,6 +492,10 @@ func (c Command) schema() json.RawMessage {
 		if p, _ := v.(map[string]any); p != nil && p["type"] == "string" && p["maxLength"] == nil && p["enum"] == nil {
 			p["maxLength"] = maxFieldLong
 		}
+		if p, _ := v.(map[string]any); p != nil && !live {
+			delete(p, "choices")
+			delete(p, "choices_after")
+		}
 	}
 	out, _ := json.Marshal(m)
 	return out
@@ -500,7 +507,7 @@ func (c Command) Schema() map[string]any {
 		return nil
 	}
 	var m map[string]any
-	_ = json.Unmarshal(c.schema(), &m)
+	_ = json.Unmarshal(c.schemaWith(true), &m)
 	return m
 }
 

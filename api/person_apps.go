@@ -45,7 +45,7 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -84,6 +84,8 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/say", y(s.sayAppRequest))
 	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
+	r.Post("/me/apps/{handle}/commands/{command}/choices/{field}", y(s.appChoices))
+	r.Post("/me/app-shares", y(s.pressAppShare))
 }
 
 // appStateNow is a request's state as it is now: a "yes?" nobody answered
@@ -400,7 +402,9 @@ type appJob struct {
 	turn  int
 	tries int // how often it was sent for real, after the yes
 	asked []appAsked
-	pin   string
+	// labels are the words of what was chosen from the company's own lists.
+	labels map[string]string
+	pin    string
 }
 
 // appToolJob is the customers' tool behind a command.
@@ -490,6 +494,12 @@ var errAppCommandGone = errors.New("the command is not available")
 // will happen (to say yes to), its form when something is missing, or what
 // went wrong; as a card.
 func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command string, input map[string]any) (appCard, error) {
+	return s.askAppAs(ctx, who, a, command, input, nil)
+}
+
+// askAppAs is askApp with the words of what was chosen from the company's
+// own lists.
+func (s *Server) askAppAs(ctx context.Context, who appWho, a *personApp, command string, input map[string]any, labels map[string]string) (appCard, error) {
 	card := newAppCard(a)
 	if a.Status != "live" {
 		return card.off(a), nil
@@ -505,7 +515,7 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 		return card, errAppBusy
 	}
 	card.Command, card.Title, card.Values = c.Name, c.Label(), input
-	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, home: a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
+	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), home: a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
 		return card, err
@@ -528,8 +538,14 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, input) VALUES ($1, $2, $3, $4, $5, 'command', $6, 'working', $7, $8)`,
-			j.id, a.Tenant, who.person, j.cust.ID, a.Version, c.Name, j.reads, sent); err != nil {
+		var asked map[string]any
+		if len(j.labels) > 0 {
+			if asked, err = s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, appAskedSealed{Labels: j.labels}); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, input, asked) VALUES ($1, $2, $3, $4, $5, 'command', $6, 'working', $7, $8, $9)`,
+			j.id, a.Tenant, who.person, j.cust.ID, a.Version, c.Name, j.reads, sent, asked); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE person_apps SET last_used_at = now() WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
@@ -577,7 +593,7 @@ func (s *Server) previewApp(ctx context.Context, a *personApp, j *appJob, card a
 		}
 		reply = res.Reply
 	}
-	card.View, card.State, card.Pairs = "confirm", "asking", append(appPairs(j.fields, j.input), askedPairs(j.asked)...)
+	card.View, card.State, card.Pairs = "confirm", "asking", append(appPairs(j.fields, j.input, j.labels), askedPairs(j.asked)...)
 	if reply.Answer != nil {
 		// Nothing to press in it but yes and no.
 		ans := *reply.Answer
@@ -594,8 +610,9 @@ func (s *Server) previewApp(ctx context.Context, a *personApp, j *appJob, card a
 	return card, err
 }
 
-// appPairs are a filled form in words.
-func appPairs(fields []whatsapp.Field, input map[string]any) []bizapps.Pair {
+// appPairs are a filled form in words; labels are those of what was chosen
+// from the company's own lists.
+func appPairs(fields []whatsapp.Field, input map[string]any, labels map[string]string) []bizapps.Pair {
 	var out []bizapps.Pair
 	for _, f := range fields {
 		v, ok := input[f.Name]
@@ -615,7 +632,7 @@ func appPairs(fields []whatsapp.Field, input map[string]any) []bizapps.Pair {
 		default:
 			w = fmt.Sprint(x)
 		}
-		out = append(out, bizapps.Pair{Label: cmp.Or(f.Title, f.Name), Value: w})
+		out = append(out, bizapps.Pair{Label: cmp.Or(f.Title, f.Name), Value: cmp.Or(labels[f.Name], w)})
 	}
 	return out
 }
@@ -1061,7 +1078,7 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 			return errAppRequestGone
 		}
 		j.input = in
-		if j.asked = s.openAppAsked(ctx, tx, a.Tenant, asked); state != "asking" {
+		if j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked); state != "asking" {
 			j.turn = turn // about that same turn again, never a new one
 		}
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
@@ -1108,32 +1125,12 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 // pressApp presses a button of an answer the person was given: the app's
 // own command, with the values the company put on it.
 func (s *Server) pressApp(ctx context.Context, who appWho, token string) (appCard, error) {
-	id, n, ok := strings.Cut(token, ".")
-	at, err := strconv.Atoi(n)
-	if !ok || err != nil {
-		return appCard{}, errAppRequestGone
-	}
-	req, a, err := s.myAppRequest(ctx, who.person, id)
+	b, a, err := s.appButtonOf(ctx, who.person, token)
 	if err != nil {
 		return appCard{}, err
 	}
-	var b *bizapps.Button
-	if err := s.appDoorTx(ctx, who.person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
-		var env map[string]any
-		if err := tx.QueryRow(ctx, `SELECT answer FROM app_requests WHERE id = $1 AND person_id = $2`, req, who.person).Scan(&env); err != nil {
-			return err
-		}
-		if got := s.openAppReply(ctx, tx, a.Tenant, env); got != nil {
-			if bs := appButtons(got.Answer, got.Sorry); at >= 0 && at < len(bs) && bs[at].Command != "" {
-				b = bs[at]
-			}
-		}
-		return nil
-	}); err != nil {
-		return appCard{}, err
-	}
-	if b == nil {
-		return appCard{}, errAppRequestGone
+	if b.Command == "" {
+		return appCard{}, customerSendErr{http.StatusConflict, "Update Taskiem to share this in a chat."}
 	}
 	return s.askApp(ctx, who, a, b.Command, b.Input)
 }
@@ -1624,7 +1621,8 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 					}
 					fields, forms[g.Command] = j.fields, j.fields
 				}
-				g.Values = append(appPairs(fields, in), askedPairs(s.openAppAsked(ctx, tx, a.Tenant, g.asked))...)
+				asked, labels := s.openAppAsked(ctx, tx, a.Tenant, g.asked)
+				g.Values = append(appPairs(fields, in, labels), askedPairs(asked)...)
 			}
 			out = append(out, g.sent)
 		}
@@ -1643,6 +1641,8 @@ func (s *Server) askMyApp(w http.ResponseWriter, r *http.Request) {
 	who := s.appWhoOf(r)
 	var req struct {
 		Input map[string]any `json:"input"`
+		// Labels are the words of what was chosen from the company's lists.
+		Labels map[string]string `json:"labels"`
 		// Form: it was filled in on a form still open, so what does not fit
 		// is said there (422), not as another card.
 		Form bool `json:"form"`
@@ -1656,7 +1656,7 @@ func (s *Server) askMyApp(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	card, err := s.askApp(r.Context(), who, a, chi.URLParam(r, "command"), req.Input)
+	card, err := s.askAppAs(r.Context(), who, a, chi.URLParam(r, "command"), req.Input, req.Labels)
 	if err == nil && req.Form && card.View == "form" {
 		err = customerSendErr{http.StatusUnprocessableEntity, cmp.Or(card.Note, "Fill in everything it needs.")}
 	}

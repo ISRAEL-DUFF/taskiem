@@ -130,25 +130,16 @@ func (r *reader) ask(a *Ask) {
 	}
 	if len(f.Choices) > 0 {
 		f.Schema = nil
-		if len(f.Choices) > maxAskChoice {
-			r.fail("ask.field.choices has %d, and %d is the most", len(f.Choices), maxAskChoice)
-			return
-		}
-		seen := map[string]bool{}
-		for i := range f.Choices {
-			c, at := &f.Choices[i], fmt.Sprintf("ask.field.choices[%d]", i)
-			if c.Value == "" || utf8.RuneCountInString(c.Value) > maxFieldLong || seen[c.Value] {
-				r.fail("%s.value is empty, too long or there twice", at)
-			}
-			seen[c.Value] = true
-			c.Label = r.text(at+".label", c.Label, maxTitle, true)
-			c.Sub, c.Note = r.text(at+".sub", c.Sub, maxLine, false), r.text(at+".note", c.Note, maxLabel, false)
-		}
+		r.choices("ask.field.choices", f.Choices, maxAskChoice)
 		return
 	}
 	var p map[string]json.RawMessage
 	if json.Unmarshal(f.Schema, &p) != nil || p == nil {
 		r.fail("ask.field has neither choices nor a schema")
+		return
+	}
+	if p["choices"] != nil {
+		r.fail("ask.field.schema names choices; list them in ask.field.choices")
 		return
 	}
 	if p["title"] == nil {

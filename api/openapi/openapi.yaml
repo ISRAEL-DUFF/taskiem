@@ -42783,7 +42783,7 @@ paths:
                   properties:
                     type:
                       type: string
-                      enum: [product, business, order, delivery, split, saved]
+                      enum: [product, business, order, delivery, split, saved, app]
                     business_id:
                       type: string
                       format: uuid
@@ -42807,6 +42807,9 @@ paths:
                           type: string
                     saved:
                       $ref: '#/components/schemas/SavedShare'
+                    app:
+                      type: string
+                      description: 'For an app: the token of a Share button of an answer it gave you.'
                 mentions:
                   type: array
                   maxItems: 256
@@ -44759,7 +44762,7 @@ paths:
                   properties:
                     type:
                       type: string
-                      enum: [product, business, order, delivery, split, saved]
+                      enum: [product, business, order, delivery, split, saved, app]
                     business_id:
                       type: string
                       format: uuid
@@ -44777,6 +44780,9 @@ paths:
                       $ref: '#/components/schemas/PayoutAccount'
                     saved:
                       $ref: '#/components/schemas/SavedShare'
+                    app:
+                      type: string
+                      description: 'For an app: the token of a Share button of an answer it gave you.'
       responses:
         '201':
           description: Sent
@@ -61703,6 +61709,11 @@ paths:
                 input:
                   type: object
                   additionalProperties: true
+                labels:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: 'By field, the words of what was chosen from the company''s own list, for the person to read again.'
                 form:
                   type: boolean
                   description: 'It was filled in on a form still open: what does not fit is said with 422, not as another card.'
@@ -61714,6 +61725,121 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/commands/{command}/choices/{field}:
+    post:
+      operationId: appFieldChoices
+      tags:
+      - Account
+      summary: 'What a field of an app''s form may be chosen from'
+      description: 'Asked of the company''s own system, with what is filled in so far (input). 503 when it does not answer: try again.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: command
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: field
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The choices; when there are none, empty says so'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [choices]
+                properties:
+                  choices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [value, label]
+                      properties:
+                        value:
+                          type: string
+                        label:
+                          type: string
+                        sub:
+                          type: string
+                        note:
+                          type: string
+                  empty:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-shares:
+    post:
+      operationId: pressAppShare
+      tags:
+      - Account
+      summary: 'Press a button of an app''s card in a chat'
+      description: 'The app is asked as you, and answers in your own Taskiem chat (messages). When you have not added it, the answer is the app (add): add it, then press again. The company is told nothing of the chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                chat:
+                  type: string
+                  description: 'The chat with one person it is in; or group.'
+                group:
+                  type: string
+                message:
+                  type: string
+                button:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The messages, or the app to add first'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+                  add:
+                    $ref: '#/components/schemas/PersonApp'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/app-requests/{id}/confirm:
@@ -79462,11 +79588,13 @@ components:
       properties:
         type:
           type: string
-          enum: [product, business, order, delivery, split, basket, saved]
+          enum: [product, business, order, delivery, split, basket, saved, app]
         title:
           type: string
         saved:
           $ref: '#/components/schemas/SavedCard'
+        app:
+          $ref: '#/components/schemas/AppShareCard'
         business_id:
           type: string
           format: uuid
@@ -79512,6 +79640,62 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'As the chat''s or group''s messages are read (GET …/messages): a share card sent to the reader, not paid, theirs to pay (in a group, naming them or no one), that their own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet", POST /v1/me/payments {share: {chat_id | group_id, message_id}}. Whether the sender has a wallet is not said. Absent otherwise. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+    AppShareCard:
+      type: object
+      additionalProperties: false
+      required: [handle, name, share]
+      description: 'A business app''s card in a chat between people. Its buttons are pressed with POST /v1/me/app-shares; what they send the company is not told here.'
+      properties:
+        handle:
+          type: string
+        name:
+          type: string
+        colour:
+          type: string
+        share:
+          type: object
+          additionalProperties: false
+          required: [title, buttons]
+          properties:
+            title:
+              type: string
+            sub:
+              type: string
+            pairs:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [label, value]
+                properties:
+                  label:
+                    type: string
+                  value:
+                    type: string
+            progress:
+              type: object
+              additionalProperties: false
+              required: [value, target, percent]
+              properties:
+                value:
+                  type: string
+                target:
+                  type: string
+                percent:
+                  type: integer
+            buttons:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [label]
+                properties:
+                  label:
+                    type: string
+                  command:
+                    type: string
+                  link:
+                    type: string
     PeopleMessage:
       type: object
       additionalProperties: false

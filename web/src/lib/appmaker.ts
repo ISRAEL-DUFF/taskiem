@@ -186,7 +186,7 @@ export const homeChoices = (d: AppDoc, tools: AppTool[]) => d.commands.filter((c
 
 // --- a command's form, as a person makes it ---
 
-export type FieldKind = "text" | "number" | "date" | "email" | "yes" | "choice";
+export type FieldKind = "text" | "number" | "date" | "email" | "yes" | "choice" | "live";
 export const FIELD_KINDS: [FieldKind, string][] = [
   ["text", "Words"],
   ["number", "A number"],
@@ -194,6 +194,7 @@ export const FIELD_KINDS: [FieldKind, string][] = [
   ["email", "An email"],
   ["yes", "Yes or no"],
   ["choice", "One of a list"],
+  ["live", "One of a list your system gives"],
 ];
 
 export interface FormField {
@@ -203,27 +204,35 @@ export interface FormField {
   title: string;
   kind: FieldKind;
   choices: string;
+  /** The `key`s of the questions a list of the system depends on. */
+  after: number[];
   required: boolean;
   /** What else the field says (its limits), kept as it is. */
   raw: JSONSchema;
 }
 
 let made = 0;
-export const newField = (): FormField => ({ key: ++made, name: "", title: "", kind: "text", choices: "", required: true, raw: {} });
+export const newField = (): FormField => ({ key: ++made, name: "", title: "", kind: "text", choices: "", after: [], required: true, raw: {} });
+
+/** What a field chosen from the company's own system says of its list. */
+type Live = JSONSchema & { choices?: string; choices_after?: string[] };
 
 const kindOf = (s: JSONSchema): FieldKind =>
-  s.enum ? "choice" : s.type === "number" || s.type === "integer" ? "number" : s.type === "boolean" ? "yes" : s.format === "date" ? "date" : s.format === "email" ? "email" : "text";
+  typeof (s as Live).choices === "string" ? "live" : s.enum ? "choice" : s.type === "number" || s.type === "integer" ? "number" : s.type === "boolean" ? "yes" : s.format === "date" ? "date" : s.format === "email" ? "email" : "text";
 
 export function formFields(input?: JSONSchema): FormField[] {
-  return Object.entries(input?.properties ?? {}).map(([name, s]) => ({
+  const all = Object.entries(input?.properties ?? {}).map(([name, s]) => ({
     key: ++made,
     name,
     title: s.title ?? "",
     kind: kindOf(s),
-    choices: (s.enum ?? []).map(String).join("\n"),
+    choices: (s as Live).choices ?? (s.enum ?? []).map(String).join("\n"),
+    after: [] as number[],
     required: !!input?.required?.includes(name),
     raw: s,
   }));
+  for (const f of all) f.after = all.filter((x) => (f.raw as Live).choices_after?.includes(x.name)).map((x) => x.key);
+  return all;
 }
 
 /** The form as it is sent. Once the app is live (`keep`) a field keeps its
@@ -233,12 +242,14 @@ export function formInput(fields: FormField[], keep = true): JSONSchema | undefi
   if (fields.length === 0) return undefined;
   const properties: Record<string, JSONSchema> = {};
   const required: string[] = [];
+  const names = new Map<number, string>();
   for (const f of fields) {
     const own = keep || f.raw.title === f.title.trim() ? f.name : "";
     const base = own || f.title.normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "").slice(0, 36) || "field";
     let name = base;
     for (let i = 2; name in properties; i++) name = `${base}_${i}`;
-    const s: JSONSchema = kindOf(f.raw) === f.kind && f.raw.type ? { ...f.raw } : {};
+    names.set(f.key, name);
+    const s: Live = kindOf(f.raw) === f.kind && f.raw.type ? { ...f.raw } : {};
     s.title = f.title.trim();
     if (!s.type) s.type = f.kind === "number" ? "number" : f.kind === "yes" ? "boolean" : "string";
     if (f.kind === "date" || f.kind === "email") s.format = f.kind;
@@ -250,8 +261,16 @@ export function formInput(fields: FormField[], keep = true): JSONSchema | undefi
       // A list of numbers stays numbers.
       s.enum = s.type === "number" || s.type === "integer" ? lines.map(Number) : lines;
     }
+    if (f.kind === "live") s.choices = f.choices.trim();
     properties[name] = s;
     if (f.required) required.push(name);
+  }
+  for (const f of fields) {
+    const s = properties[names.get(f.key) ?? ""] as Live | undefined;
+    if (!s) continue;
+    delete s.choices_after;
+    const after = f.kind === "live" ? f.after.map((k) => names.get(k)).filter((x) => x !== undefined) : [];
+    if (after.length) s.choices_after = after;
   }
   return { type: "object", properties, ...(required.length ? { required } : {}) };
 }
@@ -290,7 +309,7 @@ export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
   return r.state;
 }
 
-const KINDS: Record<string, string> = { tell: "You sent a message", link: "Someone brings their account", unlinked: "An account was let go", stopped: "Someone stopped waiting", added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
+const KINDS: Record<string, string> = { choices: "The choices of a form", tell: "You sent a message", link: "Someone brings their account", unlinked: "An account was let go", stopped: "Someone stopped waiting", added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
 /** What was asked: the command's name, or what happened. */
 export const requestTitle = (r: Pick<AppRequest, "kind" | "command">, d: AppDoc | null) => {
   const c = d?.commands.find((x) => x.name === r.command);

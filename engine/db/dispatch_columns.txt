@@ -66,14 +66,17 @@ app_requests.answer
 app_requests.asked
 app_requests.created_at
 app_requests.customer_id
+app_requests.ended_at
 app_requests.id
 app_requests.input
+app_requests.kind
 app_requests.needs
 app_requests.person_id
 app_requests.reads
 app_requests.run_id
 app_requests.state
 app_requests.tenant_id
+app_requests.tries
 approval_decisions.run_id
 approvals.run_id
 audit_anchors.anchored_at

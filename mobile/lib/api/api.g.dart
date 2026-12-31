@@ -7090,9 +7090,10 @@ class ChatAttachment {
 /// rider's progress when shared), or a share (amount, what for, the account to
 /// pay to, paid).
 class PeopleCard {
-  const PeopleCard({this.amountKobo, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
+  const PeopleCard({this.amountKobo, this.app, this.area, this.basketId, this.business, this.businessId, this.delivery, this.for_, this.forId, this.itemId, this.paid, this.paidAt, this.paidByMe, this.payFromWallet, this.payTo, this.priceKobo, this.reference, this.saved, this.state, required this.title, required this.type, this.what});
 
   final int? amountKobo;
+  final AppShareCard? app;
   final String? area;
   /// A shared basket (5b C): made by the server; GET /v1/me/baskets/{basket_id}
   /// reads it.
@@ -7127,6 +7128,7 @@ class PeopleCard {
 
   factory PeopleCard.fromJson(Map<String, dynamic> j) => PeopleCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : AppShareCard.fromJson(j['app'] as Map<String, dynamic>),
         area: j['area'] == null ? null : j['area'] as String,
         basketId: j['basket_id'] == null ? null : j['basket_id'] as String,
         business: j['business'] == null ? null : j['business'] as String,
@@ -7151,6 +7153,7 @@ class PeopleCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app?.toJson(),
         'area': ?area,
         'basket_id': ?basketId,
         'business': ?business,
@@ -7171,6 +7174,114 @@ class PeopleCard {
         'title': title,
         'type': type,
         'what': ?what,
+      };
+}
+
+/// A business app's card in a chat between people. Its buttons are pressed with
+/// POST /v1/me/app-shares; what they send the company is not told here.
+class AppShareCard {
+  const AppShareCard({this.colour, required this.handle, required this.name, required this.share});
+
+  final String? colour;
+  final String handle;
+  final String name;
+  final AppShareCardShare share;
+
+  factory AppShareCard.fromJson(Map<String, dynamic> j) => AppShareCard(
+        colour: j['colour'] == null ? null : j['colour'] as String,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+        share: AppShareCardShare.fromJson(j['share'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'colour': ?colour,
+        'handle': handle,
+        'name': name,
+        'share': share.toJson(),
+      };
+}
+
+class AppShareCardShare {
+  const AppShareCardShare({required this.buttons, this.pairs, this.progress, this.sub, required this.title});
+
+  final List<AppShareCardShareButtonsItem> buttons;
+  final List<AppShareCardSharePairsItem>? pairs;
+  final AppShareCardShareProgress? progress;
+  final String? sub;
+  final String title;
+
+  factory AppShareCardShare.fromJson(Map<String, dynamic> j) => AppShareCardShare(
+        buttons: (j['buttons'] as List).map((e) => AppShareCardShareButtonsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        pairs: j['pairs'] == null ? null : (j['pairs'] as List).map((e) => AppShareCardSharePairsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        progress: j['progress'] == null ? null : AppShareCardShareProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        sub: j['sub'] == null ? null : j['sub'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'buttons': buttons.map((e) => e.toJson()).toList(),
+        'pairs': ?pairs?.map((e) => e.toJson()).toList(),
+        'progress': ?progress?.toJson(),
+        'sub': ?sub,
+        'title': title,
+      };
+}
+
+class AppShareCardShareButtonsItem {
+  const AppShareCardShareButtonsItem({this.command, required this.label, this.link});
+
+  final String? command;
+  final String label;
+  final String? link;
+
+  factory AppShareCardShareButtonsItem.fromJson(Map<String, dynamic> j) => AppShareCardShareButtonsItem(
+        command: j['command'] == null ? null : j['command'] as String,
+        label: j['label'] as String,
+        link: j['link'] == null ? null : j['link'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'command': ?command,
+        'label': label,
+        'link': ?link,
+      };
+}
+
+class AppShareCardSharePairsItem {
+  const AppShareCardSharePairsItem({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  factory AppShareCardSharePairsItem.fromJson(Map<String, dynamic> j) => AppShareCardSharePairsItem(
+        label: j['label'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'value': value,
+      };
+}
+
+class AppShareCardShareProgress {
+  const AppShareCardShareProgress({required this.percent, required this.target, required this.value});
+
+  final int percent;
+  final String target;
+  final String value;
+
+  factory AppShareCardShareProgress.fromJson(Map<String, dynamic> j) => AppShareCardShareProgress(
+        percent: (j['percent'] as num).toInt(),
+        target: j['target'] as String,
+        value: j['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'percent': percent,
+        'target': target,
+        'value': value,
       };
 }
 
@@ -18701,9 +18812,11 @@ class SendPeopleMessageRequest {
 /// orders (a delivery once a rider has it); split: amount_kobo, what, and
 /// pay_to (else your saved payout account).
 class SendPeopleMessageRequestCard {
-  const SendPeopleMessageRequestCard({this.amountKobo, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
+  const SendPeopleMessageRequestCard({this.amountKobo, this.app, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
 
   final int? amountKobo;
+  /// For an app: the token of a Share button of an answer it gave you.
+  final String? app;
   final String? businessId;
   final String? itemId;
   final PayoutAccount? payTo;
@@ -18714,6 +18827,7 @@ class SendPeopleMessageRequestCard {
 
   factory SendPeopleMessageRequestCard.fromJson(Map<String, dynamic> j) => SendPeopleMessageRequestCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : j['app'] as String,
         businessId: j['business_id'] == null ? null : j['business_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         payTo: j['pay_to'] == null ? null : PayoutAccount.fromJson(j['pay_to'] as Map<String, dynamic>),
@@ -18725,6 +18839,7 @@ class SendPeopleMessageRequestCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app,
         'business_id': ?businessId,
         'item_id': ?itemId,
         'pay_to': ?payTo?.toJson(),
@@ -19943,9 +20058,11 @@ class SendGroupMessageRequest {
 }
 
 class SendGroupMessageRequestCard {
-  const SendGroupMessageRequestCard({this.amountKobo, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
+  const SendGroupMessageRequestCard({this.amountKobo, this.app, this.businessId, this.itemId, this.payTo, this.reference, this.saved, required this.type, this.what});
 
   final int? amountKobo;
+  /// For an app: the token of a Share button of an answer it gave you.
+  final String? app;
   final String? businessId;
   final String? itemId;
   final SendGroupMessageRequestCardPayTo? payTo;
@@ -19956,6 +20073,7 @@ class SendGroupMessageRequestCard {
 
   factory SendGroupMessageRequestCard.fromJson(Map<String, dynamic> j) => SendGroupMessageRequestCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        app: j['app'] == null ? null : j['app'] as String,
         businessId: j['business_id'] == null ? null : j['business_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         payTo: j['pay_to'] == null ? null : SendGroupMessageRequestCardPayTo.fromJson(j['pay_to'] as Map<String, dynamic>),
@@ -19967,6 +20085,7 @@ class SendGroupMessageRequestCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'app': ?app,
         'business_id': ?businessId,
         'item_id': ?itemId,
         'pay_to': ?payTo?.toJson(),

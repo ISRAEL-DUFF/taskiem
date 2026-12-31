@@ -22,7 +22,7 @@
 -- +goose Up
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check, DROP CONSTRAINT app_requests_state_check;
 ALTER TABLE app_requests
-  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked', 'tell')),
+  ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try', 'link', 'stopped', 'unlinked', 'tell', 'choices')),
   ADD CONSTRAINT app_requests_state_check CHECK (state IN ('asking', 'needs', 'working', 'waiting', 'done', 'sorry', 'trouble', 'unknown', 'cancelled')),
   ADD COLUMN turn int NOT NULL DEFAULT 1 CHECK (turn BETWEEN 1 AND 100),
   ADD COLUMN needs jsonb,
@@ -44,7 +44,7 @@ GRANT SELECT (id, tenant_id, needs, asked), UPDATE (needs, asked) ON app_request
 GRANT SELECT (account), UPDATE (account) ON app_customers TO taskiem_dispatch;
 GRANT SELECT (tenant_id, person_id, customer_id, removed_at) ON app_customers TO taskiem_dispatch;
 GRANT SELECT (offers) ON person_apps TO taskiem_dispatch;
-GRANT SELECT (run_id, reads, customer_id) ON app_requests TO taskiem_dispatch;
+GRANT SELECT (run_id, reads, kind, customer_id, tries, ended_at) ON app_requests TO taskiem_dispatch;
 
 -- The space a person's own Taskiem chat is in, for the business one of
 -- whose requests was theirs: an answer that comes later is put there.
@@ -93,6 +93,17 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
      AND r.status IN ('completed', 'failed', 'cancelled')
    ORDER BY q.created_at LIMIT least(greatest(p_limit, 1), 200)
 $$;
+-- People who removed an app whose company did not hear of it, for three
+-- days, each time longer after the last: told again under the same number.
+-- One who added it again meanwhile is not one who left.
+CREATE FUNCTION taskiem_app_removals_untold(p_limit int) RETURNS TABLE (tenant_id uuid, request_id uuid, customer_id text, tries int)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT q.tenant_id, q.id, q.customer_id, q.tries FROM app_requests q
+    JOIN app_customers c ON c.tenant_id = q.tenant_id AND c.customer_id = q.customer_id AND c.removed_at IS NOT NULL
+   WHERE q.kind = 'removed' AND q.state = 'trouble' AND q.created_at > now() - interval '3 days'
+     AND q.ended_at < now() - least(interval '10 minutes' * power(2, least(q.tries, 8) - 1), interval '12 hours')
+   ORDER BY q.ended_at LIMIT least(greatest(p_limit, 1), 200)
+$$;
 -- +goose StatementEnd
 ALTER FUNCTION taskiem_app_tell_to(uuid, text) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) FROM PUBLIC;
@@ -100,6 +111,9 @@ GRANT EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) TO taskiem_app;
 ALTER FUNCTION taskiem_app_runs_over(int) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_app_runs_over(int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_app_runs_over(int) TO taskiem_app;
+ALTER FUNCTION taskiem_app_removals_untold(int) OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_app_removals_untold(int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_app_removals_untold(int) TO taskiem_app;
 
 -- What is new goes with the rest: when an account is deleted, and after 7
 -- days.
@@ -128,7 +142,19 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+-- An app's card in a chat between people.
+ALTER TABLE people_messages DROP CONSTRAINT people_messages_card_type_check,
+  ADD CONSTRAINT people_messages_card_type_check CHECK (card_type IN ('product', 'business', 'order', 'delivery', 'split', 'basket', 'saved', 'app'));
+ALTER TABLE group_messages DROP CONSTRAINT group_messages_card_type_check,
+  ADD CONSTRAINT group_messages_card_type_check CHECK (card_type IN ('product', 'business', 'order', 'delivery', 'split', 'basket', 'saved', 'app'));
+
 -- +goose Down
+DELETE FROM people_messages WHERE card_type = 'app';
+DELETE FROM group_messages WHERE card_type = 'app';
+ALTER TABLE people_messages DROP CONSTRAINT people_messages_card_type_check,
+  ADD CONSTRAINT people_messages_card_type_check CHECK (card_type IN ('product', 'business', 'order', 'delivery', 'split', 'basket', 'saved'));
+ALTER TABLE group_messages DROP CONSTRAINT group_messages_card_type_check,
+  ADD CONSTRAINT group_messages_card_type_check CHECK (card_type IN ('product', 'business', 'order', 'delivery', 'split', 'basket', 'saved'));
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_app_sealed_purge() RETURNS bigint
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -152,12 +178,13 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
+DROP FUNCTION taskiem_app_removals_untold(int);
 DROP FUNCTION taskiem_app_runs_over(int);
 DROP FUNCTION taskiem_app_tell_to(uuid, text);
 DROP FUNCTION taskiem_app_request_space(uuid, uuid);
 DROP INDEX app_requests_runs;
 ALTER TABLE person_apps DROP COLUMN offers;
-DELETE FROM app_requests WHERE kind IN ('link', 'stopped', 'unlinked', 'tell');
+DELETE FROM app_requests WHERE kind IN ('link', 'stopped', 'unlinked', 'tell', 'choices');
 UPDATE app_requests SET state = 'cancelled' WHERE state IN ('needs', 'waiting');
 ALTER TABLE app_customers DROP COLUMN linked_at, DROP COLUMN account;
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check, DROP CONSTRAINT app_requests_state_check;

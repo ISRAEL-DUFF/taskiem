@@ -49,7 +49,7 @@ func TestDocumentProblems(t *testing.T) {
 		"home asks":            {func(m map[string]any) { m["home"] = map[string]any{"command": "move"} }, "/home/command"},
 		"no help":              {func(m map[string]any) { m["help"] = map[string]any{"hours": "always"} }, "/help"},
 		"a workflow by name":   {func(m map[string]any) { cmd(m, 2)["workflow"] = "Statement" }, "/commands/2/workflow"},
-		"live choices":         {fieldOf("to", map[string]any{"type": "string", "title": "To", "choices": "goals"}), "/commands/4/input"},
+		"live choices":         {fieldOf("to", map[string]any{"type": "string", "title": "To", "choices": []any{"goals"}}), "/commands/4/input"},
 		"a PIN in a form":      {fieldOf("to", map[string]any{"type": "string", "title": "Your PIN"}), "/commands/4/input"},
 		"an OTP by its name":   {fieldOf("otp_code", map[string]any{"type": "string", "title": "Code"}), "/commands/4/input"},
 		"a field for customer": {fieldOf("customer", map[string]any{"type": "string", "title": "Customer"}), "/commands/4/input"},

@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"fmt"
+	"slices"
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
 )
@@ -21,6 +22,7 @@ type twoWay struct {
 	old    string // an old customer's account, known by a code alone
 	code   string
 	events []bizapps.Event
+	joined []string
 	broken string // what the PIN it opened was, when it was not one
 }
 
@@ -55,6 +57,13 @@ func (c *Company) Events() []bizapps.Event {
 // OnTheWay has the rider on the way: too late to stop.
 func (c *Company) OnTheWay(yes bool) { c.mu.Lock(); c.two.onWay = yes; c.mu.Unlock() }
 
+// Joined are the customers who joined by an invitation.
+func (c *Company) Joined() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.two.joined)
+}
+
 func sorry(s string) map[string]any { return map[string]any{"sorry": map[string]any{"text": s}} }
 func says(s string) map[string]any {
 	return map[string]any{"answer": map[string]any{"type": "text", "text": s}}
@@ -69,6 +78,11 @@ func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 			return says("Thank you. 2 of 3 have said yes."), true
 		}
 		return nil, true
+	case q.Kind == bizapps.KindChoices && q.Choices != nil && q.Choices.Name == "times":
+		if q.Input["day"] == "Sunday" {
+			return map[string]any{"choices": []any{}, "empty": "We are closed on Sundays."}, true
+		}
+		return map[string]any{"choices": []any{map[string]any{"value": "t9", "label": "9 in the morning", "note": "Free"}, map[string]any{"value": "t2", "label": "2 in the afternoon"}}}, true
 	case q.Kind == bizapps.KindStopped:
 		if t.onWay {
 			return sorry("The rider is already on the way."), true
@@ -99,6 +113,28 @@ func (c *Company) twoWay(id string, q bizapps.Request) (any, bool) {
 		return map[string]any{"wait": map[string]any{"text": "Gorro is looking for a rider. You can leave this chat.", "for": "20m", "stop": "Stop looking"}}, true
 	case "withdraw":
 		return c.withdraw(id, q), true
+	case "visit":
+		if q.Preview {
+			return nil, true
+		}
+		return says("Come at " + fmt.Sprint(q.Input["time"]) + "."), true
+	case "circle":
+		return map[string]any{"answer": map[string]any{"type": "people", "title": "Market women",
+			"people": []any{map[string]any{"name": "Bola Ige", "state": "waiting", "turn": true}, map[string]any{"name": "Ngozi A.", "state": "done"}},
+			"buttons": []any{map[string]any{"label": "Share it", "share": map[string]any{"title": "₦10,000 a week", "sub": "An Ajo with Gorro",
+				"progress": map[string]any{"value": "6", "target": "8 have agreed", "percent": 75},
+				"buttons":  []any{map[string]any{"label": "Join", "command": "join", "input": map[string]any{"code": "K7Q2"}}}}}}}}, true
+	case "join":
+		if q.Input["code"] != "K7Q2" {
+			return sorry("We do not know that invitation."), true
+		}
+		if q.Preview {
+			return map[string]any{"answer": map[string]any{"type": "terms", "title": "Join Market women",
+				"terms": map[string]any{"get": map[string]any{"label": "Your turn gets", "value": "₦80,000"}, "give": map[string]any{"label": "You pay", "value": "₦10,000 a week"}},
+				"pairs": []any{map[string]any{"label": "Runs for", "value": "8 weeks"}}}}, true
+		}
+		t.joined = append(t.joined, q.Customer.ID)
+		return says("You are in."), true
 	}
 	return nil, false
 }
@@ -146,6 +182,11 @@ func (c *Company) TwoWayDocument() map[string]any {
 	d["commands"] = append(list,
 		map[string]any{"name": "withdraw", "about": "Take savings out", "input": map[string]any{"required": []any{"amount"}, "properties": map[string]any{"amount": map[string]any{"type": "number", "title": "How much", "minimum": 1}}}},
 		map[string]any{"name": "rider", "about": "Send a rider"},
+		map[string]any{"name": "circle", "about": "Your Ajo", "answers_at_once": true},
+		map[string]any{"name": "join", "about": "Join an Ajo", "input": map[string]any{"required": []any{"code"}, "properties": map[string]any{"code": map[string]any{"type": "string", "title": "Invitation"}}}},
+		map[string]any{"name": "visit", "about": "Book a visit", "input": map[string]any{"required": []any{"day", "time"}, "properties": map[string]any{
+			"day":  map[string]any{"type": "string", "title": "Day", "enum": []any{"Monday", "Sunday"}},
+			"time": map[string]any{"type": "string", "title": "Time", "choices": "times", "choices_after": []any{"day"}}}}},
 		map[string]any{"name": "passbook", "about": "Savings you had before", "answers_at_once": true})
 	return d
 }

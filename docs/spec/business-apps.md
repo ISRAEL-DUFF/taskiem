@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). The first part of **A2** is built: one more question, the company's own PIN, later answers and bringing an account; and the second: messages an app starts, with their limits. Not built yet: the rest of A2 (live choices, sharing), and A3 to A5 with paying from the Taskiem wallet.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. Not built yet: A3 to A5 with paying from the Taskiem wallet.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -289,7 +289,7 @@ Nothing in the rest of this plan mentions savings, loans, parcels or results. Th
 
 One document, `app/v1`, versioned and published like a workflow. The editor writes it; nobody has to see it.
 
-This one shows the whole plan. What is accepted today is [app/v1](../contracts/app-v1.md#the-document): `choices` from the company's system and `x-field` come in A2, and `workflow` is a workflow's id.
+This one shows the whole plan. What is accepted today is [app/v1](../contracts/app-v1.md#the-document): `x-field` is for later, and `workflow` is a workflow's id.
 
 ```json
 {
@@ -747,22 +747,21 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | --- | --- | --- | --- |
 | **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0101, two companies willing to try | One has its own system, one has none | S |
 | **A1. The socket** (built) | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
-| **A2. A two-way line** | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
+| **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
 | **A5. Further** | WhatsApp and Telegram in words; apps in Discover; yes in advance for repeated payments; apps inside a business | | M |
 
-**What A1 leaves for later,** found when it was reviewed:
+**What A1 and A2 leave for later:**
 
 | Part of the plan | Now | Comes with |
 | --- | --- | --- |
 | Going back to an earlier version with one press ([§9.7](#97-publishing)) | Publish the earlier words again | A4, with giving a version to some people first |
-| A closing date people are told ([§9.7](#97-publishing)) | An app closes at once, and says so to who opens it | A2, with messages |
-| **Ask your system** in a workflow (`app@1/call`) | A command goes to the company's system or to a workflow; a workflow uses `http` | A2 |
+| A closing date people are told ([§9.7](#97-publishing)) | An app closes at once, and says so to who opens it | A4 |
+| **Ask your system** and **Ask for their PIN** in a workflow (`app@1/call`, `app@1/ask_pin`) | A command goes to the company's system or to a workflow; a workflow uses `http`, and asks for no PIN | A4, for those who draw their app |
 | The developer page, the checks in common languages, a sample service | [app/v1](../contracts/app-v1.md), with Node and Python, and **Try a request** | A4 |
-| A photo in a card, a card opened full | Words and figures only | A2 |
-| A QR code, **Add to your chat** from a chat with the business, a tile in the tools tray, the link's page for someone signed out | The word, and the link `/a/gorro` for someone signed in | A2 |
-| `removed` sent again for days | Told once, with one quick try | A2 |
+| A photo in a card, a card opened full | Words and figures only | A4 |
+| A QR code, **Add to your chat** from a chat with the business, a tile in the tools tray, the link's page for someone signed out | The word, and the link `/a/gorro` for someone signed in; an app's card shared in a chat | A4 |
 | Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.

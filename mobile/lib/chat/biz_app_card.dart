@@ -25,9 +25,11 @@ import '../kit/tiles.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_apps.dart';
+import 'biz_app_share.dart';
 import 'biz_app_turns.dart';
 import 'biz_apps_page.dart' show AppPage;
 import 'my_chat.dart' show sayFailure;
+import 'people_cards.dart' show shareWithPeople;
 import 'words.dart' show clock, dayInWords;
 
 typedef AppJson = Map<String, dynamic>;
@@ -36,9 +38,9 @@ AppJson? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
 List<AppJson> _maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x.cast<String, dynamic>()];
 
 /// A button of an answer: one of the app's commands ([token]), a number to
-/// ring, or a page of the company's.
-typedef AppButton = ({String label, String token, String call, String link});
-AppButton _button(AppJson b) => (label: _s(b['label']), token: _s(b['token']), call: _s(b['call']), link: _s(b['link']));
+/// ring, a page of the company's, or ([share]) a card for their chats.
+typedef AppButton = ({String label, String token, String call, String link, String share});
+AppButton _button(AppJson b) => (label: _s(b['label']), token: _s(b['token']), call: _s(b['call']), link: _s(b['link']), share: _s(_map(b['share'])?['title']));
 
 typedef AppWord = ({String text, String tone});
 AppWord? _word(Object? v) => _map(v) == null ? null : (text: _s(_map(v)!['text']), tone: _s(_map(v)!['tone']));
@@ -56,9 +58,20 @@ class AppAnswer {
       tiles = [for (final x in _maps(j['tiles'])) (label: _s(x['label']), value: _s(x['value']), sub: _s(x['sub']))],
       rows = [for (final x in _maps(j['rows'])) (title: _s(x['title']), sub: _s(x['sub']), value: _s(x['value']), state: _word(x['state']), button: _map(x['button']) == null ? null : _button(_map(x['button'])!))],
       steps = [for (final x in _maps(j['steps'])) (title: _s(x['title']), sub: _s(x['sub']), state: _s(x['state']))],
+      people = [for (final x in _maps(j['people'])) (name: _s(x['name']), sub: _s(x['sub']), state: _s(x['state']), turn: x['turn'] == true)],
+      progress = appProgressOf(j['progress']),
+      terms = [for (final k in const ['get', 'give']) if (_map(_map(j['terms'])?[k]) case final p?) (_s(p['label']), _s(p['value']))],
+      paper = _map(_map(j['terms'])?['document']) == null ? null : (label: _s(_map(_map(j['terms'])!['document'])!['label']), token: '', call: '', link: _s(_map(_map(j['terms'])!['document'])!['link']), share: ''),
       buttons = [for (final b in _maps(j['buttons'])) _button(b)];
 
-  /// text, card, list, steps or home.
+  final List<AppPerson> people;
+  final AppProgress? progress;
+
+  /// What they get and what they give, with the whole agreement to read.
+  final List<(String, String)> terms;
+  final AppButton? paper;
+
+  /// text, card, list, steps, people, progress, terms or home.
   final String type;
   final String title, sub, text, empty;
   final AppWord? state;
@@ -305,6 +318,8 @@ class _AppChatCardState extends State<AppChatCard> {
       unawaited(openOrSay(context, () => callPhone(b.call), 'The phone could not be opened. Their number is ${b.call}.'));
     } else if (b.link.isNotEmpty) {
       unawaited(openOrSay(context, () => openInBrowser(Uri.parse(b.link)), 'The page could not be opened.'));
+    } else if (b.share.isNotEmpty) {
+      unawaited(shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'app', app: b.token), what: b.share));
     } else {
       unawaited(_do(() => _api.press(b.token)));
     }
@@ -546,7 +561,12 @@ class _AppChatCardState extends State<AppChatCard> {
             TkFigureTile(tone: const [TkTileTone.phone, TkTileTone.account, TkTileTone.email, TkTileTone.address][i % 4], value: x.value, label: x.label, sub: x.sub),
         ]),
       ],
+      if (a.people.isNotEmpty) AppPeople(a.people),
+      if (a.progress != null) AppProgressBar(a.progress!),
+      if (a.terms.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: AppPairs(a.terms, big: true)),
+      if (a.terms.isNotEmpty && a.pairs.isNotEmpty) Container(height: 1, margin: const EdgeInsets.only(top: 5), color: TkPaperLook.of(context).rule),
       if (a.pairs.isNotEmpty) _pairs(a.pairs),
+      if (a.paper case final p? when p.link.isNotEmpty) Align(alignment: Alignment.centerLeft, child: TkSlipWord(slipAnswer(_named(p), _tap(() => _press(p))), size: 14.5)),
       if (a.type == 'list' && a.rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: TkSlipSmall(a.empty.isEmpty ? 'Nothing here yet.' : a.empty, size: 14.5)),
       if (a.rows.isNotEmpty) ..._rows(a.rows),
       if (a.steps.isNotEmpty) ..._steps(a.steps),
@@ -651,7 +671,7 @@ class _AppChatCardState extends State<AppChatCard> {
         if (c.state == 'expired') const Padding(padding: EdgeInsets.only(top: 9), child: TkSlipSmall('This waited too long, so nothing was done. Ask again if you still want it.')),
       ],
       const [],
-      foot: c.state == 'expired' ? null : TkSlipYesNo(yes: 'Yes', no: 'No', chosen: chosen, onAnswer: open ? (yes) => unawaited(_answer(yes)) : null),
+      foot: c.state == 'expired' ? null : TkSlipYesNo(yes: c.answer?.type == 'terms' ? 'Agree' : 'Yes', no: 'No', chosen: chosen, onAnswer: open ? (yes) => unawaited(_answer(yes)) : null),
     );
   }
 
@@ -989,7 +1009,10 @@ class _AppChatCardState extends State<AppChatCard> {
 
 /// What a company says, a label and its value to a line.
 class AppPairs extends StatelessWidget {
-  const AppPairs(this.pairs, {super.key});
+  const AppPairs(this.pairs, {super.key, this.big = false});
+
+  /// What terms are about: what they get, and what they give.
+  final bool big;
   final List<(String, String)> pairs;
 
   @override
@@ -1006,11 +1029,11 @@ class AppPairs extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Flexible(flex: 4, child: Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))),
+                  Flexible(flex: 4, child: Text(label, style: tkText(size: big ? 16 : 14.8, lineHeight: 1.32, color: t.muted))),
                   const SizedBox(width: 14),
                   Flexible(
                     flex: 6,
-                    child: Text(value, textAlign: TextAlign.end, style: tkText(size: 14.8, weight: 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                    child: Text(value, textAlign: TextAlign.end, style: tkText(size: big ? 18 : 14.8, weight: big ? 680 : 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                   ),
                 ],
               ),

@@ -122,10 +122,16 @@ func (s *Server) openSealed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, en
 	return json.Unmarshal(raw, out) == nil
 }
 
-func (s *Server) openAppAsked(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env map[string]any) []appAsked {
-	var out struct{ Asked []appAsked }
+// appAskedSealed is what is kept, sealed, of what a person added on the way.
+type appAskedSealed struct {
+	Asked  []appAsked        `json:"asked"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+func (s *Server) openAppAsked(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env map[string]any) ([]appAsked, map[string]string) {
+	var out appAskedSealed
 	s.openSealed(ctx, tx, tenant, env, &out)
-	return out.Asked
+	return out.Asked, out.Labels
 }
 
 // appTurnTooMany says why a reply that goes on may not; "" when it may.
@@ -179,7 +185,7 @@ func (a *personApp) pinOut(j *appJob, p *bizapps.PinAsk) *appPinOut {
 	out := &appPinOut{For: p.For, Pairs: p.Pairs, Digits: a.Doc.Pin.Digits, Key: a.Doc.Pin.Key, KeyID: a.Doc.Pin.Key.ID(), Forgot: a.Doc.Pin.Forgot,
 		Request: bizapps.TurnID(j.id, false, max(j.turn, 1)+1), Wrong: p.Error != "", TriesLeft: p.TriesLeft}
 	if len(out.Pairs) == 0 {
-		out.Pairs = append(appPairs(j.fields, j.input), askedPairs(j.asked)...)
+		out.Pairs = append(appPairs(j.fields, j.input, j.labels), askedPairs(j.asked)...)
 	}
 	return out
 }
@@ -228,7 +234,8 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 			return errAppRequestGone
 		}
 		reads := j.reads
-		j.cmd, j.input, j.asked = c, values, s.openAppAsked(ctx, tx, a.Tenant, asked)
+		j.cmd, j.input = c, values
+		j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked)
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
 			return customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
 		} else if err != nil {
@@ -245,7 +252,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 		if j.conn, err = loadAppConn(ctx, tx, a.Tenant); err != nil {
 			return err
 		}
-		body, err := s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, map[string]any{"asked": nonNil(j.asked)})
+		body, err := s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, appAskedSealed{Asked: nonNil(j.asked), Labels: j.labels})
 		if err != nil {
 			return err
 		}
@@ -429,7 +436,7 @@ func (s *Server) linkFromTx(ctx context.Context, tx pgx.Tx, who appWho, a *perso
 	}
 	j.cmd, _ = a.Doc.Command(command)
 	j.input, _ = s.openAppBody(ctx, tx, a.Tenant, in).(map[string]any)
-	j.asked = s.openAppAsked(ctx, tx, a.Tenant, asked)
+	j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked)
 	return nil
 }
 

@@ -68,6 +68,30 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 			return t
 		})
 	}
+	for _, cm := range own {
+		for _, f := range cm.Live() {
+			if len(f.After) > 0 {
+				continue // it depends on what nobody chose yet
+			}
+			jobs = append(jobs, func() Tried {
+				t := Tried{What: fmt.Sprintf("The choices of %q in /%s %s", f.List, d.Handle, cm.Name)}
+				q := call(cm)
+				q.ID, q.Timeout = RequestID(uuid.Must(uuid.NewV7()), false), ChoicesTimeout
+				q.Request.Kind, q.Request.Preview, q.Request.Input, q.Request.Choices = KindChoices, false, nil, &ChoicesAsk{Name: f.List, Field: f.Field}
+				res, err := c.Do(ctx, q)
+				t.TookMS = res.Took.Milliseconds()
+				switch {
+				case err != nil:
+					t.Problem = said(err)
+				case res.Reply.Empty():
+					t.Problem = "it answered 204; answer choices, with empty when there are none"
+				default:
+					t.OK = true
+				}
+				return t
+			})
+		}
+	}
 	first := own[0]
 	if i := slices.IndexFunc(own, func(cm Command) bool { return cm.AnswersAtOnce }); i >= 0 {
 		first = own[i]

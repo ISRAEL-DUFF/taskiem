@@ -502,6 +502,21 @@ function CommandSheet({
                   {f.kind === "choice" && (
                     <textarea required aria-label={`Choices of question ${i + 1}, one on each line`} rows={3} placeholder={"One on each line"} value={f.choices} onChange={(e) => set(f.key, { choices: e.target.value })} />
                   )}
+                  {f.kind === "live" && (
+                    <>
+                      <input required aria-label={`The name of the list of question ${i + 1}, as your system knows it`} maxLength={40} pattern="[a-z][a-z0-9_\-]*" placeholder="The list’s name, like parcels" value={f.choices} onChange={(e) => set(f.key, { choices: e.target.value })} />
+                      <select aria-label={`What the list of question ${i + 1} depends on`} value={f.after[0] ?? ""} onChange={(e) => set(f.key, { after: e.target.value ? [Number(e.target.value)] : [] })}>
+                        <option value="">It is always the same list</option>
+                        {fields
+                          .filter((x) => x.key !== f.key && x.title.trim())
+                          .map((x) => (
+                            <option key={x.key} value={x.key}>
+                              It depends on “{x.title.trim()}”
+                            </option>
+                          ))}
+                      </select>
+                    </>
+                  )}
                   <label className="inline">
                     <input type="checkbox" checked={f.required} onChange={(e) => set(f.key, { required: e.target.checked })} /> They must answer
                   </label>
