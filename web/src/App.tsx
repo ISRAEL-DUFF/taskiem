@@ -16,6 +16,7 @@ import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
 import { AppMakerPage } from "./pages/AppMaker";
+
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
@@ -57,7 +58,7 @@ import { DiscoverSettings } from "./pages/DiscoverSettings";
 import { signedInTo } from "./pages/WayIn";
 import { StartSomething } from "./pages/StartSomething";
 import { Switcher } from "./pages/Switch";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import {
   EmptyState,
@@ -236,6 +237,9 @@ import { useTaskiemUnread } from "./lib/taskiemSeen";
 import { standalone, useInstall } from "./install";
 import { BusinessProfilePage } from "./pages/BusinessProfile";
 import { PULL_AT, insideScroller, pullRefreshes, pullShown } from "./lib/pull";
+
+// Read by few, and it holds the whole contract and a sample.
+const Developers = lazy(() => import("./pages/Developers"));
 
 export function App() {
   return (
@@ -1025,6 +1029,14 @@ function SignedIn() {
                     <Route path="/tables/:id" element={<TablePage />} />
                     <Route path="/pages" element={<Pages />} />
                     <Route path="/app" element={<AppMakerPage />} />
+                    <Route
+                      path="/app/developers"
+                      element={
+                        <Suspense fallback={<Skeleton rows={6} />}>
+                          <Developers />
+                        </Suspense>
+                      }
+                    />
                     <Route path="/pages/:name" element={<PageScreen />} />
                     <Route path="/pages/:name/edit" element={<PageEditor />} />
                     <Route path="/storefront" element={<Storefront />} />

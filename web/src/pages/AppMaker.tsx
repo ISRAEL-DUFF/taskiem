@@ -88,6 +88,8 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const [key, setKey] = useState("");
   useLeaveWarning(dirty || !!key, key && !dirty ? "Leave this page? Your new key is not shown again." : UNSAVED);
   const closed = a.status === "closed";
+  // Kept in Git: read here, changed there.
+  const kept = !!a.git;
   const may = a.can_publish && a.plan_ok;
   const save: Save = (doc) =>
     act.run(async () => {
@@ -203,10 +205,10 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
       <div className={wide ? "am-two" : undefined}>
         <div className="am-main">
           {!closed && tab !== "commands" && <ToPutRight problems={tabProblems} />}
-          {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} />}
-          {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy} />}
-          {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
-          {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy} onNow={onNow} onTouched={touched} />}
+          {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} locked={closed || kept} />}
+          {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} />}
+          {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
+          {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
           {tab === "people" && <PeopleTab />}
           {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
@@ -247,6 +249,7 @@ function Stands({ a, versions }: { a: BizApp; versions: boolean }) {
       {a.closes_on && note("calendar", <>Your app closes at the end of {dateLabel(a.closes_on)}. People who have it are told. <Link to="?tab=versions">Change it</Link></>)}
       {a.some && !versions && note("members", <>Version {a.some.version} is with {a.some_to === "team" ? "your own people" : a.some_to === "half" ? "half of your people" : "1 in 10 people"} first. <Link to="?tab=versions">See how it is doing</Link></>)}
       {a.status === "paused" && note("info", "Your app is paused. People are told so when they use it.")}
+      {a.git && note("workflows", <>Your app is kept in Git. Change <code>{a.git.path}</code> in {a.git.repo} and push: it comes here, and you publish it.</>)}
       {!a.plan_ok && note("info", <>You can make and try your app now. Publishing it needs a paid plan. <Link to="/settings/billing">See plans</Link></>)}
       {(a.connection?.fails ?? 0) >= 5 && note("warn", <>Your system has not answered since {fmtTime(a.connection?.failing_since)}. People are told it is down, and we try it again every minute.</>, "bad")}
       {a.status === "live" && a.changed && !a.waiting && note("info", "You changed your app since you published it. People see the version before until you publish.")}
@@ -312,7 +315,7 @@ function CheckedSheet({ c, d, onClose, onGo }: { c: Checked; d: AppDoc; onClose:
 
 // --- commands ---
 
-function CommandsTab({ a, d, save, busy, closed }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; closed: boolean }) {
+function CommandsTab({ a, d, save, busy, closed, locked }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; closed: boolean; locked: boolean }) {
   /** The one open: its place, or -1 for a new one. */
   const [open, setOpen] = useState<number>();
   const general = a.problems.filter((p) => p.path === "/commands");
@@ -329,7 +332,7 @@ function CommandsTab({ a, d, save, busy, closed }: { a: BizApp; d: AppDoc; save:
           const reads = readsOnly(c, a.tools);
           return (
             <li key={i} data-testid="app-command" data-name={c.name}>
-              <button type="button" disabled={closed} onClick={() => setOpen(i)}>
+              <button type="button" disabled={locked} onClick={() => setOpen(i)}>
                 <strong>{c.name || "No word yet"}</strong>
                 <span className="am-does">{c.about || c.title}</span>
                 <span className="am-by">{c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
@@ -340,7 +343,7 @@ function CommandsTab({ a, d, save, busy, closed }: { a: BizApp; d: AppDoc; save:
           );
         })}
       </ul>
-      {!closed && d.commands.length < 24 && (
+      {!locked && d.commands.length < 24 && (
         <button type="button" className="link am-add" onClick={() => setOpen(-1)}>
           <Icon name="plus" /> Add a command
         </button>
@@ -607,7 +610,7 @@ function ConnectionTab({
     <>
       {step.modal}
       {sure.node}
-      <p>Taskiem asks your own system here each time someone uses your app, and your system answers. If you have no system, choose a workflow for each command and leave this empty.</p>
+      <p>Taskiem asks your own system here each time someone uses your app, and your system answers. If you have no system, choose a workflow for each command and leave this empty. <Link to="/app/developers">How to connect your system</Link></p>
       <form
         className="am-form"
         onChange={onTouched}

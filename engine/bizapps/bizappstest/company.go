@@ -43,8 +43,9 @@ type Company struct {
 	seen  []bizapps.Request
 	ids   []string
 	// Bad, when set, answers in place of the company.
-	bad func(w http.ResponseWriter, r *http.Request, q bizapps.Request) bool
-	two twoWay
+	bad   func(w http.ResponseWriter, r *http.Request, q bizapps.Request) bool
+	relay http.Handler
+	two   twoWay
 }
 
 // New starts a company that accepts keys.
@@ -97,6 +98,13 @@ func (c *Company) Behave(fn func(w http.ResponseWriter, r *http.Request, q bizap
 	c.mu.Unlock()
 }
 
+// Relay has another server answer in its place, over its own address.
+func (c *Company) Relay(to http.Handler) {
+	c.mu.Lock()
+	c.relay = to
+	c.mu.Unlock()
+}
+
 // Seen are the requests it accepted, and their numbers.
 func (c *Company) Seen() ([]bizapps.Request, []string) {
 	c.mu.Lock()
@@ -115,6 +123,13 @@ func (c *Company) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/not-one.png":
 		_, _ = io.WriteString(w, "<svg onload=alert(1)>")
+		return
+	}
+	c.mu.Lock()
+	relay := c.relay
+	c.mu.Unlock()
+	if relay != nil {
+		relay.ServeHTTP(w, r)
 		return
 	}
 	body, _ := io.ReadAll(r.Body)

@@ -102,6 +102,8 @@ export interface BizApp {
   colours: string[];
   sees: string[];
   can_publish: boolean;
+  /** Its file in Git, when it is kept there. */
+  git?: { path: string; repo: string };
 }
 
 export interface AppTried {

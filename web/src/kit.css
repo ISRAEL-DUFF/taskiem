@@ -1510,6 +1510,31 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .am-wall .ba-card { width: auto; max-width: none; margin: 0; padding: 14px 16px 10px; border-radius: 16px; }
 .am-raw > p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
 .am-raw pre { max-height: 340px; margin: 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); font-size: 13px; line-height: 1.5; }
+.dev-rule { max-width: 720px; margin: 0 0 32px; padding: 20px 22px; border-radius: 18px; background: var(--tint-warn); color: var(--tint-warn-text); }
+.dev-rule > strong { display: block; font-size: 20px; font-weight: 650; line-height: 1.35; }
+.dev-rule p { margin: 8px 0 0; }
+.dev-rule code { background: none; padding: 0; color: inherit; font-size: 0.94em; }
+.dev > div > section { max-width: 760px; margin-top: 40px; }
+.dev > div > section:first-child { margin-top: 0; }
+.dev h3 { margin: 28px 0 8px; }
+.dev :is(h2, h3) { scroll-margin-top: calc(var(--bar, 0px) + 16px); }
+.dev :is(p, li, td) { overflow-wrap: break-word; }
+.dev li + li { margin-top: 6px; }
+.dev-code { position: relative; margin: 14px 0; }
+.dev-code > button { position: absolute; inset: 8px 8px auto auto; }
+.dev-code pre { white-space: pre; margin: 0; padding: 14px 84px 14px 16px; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel-2); font-size: 13px; line-height: 1.55; }
+.dev-code pre code { white-space: pre; padding: 0; background: none; font-size: inherit; }
+.dev-code pre.max { max-height: 460px; }
+.dev-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.main:not(.wide) .dev-langs button[aria-pressed="true"], .main:not(.wide) .dev-langs button[aria-pressed="true"]:hover:not(:disabled) { background: var(--primary); color: var(--primary-text); }
+.dev-table { margin: 14px 0; overflow-x: auto; }
+.dev-table table { min-width: 520px; }
+.dev-table :is(td, th) { height: auto; padding: 10px 14px 10px 0; vertical-align: top; white-space: normal; text-align: start; }
+.dev-files { margin: 0; padding: 0; list-style: none; }
+.dev-files > li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.dev-files > li > div:first-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.dev-files > li > div:first-child > span:first-child { flex: 1 1 260px; min-width: 0; }
+.dev-files .row-do { display: flex; gap: 8px; }
 .am-say { display: grid; gap: 14px; justify-items: start; margin-bottom: 28px; }
 .am-say > label, .am-say > .field, .am-say > div { width: 100%; }
 .am-say p { margin: 0; }

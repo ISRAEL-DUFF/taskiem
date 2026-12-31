@@ -835,3 +835,26 @@ test("Payments in Your app: what came, and what its system has not answered", as
   await expect(page.getByTestId("app-unanswered")).toContainText("One payment was made");
   await look(page, "maker-payments");
 });
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1440, height: 900 }]] as const)
+  test(`the page for who connects its system, and an app kept in Git, on ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const up = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" } });
+    expect(up.status()).toBe(201);
+    await page.route("**/v1/app", (r) => r.fulfill(json(live({ git: { path: "flows/app.json", repo: "gorro/flows" } }))));
+    await page.goto("/app?tab=connection");
+    await expect(page.getByText("Your app is kept in Git.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await page.getByRole("link", { name: "How to connect your system" }).click();
+    await expect(page.getByRole("note")).toContainText("never input, to decide whose data to show");
+    await look(page, `developers-${viewport.width}`);
+    await page.getByRole("button", { name: "PHP" }).click();
+    await expect(page.getByLabel("The check in PHP", { exact: true })).toContainText("hash_hmac");
+    await look(page, `developers-check-${viewport.width}`);
+    const got = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download: taskiem.mjs" }).click();
+    expect((await got).suggestedFilename()).toBe("taskiem.mjs");
+    await page.getByRole("button", { name: "See it: app.json" }).click();
+    await expect(page.getByLabel("app.json", { exact: true })).toContainText("savingsclub");
+    await look(page, `developers-sample-${viewport.width}`);
+  });

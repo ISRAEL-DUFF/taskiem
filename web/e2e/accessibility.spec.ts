@@ -127,6 +127,7 @@ const PAGES = [
   "/start-something",
   "/pages",
   "/app",
+  "/app/developers",
 ];
 
 async function signIn(page: Page) {

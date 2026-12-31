@@ -22,6 +22,9 @@ RUN --mount=type=secret,id=extra_ca \
     pnpm install --frozen-lockfile
 COPY web web
 COPY sdk sdk
+# What the developers' page shows (web/src/pages/Developers.tsx).
+COPY docs/contracts/app-v1.md docs/contracts/
+COPY examples/company-app examples/company-app
 RUN pnpm --filter @taskiem/web build
 
 FROM golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
