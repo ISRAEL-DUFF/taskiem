@@ -2,7 +2,6 @@
 // Made of the story film's parts (../taskiem-story/kit.js), and drawn with its render.mjs: FILM=../taskiem-doors.
 // Every phone and web page in it is the app's own (screens.py); the doors, the rooms and what stands in them are made here.
 import FLOW from "./figures/flow.json";
-import TABLE from "./figures/table.json";
 import CUES from "./figures/cues.json"; // where each thing happens in the phones' films
 import { THREE, TALL, fit, W, H, R, cam, start, stage, look, cl, lerp, soft, span, up, glide, Phone, Card, D, Line, bead, glow, mark, slab, face, pic, picture, pad, canvasTex, radial, RoundedBoxGeometry } from "../taskiem-story/kit.js";
 
@@ -27,7 +26,6 @@ const breathe = (t) => [Math.sin(t * 0.55) * 0.045, Math.sin(t * 0.43 + 1) * 0.0
 /** The camera: from the first place towards each next one, as far as its u. */
 const go = (...w) => { const p = new V(), l = new V(); w.forEach(([[a, b], u], i) => { if (!i) { p.copy(a); l.copy(b); } else { p.lerp(a, u); l.lerp(b, u); } }); return [p, l]; };
 /** Light on the canvas's ground, where the camera looks. */
-const lightAt = (B, [, l], a = 0.34) => { B.spot.position.set(l.x - fit(0.2, 0), l.y + fit(0.7, -0.9), 0.024); B.spot.scale.set(11, 6.5, 1); B.spot.material.opacity = a; show(B.spot, a > 0.01); B.pool.material.opacity *= 1 - a / 0.34; show(B.pool, B.pool.material.opacity > 0.01); };
 const CAMAT = new V(), out3 = (u) => 1 - (1 - u) ** 3;
 const eye = ([p, l], t, k = 1) => { CAMAT.copy(l); const [bx, by] = breathe(t); look(p.x + bx * k, p.y + by * k, p.z, l.x + bx * 0.4 * k, l.y, l.z); };
 /** The words: at the left foot of a wide picture; upright, at the top. */
@@ -38,7 +36,6 @@ function shade(k, a) {
   e.style.cssText += `width:${W}px;height:${H}px;z-index:-1;background:${g}`;
 }
 /** Behind two lines of words at the foot, where the picture has words of its own. */
-const under = (a) => shade("under", a);
 const words = (a = 1) => shade(fit("foot", "top"), a), low = (a = 1) => shade(fit("corner", "top"), a);
 
 // Soft shadows, and cheaply: only where five looks at the shadow disagree (its edge) are all seventeen taken.
@@ -54,7 +51,6 @@ const M = (color, roughness = 0.5, metalness = 0, o = {}) => new THREE.MeshStand
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const a = new THREE.Mesh(g, m); a.position.set(x, y, z); return a; };
 const box = (w, h, d, r, m, x, y, z) => mesh(new RoundedBoxGeometry(w, h, d, 5, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), m, x, y, z);
 /** Light lying on a wall or a ground. */
-function pool3(c) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: radial([[0, `rgba(${c},.9)`], [0.35, `rgba(${c},.42)`], [0.7, `rgba(${c},.1)`], [1, `rgba(${c},0)`]]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); m.renderOrder = 1; return m; }
 /** A soft-edged rounded patch: a shadow under a card, or the light round one. */
 const softs = {};
 function patch(w, h, spread, add) {
@@ -117,7 +113,7 @@ function callPhone(w) { const P = new Phone(), c = new Card(0.944, 0.944 * 2532 
 
 // ---------------------------------------------------------------- the hall with the two doors
 Card.prototype.flat = function () { this.material.depthWrite = false; return this; }; // light behind it is not cut to its square
-const GO = 0x1f8a4d, PK = 0xff5c9a, GOS = "80,220,140", PKS = "255,120,170";
+const GOS = "80,220,140", PKS = "255,120,170";
 /** Gorro's own name, as its logo writes it. */
 function gorroSign(w) { return new Card(w, w / 4, (g, a, b) => { g.drawImage(LOGO.img, a * 0.02, b * 0.04, a * 0.96, a * 0.24); }, { px: 300, r: 0.02 }).flat(); }
 const neon = (w, h, words, size) => new Card(w, h, (g, a, b) => { g.shadowColor = "#ff4f93"; for (const blur of [60, 30, 12]) { g.shadowBlur = blur; words.forEach((s, i) => D.text(g, s, a / 2, b * (i + 0.72) / words.length, size * a, "#ffd3e4", { a: "center", f: "hand", w: 600 })); } g.shadowBlur = 0; }, { px: 260, r: 0.02 }).flat();
@@ -172,7 +168,7 @@ function hall() {
 }
 const HALL = fit([V3(0, 3.0, 17.4), V3(0, 2.7, 0)], [V3(0, 4.2, 25.5), V3(0, 4.7, 0)]);
 scene.doors = async (s, t) => {
-  const v = s.v, k = hall(), a = glide(t, v.one[0] - 0.35, 1.5), b = glide(t, v.other[0] - 0.35, 1.1), up0 = up(t, v.both[0] - 0.2, 1.6), P = k.P;
+  const v = s.v, k = hall(), a = glide(t, v.one[0] - 0.35, 1.5), b = glide(t, v.other[0] - 0.35, 1.1), P = k.P;
   k.set(t, a, 0.62 * glide(t, v.one[0] - 0.1, 2.4), b, 0.62 * glide(t, v.other[0] - 0.1, 2.2), { ring: up(t, v.other[0] + 2.4, 0.4), lamp: lerp(60, 230, soft(span(t, 0.2, 2.4))) });
   if (TALL) k.sm.material.opacity *= 1 - soft(span(t, v.other[0] + 0.7, 0.7)) * (1 - glide(t, v.both[0] - 0.2, 1.2));
   const w = up(t, v.where[0] - 0.5, 1.5); await P.show("both", 0); show(P, w > 0.001); show(k.pg, true); P.put(0, fit(2.42, 2.5) - (1 - w) * 5 + Math.sin(t * 0.9) * 0.03, fit(7.3, 8.6), Math.sin(t * 0.5) * 0.06, fit(1.62, 1.9)); k.pg.position.set(0, 2.4, 6.8); k.pg.scale.setScalar(7); k.pg.material.opacity = 0.32 * w;
@@ -203,7 +199,6 @@ const on = (y = 0, d = fit(5.25, 7.0)) => { const vh = 2 * d * Math.tan(13 * Mat
 const near = (y) => on(y, fit(4.1, 5.2));
 /** Words beside a phone. */
 const side = (key, ls, t, a, b, o = {}) => say(key, ls, t, a, b, { y: 540 - ls.length * (o.size ?? 84) * 0.565, tsize: 88, ty: 236, ...o });
-const dressed = (k, t, c, o = {}) => { eye(c, t, o.sway ?? 0.35); k.dust(t); bg({ [o.bg ?? "path"]: 1 }); R.render(k.w, cam); shade(fit("left", "top"), 1); };
 const st = (t, a, b, d = 0.6) => up(t, a, d) * (1 - soft(span(t, b, 0.4)));
 
 // ---------------------------------------------------------------- 4. Tolu's rent
@@ -231,7 +226,7 @@ function notes(n = 1) { const g = new THREE.Group(), side2 = M(0xcfc6ae, 0.85), 
 function table() {
   return (K.table ??= (() => {
     R.shadowMap.enabled = true; const w = stage({ env: 0.4, key: 0.25 }), wood = new THREE.MeshPhysicalMaterial({ color: 0x4a2c1a, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }), g = new THREE.Group(); g.add(mesh(new THREE.CylinderGeometry(3.6, 3.5, 0.24, 120), wood, 0, -0.12, 0), mesh(new THREE.CylinderGeometry(3.42, 3.42, 0.03, 120), [M(0x16285c, 0.95), new THREE.MeshStandardMaterial({ map: adire(), roughness: 0.96 }), M(0x16285c)], 0, 0.005, 0), bowl()); g.scale.setScalar(fit(1, 0.76)); w.add(g);
-    const who = WOMEN.map((x, i) => { const p = person(x), a = Math.PI / 2 + (i + 0.5) / 8 * Math.PI * 2; p.a = a; p.home = V3(Math.cos(a) * 2.72, 1.04, -Math.sin(a) * 2.72); p.position.copy(p.home); w.add(p); return p; }), heap = Array.from({ length: 8 }, (_, i) => { const n = notes(1); w.add(n); return n; });
+    const who = WOMEN.map((x, i) => { const p = person(x), a = Math.PI / 2 + (i + 0.5) / 8 * Math.PI * 2; p.a = a; p.home = V3(Math.cos(a) * 2.72, 1.04, -Math.sin(a) * 2.72); p.position.copy(p.home); w.add(p); return p; }), heap = Array.from({ length: 8 }, () => { const n = notes(1); w.add(n); return n; });
     const lamp = new THREE.SpotLight(0xffe2b8, 300, 40, 0.5, 0.8, 1.7); lamp.position.set(0.5, 10, 3); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0006; lamp.shadow.radius = 5; w.add(lamp, lamp.target, new THREE.HemisphereLight(0x9fd6bb, 0x1a120c, 0.35)); const gl = glow("255,214,150"); gl.scale.setScalar(6); w.add(gl); w.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; });
     const P = new Phone(), pg = glow("150,235,195"); w.add(P, pg); return { w, g, who, heap, lamp, gl, P, pg, L: {}, dust: dust(w, 30, [12, 7], [-4, 4], "255,220,160") };
   })());
@@ -240,11 +235,11 @@ scene.ajo = async (s, t) => {
   const v = s.v, k = table(), c = CUES.ajo, c1 = CUES.round1, c2 = CUES.round2, P = k.P, late = t > v.all[0] - 0.9;
   if (!late) await P.show("ajo", 30 * warp(t, [[v.shares[0] - 0.6, 0.2], [v.join[0] - 0.35, c.join - 0.1], [v.join[0] + 0.25, c.join + 0.7], [v.join[0] + 0.6, c.add - 0.05], [v.join[0] + 1.1, c.terms + 0.3], [v.join[0] + 1.5, c.agree], [v.join[0] + 2.3, c.in + 0.6]])); else await P.show(t < v.any[0] - 0.12 ? "round1" : "round2", 30 * (t < v.any[0] - 0.12 ? c1.end : c2.end) - 2);
   const L = (k.L.round ??= new Lift(P, 324, 272)); await L.cut("round2", c2.end * 30 - 2, 10, 199); const turn = t * 0.07, wk = v.whose[0];
-  k.who.forEach((p, i) => { const joined = up(t, v.join[0] + 0.1 + i * 0.27, 0.6), first = up(t, 0.35 + i * 0.1, 0.9), a = p.a + turn; p.position.set(Math.cos(a) * fit(2.78, 2.05), 1.04 + (1 - first) * -1.2 + Math.sin(t * 0.9 + i) * 0.015, -Math.sin(a) * fit(2.78, 2.05)); p.scale.setScalar(lerp(0.4, fit(0.86, 0.72), first)); const l = t < v.shares[0] - 0.3 ? first : lerp(lerp(1, 0.28, soft(span(t, v.shares[0] - 0.3, 0.6))), 1, i === 0 ? 1 : joined); p.is(l, i === 2 ? up(t, wk - 0.05, 0.7) : i === 0 ? st(t, v.shares[0], v.join[0]) : 0.9 * Math.exp(-Math.max(0, t - v.join[0] - 0.2 - i * 0.27) * 2.4) * (t > v.join[0] + 0.1 + i * 0.27 ? 1 : 0), t > v.who[0] - 0.1 ? up(t, v.who[0] - 0.05 + i * 0.1, 0.5) : 0); p.lookAt(cam.position.x, 2.6, cam.position.z); });
+  k.who.forEach((p, i) => { const joined = up(t, v.join[0] + 0.1 + i * 0.27, 0.6), first = up(t, 0.35 + i * 0.1, 0.9), a = p.a + turn; p.position.set(Math.cos(a) * fit(2.78, 2.05), 1.04 + (1 - first) * -1.2 + Math.sin(t * 0.9 + i) * 0.015, -Math.sin(a) * fit(2.78, 2.05)); p.scale.setScalar(lerp(0.4, fit(0.86, 0.72), first)); const l = t < v.shares[0] - 0.3 ? first : lerp(lerp(1, 0.28, soft(span(t, v.shares[0] - 0.3, 0.6))), 1, i === 0 ? 1 : joined); p.is(l, i === 2 ? up(t, wk - 0.05, 0.7) : i === 0 ? st(t, v.shares[0], v.join[0]) : 0.9 * Math.exp(-Math.max(0, t - v.join[0] - 0.2 - i * 0.27) * 2.4) * (t > v.join[0] + 0.1 + i * 0.27 ? 1 : 0), t > v.who[0] - 0.1 ? up(t, v.who[0] - 0.05 + i * 0.1, 0.5) : 0); });
   k.heap.forEach((n, i) => { const u = up(t, v.ten[0] - 0.1 + i * 0.2, 0.7), to = glide(t, wk + 0.15 + (7 - i) * 0.05, 0.9), p = k.who[i], q = k.who[2]; const x0 = p.position.x * 0.62, z0 = p.position.z * 0.62, x = lerp(lerp(x0, 0, u), q.position.x * 0.66, to), z = lerp(lerp(z0, 0, u), q.position.z * 0.66, to); show(n, t > v.ten[0] - 0.1 + i * 0.2); n.position.set(x, 0.06 + i * 0.112 * u + Math.sin(Math.PI * u) * 0.7 * (1 - u) + Math.sin(Math.PI * to) * 0.8, z); n.rotation.y = (i * 0.37) % 0.5 - 0.25; }); k.gl.position.set(0, 0.6, 0); k.gl.material.opacity = 0.16;
   const ph = up(t, v.shares[0] - 0.55, 1.1) * (1 - glide(t, v.who[0] - 0.9, 0.9)) + up(t, v.all[0] - 0.75, 1.1) * (t > v.all[0] - 0.8 ? 1 : 0), big = [fit(2.35, 0), fit(1.62, 1.05), fit(5.0, 6.6)]; show(P, ph > 0.002); P.put(big[0] + (1 - ph) * fit(2.6, 0), big[1] - (1 - ph) * fit(0.6, 4) + Math.sin(t * 0.7) * 0.02, big[2], fit(-0.24, 0), fit(1.42, 1.62), fit(-0.16, -0.2)); k.pg.position.copy(P.position).add(V3(0, 0, -0.4)); k.pg.scale.setScalar(6); k.pg.material.opacity = 0.3 * ph; show(k.pg, ph > 0.002); L.out(t > v.all[0] - 0.1 ? up(t, v.any[0] - 0.1, 0.8) : 0, fit(-0.2, 0), 0.04, 0.42, fit(0.12, 0.03), 0.08); if (P.ring) show(P.ring, false); press(P, 336, 512, t, v.join[0]);
   const wide = fit([V3(-0.6, 4.9, 12.6), V3(-0.9, -0.1, 0)], [V3(0, 9.4, 17.6), V3(0, 1.5, 0)]), beside = fit([V3(0.4, 4.6, 13.0), V3(0.5, 0.0, 0)], [V3(0, 5.8, 17.4), V3(0, 1.7, 0)]), top = fit([V3(-0.6, 8.0, 10.8), V3(-0.9, -0.9, 0)], [V3(0, 12.6, 14.2), V3(0, 0.9, -0.6)]);
-  eye(go([fit([V3(-2.4, 2.6, 13.5), V3(-0.4, 0.6, 0)], [V3(-2, 5.8, 20), V3(0, 1.8, 0)]), 1], [wide, out3(span(t, 0, 3.4))], [beside, glide(t, v.shares[0] - 0.7, 1.6)], [top, glide(t, v.who[0] - 0.95, 1.5)], [beside, glide(t, v.all[0] - 0.9, 1.5)]), t, 0.8); k.lamp.target.position.set(0, 0, 0); k.dust(t); bg({ hand: 1 }); R.render(k.w, cam); low();
+  eye(go([fit([V3(-2.4, 2.6, 13.5), V3(-0.4, 0.6, 0)], [V3(-2, 5.8, 20), V3(0, 1.8, 0)]), 1], [wide, out3(span(t, 0, 3.4))], [beside, glide(t, v.shares[0] - 0.7, 1.6)], [top, glide(t, v.who[0] - 0.95, 1.5)], [beside, glide(t, v.all[0] - 0.9, 1.5)]), t, 0.8); for (const p of k.who) p.lookAt(cam.position.x, 2.6, cam.position.z); k.lamp.target.position.set(0, 0, 0); k.dust(t); bg({ hand: 1 }); R.render(k.w, cam); low();
   say("e1", ["Eight", "market women."], t, v.eight[0], v.ten[0] - 0.25, { size: 100, tsize: 112 }); say("e2", ["₦10,000,", "<b>every week.</b>"], t, v.ten[0], v.shares[0] - 0.4, { size: 100, tsize: 112 }); say("e3", ["One shares a card", "<b>in their group.</b>"], t, v.shares[0], v.join[0] - 0.4); say("e4", ["One by one,", "<b>they join.</b>"], t, v.join[0], v.who[0] - 0.5, { size: 100, tsize: 112 }); say("e5", ["Who has paid?", "<b>Whose turn is it?</b>"], t, [v.who[0], v.whose[0]], v.all[0] - 0.4, { size: 92, tsize: 96 }); say("e6", ["Everyone can see it,", "<b>any time.</b>"], t, [v.all[0], v.any[0]], 1e9, { size: 84, tsize: 88 });
 };
 
@@ -257,9 +252,9 @@ function gorroRoom() {
   return (K.gr ??= (() => {
     R.shadowMap.enabled = true; const w = stage({ env: 0.42, key: 0.2, fog: [0x061410, fit(16, 24), fit(34, 54)] }), fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshStandardMaterial({ color: 0x0e2f22, roughness: 0.28, metalness: 0.2 })); fl.rotation.x = -Math.PI / 2; w.add(fl); const ped = mesh(new THREE.CylinderGeometry(2.7, 2.8, 0.3, 120), new THREE.MeshPhysicalMaterial({ color: 0x14573c, roughness: 0.3, clearcoat: 0.7 }), 0, 0.15, 0), rim = mesh(new THREE.TorusGeometry(2.72, 0.02, 10, 120).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf08a3c, toneMapped: false }), 0, 0.3, 0); w.add(ped, rim);
     const r = [-5.4, -3.6, 3.6, 5.4].map((x, i) => { const q = rack(4 + (i % 2)); q.position.set(x, 0, -5.4 - (i % 2) * 0.4); q.rotation.y = -x * 0.06; w.add(q); return q; }), sg = gorroSign(4.4); w.add(sg); const sgl = glow(GOS); sgl.scale.set(9, 4, 1); w.add(sgl);
-    const who = Array.from({ length: 9 }, (_, i) => { const p = saver([0xf3efe2, 0xf08a3c, 0x7fd8a4, 0xf6cf7a][i % 4]); w.add(p); return p; }), coins = Array.from({ length: 34 }, (_, i) => { const c = coin(0.2); w.add(c); return c; });
+    const who = Array.from({ length: 9 }, (_, i) => { const p = saver([0xf3efe2, 0xf08a3c, 0x7fd8a4, 0xf6cf7a][i % 4]); w.add(p); return p; }), coins = Array.from({ length: 34 }, () => { const c = coin(0.2); w.add(c); return c; });
     const what = [["The app", "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2"], ["The accounts", "M3 10 12 4l9 6 M5 10v9 M10 10v9 M14 10v9 M19 10v9 M3 20h18"], ["The engineers", "m8 7-5 5 5 5 M16 7l5 5-5 5 M13.5 5l-3 14"]].map(([n, ic]) => { const q = key(n, { w: 2.6, h: 1.7, lime: false, icon: ic }); const tk = tick(0.24); tk.position.set(1.12, 0.68, 0.08); q.add(tk); q.tk = tk; w.add(q); return q; });
-    const dr = door({ rgb: "190,241,110", hot: "246,255,220", wall: 0x2c4a1c, frame: 0x2c3a33, leaf: 0x0e4a2f, light: 0xd8ff9a, side: 1 }); dr.position.set(0, 0, -2.6); dr.room.children.forEach((o) => (o.visible = false)); dr.inn.scale.set(1 / IW, 1 / 1.25, 1); dr.inn.position.z = -0.24; w.add(dr); const back = new THREE.Mesh(new THREE.PlaneGeometry(DW, DH), new THREE.MeshBasicMaterial({ color: 0x06110c })); const word = key("/gorro", { w: 3.3, h: 1.0 }); w.add(word);
+    const dr = door({ rgb: "190,241,110", hot: "246,255,220", wall: 0x2c4a1c, frame: 0x2c3a33, leaf: 0x0e4a2f, light: 0xd8ff9a, side: 1 }); dr.position.set(0, 0, -2.6); dr.room.children.forEach((o) => (o.visible = false)); dr.inn.scale.set(1 / IW, 1 / 1.25, 1); dr.inn.position.z = -0.24; w.add(dr); const word = key("/gorro", { w: 3.3, h: 1.0 }); w.add(word);
     const lamp = new THREE.SpotLight(0xeafff2, 340, 40, 0.55, 0.85, 1.7); lamp.position.set(-3, 11, 7); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0006; lamp.shadow.radius = 5; w.add(lamp, lamp.target, new THREE.HemisphereLight(0x8fe0b8, 0x0a1a12, 0.35)); w.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial && !Array.isArray(o.material) && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
     return { w, ped, rim, r, sg, sgl, who, coins, what, dr, word, lamp, dust: dust(w, 34, [15, 8], [-5, 3]) };
   })());
@@ -437,7 +432,7 @@ function bedroom() {
     const skin = M(0x7a4a2e, 0.6), head = new THREE.Group(); head.add(mesh(new THREE.SphereGeometry(0.46, 48, 36), skin)); const bon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 36, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshPhysicalMaterial({ color: 0xe0568e, roughness: 0.28, clearcoat: 0.6, sheen: 1, side: THREE.DoubleSide })); bon.rotation.z = 1.0; bon.position.set(-0.08, 0.06, 0); head.add(bon); const band = mesh(new THREE.TorusGeometry(0.5, 0.05, 14, 64), M(0xf5c1d5, 0.5)); band.rotation.set(Math.PI / 2, 0, 0); const bg2 = new THREE.Group(); bg2.add(band); bg2.rotation.z = 1.0; bg2.position.set(0.02, 0.0, 0); head.add(bg2); const lid = (z) => { const e = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.013, 8, 24, Math.PI), M(0x2a160c, 0.7)); e.position.set(0.21, 0.12 , z); return e; }; const e1 = lid(0); e1.position.set(0.24, 0.12, 0.385); e1.rotation.set(0, 0.5, 2.6); head.add(e1); const sm = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.013, 8, 24, Math.PI), M(0x3a1d12, 0.7)); sm.position.set(0.33, -0.13, 0.30); sm.rotation.set(0, 0.75, -1.9); head.add(sm); head.position.set(-1.75, 1.95, -0.95); w.add(head);
     const tb = new THREE.Group(); tb.add(box(1.5, 0.12, 1.3, 0.04, wood, 0, 1.5, 0), box(1.3, 1.4, 1.1, 0.05, M(0x55362a, 0.7), 0, 0.75, 0)); tb.position.set(fit(-4.35, -4.1), 0, -0.6); w.add(tb); const ph = new Phone(); ph.lit(0); w.add(ph); ph.put(tb.position.x + 0.05, 1.62, -0.45, 0, 0.62, -Math.PI / 2 + 0.02, 0.3);
     const win = new THREE.Group(), sky = new Card(2.6, 3.1, (g, a, b) => { const l = g.createLinearGradient(0, 0, 0, b); l.addColorStop(0, "#101c44"); l.addColorStop(1, "#33508e"); g.fillStyle = l; g.fillRect(0, 0, a, b); g.fillStyle = "#fff"; for (let i = 0; i < 40; i++) { g.globalAlpha = 0.3 + (i * 37 % 60) / 100; g.beginPath(); { const h = (n) => { const q = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return q - Math.floor(q); }; g.arc(h(1) * a, h(2) * b * 0.9, 1.5 + 2.4 * h(3), 0, 7); }; g.fill(); } g.globalAlpha = 1; g.fillStyle = "#fdf4d2"; g.beginPath(); g.arc(a * 0.62, b * 0.34, a * 0.15, 0, 7); g.fill(); }, { px: 300 }); win.add(sky); const fr = M(0xd8dcea, 0.7); win.add(box(2.9, 0.16, 0.16, 0.03, fr, 0, 1.6, 0.04), box(2.9, 0.16, 0.16, 0.03, fr, 0, -1.6, 0.04), box(0.16, 3.3, 0.16, 0.03, fr, -1.37, 0, 0.04), box(0.16, 3.3, 0.16, 0.03, fr, 1.37, 0, 0.04), box(0.08, 3.1, 0.1, 0.02, fr, 0, 0, 0.04), box(2.7, 0.08, 0.1, 0.02, fr, 0, 0.1, 0.04)); win.position.set(fit(2.3, 1.0), 4.7, -2.9); w.add(win); const mg = glow("170,195,255"); mg.position.set(fit(2.7, 1.3), 5.2, -2.6); mg.scale.setScalar(7); mg.material.opacity = 0.4; w.add(mg);
-    const moon = new THREE.SpotLight(0x9db8ff, 260, 40, 0.6, 0.9, 1.6); moon.position.set(6, 9, 7); moon.target.position.set(-1, 1, -1); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0006; moon.shadow.radius = 6; w.add(moon, moon.target, new THREE.HemisphereLight(0x7f95d8, 0x2a1a24, 0.55)); w.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; }); const z = [0, 1, 2].map((i) => { const c = new Card(0.5, 0.5, (g, a, b) => D.text(g, "z", a / 2, b * 0.75, a * 0.9, "#cfdcff", { a: "center", f: "hand", w: 600 })).flat(); w.add(c); return c; }); return { w, body, head, ph, z, dust: dust(w, 26, [13, 7], [-2, 4], "180,200,255") };
+    const moon = new THREE.SpotLight(0x9db8ff, 260, 40, 0.6, 0.9, 1.6); moon.position.set(6, 9, 7); moon.target.position.set(-1, 1, -1); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0006; moon.shadow.radius = 6; w.add(moon, moon.target, new THREE.HemisphereLight(0x7f95d8, 0x2a1a24, 0.55)); w.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; }); const z = [0, 1, 2].map(() => { const c = new Card(0.5, 0.5, (g, a, b) => D.text(g, "z", a / 2, b * 0.75, a * 0.9, "#cfdcff", { a: "center", f: "hand", w: 600 })).flat(); w.add(c); return c; }); return { w, body, head, ph, z, dust: dust(w, 26, [13, 7], [-2, 4], "180,200,255") };
   })());
 }
 scene.night = async (s, t) => {
@@ -481,7 +476,7 @@ scene.end = async (s, t) => {
   head("j9", W / 2, fit(640, 1010), fit(118, 100), ["Start with Taskiem"], t, v.start[0] - 0.05, 1e9, { center: true }); const u = up(t, v.start[0] + 0.7, 0.9); el("url", "cta", "taskiem.ng", W / 2, fit(828, 1190) + (1 - u) * 24, u, "translateX(-50%)");
 };
 
-let dark = 0; const dipTo = (a) => (dark = Math.max(dark, a));
+let dark = 0;
 const DIP = { doors: [0.9, 0.3], tolu: [0.35, 0.3], ajo: [0.35, 0.3], gorro: [0.3, 0.3], plug: [0.3, 0.3], circle: [0.35, 0.3], cluster: [0.35, 0.3], turn: [0.35, 0.35], chair: [0.4, 0.3], sentence: [0.3, 0.3], mirror: [0.35, 0.35], night: [0.4, 0.4], morning: [0.6, 0.35], end: [0.4, 0.9] };
 const CUTS = { cluster: (v) => [v.pin[0] - 0.4], night: (v) => [v.bisi[0] - 0.55, v.and[0] - 0.35], end: (v) => [v.start[0] - 1.0] };
 window.seek = async (id, t) => {

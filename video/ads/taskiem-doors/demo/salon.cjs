@@ -1,3 +1,4 @@
+/* global Buffer, URL */
 const { chromium } = require('playwright'), fs = require('fs'), http = require('http'); const O = __dirname + '/cap', what = process.argv[2];
 const get = (path, m, body, h) => new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port: 18102, path, method: m, headers: { 'content-type': h['content-type'] || '' } }, (r) => { const b = []; r.on('data', (x) => b.push(x)); r.on('end', () => ok([r.statusCode, r.headers, Buffer.concat(b)])); }); q.on('error', no); if (body) q.write(body); q.end(); });
 (async () => { const b = await chromium.launch(); const U = 'https://app.taskiem.ng';
