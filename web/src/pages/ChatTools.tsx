@@ -218,6 +218,15 @@ export interface ExtraTile {
   onPick: () => void;
 }
 
+/** A company's app the person added, at the top of the panel. */
+export interface AppTile {
+  key: string;
+  title: string;
+  line: string;
+  mark: ReactNode;
+  onPick: () => void;
+}
+
 /** The extra tiles what follows "/" names. */
 export const extrasFor = (extras: ExtraTile[] | undefined, query: string) => {
   const q = query.trim().toLowerCase();
@@ -239,6 +248,7 @@ export function ToolsPanel({
   supplier,
   business,
   extras,
+  apps = [],
   builtIns = true,
   made = [],
   onOpenMade,
@@ -263,6 +273,8 @@ export function ToolsPanel({
   /** The business the conversation is with, for the heading. */
   business?: string;
   extras?: ExtraTile[];
+  /** Your apps; not for "/", which lists them itself. */
+  apps?: AppTile[];
   /** The built-in tools: off when the business has chat tools off, and
    * the panel holds Your tools alone. */
   builtIns?: boolean;
@@ -411,12 +423,31 @@ export function ToolsPanel({
       )}
       {onMenu ? (
         <div className="tk-tools-menu">{menu}</div>
-      ) : tools.length + more.length + made.length + pages.length === 0 ? (
+      ) : tools.length + more.length + made.length + pages.length + apps.length === 0 ? (
         <p className="tk-tools-none">
           No tool called “{query}”. Enter sends it as a message.
         </p>
       ) : (
         <div className="tk-tools-grid tk-stagger">
+          {apps.length > 0 && <p className="tk-tools-sub">Your apps</p>}
+          {apps.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              className="tk-tile"
+              data-testid="app-tile"
+              onClick={() => {
+                onClose();
+                x.onPick();
+              }}
+            >
+              {x.mark}
+              <span>
+                <span className="tk-tile-name">{x.title}</span>
+                <span className="tk-tile-line">{x.line}</span>
+              </span>
+            </button>
+          ))}
           {tools.map((t) => {
             const r = rows[t.key];
             const badge = Array.isArray(r) ? t.badge?.(r) : undefined;

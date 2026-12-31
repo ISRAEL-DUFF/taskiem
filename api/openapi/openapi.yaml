@@ -68300,6 +68300,10 @@ components:
           type: object
         problems:
           $ref: '#/components/schemas/Problems'
+        notes:
+          description: What whoever makes it should know, though nothing stops it.
+          allOf:
+          - $ref: '#/components/schemas/Problems'
         tool_care:
           type: object
           description: For a published version that is a tool (decision 0073), how much it asks before it runs, worked out from its steps when it was published.
@@ -79101,7 +79105,7 @@ components:
       properties:
         app:
           type: object
-          description: 'One conversation only: the business’s app, offered to someone who has not added it (docs/spec/business-apps.md §7.2)'
+          description: 'One conversation only: the business’s app, offered to someone who has not added it (docs/spec/business-apps.md §6.9)'
           additionalProperties: false
           required:
           - handle

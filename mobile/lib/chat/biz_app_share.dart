@@ -10,9 +10,11 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
+import '../app/prefs.dart' show Prefs;
 import '../kit/icon.dart';
+import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkFace, TkProgress;
-import '../kit/mobile.dart' show tkPush;
+import '../kit/mobile.dart' show TkHeadButton, tkPush;
 import '../kit/modal.dart' show openOrSay;
 import '../kit/notice.dart' show showTkToast;
 import '../kit/slip.dart';
@@ -224,5 +226,57 @@ Future<void> pressAppShare(BuildContext context, Auth auth, {String? chat, Strin
     if (add == null && context.mounted) await tkPush<void>(context, YouTaskiemScreen(auth: auth, now: now));
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, sayFailure(e), error: true);
+  }
+}
+
+/// Under the name in a chat with a business: its app, for someone who has not
+/// added it (docs/spec/business-apps.md §6.9).
+class AppOffer extends StatelessWidget {
+  const AppOffer({super.key, required this.name, required this.about, required this.onAdd, required this.onLater});
+  final String name, about;
+  final VoidCallback onAdd, onLater;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Container(
+      decoration: BoxDecoration(color: t.panel, border: Border(top: BorderSide(color: t.border, width: 0.6), bottom: BorderSide(color: t.border, width: 0.6))),
+      padding: const EdgeInsets.fromLTRB(18, 5, 4, 5),
+      child: Row(
+        children: [
+          TkIcon('b-link', size: 21, stroke: 1.9, color: t.muted),
+          const SizedBox(width: 14),
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$name is in your Taskiem chat too', style: tkText(size: 14.5, weight: 600, lineHeight: 1.3, color: t.text)),
+                  if (about.isNotEmpty) Text(about, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          TkTextButton(label: 'Add', semantics: 'Add $name', onTap: onAdd),
+          TkHeadButton(icon: 'b-x', label: 'Not now', onTap: onLater),
+        ],
+      ),
+    );
+  }
+}
+
+/// Adds the app [handle] of a business from its chat, and shows it in their
+/// Taskiem chat. Whether it is added now.
+Future<bool> addOfferedApp(BuildContext context, Auth auth, String handle, {Prefs? prefs, DateTime Function()? now}) async {
+  try {
+    final app = await AppsApi(auth).find(handle);
+    if (!context.mounted) return false;
+    if (!app.added && await addApp(context, auth, app) == null) return false;
+    if (context.mounted) unawaited(tkPush<void>(context, YouTaskiemScreen(auth: auth, prefs: prefs, now: now)));
+    return true;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, sayFailure(e), error: true);
+    return false;
   }
 }

@@ -63,6 +63,8 @@ const OWNER_FILES = [
   "pages/AppMaker.tsx",
   "pages/AppStart.tsx",
   "pages/AppVersions.tsx",
+  "pages/AppShare.tsx",
+  "pages/AppLinkPage.tsx",
   "lib/appmaker.ts",
   "pages/BizAppCard.tsx",
   "pages/YourApps.tsx",

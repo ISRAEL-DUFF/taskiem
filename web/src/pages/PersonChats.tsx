@@ -135,6 +135,25 @@ function keepPhoto(business: string, url: string | undefined) {
   }
 }
 
+const APPS_LATER = "taskiem-apps-not-now";
+/** The apps said not now to, in this browser. */
+function laterApps(): string[] {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(APPS_LATER) ?? "[]");
+    return Array.isArray(all) ? all.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+const notWanted = (handle: string) => laterApps().includes(handle);
+function notNow(handle: string) {
+  try {
+    localStorage.setItem(APPS_LATER, JSON.stringify([...laterApps().filter((x) => x !== handle), handle].slice(-50)));
+  } catch {
+    // Storage blocked: it is offered again next time.
+  }
+}
+
 /** You's one Chats list (people-chatting §7, §17 Q6): chats with
  * businesses and with people together, latest first, each marked by what
  * it is (archived ones apart), Requests at the top when some wait, and New
@@ -421,6 +440,9 @@ export function PersonChatPage() {
   // as they are, it keeps its client_id, so it is not there twice.
   const kept = useRef<KeptSend | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(() => (loc.state as { notice?: string } | null)?.notice);
+  // The business's app, not wanted: kept in this browser (people have it to
+  // add from Your apps, its word or its link still).
+  const [later, setAppLater] = useState(false);
   // A tool asked for on the way in (Their shop or Book from Discover).
   const [tool, setTool] = useState<{ key: PersonTool | "menu"; from?: DOMRect; item?: string; service?: string } | undefined>(() => {
     const t = (loc.state as { tool?: string } | null)?.tool;
@@ -479,6 +501,7 @@ export function PersonChatPage() {
   const thread = useThread({ items: shown, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
   const base = `/v1/me/chats/${encodeURIComponent(id)}`;
   const c = chat.data;
+  const appLater = later || (!!c?.app && notWanted(c.app.handle));
 
   const pull = useCallback(
     async (first: boolean) => {
@@ -807,6 +830,21 @@ export function PersonChatPage() {
             : undefined
         }
       />
+      {c?.app && !appLater && (
+        <div className="notice pc-notice pc-app" role="note" data-testid="chat-app-offer">
+          <Icon name="connections" />
+          <span className="grow">
+            <strong>{c.app.name} is in your Taskiem chat too</strong>
+            <span>{c.app.about}</span>
+          </span>
+          <Link className="button small" to={`/a/${encodeURIComponent(c.app.handle)}`}>
+            Add<span className="sr-only"> {c.app.name}</span>
+          </Link>
+          <button type="button" className="icon-button" aria-label="Not now" onClick={() => (notNow(c.app?.handle ?? ""), setAppLater(true))}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="notice pc-notice" role="status" data-testid="person-notice">
           <span className="grow">{notice}</span>

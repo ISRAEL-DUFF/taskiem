@@ -852,9 +852,118 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(page.getByLabel("The check in PHP", { exact: true })).toContainText("hash_hmac");
     await look(page, `developers-check-${viewport.width}`);
     const got = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download: taskiem.mjs" }).click();
+    await page.getByRole("button", { name: /^Download ?: taskiem.mjs/ }).click();
     expect((await got).suggestedFilename()).toBe("taskiem.mjs");
-    await page.getByRole("button", { name: "See it: app.json" }).click();
+    await page.getByRole("button", { name: /^See it ?: app.json/ }).click();
     await expect(page.getByLabel("app.json", { exact: true })).toContainText("savingsclub");
     await look(page, `developers-sample-${viewport.width}`);
+  });
+
+const SPIN = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="#f0a868"/><circle cx="600" cy="110" r="50" fill="#fbe6c8"/><path d="M0 330 200 190 330 260 500 150 800 300V400H0Z" fill="#7a3b2a"/></svg>`;
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1440, height: 900 }]] as const)
+  test(`a photo on a card, one opened, an app that closes, and their tiles, on ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const at = new Date().toISOString();
+    const day = new Date(Date.now() + 20 * 86_400_000);
+    const closes = day.toISOString().slice(0, 10);
+    const words = day.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+    const gorro = { handle: "gorro", name: "Gorro", colour: "purple", about: "Save, borrow and ajo", company: "Gorro Technologies Ltd", status: "live", added: true, commands: [] };
+    const rows = [
+      { v: 1, view: "answer", handle: "fitzone", name: "FitZone", colour: "orange", command: "classes", title: "Classes", request: "r1", reads: true, at, answer: { type: "card", title: "Sunset spin", sub: "Tomorrow, 6:30 pm · Ring Road", photo: { words: "A spin class at sunset", token: "r1.0" }, open: true, pairs: [{ label: "Coach", value: "Amaka" }, { label: "Places left", value: "4 of 20" }], buttons: [button("Book it", 0)] } },
+      { v: 1, view: "closing", handle: "swiftgo", name: "SwiftGo", colour: "teal", at, closes_on: closes, help: { phone: "+2348030000000" } },
+      { v: 1, view: "answer", handle: "swiftgo", name: "SwiftGo", colour: "teal", at, closes_on: closes, answer: { type: "card", title: "Bodija to Ring Road", sub: "On the way · about 20 minutes", photo: { words: "A map", token: "gone.0" } } },
+    ].map((c, i) => ({ id: `m${i}`, channel: "web", inbound: false, kind: "app", text: JSON.stringify(c), created_at: at }));
+    const sent: string[] = [];
+    await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+    await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+    await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+    await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+    await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+    await page.route("**/v1/me/apps", (r) => r.fulfill(json({ apps: [gorro, { ...gorro, handle: "fitzone", name: "FitZone", colour: "orange", about: "Classes near you" }] })));
+    await page.route("**/v1/me/app-photos/r1.0", (r) => r.fulfill({ contentType: "image/svg+xml", body: SPIN }));
+    await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => {
+      if (r.request().method() === "POST") sent.push((r.request().postDataJSON() as { text: string }).text);
+      return r.fulfill(json({ messages: r.request().method() === "GET" ? rows : [] }));
+    });
+    await page.route("**/v1/me/app-requests/r1/open", (r) =>
+      r.fulfill(json({ card: { v: 1, view: "full", handle: "fitzone", name: "FitZone", colour: "orange", request: "r2", at, full: { title: "Your month", sub: "December", buttons: [button("Book it", 1)], sections: [
+        { type: "home", tiles: [{ label: "Classes", value: "9" }, { label: "Left", value: "3", sub: "to 1 January" }] },
+        { type: "progress", title: "Your goal", progress: { value: "9", target: "12", percent: 75 } },
+        { type: "list", title: "This week", rows: [{ title: "Spin", sub: "Monday", value: "45 min" }, { title: "Yoga", sub: "Wednesday", value: "1 hour" }] },
+      ] } } })),
+    );
+    await page.goto("/you/taskiem");
+    const cards = page.getByTestId("app-card");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0).getByRole("img", { name: "A spin class at sunset" })).toBeVisible();
+    // One that cannot be fetched is left out.
+    await expect(cards.nth(2).getByRole("img", { name: "A map" })).toHaveCount(0);
+    await expect(cards.nth(2)).toContainText(`Closes on ${words}`);
+    await expect(cards.nth(1)).toContainText(`SwiftGo closes its app on ${words}`);
+    await expect(cards.nth(1).getByRole("link", { name: "Talk to SwiftGo" })).toHaveAttribute("href", "tel:+2348030000000");
+    await look(page, `you-photo-closing-${viewport.width}`);
+    await cards.nth(1).getByRole("button", { name: /Remove it/ }).click();
+    await expect(cards.nth(1)).toContainText("Remove SwiftGo?");
+    await cards.nth(0).getByRole("button", { name: /^Open/ }).click();
+    const full = page.getByTestId("app-full");
+    await expect(full).toContainText("9 of 12");
+    await look(page, `you-full-${viewport.width}`);
+    await page.keyboard.press("Escape");
+    await expect(full).toHaveCount(0);
+    await page.getByTestId("tools-button").click();
+    await expect(page.getByTestId("app-tile")).toHaveCount(3);
+    await look(page, `you-tiles-${viewport.width}`);
+    await page.getByTestId("app-tile").filter({ hasText: "Gorro" }).click();
+    await expect.poll(() => sent).toEqual(["/gorro"]);
+  });
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1440, height: 900 }]] as const)
+  test(`sharing an app: its QR code and link, what the link shows, and Add in a chat, on ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // Its link, for someone signed out.
+    const card = { handle: "gorro", name: "Gorro", about: "Savings, loans and Ajo", colour: "purple", business: "Gorro", checked_as: "Gorro Microfinance Bank Ltd" };
+    await page.route("**/v1/app-links/gorro", (r) => r.fulfill(json(card)));
+    await page.goto("/a/gorro");
+    await expect(page.getByTestId("app-link-page")).toContainText("Gorro Microfinance Bank Ltd");
+    await look(page, `link-page-${viewport.width}`);
+    await page.getByTestId("app-link-sign-in").click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fa%2Fgorro$/);
+    await page.goto("/a/nobodyhere");
+    await expect(page.getByTestId("app-link-gone")).toBeVisible();
+
+    const up = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" } });
+    expect(up.status()).toBe(201);
+    let shows = true;
+    const now = () => live({ in_chats: shows, live: { version: 3, state: "live", handle: "gorro", published_at: "2026-12-20T09:00:00Z" } });
+    await page.route("**/v1/app", (r) => r.fulfill(json(now())));
+    await page.route("**/v1/app/chats", (r) => {
+      shows = (r.request().postDataJSON() as { show: boolean }).show;
+      return r.fulfill(json(now()));
+    });
+    await page.route("**/v1/app/qr", (r) => r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path fill="#fff" d="M0 0h9v9H0z"/><path d="M1 1h3v3H1zM5 1h3v3H5zM1 5h3v3H1zM6 6h1v2H6z"/></svg>` }));
+    await page.goto("/app?tab=share");
+    await expect(page.getByRole("img", { name: /QR code for .*\/a\/gorro/ })).toBeVisible();
+    await look(page, `maker-share-${viewport.width}`);
+    await page.getByRole("switch", { name: /Show “Add Gorro/ }).click();
+    await expect(page.getByText("It is not shown any more")).toBeVisible();
+    expect(shows).toBe(false);
+
+    // The line in a chat with the business, and not again once put away.
+    await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+    await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+    await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+    await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+    await page.route("**/v1/me/chats/c1", (r) => r.fulfill(json({ id: "c1", business: "b1", name: "Gorro", last: "", last_mine: false, last_at: new Date().toISOString(), unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "no", ask_offers: false, app: { handle: "gorro", name: "Gorro", about: "Balances and savings, any time" } })));
+    await page.route("**/v1/me/chats/c1/messages", (r) => r.fulfill(json({ messages: [{ id: "m1", mine: false, kind: "text", body: "Good morning Tolu. Add our app and ask it any time.", created_at: new Date().toISOString() }], more: false })));
+    await page.goto("/you/chats/c1");
+    const offer = page.getByTestId("chat-app-offer");
+    await expect(offer).toContainText("Gorro is in your Taskiem chat too");
+    await expect(offer.getByRole("link", { name: "Add Gorro" })).toHaveAttribute("href", "/a/gorro");
+    await look(page, `chat-offer-${viewport.width}`);
+    await offer.getByRole("button", { name: "Not now" }).click();
+    await expect(offer).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("Good morning Tolu. Add our app and ask it any time.", { exact: true })).toBeVisible();
+    await expect(offer).toHaveCount(0);
   });

@@ -55,6 +55,7 @@ import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
 import 'biz_app_card.dart';
 import 'biz_apps.dart';
+import 'biz_apps_page.dart' show AppsPage;
 import 'my_chat.dart' show sayFailure;
 import 'bills.dart' show buyBills;
 import 'menu_card.dart';
@@ -100,8 +101,8 @@ import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'tool_in_box.dart' show ToolFindsUnder, ToolOpens;
-import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayTools;
-import '../kit/mobile.dart' show TkRoute, afterSlideIn;
+import 'tools_tray.dart' show ToolsFind, ToolsTray, ToolsTrayState, TrayItem, TrayTools;
+import '../kit/mobile.dart' show TkRoute, afterSlideIn, tkPush;
 import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
@@ -743,6 +744,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   /// The apps "/" finds came: what is typed is looked for in them.
   void _appsCame() {
     if (!mounted) return;
+    _tools.apps = _tags.apps?.mine.isNotEmpty ?? false;
     _tags.typed();
     _tagsChanged();
   }
@@ -762,6 +764,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   Future<void> _addApp(PersonApp app) async {
     final got = await addApp(context, widget.data.chats.auth, app);
     if (got != null) widget.data.merge(got);
+    unawaited(_tags.apps?.load());
   }
 
   /// New Smarto, and the one made shown.
@@ -1107,6 +1110,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         unawaited(widget.data.loadTags());
         unawaited(_tools.loadMade().then((_) => _openGiven()));
         unawaited(_tools.loadPages());
+        unawaited(_tags.apps?.load());
       });
     });
     _runs.addListener(_runsChanged);
@@ -1227,7 +1231,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     key: _composer,
                     attachMore: _attachMore,
                     onSayTool: (made, words) => unawaited(_sayTool(made, words)),
-                    tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
+                    tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty || _tools.apps ? _tools : null,
                     text: _text,
                     ghost: _tags.ghost,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
@@ -1288,7 +1292,23 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     onMade: (x) => unawaited(_openMade(x)),
     onPage: (p) => _openOnePage(p.name),
     onHold: _holdTool,
+    apps: _appTiles(d),
   );
+
+  /// The person's apps, on You: one pressed is asked as "/gorro" is.
+  List<TrayItem> _appTiles(TaskiemData d) {
+    final mine = _tags.apps?.mine ?? const <PersonApp>[];
+    void open(void Function() f) {
+      _tools.close();
+      f();
+    }
+    return [
+      if (mine.isNotEmpty) ...[
+        for (final a in mine.take(7)) TrayItem(key: 'app:${a.handle}', title: a.name, icon: 'b-store', colour: (l) => l.yours, said: a.about, mark: (side) => AppMark(name: a.name, colour: a.colour, size: side), onTap: () => open(() => unawaited(d.say(text: '/${a.handle}')))),
+        TrayItem(key: 'app:all', title: 'All apps', icon: 'grid', colour: (l) => l.yours, said: '${mine.length} added', onTap: () => open(() => unawaited(tkPush<void>(context, AppsPage(auth: d.chats.auth))))),
+      ],
+    ];
+  }
 
   /// A topic's choices in the tray (menus-everywhere.md §4): one pressed is
   /// as pressed in a menu of the chat.

@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../auth";
 import { SectionIndex, TabGroups, useSplit } from "../frame";
 import { useMediaQuery } from "../kit";
+import { dataURL } from "../lib/dataURL";
 import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { areaOn } from "../lib/areas";
 import {
@@ -1378,17 +1379,6 @@ function Share({ sf, form }: { sf: SF; form: Form }) {
         )}
     </section>
   );
-}
-
-/** A blob as a data: URL. */
-function dataURL(b: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () =>
-      reject(r.error ?? new Error("The QR code could not be read."));
-    r.readAsDataURL(b);
-  });
 }
 
 /** A stored photo's thumbnail, or a blank tile when there is none or it cannot be shown. */

@@ -14,6 +14,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/links.dart' show callPhone, openInBrowser, mailTo;
+import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkPress;
 import '../kit/mobile.dart' show tkPush;
@@ -26,6 +27,7 @@ import '../kit/tiles.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_apps.dart';
+import 'biz_app_full.dart';
 import 'biz_app_pay.dart';
 import 'biz_app_share.dart';
 import 'biz_app_turns.dart';
@@ -34,7 +36,7 @@ import 'my_chat.dart' show sayFailure;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'payments_page.dart' show openPayment;
 import 'people_cards.dart' show shareWithPeople;
-import 'words.dart' show clock, dayInWords;
+import 'words.dart' show calendarDayLabel, clock, dayInWords;
 
 typedef AppJson = Map<String, dynamic>;
 String _s(Object? v) => v is String ? v : '';
@@ -66,8 +68,16 @@ class AppAnswer {
       progress = appProgressOf(j['progress']),
       terms = [for (final k in const ['get', 'give']) if (_map(_map(j['terms'])?[k]) case final p?) (_s(p['label']), _s(p['value']))],
       paper = _map(_map(j['terms'])?['document']) == null ? null : (label: _s(_map(_map(j['terms'])!['document'])!['label']), token: '', call: '', link: _s(_map(_map(j['terms'])!['document'])!['link']), share: ''),
+      photo = (words: _s(_map(j['photo'])?['words']), token: _s(_map(j['photo'])?['token'])),
+      open = j['open'] == true,
       buttons = [for (final b in _maps(j['buttons'])) _button(b)];
 
+  /// A photo Taskiem fetches for them by its token ('' for none), with what
+  /// it shows, in words.
+  final ({String words, String token}) photo;
+
+  /// It has a longer answer: Open asks for it.
+  final bool open;
   final List<AppPerson> people;
   final AppProgress? progress;
 
@@ -138,6 +148,15 @@ class AppCode {
   final int? triesLeft;
 }
 
+/// A longer answer, on a page of its own and never kept in the chat.
+class AppFull {
+  AppFull(AppJson j) : title = _s(j['title']), sub = _s(j['sub']), sections = _maps(j['sections']), buttons = _maps(j['buttons']);
+  final String title, sub;
+
+  /// Each an answer, as it came.
+  final List<AppJson> sections, buttons;
+}
+
 /// A message the company started; [yes] and [no] are the buttons of one that
 /// asks, and [said] which was pressed.
 class AppTell {
@@ -165,6 +184,7 @@ class AppCardData {
       command = _s(j['command']),
       title = _s(j['title']),
       request = _s(j['request']),
+      raw = _map(j['answer']) ?? const {},
       answer = _map(j['answer']) == null ? null : AppAnswer(_map(j['answer'])!),
       sorry = _s(j['sorry']),
       buttons = [for (final b in _maps(j['buttons'])) _button(b)],
@@ -191,7 +211,19 @@ class AppCardData {
       pay = _map(j['pay']) == null ? null : AppPay(_map(j['pay'])!),
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
+      closesOn = DateTime.tryParse(_s(j['closes_on'])),
+      full = _map(j['full']) == null ? null : AppFull(_map(j['full'])!),
       words = _s(j['words']);
+
+  /// The last day the app answers, once its company said so.
+  final DateTime? closesOn;
+  final AppFull? full;
+
+  /// Its last day is known, and has not gone by.
+  bool closes(DateTime now) => closesOn != null && view != 'closing' && view != 'staying' && now.isBefore(DateTime(closesOn!.year, closesOn!.month, closesOn!.day + 1));
+
+  /// "31 January".
+  String get closeDay => closesOn == null ? '' : calendarDayLabel(closesOn!).split(' ').skip(1).take(2).join(' ');
 
   final AppPay? pay;
   final AppAsk? ask;
@@ -204,6 +236,9 @@ class AppCardData {
   final String stop;
   final String view, handle, name, colour, command, title, request, sorry, state, trouble, note, words;
   final AppAnswer? answer, last;
+
+  /// [answer] as it came.
+  final AppJson raw;
   final List<AppButton> buttons;
   final AppJson? form;
   final AppJson values;
@@ -257,7 +292,7 @@ class AppChatCard extends StatefulWidget {
 class _AppChatCardState extends State<AppChatCard> {
   AppCardData get c => widget.card;
   late final _api = AppsApi(widget.auth);
-  bool _busy = false, _all = false, _removed = false, _kept = false, _muted = false;
+  bool _busy = false, _all = false, _removed = false, _kept = false, _muted = false, _leaving = false;
 
   /// Yes or no pressed, until the card is read again.
   bool? _chose;
@@ -308,6 +343,8 @@ class _AppChatCardState extends State<AppChatCard> {
       widget.onSaid(got);
       // Its PIN, or its code, is asked for as part of what they just did.
       final next = appCardOf(got);
+      // On a page of its own, that is left first (_openFull asks then).
+      if (c.view == 'section' || c.view == 'foot') return true;
       if (mounted && next?.view == 'pin' && next!.pin != null) unawaited(_pin(next));
       if (mounted && next?.view == 'code' && next!.code != null) unawaited(_code(next));
       return true;
@@ -317,6 +354,23 @@ class _AppChatCardState extends State<AppChatCard> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The longer answer, on a page of its own; a button of it pressed there is
+  /// answered here, in the chat.
+  Future<void> _openFull() async {
+    AppCardData? got;
+    final ok = await _do(() async {
+      got = await _api.openFull(c.request);
+      return const [];
+    });
+    final card = got;
+    if (!ok || card == null || !mounted) return;
+    if (card.full == null && card.answer == null) {
+      return showTkToast(context, card.sorry.isNotEmpty ? card.sorry : card.view == 'trouble' ? '${c.name} is not answering now.' : 'That is no longer there. Ask again.', error: true);
+    }
+    final said = await tkPush<List<TaskiemMessage>>(context, AppFullPage(auth: widget.auth, card: card, now: widget.now));
+    if (said != null && mounted) await _do(() async => said);
   }
 
   void _press(AppButton b) {
@@ -422,11 +476,22 @@ class _AppChatCardState extends State<AppChatCard> {
 
   VoidCallback? _tap(VoidCallback f) => _busy ? null : f;
 
+  /// One part of a longer answer (AppFullPage): no paper round it.
+  Widget _section(AppAnswer a) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (a.photo.token.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: AppPhoto(auth: widget.auth, photo: a.photo))),
+      ..._body(a),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (c.view == 'section' && c.answer != null) return _section(c.answer!);
+    if (c.view == 'foot') return _buttons(c.buttons);
     if (_removed) return TkSlipDone(c.name, 'removed');
     final paper = switch (c.view) {
-      'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons)),
+      'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons), open: c.answer!.open && !c.old(widget.now())),
       'told' when c.answer != null && c.tell != null => _told(),
       'sorry' => _slip([..._head(), _says(c.sorry)], _live(c.buttons)),
       'form' => _slip([
@@ -450,16 +515,34 @@ class _AppChatCardState extends State<AppChatCard> {
         const SizedBox(height: 8),
         TkSlipSmall('You have not added ${c.name}. Look at what it sees first.', size: 14.5),
       ], const [], foot: TkSlipAnswers([slipAnswer('Add ${c.name}', _tap(() => unawaited(_add())))])),
-      'remove' => _slip([
-        ..._head(big: true),
-        const SizedBox(height: 8),
-        Text('Remove ${c.name}?', style: _title),
-        TkSlipSmall('What you have with ${c.name} stays with ${c.name}. Add it again to see it here.', size: 14.5),
-      ], const [], foot: TkSlipYesNo(yes: 'Remove', no: 'Keep it', chosen: _kept ? false : null, onAnswer: _busy || _kept ? null : (yes) => yes ? unawaited(_remove()) : setState(() => _kept = true))),
+      'remove' => _removes(),
+      'closing' => _leaving ? _removes() : _closing(),
+      'staying' => _slip([..._head(), _says('${c.name} is not closing its app after all.')], const []),
       'help' => _help(),
       _ => _slip([..._head(), _says(c.words)], const []),
     };
     return TkSlipFrame(width: 324, label: '${c.name}${c.title.isEmpty ? '' : ', ${c.title}'}', child: TkSlipGrow(child: paper));
+  }
+
+  Widget _removes() => _slip([
+    ..._head(big: true),
+    const SizedBox(height: 8),
+    Text('Remove ${c.name}?', style: _title),
+    TkSlipSmall('What you have with ${c.name} stays with ${c.name}. Add it again to see it here.', size: 14.5),
+  ], const [], foot: TkSlipYesNo(yes: 'Remove', no: 'Keep it', chosen: _kept ? false : null, onAnswer: _busy || _kept ? null : (yes) => yes ? unawaited(_remove()) : setState(() => _leaving ? _leaving = false : _kept = true)));
+
+  /// It says when it closes, once, to whoever has it.
+  Widget _closing() {
+    final h = c.help;
+    return _slip([
+      ..._head(),
+      const SizedBox(height: 7),
+      Text('${c.name} closes its app on ${c.closeDay}', style: _title),
+      TkSlipSmall('You can use it until then. What you have with ${c.name} stays with ${c.name}.', size: 14.5),
+    ], const [], foot: TkSlipAnswers([
+      slipAnswer('Remove it', _tap(() => setState(() => _leaving = true)), quiet: true, said: 'Remove ${c.name}'),
+      if (h.phone.isNotEmpty) slipAnswer('Talk to ${c.name}', _call(h.phone)) else if (h.email.isNotEmpty) slipAnswer('Talk to ${c.name}', _email(h.email)),
+    ]));
   }
 
   /// Its buttons went after 7 days; a call and a page still open.
@@ -510,10 +593,23 @@ class _AppChatCardState extends State<AppChatCard> {
     ];
   }
 
-  Widget _slip(List<Widget> children, List<AppButton> buttons, {Widget? foot}) => TkSlip(
-    under: foot ?? (buttons.isEmpty ? null : _buttons(buttons)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-  );
+  /// [open]: it has a longer answer, before its own buttons.
+  Widget _slip(List<Widget> children, List<AppButton> buttons, {Widget? foot, bool open = false}) {
+    final under = foot ?? (buttons.isEmpty && !open ? null : _buttons(buttons, open: open));
+    final photo = c.answer?.photo;
+    final warn = TkPaperLook.of(context).warn;
+    final closes = c.closes(widget.now())
+        ? Padding(
+            padding: under == null ? const EdgeInsets.only(bottom: 10) : const EdgeInsets.only(top: 10),
+            child: TkSlipSays('b-clock', 'Closes on ${c.closeDay}', ink: warn, iconInk: warn, size: 14.5),
+          )
+        : null;
+    return TkSlip(
+      over: photo == null || photo.token.isEmpty ? null : AppPhoto(auth: widget.auth, photo: photo),
+      under: under ?? closes,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, if (under != null) ?closes]),
+    );
+  }
 
   /// A page's button says where it goes: "Read more · gorro.example".
   static String _named(AppButton b) {
@@ -522,9 +618,9 @@ class _AppChatCardState extends State<AppChatCard> {
   }
 
   /// Two: the one that matters at the end, in green. More: in pairs.
-  Widget _buttons(List<AppButton> all) {
-    final n = all.length;
-    final out = [for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
+  Widget _buttons(List<AppButton> all, {bool open = false}) {
+    final n = all.length + (open ? 1 : 0);
+    final out = [if (open) slipAnswer(_busy ? 'Opening…' : 'Open', _tap(() => unawaited(_openFull())), quiet: n > 1, said: 'Open ${c.title.isEmpty ? c.name : c.title}'), for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && !open && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
     return n > 2 ? TkSlipPairs(out, named: c.name) : TkSlipAnswers(out, named: c.name);
   }
 
@@ -1103,6 +1199,29 @@ class _AppChatCardState extends State<AppChatCard> {
       ]),
     );
   }
+}
+
+/// A photo of an answer, twice as wide as it is high; nothing when it cannot
+/// be fetched.
+class AppPhoto extends StatelessWidget {
+  const AppPhoto({super.key, required this.auth, required this.photo});
+  final Auth auth;
+  final ({String words, String token}) photo;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: photo.words,
+    child: LayoutBuilder(
+      builder: (context, box) => ApiImage(
+        transport: auth.transport,
+        path: '/v1/me/app-photos/${Uri.encodeComponent(photo.token)}',
+        width: box.maxWidth,
+        height: box.maxWidth / 2,
+        placeholder: const SizedBox(width: double.infinity),
+      ),
+    ),
+  );
 }
 
 /// What a company says, a label and its value to a line.

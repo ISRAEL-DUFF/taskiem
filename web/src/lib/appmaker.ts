@@ -174,13 +174,14 @@ export function appPaymentWords(p: AppPayment): string {
 export const appRefundWords = (r: AppPayment["refunds"][number], amount: string) =>
   ({ sent: `${amount} sent back`, due: `${amount} on its way back`, short: `${amount} waits: your wallet has too little`, by_hand: `${amount} to send back yourself` })[r.state] ?? amount;
 
-export const APP_TABS = ["commands", "home", "connection", "trust", "people", "payments", "versions", "activity"] as const;
+export const APP_TABS = ["commands", "home", "connection", "trust", "share", "people", "payments", "versions", "activity"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 export const APP_TAB_WORDS: Record<AppTab, string> = {
   commands: "Commands",
   home: "Home card",
   connection: "Connection",
   trust: "Who and trust",
+  share: "Share",
   people: "People",
   payments: "Payments",
   versions: "Versions",

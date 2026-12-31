@@ -3,7 +3,8 @@
 A business's own `/name` in people's Taskiem chat ([decision 0101](../decisions/0101-business-apps.md), [the plan](../spec/business-apps.md)). Your system answers each request; Taskiem carries the question, says who is asking, and draws the answer. This page is what a developer needs to connect one.
 
 - The document: `schemas/app-v1.schema.json`, checked by `engine/bizapps`.
-- What is here is phases A1 to A3. Later phases only add.
+- What is here is phases A1 to A4. Later phases only add.
+- A service to start from, with a helper for the request and the signature: [`examples/company-app`](../../examples/company-app/README.md). The signature check in Python, PHP, Ruby, Go and Java is in its `checks`.
 
 ## In short
 

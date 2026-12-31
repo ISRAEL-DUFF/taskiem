@@ -11418,7 +11418,7 @@ class PersonChat {
   const PersonChat({this.app, required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
 
   /// One conversation only: the business’s app, offered to someone who has
-  /// not added it (docs/spec/business-apps.md §7.2)
+  /// not added it (docs/spec/business-apps.md §6.9)
   final PersonChatApp? app;
   final bool archived;
   /// Ask it now (once, at the first chat or order). False once answered, once
@@ -11517,7 +11517,7 @@ class PersonChat {
 }
 
 /// One conversation only: the business’s app, offered to someone who has not
-/// added it (docs/spec/business-apps.md §7.2)
+/// added it (docs/spec/business-apps.md §6.9)
 class PersonChatApp {
   const PersonChatApp({required this.about, required this.handle, required this.name});
 

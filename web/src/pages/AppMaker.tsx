@@ -43,6 +43,7 @@ import { toast } from "../toast";
 import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
 import { AppBegin } from "./AppStart";
+import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
 import { useConfirm } from "./ConfirmSheet";
 import { Copy } from "./Forms";
@@ -135,7 +136,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
   const touched = () => setDirty(true);
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
-  const wide = tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
+  const wide = tab !== "share" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
   return (
     <>
       {step.modal}
@@ -171,6 +172,8 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
                 if (dirty && !window.confirm(UNSAVED)) return e.preventDefault();
                 setDirty(false);
               }}
+              // On a phone the tabs scroll: the one shown is in sight.
+              ref={t === tab ? seen : undefined}
               className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
               {APP_TAB_WORDS[t]}
               {n > 0 && !closed && (
@@ -209,6 +212,7 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
           {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} />}
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
+          {tab === "share" && <ShareTab a={a} onNow={onNow} />}
           {tab === "people" && <PeopleTab />}
           {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
@@ -795,9 +799,6 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
   const closed = a.status === "closed";
   const help = f.help ?? {};
   const sees = f.sees ?? [];
-  // The word people use now: the draft may already have another.
-  const word = a.live?.handle ?? d.handle;
-  const link = `${window.location.origin}/a/${word}`;
   const trimmed = (s?: string) => s?.trim() || undefined;
   return (
     <>
@@ -806,7 +807,7 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
         <div className="am-note">
           <Icon name="approvals" />
           <p>
-            <strong>Checked by Taskiem{a.checked_as ? ` as ${a.checked_as}` : ""}.</strong> Share it: <a href={`/a/${word}`}>{link}</a> <Copy text={link} label="Copy your app’s link" />
+            <strong>Checked by Taskiem{a.checked_as ? ` as ${a.checked_as}` : ""}.</strong>
           </p>
         </div>
       )}
@@ -883,7 +884,7 @@ function TrustTab({ a, d, save, busy, onNow, onTouched }: { a: BizApp; d: AppDoc
           </div>
         </section>
       )}
-      {closing && <CloseSheet a={a} word={word} onClose={() => setClosing(false)} onNow={onNow} />}
+      {closing && <CloseSheet a={a} word={a.live?.handle ?? d.handle} onClose={() => setClosing(false)} onNow={onNow} />}
     </>
   );
 }
@@ -1188,6 +1189,11 @@ function Raw({ label, value, side }: { label: string; value: unknown; side?: Rea
   );
 }
 
+const seen = (el: HTMLElement | null) => {
+  const row = el?.parentElement;
+  if (el && row && row.scrollWidth > row.clientWidth) row.scrollLeft = el.offsetLeft - row.offsetLeft - 16;
+};
+
 // --- try it ---
 
 /** What a person would see, asked of the business's test system. */
@@ -1259,6 +1265,7 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
           <div className="am-wall">
             <article className="tk-approval tk-slip ba-card" aria-label="What people see" data-testid="app-tried">
               <AppHead c={{ name: d.name, colour: d.colour ?? "" }} big={got.answer?.type === "home"} line={got.preview ? (ran && commandLabel(ran)) : got.answer?.type === "home" ? got.answer.title : undefined} />
+              {got.answer?.photo && <p className="ba-sub">With a photo: {got.answer.photo.words}</p>}
               {got.answer ? (
                 <AppFacts a={got.answer} onButton={press} busy={act.busy} />
               ) : got.sorry ? (

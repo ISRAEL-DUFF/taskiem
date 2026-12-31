@@ -173,7 +173,7 @@ export default function Developers() {
                 Answer our <code>POST</code>: check the signature first, then answer with JSON. The <a href="#sample">sample</a> does both.
               </li>
               <li>
-                Press <strong>Try it</strong> beside your commands, and see what we sent, what you answered and the card people get. Then <strong>Check and publish</strong>.
+                Beside the key, under <strong>Try a request</strong>, press <strong>Send</strong>, and see what we sent, what you answered and the card people get. Then <strong>Check and publish</strong>.
               </li>
             </ol>
           </section>

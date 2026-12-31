@@ -41,7 +41,10 @@ import 'words.dart' show naira, nairaShort;
 
 /// One thing in the tray.
 class TrayItem {
-  const TrayItem({required this.key, required this.title, required this.icon, required this.colour, this.said = '', this.count = '', this.failed = false, required this.onTap, this.tools});
+  const TrayItem({required this.key, required this.title, required this.icon, required this.colour, this.said = '', this.count = '', this.failed = false, required this.onTap, this.tools, this.mark});
+
+  /// In its icon's place: an app's own mark, as large as a tile.
+  final Widget Function(double side)? mark;
   final String key;
   final String title;
   final String icon;
@@ -115,7 +118,10 @@ const _topicIcons = {'sales': 'b-bars', 'orders': 'b-bag', 'money': 'b-cash', 's
 
 /// What the tray and the row that "/" opens show, from the same lists.
 class TrayTools {
-  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage, this.onHold});
+  const TrayTools({required this.tools, required this.onOpen, this.lead = const [], this.extras = const [], this.recent = const [], this.trade, this.onMade, this.onPage, this.onHold, this.apps = const []});
+
+  /// The apps the person added, and All apps; none under a tab when empty.
+  final List<TrayItem> apps;
   final ToolsController tools;
   final ValueChanged<Tool> onOpen;
 
@@ -222,7 +228,7 @@ class TrayTools {
   }
 }
 
-/// `kind`: 0 Tools, 1 Yours, 2 Ask Taskiem; in a business's chat 3 Buying,
+/// `kind`: 5 Your apps, 0 Tools, 1 Yours, 2 Ask Taskiem; in a business's chat 3 Buying,
 /// 4 Selling and 2.
 typedef _Tab = ({int kind, String name, List<List<TrayItem>> pages});
 
@@ -410,6 +416,7 @@ class ToolsTrayState extends State<ToolsTray> with TickerProviderStateMixin {
     final selling = trade ? widget.of.side(buying: false) : const <TrayItem>[];
     final topics = catalogueRead(widget.auth);
     return [
+      if (widget.of.apps.isNotEmpty) (kind: 5, name: 'Your apps', pages: _paged(widget.of.apps)),
       if (built.isNotEmpty) (kind: 0, name: 'Tools', pages: _paged(built)),
       if (yours.isNotEmpty) (kind: 1, name: 'Yours', pages: _paged(yours)),
       if (buying.isNotEmpty) (kind: 3, name: 'Buying', pages: _paged(buying)),
@@ -963,7 +970,7 @@ class TrayTile extends StatelessWidget {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Container(
+                    if (item.mark case final mark?) mark(side) else Container(
                       width: side,
                       height: side,
                       decoration: BoxDecoration(

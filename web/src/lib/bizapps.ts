@@ -48,6 +48,7 @@ export interface PersonApp {
   pays?: boolean;
   day_limit_kobo?: number;
   added_at?: string | null;
+  closes_on?: string;
   help?: AppHelp;
 }
 
@@ -98,6 +99,21 @@ export interface AppAnswer {
   people?: { name: string; sub?: string; state?: string; turn?: boolean }[];
   progress?: AppProgress;
   terms?: { get?: { label: string; value: string }; give?: { label: string; value: string }; document?: { label: string; link: string } };
+  buttons?: AppButton[];
+  photo?: AppPhotoOf;
+  /** It has a longer answer: Open asks for it. */
+  open?: boolean;
+}
+/** A photo on an answer, fetched for the person by Taskiem with its token. */
+export interface AppPhotoOf {
+  words: string;
+  token?: string;
+}
+/** A longer answer, on a screen of its own. */
+export interface AppFull {
+  title: string;
+  sub?: string;
+  sections: AppAnswer[];
   buttons?: AppButton[];
 }
 
@@ -182,8 +198,29 @@ export interface AppCard {
   stop?: string;
   /** Of a message the company started; yes and no are the buttons of one that asks. */
   tell?: { kind: string; yes?: string; no?: string; said?: boolean };
+  /** The last day the app answers (2027-01-31), once its company said so. */
+  closes_on?: string;
+  /** Of view full: never kept in the chat. */
+  full?: AppFull;
   words?: string;
 }
+
+/** What the app of a word is, for anyone (GET /v1/app-links/{handle}). */
+export interface AppLinkCard {
+  handle: string;
+  name: string;
+  about: string;
+  colour: string;
+  business: string;
+  checked_as?: string | null;
+  app?: string;
+}
+
+/** "31 January". */
+export const appDay = (on: string) => new Date(`${on}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+/** Its last day is known and has not gone by. */
+export const appCloses = (c: Pick<AppCard, "closes_on" | "view">, now = new Date()) =>
+  !!c.closes_on && c.view !== "closing" && c.view !== "staying" && new Date(`${c.closes_on}T23:59:59`) >= now;
 
 /** The word at the end of a payment's card. */
 export const appPayStamp = (state = ""): { word: string; tone: string } | undefined =>

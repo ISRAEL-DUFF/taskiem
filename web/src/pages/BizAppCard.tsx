@@ -5,6 +5,8 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import {
   appAskStands,
+  appCloses,
+  appDay,
   appCommands,
   appTellLine,
   appInside,
@@ -27,6 +29,7 @@ import {
   type AppAnswer,
   type AppButton,
   type AppCard,
+  type AppPhotoOf,
   type AppProgress,
   type PersonApp,
 } from "../lib/bizapps";
@@ -78,7 +81,7 @@ function whenWords(at: string): string {
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
 
-export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code"; card: AppCard } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
+export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code" | "full"; card: AppCard } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
 
 export interface AppActs {
   /** What the server answered, for the conversation. */
@@ -86,6 +89,13 @@ export interface AppActs {
   /** Something changed: the cards are read again. */
   onChanged: () => void;
   onSheet: (s: AppSheetOf) => void;
+}
+
+/** A photo of an answer: fetched by Taskiem, and left out when it cannot be. */
+function AppPhoto({ p }: { p?: AppPhotoOf }) {
+  const [gone, setGone] = useState(false);
+  if (!p?.token || gone) return null;
+  return <img className="ba-photo" src={`/v1/me/app-photos/${encodeURIComponent(p.token)}`} alt={p.words} loading="lazy" onError={() => setGone(true)} />;
 }
 
 /** The facts of an answer, without its head and buttons. */
@@ -228,24 +238,30 @@ export function Pairs({ pairs, big = false }: { pairs: { label: string; value: s
 }
 
 /** Two: the one that matters at the end, in green. More: in pairs. */
-export function AppButtons({ all, onButton, busy }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean }) {
-  if (all.length === 0) return null;
+export function AppButtons({ all, onButton, busy, first }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string } }) {
+  const n = all.length + (first ? 1 : 0);
+  if (n === 0) return null;
   return (
-    <div className={`tk-slip-acts${all.length > 2 ? " ba-many" : all.length === 1 ? " ba-one" : ""}`}>
+    <div className={`tk-slip-acts${n > 2 ? " ba-many" : n === 1 ? " ba-one" : ""}`}>
+      {first && (
+        <SlipAct quiet={n > 1} disabled={busy} what={first.what ? `: ${first.what}` : undefined} onClick={first.onClick} testid="app-open">
+          Open
+        </SlipAct>
+      )}
       {all.map((b, i) =>
         b.call ? (
-          <a key={i} className={`tk-slip-act${all.length === 2 && i === 0 ? " quiet" : ""}`} href={`tel:${b.call}`}>
+          <a key={i} className={`tk-slip-act${n === 2 && !first && i === 0 ? " quiet" : ""}`} href={`tel:${b.call}`}>
             {b.label}
           </a>
         ) : b.link ? (
-          <a key={i} className={`tk-slip-act${all.length === 2 && i === 0 ? " quiet" : ""}`} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
+          <a key={i} className={`tk-slip-act${n === 2 && !first && i === 0 ? " quiet" : ""}`} href={/^https:\/\//.test(b.link) ? b.link : undefined} target="_blank" rel="noopener noreferrer">
             <span>
               {b.label}
               <span className="ba-link-host">{linkHost(b.link)}</span>
             </span>
           </a>
         ) : (
-          <SlipAct key={i} quiet={all.length === 2 && i === 0} disabled={busy} onClick={() => onButton(b)}>
+          <SlipAct key={i} quiet={n === 2 && !first && i === 0} disabled={busy} onClick={() => onButton(b)}>
             {b.label}
           </SlipAct>
         ),
@@ -274,6 +290,8 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   // Said yes to, before the cards are read again: yes is not offered twice.
   const [chose, setChose] = useState("");
   const [muted, setMuted] = useState(false);
+  // Remove it pressed on the card that says it closes: asked first.
+  const [leaving, setLeaving] = useState(false);
   // A workflow on its way: looked at again every few seconds, for a while.
   const looks = useRef(0);
   const again = useRef(onChanged);
@@ -366,20 +384,49 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   );
   const frame = (inside: ReactNode) => (
     <article className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
+      {c.view !== "full" && <AppPhoto p={c.answer?.photo} />}
       {inside}
+      {appCloses(c) && (
+        <p className="ba-closes">
+          <Icon name="clock" />
+          Closes on {appDay(c.closes_on ?? "")}
+        </p>
+      )}
     </article>
   );
   const h = c.help ?? {};
-  const call = (quiet: boolean) =>
+  const call = (quiet: boolean, words?: string) =>
     h.phone ? (
       <a className={`tk-slip-act${quiet ? " quiet" : ""}`} href={`tel:${h.phone}`}>
-        Call {c.name}
+        {words ?? `Call ${c.name}`}
       </a>
     ) : h.email ? (
       <a className={`tk-slip-act${quiet ? " quiet" : ""}`} href={`mailto:${h.email}`}>
-        Email {c.name}
+        {words ?? `Email ${c.name}`}
       </a>
     ) : null;
+
+  // The longer answer: a screen of its own over the chat, never kept in it.
+  const openFull = () =>
+    void run(async () => {
+      const { card } = await post<{ card: AppCard }>(requestPath(c, "open"));
+      if (card.view === "full" || card.view === "answer") onSheet({ k: "full", card });
+      else toast(card.sorry || (card.view === "trouble" ? appTroubleWords(card) : (card.words ?? "")), "error");
+      return [];
+    });
+  const removeAsk = (
+    <>
+      <h3 className="ba-which">Remove {c.name}?</h3>
+      <p className="ba-sub">
+        What you have with {c.name} stays with {c.name}. Add it again to see it here.
+      </p>
+      <div className="tk-slip-acts ba-one">
+        <SlipAct disabled={busy} what={c.name} onClick={() => void remove()}>
+          Remove
+        </SlipAct>
+      </div>
+    </>
+  );
 
   if (removed)
     return frame(
@@ -397,7 +444,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
         <>
           <AppHead c={c} big={a?.type === "home"} line={a?.type === "home" ? a.title : undefined} end={a?.type === "home" ? open() : undefined} />
           {a ? <AppFacts a={a} onButton={appOld(c) ? undefined : press} busy={busy} /> : <p className="ba-says">{c.sorry}</p>}
-          <AppButtons all={buttons} onButton={press} busy={busy} />
+          <AppButtons all={buttons} onButton={press} busy={busy} first={a?.open && !appOld(c) ? { onClick: openFull, what: c.title } : undefined} />
           {a && appStale(c) && (
             <p className="ba-sub ba-from">
               From {whenWords(c.at ?? "")}
@@ -704,15 +751,38 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       return frame(
         <>
           <AppHead c={c} big />
-          <h3 className="ba-which">Remove {c.name}?</h3>
-          <p className="ba-sub">
-            What you have with {c.name} stays with {c.name}. Add it again to see it here.
-          </p>
-          <div className="tk-slip-acts ba-one">
-            <SlipAct disabled={busy} what={c.name} onClick={() => void remove()}>
-              Remove
-            </SlipAct>
-          </div>
+          {removeAsk}
+        </>,
+      );
+    case "closing":
+      return frame(
+        <>
+          <AppHead c={c} />
+          {leaving ? (
+            removeAsk
+          ) : (
+            <>
+              <h3 className="ba-which">
+                {c.name} closes its app on {appDay(c.closes_on ?? "")}
+              </h3>
+              <p className="ba-sub">
+                You can use it until then. What you have with {c.name} stays with {c.name}.
+              </p>
+              <div className={`tk-slip-acts${h.phone || h.email ? "" : " ba-one"}`}>
+                <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={() => setLeaving(true)}>
+                  Remove it
+                </SlipAct>
+                {call(false, `Talk to ${c.name}`)}
+              </div>
+            </>
+          )}
+        </>,
+      );
+    case "staying":
+      return frame(
+        <>
+          <AppHead c={c} />
+          <p className="ba-says">{c.name} is not closing its app after all.</p>
         </>,
       );
     case "help":
@@ -766,6 +836,7 @@ export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppShe
         }
       />
     );
+  if (sheet.k === "full") return <AppFullSheet card={sheet.card} onClose={close} onSheet={onSheet} onSaid={onSaid} />;
   if (sheet.k !== "add") return <AppFormSheet card={sheet.card} onClose={close} onSaid={onSaid} />;
   return (
     <AddAppSheet
@@ -778,6 +849,45 @@ export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppShe
         onChanged();
       }}
     />
+  );
+}
+
+/** A longer answer opened: its sections one under another. A button closes
+ * it, and its answer is in the chat. */
+function AppFullSheet({ card: c, onClose, onSheet, onSaid }: { card: AppCard; onClose: () => void; onSheet: (s: AppSheetOf) => void; onSaid: (m: TaskiemMessage[]) => void }) {
+  const act = useAction();
+  const f = c.full ?? { title: "", sections: c.answer ? [c.answer] : [], buttons: c.answer?.buttons };
+  const press = (b: AppButton) => {
+    if (b.token && b.share) return onSheet({ k: "share", name: c.name, token: b.token });
+    if (b.token)
+      void act.run(async () => {
+        const got = await post<{ messages: TaskiemMessage[] }>(`/v1/me/app-buttons/${encodeURIComponent(b.token ?? "")}`).then(said);
+        onSaid(got);
+        const next = appCardOf(got);
+        if (next?.view === "pin" || next?.view === "code") onSheet({ k: next.view, card: next });
+        else onClose();
+      }, false);
+  };
+  return (
+    <Sheet title={c.name} sub={c.at ? whenWords(c.at) : undefined} lead={<AppMark name={c.name} colour={c.colour} size={46} />} onClose={onClose} testid="app-full">
+      <div className="ba-full">
+        {f.title && (
+          <h2>
+            {f.title}
+            {f.sub && <span className="ba-row-sub">{f.sub}</span>}
+          </h2>
+        )}
+        {f.sections.map((s, i) => (
+          <section key={i}>
+            <AppPhoto p={s.photo} />
+            {s.title && <h3>{s.title}</h3>}
+            <AppFacts a={{ ...s, title: undefined }} onButton={press} busy={act.busy} />
+          </section>
+        ))}
+        <ErrorBox error={act.error} />
+        <AppButtons all={f.buttons ?? []} onButton={press} busy={act.busy} />
+      </div>
+    </Sheet>
   );
 }
 

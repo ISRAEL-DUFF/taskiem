@@ -11,8 +11,8 @@ import { useSavedPicks } from "./SavedPicks";
 import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from "./SmartoCard";
 import { findApp, parseAppCard } from "../lib/bizapps";
 import { parseSmarto, saysSmarto } from "../lib/smarto";
-import { AppChatCard, AppSheets, useAppPicks, type AppSheetOf } from "./BizAppCard";
-import { Link, useSearchParams } from "react-router-dom";
+import { AppChatCard, AppMark, AppSheets, useAppPicks, type AppSheetOf } from "./BizAppCard";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
 import { ChatBuySlip } from "./ChatBuySlip";
@@ -304,6 +304,10 @@ export function TaskiemPane({
   const [smarto, setSmarto] = useState<SmartoSheetOf>();
   // Business apps, asked as /gorro (BizAppCard.tsx): the person's own, on You.
   const apps = useAppPicks(you);
+  const readTheirApps = apps.reload;
+  // For their tiles in the tools.
+  useEffect(() => readTheirApps(), [readTheirApps]);
+  const go = useNavigate();
   const [appSheet, setAppSheet] = useState<AppSheetOf>();
   const appSaid = (got: TaskiemMessage[]) => setMessages((cur) => mergeTaskiem(cur ?? [], got));
   // Save as… on a message (saved objects S1, part 4): in a business, its
@@ -329,6 +333,29 @@ export function TaskiemPane({
     // A tool saved: the server's diary line is pulled in.
     // A tool saved a change: its diary line, and the cards it settles.
     onDiary: () => (afterDiary.current(), alerts.reload()),
+    appTiles:
+      you && apps.mine.length > 0
+        ? [
+            ...apps.mine.slice(0, 5).map((a) => ({
+              key: `app:${a.handle}`,
+              title: a.name,
+              line: a.about,
+              mark: <AppMark name={a.name} colour={a.colour} size={40} />,
+              onPick: () => say({ text: `/${a.handle}` }),
+            })),
+            {
+              key: "app:all",
+              title: "All apps",
+              line: `${apps.mine.length} added`,
+              mark: (
+                <span className="tk-tile-icon">
+                  <Icon name="grid" />
+                </span>
+              ),
+              onPick: () => go("/you/apps"),
+            },
+          ]
+        : undefined,
     extras: chatTools
       ? [
           ...(briefs

@@ -16,7 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
-// An app's link, /a/gorro (docs/spec/business-apps.md §7.2): what it opens
+// An app's link, /a/gorro (docs/spec/business-apps.md §6.9): what it opens
 // for anyone, its QR code for the business to print, and the offer of it in
 // the business's own chats with people.
 

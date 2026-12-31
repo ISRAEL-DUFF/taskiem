@@ -34,7 +34,7 @@ import { PendingFile } from "./PendingFile";
 import { ComposerLinkCard, useComposerPreview, type PreviewChoice } from "./ChatLinks";
 import { AttachMenu } from "./AttachMenu";
 import { CameraSheet } from "./CameraSheet";
-import { extrasFor, ToolSheet, ToolsPanel, type ExtraTile } from "./ChatTools";
+import { extrasFor, ToolSheet, ToolsPanel, type AppTile, type ExtraTile } from "./ChatTools";
 import { OrderSheet, type OrderStart } from "./ChatBuyer";
 import { BookSheet } from "./ChatBook";
 import { AvailabilitySheet } from "./ChatAvailability";
@@ -184,6 +184,8 @@ export type ComposerOptions<R> = {
   scope?: { link: string; name: string; supplies: boolean };
   /** Tiles of the tools menu that are not tools (Briefing): a tap runs it. */
   extras?: ExtraTile[];
+  /** The apps the person added, on You: tiles of their own. */
+  appTiles?: AppTile[];
   /** Your tools (made tools M1): the business's own, after the built-in
    * ones, with "/" and their command. Shown whether or not chat tools are
    * on: when they are off, the panel holds Your tools alone. */
@@ -278,11 +280,13 @@ export function useComposer<R>(o: ComposerOptions<R>) {
   const [pageOpen, setPageOpen] = useState<string>();
   // The panel: the built-in tools when chat tools are on, Your tools when
   // the person has any, and their pages.
-  const panelOn = !!o.tools || made.length > 0 || pages.length > 0;
+  const panelOn = !!o.tools || made.length > 0 || pages.length > 0 || !!o.appTiles?.length;
   // "/invoice/" and the like pick a thing to tag, not a tool; "/" and a
   // saved thing's name pick that thing, when one has it (else "/" searches tools).
   const tagging = mentions.q?.mark === "/" && (!!mentions.q.kind || mentions.shown.length > 0);
-  const slash = panelOn && !tagging ? /^\/(\S*)$/.exec(text) : null;
+  // Tiles of apps alone: "/" lists the apps itself.
+  const slashes = !!o.tools || made.length > 0 || pages.length > 0;
+  const slash = slashes && !tagging ? /^\/(\S*)$/.exec(text) : null;
   const toolsShown = panelOn && (toolsOpen || !!slash);
   // How many tools what follows "/" names: none, and Enter sends it.
   const madeShown = madeToolsFor(made, slash?.[1] ?? "");
@@ -853,6 +857,7 @@ export function ComposerView<R>({
               supplier={c.o.scope?.supplies ? c.o.scope.name : undefined}
               business={c.o.scope?.name}
               extras={c.o.extras}
+              apps={c.slashed ? undefined : c.o.appTiles}
               builtIns={!!c.o.tools}
               made={c.madeShown}
               onOpenMade={c.openMade}

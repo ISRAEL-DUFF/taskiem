@@ -1,0 +1,88 @@
+import { useEffect, useState } from "react";
+import { getBlob, put } from "../api";
+import { Icon } from "../icons";
+import type { BizApp } from "../lib/appmaker";
+import { dataURL } from "../lib/dataURL";
+import { ErrorBox, Skeleton, useAction } from "../ui";
+import { Copy } from "./Forms";
+
+// Your app → Share (docs/spec/business-apps.md §6.9): its QR code and link,
+// and the line in the business's chats with customers. The link is of the
+// word people use now: the draft may already have another.
+export function ShareTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => void }) {
+  const [qr, setQr] = useState<string>();
+  const [error, setError] = useState<unknown>();
+  const act = useAction();
+  const word = a.live?.handle;
+  const name = a.document?.name ?? "";
+  useEffect(() => {
+    if (!word) return;
+    let live = true;
+    // A data: address: the page's Content Security Policy allows no blob: images.
+    getBlob("/v1/app/qr")
+      .then(dataURL)
+      .then(
+        (url) => live && (setQr(url), setError(undefined)),
+        (e: unknown) => live && setError(e),
+      );
+    return () => {
+      live = false;
+    };
+  }, [word]);
+  if (!word || a.status === "closed")
+    return <p className="hint">{a.status === "closed" ? "This app is closed, so its link opens nothing." : "Once your app is live, its QR code and link are here."}</p>;
+  const link = `${window.location.origin}/a/${word}`;
+  return (
+    <>
+      <section aria-labelledby="am-share-h">
+        <h2 id="am-share-h">Share your app</h2>
+        <p className="hint">Whoever opens it sees what it is, and adds it.</p>
+        <ErrorBox error={error} />
+        <div className="am-share">
+          <figure>
+            {qr ? <img src={qr} alt={`QR code for ${link}`} width={220} height={220} /> : !error && <Skeleton rows={4} label="Loading the QR code…" />}
+            <figcaption>/{word} on Taskiem</figcaption>
+          </figure>
+          <div>
+            <h3>QR code</h3>
+            <p className="hint">For your counter, a poster or a receipt.</p>
+            <div className="row-actions">
+              <a className="button primary" href="/v1/app/qr?format=svg" download={`${word}-qr.svg`}>
+                Download to print
+              </a>
+              <a className="button" href="/v1/app/qr?format=png" download={`${word}-qr.png`}>
+                Picture
+              </a>
+            </div>
+            <h3>Link</h3>
+            <p className="am-link">
+              <a href={`/a/${word}`}>{link.replace(/^https?:\/\//, "")}</a>
+              <Copy text={link} label="Copy your app’s link" />
+            </p>
+          </div>
+        </div>
+      </section>
+      <section className="am-part" aria-labelledby="am-chats-h">
+        <h2 id="am-chats-h">In your chats with customers</h2>
+        <ErrorBox error={act.error} />
+        <label className="am-switch">
+          <Icon name="chat" />
+          <span>
+            <strong>Show “Add {name} to your chat”</strong>
+            <span className="ba-row-sub">Under your name, to people who have not added it.</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!!a.in_chats}
+            disabled={act.busy || !a.can_publish}
+            onChange={(e) => {
+              const show = e.target.checked;
+              void act.run(async () => onNow(await put<BizApp>("/v1/app/chats", { show })), show ? "They see it now" : "It is not shown any more");
+            }}
+          />
+        </label>
+      </section>
+    </>
+  );
+}

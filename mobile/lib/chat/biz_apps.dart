@@ -19,6 +19,7 @@ import '../kit/open_money.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'biz_app_card.dart' show AppCardData;
 import 'discover.dart' show discoverReportReasons;
 import 'groups.dart' show pickOneOf;
 import 'made_tools.dart' show FormValues, SchemaField, SchemaForm, schemaFields;
@@ -119,6 +120,9 @@ class AppsApi {
 
   Future<Map<String, dynamic>> _send(String method, String path, {Object? body, Map<String, String>? query}) async =>
       ((await auth.transport.send(method, path, body: body, query: query)) as Map?)?.cast<String, dynamic>() ?? const {};
+
+  /// The longer answer of request [id], read once.
+  Future<AppCardData> openFull(String id) async => AppCardData(((await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(id)}/open'))['card']! as Map).cast<String, dynamic>());
 
   static List<TaskiemMessage> _said(Map<String, dynamic> j) => [for (final m in _maps(j['messages'])) TaskiemMessage.fromJson(m)];
 
@@ -641,6 +645,12 @@ class AppPicks {
     _gone = true;
     _soon?.cancel();
   }
+
+  /// Those the person added, once read.
+  List<PersonApp> get mine => _mine;
+
+  /// Reads them, unless nothing changed since.
+  Future<void> load() => _load();
 
   Future<void> _load() async {
     if (_reading || _read == changes) return;

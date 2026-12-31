@@ -15,6 +15,7 @@ import { safeNext } from "./lib/safePath";
 import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
+import { AppLinkPage } from "./pages/AppLinkPage";
 import { AppMakerPage } from "./pages/AppMaker";
 
 import { Workflows } from "./pages/Workflows";
@@ -417,6 +418,13 @@ function Shell() {
       </Routes>,
     );
   if (me === null) {
+    // A company's app, by its link or QR code (business-apps.md §6.9).
+    if (/^\/a\/[A-Za-z0-9]{3,20}\/?$/.test(loc.pathname))
+      return alone(
+        <Routes>
+          <Route path="/a/:handle" element={<AppLinkPage />} />
+        </Routes>,
+      );
     if (loc.pathname === "/signup") return alone(<Signup />);
     // A second proof's link opened where nobody is signed in: it proves
     // only the browser that asked for it. Its token goes no further.
