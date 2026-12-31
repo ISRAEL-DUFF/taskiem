@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import { Icon } from "../icons";
 import { appSeesWords, appStands, findApp, type PersonApp } from "../lib/bizapps";
 import { appInDiscover, appSections, findApps, type AppExample, type FoundApp, type FoundApps } from "../lib/discoverapps";
+import { inTelegram } from "../lib/miniapp";
 import { ErrorBox, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { AddAppSheet, AppFacts, AppMark, AppName, AppReportSheet } from "./BizAppCard";
 import { Copy } from "./Forms";
@@ -13,8 +14,9 @@ import { Copy } from "./Forms";
 // search finds, the Apps page and one app's page.
 
 const QUIET_MS = 350;
-const page = (handle: string) => `/you/discover/apps/${encodeURIComponent(handle)}`;
-const chat = (handle: string) => `/you/taskiem?app=${encodeURIComponent(handle)}`;
+// Inside Telegram, the pages of pages/TelegramApps.tsx.
+const page = (handle: string) => `${inTelegram() ? "/tg/find" : "/you/discover/apps"}/${encodeURIComponent(handle)}`;
+const chat = (handle: string) => (inTelegram() ? `/tg/app/${encodeURIComponent(handle)}` : `/you/taskiem?app=${encodeURIComponent(handle)}`);
 
 /** Adds an app: read whole first (what it sees), then its sheet, then the
  * Taskiem chat, where its first card is. */
@@ -29,7 +31,7 @@ function useAdding() {
       if (a.added) nav(chat(handle));
       else setApp(a);
     }, false);
-  const sheets = app && (report ? <AppReportSheet app={app} onClose={() => (setReport(false), setApp(undefined))} /> : <AddAppSheet app={app} onClose={() => setApp(undefined)} onReport={() => setReport(true)} onAdded={() => nav("/you/taskiem")} />);
+  const sheets = app && (report ? <AppReportSheet app={app} onClose={() => (setReport(false), setApp(undefined))} /> : <AddAppSheet app={app} onClose={() => setApp(undefined)} onReport={() => setReport(true)} onAdded={() => nav(inTelegram() ? chat(app.handle) : "/you/taskiem")} />);
   return { add, sheets, busy: act.busy, error: act.error };
 }
 
@@ -99,7 +101,7 @@ export function DiscoverAppsPart({ q }: { q: string }) {
   );
 }
 
-const crumb = (
+const crumb = () => !inTelegram() && (
   <p className="crumbs">
     <Link to="/you/discover">Back to Discover</Link>
   </p>
@@ -148,7 +150,7 @@ export function DiscoverAppsPage() {
   };
   return (
     <div className="tk-x da-page" data-testid="discover-apps">
-      {crumb}
+      {crumb()}
       <PageHeader title="Apps" description="Companies you can use from your Taskiem chat." />
       <div className="tk-x-search" role="search">
         <label>
@@ -250,7 +252,7 @@ export function DiscoverAppPage() {
   const adding = useAdding();
   const [reporting, setReporting] = useState(false);
   const d = got.data;
-  const back = (
+  const back = !inTelegram() && (
     <p className="crumbs">
       <Link to="/you/discover/apps">Back to Apps</Link>
     </p>
@@ -301,9 +303,11 @@ export function DiscoverAppPage() {
             <Link className="button primary" to={chat(a.handle)}>
               Open {a.name}
             </Link>
-            <Link className="button" to={`/you/apps/${encodeURIComponent(a.handle)}`}>
-              Your settings for {a.name}
-            </Link>
+            {!inTelegram() && (
+              <Link className="button" to={`/you/apps/${encodeURIComponent(a.handle)}`}>
+                Your settings for {a.name}
+              </Link>
+            )}
           </>
         ) : (
           <button type="button" className="primary" disabled={adding.busy || !!stands} onClick={() => adding.add(a.handle)} data-testid="discover-app-add">

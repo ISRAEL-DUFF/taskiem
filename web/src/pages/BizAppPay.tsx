@@ -5,11 +5,13 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { appPath, appPayFacts, appPaySays, appPayStamp, appPaySteps, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
 import { naira, toKobo } from "../lib/invoices";
+import { inTelegram } from "../lib/miniapp";
 import { pageLink } from "../lib/youMoney";
 import { ErrorBox, useAction } from "../ui";
 import { AppButtons, AppFacts, AppHead, Pairs } from "./BizAppCard";
 import { SlipAct } from "./ChatBuySlip";
 import { CopyLine } from "./PayByTransfer";
+import { TelegramReceipt } from "./PaySheet";
 import { WalletPay } from "./WalletPay";
 
 // A payment a company's app asks for (docs/spec/business-apps.md §14),
@@ -33,11 +35,11 @@ export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: 
   // One stamp: the company's own word, when its answer has one.
   const stamp = c.state === "paid" && c.answer?.state?.text ? undefined : appPayStamp(c.state);
   const head = <AppHead c={c} line={c.title} end={stamp && <span className={`tk-slip-stamp ${stamp.tone}`}>{stamp.word}</span>} />;
-  const receipt = p.payment && (
+  const receipt = p.payment && (inTelegram() ? <TelegramReceipt payment={p.payment} /> : (
     <Link className="tk-slip-act quiet" to={pageLink(`/payments/${encodeURIComponent(p.payment)}`)}>
       Receipt<span className="sr-only"> for {amount}</span>
     </Link>
-  );
+  ));
   if (c.state === "asked") {
     const byBank = () => void act.run(async () => setAccount(await post<Account>(`/v1/me/app-payments/${encodeURIComponent(p.id)}/transfer`)), false);
     return (

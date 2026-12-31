@@ -33,6 +33,14 @@ func Set(h http.Header) {
 	h.Set("Content-Security-Policy", CSP)
 }
 
+// SetTelegram lets Telegram on the web show a page of ours inside a chat
+// (/tg/, a Mini App), in its own frame; the rest of Set's policy stands.
+// Such a page has no session: Telegram's signature is its only authority.
+func SetTelegram(h http.Header) {
+	h.Del("X-Frame-Options")
+	h.Set("Content-Security-Policy", strings.Replace(CSP, "frame-ancestors 'none'", "frame-ancestors https://web.telegram.org", 1))
+}
+
 // AnswerCSP is the Content-Security-Policy of answers from the hooks
 // path, whose text a workflow or a connector may have chosen: a browser
 // that opens one gets a sandboxed document with its own empty origin, so

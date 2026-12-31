@@ -30,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -222,6 +223,10 @@ type chat struct {
 	tenants []tenantRef
 	state   string
 	data    chatData
+	// raw is what was typed on Telegram, before its commands are read as
+	// words, and msgID the message there (telegram_you.go).
+	raw   string
+	msgID int64
 	// lang is the language replies are in, and the commands understood.
 	lang langChoice
 	// note goes before the next reply (a voice note's transcript).
@@ -596,6 +601,11 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if done, err := s.keyGuard(ctx, c, text); done || err != nil {
 		return err
 	}
+	// Telegram: the person's own Taskiem chat, "/gorro", a card's button,
+	// and a PIN typed by mistake (telegram_you.go).
+	if done, err := s.tgYou(ctx, c, user); done || err != nil {
+		return err
+	}
 	// An invitation's Join or No, and an owner's answer to a request to
 	// join (chat_invites.go).
 	// A tenant's own Meta app signs its deliveries with a secret the tenant
@@ -635,6 +645,9 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		if len(c.tenants) == 0 {
 			if asksPerson(text, c.lang.Match()) || strings.HasPrefix(in.Reply, supportPrefix) {
 				return s.waSay(ctx, ch, number, "", s.supportAway(c.lang.Tag))
+			}
+			if tg, ok := ch.(*telegram.Platform); ok {
+				return s.tgTalkAll(ctx, c, tg, user)
 			}
 			if s.signupOn(ch) {
 				return s.waSay(ctx, ch, number, "", c.t("signup.no_org"), whatsapp.Button{ID: "su:start", Title: c.t("signup.button_start")},

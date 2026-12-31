@@ -16553,6 +16553,326 @@
       "text": "Please answer this in Taskiem: {link}",
       "reviewed": true,
       "context": "Pressed where an answer cannot be taken"
+    },
+    "tg.join.welcome": {
+      "text": "*Use your Taskiem here too*\nYour apps, your wallet and your orders, in Telegram.\n\nThis Telegram account is not linked to a Taskiem account yet. Share your number so we know it is you. We then ask you to say yes in Taskiem.\n\nNo phone number on your account? Sign in, open {where}, and choose Link Telegram.",
+      "reviewed": true,
+      "context": "Telegram: a person linked to no one opens the bot; under it the button tg.join.share. {where} is the Account page"
+    },
+    "tg.join.share": {
+      "text": "Share my number",
+      "reviewed": true,
+      "context": "the keyboard button that shares the phone number, on Telegram"
+    },
+    "tg.join.own": {
+      "text": "That is not your own number. Tap the button under here to share yours.",
+      "reviewed": true,
+      "context": "Telegram: someone else's contact was sent"
+    },
+    "tg.join.too_many": {
+      "text": "Too many tries for now. Wait an hour, then try again.",
+      "reviewed": true,
+      "context": "Telegram: joining was tried too often"
+    },
+    "tg.join.none": {
+      "text": "No Taskiem account has the number {number}.",
+      "reviewed": true,
+      "context": "Telegram: the shared number is nobody's; {number} is masked"
+    },
+    "tg.join.none_ways": {
+      "text": "Do you have an account with another number, or with your email? You can use your email here. New to Taskiem? Start on our page, then come back.",
+      "reviewed": true,
+      "context": "Telegram: under it the buttons tg.join.email_button and tg.join.new_button"
+    },
+    "tg.join.email_button": {
+      "text": "Use my email",
+      "reviewed": true,
+      "context": "button"
+    },
+    "tg.join.new_button": {
+      "text": "Start with Taskiem",
+      "reviewed": true,
+      "context": "button: opens Taskiem's page"
+    },
+    "tg.join.has": {
+      "text": "Your Taskiem account has another Telegram linked. Unlink it first: sign in and open {where}.",
+      "reviewed": true,
+      "context": "Telegram and the Taskiem chat; {where} is the Account page"
+    },
+    "tg.join.passkey": {
+      "text": "Your account is opened with your passkey, so link Telegram from there: sign in, open {where}, and choose Link Telegram.",
+      "reviewed": true,
+      "context": "Telegram: someone held to a passkey"
+    },
+    "tg.join.asked": {
+      "text": "Found you. Open Taskiem and say *Yes* in your Taskiem chat there. Then this chat is ready.",
+      "reviewed": true,
+      "context": "Telegram: a question went to the owner's own Taskiem chat"
+    },
+    "tg.join.or_code": {
+      "text": "Taskiem not with you now? We can send a code to your number instead.",
+      "reviewed": true,
+      "context": "Telegram: under it the button tg.join.code_button"
+    },
+    "tg.join.code_button": {
+      "text": "Send me a code",
+      "reviewed": true,
+      "context": "button"
+    },
+    "tg.join.code_sent": {
+      "text": "We sent a 6-digit code to {number}. Type it here. It works for 10 minutes.",
+      "reviewed": true,
+      "context": "Telegram; {number} is masked"
+    },
+    "tg.join.not_sent": {
+      "text": "The code could not be sent just now. Try again in a moment.",
+      "reviewed": true,
+      "context": "Telegram"
+    },
+    "tg.join.code_wrong": {
+      "text": "That code is not right, or it has expired. Check it and type it again.",
+      "reviewed": true,
+      "context": "Telegram"
+    },
+    "tg.join.owner": {
+      "text": "Someone wants to use your Taskiem from {chat}. They shared your phone number there.\n\nIs that you? If you say Yes, that chat can do what you can do in Taskiem. Say Yes only if you asked for it yourself just now.",
+      "reviewed": true,
+      "context": "the person's own Taskiem chat; {chat} like Telegram (@tolu); buttons tg.join.owner_yes and owner_no"
+    },
+    "tg.join.owner_yes": {
+      "text": "Yes, that is me",
+      "reviewed": true,
+      "context": "button"
+    },
+    "tg.join.owner_no": {
+      "text": "No, not me",
+      "reviewed": true,
+      "context": "button"
+    },
+    "tg.join.push_title": {
+      "text": "Is this your Telegram?",
+      "reviewed": true,
+      "context": "a notification's title"
+    },
+    "tg.join.push": {
+      "text": "Someone wants to use your Taskiem from Telegram. Open Taskiem to say yes or no.",
+      "reviewed": true,
+      "context": "a notification"
+    },
+    "tg.join.owner_done": {
+      "text": "Done: that Telegram is linked to your Taskiem. You can unlink it any time under Account.",
+      "reviewed": true,
+      "context": "the Taskiem chat, after Yes"
+    },
+    "tg.join.owner_late": {
+      "text": "That was too long ago, or it was answered already. Share your number in Telegram again.",
+      "reviewed": true,
+      "context": "the Taskiem chat"
+    },
+    "tg.join.refused": {
+      "text": "Good. Nothing was linked. If this keeps happening, tell us from Help.",
+      "reviewed": true,
+      "context": "the Taskiem chat, after No"
+    },
+    "tg.you.hello": {
+      "text": "That is you, *{name}*.",
+      "reviewed": true,
+      "context": "Telegram, just linked; the count of apps follows"
+    },
+    "tg.you.apps": {
+      "text": "You have {count} apps here. Tap one, or write what you want.",
+      "reviewed": true,
+      "context": "Telegram; {count} is more than one; the apps are buttons under it"
+    },
+    "tg.you.one_app": {
+      "text": "You have one app here. Tap it, or write what you want.",
+      "reviewed": true,
+      "context": "Telegram"
+    },
+    "tg.you.no_apps": {
+      "text": "You have no apps yet. Find one, or write what you want: help shows what you can do here.",
+      "reviewed": true,
+      "context": "Telegram"
+    },
+    "tg.you.find": {
+      "text": "Find more apps",
+      "reviewed": true,
+      "context": "button: opens a page inside Telegram"
+    },
+    "tg.you.open": {
+      "text": "Open",
+      "reviewed": true,
+      "context": "opens Taskiem beside the typing box in Telegram; keep it one short word"
+    },
+    "tg.you.words_only": {
+      "text": "I can read words and voice notes here, not files or photos. Send those from Taskiem.",
+      "reviewed": true,
+      "context": "Telegram: a photo, file or location was sent"
+    },
+    "tg.pin_typed": {
+      "text": "That looked like a PIN, so I deleted it from this chat. I did not use it and did not keep it. A PIN is never typed here: tap the button of what you are doing, and enter it on the page that opens.",
+      "reviewed": true,
+      "context": "Telegram: a PIN was written in the chat"
+    },
+    "tg.pin_typed_left": {
+      "text": "That looked like a PIN. I did not use it and did not keep it, but I could not delete it: please delete that message yourself. A PIN is never typed here: tap the button of what you are doing, and enter it on the page that opens.",
+      "reviewed": true,
+      "context": "Telegram: a PIN was written, and its message could not be deleted"
+    },
+    "tg.app.checked": {
+      "text": "Checked by Taskiem",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: after a company's name"
+    },
+    "tg.app.show": {
+      "text": "Show it",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: shows a company's message"
+    },
+    "tg.app.message": {
+      "text": "*{name}* has a message for you.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {name} is a company"
+    },
+    "tg.app.answered": {
+      "text": "*{name}* answered you.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {name} is a company"
+    },
+    "tg.app.open": {
+      "text": "Open {name}",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: opens the company's page inside Telegram"
+    },
+    "tg.app.see": {
+      "text": "See all of it",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: opens the whole answer on a page"
+    },
+    "tg.app.form": {
+      "text": "This needs a few details. Fill them in on the page.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: a form is waiting"
+    },
+    "tg.app.fill": {
+      "text": "Fill it in",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.add": {
+      "text": "{about}\n\nBy {company}, checked by Taskiem. {name} is not in your Taskiem yet. The page shows what it can see before you add it.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {about} is the company's own line, {company} its registered name"
+    },
+    "tg.app.add_button": {
+      "text": "Add {name}",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.remove": {
+      "text": "Remove {name} from Taskiem itself: open Your apps there.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: someone wrote \"remove {name}\""
+    },
+    "tg.app.pin": {
+      "text": "{name} asks for your {name} PIN, the one you use with them. Enter it on the page, never here.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {name} is a company; its own PIN, not Taskiem's"
+    },
+    "tg.app.pin_button": {
+      "text": "Enter my PIN",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.link": {
+      "text": "Bring your {name} account here on the page.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {name} is a company"
+    },
+    "tg.app.link_button": {
+      "text": "Bring my account",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.code": {
+      "text": "{name} sent you a code. Enter it on the page.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: {name} is a company"
+    },
+    "tg.app.code_button": {
+      "text": "Enter the code",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.pick": {
+      "text": "What do you want to do with {name}?",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: the choices are buttons under it"
+    },
+    "tg.app.over": {
+      "text": "This question is over. Ask again if you still want it.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: a question nobody answered in time"
+    },
+    "tg.app.asks_pay": {
+      "text": "{amount} for {for}, to {name}.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: a payment a company asks for"
+    },
+    "tg.app.pay": {
+      "text": "Pay {amount}",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: opens the page where the PIN is entered"
+    },
+    "tg.app.paid": {
+      "text": "Paid",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: a stamp on a card; one short word"
+    },
+    "tg.app.receipt": {
+      "text": "Receipt",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.help": {
+      "text": "Write what you want from {name}, or open its page.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: help with a company's app"
+    },
+    "tg.app.yes": {
+      "text": "Yes",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.no": {
+      "text": "No",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button"
+    },
+    "tg.app.not_now": {
+      "text": "Not now",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: a payment is not made"
+    },
+    "tg.app.again": {
+      "text": "Ask again",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: a request whose end is not known is asked about again"
+    },
+    "tg.app.look": {
+      "text": "Look again",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: how it stands now"
+    },
+    "tg.app.answer": {
+      "text": "Answer",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: button: opens the page with the question"
+    },
+    "tg.app.stopped": {
+      "text": "Stopped. Nothing was done.",
+      "reviewed": true,
+      "context": "Telegram, a business app's card: after No or Not now"
     }
   }
 }

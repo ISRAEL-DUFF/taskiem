@@ -1448,6 +1448,29 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .tk-slip-acts.ba-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .tk-slip-acts.ba-many > * { justify-self: start; }
 .tk-slip-acts.ba-many > :nth-child(even) { justify-self: end; }
+/* Pages inside Telegram (pages/TelegramApps.tsx): the card is the page. */
+body:has(.tg-page) { background: var(--panel); }
+.tg-page { box-sizing: border-box; width: 100%; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+.tg-page .ba-card { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.tg-page .ba-card .ba-photo { width: 100%; margin: 0 0 14px; border-radius: 16px; }
+.tg-page .ba-head.big { font-size: 22px; }
+.tg-page .items { border: 0; border-radius: 0; }
+.tg-page .item { padding: 12px 0; }
+.tg-page .tk-x { background: none; }
+.tg-page .tk-x-search label { background: var(--panel-2); }
+.tg-page .ba-other-way { border: 0; box-shadow: none; }
+.tg-page .ba-card .tk-slip-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; padding: 0; border: 0; }
+.tg-page .ba-card .tk-slip-acts.ba-one { grid-template-columns: minmax(0, 1fr); }
+.tg-page .ba-card .tk-slip-acts > .tk-slip-act { display: flex; align-items: center; justify-content: center; justify-self: stretch; box-sizing: border-box; min-height: 48px; padding: 6px 14px; border-radius: 999px; background: var(--tk-soft); color: var(--text); font-size: 15px; font-weight: 650; text-align: center; }
+.tg-page .ba-card:is([data-state="asked"], [data-state="asking"], [data-state="needs"], [data-view="form"], [data-view="add"]) .tk-slip-acts > .tk-slip-act:not(.quiet) { background: var(--brand); color: #ffffff; }
+.tg-page .ba-card:is([data-state="asked"], [data-state="asking"], [data-state="needs"], [data-view="form"], [data-view="add"]) .tk-slip-acts > .tk-slip-act:not(.quiet):disabled { opacity: 0.6; }
+:root[data-theme="dark"] .tg-page .ba-card:is([data-state="asked"], [data-state="asking"], [data-state="needs"], [data-view="form"], [data-view="add"]) .tk-slip-acts > .tk-slip-act:not(.quiet) { background: var(--brand-dark); color: var(--brand-dark-text); }
+.tg-find { width: 100%; min-height: 48px; margin-top: 20px; }
+.tg-chat { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 14px; border: 0; box-shadow: none; }
+.tg-back { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0 4px; }
+.tg-said { display: grid; gap: 10px; padding-top: 18vh; text-align: center; }
+.tg-said h1 { margin: 0; font-size: 22px; }
+.tg-said p { margin: 0; color: var(--muted); line-height: 1.45; }
 .ba-sheet { display: grid; gap: 16px; padding: 4px 16px 16px; }
 .ba-sheet > .link { justify-self: center; min-height: 44px; border: 0; box-shadow: none; }
 .ba-about > li { display: flex; align-items: center; gap: 14px; padding: 12px 0; }

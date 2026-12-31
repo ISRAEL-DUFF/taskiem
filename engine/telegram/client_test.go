@@ -176,3 +176,42 @@ func TestClientFiles(t *testing.T) {
 		}
 	}
 }
+
+// A drawn card goes as its bytes, with a caption and buttons; a contact, a
+// deleted message and the chat's menu button are calls of their own.
+func TestClientCards(t *testing.T) {
+	ctx := context.Background()
+	c, bot := client(t)
+	rows := [][]telegram.InlineButton{{{Text: "Balance", Data: "c:a"}, {Text: "Save", URL: "https://app.taskiem.test/tg/app/gorro", WebApp: true}}}
+	id, err := c.SendPhotoFile(ctx, 777, []byte("\x89PNG picture"), "*Gorro* · ₦5,000", rows)
+	if err != nil || id == 0 {
+		t.Fatal(id, err)
+	}
+	s := bot.Said(777)
+	if len(s) != 1 || string(s[0].Picture) != "\x89PNG picture" || s[0].Text != "Gorro · ₦5,000" || len(s[0].Entities) != 1 || s[0].Keyboard[0][1] != rows[0][1] {
+		t.Fatalf("%+v", s)
+	}
+	if _, err := c.SendPhotoFile(ctx, 777, nil, "x", nil); err == nil {
+		t.Error("no picture accepted")
+	}
+	if err := c.SendContact(ctx, 777, "+2348031234567", "SwiftGo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := bot.Calls("sendContact"); len(got) != 1 || got[0].Phone != "+2348031234567" || got[0].Text != "SwiftGo" {
+		t.Fatalf("%+v", got)
+	}
+	if err := c.DeleteMessage(ctx, 777, 42); err != nil {
+		t.Fatal(err)
+	}
+	if got := bot.Calls("deleteMessage"); len(got) != 1 || got[0].MessageID != 42 {
+		t.Fatalf("%+v", got)
+	}
+	for _, u := range []string{"https://app.taskiem.test/tg/apps", ""} {
+		if err := c.SetMenuButton(ctx, 777, "Open", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := bot.Calls("setChatMenuButton"); len(got) != 2 || got[0].Menu.Text != "Open" || got[0].Menu.URL != "https://app.taskiem.test/tg/apps" || got[1].Menu.URL != "" {
+		t.Fatalf("%+v", got)
+	}
+}

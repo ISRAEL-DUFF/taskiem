@@ -48,7 +48,7 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-photos/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-(photos|cards)/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -82,6 +82,7 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/confirm", y(s.confirmAppRequest))
 	r.Post("/me/app-requests/{id}/open", y(s.openAppRequest))
 	r.Get("/me/app-photos/{token}", y(s.appPhoto))
+	r.Get("/me/app-cards/{id}", y(s.getAppCard))
 	r.Post("/me/app-requests/{id}/cancel", y(s.cancelAppRequest))
 	r.Post("/me/app-requests/{id}/answer", y(s.answerAppRequest))
 	r.Post("/me/app-requests/{id}/pin", y(s.pinAppRequest))
@@ -625,7 +626,7 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 			j.id, a.Tenant, who.person, j.cust.ID, a.Version, c.Name, j.reads, sent, asked); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE person_apps SET last_used_at = now() WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE person_apps SET last_used_at = now(), last_on = $3 WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant, appOn(ctx)); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE app_customers SET last_used_at = now() WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)
@@ -1260,6 +1261,7 @@ func (s *Server) saidApp(w http.ResponseWriter, r *http.Request, who appWho, car
 		s.fail(w, r, err)
 		return
 	}
+	s.pageEnded(r.Context(), who, card, m)
 	writeJSON(w, http.StatusOK, taskiemChatOut{Messages: []TaskiemMessage{m}})
 }
 
@@ -1797,8 +1799,17 @@ func (s *Server) confirmAppRequest(w http.ResponseWriter, r *http.Request) {
 
 // cancelAppRequest is POST /v1/me/app-requests/{id}/cancel: no.
 func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
-	ctx, person := r.Context(), principalFrom(r.Context()).UserID
-	req, a, err := s.myAppRequest(ctx, person, chi.URLParam(r, "id"))
+	if err := s.cancelApp(r.Context(), s.appWhoOf(r), chi.URLParam(r, "id")); err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// cancelApp is the person's no to a request, whatever it waits for.
+func (s *Server) cancelApp(ctx context.Context, who appWho, id string) error {
+	person := who.person
+	req, a, err := s.myAppRequest(ctx, person, id)
 	if err == nil {
 		var waits, pays bool
 		var need appNeeds
@@ -1821,16 +1832,12 @@ func (s *Server) cancelAppRequest(w http.ResponseWriter, r *http.Request) {
 		if err == nil && need.Run != nil {
 			err = s.wakeAppRun(ctx, a.Tenant, expansion.SignalPinGiven, need.Run.String(), map[string]any{"given": false})
 		} else if err == nil && waits {
-			err = s.stopApp(ctx, s.appWhoOf(r), a, req)
+			err = s.stopApp(ctx, who, a, req)
 		} else if err == nil && pays {
-			err = s.declineApp(ctx, s.appWhoOf(r), a, req)
+			err = s.declineApp(ctx, who, a, req)
 		}
 	}
-	if err != nil {
-		s.personFail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	return err
 }
 
 // pressAppButton is POST /v1/me/app-buttons/{token}.
@@ -1903,26 +1910,36 @@ func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
 // and made anew, so nothing hidden in it reaches the person. 404 once the
 // answer is let go (7 days), or the company has it no more.
 func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
-	ctx, person := r.Context(), principalFrom(r.Context()).UserID
-	id, n, _ := strings.Cut(chi.URLParam(r, "token"), ".")
-	n, mark, _ := strings.Cut(n, ".")
-	at, err := strconv.Atoi(n)
-	if err != nil {
-		s.personFail(w, r, errAppRequestGone)
-		return
-	}
-	if !s.limiter("app-photo:"+person.String(), 500*time.Millisecond, 40).Allow() {
-		s.personFail(w, r, errAppBusy)
-		return
-	}
-	req, a, err := s.myAppRequest(ctx, person, id)
+	img, err := s.appPhotoOf(r.Context(), principalFrom(r.Context()).UserID, chi.URLParam(r, "token"))
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", img.Type)
+	w.Header().Set("Content-Length", strconv.Itoa(len(img.Big)))
+	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(img.Big)
+}
+
+// appPhotoOf is a photo's bytes, by its token.
+func (s *Server) appPhotoOf(ctx context.Context, person uuid.UUID, token string) (media.LinkImage, error) {
+	var img media.LinkImage
+	id, n, _ := strings.Cut(token, ".")
+	n, mark, _ := strings.Cut(n, ".")
+	at, err := strconv.Atoi(n)
+	if err != nil {
+		return img, errAppRequestGone
+	}
+	if !s.limiter("app-photo:"+person.String(), 500*time.Millisecond, 40).Allow() {
+		return img, errAppBusy
+	}
+	req, a, err := s.myAppRequest(ctx, person, id)
+	if err != nil {
+		return img, err
+	}
 	if a.Status == "stopped" {
-		s.personFail(w, r, errAppRequestGone) // by Taskiem: nothing of it is shown
-		return
+		return img, errAppRequestGone // by Taskiem: nothing of it is shown
 	}
 	link := ""
 	if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
@@ -1942,15 +1959,12 @@ func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 		}
 		return err
 	}); err != nil {
-		s.personFail(w, r, err)
-		return
+		return img, err
 	}
 	if link == "" {
-		s.personFail(w, r, errAppRequestGone)
-		return
+		return img, errAppRequestGone
 	}
 	raw, err := s.appCaller().Photo(ctx, a.Tenant, link)
-	var img media.LinkImage
 	if err == nil {
 		img, err = media.CleanLinkImage(raw)
 	}
@@ -1958,12 +1972,7 @@ func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() == nil {
 			s.Logger.Info("apps: a photo is not shown", "tenant", a.Tenant, "err", err)
 		}
-		writeErr(w, http.StatusNotFound, "The photo could not be shown.")
-		return
+		return img, customerSendErr{http.StatusNotFound, "The photo could not be shown."}
 	}
-	w.Header().Set("Content-Type", img.Type)
-	w.Header().Set("Content-Length", strconv.Itoa(len(img.Big)))
-	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(img.Big)
+	return img, nil
 }

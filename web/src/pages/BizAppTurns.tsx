@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { appPath, linkHost, parseAppCard, type AppCard, type AppPin } from "../lib/bizapps";
 import { lockPin } from "../lib/lockpin";
+import { inTelegram } from "../lib/miniapp";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { ErrorBox, useAction } from "../ui";
 import { AppMark, Pairs } from "./BizAppCard";
@@ -90,7 +91,9 @@ export function AppPinSheet({ card, onClose, onSaid, onChanged, onAsk }: Turn & 
         </KitField>
         <p className="ba-sub ba-lock">
           <Icon name="lock" />
-          Locked on this device. Only {name} can open it.
+          <span>
+            Locked on this device. Only {name} can open it.{inTelegram() && " Telegram does not see it, and it is not in the chat."}
+          </span>
         </p>
         <ErrorBox error={act.error} />
         {forgot?.command ? (

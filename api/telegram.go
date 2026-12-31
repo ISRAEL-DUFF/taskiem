@@ -266,6 +266,12 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			return err
 		}
 	}
+	// Anyone else's number, shared to join (telegram_join.go).
+	if u.Kind == "message" && u.Contact != nil && user == uuid.Nil {
+		if done, err := s.tgJoinContact(ctx, sc, u.Contact); done || err != nil {
+			return err
+		}
+	}
 	// The website's t.me/<bot>?start=signup link (chat_signup.go).
 	if strings.TrimSpace(strings.TrimPrefix(in.Text, "/start")) == "signup" && user == uuid.Nil {
 		if done, err := s.chatSignupMessage(ctx, sc, "start", ""); done || err != nil {
@@ -338,6 +344,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 		if done, err := s.chatInviteMessage(ctx, ic, in.Text, payload); done || err != nil {
 			return err
 		}
+		if done, err := s.tgJoinMessage(ctx, sc, in.Text, payload); done || err != nil {
+			return err
+		}
 		if done, err := s.chatSignupMessage(ctx, sc, in.Text, payload); done || err != nil {
 			return err
 		}
@@ -353,9 +362,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			}
 			return s.signupOffer(ctx, sc, in.Text)
 		}
-		return s.tgUnbound(ctx, addr, in.Text)
+		return s.tgUnbound(ctx, sc, in.Text)
 	}
-	start := false
+	start, raw := false, tgRaw(in.Text, tg.Config.BotUsername)
 	switch {
 	case u.Kind == "callback":
 		payload, ok, err := tg.ResolveCallback(ctx, u.FromID, u.CallbackData)
@@ -389,7 +398,7 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 		start = strings.HasPrefix(in.Text, "/") && reachWord(in.Text) == "start"
 		in.Text = tgCommandWords(in.Text, tg.Config.BotUsername)
 	}
-	return s.converse(ctx, &chat{ch: tg, addr: addr, in: in, start: start}, user)
+	return s.converse(ctx, &chat{ch: tg, addr: addr, in: in, start: start, raw: raw, msgID: u.MessageID}, user)
 }
 
 // tgCommandWords reads "/help" (or "/help@bot", or "/start" with nothing
@@ -421,7 +430,11 @@ func (s *Server) tgRedeem(ctx context.Context, u telegram.Update, code string) e
 		if err := s.tgAudit(ctx, user, "telegram.link", map[string]any{"channel": "telegram"}); err != nil {
 			return err
 		}
-		return s.waSay(ctx, tg, addr, "", tr(l, "tg.linked"))
+		if err := s.waSay(ctx, tg, addr, "", tr(l, "tg.linked")); err != nil {
+			return err
+		}
+		s.tgMenu(ctx, tg, addr, l)
+		return nil
 	case "account_taken":
 		return s.waSay(ctx, tg, addr, "", tr(l, "tg.link_taken"))
 	default:
@@ -430,15 +443,16 @@ func (s *Server) tgRedeem(ctx context.Context, u telegram.Update, code string) e
 }
 
 // tgUnbound tells an account linked to no one how to link it.
-func (s *Server) tgUnbound(ctx context.Context, addr, text string) error {
-	if !s.limiter("tg-unbound:"+addr, 10*time.Minute, 2).Allow() {
+func (s *Server) tgUnbound(ctx context.Context, sc *signupChat, text string) error {
+	if !s.limiter("tg-unbound:"+sc.addr, 10*time.Minute, 2).Allow() {
 		return nil
 	}
-	l := s.chooseLang(ctx, uuid.Nil, addr, text).Tag
-	if asksPerson(text, s.chooseLang(ctx, uuid.Nil, addr, text).Match()) {
-		return s.waSay(ctx, s.Telegram, addr, "", s.supportAway(l))
+	l := s.chooseLang(ctx, uuid.Nil, sc.addr, text)
+	if asksPerson(text, l.Match()) {
+		return s.waSay(ctx, s.Telegram, sc.addr, "", s.supportAway(l.Tag))
 	}
-	return s.waSay(ctx, s.Telegram, addr, "", tr(l, "tg.unbound", "where", s.accountWhere()))
+	sc.lang = l.Tag
+	return s.tgWelcome(ctx, sc)
 }
 
 func (s *Server) accountWhere() string {

@@ -195,6 +195,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		text = c.in.Reply
 	}
 	cmd := normalizeCommand(text)
+	// "Is this Telegram yours?" (telegram_join.go).
+	if done, err := s.waTelegramJoin(ctx, c); done || err != nil {
+		return err
+	}
 	if c.in.Reply == youStartButton {
 		if s.PublicURL == "" {
 			return c.say(ctx, s, c.t("you.chat.start_no_link"))

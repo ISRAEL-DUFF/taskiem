@@ -14455,6 +14455,262 @@
     "access.on_web": {
       "text": "Ẹ jọ̀ọ́ dáhùn èyí nínú Taskiem: {link}",
       "reviewed": false
+    },
+    "tg.join.welcome": {
+      "text": "*Lo Taskiem rẹ níbí pẹ̀lú*\nÀwọn áàpù rẹ, wọ́lẹ́ẹ̀tì rẹ àti àwọn ọ́dà rẹ, nínú Telegram.\n\nA kò tíì so àkọọ́lẹ̀ Telegram yìí mọ́ àkọọ́lẹ̀ Taskiem kankan. Pín nọ́mbà rẹ kí a lè mọ̀ pé ìwọ ni. Lẹ́yìn náà a ó ní kí o sọ bẹ́ẹ̀ni nínú Taskiem.\n\nKò sí nọ́mbà fóònù lórí àkọọ́lẹ̀ rẹ? Wọlé, ṣí {where}, kí o sì yan Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.share": {
+      "text": "Pín nọ́mbà mi",
+      "reviewed": false
+    },
+    "tg.join.own": {
+      "text": "Ìyẹn kì í ṣe nọ́mbà tìrẹ. Tẹ bọ́tìnnì ìsàlẹ̀ láti pín tìrẹ.",
+      "reviewed": false
+    },
+    "tg.join.too_many": {
+      "text": "Ìgbìyànjú ti pọ̀ jù báyìí. Dúró wákàtí kan, kí o tún gbìyànjú.",
+      "reviewed": false
+    },
+    "tg.join.none": {
+      "text": "Kò sí àkọọ́lẹ̀ Taskiem tó ní nọ́mbà {number}.",
+      "reviewed": false
+    },
+    "tg.join.none_ways": {
+      "text": "Ṣé o ní àkọọ́lẹ̀ pẹ̀lú nọ́mbà mìíràn, tàbí pẹ̀lú ímeèlì rẹ? O lè lo ímeèlì rẹ níbí. Ẹni tuntun ni ọ́ ní Taskiem? Bẹ̀rẹ̀ lórí ojú ewé wa, kí o padà wá.",
+      "reviewed": false
+    },
+    "tg.join.email_button": {
+      "text": "Lo ímeèlì mi",
+      "reviewed": false
+    },
+    "tg.join.new_button": {
+      "text": "Bẹ̀rẹ̀ pẹ̀lú Taskiem",
+      "reviewed": false
+    },
+    "tg.join.has": {
+      "text": "Àkọọ́lẹ̀ Taskiem rẹ ti ní Telegram mìíràn tí a so mọ́ ọn. Kọ́kọ́ yọ ọ́ kúrò: wọlé kí o ṣí {where}.",
+      "reviewed": false
+    },
+    "tg.join.passkey": {
+      "text": "Passkey rẹ ni a fi ń ṣí àkọọ́lẹ̀ rẹ, nítorí náà so Telegram mọ́ ọn láti ibẹ̀: wọlé, ṣí {where}, kí o yan Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.asked": {
+      "text": "A ti rí ọ. Ṣí Taskiem kí o sọ *Bẹ́ẹ̀ni* nínú ìjíròrò Taskiem rẹ níbẹ̀. Lẹ́yìn náà ìjíròrò yìí ti ṣetán.",
+      "reviewed": false
+    },
+    "tg.join.or_code": {
+      "text": "Taskiem kò sí lọ́wọ́ rẹ báyìí? A lè fi kóòdù ránṣẹ́ sí nọ́mbà rẹ dípò.",
+      "reviewed": false
+    },
+    "tg.join.code_button": {
+      "text": "Fi kóòdù ránṣẹ́",
+      "reviewed": false
+    },
+    "tg.join.code_sent": {
+      "text": "A ti fi kóòdù oní-nọ́mbà 6 ránṣẹ́ sí {number}. Tẹ̀ ẹ́ síbí. Ó ń ṣiṣẹ́ fún ìṣẹ́jú 10.",
+      "reviewed": false
+    },
+    "tg.join.not_sent": {
+      "text": "A kò lè fi kóòdù náà ránṣẹ́ báyìí. Tún gbìyànjú láìpẹ́.",
+      "reviewed": false
+    },
+    "tg.join.code_wrong": {
+      "text": "Kóòdù yẹn kò tọ̀nà, tàbí àkókò rẹ̀ ti kọjá. Yẹ̀ ẹ́ wò kí o tún un tẹ̀.",
+      "reviewed": false
+    },
+    "tg.join.owner": {
+      "text": "Ẹnìkan fẹ́ lo Taskiem rẹ láti {chat}. Wọ́n pín nọ́mbà fóònù rẹ níbẹ̀.\n\nṢé ìwọ ni? Tí o bá sọ Bẹ́ẹ̀ni, ìjíròrò yẹn lè ṣe ohun tí o lè ṣe ní Taskiem. Sọ Bẹ́ẹ̀ni nìkan tí ó bá jẹ́ ìwọ fúnra rẹ ni o béèrè rẹ̀ báyìí.",
+      "reviewed": false
+    },
+    "tg.join.owner_yes": {
+      "text": "Bẹ́ẹ̀ni, èmi ni",
+      "reviewed": false
+    },
+    "tg.join.owner_no": {
+      "text": "Rárá, kì í ṣe èmi",
+      "reviewed": false
+    },
+    "tg.join.push_title": {
+      "text": "Ṣé Telegram rẹ nìyí?",
+      "reviewed": false
+    },
+    "tg.join.push": {
+      "text": "Ẹnìkan fẹ́ lo Taskiem rẹ láti Telegram. Ṣí Taskiem láti sọ bẹ́ẹ̀ni tàbí rárá.",
+      "reviewed": false
+    },
+    "tg.join.owner_done": {
+      "text": "Ó ti parí: a ti so Telegram yẹn mọ́ Taskiem rẹ. O lè yọ ọ́ kúrò nígbàkúgbà ní Account.",
+      "reviewed": false
+    },
+    "tg.join.owner_late": {
+      "text": "Ó ti pẹ́ jù, tàbí a ti dáhùn rẹ̀. Tún pín nọ́mbà rẹ ní Telegram.",
+      "reviewed": false
+    },
+    "tg.join.refused": {
+      "text": "Ó dára. A kò so nǹkan kan. Tí èyí bá ń ṣẹlẹ̀ síi, sọ fún wa láti Help.",
+      "reviewed": false
+    },
+    "tg.you.hello": {
+      "text": "Ìwọ nìyẹn, *{name}*.",
+      "reviewed": false
+    },
+    "tg.you.apps": {
+      "text": "O ní áàpù {count} níbí. Tẹ ọ̀kan, tàbí kọ ohun tí o fẹ́.",
+      "reviewed": false
+    },
+    "tg.you.one_app": {
+      "text": "O ní áàpù kan níbí. Tẹ ẹ́, tàbí kọ ohun tí o fẹ́.",
+      "reviewed": false
+    },
+    "tg.you.no_apps": {
+      "text": "O kò tíì ní áàpù. Wá ọ̀kan, tàbí kọ ohun tí o fẹ́: help ń fi ohun tí o lè ṣe níbí hàn.",
+      "reviewed": false
+    },
+    "tg.you.find": {
+      "text": "Wá áàpù sí i",
+      "reviewed": false
+    },
+    "tg.you.open": {
+      "text": "Ṣí",
+      "reviewed": false
+    },
+    "tg.you.words_only": {
+      "text": "Mo lè ka ọ̀rọ̀ àti ohùn níbí, kì í ṣe fáìlì tàbí fọ́tò. Fi àwọn yẹn ránṣẹ́ láti Taskiem.",
+      "reviewed": false
+    },
+    "tg.pin_typed": {
+      "text": "Ìyẹn jọ PIN, nítorí náà mo ti pa á rẹ́ nínú ìjíròrò yìí. N kò lò ó, n kò sì tọ́jú rẹ̀. A kì í tẹ PIN síbí: tẹ bọ́tìnnì ohun tí o ń ṣe, kí o tẹ̀ ẹ́ sórí ojú ewé tó ṣí.",
+      "reviewed": false
+    },
+    "tg.pin_typed_left": {
+      "text": "Ìyẹn jọ PIN. N kò lò ó, n kò sì tọ́jú rẹ̀, ṣùgbọ́n n kò lè pa á rẹ́: jọ̀ọ́ pa ìfiránṣẹ́ yẹn rẹ́ fúnra rẹ. A kì í tẹ PIN síbí: tẹ bọ́tìnnì ohun tí o ń ṣe, kí o tẹ̀ ẹ́ sórí ojú ewé tó ṣí.",
+      "reviewed": false
+    },
+    "tg.app.checked": {
+      "text": "Taskiem ti yẹ̀ ẹ́ wò",
+      "reviewed": false
+    },
+    "tg.app.show": {
+      "text": "Fi hàn",
+      "reviewed": false
+    },
+    "tg.app.message": {
+      "text": "*{name}* ní ìfiránṣẹ́ fún ọ.",
+      "reviewed": false
+    },
+    "tg.app.answered": {
+      "text": "*{name}* ti dá ọ lóhùn.",
+      "reviewed": false
+    },
+    "tg.app.open": {
+      "text": "Ṣí {name}",
+      "reviewed": false
+    },
+    "tg.app.see": {
+      "text": "Wo gbogbo rẹ̀",
+      "reviewed": false
+    },
+    "tg.app.form": {
+      "text": "Èyí nílò àwọn àlàyé díẹ̀. Kún wọn lórí ojú ewé náà.",
+      "reviewed": false
+    },
+    "tg.app.fill": {
+      "text": "Kún un",
+      "reviewed": false
+    },
+    "tg.app.add": {
+      "text": "{about}\n\nLáti ọ̀dọ̀ {company}, Taskiem ti yẹ̀ ẹ́ wò. {name} kò tíì sí nínú Taskiem rẹ. Ojú ewé náà ń fi ohun tí ó lè rí hàn kí o tó fi kún un.",
+      "reviewed": false
+    },
+    "tg.app.add_button": {
+      "text": "Fi {name} kún un",
+      "reviewed": false
+    },
+    "tg.app.remove": {
+      "text": "Yọ {name} kúrò láti inú Taskiem fúnra rẹ̀: ṣí Your apps níbẹ̀.",
+      "reviewed": false
+    },
+    "tg.app.pin": {
+      "text": "{name} ń béèrè PIN {name} rẹ, èyí tí o ń lò pẹ̀lú wọn. Tẹ̀ ẹ́ sórí ojú ewé náà, kì í ṣe síbí.",
+      "reviewed": false
+    },
+    "tg.app.pin_button": {
+      "text": "Tẹ PIN mi",
+      "reviewed": false
+    },
+    "tg.app.link": {
+      "text": "Mú àkọọ́lẹ̀ {name} rẹ wá síbí lórí ojú ewé náà.",
+      "reviewed": false
+    },
+    "tg.app.link_button": {
+      "text": "Mú àkọọ́lẹ̀ mi wá",
+      "reviewed": false
+    },
+    "tg.app.code": {
+      "text": "{name} ti fi kóòdù ránṣẹ́ sí ọ. Tẹ̀ ẹ́ sórí ojú ewé náà.",
+      "reviewed": false
+    },
+    "tg.app.code_button": {
+      "text": "Tẹ kóòdù náà",
+      "reviewed": false
+    },
+    "tg.app.pick": {
+      "text": "Kí ni o fẹ́ ṣe pẹ̀lú {name}?",
+      "reviewed": false
+    },
+    "tg.app.over": {
+      "text": "Ìbéèrè yìí ti parí. Tún béèrè tí o bá ṣì fẹ́ ẹ.",
+      "reviewed": false
+    },
+    "tg.app.asks_pay": {
+      "text": "{amount} fún {for}, sí {name}.",
+      "reviewed": false
+    },
+    "tg.app.pay": {
+      "text": "San {amount}",
+      "reviewed": false
+    },
+    "tg.app.paid": {
+      "text": "Ti san",
+      "reviewed": false
+    },
+    "tg.app.receipt": {
+      "text": "Rìsíìtì",
+      "reviewed": false
+    },
+    "tg.app.help": {
+      "text": "Kọ ohun tí o fẹ́ láti ọ̀dọ̀ {name}, tàbí ṣí ojú ewé rẹ̀.",
+      "reviewed": false
+    },
+    "tg.app.yes": {
+      "text": "Bẹ́ẹ̀ni",
+      "reviewed": false
+    },
+    "tg.app.no": {
+      "text": "Rárá",
+      "reviewed": false
+    },
+    "tg.app.not_now": {
+      "text": "Kì í ṣe báyìí",
+      "reviewed": false
+    },
+    "tg.app.again": {
+      "text": "Tún béèrè",
+      "reviewed": false
+    },
+    "tg.app.look": {
+      "text": "Tún wò ó",
+      "reviewed": false
+    },
+    "tg.app.answer": {
+      "text": "Dáhùn",
+      "reviewed": false
+    },
+    "tg.app.stopped": {
+      "text": "A ti dúró. A kò ṣe nǹkan kan.",
+      "reviewed": false
     }
   }
 }

@@ -62796,6 +62796,41 @@ paths:
                 - card
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/app-cards/{id}:
+    get:
+      operationId: getMyAppCard
+      tags:
+      - Tools
+      summary: 'One card of a company’s app, as it stands now'
+      description: 'A message of kind app of the person’s own Taskiem chat, by its id: what a button under the card in Telegram opens. 404 when it is not theirs, or is gone.
+
+
+        A page that Taskiem opens inside Telegram signs in with the X-Telegram-Init-Data header (what Telegram signed when it opened the page, an hour at most) in place of a session. It reaches this route, the person’s apps (not changing or removing them), Discover’s apps, and paying what an app asks for; any other route answers 401.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    $ref: '#/components/schemas/TaskiemMessage'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/app-photos/{token}:
     get:
       operationId: getMyAppPhoto

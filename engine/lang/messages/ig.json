@@ -14454,6 +14454,262 @@
     "access.on_web": {
       "text": "Biko zaa nke a n’ime Taskiem: {link}",
       "reviewed": false
+    },
+    "tg.join.welcome": {
+      "text": "*Jiri Taskiem gị ebe a kwa*\nNgwa gị, obere akpa ego gị na ọda gị, n'ime Telegram.\n\nEjikọbeghị akaụntụ Telegram a na akaụntụ Taskiem. Kekọrịta nọmba gị ka anyị mara na ọ bụ gị. Anyị ga-ajụzi gị ka ị sị ee na Taskiem.\n\nEnweghị nọmba ekwentị na akaụntụ gị? Banye, mepee {where}, họrọ Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.share": {
+      "text": "Kekọrịta nọmba m",
+      "reviewed": false
+    },
+    "tg.join.own": {
+      "text": "Nke ahụ abụghị nọmba nke gị. Pịa bọtịnụ dị n'okpuru iji kekọrịta nke gị.",
+      "reviewed": false
+    },
+    "tg.join.too_many": {
+      "text": "Ọtụtụ nnwale ugbu a. Chere otu awa, nwalee ọzọ.",
+      "reviewed": false
+    },
+    "tg.join.none": {
+      "text": "Enweghị akaụntụ Taskiem nwere nọmba {number}.",
+      "reviewed": false
+    },
+    "tg.join.none_ways": {
+      "text": "Ị nwere akaụntụ nwere nọmba ọzọ, ma ọ bụ email gị? Ị nwere ike iji email gị ebe a. Ị bụ onye ọhụrụ na Taskiem? Malite na ibe anyị, lọghachi.",
+      "reviewed": false
+    },
+    "tg.join.email_button": {
+      "text": "Jiri email m",
+      "reviewed": false
+    },
+    "tg.join.new_button": {
+      "text": "Malite na Taskiem",
+      "reviewed": false
+    },
+    "tg.join.has": {
+      "text": "Akaụntụ Taskiem gị nwere Telegram ọzọ ejikọrọ. Bụrụ ụzọ wepụ ya: banye mepee {where}.",
+      "reviewed": false
+    },
+    "tg.join.passkey": {
+      "text": "A na-eji passkey gị emepe akaụntụ gị, ya mere jikọọ Telegram site ebe ahụ: banye, mepee {where}, họrọ Link Telegram.",
+      "reviewed": false
+    },
+    "tg.join.asked": {
+      "text": "Anyị ahụla gị. Mepee Taskiem sị *Ee* na mkparịta ụka Taskiem gị ebe ahụ. Mgbe ahụ mkparịta ụka a adịla njikere.",
+      "reviewed": false
+    },
+    "tg.join.or_code": {
+      "text": "Taskiem anọghị gị nso ugbu a? Anyị nwere ike izipu koodu na nọmba gị.",
+      "reviewed": false
+    },
+    "tg.join.code_button": {
+      "text": "Zitere m koodu",
+      "reviewed": false
+    },
+    "tg.join.code_sent": {
+      "text": "Anyị ezitere {number} koodu mkpụrụ 6. Pịnye ya ebe a. Ọ na-arụ ọrụ nkeji 10.",
+      "reviewed": false
+    },
+    "tg.join.not_sent": {
+      "text": "Enweghị ike izipu koodu ahụ ugbu a. Nwalee ọzọ n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "tg.join.code_wrong": {
+      "text": "Koodu ahụ ezighi ezi, ma ọ bụ oge ya agwụla. Lelee ya pịnye ya ọzọ.",
+      "reviewed": false
+    },
+    "tg.join.owner": {
+      "text": "Onye chọrọ iji Taskiem gị site na {chat}. Ha kekọrịtara nọmba ekwentị gị ebe ahụ.\n\nỌ bụ gị? Ọ bụrụ na ị sị Ee, mkparịta ụka ahụ nwere ike ime ihe ị nwere ike ime na Taskiem. Sị Ee naanị ma ọ bụrụ na gị onwe gị rịọrọ ya ugbu a.",
+      "reviewed": false
+    },
+    "tg.join.owner_yes": {
+      "text": "Ee, ọ bụ m",
+      "reviewed": false
+    },
+    "tg.join.owner_no": {
+      "text": "Mba, ọ bụghị m",
+      "reviewed": false
+    },
+    "tg.join.push_title": {
+      "text": "Nke a ọ bụ Telegram gị?",
+      "reviewed": false
+    },
+    "tg.join.push": {
+      "text": "Onye chọrọ iji Taskiem gị site na Telegram. Mepee Taskiem ka ị sị ee ma ọ bụ mba.",
+      "reviewed": false
+    },
+    "tg.join.owner_done": {
+      "text": "Emechaala: ejikọọla Telegram ahụ na Taskiem gị. Ị nwere ike iwepụ ya mgbe ọ bụla na Account.",
+      "reviewed": false
+    },
+    "tg.join.owner_late": {
+      "text": "Oge ya agafeela, ma ọ bụ azaala ya. Kekọrịta nọmba gị ọzọ na Telegram.",
+      "reviewed": false
+    },
+    "tg.join.refused": {
+      "text": "Ọ dị mma. Ejikọghị ihe ọ bụla. Ọ bụrụ na nke a na-emegharị, gwa anyị na Help.",
+      "reviewed": false
+    },
+    "tg.you.hello": {
+      "text": "Ọ bụ gị, *{name}*.",
+      "reviewed": false
+    },
+    "tg.you.apps": {
+      "text": "Ị nwere ngwa {count} ebe a. Pịa otu, ma ọ bụ dee ihe ị chọrọ.",
+      "reviewed": false
+    },
+    "tg.you.one_app": {
+      "text": "Ị nwere otu ngwa ebe a. Pịa ya, ma ọ bụ dee ihe ị chọrọ.",
+      "reviewed": false
+    },
+    "tg.you.no_apps": {
+      "text": "Ị nwebeghị ngwa. Chọta otu, ma ọ bụ dee ihe ị chọrọ: help na-egosi ihe ị nwere ike ime ebe a.",
+      "reviewed": false
+    },
+    "tg.you.find": {
+      "text": "Chọtakwuo ngwa",
+      "reviewed": false
+    },
+    "tg.you.open": {
+      "text": "Mepee",
+      "reviewed": false
+    },
+    "tg.you.words_only": {
+      "text": "Enwere m ike ịgụ okwu na ozi olu ebe a, ọ bụghị faịlụ ma ọ bụ foto. Zipu ndị ahụ site na Taskiem.",
+      "reviewed": false
+    },
+    "tg.pin_typed": {
+      "text": "Nke ahụ yiri PIN, ya mere ehichapụrụ m ya na mkparịta ụka a. Ejighị m ya, edebeghịkwa m ya. A naghị ede PIN ebe a: pịa bọtịnụ nke ihe ị na-eme, tinye ya na ibe mepere.",
+      "reviewed": false
+    },
+    "tg.pin_typed_left": {
+      "text": "Nke ahụ yiri PIN. Ejighị m ya, edebeghị m ya, mana enweghị m ike ihichapụ ya: biko hichapụ ozi ahụ n'onwe gị. A naghị ede PIN ebe a: pịa bọtịnụ nke ihe ị na-eme, tinye ya na ibe mepere.",
+      "reviewed": false
+    },
+    "tg.app.checked": {
+      "text": "Taskiem elelela ya",
+      "reviewed": false
+    },
+    "tg.app.show": {
+      "text": "Gosi ya",
+      "reviewed": false
+    },
+    "tg.app.message": {
+      "text": "*{name}* nwere ozi maka gị.",
+      "reviewed": false
+    },
+    "tg.app.answered": {
+      "text": "*{name}* azaala gị.",
+      "reviewed": false
+    },
+    "tg.app.open": {
+      "text": "Mepee {name}",
+      "reviewed": false
+    },
+    "tg.app.see": {
+      "text": "Hụ ya niile",
+      "reviewed": false
+    },
+    "tg.app.form": {
+      "text": "Nke a chọrọ ụfọdụ nkọwa. Dejupụta ha na ibe ahụ.",
+      "reviewed": false
+    },
+    "tg.app.fill": {
+      "text": "Dejupụta ya",
+      "reviewed": false
+    },
+    "tg.app.add": {
+      "text": "{about}\n\nSite na {company}, Taskiem elelela ya. {name} adịbeghị na Taskiem gị. Ibe ahụ na-egosi ihe ọ nwere ike ịhụ tupu ị tinye ya.",
+      "reviewed": false
+    },
+    "tg.app.add_button": {
+      "text": "Tinye {name}",
+      "reviewed": false
+    },
+    "tg.app.remove": {
+      "text": "Wepụ {name} na Taskiem n'onwe ya: mepee Your apps ebe ahụ.",
+      "reviewed": false
+    },
+    "tg.app.pin": {
+      "text": "{name} na-arịọ PIN {name} gị, nke ị na-eji na ha. Tinye ya na ibe ahụ, ọ bụghị ebe a.",
+      "reviewed": false
+    },
+    "tg.app.pin_button": {
+      "text": "Tinye PIN m",
+      "reviewed": false
+    },
+    "tg.app.link": {
+      "text": "Weta akaụntụ {name} gị ebe a na ibe ahụ.",
+      "reviewed": false
+    },
+    "tg.app.link_button": {
+      "text": "Weta akaụntụ m",
+      "reviewed": false
+    },
+    "tg.app.code": {
+      "text": "{name} ezitela gị koodu. Tinye ya na ibe ahụ.",
+      "reviewed": false
+    },
+    "tg.app.code_button": {
+      "text": "Tinye koodu ahụ",
+      "reviewed": false
+    },
+    "tg.app.pick": {
+      "text": "Gịnị ka ị chọrọ ime na {name}?",
+      "reviewed": false
+    },
+    "tg.app.over": {
+      "text": "Ajụjụ a agwụla. Jụọ ọzọ ma ọ bụrụ na ị ka chọrọ ya.",
+      "reviewed": false
+    },
+    "tg.app.asks_pay": {
+      "text": "{amount} maka {for}, nye {name}.",
+      "reviewed": false
+    },
+    "tg.app.pay": {
+      "text": "Kwụọ {amount}",
+      "reviewed": false
+    },
+    "tg.app.paid": {
+      "text": "Akwụọla",
+      "reviewed": false
+    },
+    "tg.app.receipt": {
+      "text": "Akwụkwọ nnata",
+      "reviewed": false
+    },
+    "tg.app.help": {
+      "text": "Dee ihe ị chọrọ n'aka {name}, ma ọ bụ mepee ibe ya.",
+      "reviewed": false
+    },
+    "tg.app.yes": {
+      "text": "Ee",
+      "reviewed": false
+    },
+    "tg.app.no": {
+      "text": "Mba",
+      "reviewed": false
+    },
+    "tg.app.not_now": {
+      "text": "Ọ bụghị ugbu a",
+      "reviewed": false
+    },
+    "tg.app.again": {
+      "text": "Jụọ ọzọ",
+      "reviewed": false
+    },
+    "tg.app.look": {
+      "text": "Lelee ọzọ",
+      "reviewed": false
+    },
+    "tg.app.answer": {
+      "text": "Zaa",
+      "reviewed": false
+    },
+    "tg.app.stopped": {
+      "text": "Akwụsịla. Emeghị ihe ọ bụla.",
+      "reviewed": false
     }
   }
 }

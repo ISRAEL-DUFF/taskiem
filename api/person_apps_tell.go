@@ -140,12 +140,14 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fresh {
-		if _, err := s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
+		m, err := s.keepAppCard(context.WithoutCancel(ctx), who, card)
+		if err != nil {
 			s.Logger.Error("apps: a message was kept, but not put in the chat", "request", card.Request, "err", err)
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app told", func(ctx context.Context) {
 			s.tellYou(ctx, who.person, a.Doc.Name+" has a message for you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+			s.tgLater(ctx, who, tenant, m, "tg.app.message")
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -328,5 +330,6 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 		return false, err
 	}
 	s.tellYou(ctx, person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+	s.tgRequestLater(ctx, person, tenant, req, "tg.app.answered")
 	return true, nil
 }

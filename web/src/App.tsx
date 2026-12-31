@@ -81,6 +81,7 @@ import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
 import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
+import { TELEGRAM_APPS, TelegramApps } from "./pages/TelegramApps";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
 import { AnnouncementBanner } from "./pages/Announcement";
@@ -383,6 +384,8 @@ function Shell() {
         <Route path="/tg/payroll-add/:tenant" element={<PayrollAddMiniApp />} />
       </Routes>,
     );
+  // A person's apps inside Telegram (docs/spec/business-apps.md §6.7).
+  if (TELEGRAM_APPS.test(loc.pathname)) return <TelegramApps />;
   if (me === undefined) return alone(<Skeleton rows={3} />);
   // A business's chat link (taskiem-for-everyone §8.2, §9): its card,
   // signed out or in a business; on You it is You's own page.

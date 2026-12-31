@@ -298,18 +298,22 @@ func (s *Server) answerAppRequest(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	card, err := s.resumeApp(r.Context(), who, chi.URLParam(r, "id"), func(_ *personApp, j *appJob, n appNeeds) error {
+	card, err := s.answerApp(r.Context(), who, chi.URLParam(r, "id"), req.Value)
+	s.saidApp(w, r, who, card, err)
+}
+
+func (s *Server) answerApp(ctx context.Context, who appWho, id string, value any) (appCard, error) {
+	return s.resumeApp(ctx, who, id, func(_ *personApp, j *appJob, n appNeeds) error {
 		if n.Ask == nil {
 			return customerSendErr{http.StatusConflict, "It does not ask that now."}
 		}
-		if probs := n.Ask.Field.Problems(req.Value); len(probs) > 0 {
+		if probs := n.Ask.Field.Problems(value); len(probs) > 0 {
 			return customerSendErr{http.StatusUnprocessableEntity, strings.Join(probs, " ")}
 		}
 		j.asked = append(slices.DeleteFunc(j.asked, func(x appAsked) bool { return x.Name == n.Ask.Field.Name }),
-			appAsked{Name: n.Ask.Field.Name, Value: req.Value, Ask: n.Ask.Text, Said: cutRunes(n.Ask.Field.Said(req.Value), 200)})
+			appAsked{Name: n.Ask.Field.Name, Value: value, Ask: n.Ask.Text, Said: cutRunes(n.Ask.Field.Said(value), 200)})
 		return nil
 	})
-	s.saidApp(w, r, who, card, err)
 }
 
 // pinAppRequest is POST /v1/me/app-requests/{id}/pin {pin}: the company's
@@ -754,14 +758,21 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	}
 	if fresh && space != nil {
 		who := appWho{person: *person, space: *space}
+		var m TaskiemMessage
 		if !paid {
-			if _, err := s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
+			var err error
+			if m, err = s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
 				s.Logger.Error("apps: a later answer was kept, but not put in the chat", "request", id, "err", err)
 			}
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app answered", func(ctx context.Context) {
 			s.tellYou(ctx, who.person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+			if paid {
+				s.tgRequestLater(ctx, who.person, tenant, id, "tg.app.answered")
+			} else {
+				s.tgLater(ctx, who, tenant, m, "tg.app.answered")
+			}
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)

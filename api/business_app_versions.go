@@ -551,7 +551,9 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 		card.View = "closing"
 		title = a.Doc.Name + " closes its app on " + appDay(card.ClosesOn)
 	}
-	if m, err := s.keepAppCard(ctx, appWho{person: d.Person, space: d.Space}, card); err != nil || !m.kept {
+	who := appWho{person: d.Person, space: d.Space}
+	m, err := s.keepAppCard(ctx, who, card)
+	if err != nil || !m.kept {
 		// Not told: tried again.
 		return false, errors.Join(err, s.tenantTx(ctx, d.Tenant, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE app_customers SET closing_told = $3 WHERE tenant_id = $1 AND customer_id = $2`, d.Tenant, d.Customer, d.Was)
@@ -559,5 +561,6 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 		}))
 	}
 	s.tellYou(ctx, d.Person, title, "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
+	s.tgLater(ctx, who, d.Tenant, m, "")
 	return true, nil
 }

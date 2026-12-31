@@ -1238,6 +1238,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		if o := s.formOrigin(); o != "" {
 			w.Header().Set("Content-Security-Policy", httpsec.AppCSP([]string{o}))
 		}
+		if strings.HasPrefix(r.URL.Path, "/tg/") {
+			httpsec.SetTelegram(w.Header())
+		}
 		next.ServeHTTP(w, r)
 	})
 }

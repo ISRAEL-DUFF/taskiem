@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, del, patch, post } from "../api";
+import { ApiError, del, getBlob, patch, post } from "../api";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import {
@@ -34,6 +34,7 @@ import {
   type PersonApp,
 } from "../lib/bizapps";
 import { clock } from "../lib/linkchat";
+import { inTelegram } from "../lib/miniapp";
 import type { SuggestionGroup } from "../lib/mentions";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
@@ -94,8 +95,26 @@ export interface AppActs {
 /** A photo of an answer: fetched by Taskiem, and left out when it cannot be. */
 function AppPhoto({ p }: { p?: AppPhotoOf }) {
   const [gone, setGone] = useState(false);
-  if (!p?.token || gone) return null;
-  return <img className="ba-photo" src={`/v1/me/app-photos/${encodeURIComponent(p.token)}`} alt={p.words} loading="lazy" onError={() => setGone(true)} />;
+  const path = p?.token ? `/v1/me/app-photos/${encodeURIComponent(p.token)}` : "";
+  // Inside Telegram a picture's own request cannot say who asks.
+  const [read, setRead] = useState("");
+  useEffect(() => {
+    if (!path || !inTelegram()) return;
+    let live = true;
+    getBlob(path).then(
+      (b) => {
+        const f = new FileReader();
+        f.onload = () => live && setRead(String(f.result));
+        f.readAsDataURL(b);
+      },
+      () => live && setGone(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  if (!p?.token || gone || (inTelegram() && !read)) return null;
+  return <img className="ba-photo" src={read || path} alt={p.words} loading="lazy" onError={() => setGone(true)} />;
 }
 
 /** The facts of an answer, without its head and buttons. */
@@ -238,7 +257,9 @@ export function Pairs({ pairs, big = false }: { pairs: { label: string; value: s
 }
 
 /** Two: the one that matters at the end, in green. More: in pairs. */
-export function AppButtons({ all, onButton, busy, first }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string } }) {
+export function AppButtons({ all: given, onButton, busy, first }: { all: AppButton[]; onButton: (b: AppButton) => void; busy?: boolean; /** Open, before the company's own. */ first?: { onClick: () => void; what?: string } }) {
+  // A card is shared into Taskiem's own chats: not from inside Telegram.
+  const all = given.filter((b) => !(b.share && inTelegram()));
   const n = all.length + (first ? 1 : 0);
   if (n === 0) return null;
   return (
@@ -376,7 +397,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       else onSheet({ k: "add", app });
       return [];
     });
-  const open = (label = "Open") => (
+  const open = (label = "Open") => !inTelegram() && (
     <Link className="tk-slip-act" to={`/you/apps/${encodeURIComponent(c.handle)}`}>
       {label}
       <span className="sr-only"> {c.name}</span>
@@ -492,12 +513,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
             </div>
           )}
           <AppButtons all={(a.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={press} busy={busy} />
-          <p className="ba-sub ba-from">
+          {!inTelegram() && <p className="ba-sub ba-from">
             <span role="status">{muted ? `${c.name} is muted` : `${c.name} sent you this`}</span>
             <SlipAct quiet disabled={busy} what={c.name} onClick={() => mute(!muted)} testid="app-mute">
               {muted ? "Undo" : "Mute"}
             </SlipAct>
-          </p>
+          </p>}
         </>,
       );
     }

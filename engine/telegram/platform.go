@@ -115,22 +115,10 @@ func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (s
 func (p *Platform) rows(ctx context.Context, chat int64, m whatsapp.Message) ([][]InlineButton, error) {
 	var rows [][]InlineButton
 	for _, b := range m.Buttons {
-		if b.ID == "" || len(b.ID) > 1024 {
-			return nil, errors.New("telegram: a button's payload must be 1-1024 bytes")
-		}
-		id, err := newCallbackID()
+		btn, err := p.callback(ctx, chat, b.ID, b.Title)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := p.Pool.Exec(ctx, `SELECT taskiem_tg_callback_put($1, $2, $3, make_interval(secs => $4))`,
-			id, chat, b.ID, CallbackTTL.Seconds()); err != nil {
-			return nil, fmt.Errorf("telegram: storing a button: %w", err)
-		}
-		title := b.Title
-		if title == "" {
-			title = b.ID
-		}
-		btn := InlineButton{Text: title, Data: "c:" + id}
 		// Two (or more) to a row where the message asks (the topics menu).
 		if n := len(rows); m.Columns > 1 && n > 0 && len(rows[n-1]) < m.Columns {
 			rows[n-1] = append(rows[n-1], btn)
@@ -145,6 +133,60 @@ func (p *Platform) rows(ctx context.Context, chat int64, m whatsapp.Message) ([]
 		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
 	}
 	return rows, nil
+}
+
+// callback is a button that brings payload back, kept so that only this
+// chat can use it.
+func (p *Platform) callback(ctx context.Context, chat int64, payload, title string) (InlineButton, error) {
+	if payload == "" || len(payload) > 1024 {
+		return InlineButton{}, errors.New("telegram: a button's payload must be 1-1024 bytes")
+	}
+	id, err := newCallbackID()
+	if err != nil {
+		return InlineButton{}, err
+	}
+	if _, err := p.Pool.Exec(ctx, `SELECT taskiem_tg_callback_put($1, $2, $3, make_interval(secs => $4))`,
+		id, chat, payload, CallbackTTL.Seconds()); err != nil {
+		return InlineButton{}, fmt.Errorf("telegram: storing a button: %w", err)
+	}
+	if title == "" {
+		title = payload
+	}
+	return InlineButton{Text: title, Data: "c:" + id}, nil
+}
+
+// SendCard sends a card kept elsewhere (a business app's, in the person's
+// Taskiem chat): picture with words as its caption, or, with no picture,
+// the words. A button of rows with no URL brings its Data back whole, as
+// Send's do. Sent is not told: the card is in the history already.
+func (p *Platform) SendCard(ctx context.Context, addr string, picture []byte, words string, rows [][]InlineButton) error {
+	chat, ok := ParseAddress(addr)
+	if !ok {
+		return errors.New("telegram: not a Telegram address")
+	}
+	var kb [][]InlineButton
+	for _, r := range rows {
+		var row []InlineButton
+		for _, b := range r {
+			if b.URL == "" {
+				var err error
+				if b, err = p.callback(ctx, chat, b.Data, b.Text); err != nil {
+					return err
+				}
+			}
+			row = append(row, b)
+		}
+		if len(row) > 0 {
+			kb = append(kb, row)
+		}
+	}
+	var err error
+	if picture != nil {
+		_, err = p.Client.SendPhotoFile(ctx, chat, picture, words, kb)
+	} else {
+		_, err = p.Client.SendMessage(ctx, chat, words, kb)
+	}
+	return err
 }
 
 // Edit changes a message sent to a tg: address (its id, as Send answered

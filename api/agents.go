@@ -667,6 +667,9 @@ func (s *Server) tgAgentMessage(ctx context.Context, u telegram.Update, user uui
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_tg_agree_take($1)`, u.FromID).Scan(&pending); err != nil {
 			return true, err
 		}
+		if pending == nil && user == uuid.Nil {
+			return false, nil // shared to join from Telegram (telegram_join.go)
+		}
 		if pending == nil {
 			return true, s.agentReply(ctx, tg, addr, tr(l, "agent.consent_none"))
 		}

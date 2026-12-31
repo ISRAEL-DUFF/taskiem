@@ -901,6 +901,13 @@ func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUp
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": what + " are made by a person who confirms with a passkey, not with an API key", "step_up": "required"})
 		return "", false
 	}
+	if p.AuthMethod == miniAppMethod {
+		// A page inside Telegram takes the PIN only.
+		why, _ := extra["pin_why"].(string)
+		words, _ := extra["pin_words"].(string)
+		s.payFail(w, r, refusePay(http.StatusForbidden, "in_taskiem", pinInTelegram(why, words)))
+		return "", false
+	}
 	if proof.Passkey == nil && proof.TOTP != "" {
 		s.payFail(w, r, refusePay(http.StatusForbidden, "passkey", "Paying is confirmed with a passkey, not an authenticator code."))
 		return "", false
