@@ -231,6 +231,16 @@ test("a voice note and a photo to Taskiem on the web", async ({ browser }) => {
   await page.goto("/chat?with=taskiem");
   const pane = page.getByTestId("taskiem-pane");
   const mic = pane.getByTestId("chat-mic");
+  // Voice is off on this server: no microphone, since a voice note would
+  // only be refused.
+  await expect(pane.getByLabel("Message to Taskiem")).toBeVisible();
+  await expect(mic).toHaveCount(0);
+  // A page that was open when voice went off still shows it.
+  await page.route("**/v1/voice/settings", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), on: true, available: true } });
+  });
+  await page.reload();
   await mic.hover();
   await page.mouse.down();
   await expect(pane.getByTestId("chat-recording")).toBeVisible({
