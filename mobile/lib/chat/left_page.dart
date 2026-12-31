@@ -29,7 +29,7 @@ Future<void> openLeft(BuildContext context, Auth auth, String action, {String ba
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => LeftPage(auth: auth, action: action, backLabel: backLabel)));
 
 /// left.ts WAITS: the waits the owner chooses from, in minutes.
-const leftWaits = [10, 15, 30, 60, 120, 240, 720, 1440];
+const leftWaits = [10, 15, 20, 30, 60, 120, 240, 720, 1440];
 
 /// left.ts waitWords: "30 minutes", "1 hour", "24 hours".
 String waitWords(int minutes) {
@@ -68,6 +68,7 @@ String channelWords(String? channel) => switch (channel) {
     return (switch (r.channel) { 'whatsapp' => 'On WhatsApp', 'email' => 'Emailed', _ => 'Texted' }, CardTone.plain);
   }
   if (r.outcome != null) return (r.outcome == 'stopped' ? 'Stopped' : 'Not sent', CardTone.plain);
+  if (r.waiting == true) return ('Not ordered yet', CardTone.plain);
   return (held ? 'Held' : 'Waiting', held ? CardTone.warn : CardTone.plain);
 }
 

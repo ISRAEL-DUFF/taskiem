@@ -19,6 +19,7 @@ import {
 import { Help } from "../onboarding";
 import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { Icon } from "../icons";
+import { faceClass, faceLetters } from "../lib/face";
 import { Copy } from "./Forms";
 import { MadeWebhooks } from "./MadeWebhooks";
 
@@ -165,8 +166,8 @@ export function Connections() {
             const fields = c.status !== "expired" && !c.platform && (fieldsToComplete(info)?.length ?? 0) > 0;
             return (
               <li key={c.id} className={c.id === back.linked ? "conn highlight" : "conn"} data-testid="connection">
-                <span className={c.status === "active" ? "list-icon" : "list-icon warn"} aria-hidden="true">
-                  {(info?.name ?? c.connector).slice(0, 1).toUpperCase()}
+                <span className={`list-icon ${faceClass(info?.name ?? c.connector, true)}`} aria-hidden="true">
+                  {faceLetters(info?.name ?? c.connector)}
                 </span>
                 <div className="grow">
                   <div className="item-top">

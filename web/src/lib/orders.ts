@@ -844,3 +844,10 @@ export function paystackLine(
     return "Live: customers pay real money into this Paystack account.";
   return "Customers pay into this Paystack account.";
 }
+
+/** Who decided an order, after its time: a rider's own Delivered is said as
+ * the rider's, and an id is never shown to a person. */
+export function deciderWords(by: string): string {
+  if (by.startsWith("rider:")) return " by the rider";
+  return /[0-9a-f]{8}-[0-9a-f]{4}-/.test(by) ? "" : ` by ${by}`;
+}

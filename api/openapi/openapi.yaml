@@ -31625,12 +31625,19 @@ paths:
       tags:
       - Forms
       summary: The organisation's forms
-      description: Each workflow with a form trigger has one per environment it is deployed to, with its link, status and counts.
+      description: Each workflow with a form trigger has one per environment it is deployed to, with its link, status and counts. A deleted form is left out unless asked for.
       security:
       - sessionCookie: []
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: workflow.read
+      parameters:
+      - name: deleted
+        in: query
+        description: include lists deleted forms too (deleted_at set), whose answers are kept
+        schema:
+          type: string
+          enum: [include]
       responses:
         '200':
           description: The forms
@@ -31700,6 +31707,61 @@ paths:
                   items:
                     type: string
                     enum: [opens_at, closes_at, max_submissions, closed_message]
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Form'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteForm
+      tags:
+      - Forms
+      summary: Delete a form
+      description: 'The form''s link stops working in every environment, its workflow is taken out of use and it leaves the lists. Its answers and its workflow''s runs are kept, and it is brought back, at the same address, by POST /v1/forms/{id}/restore or by publishing a new version of the workflow. For a form never published, id is its workflow''s. Refused (409) while the form sells and its order form is on, and for a workflow kept in Git. Deleting it again changes nothing.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.publish
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/forms/{id}/restore:
+    post:
+      operationId: restoreForm
+      tags:
+      - Forms
+      summary: Bring a deleted form back
+      description: 'Deploys the form''s published version again, so it opens at the same address with its answers. An environment that takes promotions gets it by promotion. Refused (409) under four-eyes publishing, where a new version is asked for instead, and when the workflow no longer starts from a form. A form not deleted is answered as it is.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.publish
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: The form
@@ -38026,6 +38088,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PendingInvitationList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invitations/{user}/send:
+    post:
+      operationId: sendInvitation
+      tags:
+      - Members
+      summary: Email an invitation again
+      description: Emails a pending invitation. Someone with no account yet gets a new link, and the one before stops working; anyone else is asked to sign in and accept. An address is emailed only so often (429).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: User id
+      responses:
+        '200':
+          description: Whether the email went
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivery]
+                properties:
+                  delivery:
+                    $ref: '#/components/schemas/InviteDelivery'
         default:
           $ref: '#/components/responses/Error'
   /v1/invitations/{user}:
@@ -52797,8 +52894,10 @@ paths:
       tags:
       - Account
       summary: Add or invite a member
-      description: Grants roles by email. Someone new is created; someone with an account elsewhere is invited.
-        The answer is the same either way. Needs a confirmed email.
+      description: Grants roles by email. Someone new given a password joins at once; without one they are invited by an emailed link that makes their account
+        (where this deployment cannot send email they are added at once). Someone with an account elsewhere is invited, and accepts once signed in.
+        Whoever was not a member is emailed, and delivery says whether it went; the answer is the same whether or not they had an account. Needs a confirmed email.
+        An address is emailed only so often (429).
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -64414,6 +64513,9 @@ components:
           type: string
           format: date-time
           description: Set while the form's follow-ups are held after a run of keeps; release_hold sends them
+        unavailable:
+          type: boolean
+          description: This deployment has no message key (TASKIEM_MESSAGE_HASH_KEY), so no form keeps anyone who leaves; absent otherwise
         whatsapp_ready:
           type: boolean
           description: The business's own WhatsApp number's account holds the built-in follow-up template (taskiem_finish_order) approved by Meta with our words, as utility or marketing, so follow-ups may go on WhatsApp (forms that sell L4); absent otherwise
@@ -64471,6 +64573,9 @@ components:
               at:
                 type: string
                 format: date-time
+              waiting:
+                type: boolean
+                description: Still within the form's wait, so they may yet order; absent once they have left
               followed_up_at:
                 type: string
                 format: date-time
@@ -65197,6 +65302,10 @@ components:
           type: integer
         created_at:
           $ref: '#/components/schemas/Timestamp'
+        form_deleted_at:
+          type: string
+          format: date-time
+          description: When its form was deleted, until it is published with one again; absent otherwise
         key:
           type: string
           description: The definition's own id (`wf_…`) in the latest version.
@@ -71161,7 +71270,7 @@ components:
         password:
           type: string
           minLength: 12
-          description: For someone new; leave out for single sign-on (or to set one later).
+          description: For someone new; leave out to email them a link that makes their account, or for single sign-on.
         roles:
           type: array
           minItems: 1
@@ -71178,10 +71287,13 @@ components:
         user_id:
           type: string
           format: uuid
-        emailed:
-          type: boolean
-          description: Whether an email goes to the address saying what to do next (false where this deployment sends no email).
+        delivery:
+          $ref: '#/components/schemas/InviteDelivery'
       additionalProperties: false
+    InviteDelivery:
+      type: string
+      enum: [email, failed, none]
+      description: 'Whether the email about joining went: email, sent; failed, the mail server did not take it; none, this deployment cannot send email. Absent where the person was a member already, who is not emailed.'
     EmailRequest:
       type: object
       required:
@@ -84706,6 +84818,10 @@ components:
           enum: [live, paused, closed, suspended]
         opens_at:
           $ref: '#/components/schemas/NullableTimestamp'
+        deleted_at:
+          type: string
+          format: date-time
+          description: When it was deleted (listed with deleted=include only); absent otherwise
         closes_at:
           $ref: '#/components/schemas/NullableTimestamp'
         max_submissions:

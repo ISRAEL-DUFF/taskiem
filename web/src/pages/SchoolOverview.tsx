@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
@@ -153,6 +153,9 @@ function Closes({ manage, onTaken }: { manage: boolean; onTaken: () => void }) {
   );
 }
 
+/** The part of the whole a line is, for the bar under it on a computer. */
+const share = (part: number, whole: number) => ({ "--share": `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%` }) as CSSProperties;
+
 /** Schools > Overview. */
 export function SchoolOverviewPage() {
   const { me, can } = useAuth();
@@ -206,50 +209,52 @@ export function SchoolOverviewPage() {
       {!o && !ov.error && <Skeleton rows={4} label="Reading the term's money…" />}
       {o && (
         <>
-          <section className="hero" aria-label="Collected against expected" data-testid="overview-collected">
-            <div className="hero-top">
-              <span className="hero-label">Collected this term</span>
-            </div>
-            <div className="hero-amount">{naira(o.collected_kobo)}</div>{" "}
-            <p className="hero-sub">
-              of {naira(o.expected_kobo)} collected ({o.collected_percent}%) · {o.invoiced} of {o.enrolled} students invoiced
-            </p>
-            <div className="hero-bar" role="img" aria-label={`${o.collected_percent}% collected`}>
-              <span style={{ width: `${Math.min(100, o.collected_percent)}%` }} />
-            </div>
-            <dl className="hero-foot">
-              <div>
-                <dt>Still owed</dt>
-                <dd>{naira(o.outstanding_kobo)}</dd>
+          <div className="term-top">
+            <section className="hero" aria-label="Collected against expected" data-testid="overview-collected">
+              <div className="hero-top">
+                <span className="hero-label">Collected this term</span>
               </div>
-              <div>
-                <dt>Due by today</dt>
-                <dd className="hero-foot-words">{dueByNowLine(o)}</dd>
+              <div className="hero-amount">{naira(o.collected_kobo)}</div>{" "}
+              <p className="hero-sub">
+                of {naira(o.expected_kobo)} collected ({o.collected_percent}%) · {o.invoiced} of {o.enrolled} students invoiced
+              </p>
+              <div className="hero-bar" role="img" aria-label={`${o.collected_percent}% collected`}>
+                <span style={{ width: `${Math.min(100, o.collected_percent)}%` }} />
               </div>
-            </dl>
-          </section>
-          <section className="stats" aria-label="The term's money" data-testid="overview-tiles">
-            <Tile label="This week" value={naira(o.this_week_kobo)} hint="Counted since Monday" testid="overview-week" />
-            <Tile label="Outstanding" value={naira(o.outstanding_kobo)} hint={o.overdue_kobo > 0 ? `${naira(o.overdue_kobo)} of it past due` : "None past due"} testid="overview-outstanding" />
-            <Tile label="Matched by itself" value={`${o.matched.auto_percent}%`} hint={matchedLine(o.matched)} testid="overview-matched" />
-            <Tile
-              label="Collected for others"
-              value={naira(o.pass_through_kobo)}
-              hint={o.pass_through.length > 0 ? o.pass_through.map((b) => `${b.body} ${naira(b.kobo)}`).join(", ") + ": not the school's own" : "No pass-through items"}
-              testid="overview-pass-through"
-            />
-            <Tile label="Cleared" value={`${o.clearance.cleared} of ${o.clearance.students}`} hint={clearanceLine(o.clearance)} testid="overview-clearance" />
-            <Tile label="Last close" value={o.last_close ? closeDayLabel(o.last_close.day) : "None yet"} hint={lastCloseLine(o.last_close)} testid="overview-last-close" />
-          </section>
-          <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
+              <dl className="hero-foot">
+                <div>
+                  <dt>Still owed</dt>
+                  <dd>{naira(o.outstanding_kobo)}</dd>
+                </div>
+                <div>
+                  <dt>Due by today</dt>
+                  <dd className="hero-foot-words">{dueByNowLine(o)}</dd>
+                </div>
+              </dl>
+            </section>
+            <section className="stats" aria-label="The term's money" data-testid="overview-tiles">
+              <Tile label="This week" value={naira(o.this_week_kobo)} hint="Counted since Monday" testid="overview-week" />
+              <Tile label="Outstanding" value={naira(o.outstanding_kobo)} hint={o.overdue_kobo > 0 ? `${naira(o.overdue_kobo)} of it past due` : "None past due"} testid="overview-outstanding" />
+              <Tile label="Matched by itself" value={`${o.matched.auto_percent}%`} hint={matchedLine(o.matched)} testid="overview-matched" />
+              <Tile
+                label="Collected for others"
+                value={naira(o.pass_through_kobo)}
+                hint={o.pass_through.length > 0 ? o.pass_through.map((b) => `${b.body} ${naira(b.kobo)}`).join(", ") + ": not the school's own" : "No pass-through items"}
+                testid="overview-pass-through"
+              />
+              <Tile label="Cleared" value={`${o.clearance.cleared} of ${o.clearance.students}`} hint={clearanceLine(o.clearance)} testid="overview-clearance" />
+              <Tile label="Last close" value={o.last_close ? closeDayLabel(o.last_close.day) : "None yet"} hint={lastCloseLine(o.last_close)} testid="overview-last-close" />
+            </section>
+          </div>
+          <div className="row term-pair" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
             <section className="card" style={{ flex: 1, minWidth: 260 }} aria-labelledby="how-paid-heading" data-testid="overview-how-paid">
               <h2 id="how-paid-heading" style={{ marginTop: 0 }}>
                 How parents paid
               </h2>
               {o.how_paid.length === 0 && <p className="hint">Nothing counted yet.</p>}
-              <ul>
+              <ul className="shares">
                 {o.how_paid.map((h) => (
-                  <li key={h.how}>
+                  <li key={h.how} style={share(h.kobo, o.how_paid.reduce((n, x) => n + x.kobo, 0))}>
                     {HOW_PAID_WORDS[h.how]}: {naira(h.kobo)} ({h.payments} payment{h.payments === 1 ? "" : "s"})
                   </li>
                 ))}
@@ -262,38 +267,40 @@ export function SchoolOverviewPage() {
               <p className="hint">
                 {o.debtors} student{o.debtors === 1 ? "" : "s"} owe {naira(o.debtors_kobo)} on open invoices of every term. <Link to="/schools/debtors">Debtors</Link>
               </p>
-              <ul>
+              <ul className="shares">
                 {BUCKETS.map((b) => (
-                  <li key={b.value}>
+                  <li key={b.value} style={share(o.aging[b.value]?.balance_kobo ?? 0, o.debtors_kobo)}>
                     {b.label}: {o.aging[b.value]?.students ?? 0} student{(o.aging[b.value]?.students ?? 0) === 1 ? "" : "s"}, {naira(o.aging[b.value]?.balance_kobo ?? 0)}
                   </li>
                 ))}
               </ul>
             </section>
           </div>
-          <section className="card" aria-labelledby="top-debtors-heading" data-testid="overview-top-debtors">
-            <h2 id="top-debtors-heading" style={{ marginTop: 0 }}>
-              Top debtors
-            </h2>
-            {o.top_debtors.length === 0 && <p className="hint">Nobody owes anything.</p>}
-            {o.top_debtors.length > 0 && (
-              <Items label="Top debtors">
-                {o.top_debtors.map((d) => (
-                  <Item
-                    key={d.student_id}
-                    testid="top-debtor"
-                    to={studentPath(d.student_id)}
-                    icon="schools"
-                    tone={d.days_past_due > 0 ? "danger" : "warn"}
-                    title={d.admission_number}
-                    side={naira(d.balance_kobo)}
-                    sub={`${d.name} · ${d.class} · ${d.days_past_due > 0 ? `${d.days_past_due} days past due` : "not yet due"}`}
-                  />
-                ))}
-              </Items>
-            )}
-          </section>
-          <Closes manage={manage} onTaken={ov.reload} />
+          <div className="two-cols">
+            <section className="card" aria-labelledby="top-debtors-heading" data-testid="overview-top-debtors">
+              <h2 id="top-debtors-heading" style={{ marginTop: 0 }}>
+                Top debtors
+              </h2>
+              {o.top_debtors.length === 0 && <p className="hint">Nobody owes anything.</p>}
+              {o.top_debtors.length > 0 && (
+                <Items label="Top debtors">
+                  {o.top_debtors.map((d) => (
+                    <Item
+                      key={d.student_id}
+                      testid="top-debtor"
+                      to={studentPath(d.student_id)}
+                      icon="schools"
+                      tone={d.days_past_due > 0 ? "danger" : "warn"}
+                      title={d.admission_number}
+                      side={naira(d.balance_kobo)}
+                      sub={`${d.name} · ${d.class} · ${d.days_past_due > 0 ? `${d.days_past_due} days past due` : "not yet due"}`}
+                    />
+                  ))}
+                </Items>
+              )}
+            </section>
+            <Closes manage={manage} onTaken={ov.reload} />
+          </div>
         </>
       )}
     </>

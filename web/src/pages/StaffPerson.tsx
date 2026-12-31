@@ -1,6 +1,8 @@
 import { Fragment, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { get, put } from "../api";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { get, post, put } from "../api";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { useAuth } from "../auth";
 import { useStepUp, type StepUpProof } from "../stepup";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
@@ -17,6 +19,7 @@ import {
   profileForm,
   profileProblem,
   profileRequest,
+  roleWords,
   rotaWords,
   staffPayFill,
   type PayPer,
@@ -32,12 +35,15 @@ import { VoiceTextarea } from "../voiceType";
 /** One person of the business (phase 3): who they are, their usual hours
  * and their pay, for the record, where payments to them go (outside
  * payroll), and how they are doing. */
-export function StaffPerson() {
+export function StaffPerson({ onChanged }: { /** Beside the list: it is read again when they are changed or removed. */ onChanged?: () => void }) {
   const { user = "" } = useParams();
   const view = useLoad(() => get<StaffPersonView>(`/v1/staff/${encodeURIComponent(user)}`), [user]);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState<DOMRect | null>();
   const { can } = useAuth();
+  const navigate = useNavigate();
+  const wide = useMediaQuery(COLUMNS_FROM);
+  const act = useAction();
   const p = view.data;
   const name = p ? p.name || p.email || "Someone" : "";
   const acct = p?.pay_account ?? null;
@@ -50,9 +56,11 @@ export function StaffPerson() {
         description="Their job, their usual hours and their pay for your records, and the account other payments to them go to. Salaries are paid through Payrolla."
         actions={
           <>
-            <Link className="button" to="/staff">
-              All staff
-            </Link>
+            {!onChanged && (
+              <Link className="button" to="/staff">
+                All staff
+              </Link>
+            )}
             {p && (
               <button type="button" className={mayPay ? undefined : "primary"} onClick={() => setEditing(true)}>
                 Change
@@ -63,50 +71,72 @@ export function StaffPerson() {
                 Pay<span className="sr-only"> {name}</span>
               </button>
             )}
+            {/* On a phone it is on their row of the list; the table has no buttons. */}
+            {p && wide && !p.you && (
+              <button
+                type="button"
+                className="danger"
+                disabled={act.busy}
+                onClick={() =>
+                  confirm(`Remove ${name} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays.`) &&
+                  void act.run(async () => {
+                    await post(`/v1/staff/${encodeURIComponent(user)}/remove`);
+                    onChanged?.();
+                    navigate("/staff");
+                  }, `${name} removed`)
+                }
+              >
+                Remove<span className="sr-only"> {name}</span>
+              </button>
+            )}
           </>
         }
       />
-      <ErrorBox error={view.error} />
+      <ErrorBox error={view.error ?? act.error} />
       {!p && !view.error && <Skeleton rows={4} label="Loading…" />}
-      {p && (
-        <section className="card" aria-labelledby="person-about">
-          <h2 id="person-about" style={{ marginTop: 0 }}>
-            {p.profile.title || "About"}
-          </h2>
-          <dl className="kv" data-testid="person-facts">
-            <dt>What they do</dt>
-            <dd>{personSub(p)}</dd>
-            <dt>On chat</dt>
-            <dd>{p.chat ? "Yes, Taskiem reaches them on WhatsApp" : "Not yet"}</dd>
-            {p.profile.started_on && (
-              <>
-                <dt>Started</dt>
-                <dd>{dateLabel(p.profile.started_on)}</dd>
-              </>
-            )}
-            <dt>Usual hours</dt>
-            <dd>{rotaWords(p.profile.rota)}</dd>
-            <dt>Pay</dt>
-            <dd>{payWords(p.profile, naira) || "Not set"}</dd>
-            {p.profile.note && (
-              <>
-                <dt>Note</dt>
-                <dd>{p.profile.note}</dd>
-              </>
-            )}
-          </dl>
-        </section>
-      )}
-      {p && <WherePaid user={user} name={name} acct={acct} onChanged={view.reload} />}
-      {p && can("payroll.read") && <InPayrollaCard payrolla={p.payrolla} />}
-      {p && !p.payrolla && can("payroll.prepare") && (
-        <p className="toolbar">
-          <Link className="button" to={`/payroll/team?add=${encodeURIComponent(user)}`} data-testid="staff-add-to-payroll">
-            Add to payroll<span className="sr-only"> {name}</span>
-          </Link>
-        </p>
-      )}
-      {p && <PersonFigures user={user} name={name} />}
+      <div className="person-cols">
+        <div>
+          {p && (
+            <section className="card" aria-labelledby="person-about">
+              <h2 id="person-about" style={{ marginTop: 0 }}>
+                {p.profile.title || "About"}
+              </h2>
+              <dl className="kv" data-testid="person-facts">
+                <dt>What they do</dt>
+                <dd>{personSub(p)}</dd>
+                <dt>On chat</dt>
+                <dd>{p.chat ? "Yes, Taskiem reaches them on WhatsApp" : "Not yet"}</dd>
+                {p.profile.started_on && (
+                  <>
+                    <dt>Started</dt>
+                    <dd>{dateLabel(p.profile.started_on)}</dd>
+                  </>
+                )}
+                <dt>Usual hours</dt>
+                <dd>{rotaWords(p.profile.rota)}</dd>
+                <dt>Pay</dt>
+                <dd>{payWords(p.profile, naira) || "Not set"}</dd>
+                {p.profile.note && (
+                  <>
+                    <dt>Note</dt>
+                    <dd>{p.profile.note}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          )}
+          {p && <WherePaid user={user} name={name} acct={acct} onChanged={view.reload} />}
+          {p && can("payroll.read") && <InPayrollaCard payrolla={p.payrolla} />}
+          {p && !p.payrolla && can("payroll.prepare") && (
+            <p className="toolbar">
+              <Link className="button" to={`/payroll/team?add=${encodeURIComponent(user)}`} data-testid="staff-add-to-payroll">
+                Add to payroll<span className="sr-only"> {name}</span>
+              </Link>
+            </p>
+          )}
+        </div>
+        <div>{p && <PersonFigures user={user} name={name} />}</div>
+      </div>
       {paying !== undefined && acct && (
         <PaySheet
           title={`Pay ${name}`}
@@ -132,6 +162,7 @@ export function StaffPerson() {
           onDone={() => {
             setEditing(false);
             view.reload();
+            onChanged?.();
           }}
         />
       )}

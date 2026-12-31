@@ -9,6 +9,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, getBlob, post } from "../api";
 import { useAuth } from "../auth";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { showSchools } from "../lib/schools";
@@ -149,7 +151,7 @@ export function SchoolResultsList() {
           ) : !data.classes.some((c) => tab === "all" || classTab(c.state) === tab) ? (
             <p className="hint">No classes here this term.</p>
           ) : (
-            <Items label="Classes">
+            <Items label="Classes" two>
               {data.classes.filter((c) => tab === "all" || classTab(c.state) === tab).map((c) => {
                 const s = STATE_WORDS[c.state];
                 return (
@@ -272,6 +274,7 @@ function YouSaid({ said, c, onClose }: { said: string; c: ClassResult; onClose: 
 
 /** The class's page for those who see the whole class. */
 function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void; said?: ReactNode }) {
+  const wide = useMediaQuery(COLUMNS_FROM);
   const [history, setHistory] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const player = usePlayParts();
@@ -289,6 +292,110 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c
   const top = r.students.find((s) => s.average != null);
   let low: StudentResult | undefined;
   for (const s of r.students) if (s.average != null && (!low || (s.average ?? 0) < (low.average ?? 0))) low = s;
+  const decide = (
+    <>
+      {c.may_approve && <CheckCard c={c} onDone={onChanged} />}
+      {c.state === "approved" && <ApprovedCard c={c} onDone={onChanged} />}
+      {c.state === "published" && <ClassFamiliesCard c={c} onDone={onChanged} />}
+      {c.state === "published" && <ClassCardsCard c={c} />}
+      {c.state === "published" && <CorrectionsCard c={c} onDone={onChanged} />}
+    </>
+  );
+  const scores = (
+    <>
+      {worked && <StudentsCard c={c} />}
+      {worked && (
+        <section className="card" aria-labelledby="results-summary">
+          <h2 id="results-summary">Subjects</h2>
+          <div className="results-table" tabIndex={0} role="region" aria-label="Each subject across the class">
+            <table className="results-figures">
+              <thead>
+                <tr>
+                  <th scope="col">Subject</th>
+                  <th scope="col">Average</th>
+                  <th scope="col">Highest</th>
+                  <th scope="col">Lowest</th>
+                  <th scope="col">Passed</th>
+                  {c.session && <th scope="col">Session average</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {r.subjects.map((x) => {
+                  const weak = x.students > 0 && x.passed * 2 < x.students;
+                  const year = c.session?.subjects.find((y) => y.subject_id === x.subject_id)?.average;
+                  return (
+                    <tr key={x.subject_id} data-testid="results-summary-row">
+                      <th scope="row">{x.name}</th>
+                      <td className={weak ? "results-weak" : undefined}>{x.average == null ? "—" : x.average.toFixed(1)}</td>
+                      <td>{x.highest == null ? "—" : num(x.highest)}</td>
+                      <td>{x.lowest == null ? "—" : num(x.lowest)}</td>
+                      <td className={weak ? "results-weak" : undefined}>{x.students === 0 ? "—" : `${x.passed} of ${x.students}`}</td>
+                      {c.session && (
+                        <td className={year != null && year < r.pass_mark ? "results-weak" : undefined} data-testid="results-summary-session">
+                          {year == null ? "—" : year.toFixed(1)}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">Passed: a total of {r.pass_mark} or more, the school's pass mark.</p>
+        </section>
+      )}
+      {c.session && c.state === "published" && (
+        <section className="card" aria-labelledby="results-session-ends" data-testid="session-ends">
+          <h2 id="results-session-ends">The session ends here</h2>
+          <p>
+            This is {c.term.session}'s last term. Promoting students stays yours to do, under{" "}
+            <Link to={`/schools/sessions/${encodeURIComponent(c.term.session_id)}/promotion`}>Classes and terms › Promote</Link>; Download results gives this list, with every term and the
+            session, to keep beside you.
+          </p>
+        </section>
+      )}
+    </>
+  );
+  const sheets = (
+    <>
+      <section className="card" aria-labelledby="results-subjects">
+        <div className="results-head">
+          <h2 id="results-subjects">{worked ? "Sheets" : "Subjects"}</h2>
+          {worked && c.uploads.length > 0 && (
+            <button type="button" className="small" aria-expanded={history} onClick={() => setHistory(!history)}>
+              Upload history
+            </button>
+          )}
+        </div>
+        {c.subjects.length === 0 ? (
+          <EmptyState icon="schools" action={full ? <Link to="/schools/results/setup">Set up the class's subjects</Link> : undefined}>
+            {c.class} has no subjects for this session yet.
+          </EmptyState>
+        ) : (
+          <Items label="Subjects">
+            {c.subjects.map((s) => (
+              <SubjectRow key={s.subject_id} s={s} read={mayRead(c, s) ? subjectPage(c.term.id, c.class_id, s.subject_id) : ""} onDownload={() => onDownload(s.subject_id)} onUpload={() => onUpload(s.subject_id)} />
+            ))}
+          </Items>
+        )}
+      </section>
+
+      {(!worked || history) && (
+        <section className="card" aria-labelledby="results-uploads">
+          <h2 id="results-uploads">Uploads</h2>
+          {c.uploads.length === 0 ? (
+            <p className="hint">No sheets uploaded for {termLabel(c.term)} yet.</p>
+          ) : (
+            <Items label="Uploads">
+              {c.uploads.map((u) => (
+                <UploadRow key={u.id} u={u} player={player} onChanged={onChanged} />
+              ))}
+            </Items>
+          )}
+        </section>
+      )}
+    </>
+  );
   return (
     <>
       <PageHeader
@@ -459,99 +566,21 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c
         )}
       </section>
 
-      {c.may_approve && <CheckCard c={c} onDone={onChanged} />}
-      {c.state === "approved" && <ApprovedCard c={c} onDone={onChanged} />}
-      {c.state === "published" && <ClassFamiliesCard c={c} onDone={onChanged} />}
-      {c.state === "published" && <ClassCardsCard c={c} />}
-      {c.state === "published" && <CorrectionsCard c={c} onDone={onChanged} />}
       {correcting && <CorrectionModal c={c} onClose={() => setCorrecting(false)} onDone={onChanged} />}
-      {worked && <StudentsCard c={c} />}
-      {worked && (
-        <section className="card" aria-labelledby="results-summary">
-          <h2 id="results-summary">Subjects</h2>
-          <div className="results-table" tabIndex={0} role="region" aria-label="Each subject across the class">
-            <table className="results-figures">
-              <thead>
-                <tr>
-                  <th scope="col">Subject</th>
-                  <th scope="col">Average</th>
-                  <th scope="col">Highest</th>
-                  <th scope="col">Lowest</th>
-                  <th scope="col">Passed</th>
-                  {c.session && <th scope="col">Session average</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {r.subjects.map((x) => {
-                  const weak = x.students > 0 && x.passed * 2 < x.students;
-                  const year = c.session?.subjects.find((y) => y.subject_id === x.subject_id)?.average;
-                  return (
-                    <tr key={x.subject_id} data-testid="results-summary-row">
-                      <th scope="row">{x.name}</th>
-                      <td className={weak ? "results-weak" : undefined}>{x.average == null ? "—" : x.average.toFixed(1)}</td>
-                      <td>{x.highest == null ? "—" : num(x.highest)}</td>
-                      <td>{x.lowest == null ? "—" : num(x.lowest)}</td>
-                      <td className={weak ? "results-weak" : undefined}>{x.students === 0 ? "—" : `${x.passed} of ${x.students}`}</td>
-                      {c.session && (
-                        <td className={year != null && year < r.pass_mark ? "results-weak" : undefined} data-testid="results-summary-session">
-                          {year == null ? "—" : year.toFixed(1)}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      {wide && worked ? (
+        <div className="run-desk">
+          <div>{scores}</div>
+          <div>
+            {decide}
+            {sheets}
           </div>
-          <p className="hint">Passed: a total of {r.pass_mark} or more, the school's pass mark.</p>
-        </section>
-      )}
-      {c.session && c.state === "published" && (
-        <section className="card" aria-labelledby="results-session-ends" data-testid="session-ends">
-          <h2 id="results-session-ends">The session ends here</h2>
-          <p>
-            This is {c.term.session}'s last term. Promoting students stays yours to do, under{" "}
-            <Link to={`/schools/sessions/${encodeURIComponent(c.term.session_id)}/promotion`}>Classes and terms › Promote</Link>; Download results gives this list, with every term and the
-            session, to keep beside you.
-          </p>
-        </section>
-      )}
-
-      <section className="card" aria-labelledby="results-subjects">
-        <div className="results-head">
-          <h2 id="results-subjects">{worked ? "Sheets" : "Subjects"}</h2>
-          {worked && c.uploads.length > 0 && (
-            <button type="button" className="small" aria-expanded={history} onClick={() => setHistory(!history)}>
-              Upload history
-            </button>
-          )}
         </div>
-        {c.subjects.length === 0 ? (
-          <EmptyState icon="schools" action={full ? <Link to="/schools/results/setup">Set up the class's subjects</Link> : undefined}>
-            {c.class} has no subjects for this session yet.
-          </EmptyState>
-        ) : (
-          <Items label="Subjects">
-            {c.subjects.map((s) => (
-              <SubjectRow key={s.subject_id} s={s} read={mayRead(c, s) ? subjectPage(c.term.id, c.class_id, s.subject_id) : ""} onDownload={() => onDownload(s.subject_id)} onUpload={() => onUpload(s.subject_id)} />
-            ))}
-          </Items>
-        )}
-      </section>
-
-      {(!worked || history) && (
-        <section className="card" aria-labelledby="results-uploads">
-          <h2 id="results-uploads">Uploads</h2>
-          {c.uploads.length === 0 ? (
-            <p className="hint">No sheets uploaded for {termLabel(c.term)} yet.</p>
-          ) : (
-            <Items label="Uploads">
-              {c.uploads.map((u) => (
-                <UploadRow key={u.id} u={u} player={player} onChanged={onChanged} />
-              ))}
-            </Items>
-          )}
-        </section>
+      ) : (
+        <>
+          {decide}
+          {scores}
+          {sheets}
+        </>
       )}
     </>
   );

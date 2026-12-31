@@ -113,6 +113,32 @@ func TestForms(t *testing.T) {
 		t.Fatalf("revealed: %v", one)
 	}
 
+	// It is counted, and the form's limit and times hold for members too.
+	answer := map[string]any{"answers": map[string]any{"days": 1, "reason": "x"}}
+	if n := prod("members")["submissions"]; n != float64(1) {
+		t.Fatalf("answers counted: %v", n)
+	}
+	// Answers from before they were counted count too.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE form_endpoints SET submissions = 0 WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(200, "PATCH", "/v1/forms/"+id, map[string]any{"max_submissions": 2})
+	owner.must(201, "POST", "/v1/forms/"+id+"/submissions", answer)
+	owner.must(409, "POST", "/v1/forms/"+id+"/submissions", answer)
+	owner.must(409, "GET", "/v1/forms/"+id+"/view", nil)
+	if n := prod("members")["submissions"]; n != float64(2) {
+		t.Fatalf("answers counted at the limit: %v", n)
+	}
+	for _, shut := range []map[string]any{
+		{"clear": []string{"max_submissions"}, "opens_at": time.Now().Add(time.Hour)},
+		{"clear": []string{"opens_at"}, "closes_at": time.Now().Add(-time.Hour)},
+	} {
+		owner.must(200, "PATCH", "/v1/forms/"+id, shut)
+		owner.must(409, "POST", "/v1/forms/"+id+"/submissions", answer)
+	}
+	owner.must(200, "PATCH", "/v1/forms/"+id, map[string]any{"clear": []string{"closes_at"}})
+	owner.must(201, "POST", "/v1/forms/"+id+"/submissions", answer)
+
 	// Pausing and closing; links only for link forms; no links in messages.
 	if p := owner.must(200, "PATCH", "/v1/forms/"+id, map[string]any{"status": "paused", "closed_message": "Back on Monday"}); p["status"] != "paused" {
 		t.Fatalf("paused: %v", p)

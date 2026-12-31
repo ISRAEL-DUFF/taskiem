@@ -12,6 +12,7 @@ import {
   type Choices,
 } from "./TreatLine";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Split, useSplit } from "../frame";
 import { allDeliveries, withSaid, type SaidLine } from "../lib/ridervoice";
 import { RiderDeliveriesList, RiderDeliveryPage, useVoicePlace } from "./RiderDeliveries";
 import { ApiError, get, post, postOnce, put, whenOff } from "../api";
@@ -117,9 +118,11 @@ export function TradeOrdersCard() {
 function TradeRow({
   o,
   parents,
+  current,
 }: {
   o: TradeOrder;
   parents?: Map<string, string>;
+  current?: boolean;
 }) {
   return (
     <Item
@@ -131,15 +134,33 @@ function TradeRow({
       sub={`${o.reference} · ${linesWords(o.lines, parents)}`}
       sideSub={<TradePill status={o.status} paid={!!o.pay?.paid_at} />}
       testid="trade-order"
+      current={current}
+    />
+  );
+}
+
+/** /trade-orders and /trade-orders/:id: the list, and one of them; on a wide
+ * window the one beside the list (frame.tsx, Split). */
+export function TradeOrdersRoute() {
+  const { id } = useParams();
+  const split = useSplit();
+  const [changed, setChanged] = useState(0);
+  if (!split) return id ? <TradeOrderPage /> : <TradeOrdersPage />;
+  return (
+    <Split
+      list={<TradeOrdersPage openId={id} changed={changed} />}
+      open={id && <TradeOrderPage key={id} onChanged={() => setChanged((n) => n + 1)} />}
+      label="The open order"
+      closed="/trade-orders"
     />
   );
 }
 
 /** Every order linked businesses sent us: those needing us first. */
-export function TradeOrdersPage() {
+export function TradeOrdersPage({ openId, changed = 0 }: { openId?: string; changed?: number } = {}) {
   const list = useLoad(
     () => get<{ orders: TradeOrder[] }>("/v1/trade-orders"),
-    [],
+    [changed],
   );
   // A product's sizes are told together on a row (linesWords).
   const parents = sizeParents(useOwnItems().data ?? []);
@@ -218,7 +239,7 @@ export function TradeOrdersPage() {
       ) : (
         <Items label="Orders from linked businesses">
           {orders.map((o) => (
-            <TradeRow key={o.id} o={o} parents={parents} />
+            <TradeRow key={o.id} o={o} parents={parents} current={!!openId && (o.id === openId || o.order_reference === openId)} />
           ))}
         </Items>
       )}
@@ -228,17 +249,25 @@ export function TradeOrdersPage() {
 
 /** One order from a linked business: its total first, what it needs from
  * us, its lines, and the steps its status allows. */
-export function TradeOrderPage() {
-  const { id = "" } = useParams();
-  const { data, error, reload } = useLoad(
+export function TradeOrderPage({ id: of, moved = 0, onChanged }: { /** Beside the orders board: which, read again after the board's presses. */ id?: string; moved?: number; onChanged?: () => void } = {}) {
+  const params = useParams();
+  const id = of ?? params.id ?? "";
+  // Beside a list there is one column: what it needs comes first.
+  const beside = useSplit();
+  const { data, error, reload: read } = useLoad(
     () =>
       get<{ order: TradeOrder; said?: SaidLine[] }>(tradePath(id)).then(
         (r) => ({ order: withSaid(r) }),
       ),
-    [id],
+    [id, moved],
   );
+  const reload = () => {
+    read();
+    onChanged?.();
+  };
   const { can } = useAuth();
   const o = data?.order;
+  const steps = o && can("storefront.manage|order.handle") && <SellerActions o={o} prices={can("storefront.manage")} onDone={reload} />;
   // A rider's delivery (voice V6, §33): its own page.
   if (o?.delivery) return <RiderDeliveryPage o={o} reload={reload} />;
   return (
@@ -305,53 +334,60 @@ export function TradeOrderPage() {
             </div>
           )}
           {o.note && <p className="hint">Their note: “{o.note}”</p>}
-          <LinesCard
-            lines={o.lines}
-            short={o.short}
-            buyer={o.buyer_name}
-            zone={o.zone}
-            deliveryKobo={o.delivery_kobo ?? 0}
-          />
-          {can("storefront.manage") && o.status === "received" && (
-            <OwnItems o={o} onDone={reload} />
-          )}
-          {o.change && (
-            <section className="card" aria-labelledby="trade-change">
-              <h2 id="trade-change">Your change</h2>
-              <LinesTable lines={o.change} />
-            </section>
-          )}
-          {(o.status === "accepted" ||
-            o.status === "awaiting_payment" ||
-            o.status === "ready" ||
-            o.status === "dispatched" ||
-            o.status === "delivered") && (
-            <p>
-              <Link
-                to={`/storefront/orders/${encodeURIComponent(o.order_reference)}`}
-              >
-                {o.fulfilment === "delivery"
-                  ? "Its delivery and riders"
-                  : "See it on the Orders page"}
-              </Link>
-              {o.fulfilment === "delivery"
-                ? `: a rider takes it to where ${o.buyer_name} said.`
-                : "."}
-            </p>
-          )}
-          {o.invoice_id && (
-            <p>
-              <Link to={`/invoices/${o.invoice_id}`}>Its invoice</Link>, which
-              is {o.buyer_name}'s bill on Taskiem.
-            </p>
-          )}
-          {can("storefront.manage|order.handle") && <SellerActions o={o} prices={can("storefront.manage")} onDone={reload} />}
-          <DocThread doc="order" reference={o.reference} />
-          {o.connected === false ? (
-            <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
-          ) : (
-            can("link.manage") && <BuyerTerms link={o.link} name={o.buyer_name} onDone={reload} />
-          )}
+          {beside && steps}
+          <div className="order-cols">
+            <div>
+              <LinesCard
+                lines={o.lines}
+                short={o.short}
+                buyer={o.buyer_name}
+                zone={o.zone}
+                deliveryKobo={o.delivery_kobo ?? 0}
+              />
+              {can("storefront.manage") && o.status === "received" && (
+                <OwnItems o={o} onDone={reload} />
+              )}
+              {o.change && (
+                <section className="card" aria-labelledby="trade-change">
+                  <h2 id="trade-change">Your change</h2>
+                  <LinesTable lines={o.change} />
+                </section>
+              )}
+              {(o.status === "accepted" ||
+                o.status === "awaiting_payment" ||
+                o.status === "ready" ||
+                o.status === "dispatched" ||
+                o.status === "delivered") && (
+                <p>
+                  <Link
+                    to={`/storefront/orders/${encodeURIComponent(o.order_reference)}`}
+                  >
+                    {o.fulfilment === "delivery"
+                      ? "Its delivery and riders"
+                      : "See it on the Orders page"}
+                  </Link>
+                  {o.fulfilment === "delivery"
+                    ? `: a rider takes it to where ${o.buyer_name} said.`
+                    : "."}
+                </p>
+              )}
+              {o.invoice_id && (
+                <p>
+                  <Link to={`/invoices/${o.invoice_id}`}>Its invoice</Link>, which
+                  is {o.buyer_name}'s bill on Taskiem.
+                </p>
+              )}
+            </div>
+            <div>
+              {!beside && steps}
+              <DocThread doc="order" reference={o.reference} />
+              {o.connected === false ? (
+                <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
+              ) : (
+                can("link.manage") && <BuyerTerms link={o.link} name={o.buyer_name} onDone={reload} />
+              )}
+            </div>
+          </div>
         </>
       )}
     </>
@@ -1176,151 +1212,153 @@ export function PurchasePage() {
         !error && <Skeleton rows={3} label="Loading the order…" />
       ) : (
         <>
-          <section
-            className="hero"
-            aria-label="The order"
-            data-testid="purchase-hero"
-          >
-            <div className="hero-top">
-              <span className="hero-label">Order total</span>
-              <span className="hero-tag">{STATUS[p.status].label}</span>
-            </div>
-            <div className="hero-amount">{naira(p.total_kobo)}</div>
-            <p className="hero-sub">To {p.supplier}</p>
-            <dl className="hero-foot">
-              <div>
-                <dt>Received</dt>
-                <dd>{naira(p.received_kobo)}</dd>
-              </div>
-              <div>
-                <dt>Owed</dt>
-                <dd>{naira(p.owed_kobo)}</dd>
-              </div>
-            </dl>
-          </section>
-          {p.pickup_place && (
-            <p className="hint" data-testid="purchase-pickup">
-              Pick up from {p.pickup_place}
-            </p>
-          )}
-          {sellerLine(p) && (
-            <div className="notice" role="status" data-testid="purchase-seller">
-              {sellerLine(p)}
-              {p.seller_note ? ` “${p.seller_note}”` : ""}
-            </div>
-          )}
-          {p.cancel_asked_at && (
-            <p className="hint">
-              You asked {p.supplier} to cancel it; they cancel it or keep it.
-            </p>
-          )}
-          <BuyerPay p={p} onDone={reload} />
-          {can("storefront.manage") &&
-            (p.link_id || p.status === "drafted") &&
-            p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
-          <section className="card" aria-labelledby="purchase-lines">
-            <h2 id="purchase-lines">What you ordered</h2>
-            <table className="cards">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col">Ordered</th>
-                  <th scope="col">Price each</th>
-                  {p.delivered_at && <th scope="col">Delivered</th>}
-                  <th scope="col">Received</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.lines.map((l) => (
-                  <tr key={l.item_id}>
-                    <td data-label="Item">
-                      {l.item}
-                      {l.treatment && (
-                        <LineTreatMark line={l} labels={labels.data} />
-                      )}
-                    </td>
-                    <td data-label="Ordered">{quantity(l.quantity, l.unit)}</td>
-                    <td className="sf-price" data-label="Price each">
-                      {can("storefront.manage") && unpriced(p).includes(l) ? (
-                        <SetPrice p={p} line={l} onDone={reload} />
-                      ) : (
-                        naira(l.cost_kobo)
-                      )}
-                    </td>
-                    {p.delivered_at && (
-                      <td data-label="Delivered">{l.delivered ?? 0}</td>
-                    )}
-                    <td data-label="Received">{l.received}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {(p.delivery_kobo ?? 0) > 0 && (
-              <p
-                className="lines-total lines-fee"
-                data-testid="purchase-delivery"
+          <div className="run-desk buy-desk">
+            <div>
+              <section
+                className="hero"
+                aria-label="The order"
+                data-testid="purchase-hero"
               >
-                <span>{deliveryWords(p.zone)}</span>
-                <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
-              </p>
-            )}
-          </section>
-          {p.change && p.seller_status === "changed" && (
-            <section
-              className="card"
-              aria-labelledby="purchase-change"
-              data-testid="purchase-change"
-            >
-              <h2 id="purchase-change">{p.supplier} can supply it like this</h2>
-              <table className="cards">
-                <thead>
-                  <tr>
-                    <th scope="col">Item</th>
-                    <th scope="col">Quantity</th>
-                    <th scope="col">Price each</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.change.map((l) => (
-                    <tr key={l.item_id}>
-                      <td data-label="Item">{l.item}</td>
-                      <td data-label="Quantity">
-                        {l.quantity === 0
-                          ? "None"
-                          : quantity(l.quantity, l.unit)}
-                      </td>
-                      <td className="sf-price" data-label="Price each">
-                        {naira(l.cost_kobo)}
-                      </td>
+                <div className="hero-top">
+                  <span className="hero-label">Order total</span>
+                  <span className="hero-tag">{STATUS[p.status].label}</span>
+                </div>
+                <div className="hero-amount">{naira(p.total_kobo)}</div>
+                <p className="hero-sub">To {p.supplier}</p>
+                <dl className="hero-foot">
+                  <div>
+                    <dt>Received</dt>
+                    <dd>{naira(p.received_kobo)}</dd>
+                  </div>
+                  <div>
+                    <dt>Owed</dt>
+                    <dd>{naira(p.owed_kobo)}</dd>
+                  </div>
+                </dl>
+              </section>
+              {p.pickup_place && (
+                <p className="hint" data-testid="purchase-pickup">
+                  Pick up from {p.pickup_place}
+                </p>
+              )}
+              {sellerLine(p) && (
+                <div className="notice" role="status" data-testid="purchase-seller">
+                  {sellerLine(p)}
+                  {p.seller_note ? ` “${p.seller_note}”` : ""}
+                </div>
+              )}
+              {p.cancel_asked_at && (
+                <p className="hint">
+                  You asked {p.supplier} to cancel it; they cancel it or keep it.
+                </p>
+              )}
+              <BuyerPay p={p} onDone={reload} />
+              {can("storefront.manage") &&
+                (p.link_id || p.status === "drafted") &&
+                p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
+              <section className="card" aria-labelledby="purchase-lines">
+                <h2 id="purchase-lines">What you ordered</h2>
+                <table className="cards">
+                  <thead>
+                    <tr>
+                      <th scope="col">Item</th>
+                      <th scope="col">Ordered</th>
+                      <th scope="col">Price each</th>
+                      {p.delivered_at && <th scope="col">Delivered</th>}
+                      <th scope="col">Received</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="lines-total">
-                <span>New total</span>
-                <strong className="sf-price">
-                  {naira(
-                    p.change.reduce((n, l) => n + l.quantity * l.cost_kobo, 0),
-                  )}
-                </strong>
-              </p>
-            </section>
-          )}
-          {can("storefront.manage") && buyerSteps(p).confirmProposed && (
-            <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
-          )}
-          {can("table.edit") &&
-            !buyerSteps(p).confirmProposed &&
-            p.status !== "cancelled" && (
-              <LinesTreatCard key={p.lines.map((l) => `${l.treatment}${l.label_id}${l.received}`).join()} p={p} onDone={reload} />
-            )}
-          <BuyerActions
-            p={p}
-            onDone={reload}
-            manage={can("storefront.manage")}
-            receive={can("table.edit")}
-          />
-          {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+                  </thead>
+                  <tbody>
+                    {p.lines.map((l) => (
+                      <tr key={l.item_id}>
+                        <td data-label="Item">
+                          {l.item}
+                          {l.treatment && (
+                            <LineTreatMark line={l} labels={labels.data} />
+                          )}
+                        </td>
+                        <td data-label="Ordered">{quantity(l.quantity, l.unit)}</td>
+                        <td className="sf-price" data-label="Price each">
+                          {can("storefront.manage") && unpriced(p).includes(l) ? <SetPrice p={p} line={l} onDone={reload} /> : naira(l.cost_kobo)}
+                        </td>
+                        {p.delivered_at && (
+                          <td data-label="Delivered">{l.delivered ?? 0}</td>
+                        )}
+                        <td data-label="Received">{l.received}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(p.delivery_kobo ?? 0) > 0 && (
+                  <p
+                    className="lines-total lines-fee"
+                    data-testid="purchase-delivery"
+                  >
+                    <span>{deliveryWords(p.zone)}</span>
+                    <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
+                  </p>
+                )}
+              </section>
+              {p.change && p.seller_status === "changed" && (
+                <section
+                  className="card"
+                  aria-labelledby="purchase-change"
+                  data-testid="purchase-change"
+                >
+                  <h2 id="purchase-change">{p.supplier} can supply it like this</h2>
+                  <table className="cards">
+                    <thead>
+                      <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Price each</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {p.change.map((l) => (
+                        <tr key={l.item_id}>
+                          <td data-label="Item">{l.item}</td>
+                          <td data-label="Quantity">
+                            {l.quantity === 0
+                              ? "None"
+                              : quantity(l.quantity, l.unit)}
+                          </td>
+                          <td className="sf-price" data-label="Price each">
+                            {can("storefront.manage") && unpriced(p).includes(l) ? <SetPrice p={p} line={l} onDone={reload} /> : naira(l.cost_kobo)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="lines-total">
+                    <span>New total</span>
+                    <strong className="sf-price">
+                      {naira(
+                        p.change.reduce((n, l) => n + l.quantity * l.cost_kobo, 0),
+                      )}
+                    </strong>
+                  </p>
+                </section>
+              )}
+            </div>
+            <div>
+              {can("storefront.manage") && buyerSteps(p).confirmProposed && (
+                <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
+              )}
+              {can("table.edit") &&
+                !buyerSteps(p).confirmProposed &&
+                p.status !== "cancelled" && (
+                  <LinesTreatCard key={p.lines.map((l) => `${l.treatment}${l.label_id}${l.received}`).join()} p={p} onDone={reload} />
+                )}
+              <BuyerActions
+                p={p}
+                onDone={reload}
+                manage={can("storefront.manage")}
+                receive={can("table.edit")}
+              />
+              {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+            </div>
+          </div>
           {toPay && (
             <OrderPaySheet
               order={toPay.order}

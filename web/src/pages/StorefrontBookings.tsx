@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -38,6 +38,10 @@ import {
   type ServiceColumns,
   type Services,
 } from "../lib/bookings";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { keepView, keptView, viewFor, type BookingsView } from "../lib/bookingWeek";
+import { BookingWeek } from "./BookingWeek";
 import { StorefrontTabs } from "./Storefront";
 import { SavedFill } from "./SavedFill";
 
@@ -75,7 +79,7 @@ export function StorefrontBookings() {
       )}
       {sf.data && (
         <>
-          <BookingList />
+          <BookingsShown />
           <BookingSettings initial={sf.data} tables={tables.data?.tables.filter((t) => !isKept(t))} tablesError={tables.error} />
         </>
       )}
@@ -90,7 +94,32 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
-function BookingList() {
+/** The week or the list: the one chosen last, or the one an address asks
+ * for. Narrower, the list alone. */
+function BookingsShown() {
+  const [params, setParams] = useSearchParams();
+  const wide = useMediaQuery(COLUMNS_FROM);
+  const [kept, setKept] = useState(keptView);
+  const view = viewFor(params, kept, wide);
+  const choose = (v: BookingsView) => {
+    if (v === view) return;
+    keepView(v);
+    setKept(v);
+    setParams({});
+  };
+  const views = wide ? (
+    <div className="view-switch" role="group" aria-label="Show bookings as">
+      {(["week", "list"] as const).map((v) => (
+        <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)}>
+          {v === "week" ? "Week" : "List"}
+        </button>
+      ))}
+    </div>
+  ) : undefined;
+  return view === "week" ? <BookingWeek views={views} /> : <BookingList views={views} />;
+}
+
+function BookingList({ views }: { views?: ReactNode }) {
   const [params, setParams] = useSearchParams();
   const range = params.get("range") === "week" ? "week" : "month";
   const list = useLoad(
@@ -106,7 +135,14 @@ function BookingList() {
   const groups = list.data ? groupByDay(list.data.bookings) : undefined;
   return (
     <section className="card" aria-labelledby="sf-upcoming">
-      <h2 id="sf-upcoming">Upcoming bookings</h2>
+      {views ? (
+        <div className="week-bar">
+          <h2 id="sf-upcoming">Upcoming bookings</h2>
+          {views}
+        </div>
+      ) : (
+        <h2 id="sf-upcoming">Upcoming bookings</h2>
+      )}
       <p className="hint sf-links">
         You confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram, or on the <Link to="/approvals">Approvals</Link> page. Open a
         booking to see the customer's details.
@@ -357,6 +393,7 @@ function BookingSettings({ initial, tables, tablesError }: { initial: SF; tables
 
   return (
     <form
+      className="booking-set"
       onSubmit={(e) => {
         e.preventDefault();
         void save();

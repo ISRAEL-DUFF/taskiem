@@ -472,6 +472,8 @@ export interface WorkflowSummary {
   git_path: string | null;
   /** What starts it: the published version's trigger, else the latest draft's. */
   trigger?: Trigger | null;
+  /** When its form was deleted; until it is published with one again. */
+  form_deleted_at?: string | null;
   /** Runs started on each of the last 14 days, oldest first. */
   recent?: number[];
 }

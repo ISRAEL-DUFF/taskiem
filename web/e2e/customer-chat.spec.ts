@@ -259,7 +259,7 @@ test("the business's chat link: settings, a new link, the old one no longer work
     const biz = await (await browser.newContext({ viewport: { width, height: 844 } })).newPage();
     await owner(biz, `Bola Stores ${letters()}`);
     await biz.goto("/settings");
-    await biz.getByTestId("settings-customer-chats").getByRole("link", { name: "Open customer chats" }).click();
+    await biz.getByTestId("settings-customer-chats").getByRole("link", { name: "Customer chats" }).click();
     await expect(biz.getByRole("heading", { name: "Customer chats", level: 1 })).toBeVisible();
     const words = await biz.getByTestId("chat-link-words").inputValue();
     expect(words).toMatch(/^Chat with Bola Stores .* on Taskiem: http.*\/m\/[a-z0-9]{10}$/);

@@ -308,6 +308,18 @@ export const fromBox = (v: string) => new Date(`${v}:00+01:00`).toISOString();
 /** What to call someone in a sentence, with no name kept. */
 export const whoWords = (p: StaffPerson) => p.name || p.email || p.phone || "this person";
 
+/** Whether someone is in today: "In since 08:25", "Not in, due 08:00", "08:25
+ * to 16:30"; nothing for who has not clocked in and is not late. */
+export function todayWords(user: string, day: StaffDay | undefined): { words: string; tone: "ok" | "warn" | "muted" } | null {
+  if (!day) return null;
+  const now = day.in.find((x) => x.user_id === user);
+  if (now) return { words: `In since ${hm(now.in_at)}`, tone: "ok" };
+  const late = day.late.find((x) => x.user_id === user);
+  if (late) return { words: `Not in, due ${late.due}`, tone: "warn" };
+  const done = day.shifts.filter((x) => x.user_id === user && x.out_at).sort((a, b) => b.in_at.localeCompare(a.in_at))[0];
+  return done?.out_at ? { words: `${hm(done.in_at)} to ${hm(done.out_at)}`, tone: "muted" } : null;
+}
+
 /** The briefing's staff tile: "2 in · 1 late". */
 export function staffTile(n: { in: unknown[]; late: unknown[] }): string {
   const parts = [`${n.in.length} in`];

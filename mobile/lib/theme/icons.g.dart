@@ -61,6 +61,8 @@ const tkIconPaths = <String, String>{
   'send': 'M21 3L3 11l7 3 3 7zM10 14L21 3',
   'down': 'M6 9l6 6 6-6',
   'arrow-up': 'M12 19V5M5 12l7-7 7 7',
+  'money-in': 'M17 7L7 17M16 17H7V8',
+  'money-out': 'M7 17L17 7M8 7h9v9',
   'arrow-right': 'M5 12h14M13 5l7 7-7 7',
   'package': 'M4 8h16v11a2 2 0 01-2 2H6a2 2 0 01-2-2zM3 4h18v4H3zM10 12h4',
   'star': 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',

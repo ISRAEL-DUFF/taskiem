@@ -6,6 +6,7 @@
 // person to resolve the parked step. Accepting is the person's own request,
 // under their permissions; four-eyes publishing and promotion still apply.
 import { Link } from "react-router-dom";
+import { useRunAt } from "../lib/runAt";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
 import { Badge, ErrorBox, Json, fmtTime, useAction, useLoad } from "../ui";
@@ -71,6 +72,7 @@ const CLASS: Record<string, string> = {
 export function RepairPanel({ run, status }: { run: string; status: string }) {
   const { can } = useAuth();
   const act = useAction();
+  const runAt = useRunAt();
   const relevant = ["failed", "needs_reconciliation", "completed"].includes(status);
   const { data, reload } = useLoad(
     () => (relevant ? get<{ repairs: Repair[] }>(`/v1/runs/${run}/repairs`) : Promise.resolve({ repairs: [] as Repair[] })),
@@ -210,7 +212,7 @@ export function RepairPanel({ run, status }: { run: string; status: string }) {
       {r.status === "awaiting_promotion" && <div className="notice">Version {r.draft_version} is published but not yet running in {r.environment}. Promote it, then resume.</div>}
       {r.resumed_run_id && (
         <p>
-          Resumed as <Link to={`/runs/${r.resumed_run_id}`}>a new run</Link>
+          Resumed as <Link to={runAt(r.resumed_run_id)}>a new run</Link>
           {r.draft_version ? ` on version ${r.draft_version}` : ""}.
         </p>
       )}

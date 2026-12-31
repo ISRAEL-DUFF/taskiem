@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromBox, toBox, whoWords, type StaffInvite, type StaffPerson, figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable } from "./team";
+import { fromBox, toBox, whoWords, type StaffInvite, type StaffPerson, figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable, todayWords } from "./team";
 
 describe("staff", () => {
   it("says roles as people do", () => {
@@ -133,6 +133,24 @@ describe("where a staff member is paid", () => {
     expect(staffUnpayable({ pay_account: acct }, false)).toBeNull();
     expect(staffUnpayable({ pay_account: null }, true)).toBe("No account linked: link one on their page");
     expect(staffUnpayable({}, false)).toBe("No account linked: an owner links one on their page");
+  });
+});
+
+describe("whether someone is in today", () => {
+  const shift = (user: string, in_at: string, out_at?: string) => ({ id: `${user}-${in_at}`, user_id: user, in_at, out_at });
+  const open = shift("in", "2026-11-09T07:25:00Z");
+  const day = {
+    day: "2026-11-09",
+    shifts: [open, shift("done", "2026-11-09T06:00:00Z", "2026-11-09T09:00:00Z"), shift("done", "2026-11-09T10:00:00Z", "2026-11-09T14:00:00Z")],
+    in: [open],
+    late: [{ user_id: "late", name: "Kemi", due: "08:00" }],
+  };
+  it("says in, late, the last shift, or nothing", () => {
+    expect(todayWords("in", day)).toEqual({ words: "In since 08:25", tone: "ok" });
+    expect(todayWords("late", day)).toEqual({ words: "Not in, due 08:00", tone: "warn" });
+    expect(todayWords("done", day)).toEqual({ words: "11:00 to 15:00", tone: "muted" });
+    expect(todayWords("off", day)).toBeNull();
+    expect(todayWords("in", undefined)).toBeNull();
   });
 });
 

@@ -3,6 +3,9 @@ import { get } from "../api";
 import { EmptyState, ErrorBox, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row } from "../ui";
 import { Icon } from "../icons";
 import { useAuth } from "../auth";
+import { RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { detailWords, shortIds } from "../lib/audit";
 
 interface Entry {
@@ -24,7 +27,14 @@ export function Audit() {
   const act = useAction();
   // Who did it, by name, for whoever may list the members.
   const members = useLoad(() => (can("member.manage") ? get<{ members: { user_id: string; name: string; email: string }[] }>("/v1/members") : Promise.resolve({ members: [] })), []);
+  const columns = useMediaQuery(COLUMNS_FROM);
   const names = new Map((members.data?.members ?? []).map((m) => [m.user_id, m.name || m.email]));
+  const who = (e: Entry) =>
+    names.get(e.actor_id) || e.actor_name || (
+      <>
+        {e.actor_type} <code>{shortIds(e.actor_id)}</code>
+      </>
+    );
   return (
     <>
       <PageHeader
@@ -67,7 +77,37 @@ export function Audit() {
           {action ? `No entry has “${action}” in its action.` : "Each sign-in, change, publish and decision is recorded here as it happens."}
         </EmptyState>
       )}
-      {data && data.entries.length > 0 && (
+      {data && data.entries.length > 0 && columns && (
+        <div className="audit-table">
+          <RowTable
+            caption="Audit log"
+            first="What was done"
+            cols={[{ label: "By", under: 560 }, { label: "On", under: 700 }, { label: "When" }, { label: "Entry", num: true, under: 700 }]}
+            rows={data.entries.map((e) => ({
+              id: String(e.seq),
+              testid: "audit-entry",
+              lead: <Icon name={auditIcon(e.action)} />,
+              title: <code>{e.action}</code>,
+              sub: (
+                <>
+                  <span className="then-560">{who(e)}</span>
+                  <span className="then-700">
+                    {e.target && `On ${shortIds(e.target)} · `}#{e.seq}
+                  </span>
+                  {detailWords(e.detail) && <span title={JSON.stringify(e.detail)}>{detailWords(e.detail)}</span>}
+                </>
+              ),
+              cells: [
+                <span title={e.actor_id}>{who(e)}</span>,
+                <span title={e.target}>{shortIds(e.target)}</span>,
+                <span className="nowrap">{fmtTime(e.at)}</span>,
+                `#${e.seq}`,
+              ],
+            }))}
+          />
+        </div>
+      )}
+      {data && data.entries.length > 0 && !columns && (
         <ul className="items audit-list" aria-label="Audit log">
           {data.entries.map((e) => (
             <Row
@@ -79,12 +119,7 @@ export function Audit() {
               sub={
                 <>
                   <span className="sub" title={e.actor_id}>
-                    {names.get(e.actor_id) || e.actor_name || (
-                      <>
-                        {e.actor_type} <code>{shortIds(e.actor_id)}</code>
-                      </>
-                    )}{" "}
-                    · <span title={e.target}>{shortIds(e.target)}</span> · #{e.seq}
+                    {who(e)} · <span title={e.target}>{shortIds(e.target)}</span> · #{e.seq}
                   </span>
                   {detailWords(e.detail) && (
                     <span className="sub audit-detail" title={JSON.stringify(e.detail)}>

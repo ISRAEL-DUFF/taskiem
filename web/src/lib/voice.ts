@@ -349,6 +349,9 @@ export const saidTwice = (c: Pick<VoiceCommand, "twice" | "twice_seen">) =>
 export const toSort = (
   c: Pick<VoiceCommand, "state" | "twice" | "twice_seen">,
 ) => TO_SORT.has(c.state) || saidTwice(c);
+/** Whether one belongs in a tab of the Voice page: Questions, Notes or Everything. */
+export const voiceInTab = (c: Pick<VoiceCommand, "state" | "twice" | "twice_seen">, tab: "to_sort" | "notes" | "all"): boolean =>
+  tab === "all" || (tab === "notes" ? c.state === "note" : toSort(c));
 
 /** What became of a command, in a few words. */
 export function voiceStateWords(c: Pick<VoiceCommand, "state">): string {

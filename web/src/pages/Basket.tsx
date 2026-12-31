@@ -174,6 +174,7 @@ function BasketView({
             <Row
               key={p.person_id}
               letter={p.name.slice(0, 1)}
+              thing
               title={p.name}
               side={naira(p.share?.amount_kobo ?? p.items_kobo)}
               testid="basket-person"

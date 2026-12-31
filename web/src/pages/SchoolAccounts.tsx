@@ -42,40 +42,44 @@ export function SchoolAccountsPage() {
         description="Every student their own bank account number on the school's issuing connection. A parent's transfer into it is matched to that child's fees by itself, oldest term first."
       />
       <SchoolTabs />
-      {may.manage && (
-        <section className="card" aria-labelledby="issue-heading">
-          <h2 id="issue-heading" style={{ marginTop: 0 }}>
-            Issue account numbers
-          </h2>
-          <p className="hint">
-            Check first: nothing is issued until you confirm. Each student is issued one account once, however often you run it; a batch that stops is picked up where it stopped.
-          </p>
-          <button type="button" onClick={() => void check()} disabled={act.busy}>
-            {plan ? "Check again" : "Check who gets one"}
-          </button>
-          <ErrorBox error={act.error} />
-          {plan && (
-            <PlanView
-              plan={plan}
-              busy={act.busy}
-              onConfirm={() =>
-                void act.run(async () => {
-                  const j = await plainly(
-                    post<AccountJob>("/v1/schools/accounts/issue", {
-                      confirm: plan.hash,
-                    }),
-                  );
-                  setPlan(undefined);
-                  setJob(j.id);
-                }, "Issuing account numbers")
-              }
-            />
-          )}
-        </section>
-      )}
-      <ErrorBox error={jobs.error ?? live.error} />
-      {shown && <JobView job={shown} />}
-      {jobs.data && jobs.data.jobs.length === 0 && !may.manage && <p className="hint">No account numbers have been issued in a batch yet.</p>}
+      <div className="two-cols">
+        {may.manage && (
+          <section className="card" aria-labelledby="issue-heading">
+            <h2 id="issue-heading" style={{ marginTop: 0 }}>
+              Issue account numbers
+            </h2>
+            <p className="hint">
+              Check first: nothing is issued until you confirm. Each student is issued one account once, however often you run it; a batch that stops is picked up where it stopped.
+            </p>
+            <button type="button" onClick={() => void check()} disabled={act.busy}>
+              {plan ? "Check again" : "Check who gets one"}
+            </button>
+            <ErrorBox error={act.error} />
+            {plan && (
+              <PlanView
+                plan={plan}
+                busy={act.busy}
+                onConfirm={() =>
+                  void act.run(async () => {
+                    const j = await plainly(
+                      post<AccountJob>("/v1/schools/accounts/issue", {
+                        confirm: plan.hash,
+                      }),
+                    );
+                    setPlan(undefined);
+                    setJob(j.id);
+                  }, "Issuing account numbers")
+                }
+              />
+            )}
+          </section>
+        )}
+        <div>
+          <ErrorBox error={jobs.error ?? live.error} />
+          {shown && <JobView job={shown} />}
+          {jobs.data && jobs.data.jobs.length === 0 && !may.manage && <p className="hint">No account numbers have been issued in a batch yet.</p>}
+        </div>
+      </div>
     </>
   );
 }

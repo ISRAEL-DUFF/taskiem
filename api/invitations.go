@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -74,6 +76,118 @@ func (s *Server) cancelInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// errInvitesFast answers 429.
+var errInvitesFast = errors.New("too many invitations lately; try again in a few minutes")
+
+// noTenantName stands in an email for a business whose name reads as a link
+// or an address.
+const noTenantName = "an organisation"
+
+// mayInvite is the rate of invitation emails: to an address, five, then one
+// every ten minutes; from a business, sixty, then one a minute.
+func (s *Server) mayInvite(tenant uuid.UUID, email string) bool {
+	return s.limiter("invite-email:"+strings.ToLower(email), 10*time.Minute, 5).Allow() &&
+		s.limiter("invite-tenant:"+tenant.String(), time.Minute, 60).Allow()
+}
+
+// inviteMail is the email about joining a business: an invitation, with the
+// link when the person has no account yet, or (added) that they are in,
+// and how to sign in.
+type inviteMail struct {
+	to, tenant string
+	roles      []string
+	linked     bool
+	token      string
+	added      string
+}
+
+// link issues the invitation's link, for a person nobody can sign in as;
+// links given before stop working. For anyone else there is none: they
+// sign in and accept.
+func (m *inviteMail) link(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
+	token, selector, secretHash := newResetToken()
+	m.token = token
+	return tx.QueryRow(ctx, `SELECT taskiem_invitation_link_issue($1, $2, $3, $4::interval)`, user, selector, secretHash, invitationLinkTTL.String()).Scan(&m.linked)
+}
+
+// deliverInvite sends m before the request is answered, so the inviter is
+// told when it did not go: email, failed, or none where this deployment
+// cannot send email.
+func (s *Server) deliverInvite(ctx context.Context, m inviteMail) string {
+	if !s.mailOn() {
+		s.Logger.Warn("someone was invited, but this deployment cannot send email (TASKIEM_SMTP_URL, TASKIEM_ALERT_FROM, TASKIEM_PUBLIC_URL): nothing sent")
+		return "none"
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	var err error
+	if m.added == "" {
+		err = s.sendInvitation(ctx, m.to, m.tenant, "", m.roles, m.linked, m.token)
+	} else {
+		tenant := noTenantName
+		if name, ok := plainName(m.tenant, 2, 200); ok {
+			tenant = name
+		}
+		body := fmt.Sprintf(`You were added to %s on Taskiem, as %s.
+
+To start, sign in %s:
+
+%s/login
+
+If you did not expect this, ignore this email.
+`, tenant, roleWords(m.roles), m.added, strings.TrimRight(s.PublicURL, "/"))
+		if err = s.sendMail(ctx, m.to, "You were added to "+tenant+" on Taskiem", body); err != nil {
+			s.Logger.Error("added member's email not sent", "err", err)
+		}
+	}
+	if err != nil {
+		return "failed"
+	}
+	return "email"
+}
+
+// sendInvitationAgain emails a pending invitation again, with a new link for
+// someone with no account yet (member.manage).
+func (s *Server) sendInvitationAgain(w http.ResponseWriter, r *http.Request) {
+	user, err := uuid.Parse(chi.URLParam(r, "user"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err := s.needVerified(r, true); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var mail inviteMail
+	err = s.tx(r, func(tx pgx.Tx) error {
+		ctx := r.Context()
+		if err := tx.QueryRow(ctx, `SELECT u.email, i.roles, t.name FROM member_invitations i JOIN taskiem_tenant_invitees($1) u ON u.user_id = i.user_id
+			JOIN tenants t ON t.id = i.tenant_id WHERE i.user_id = $2`, p.TenantID, user).Scan(&mail.to, &mail.roles, &mail.tenant); err != nil {
+			return err
+		}
+		if !s.mailOn() {
+			return nil
+		}
+		if !s.mayInvite(p.TenantID, mail.to) {
+			return errInvitesFast
+		}
+		if err := mail.link(ctx, tx, user); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "member.invitation.send", user.String(), nil)
+	})
+	if errors.Is(err, errInvitesFast) {
+		writeErr(w, http.StatusTooManyRequests, errInvitesFast.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"delivery": s.deliverInvite(r.Context(), mail)})
 }
 
 // declineInvitation is the invitee turning an invitation down.

@@ -465,9 +465,9 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 			}
 		} else if err != nil {
 			return err
-		} else if direct, err := joinsDirectly(ctx, tx, user, email); err != nil {
+		} else if member, sso, err := joinsDirectly(ctx, tx, user, email); err != nil {
 			return err
-		} else if !direct {
+		} else if !member && !sso {
 			// Someone with an account of their own, off the tenant's verified
 			// domains: provisioned, but holding nothing until they accept.
 			invited = true

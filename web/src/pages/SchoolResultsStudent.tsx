@@ -123,190 +123,195 @@ export function SchoolResultsStudent() {
         )}
       </section>
 
-      <section className="card" aria-labelledby="student-subjects">
-        <div className="results-head">
-          <h2 id="student-subjects">{s ? "This term" : "Subjects"}</h2>
-          {x.score_subjects.length > 0 && st.subjects.length > 0 && (
-            <button type="button" onClick={() => setScoring(true)} data-testid="score-change">
-              Change a score<span className="sr-only"> for {st.name}</span>
-            </button>
-          )}
-        </div>
-        {st.subjects.length === 0 ? (
-          <p className="hint">No scores for {st.name} yet this term.</p>
-        ) : (
-          <>
-            <div className="results-table results-wide" tabIndex={0} role="region" aria-label={`${st.name}'s subjects`}>
-              <table className="results-figures">
-                <thead>
-                  <tr>
-                    <th scope="col">Subject</th>
-                    {x.assessments.map((a) => (
-                      <th key={a.name} scope="col">
-                        {a.name} ({a.max})
-                      </th>
-                    ))}
-                    <th scope="col">Total</th>
-                    <th scope="col">Grade</th>
-                    {x.positions && <th scope="col">Position</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {st.subjects.map((v) => (
-                    <tr key={v.subject_id} data-testid="student-subject">
-                      <th scope="row">{v.name}</th>
-                      {x.assessments.map((a, i) => (
-                        <td key={a.name}>
-                          <Score v={v} i={i} last={x.assessments.length - 1} />
-                        </td>
+      <div className="run-desk late-cols">
+        <div>
+          <section className="card" aria-labelledby="student-subjects">
+            <div className="results-head">
+              <h2 id="student-subjects">{s ? "This term" : "Subjects"}</h2>
+              {x.score_subjects.length > 0 && st.subjects.length > 0 && (
+                <button type="button" onClick={() => setScoring(true)} data-testid="score-change">
+                  Change a score<span className="sr-only"> for {st.name}</span>
+                </button>
+              )}
+            </div>
+            {st.subjects.length === 0 ? (
+              <p className="hint">No scores for {st.name} yet this term.</p>
+            ) : (
+              <>
+                <div className="results-table results-wide" tabIndex={0} role="region" aria-label={`${st.name}'s subjects`}>
+                  <table className="results-figures">
+                    <thead>
+                      <tr>
+                        <th scope="col">Subject</th>
+                        {x.assessments.map((a) => (
+                          <th key={a.name} scope="col">
+                            {a.name} ({a.max})
+                          </th>
+                        ))}
+                        <th scope="col">Total</th>
+                        <th scope="col">Grade</th>
+                        {x.positions && <th scope="col">Position</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {st.subjects.map((v) => (
+                        <tr key={v.subject_id} data-testid="student-subject">
+                          <th scope="row">{v.name}</th>
+                          {x.assessments.map((a, i) => (
+                            <td key={a.name}>
+                              <Score v={v} i={i} last={x.assessments.length - 1} />
+                            </td>
+                          ))}
+                          <td>{num(v.total)}</td>
+                          <td className={v.passed ? "results-grade" : "results-grade results-weak"}>{v.grade}</td>
+                          {x.positions && <td>{v.position ? ordinal(v.position) : "—"}</td>}
+                        </tr>
                       ))}
-                      <td>{num(v.total)}</td>
-                      <td className={v.passed ? "results-grade" : "results-grade results-weak"}>{v.grade}</td>
-                      {x.positions && <td>{v.position ? ordinal(v.position) : "—"}</td>}
-                    </tr>
+                    </tbody>
+                    {!s && (
+                      <tfoot>
+                        <tr>
+                          <th scope="row">Total</th>
+                          {x.assessments.map((a) => (
+                            <td key={a.name} />
+                          ))}
+                          <td>{num(st.total)}</td>
+                          <td />
+                          {x.positions && <td />}
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+                <ul className="results-narrow" aria-label={`${st.name}'s subjects`}>
+                  {st.subjects.map((v) => (
+                    <li key={v.subject_id}>
+                      <div className="item-top">
+                        <span className="title">{v.name}</span>
+                        <span className="item-figure">
+                          {num(v.total)} <span className={v.passed ? undefined : "results-weak"}>{v.grade}</span>
+                        </span>
+                      </div>
+                      <span className="sub">
+                        {scoresLine(v, x.assessments)}
+                        {x.positions && v.position ? ` · ${ordinal(v.position)} in class` : ""}
+                      </span>
+                    </li>
                   ))}
-                </tbody>
-                {!s && (
+                </ul>
+              </>
+            )}
+            {missed.length > 0 && (
+              <p className="hint" data-testid="student-missed">
+                ABS: missed the exam.{" "}
+                {x.missed_exam_counts === "zero"
+                  ? `The exam counts as zero, as the school has set.`
+                  : `${namesLine(missed.map((m) => m.name))} ${missed.length === 1 ? "is" : "are"} left out of this term's average, as the school has set.`}
+              </p>
+            )}
+          </section>
+
+          {s && (
+            <section className="card" aria-labelledby="student-session">
+              <h2 id="student-session">The session</h2>
+              <div className="results-table results-wide" tabIndex={0} role="region" aria-label={`${st.name}'s session`}>
+                <table className="results-figures">
+                  <thead>
+                    <tr>
+                      <th scope="col">Subject</th>
+                      {s.terms.map((t) => (
+                        <th key={t} scope="col">
+                          {t}
+                        </th>
+                      ))}
+                      <th scope="col">Session average</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.subjects.map((v) => (
+                      <tr key={v.subject_id} data-testid="session-subject">
+                        <th scope="row">{v.name}</th>
+                        {v.totals.map((t, i) => (
+                          <td key={i}>{t == null ? "—" : `${num(t)}${v.missed_exam[i] ? " (ABS)" : ""}`}</td>
+                        ))}
+                        <td>{v.average == null ? "—" : v.average.toFixed(1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
                   <tfoot>
                     <tr>
-                      <th scope="row">Total</th>
-                      {x.assessments.map((a) => (
-                        <td key={a.name} />
+                      <th scope="row">Average</th>
+                      {s.averages.map((a, i) => (
+                        <td key={i}>{a == null ? "—" : a.toFixed(1)}</td>
                       ))}
-                      <td>{num(st.total)}</td>
-                      <td />
-                      {x.positions && <td />}
+                      <td data-testid="session-average">{s.average == null ? "—" : s.average.toFixed(1)}</td>
                     </tr>
                   </tfoot>
-                )}
-              </table>
-            </div>
-            <ul className="results-narrow" aria-label={`${st.name}'s subjects`}>
-              {st.subjects.map((v) => (
-                <li key={v.subject_id}>
-                  <div className="item-top">
-                    <span className="title">{v.name}</span>
-                    <span className="item-figure">
-                      {num(v.total)} <span className={v.passed ? undefined : "results-weak"}>{v.grade}</span>
-                    </span>
-                  </div>
-                  <span className="sub">
-                    {scoresLine(v, x.assessments)}
-                    {x.positions && v.position ? ` · ${ordinal(v.position)} in class` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {missed.length > 0 && (
-          <p className="hint" data-testid="student-missed">
-            ABS: missed the exam.{" "}
-            {x.missed_exam_counts === "zero"
-              ? `The exam counts as zero, as the school has set.`
-              : `${namesLine(missed.map((m) => m.name))} ${missed.length === 1 ? "is" : "are"} left out of this term's average, as the school has set.`}
-          </p>
-        )}
-      </section>
-
-      {s && (
-        <section className="card" aria-labelledby="student-session">
-          <h2 id="student-session">The session</h2>
-          <div className="results-table results-wide" tabIndex={0} role="region" aria-label={`${st.name}'s session`}>
-            <table className="results-figures">
-              <thead>
-                <tr>
-                  <th scope="col">Subject</th>
-                  {s.terms.map((t) => (
-                    <th key={t} scope="col">
-                      {t}
-                    </th>
-                  ))}
-                  <th scope="col">Session average</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.subjects.map((v) => (
-                  <tr key={v.subject_id} data-testid="session-subject">
-                    <th scope="row">{v.name}</th>
-                    {v.totals.map((t, i) => (
-                      <td key={i}>{t == null ? "—" : `${num(t)}${v.missed_exam[i] ? " (ABS)" : ""}`}</td>
-                    ))}
-                    <td>{v.average == null ? "—" : v.average.toFixed(1)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">Average</th>
-                  {s.averages.map((a, i) => (
-                    <td key={i}>{a == null ? "—" : a.toFixed(1)}</td>
-                  ))}
-                  <td data-testid="session-average">{s.average == null ? "—" : s.average.toFixed(1)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <ul className="results-narrow" aria-label={`${st.name}'s session`}>
-            {s.subjects.map((v) => (
-              <li key={v.subject_id}>
-                <div className="item-top">
-                  <span className="title">{v.name}</span>
-                  <span className="item-figure">{v.average == null ? "—" : v.average.toFixed(1)}</span>
-                </div>
-                <span className="sub">{s.terms.map((t, i) => `${t} ${v.totals[i] == null ? "—" : `${num(v.totals[i] ?? 0)}${v.missed_exam[i] ? " (ABS)" : ""}`}`).join(" · ")}</span>
-              </li>
-            ))}
-            <li>
-              <div className="item-top">
-                <span className="title">Session average</span>
-                <span className="item-figure">{s.average == null ? "—" : s.average.toFixed(1)}</span>
+                </table>
               </div>
-              <span className="sub">{s.terms.map((t, i) => `${t} ${s.averages[i] == null ? "—" : (s.averages[i] ?? 0).toFixed(1)}`).join(" · ")}</span>
-            </li>
-          </ul>
-          <p className="hint">
-            A subject's session average is of the terms the student sat it.
-            {x.missed_exam_counts === "absent" ? " A term with its exam missed is left out of it, as the school has set." : ""}
-          </p>
-        </section>
-      )}
-
-      <StudentFamilyCard x={x} />
-      <StudentCardsCard x={x} term={term} classID={classID} student={student} />
-
-      <section className="card" aria-labelledby="student-record">
-        <div className="results-head">
-          <h2 id="student-record">Attendance, comments and ratings</h2>
-          {x.may_edit && (
-            <button type="button" onClick={() => setChanging(true)} data-testid="record-change">
-              Change<span className="sr-only"> {st.name}'s attendance, comment and ratings</span>
-            </button>
+              <ul className="results-narrow" aria-label={`${st.name}'s session`}>
+                {s.subjects.map((v) => (
+                  <li key={v.subject_id}>
+                    <div className="item-top">
+                      <span className="title">{v.name}</span>
+                      <span className="item-figure">{v.average == null ? "—" : v.average.toFixed(1)}</span>
+                    </div>
+                    <span className="sub">{s.terms.map((t, i) => `${t} ${v.totals[i] == null ? "—" : `${num(v.totals[i] ?? 0)}${v.missed_exam[i] ? " (ABS)" : ""}`}`).join(" · ")}</span>
+                  </li>
+                ))}
+                <li>
+                  <div className="item-top">
+                    <span className="title">Session average</span>
+                    <span className="item-figure">{s.average == null ? "—" : s.average.toFixed(1)}</span>
+                  </div>
+                  <span className="sub">{s.terms.map((t, i) => `${t} ${s.averages[i] == null ? "—" : (s.averages[i] ?? 0).toFixed(1)}`).join(" · ")}</span>
+                </li>
+              </ul>
+              <p className="hint">
+                A subject's session average is of the terms the student sat it.
+                {x.missed_exam_counts === "absent" ? " A term with its exam missed is left out of it, as the school has set." : ""}
+              </p>
+            </section>
           )}
         </div>
-        <dl className="sheet-plan student-record">
-          <dt>Days present</dt>
-          <dd data-testid="student-days">{days ? `${days} days open` : "Not given yet"}</dd>
-          <dt>Class teacher's comment</dt>
-          <dd data-testid="student-comment">{rec.comment ? `${rec.comment}${rec.class_teacher ? ` (${rec.class_teacher})` : ""}` : "None yet"}</dd>
-          {x.traits.length > 0 && (
-            <>
-              <dt>Ratings</dt>
-              <dd data-testid="student-ratings">
-                {rec.ratings.length ? rec.ratings.map((r) => `${r.name} ${r.value}`).join(" · ") : "None yet"}
+        <div>
+          <StudentFamilyCard x={x} />
+          <StudentCardsCard x={x} term={term} classID={classID} student={student} />
+
+          <section className="card" aria-labelledby="student-record">
+            <div className="results-head">
+              <h2 id="student-record">Attendance, comments and ratings</h2>
+              {x.may_edit && (
+                <button type="button" onClick={() => setChanging(true)} data-testid="record-change">
+                  Change<span className="sr-only"> {st.name}'s attendance, comment and ratings</span>
+                </button>
+              )}
+            </div>
+            <dl className="sheet-plan student-record">
+              <dt>Days present</dt>
+              <dd data-testid="student-days">{days ? `${days} days open` : "Not given yet"}</dd>
+              <dt>Class teacher's comment</dt>
+              <dd data-testid="student-comment">{rec.comment ? `${rec.comment}${rec.class_teacher ? ` (${rec.class_teacher})` : ""}` : "None yet"}</dd>
+              {x.traits.length > 0 && (
+                <>
+                  <dt>Ratings</dt>
+                  <dd data-testid="student-ratings">
+                    {rec.ratings.length ? rec.ratings.map((r) => `${r.name} ${r.value}`).join(" · ") : "None yet"}
+                  </dd>
+                </>
+              )}
+              <dt>Grading</dt>
+              <dd>
+                {scaleLine(x.scale)} · pass mark {x.pass_mark}
               </dd>
-            </>
-          )}
-          <dt>Grading</dt>
-          <dd>
-            {scaleLine(x.scale)} · pass mark {x.pass_mark}
-          </dd>
-          <dt>Head's comment</dt>
-          <dd data-testid="student-head">
-            {rec.head_comment || (rec.head_template ? `${rec.head_template} (the template, when the class is approved)` : "Typed when the class is checked")}
-          </dd>
-        </dl>
-      </section>
+              <dt>Head's comment</dt>
+              <dd data-testid="student-head">
+                {rec.head_comment || (rec.head_template ? `${rec.head_template} (the template, when the class is approved)` : "Typed when the class is checked")}
+              </dd>
+            </dl>
+          </section>
+        </div>
+      </div>
       {scoring && (
         <ScoreModal
           x={x}

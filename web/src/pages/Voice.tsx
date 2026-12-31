@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { voiceNotice, type CustomerVoiceSettings } from "../lib/customervoice";
 import {
   Link,
@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { ApiError, del, get, getBlob, post, put, upload } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { naira } from "../lib/invoices";
 import {
   TO_SORT,
@@ -17,6 +18,7 @@ import {
   reading,
   saidTwice,
   toSort,
+  voiceInTab,
   voiceFileName,
   voiceAboutPath,
   voiceAboutWords,
@@ -87,7 +89,7 @@ import { setVoiceTypeOn } from "../lib/voiceType";
 const PAGE = 100;
 
 /** One voice note as a row: a note says what it is about. */
-function VoiceRow({ c }: { c: VoiceCommand }) {
+function VoiceRow({ c, current }: { c: VoiceCommand; current?: boolean }) {
   const note = c.state === "note";
   // A question is its sentence, with what was said under it (§25.3).
   const asks = toSort(c) && !!c.question;
@@ -117,12 +119,25 @@ function VoiceRow({ c }: { c: VoiceCommand }) {
       }
       sub={sub.filter(Boolean).join(" · ")}
       testid="voice-row"
+      current={current}
     />
   );
 }
 
+/** /voice and /voice/:id: what was said, and one of them; on a wide window
+ * the one beside the list. */
+export function VoiceAndOne() {
+  const { id } = useParams();
+  const split = useSplit();
+  // What is done with the open one shows in the list at once.
+  const [changed, setChanged] = useState<{ id: string } | null>(null);
+  const onChanged = useCallback((of: string) => setChanged({ id: of }), []);
+  if (!split) return id ? <VoiceCommandPage /> : <VoiceCommands />;
+  return <VoiceCommands openId={id ?? ""} changed={changed} open={id && <VoiceCommandPage key={id} onChanged={onChanged} />} />;
+}
+
 /** Voice: Questions, Notes (with a search), or Everything. */
-export function VoiceCommands() {
+function VoiceCommands({ openId, changed = null, open }: { /** Set, empty or not, when the open one stands beside the list. */ openId?: string; /** The one something was just done with. */ changed?: { id: string } | null; open?: ReactNode }) {
   const me = useAuth().me?.user?.id;
   const [tab, setTab] = useState<"to_sort" | "notes" | "all">("to_sort");
   const [q, setQ] = useState("");
@@ -145,6 +160,29 @@ export function VoiceCommands() {
     full: boolean;
   }>({ query: "", rows: [], full: false });
   const olderAct = useAction();
+  // Read again; an older one alone, in its place, or gone from the tab
+  // it no longer belongs in.
+  const reload = loaded.reload;
+  const olderIds = older.query === query ? older.rows.map((c) => c.id).join() : "";
+  const inOlder = useRef(olderIds);
+  inOlder.current = olderIds;
+  useEffect(() => {
+    if (!changed) return;
+    reload();
+    if (!inOlder.current.includes(changed.id)) return;
+    let live = true;
+    get<VoiceList>(`${VOICE_API}?ids=${encodeURIComponent(changed.id)}`).then(
+      (r) => {
+        if (!live) return;
+        const x = r.commands[0];
+        setOlder((was) => ({ ...was, rows: was.rows.flatMap((c) => (c.id !== changed.id ? [c] : x && voiceInTab(x, tab) ? [x] : [])) }));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [changed, reload]);
   // Notes back on their day, and on Mondays last week's (§25.2): the
   // phone shows these on Today.
   const today = useLoad(
@@ -178,8 +216,7 @@ export function VoiceCommands() {
   // Messages only: a held run waits for its own Run (VC5).
   const held = rows.filter((c) => c.state === "held" && c.can_sort !== false && c.action !== "auto.run");
   const [sendAll, setSendAll] = useState(false);
-  return (
-    <>
+  const head = (
       <PageHeader
         title="Voice"
         description="Everything you said to Taskiem: what I recorded, the notes I kept for you, and what I am waiting on you for. Recordings are kept for the business's keeping time; the words stay."
@@ -189,6 +226,9 @@ export function VoiceCommands() {
           </Link>
         }
       />
+  );
+  const said = (
+    <>
       {(back.length > 0 || (lastWeek && lastWeek.notes > 0)) && (
         <section aria-label="Today" data-testid="voice-today">
           <h2>Today</h2>
@@ -201,6 +241,7 @@ export function VoiceCommands() {
                 title={`“${n.words}”`}
                 sub={voiceNoteOnWords(n, undefined, me)}
                 testid="voice-back"
+                current={openId === n.id}
               />
             ))}
             {lastWeek && lastWeek.notes > 0 && (
@@ -312,7 +353,7 @@ export function VoiceCommands() {
       {rows.length > 0 && (
         <Items label={tab === "notes" ? "Notes" : "Voice notes"}>
           {rows.map((c) => (
-            <VoiceRow key={c.id} c={c} />
+            <VoiceRow key={c.id} c={c} current={openId === c.id} />
           ))}
         </Items>
       )}
@@ -331,11 +372,19 @@ export function VoiceCommands() {
       )}
     </>
   );
+  if (openId === undefined)
+    return (
+      <>
+        {head}
+        {said}
+      </>
+    );
+  return <Split head={head} label="The open voice note" closed="/voice" list={said} open={open} />;
 }
 
 /** One voice command: its recording, what was heard, why it waits, what
  * Taskiem did, and the one thing to do next. */
-export function VoiceCommandPage() {
+function VoiceCommandPage({ onChanged }: { /** Given beside the list, which it tells of what was done. */ onChanged?: (id: string) => void }) {
   const me = useAuth().me?.user?.id;
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -349,8 +398,20 @@ export function VoiceCommandPage() {
   );
   // What an action answered, for this command only (a part's link opens
   // another on the same page).
-  const [nowOf, setNow] = useState<VoiceCommand | null>(null);
+  const [nowOf, setNowOf] = useState<VoiceCommand | null>(null);
+  const setNow = (x: VoiceCommand | null) => {
+    setNowOf(x);
+    onChanged?.(id);
+  };
   const now = nowOf?.id === id ? nowOf : null;
+  // Left, or another opened: what is still being done here moves nobody.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const [changing, setChanging] = useState(false);
   const [joining, setJoining] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -427,6 +488,8 @@ export function VoiceCommandPage() {
   }, [id, stopAnswer]);
   const { confirm, node } = useConfirm();
   const c = now ?? load.data ?? null;
+  const changedRef = useRef(onChanged);
+  changedRef.current = onChanged;
   // Being read: asked again until it has been, so the page shows it.
   const beingRead = !!c && reading(c);
   useEffect(() => {
@@ -436,7 +499,8 @@ export function VoiceCommandPage() {
       get<VoiceList>(`${VOICE_API}?ids=${id}`).then(
         (r) => {
           const x = r.commands[0];
-          if (live && x) setNow(x);
+          if (live && x) setNowOf(x);
+          if (live && x && !reading(x)) changedRef.current?.(id);
         },
         () => undefined,
       );
@@ -476,7 +540,7 @@ export function VoiceCommandPage() {
         toast(voiceDoneWords(res));
         // Continue in chat (option B): what was said went on in the
         // Taskiem chat, its question waiting there.
-        if (res.continued === "web") navigate("/chat?with=taskiem");
+        if (res.continued === "web" && here.current) navigate("/chat?with=taskiem");
       }, false)
       .then((ok) => {
         // Refused (someone else sorted it first): read again, so what can
@@ -561,7 +625,8 @@ export function VoiceCommandPage() {
       return;
     void act.run(async () => {
       await del(`${VOICE_API}/${id}`);
-      navigate("/voice");
+      if (here.current) navigate("/voice");
+      onChanged?.(id);
     }, "Deleted");
   };
   const crumbs = (
@@ -632,6 +697,7 @@ export function VoiceCommandPage() {
   // Joined by hand to a customer or product (§25.2, A7).
   const joins =
     c.can_sort === true && (c.state === "note" || c.state === "nothing");
+  // On a page of its own, what was said at the left and what came of it at the right.
   return (
     <>
       {crumbs}
@@ -645,6 +711,7 @@ export function VoiceCommandPage() {
           .join(" · ")}
       </p>
       <ErrorBox error={act.error} />
+      <div className={onChanged ? undefined : "run-desk voice-desk"}>
       <section
         className="card voice-command"
         data-testid="voice-command"
@@ -1009,6 +1076,7 @@ export function VoiceCommandPage() {
         )}
         {note && <p className="hint">{note}</p>}
       </section>
+      <div>
       {answer && (answer.lines ?? []).length > 1 && (
         <section aria-label="In it">
           <h2>In it</h2>
@@ -1197,6 +1265,8 @@ export function VoiceCommandPage() {
           </Items>
         </section>
       )}
+      </div>
+      </div>
       {making && (
         <MakeModal
           note={c}

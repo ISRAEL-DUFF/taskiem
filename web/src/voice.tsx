@@ -542,7 +542,7 @@ export function VoiceMic({ place }: { place: "nav" | "top" }) {
     <div className="nav-voice">
       <button type="button" className="nav-toggle voice-say" data-testid="voice-mic" {...press}>
         <Icon name="mic" />
-        Say it
+        {recording ? "Stop" : "Say it"}
       </button>
       <Link className="voice-list-link" to="/voice" aria-label={v.toSort > 0 ? `Voice, Taskiem has ${v.toSort} ${v.toSort === 1 ? "question" : "questions"}` : "Voice"}>
         <Icon name="inbox" />

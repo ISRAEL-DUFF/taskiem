@@ -8,7 +8,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
-import { naira } from "../lib/invoices";
+import { dateLabel, naira } from "../lib/invoices";
+import { Face, RowTable, Split, useSplit } from "../frame";
 import { codeDigits, newKey, saveKey } from "../lib/payroll";
 import { MyPayslipPage, MyPayslips } from "./Payslip";
 import { useChatLive } from "./ChatLive";
@@ -488,6 +489,56 @@ function EndSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => void; 
 
 type Sheet = { kind: "change" | "bank" | "end"; m: TeamMember } | { kind: "add"; from?: TeamStaff };
 
+/** What can be done with someone on the payroll. */
+function MemberActions({ m, onSheet }: { m: TeamMember; onSheet: (s: Sheet) => void }) {
+  return (
+    <div className="toolbar">
+      <button type="button" className="small" onClick={() => onSheet({ kind: "change", m })} data-testid="payroll-change">
+        Change<span className="sr-only"> {m.name}</span>
+      </button>
+      <button type="button" className="small" onClick={() => onSheet({ kind: "bank", m })} data-testid="payroll-new-account">
+        New account<span className="sr-only"> for {m.name}</span>
+      </button>
+      <button type="button" className="small quiet" onClick={() => onSheet({ kind: "end", m })} data-testid="payroll-end">
+        End employment<span className="sr-only"> of {m.name}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Someone on the payroll, beside the list: what can be done, their pay
+ * and the account it goes to. */
+function MemberOpen({ m, may, onSheet }: { m: TeamMember; may: boolean; onSheet: (s: Sheet) => void }) {
+  const facts: [string, ReactNode][] = [
+    ["Phone", m.phone || "None"],
+    ["Email", m.email || "None"],
+    ["Department", m.department || "None"],
+    ...(m.start_date ? ([["Started", dateLabel(m.start_date)]] as [string, string][]) : []),
+    ["Paid into", m.bank ? `${m.bank.account_name}, ${bankLine(m.bank)}` : "No account yet"],
+    ...(m.staff ? ([["In your staff", <Link to={`/staff/${encodeURIComponent(m.staff.user_id)}`}>{m.staff.name}</Link>]] as [string, ReactNode][]) : []),
+  ];
+  return (
+    <div className="open-one" data-testid="payroll-member-open">
+      <h2>{m.name}</h2>
+      <p className="open-state">{m.status === "left" ? "Has left" : m.pay ? `${naira(m.pay.gross_kobo)} a month` : "In your Payrolla"}</p>
+      {m.waiting_change && (
+        <div className="notice" role="note">
+          New account waiting for an approver: {m.waiting_change.account_name}, {m.waiting_change.bank} {masked(m.waiting_change.last4)}. <Link to="/payroll/account-changes">Account changes</Link>
+        </div>
+      )}
+      {may && m.status !== "left" && <MemberActions m={m} onSheet={onSheet} />}
+      <dl className="kv">
+        {facts.map(([k, v]) => (
+          <div key={k} style={{ display: "contents" }}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** /payroll/team: everyone in Payrolla. */
 export function PayrollTeamPage() {
   const view = useLoad(() => get<TeamView>("/v1/payroll/team"), []);
@@ -519,6 +570,25 @@ export function PayrollTeamPage() {
     if (words) setSaid(words);
     view.reload();
   };
+  const notIn = d && d.may.prepare && d.staff.length > 0 && (
+    <section className="card" aria-labelledby="payroll-not-in-h">
+      <h2 id="payroll-not-in-h">Staff not in Payrolla</h2>
+      <ul className="items" aria-label="Staff not in Payrolla">
+        {d.staff.map((s) => (
+          <Row key={s.user_id} letter={s.name.charAt(0) || "?"} title={s.name || s.email || "Someone"} testid="payroll-staff-not-in">
+            <div className="toolbar">
+              <button type="button" className="small" onClick={() => setSheet({ kind: "add", from: s })} data-testid="payroll-add-staff">
+                Add to payroll<span className="sr-only"> {s.name}</span>
+              </button>
+            </div>
+          </Row>
+        ))}
+      </ul>
+    </section>
+  );
+  const split = useSplit();
+  const openId = params.get("member") ?? "";
+  const opened = d?.team.find((m) => m.id === openId);
   return (
     <>
       <Crumbs />
@@ -541,55 +611,59 @@ export function PayrollTeamPage() {
       <ErrorBox error={view.error} />
       {!d && !view.error && <Skeleton rows={4} label="Loading your team…" />}
       {d && d.team.length === 0 && <EmptyState icon="members">No one is in your Payrolla yet.</EmptyState>}
-      {d && d.team.length > 0 && (
-        <ul className="items" aria-label="Team" data-testid="payroll-team">
-          {d.team.map((m) => (
-            <Row
-              key={m.id}
-              letter={m.name.charAt(0)}
-              tone={m.waiting_change ? "warn" : m.status === "left" ? "muted" : undefined}
-              title={m.name}
-              side={m.pay ? naira(m.pay.gross_kobo) : undefined}
-              sub={
-                <div className="sub">
-                  {memberSub(m)}
-                  {m.staff ? " · In your staff" : ""}
-                </div>
-              }
-              testid="payroll-member"
-            >
-              {d.may.prepare && m.status !== "left" && (
-                <div className="toolbar">
-                  <button type="button" className="small" onClick={() => setSheet({ kind: "change", m })} data-testid="payroll-change">
-                    Change<span className="sr-only"> {m.name}</span>
-                  </button>
-                  <button type="button" className="small" onClick={() => setSheet({ kind: "bank", m })} data-testid="payroll-new-account">
-                    New account<span className="sr-only"> for {m.name}</span>
-                  </button>
-                  <button type="button" className="small quiet" onClick={() => setSheet({ kind: "end", m })} data-testid="payroll-end">
-                    End employment<span className="sr-only"> of {m.name}</span>
-                  </button>
-                </div>
-              )}
-            </Row>
-          ))}
-        </ul>
-      )}
-      {d && d.may.prepare && d.staff.length > 0 && (
-        <section className="card" aria-labelledby="payroll-not-in-h">
-          <h2 id="payroll-not-in-h">Staff not in Payrolla</h2>
-          <ul className="items" aria-label="Staff not in Payrolla">
-            {d.staff.map((s) => (
-              <Row key={s.user_id} letter={s.name.charAt(0) || "?"} title={s.name || s.email || "Someone"} testid="payroll-staff-not-in">
-                <div className="toolbar">
-                  <button type="button" className="small" onClick={() => setSheet({ kind: "add", from: s })} data-testid="payroll-add-staff">
-                    Add to payroll<span className="sr-only"> {s.name}</span>
-                  </button>
-                </div>
-              </Row>
-            ))}
-          </ul>
-        </section>
+      {split && d && d.team.length > 0 ? (
+        <Split
+          at={openId}
+          label="The open person"
+          closed="/payroll/team"
+          list={
+            <RowTable
+              caption="Team"
+              first="Name"
+              cols={[{ label: "Department", under: 700 }, { label: "Paid into", under: 560 }, { label: "Pay a month", num: true }]}
+              rows={d.team.map((m) => ({
+                id: m.id,
+                to: `/payroll/team?member=${encodeURIComponent(m.id)}`,
+                title: m.name,
+                sub: [m.status === "left" && "Has left", m.waiting_change && "New account waiting"].filter(Boolean).join(" · ") || m.phone || m.email,
+                lead: <Face name={m.name} />,
+                current: m.id === openId,
+                testid: "payroll-member",
+                cells: [m.department || "–", bankLine(m.bank), m.pay ? naira(m.pay.gross_kobo) : "–"],
+              }))}
+            />
+          }
+          open={openId && (opened ? <MemberOpen key={opened.id} m={opened} may={d.may.prepare} onSheet={setSheet} /> : <EmptyState icon="members">They are not in your Payrolla any more.</EmptyState>)}
+          rest={notIn || undefined}
+        />
+      ) : (
+        <>
+          {d && d.team.length > 0 && (
+            <ul className="items" aria-label="Team" data-testid="payroll-team">
+              {d.team.map((m) => (
+                <Row
+                  key={m.id}
+                  letter={m.name.charAt(0)}
+                  tone={m.waiting_change ? "warn" : m.status === "left" ? "muted" : undefined}
+                  title={m.name}
+                  side={m.pay ? naira(m.pay.gross_kobo) : undefined}
+                  sub={
+                    <div className="sub">
+                      {memberSub(m)}
+                      {m.staff ? " · In your staff" : ""}
+                    </div>
+                  }
+                  testid="payroll-member"
+                >
+                  {d.may.prepare && m.status !== "left" && (
+                    <MemberActions m={m} onSheet={setSheet} />
+                  )}
+                </Row>
+              ))}
+            </ul>
+          )}
+          {notIn}
+        </>
       )}
       {sheet?.kind === "add" && <AddSheet from={sheet.from} onClose={() => setSheet(undefined)} onAdded={() => finish()} />}
       {sheet?.kind === "change" && <ChangeSheet m={sheet.m} onClose={() => setSheet(undefined)} onDone={finish} />}
@@ -775,7 +849,7 @@ export function PayrollChangesPage() {
       {!d && !view.error && <Skeleton rows={3} label="Loading account changes…" />}
       {d && d.changes.length === 0 && <EmptyState icon="check">No account change is waiting.</EmptyState>}
       {d && d.changes.length > 0 && (
-        <ul className="items" aria-label="Account changes waiting" data-testid="payroll-changes">
+        <ul className="items items-two" aria-label="Account changes waiting" data-testid="payroll-changes">
           {d.changes.map((c) => (
             <Row
               key={c.id}
@@ -935,35 +1009,37 @@ export function MyPayPage() {
       {view.data && !view.data.linked && (
         <EmptyState icon="billing">You're not linked to Payrolla in this business yet. Ask the owner to add you to payroll.</EmptyState>
       )}
-      {me && (
-        <section className="card" aria-labelledby="mypay-h" data-testid="mypay">
-          <h2 id="mypay-h" style={{ marginTop: 0 }}>
-            Salary account
-          </h2>
-          <p className="hero-amount" style={{ fontSize: "1.4rem", margin: 0 }}>
-            {me.bank?.account_name ?? "No account yet"}
-          </p>
-          <p className="hint">{bankLine(me.bank)}</p>
-          {me.waiting_change && (
-            <div className="notice" role="note" data-testid="mypay-waiting">
-              Waiting for your employer to approve: {me.waiting_change.account_name}, {me.waiting_change.bank} {masked(me.waiting_change.last4)}.
-            </div>
-          )}
-          <dl className="kv">
-            <dt>Your phone in Payrolla</dt>
-            <dd>{me.phone || "None"}</dd>
-          </dl>
-          <p className="hint">Payrolla texts your codes to this phone. Your employer changes it in Payrolla.</p>
-          {me.status !== "left" && (
-            <div className="toolbar">
-              <button type="button" className="primary" onClick={() => setChanging(true)} data-testid="mypay-change">
-                Change my salary account
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-      {me && <MyPayslips />}
+      <div className="card-pairs">
+        {me && (
+          <section className="card" aria-labelledby="mypay-h" data-testid="mypay">
+            <h2 id="mypay-h" style={{ marginTop: 0 }}>
+              Salary account
+            </h2>
+            <p className="hero-amount" style={{ fontSize: "1.4rem", margin: 0 }}>
+              {me.bank?.account_name ?? "No account yet"}
+            </p>
+            <p className="hint">{bankLine(me.bank)}</p>
+            {me.waiting_change && (
+              <div className="notice" role="note" data-testid="mypay-waiting">
+                Waiting for your employer to approve: {me.waiting_change.account_name}, {me.waiting_change.bank} {masked(me.waiting_change.last4)}.
+              </div>
+            )}
+            <dl className="kv">
+              <dt>Your phone in Payrolla</dt>
+              <dd>{me.phone || "None"}</dd>
+            </dl>
+            <p className="hint">Payrolla texts your codes to this phone. Your employer changes it in Payrolla.</p>
+            {me.status !== "left" && (
+              <div className="toolbar">
+                <button type="button" className="primary" onClick={() => setChanging(true)} data-testid="mypay-change">
+                  Change my salary account
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+        {me && <MyPayslips />}
+      </div>
       {changing && (
         <MyAccountSheet
           onClose={() => setChanging(false)}

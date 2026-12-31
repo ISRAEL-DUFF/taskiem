@@ -1,18 +1,22 @@
 import { AreaPageTabs } from "./AreaPageTabs";
 import { thingsOnly } from "../lib/things";
-import { useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { ReceiveMoneyCard } from "./ReceiveMoney";
 import { SavedFill } from "./SavedFill";
 import { useConfirm } from "./ConfirmSheet";
 import { Link, NavLink, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, del, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
+import { TabGroups } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
 import { LastPayoutLine } from "./MoneyPayouts";
 import { LastTerminalDayLine } from "./MoneyTerminals";
 import { SpendingCard } from "./MoneySpending";
+import { RecentMovements } from "./Movements";
 import { LabelPick, useLabels } from "./TreatLine";
 import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
 import { cashReasons, explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
@@ -119,10 +123,15 @@ async function plainly<T>(p: Promise<T>): Promise<T> {
 /** The periods one press away; the rest are under "Other". */
 const QUICK_PERIODS = PERIOD_CHOICES.filter((c) => c.value === "today" || c.value === "week" || c.value === "month");
 
+/** The money pages as a computer groups them, each group with its name. */
+const MONEY_GROUPS = ["Your money", "Owed and lost", "Add by hand", "Set up"] as const;
+
 /** Overview, Leaks, Upload statement, Cash and expenses, Fees; Things we
- * have for those who may see stock; Labels for those who manage money. */
+ * have for those who may see stock; Labels for those who manage money. A
+ * phone has them in one row to slide along; a computer in four groups. */
 export function MoneyTabs() {
   const { can } = useAuth();
+  const desk = useMediaQuery(DESK_FROM);
   // Someone who may see stock but not the money: Things we have only.
   if (thingsOnly(can))
     return (
@@ -130,24 +139,46 @@ export function MoneyTabs() {
         <NavLink to="/money/things">Things we have</NavLink>
       </nav>
     );
+  const invoices = can("invoice.read") || can("invoice.manage");
+  // In a phone's order; `group` is where a computer puts each.
+  const all: { to: string; label: string; group: number; on?: boolean }[] = [
+    { to: "/money", label: "Overview", group: 0 },
+    { to: "/money/wallet", label: "Wallet", group: 0 },
+    { to: "/money/transactions", label: "Transactions", group: 0 },
+    { to: "/money/payouts", label: "Paid to your bank", group: 0 },
+    { to: "/money/leaks", label: "Leaks", group: 1 },
+    { to: "/money/statements", label: "Upload statement", group: 2 },
+    { to: "/money/entries", label: "Cash and expenses", group: 2 },
+    { to: "/money/fees", label: "Fees", group: 1 },
+    { to: "/money/owed", label: "Debtors", group: 1, on: invoices },
+    { to: "/money/things", label: "Things we have", group: 2, on: can("table.read") },
+    { to: "/money/labels", label: "Labels", group: 3, on: moneyAccess(can).manage },
+    { to: "/money/settings", label: "Settings", group: 3, on: invoices },
+  ];
+  const tabs = all.filter((t) => t.on !== false);
+  const link = (t: (typeof all)[number]) => (
+    <NavLink key={t.to} to={t.to} end={t.to === "/money"}>
+      {t.label}
+    </NavLink>
+  );
+  // The business's own pages placed under Money.
+  const own = <AreaPageTabs areas={["money"]} />;
+  if (!desk) {
+    const things = tabs.findIndex((t) => t.to === "/money/things" || t.group === 3);
+    const at = things < 0 ? tabs.length : things;
+    return (
+      <nav className="tabs" aria-label="Money">
+        {tabs.slice(0, at).map(link)}
+        {own}
+        {tabs.slice(at).map(link)}
+      </nav>
+    );
+  }
   return (
-    <nav className="tabs" aria-label="Money">
-      <NavLink to="/money" end>
-        Overview
-      </NavLink>
-      <NavLink to="/money/wallet">Wallet</NavLink>
-      <NavLink to="/money/transactions">Transactions</NavLink>
-      <NavLink to="/money/payouts">Paid to your bank</NavLink>
-      <NavLink to="/money/leaks">Leaks</NavLink>
-      <NavLink to="/money/statements">Upload statement</NavLink>
-      <NavLink to="/money/entries">Cash and expenses</NavLink>
-      <NavLink to="/money/fees">Fees</NavLink>
-      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/owed">Debtors</NavLink>}
-      <AreaPageTabs areas={["money"]} />
-      {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
-      {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
-      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/settings">Settings</NavLink>}
-    </nav>
+    <TabGroups
+      label="Money"
+      groups={MONEY_GROUPS.map((name, g) => ({ name, links: [...tabs.filter((t) => t.group === g).map(link), g === 0 && <Fragment key="own">{own}</Fragment>] }))}
+    />
   );
 }
 
@@ -198,6 +229,7 @@ export function MoneyOverview() {
   const unmatched = useLoad(() => get<{ payments: UnmatchedMoney[] | null; to_send_back?: ToSendBack[] | null; counted_twice?: CountedTwice }>(UNMATCHED_PATH).catch(() => ({ payments: [], to_send_back: [], counted_twice: undefined })), []);
   useLiveRefresh(sum.reload);
   const [reveal, setReveal] = useState(false);
+  const cols = useMediaQuery(COLUMNS_FROM);
   const fromId = useId();
   const toId = useId();
   if (oldLeaks !== null) return <Navigate to={`/money/leaks?${new URLSearchParams({ status: oldLeaks })}`} replace />;
@@ -215,11 +247,16 @@ export function MoneyOverview() {
   const waiting = unmatched.data?.payments ?? [];
   const sendBack = unmatched.data?.to_send_back ?? [];
   const twice = unmatched.data?.counted_twice;
+  const words = !problem && (
+    <p className="hint" data-testid="period-words">
+      {periodWords(p)}, in Lagos time.
+    </p>
+  );
   return (
     <>
       <PageHeader title="Money" description="Your business's money for a period: what came in and went out, settled and pending, the fees taken, invoices paid and leaks." />
       <MoneyTabs />
-      <ReceiveMoneyCard />
+      {!cols && <ReceiveMoneyCard />}
       <div className="period-bar">
         <div className="segmented" role="group" aria-label="Period">
           {QUICK_PERIODS.map((c) => (
@@ -247,22 +284,25 @@ export function MoneyOverview() {
             <input id={toId} type="date" value={custom.to} min={custom.from || undefined} onChange={(e) => setDate({ to: e.target.value })} />
           </>
         )}
+        {cols && words}
       </div>
       {problem ? (
         <div className="error" role="alert">
           {problem}
         </div>
       ) : (
-        <p className="hint" data-testid="period-words">
-          {periodWords(p)}, in Lagos time.
-        </p>
+        !cols && words
       )}
       <ErrorBox error={sum.error} />
       {!problem && !s && !sum.error && <Skeleton rows={3} label="Loading the period's money…" />}
       {s && (
         <>
-          <section className="money-panel" aria-label="The period's money" data-testid="money-totals">
+          <section className="money-hero" aria-label="The period's money" data-testid="money-totals">
             <dl className="money-sum">
+              <div className="net">
+                <dt>Net</dt>
+                <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
+              </div>
               <div data-testid="money-in">
                 <dt>
                   <span className="swatch in" aria-hidden="true" />
@@ -288,124 +328,127 @@ export function MoneyOverview() {
                   {!!s.out_pending_kobo && <span className="pending">{naira(s.out_pending_kobo)} more pending</span>}
                 </dd>
               </div>
-              <div className="net">
-                <dt>Net</dt>
-                <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
-              </div>
             </dl>
-            {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} caption={`Money in and out, ${periodWords(p)}`} />}
+            {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} height={cols ? 168 : undefined} caption={`Money in and out, ${periodWords(p)}`} />}
           </section>
-          <MoneyInByKind kinds={s.in_by_kind} total={s.in_settled_kobo} income={s.income_kobo} transactions={transactionsLink(choice, p)} />
-          <MoneyMoved payoutsKobo={s.payouts_kobo} withdrawnKobo={s.withdrawn_kobo} payoutsLink={kindLink(transactionsLink(choice, p), { direction: "in", matched: "explained", reason: "settlement" })} />
-          <MoneySources channels={channels} total={s.in_settled_kobo} />
-          <SpendingCard period={p} />
-          <section className="money-panel to-look" aria-labelledby="look-h" data-testid="overview-leaks">
-            <h2 id="look-h">To look at</h2>
-            {twice && (
-              <Link className="list-row" to="/invoices/match" data-testid="overview-counted-twice">
-                <span className="list-icon warn">
-                  <Icon name="money" />
-                </span>
-                <span className="grow">
-                  <span className="title">Counted twice?</span>
-                  <span className="sub">{naira(twice.amount_kobo)} in</span>
-                </span>
-                <span className="button">Answer</span>
-              </Link>
-            )}
-            {waiting.length > 0 && (
-              <Link className="list-row" to="/invoices/match">
-                <span className="list-icon warn">
-                  <Icon name="money" />
-                </span>
-                <span className="grow">
-                  <span className="title">{waiting.length === 1 ? "1 payment not matched" : `${waiting.length} payments not matched`}</span>
-                  <span className="sub">{toMatchLine(waiting)}</span>
-                </span>
-                <span className="button">Match</span>
-              </Link>
-            )}
-            {sendBack.length > 0 && (
-              <Link className="list-row" to="/invoices/match#to-send-back" data-testid="overview-send-back">
-                <span className="list-icon warn">
-                  <Icon name="send" />
-                </span>
-                <span className="grow">
-                  <span className="title">To send back: {naira(sendBack.reduce((n, x) => n + x.amount_kobo, 0))}</span>
-                  <span className="sub">{sendBack.length === 1 ? "1 payment" : `${sendBack.length} payments`} sent to us by mistake</span>
-                </span>
-                <Icon name="chevron" className="go" />
-              </Link>
-            )}
-            <LastPayoutLine />
-            <LastTerminalDayLine />
-            <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
-              <span className="list-icon">
-                <Icon name="transactions" />
-              </span>
-              <span className="grow">
-                <span className="title">Transactions</span>
-                <span className="sub">Every payment in and out, {periodWords(p)}</span>
-              </span>
-              <Icon name="chevron" className="go" />
-            </Link>
-            <Link className="list-row" to="/money/leaks">
-              <span className={s.leaks_open > 0 ? "list-icon warn" : "list-icon"}>
-                <Icon name="alerts" />
-              </span>
-              <span className="grow">
-                <span className="title">See the leaks</span>
-                <span className="sub">
-                  Open now: {counted(s.leaks_open, "leak")}, {naira(s.leaks_open_kobo)} · opened in the period: {counted(s.leaks_opened, "leak")}
-                  {s.leaks_opened ? `, ${naira(s.leaks_opened_kobo)}` : ""} · recovered so far: {naira(s.recovered_kobo)}
-                </span>
-              </span>
-              <Icon name="chevron" className="go" />
-            </Link>
-            <Link className="list-row" to="/money/fees" data-testid="money-fees">
-              <span className="list-icon">
-                <Icon name="invoices" />
-              </span>
-              <span className="grow">
-                <span className="title">Fees taken: {naira(s.fees_kobo)}</span>
-                <span className="sub">{rate ? `${rate} of the money they were taken on` : "What each payments account charges"}</span>
-              </span>
-              <Icon name="chevron" className="go" />
-            </Link>
-            <Link className="list-row" to="/invoices" data-testid="invoices-paid">
-              <span className="list-icon">
-                <Icon name="invoices" />
-              </span>
-              <span className="grow">
-                <span className="title">Invoices paid: {naira(s.invoices_paid_kobo)}</span>
-                <span className="sub">{counted(s.invoices_paid, "invoice")}</span>
-              </span>
-              <Icon name="chevron" className="go" />
-            </Link>
-            {otherCurrenciesLine(s.other_currencies) && (
-              <p className="hint" data-testid="other-currencies">
-                {otherCurrenciesLine(s.other_currencies)}
-              </p>
-            )}
-            {!!s.collected_for_others_kobo && (
-              <div className="list-row" data-testid="collected-for-others">
-                <span className="list-icon">
-                  <Icon name="schools" />
-                </span>
-                <span className="grow">
-                  <span className="title">Collected for others: {naira(s.collected_for_others_kobo)}</span>
-                  <span className="sub">
-                    {collectedForLine(s)}: not the business's own. Its own money in: {naira(s.own_in_settled_kobo ?? 0)}.
+          <div className="money-desk">
+            <div>
+              <MoneyInByKind kinds={s.in_by_kind} total={s.in_settled_kobo} income={s.income_kobo} transactions={transactionsLink(choice, p)} />
+              <MoneyMoved payoutsKobo={s.payouts_kobo} withdrawnKobo={s.withdrawn_kobo} payoutsLink={kindLink(transactionsLink(choice, p), { direction: "in", matched: "explained", reason: "settlement" })} />
+              <MoneySources channels={channels} total={s.in_settled_kobo} />
+              <SpendingCard period={p} />
+            </div>
+            <div className="money-side">
+              <section className="money-panel to-look" aria-labelledby="look-h" data-testid="overview-leaks">
+                <h2 id="look-h">To look at</h2>
+                {twice && (
+                  <Link className="list-row" to="/invoices/match" data-testid="overview-counted-twice">
+                    <span className="list-icon warn">
+                      <Icon name="money" />
+                    </span>
+                    <span className="grow">
+                      <span className="title">Counted twice?</span>
+                      <span className="sub">{naira(twice.amount_kobo)} in</span>
+                    </span>
+                    <span className="button">Answer</span>
+                  </Link>
+                )}
+                {waiting.length > 0 && (
+                  <Link className="list-row" to="/invoices/match">
+                    <span className="list-icon warn">
+                      <Icon name="money" />
+                    </span>
+                    <span className="grow">
+                      <span className="title">{waiting.length === 1 ? "1 payment not matched" : `${waiting.length} payments not matched`}</span>
+                      <span className="sub">{toMatchLine(waiting)}</span>
+                    </span>
+                    <span className="button">Match</span>
+                  </Link>
+                )}
+                {sendBack.length > 0 && (
+                  <Link className="list-row" to="/invoices/match#to-send-back" data-testid="overview-send-back">
+                    <span className="list-icon warn">
+                      <Icon name="send" />
+                    </span>
+                    <span className="grow">
+                      <span className="title">To send back: {naira(sendBack.reduce((n, x) => n + x.amount_kobo, 0))}</span>
+                      <span className="sub">{sendBack.length === 1 ? "1 payment" : `${sendBack.length} payments`} sent to us by mistake</span>
+                    </span>
+                    <Icon name="chevron" className="go" />
+                  </Link>
+                )}
+                <LastPayoutLine />
+                <LastTerminalDayLine />
+                <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
+                  <span className="list-icon">
+                    <Icon name="transactions" />
                   </span>
-                </span>
-              </div>
-            )}
-          </section>
+                  <span className="grow">
+                    <span className="title">Transactions</span>
+                    <span className="sub">Every payment in and out, {periodWords(p)}</span>
+                  </span>
+                  <Icon name="chevron" className="go" />
+                </Link>
+                <Link className="list-row" to="/money/leaks">
+                  <span className={s.leaks_open > 0 ? "list-icon warn" : "list-icon"}>
+                    <Icon name="alerts" />
+                  </span>
+                  <span className="grow">
+                    <span className="title">See the leaks</span>
+                    <span className="sub">
+                      Open now: {counted(s.leaks_open, "leak")}, {naira(s.leaks_open_kobo)} · opened in the period: {counted(s.leaks_opened, "leak")}
+                      {s.leaks_opened ? `, ${naira(s.leaks_opened_kobo)}` : ""} · recovered so far: {naira(s.recovered_kobo)}
+                    </span>
+                  </span>
+                  <Icon name="chevron" className="go" />
+                </Link>
+                <Link className="list-row" to="/money/fees" data-testid="money-fees">
+                  <span className="list-icon">
+                    <Icon name="invoices" />
+                  </span>
+                  <span className="grow">
+                    <span className="title">Fees taken: {naira(s.fees_kobo)}</span>
+                    <span className="sub">{rate ? `${rate} of the money they were taken on` : "What each payments account charges"}</span>
+                  </span>
+                  <Icon name="chevron" className="go" />
+                </Link>
+                <Link className="list-row" to="/invoices" data-testid="invoices-paid">
+                  <span className="list-icon">
+                    <Icon name="invoices" />
+                  </span>
+                  <span className="grow">
+                    <span className="title">Invoices paid: {naira(s.invoices_paid_kobo)}</span>
+                    <span className="sub">{counted(s.invoices_paid, "invoice")}</span>
+                  </span>
+                  <Icon name="chevron" className="go" />
+                </Link>
+                {otherCurrenciesLine(s.other_currencies) && (
+                  <p className="hint" data-testid="other-currencies">
+                    {otherCurrenciesLine(s.other_currencies)}
+                  </p>
+                )}
+                {!!s.collected_for_others_kobo && (
+                  <div className="list-row" data-testid="collected-for-others">
+                    <span className="list-icon">
+                      <Icon name="schools" />
+                    </span>
+                    <span className="grow">
+                      <span className="title">Collected for others: {naira(s.collected_for_others_kobo)}</span>
+                      <span className="sub">
+                        {collectedForLine(s)}: not the business's own. Its own money in: {naira(s.own_in_settled_kobo ?? 0)}.
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </section>
+              {cols && <ReceiveMoneyCard />}
+            </div>
+          </div>
           <h2>By channel</h2>
           {channels.length === 0 ? (
             <EmptyState icon="money">No money moved in this period.</EmptyState>
           ) : (
-            <table className="cards" data-testid="channels">
+            <table className="cards channel-table" data-testid="channels">
               <caption className="sr-only">Money by channel, {periodWords(p)}</caption>
               <thead>
                 <tr>
@@ -557,20 +600,24 @@ export function MoneyLeaks() {
           {status === "open" ? "No open leaks. Taskiem looks every 15 minutes and lists here anything that may be costing you money." : "No leaks to show."}
         </EmptyState>
       )}
-      {leaks?.map((l) => (
-        <LeakCard
-          key={l.id}
-          leak={l}
-          manage={access.manage}
-          me={me?.user ? { id: me.user.id, name: me.user.name || me.user.email } : undefined}
-          people={people}
-          names={names}
-          onDone={(line) => {
-            setSaid(line);
-            list.reload();
-          }}
-        />
-      ))}
+      {!!leaks?.length && (
+        <div className="card-pairs">
+          {leaks.map((l) => (
+            <LeakCard
+              key={l.id}
+              leak={l}
+              manage={access.manage}
+              me={me?.user ? { id: me.user.id, name: me.user.name || me.user.email } : undefined}
+              people={people}
+              names={names}
+              onDone={(line) => {
+                setSaid(line);
+                list.reload();
+              }}
+            />
+          ))}
+        </div>
+      )}
       {!access.manage && leaks && leaks.length > 0 && <p className="hint">You can see these. Someone who manages invoices can assign and close them.</p>}
     </>
   );
@@ -922,104 +969,106 @@ export function MoneyStatements() {
         {said && <div className="notice">{said}</div>}
         {twice && <div className="warning">{twice}</div>}
       </div>
-      <WaitingLines lines={waiting.data?.lines ?? []} reload={waiting.reload} />
-      <form
-        className="card"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTried(true);
-          if (problem) return;
-          void upload();
-        }}
-      >
-        <Field label="Account" hint="The bank and the account, in small letters with a / between them: gtbank/current, access/savings.">
-          <input value={channel} list={listId} autoComplete="off" spellCheck={false} onChange={(e) => setChannel(e.target.value)} placeholder="gtbank/current" />
-        </Field>
-        <Channels id={listId} list={channels} />
-        <Field
-          label="Statement file (CSV)"
-          hint="The common format has the columns date, description and amount (money in positive, money out negative, in naira), and optionally reference and balance. A file with other columns is matched once, then remembered for this account."
+      <div className="form-desk">
+        <WaitingLines lines={waiting.data?.lines ?? []} reload={waiting.reload} />
+        <form
+          className="card"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTried(true);
+            if (problem) return;
+            void upload();
+          }}
         >
-          <input
-            key={fileKey}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setRefusal(null);
-              setSaid("");
-            }}
-          />
-        </Field>
-        {cols && headers && (
-          <fieldset className="sf-choices column-match" data-testid="column-match">
-            <legend>Match the file's columns</legend>
-            <p className="hint">Choose which of the file's columns holds each part of a line. This is remembered for {channel.trim() || "this account"}.</p>
-            <fieldset className="sf-choices">
-              <legend>Amounts</legend>
-              <label className="row">
-                <input type="radio" name="amount-mode" checked={!cols.split} onChange={() => setCols({ ...cols, split: false })} />
-                <span>One column: money out has a minus sign, or DR beside it</span>
-              </label>
-              <label className="row">
-                <input type="radio" name="amount-mode" checked={cols.split} onChange={() => setCols({ ...cols, split: true })} />
-                <span>Two columns: money in and money out</span>
-              </label>
-            </fieldset>
-            <div className="column-grid">
-              {FIELDS.filter((f) => f.split === undefined || f.split === cols.split).map((f) => (
-                <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label}>
-                  <select value={String(cols[f.key])} onChange={(e) => setCols({ ...cols, [f.key]: e.target.value })}>
-                    <option value="">{f.optional ? "Not in the file" : "Choose a column"}</option>
-                    {headers.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ))}
-            </div>
-          </fieldset>
-        )}
-        <Problem shown={tried} problem={problem} />
-        {refusal && (
-          <div className="error" role="alert" data-testid="statement-refusal">
-            {refusal.message}
-            {refusal.missing.length > 0 && cols && <div>Match the file's columns above, then upload again.</div>}
-            {refusal.problems.length > 0 && (
-              <ul aria-label="Lines that cannot be read">
-                {refusal.problems.map((p) => (
-                  <li key={p.row}>
-                    Line {p.row}: {p.why}
-                  </li>
+          <Field label="Account" hint="The bank and the account, in small letters with a / between them: gtbank/current, access/savings.">
+            <input value={channel} list={listId} autoComplete="off" spellCheck={false} onChange={(e) => setChannel(e.target.value)} placeholder="gtbank/current" />
+          </Field>
+          <Channels id={listId} list={channels} />
+          <Field
+            label="Statement file (CSV)"
+            hint="The common format has the columns date, description and amount (money in positive, money out negative, in naira), and optionally reference and balance. A file with other columns is matched once, then remembered for this account."
+          >
+            <input
+              key={fileKey}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                setRefusal(null);
+                setSaid("");
+              }}
+            />
+          </Field>
+          {cols && headers && (
+            <fieldset className="sf-choices column-match" data-testid="column-match">
+              <legend>Match the file's columns</legend>
+              <p className="hint">Choose which of the file's columns holds each part of a line. This is remembered for {channel.trim() || "this account"}.</p>
+              <fieldset className="sf-choices">
+                <legend>Amounts</legend>
+                <label className="row">
+                  <input type="radio" name="amount-mode" checked={!cols.split} onChange={() => setCols({ ...cols, split: false })} />
+                  <span>One column: money out has a minus sign, or DR beside it</span>
+                </label>
+                <label className="row">
+                  <input type="radio" name="amount-mode" checked={cols.split} onChange={() => setCols({ ...cols, split: true })} />
+                  <span>Two columns: money in and money out</span>
+                </label>
+              </fieldset>
+              <div className="column-grid">
+                {FIELDS.filter((f) => f.split === undefined || f.split === cols.split).map((f) => (
+                  <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label}>
+                    <select value={String(cols[f.key])} onChange={(e) => setCols({ ...cols, [f.key]: e.target.value })}>
+                      <option value="">{f.optional ? "Not in the file" : "Choose a column"}</option>
+                      {headers.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                 ))}
-              </ul>
+              </div>
+            </fieldset>
+          )}
+          <Problem shown={tried} problem={problem} />
+          {refusal && (
+            <div className="error" role="alert" data-testid="statement-refusal">
+              {refusal.message}
+              {refusal.missing.length > 0 && cols && <div>Match the file's columns above, then upload again.</div>}
+              {refusal.problems.length > 0 && (
+                <ul aria-label="Lines that cannot be read">
+                  {refusal.problems.map((p) => (
+                    <li key={p.row}>
+                      Line {p.row}: {p.why}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <ErrorBox error={act.error} />
+          <div className="toolbar">
+            <button type="submit" className="primary" disabled={act.busy}>
+              Upload statement
+            </button>
+            {!cols && file && channel.trim() && !channelProblem(channel) && (
+              <button type="button" disabled={act.busy} onClick={() => void act.run(async () => matchColumns(await file.text()), false)}>
+                Match columns myself
+              </button>
             )}
           </div>
-        )}
-        <ErrorBox error={act.error} />
-        <div className="toolbar">
-          <button type="submit" className="primary" disabled={act.busy}>
-            Upload statement
-          </button>
-          {!cols && file && channel.trim() && !channelProblem(channel) && (
-            <button type="button" disabled={act.busy} onClick={() => void act.run(async () => matchColumns(await file.text()), false)}>
-              Match columns myself
-            </button>
-          )}
-        </div>
-      </form>
-      <Uploads
-        list={uploads.data?.statements ?? []}
-        onTakenOut={(line) => {
-          setSaid(line);
-          setTwice("");
-          uploads.reload();
-          waiting.reload();
-        }}
-      />
+        </form>
+        <Uploads
+          list={uploads.data?.statements ?? []}
+          onTakenOut={(line) => {
+            setSaid(line);
+            setTwice("");
+            uploads.reload();
+            waiting.reload();
+          }}
+        />
+      </div>
     </>
   );
 }
@@ -1138,6 +1187,7 @@ export function MoneyEntries() {
   const [key, setKey] = useState(newRequestKey);
   const [tried, setTried] = useState(false);
   const [said, setSaid] = useState("");
+  const cols = useMediaQuery(COLUMNS_FROM);
   const act = useAction();
   const set = (patch: Partial<EntryForm>) => setForm((f) => ({ ...f, ...patch }));
   const problem = entryProblem(form);
@@ -1160,79 +1210,82 @@ export function MoneyEntries() {
           </div>
         )}
       </div>
-      <form
-        className="card"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTried(true);
-          if (problem) return;
-          void act.run(async () => {
-            const r = await plainly(postOnce<{ entry_id: string; created: boolean }>(ENTRIES_PATH, key, entryRequest(form)));
-            setSaid(enteredLine(form, r.created));
-            setAdded(r.entry_id);
-            setForm({ ...emptyEntry(), kind: form.kind, channel: form.channel });
-            setKey(newRequestKey());
-            setTried(false);
-          }, false);
-        }}
-      >
-        <fieldset className="sf-choices">
-          <legend>What it is</legend>
-          {ENTRY_KINDS.map((k) => (
-            <label className="row" key={k.value}>
-              <input type="radio" name="entry-kind" checked={form.kind === k.value} onChange={() => set({ kind: k.value })} />
-              <span>
-                {k.label} <span className="hint">{k.help}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="saved-fill-line">
-          <SavedFill kind="date" label="the date" onPick={(_, d) => set({ date: d })} />
-        </div>
-        <div className="row">
-          <Field label="Amount (₦)">
-            <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="12000" />
-          </Field>
-          <Field label="Date">
-            <input type="date" max={today()} value={form.date} onChange={(e) => set({ date: e.target.value })} />
-          </Field>
-        </div>
-        {form.kind === "cash_in" && (
-          <>
-            <p className="hint">Leave out sales at the counter and orders paid in cash: they are counted already.</p>
-            <ErrorBox error={reasons.error} />
-            <ReasonPicker
-              reasons={cashReasons(reasons.data)}
-              form={form.was}
-              legend="What was the cash?"
-              onChange={(was) => set({ was, toMatch: false })}
-              unknown={{ checked: form.toMatch, onPick: () => set({ toMatch: true }), label: "It paid an invoice or order", meaning: "It waits in To match, where you match it" }}
-            />
-          </>
-        )}
-        <Field label="Description" hint={form.kind === "cash_in" ? "Such as: Mama Bisi, for change in the till." : "What it was for: diesel for the generator, the driver's fare."}>
-          <input value={form.description} maxLength={ENTRY_LIMITS.description} onChange={(e) => set({ description: e.target.value })} />
-        </Field>
-        {form.kind === "expense" && (
+      <div className="form-desk">
+        <form
+          className="card"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTried(true);
+            if (problem) return;
+            void act.run(async () => {
+              const r = await plainly(postOnce<{ entry_id: string; created: boolean }>(ENTRIES_PATH, key, entryRequest(form)));
+              setSaid(enteredLine(form, r.created));
+              setAdded(r.entry_id);
+              setForm({ ...emptyEntry(), kind: form.kind, channel: form.channel });
+              setKey(newRequestKey());
+              setTried(false);
+            }, false);
+          }}
+        >
+          <fieldset className="sf-choices">
+            <legend>What it is</legend>
+            {ENTRY_KINDS.map((k) => (
+              <label className="row" key={k.value}>
+                <input type="radio" name="entry-kind" checked={form.kind === k.value} onChange={() => set({ kind: k.value })} />
+                <span>
+                  {k.label} <span className="hint">{k.help}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="saved-fill-line">
+            <SavedFill kind="date" label="the date" onPick={(_, d) => set({ date: d })} />
+          </div>
           <div className="row">
-            <Field label="Vendor (optional)" hint="Who was paid.">
-              <input value={form.vendor} maxLength={ENTRY_LIMITS.vendor} onChange={(e) => set({ vendor: e.target.value })} />
+            <Field label="Amount (₦)">
+              <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="12000" />
+            </Field>
+            <Field label="Date">
+              <input type="date" max={today()} value={form.date} onChange={(e) => set({ date: e.target.value })} />
             </Field>
           </div>
-        )}
-        {form.kind === "expense" && <LabelPick item={form.description.trim() || "it"} value={form.category} picks={labelChoices(labels.data, undefined)} onChange={(category) => set({ category })} />}
-        <Field label="Account (optional)" hint="Where the money moved. Leave it empty for cash; or name an account, such as gtbank/current.">
-          <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} onChange={(e) => set({ channel: e.target.value })} placeholder="cash" />
-        </Field>
-        <Channels id={listId} list={channels} />
-        <Problem shown={tried} problem={problem} />
-        <ErrorBox error={act.error} />
-        <button type="submit" className="primary" disabled={act.busy}>
-          Add to the money log
-        </button>
-      </form>
+          {form.kind === "cash_in" && (
+            <>
+              <p className="hint">Leave out sales at the counter and orders paid in cash: they are counted already.</p>
+              <ErrorBox error={reasons.error} />
+              <ReasonPicker
+                reasons={cashReasons(reasons.data)}
+                form={form.was}
+                legend="What was the cash?"
+                onChange={(was) => set({ was, toMatch: false })}
+                unknown={{ checked: form.toMatch, onPick: () => set({ toMatch: true }), label: "It paid an invoice or order", meaning: "It waits in To match, where you match it" }}
+              />
+            </>
+          )}
+          <Field label="Description" hint={form.kind === "cash_in" ? "Such as: Mama Bisi, for change in the till." : "What it was for: diesel for the generator, the driver's fare."}>
+            <input value={form.description} maxLength={ENTRY_LIMITS.description} onChange={(e) => set({ description: e.target.value })} />
+          </Field>
+          {form.kind === "expense" && (
+            <div className="row">
+              <Field label="Vendor (optional)" hint="Who was paid.">
+                <input value={form.vendor} maxLength={ENTRY_LIMITS.vendor} onChange={(e) => set({ vendor: e.target.value })} />
+              </Field>
+            </div>
+          )}
+          {form.kind === "expense" && <LabelPick item={form.description.trim() || "it"} value={form.category} picks={labelChoices(labels.data, undefined)} onChange={(category) => set({ category })} />}
+          <Field label="Account (optional)" hint="Where the money moved. Leave it empty for cash; or name an account, such as gtbank/current.">
+            <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} onChange={(e) => set({ channel: e.target.value })} placeholder="cash" />
+          </Field>
+          <Channels id={listId} list={channels} />
+          <Problem shown={tried} problem={problem} />
+          <ErrorBox error={act.error} />
+          <button type="submit" className="primary" disabled={act.busy}>
+            Add to the money log
+          </button>
+        </form>
+        {cols && <RecentMovements key={added} seeAll="/money/transactions" count={6} />}
+      </div>
     </>
   );
 }
@@ -1273,128 +1326,127 @@ export function MoneyFees() {
       <div role="status" data-testid="fee-status">
         {said && <div className="notice">{said}</div>}
       </div>
-      <ErrorBox error={rates.error} />
-      {list === undefined && !rates.error && <Skeleton rows={2} label="Loading the fees…" />}
-      {list && list.length === 0 && <EmptyState icon="money">No fees agreed yet. Add the rate from your agreement with each connection.</EmptyState>}
-      {list && list.length > 0 && (
-        <table className="cards">
-          <thead>
-            <tr>
-              <th scope="col">Connection</th>
-              <th scope="col">Percent</th>
-              <th scope="col">Flat fee</th>
-              <th scope="col">Cap</th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.channel} data-testid="fee-rate">
-                <td className="primary" data-label="Connection">
-                  {channelWords(r.channel)} <span className="hint">{r.channel}</span>
-                </td>
-                <td data-label="Percent">{bpToPercent(r.percent_bp)}%</td>
-                <td data-label="Flat fee" className="sf-price">
-                  {naira(r.flat_kobo)}
-                </td>
-                <td data-label="Cap" className="sf-price">
-                  {r.cap_kobo !== undefined && r.cap_kobo !== null ? naira(r.cap_kobo) : <span className="hint">None</span>}
-                </td>
-                <td data-label="">
-                  {manage && (
-                    <button
-                      type="button"
-                      disabled={act.busy}
-                      aria-label={`Remove the fee for ${r.channel}`}
-                      onClick={() => void remove(r)}
-                    >
-                      Remove
-                    </button>
-                  )}{" "}
-                  {manage && (
-                    <button
-                      type="button"
-                      aria-label={`Change the fee for ${r.channel}`}
-                      onClick={() => {
-                        setForm(feeForm(r));
-                        setEditing(true);
-                        setTried(false);
-                      }}
-                    >
-                      Change
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {manage ? (
-        <form
-          className="card"
-          noValidate
-          aria-labelledby="fee-form-h"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTried(true);
-            if (problem) return;
-            void act.run(async () => {
-              const r = await plainly(put<FeeRate>(FEE_RATES_PATH, feeRequest(form)));
-              setSaid(`Fee for ${r.channel} saved: ${rateWords(r)}.`);
-              setForm(emptyFee());
-              setEditing(false);
-              setTried(false);
-              rates.reload();
-            }, false);
-          }}
-        >
-          <h2 id="fee-form-h">{editing ? `Change the fee for ${form.channel}` : "Add a fee"}</h2>
-          <Field label="Connection" hint="As the money log names it: the rail and the connection, such as paystack/main.">
-            <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} readOnly={editing} onChange={(e) => set({ channel: e.target.value })} placeholder="paystack/main" />
-          </Field>
-          <Channels id={listId} list={channels} />
-          {!editing && !channelProblem(form.channel) && channels.length > 0 && !channels.includes(form.channel.trim()) && (
-            <p className="warning" role="note" data-testid="fee-unknown">
-              No money has come through {form.channel.trim()} yet. Check the spelling: a fee for a name Taskiem does not know checks nothing.
-            </p>
+      <div className="form-desk wide-left">
+        <div>
+          <ErrorBox error={rates.error} />
+          {list === undefined && !rates.error && <Skeleton rows={2} label="Loading the fees…" />}
+          {list && list.length === 0 && <EmptyState icon="money">No fees agreed yet. Add the rate from your agreement with each connection.</EmptyState>}
+          {list && list.length > 0 && (
+            <table className="cards">
+              <thead>
+                <tr>
+                  <th scope="col">Connection</th>
+                  <th scope="col">Percent</th>
+                  <th scope="col">Flat fee</th>
+                  <th scope="col">Cap</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((r) => (
+                  <tr key={r.channel} data-testid="fee-rate">
+                    <td className="primary" data-label="Connection">
+                      {channelWords(r.channel)} <span className="hint">{r.channel}</span>
+                    </td>
+                    <td data-label="Percent">{bpToPercent(r.percent_bp)}%</td>
+                    <td data-label="Flat fee" className="sf-price">
+                      {naira(r.flat_kobo)}
+                    </td>
+                    <td data-label="Cap" className="sf-price">
+                      {r.cap_kobo !== undefined && r.cap_kobo !== null ? naira(r.cap_kobo) : <span className="hint">None</span>}
+                    </td>
+                    <td data-label="">
+                      {manage && (
+                        <button type="button" disabled={act.busy} aria-label={`Remove the fee for ${r.channel}`} onClick={() => void remove(r)}>
+                          Remove
+                        </button>
+                      )}{" "}
+                      {manage && (
+                        <button
+                          type="button"
+                          aria-label={`Change the fee for ${r.channel}`}
+                          onClick={() => {
+                            setForm(feeForm(r));
+                            setEditing(true);
+                            setTried(false);
+                          }}
+                        >
+                          Change
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          <div className="row">
-            <Field label="Percent of the amount" hint="Such as 1.5.">
-              <input inputMode="decimal" value={form.percent} onChange={(e) => set({ percent: e.target.value })} />
+        </div>
+        {manage ? (
+          <form
+            className="card"
+            noValidate
+            aria-labelledby="fee-form-h"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setTried(true);
+              if (problem) return;
+              void act.run(async () => {
+                const r = await plainly(put<FeeRate>(FEE_RATES_PATH, feeRequest(form)));
+                setSaid(`Fee for ${r.channel} saved: ${rateWords(r)}.`);
+                setForm(emptyFee());
+                setEditing(false);
+                setTried(false);
+                rates.reload();
+              }, false);
+            }}
+          >
+            <h2 id="fee-form-h">{editing ? `Change the fee for ${form.channel}` : "Add a fee"}</h2>
+            <Field label="Connection" hint="As the money log names it: the rail and the connection, such as paystack/main.">
+              <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} readOnly={editing} onChange={(e) => set({ channel: e.target.value })} placeholder="paystack/main" />
             </Field>
-            <Field label="Flat fee (₦)" hint="Added to each payment.">
-              <input inputMode="decimal" value={form.flat} onChange={(e) => set({ flat: e.target.value })} />
-            </Field>
-            <Field label="Cap (₦, optional)" hint="The most one payment's fee can be.">
-              <input inputMode="decimal" value={form.cap} onChange={(e) => set({ cap: e.target.value })} />
-            </Field>
-          </div>
-          <Problem shown={tried} problem={problem} />
-          <ErrorBox error={act.error} />
-          <div className="toolbar">
-            <button type="submit" className="primary" disabled={act.busy}>
-              Save fee
-            </button>
-            {editing && (
-              <button
-                type="button"
-                onClick={() => {
-                  setForm(emptyFee());
-                  setEditing(false);
-                  setTried(false);
-                }}
-              >
-                Cancel
-              </button>
+            <Channels id={listId} list={channels} />
+            {!editing && !channelProblem(form.channel) && channels.length > 0 && !channels.includes(form.channel.trim()) && (
+              <p className="warning" role="note" data-testid="fee-unknown">
+                No money has come through {form.channel.trim()} yet. Check the spelling: a fee for a name Taskiem does not know checks nothing.
+              </p>
             )}
-          </div>
-        </form>
-      ) : (
-        <p className="hint">Someone who manages invoices can add and change fees.</p>
-      )}
+            <div className="row">
+              <Field label="Percent of the amount" hint="Such as 1.5.">
+                <input inputMode="decimal" value={form.percent} onChange={(e) => set({ percent: e.target.value })} />
+              </Field>
+              <Field label="Flat fee (₦)" hint="Added to each payment.">
+                <input inputMode="decimal" value={form.flat} onChange={(e) => set({ flat: e.target.value })} />
+              </Field>
+              <Field label="Cap (₦, optional)" hint="The most one payment's fee can be.">
+                <input inputMode="decimal" value={form.cap} onChange={(e) => set({ cap: e.target.value })} />
+              </Field>
+            </div>
+            <Problem shown={tried} problem={problem} />
+            <ErrorBox error={act.error} />
+            <div className="toolbar">
+              <button type="submit" className="primary" disabled={act.busy}>
+                Save fee
+              </button>
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm(emptyFee());
+                    setEditing(false);
+                    setTried(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <p className="hint">Someone who manages invoices can add and change fees.</p>
+        )}
+      </div>
     </>
   );
 }

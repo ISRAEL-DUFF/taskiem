@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { onScreen, toast } from "./toast";
 import { ApiError } from "./api";
 import { Icon } from "./icons";
+import { faceClass, faceLetters, titleClass } from "./lib/face";
 import { redact } from "./lib/timeline";
 import { whenWords } from "./lib/time";
 import { useSheetDrag } from "./lib/sheetDrag";
@@ -295,7 +296,7 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
   return (
     <div className="page-header">
       <div className="page-heading">
-        <h1>{title}</h1>
+        <h1 className={titleClass(title)}>{title}</h1>
         {description && (
           <>
             <button type="button" className="about-page" aria-label="About this page" aria-expanded={about} aria-controls={id} onClick={() => setAbout(!about)}>
@@ -314,9 +315,9 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
 
 /** A list of rows that each open something, as on Home (the mockups):
  * an icon on a tint, a title with a line under it, figures on the right. */
-export function Items({ label, children }: { label?: string; children: ReactNode }) {
+export function Items({ label, two, children }: { label?: string; /** Rows that each want an answer: two across on a wide window (desk.css). */ two?: boolean; children: ReactNode }) {
   return (
-    <ul className="items" aria-label={label}>
+    <ul className={two ? "items items-two" : "items"} aria-label={label}>
       {children}
     </ul>
   );
@@ -324,11 +325,13 @@ export function Items({ label, children }: { label?: string; children: ReactNode
 
 /** One row of Items. `tone` tints the icon: warn (amber), danger, ok, info, or the brand's.
  * `side` sits at the end of the title line (an amount, a time); `sideSub` under the text (a status). */
-export function Item({ to, icon, letter, tone, title, sub, side, sideSub, extra, testid, className }: {
+export function Item({ to, icon, letter, face, tone, title, sub, side, sideSub, extra, testid, className, current }: {
   to: string;
   icon: string;
   /** A short word in the icon's place (a position: 1st). */
   letter?: string;
+  /** Whose the row is: their letters on their colour, in the icon's place. */
+  face?: string;
   tone?: "warn" | "danger" | "ok" | "info" | "muted";
   title: ReactNode;
   sub?: ReactNode;
@@ -337,12 +340,14 @@ export function Item({ to, icon, letter, tone, title, sub, side, sideSub, extra,
   extra?: ReactNode;
   testid?: string;
   className?: string;
+  /** This row is the one open beside the list (frame.tsx, Split). */
+  current?: boolean;
 }) {
   return (
     <li className={className} data-testid={testid}>
-      <Link className="item" to={to}>
-        <span className={(tone ? `list-icon ${tone}` : "list-icon") + (letter ? " word" : "")} aria-hidden={letter ? true : undefined}>
-          {letter ?? <Icon name={icon} />}
+      <Link className="item" to={to} aria-current={current ? "true" : undefined}>
+        <span className={(tone && !face ? `list-icon ${tone}` : "list-icon") + (face ? ` ${faceClass(face)}` : letter ? " word" : "")} aria-hidden={face || letter ? true : undefined}>
+          {face ? faceLetters(face) : (letter ?? <Icon name={icon} />)}
         </span>
         <span className="grow">
           <span className="item-top">
@@ -362,9 +367,12 @@ export function Item({ to, icon, letter, tone, title, sub, side, sideSub, extra,
 /** One row of Items with its own buttons instead of a link (a member, a
  * channel, a key): an icon or a letter on a tint, a title with something
  * at its end, lines under it, and the actions under those. */
-export function Row({ icon, letter, word, image, tone, title, side, sub, children, testid, className, attrs }: {
+export function Row({ icon, letter, thing, word, image, tone, title, side, sub, children, testid, className, attrs }: {
   icon?: string;
+  /** Whose the row is: a person's or a business's name, shown as its letters on its colour. */
   letter?: string;
+  /** The letters are of something sold or kept, not of someone: a square, not a round. */
+  thing?: boolean;
   /** A short word in the icon's place (a position: 1st). */
   word?: string;
   /** A photo, in the icon's place (an item's picture). */
@@ -381,8 +389,8 @@ export function Row({ icon, letter, word, image, tone, title, side, sub, childre
 }) {
   return (
     <li className={className ? `act-row ${className}` : "act-row"} data-testid={testid} {...attrs}>
-      <span className={(tone ? `list-icon ${tone}` : "list-icon") + (word ? " word" : "")} aria-hidden="true">
-        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : word ? word : letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
+      <span className={(tone && (image || word || !letter) ? `list-icon ${tone}` : "list-icon") + (word ? " word" : letter && !image ? ` ${faceClass(letter, thing)}` : thing ? " thing" : "")} aria-hidden="true">
+        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : word ? word : letter ? faceLetters(letter) : <Icon name={icon ?? "more"} />}
       </span>
       <div className="grow">
         <div className="item-top">
@@ -537,6 +545,9 @@ export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown
     </>
   );
 }
+
+/** The clock alone, for a list already told by its days: "14:05". */
+export const fmtClock = (s: string) => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export const fmtTime = (s: string | null | undefined) => (s ? whenWords(new Date(s)) : "—");
 
