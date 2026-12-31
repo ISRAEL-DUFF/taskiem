@@ -59,9 +59,11 @@ type deliverTo struct {
 // deliverTo is the address as copied into an order: the line and the
 // area as its address; the landmark, and the phone for the rider when
 // there is one, as its landmark.
+//
+// An area the line already ends with is not said twice.
 func (a savedAddress) deliverTo() deliverTo {
 	out := deliverTo{Address: a.Line, Landmark: a.Landmark}
-	if a.Area != "" {
+	if a.Area != "" && !endsWithArea(a.Line, a.Area) {
 		out.Address += ", " + a.Area
 	}
 	if a.Phone != nil {
@@ -73,6 +75,13 @@ func (a savedAddress) deliverTo() deliverTo {
 		}
 	}
 	return out
+}
+
+// endsWithArea is whether an address's line already ends with its area, as
+// its own word ("12 Allen Avenue, Ikeja" and Ikeja).
+func endsWithArea(line, area string) bool {
+	l, a := strings.ToLower(strings.Trim(line, " .,")), strings.ToLower(strings.Trim(area, " .,"))
+	return a != "" && (l == a || strings.HasSuffix(l, " "+a) || strings.HasSuffix(l, ","+a))
 }
 
 // savedAddressCols are a place object's columns as an address.

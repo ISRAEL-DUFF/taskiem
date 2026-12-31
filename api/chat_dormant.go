@@ -215,7 +215,7 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 		if nowLocked {
 			return finish("refused", "Too many wrong PINs: your PIN is locked for 15 minutes.")
 		}
-		return screen(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		return screen(pinWrongWords(waPinMaxFailures - failures))
 	}
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_binding_wake('whatsapp', $1)`, user); err != nil {
 		s.Logger.Error("whatsapp: waking a binding", "err", err)

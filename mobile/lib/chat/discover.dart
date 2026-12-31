@@ -146,7 +146,7 @@ FindBiz discoverBiz(BuildContext context, Auth auth, OpenMyChat onOpenChat, Disc
     trusted: r.checked ?? false,
     // Chat in green words: the page's rows have no filled buttons.
     action: r.canChat
-        ? TkInWords(label: 'Chat', semantics: 'Chat with ${r.name}', size: 15, onTap: () => chatWithBusiness(context, auth, onOpenChat, business: r.business, from: 'discover'))
+        ? TkInWords(label: 'Chat', semantics: 'Chat with ${r.name}', size: 15, onTap: () => chatWithBusiness(context, auth, onOpenChat, business: r.business, name: r.name, from: 'discover'))
         : null,
     onTap: () => tkPush<void>(context, DiscoverProfileScreen(auth: auth, business: r.business, name: r.name, onOpenChat: onOpenChat)),
   );
@@ -462,8 +462,9 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
             onSeeAll: () => _openCategory(cats.first.key),
           ),
         if (open.isNotEmpty) ...[
-          const FindSectionHead(title: 'Open near you'),
-          FindCarousel(label: 'Businesses open near you', items: open),
+          // Near only where they say how far they are.
+          FindSectionHead(title: h.openNear.any((r) => r.km != null) ? 'Open near you' : 'Open now'),
+          FindCarousel(label: h.openNear.any((r) => r.km != null) ? 'Businesses open near you' : 'Businesses open now', items: open),
         ],
         if (h.book.isNotEmpty)
           ...marketRow(context, _market, title: marketRowTitle('Book', h), items: h.book, service: true, onSeeAll: () => _openCategory(null, kind: 'service', title: 'Book')),
@@ -588,7 +589,7 @@ class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
     final p = _p;
     if (p == null || _busy) return;
     setState(() => _busy = true);
-    await chatWithBusiness(context, _page.auth, _page.onOpenChat, business: p.business, chat: p.chat, from: 'discover', tool: tool);
+    await chatWithBusiness(context, _page.auth, _page.onOpenChat, business: p.business, name: p.name, chat: p.chat, from: 'discover', tool: tool);
     if (!mounted) return;
     setState(() => _busy = false);
     // The chat it has now, for the next press.

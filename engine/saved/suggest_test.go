@@ -202,3 +202,21 @@ func TestSamePerson(t *testing.T) {
 		}
 	}
 }
+
+func TestSharesWord(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"Bola", "ADA OBI STORES", false},
+		{"Ádé Bello", "BELLO JOHN ADEYEMI", true},
+		{"Bayo (rice)", "BAYO RICE MILLS", true},
+		{"Mum", "FUNKE ADEYEMI", false},
+		{"", "FUNKE ADEYEMI", true},
+		{"M", "FUNKE ADEYEMI", true},
+	} {
+		if got := SharesWord(c.a, c.b); got != c.want {
+			t.Errorf("SharesWord(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+}

@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, del, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { KitField, KitLoading, Pill, Sheet } from "../kit";
-import { basketCan, basketCardLine, basketPickup, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "../lib/baskets";
+import { basketCan, basketCardLine, basketPickup, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, sharesByWords, shareWords, type Basket } from "../lib/baskets";
 import { naira } from "../lib/invoices";
 import { changeBasket, shopPhotosVia, type BasketLine, type TheirShop } from "../lib/personchat";
+import { addressLine, chosenAddress, type SavedAddress } from "../lib/youorders";
 import { toast } from "../toast";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { livePoll, usePeopleLive } from "./PeopleLive";
 import { ShopRow } from "./PersonTools";
 import { onlyPickup } from "../lib/orderPlaces";
-import { OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
+import { useConfirm } from "./ConfirmSheet";
+import { AddressCard, OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { zoneLabel } from "../lib/sellercheckout";
 
 // Ordering together (docs/spec/people-chatting.md §10.3, §11 A and C;
@@ -119,6 +121,8 @@ function BasketView({
   const only = onlyPickup(b.shop?.pickup_places);
   const others = can.handTo;
   const [handTo, setHandTo] = useState("");
+  const { confirm, node: sure } = useConfirm();
+  const by = sharesByWords(b);
   // The pay page is a link the person opens (a window opened after the
   // answer would be blocked as a pop-up), as Orders on You does.
   const [payURL, setPayURL] = useState<{ url: string; label: string }>();
@@ -166,6 +170,11 @@ function BasketView({
           {b.order.delivery && <Row icon="package" title="Delivery" sub={<span className="sub">{b.order.delivery.line}</span>} />}
         </Items>
       )}
+      {by && (
+        <p className="notice" role="status" data-testid="basket-pay-by">
+          {by}
+        </p>
+      )}
       {b.people.length === 0 ? (
         <p className="hint">Nothing in the basket yet. Add what you want from {b.business}.</p>
       ) : (
@@ -186,7 +195,15 @@ function BasketView({
                       {l.price_changed && ` (was ${naira(l.added_price_kobo * l.quantity)})`}
                       {!l.available && " · not available now"}
                       {can.holder && (
-                        <button type="button" className="link" disabled={busy} onClick={() => void run(() => del(`${base(b.id)}/lines/${encodeURIComponent(l.id)}`), "Taken out")}>
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          onClick={async () => {
+                            const ask = { title: `Take out ${l.quantity} × ${l.name}?`, body: p.you ? undefined : `${p.name} put it in. We tell them it was taken out.`, ok: "Take it out", cancel: "Keep it", danger: true };
+                            if (await confirm(ask)) void run(() => del(`${base(b.id)}/lines/${encodeURIComponent(l.id)}`), "Taken out");
+                          }}
+                        >
                           Take out<span className="sr-only"> {l.name}</span>
                         </button>
                       )}
@@ -354,12 +371,30 @@ function BasketView({
                   ))}
                 </select>
               </KitField>
-              <button type="button" disabled={busy || !handTo} onClick={() => void run(() => put(`${base(b.id)}/holder`, { person_id: handTo }), "Handed on")} data-testid="basket-hand">
+              <button
+                type="button"
+                disabled={busy || !handTo}
+                data-testid="basket-hand"
+                onClick={async () => {
+                  const name = others.find((p) => p.person_id === handTo)?.name ?? "";
+                  if (await confirm({ title: `Hand the basket to ${name}?`, body: "They close it and place the order, not you.", ok: "Hand it on", cancel: "Not now" }))
+                    void run(() => put(`${base(b.id)}/holder`, { person_id: handTo }), "Handed on");
+                }}
+              >
                 Hand on
               </button>
             </div>
           )}
-          <button type="button" className="danger" disabled={busy} onClick={() => void run(() => post(`${base(b.id)}/cancel`), "Basket cancelled")} data-testid="basket-cancel">
+          <button
+            type="button"
+            className="danger"
+            disabled={busy}
+            data-testid="basket-cancel"
+            onClick={async () => {
+              if (await confirm({ title: "Cancel this basket?", body: "Nobody can add to it or order from it any more.", ok: "Cancel basket", cancel: "Keep it", danger: true }))
+                void run(() => post(`${base(b.id)}/cancel`), "Basket cancelled");
+            }}
+          >
             Cancel the basket
           </button>
         </div>
@@ -367,6 +402,7 @@ function BasketView({
       <p className="hint people-kept">
         <Icon name="info" /> {b.business} sees one order from the one who places it, with a note of whose items are whose. It never sees this {b.where === "group" ? "group" : "chat"}. Taskiem moves no money between you.
       </p>
+      {sure}
     </div>
   );
 }
@@ -375,6 +411,8 @@ function BasketView({
 function MineStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
   const shop = useLoad(() => get<TheirShop>(`${base(b.id)}/shop`).then((s) => shopPhotosVia(s, base(b.id))), [b.id]);
   const [lines, setLines] = useState<BasketLine[]>(() => myLines(b));
+  // With nothing of theirs in it, there is nothing to take out either.
+  const [had] = useState(() => myLines(b).length > 0);
   const [sizeOf, setSizeOf] = useState<Record<string, string>>({});
   const act = useAction();
   const s = shop.data;
@@ -402,26 +440,37 @@ function MineStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
         <button
           type="button"
           className="primary"
-          disabled={act.busy}
+          disabled={act.busy || (lines.length === 0 && !had)}
           data-testid="basket-save-mine"
           onClick={() =>
             void act.run(async () => onDone(await put<Basket>(`${base(b.id)}/mine`, { lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })) })), "Your items are in the basket")
           }
         >
-          {lines.length === 0 ? "Take my items out" : `Put my ${lines.reduce((n, l) => n + l.quantity, 0)} in the basket`}
+          {lines.length === 0 ? (had ? "Take my items out" : "Choose what you want") : `Put my ${lines.reduce((n, l) => n + l.quantity, 0)} in the basket`}
         </button>
       </div>
     </div>
   );
 }
 
+/** "Another address", among the saved ones. */
+const ANOTHER = "another";
+
 /** Placing: who pays, where it goes, a note. */
 function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
   const each = !!b.shop?.each_offered;
-  const words = payChoiceWords(each, b.business);
+  const words = payChoiceWords(each, b.business, b.shop?.payment);
   const [payment, setPayment] = useState<"all" | "each">("all");
   const [address, setAddress] = useState("");
   const [landmark, setLandmark] = useState("");
+  // The person's saved addresses, as in a chat's order: the default one
+  // chosen, another picked, or one typed.
+  const saved = useLoad(() => get<{ addresses: SavedAddress[] }>("/v1/me/addresses").catch(() => ({ addresses: [] as SavedAddress[] })), []);
+  const addresses = saved.data?.addresses ?? [];
+  const [picked, setPicked] = useState<string>();
+  const [typed, setTyped] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const chosen = addresses.find((a) => a.id === chosenAddress(picked, addresses, typed));
   const [note, setNote] = useState("");
   const act = useAction();
   // A pickup with two or more shops: placed only once one is chosen.
@@ -434,7 +483,7 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
-          const out = await post<{ basket: Basket }>(`${base(b.id)}/place`, { payment, address, landmark, note, total_kobo: b.total_kobo });
+          const out = await post<{ basket: Basket }>(`${base(b.id)}/place`, { payment, ...(b.fulfilment === "delivery" && chosen ? { address_id: chosen.id } : { address, landmark }), note, total_kobo: b.total_kobo });
           onDone(out.basket);
         }, "Order placed");
       }}
@@ -456,15 +505,44 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
       {b.fulfilment === "delivery" && (
         <div className="tk-ways">
           <div className="tk-way-group">
-            <h3 className="tk-way-label">Deliver to{b.zone ? ` · ${b.zone}` : ""}</h3>
-            <div className="tk-addr-form">
-              <KitField label="Address" hint="Street and area.">
-                <input value={address} maxLength={300} required autoComplete="street-address" onChange={(e) => setAddress(e.target.value)} data-testid="basket-address" />
-              </KitField>
-              <KitField label="Landmark" hint="Optional. Something a rider can find.">
-                <input value={landmark} maxLength={300} onChange={(e) => setLandmark(e.target.value)} />
-              </KitField>
-            </div>
+            {choosing && addresses.length > 0 ? (
+              <TickRows
+                legend={`Deliver to${b.zone ? ` · ${b.zone}` : ""}`}
+                rows={[...addresses.map((a) => ({ id: a.id, name: a.label, line: addressLine(a), icon: "place" })), { id: ANOTHER, name: "Another address", line: "Type where it goes", icon: "plus" }]}
+                chosen={chosen?.id ?? ANOTHER}
+                onPick={(id) => (setPicked(id === ANOTHER ? "" : id), setChoosing(false))}
+                name="basket-saved-address"
+                testid="basket-saved-addresses"
+              />
+            ) : (
+              <h3 className="tk-way-label" id="basket-deliver-to">
+                Deliver to{b.zone ? ` · ${b.zone}` : ""}
+              </h3>
+            )}
+            {!choosing && chosen && (
+              <AddressCard
+                labelledBy="basket-deliver-to"
+                title={addressLine(chosen) || chosen.label}
+                sub={[chosen.label, chosen.landmark.trim() && `Near ${chosen.landmark.trim()}`].filter(Boolean).join(" · ")}
+                onChange={() => setChoosing(true)}
+                testid="basket-address-saved"
+              />
+            )}
+            {!choosing && !chosen && (
+              <div className="tk-addr-form">
+                <KitField label="Address" hint="Street and area.">
+                  <input value={address} maxLength={300} required autoComplete="street-address" onChange={(e) => (setAddress(e.target.value), setTyped(true))} data-testid="basket-address" />
+                </KitField>
+                <KitField label="Landmark" hint="Optional. Something a rider can find.">
+                  <input value={landmark} maxLength={300} onChange={(e) => setLandmark(e.target.value)} />
+                </KitField>
+                {addresses.length > 0 && (
+                  <button type="button" className="tk-link" onClick={() => setChoosing(true)}>
+                    Use a saved address
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -510,7 +588,7 @@ function AccountStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) 
         }, "Share cards sent");
       }}
     >
-      <p>Where should they pay you back? Taskiem moves no money: they pay with their bank app.</p>
+      <p>Where should they pay you back? They pay with their bank app, or from their Taskiem wallet.</p>
       <KitField label="Bank">
         <input value={bank} required onChange={(e) => setBank(e.target.value)} data-testid="basket-acct-bank" />
       </KitField>

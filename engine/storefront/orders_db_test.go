@@ -99,6 +99,8 @@ type world struct {
 	wfs    map[string]uuid.UUID
 	key    []byte
 	keys   map[string]string // status keys by reference
+	// payment is what book submits a booking's as ("" none).
+	payment string
 }
 
 func (w *world) in(fn func(pgx.Tx) error) {

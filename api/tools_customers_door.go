@@ -162,6 +162,9 @@ func (s *Server) doorToolStart(w http.ResponseWriter, r *http.Request) {
 	}
 	var out toolStart
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.tool", map[string]any{"tool": command, "step": "start"}, func(tx pgx.Tx, c personChat) error {
+		if err := unblockedTx(ctx, tx, c, "use this"); err != nil {
+			return err
+		}
 		t, err := customerToolTx(ctx, tx, command)
 		if err != nil {
 			return err
@@ -172,7 +175,7 @@ func (s *Server) doorToolStart(w http.ResponseWriter, r *http.Request) {
 		}
 		raw := canonicalJSON(req.Input)
 		if probs := s.inputProblems(t.Workflow, t.Version, def, raw); len(probs) > 0 {
-			return toolInputError(probs)
+			return toolInputError(problemWords(d, probs))
 		}
 		id, _ := uuid.NewV7()
 		until := time.Now().Add(toolConfirmFor)
@@ -243,6 +246,9 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: the tool changed since you started it; start it again", errConflict)
 		case !bytes.Equal(digest, confirmDigest(req.Confirm, req.Input)):
 			return fmt.Errorf("%w: those are not the values you were shown; start the tool again", errConflict)
+		}
+		if err := unblockedTx(ctx, tx, c, "use this"); err != nil {
+			return err
 		}
 		def, _, err = s.customerDefinition(ctx, tx, c.Business, t)
 		return err
@@ -329,7 +335,10 @@ func (s *Server) doorToolButton(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out pressed
-	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.tool", map[string]any{"button": id, "step": "button"}, func(tx pgx.Tx, _ personChat) error {
+	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.tool", map[string]any{"button": id, "step": "button"}, func(tx pgx.Tx, c personChat) error {
+		if err := unblockedTx(ctx, tx, c, "use this"); err != nil {
+			return err
+		}
 		t, in, err := pressCustomerButton(ctx, tx, id, customerAppActor(person))
 		out = pressed{Button: id, Command: t.Command, Name: t.Name, Inputs: in}
 		return err

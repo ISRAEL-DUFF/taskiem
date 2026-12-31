@@ -51,7 +51,7 @@ import 'pay_sheet.dart' show openPay;
 import 'pin_pad.dart';
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
-import 'wallet_page.dart' show openWalletSend, accountWords, copyAccount, showAddMoneyTo, walletHidden;
+import 'wallet_page.dart' show openWalletSend, accountWords, copyAccount, readWalletHidden, showAddMoneyTo, toggleWalletHidden, walletHidden;
 import 'withdraw.dart' show WithdrawPage, YouWithdrawChanged, YouWithdrawTo;
 import 'words.dart' show naira;
 
@@ -233,6 +233,7 @@ class _YouWalletPageState extends State<_YouWalletPageOpen> {
   void initState() {
     super.initState();
     _page.shown?.addListener(_shownAgain);
+    unawaited(readWalletHidden(_page.auth));
     _load();
   }
 
@@ -402,7 +403,7 @@ class _YouWalletPageState extends State<_YouWalletPageOpen> {
             caption: 'Available balance',
             amount: b != null ? naira(b) : 'Not read',
             hidden: hidden && b != null,
-            onToggle: b == null ? null : () => walletHidden.value = !walletHidden.value,
+            onToggle: b == null ? null : () => toggleWalletHidden(_page.auth),
             line: b == null ? (w.balanceProblem ?? 'The balance could not be read just now. Pull down to try again.') : null,
             account: a,
             accountLine: a != null ? null : (w.accountProblem ?? 'Your account number is on its way.'),
@@ -674,7 +675,7 @@ class _YouWithdrawConfirmPageState extends State<_YouWithdrawConfirmPage> {
         got = await _send();
       } on ApiError catch (e) {
         if (e.status != 403 || e.body['code'] != 'step_up') rethrow;
-        got = await _prove(((e.body['methods'] as List?) ?? const []).whereType<String>().toSet(), e.body['fingerprint_limit_kobo'], e.body['pin_limit_kobo']);
+        got = await _prove(((e.body['methods'] as List?) ?? const []).whereType<String>().toSet(), e.body['fingerprint_limit_kobo'], e.body['pin_limit_kobo'], e);
       }
       if (got != null && mounted) _started_(got);
     } on PasskeyCancelled {
@@ -686,7 +687,7 @@ class _YouWithdrawConfirmPageState extends State<_YouWithdrawConfirmPage> {
     }
   }
 
-  Future<YouWithdrawal?> _prove(Set<String> methods, Object? fpLimit, Object? pinLimit) async {
+  Future<YouWithdrawal?> _prove(Set<String> methods, Object? fpLimit, Object? pinLimit, ApiError asked) async {
     final fpKey = await payKeyHere(_money);
     final fpFits = fpKey != null && methods.contains('fingerprint') && (fpLimit is! num || _page.amountKobo <= fpLimit);
     // Why the fingerprint did not do it, said on the PIN's sheet.
@@ -714,11 +715,12 @@ class _YouWithdrawConfirmPageState extends State<_YouWithdrawConfirmPage> {
       if (methods.contains('passkey')) return _send(passkey: await passkeyProof(_money, 'you.withdraw', ''));
       if (overPin && methods.contains('pin')) {
         throw ApiError(403, {
-          'error': 'Your PIN can confirm up to ${naira(pinLimit.toInt())} more today. Withdraw less, or add a passkey under Account to confirm more.',
+          'error': 'Your PIN can confirm up to ${naira(pinLimit.toInt())} more today. Withdraw less.',
           'code': 'pin_limit',
         });
       }
-      throw ApiError(403, {'error': 'Set a PIN in Settings to withdraw from this phone.', 'code': 'no_pin'});
+      // No PIN, or one locked for now: the server says which, and what to do.
+      throw ApiError(403, {'error': methods.isEmpty ? asked.message : 'Set a PIN in Settings to withdraw from this phone.', 'code': asked.body['pin_why'] is String ? asked.body['pin_why'] : 'no_pin'});
     }
     YouWithdrawal? got;
     Object? refused;

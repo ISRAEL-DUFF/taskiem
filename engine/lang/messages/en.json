@@ -7974,6 +7974,16 @@
       "reviewed": true,
       "context": "Told after an authenticator app was removed"
     },
+    "account.told.bank_changed": {
+      "text": "Your bank account for withdrawals is now {bank} {account}. Withdrawals reach it in 24 hours. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told when a person changed the bank account their withdrawals go to. Args: bank, account (masked, ••1234)"
+    },
+    "account.told.bank_removed": {
+      "text": "Your bank account for withdrawals, {bank} {account}, was removed. The next one you save gets withdrawals after 24 hours. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told when a person removed the bank account their withdrawals go to. Args: bank, account (masked, ••1234)"
+    },
     "account.told.fingerprint": {
       "text": "Paying by fingerprint was turned on for your Taskiem account, on {name}. Not you? Send *sign out everywhere*.",
       "reviewed": true,

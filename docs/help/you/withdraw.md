@@ -30,7 +30,7 @@ To send money to somebody else, use Send money (`you/send-money`).
 ## Words you will see
 
 - **The bank's fee**: what the bank takes for the transfer. It comes on top of the amount, from your wallet. You are not shown how much before you confirm.
-- **All of it** (phone): the whole balance, less some room for the bank's fee.
+- **All of it** (phone): the whole balance, less some room for the bank's fee. It does not look at your wallet's limit: if the amount is over it, Taskiem refuses and nothing leaves. Type a smaller amount.
 - **On its way**: the bank has not finished.
 - **Sent** (web) or **Sent to your bank** (phone): it went.
 - **Not sent**: it did not go. Nothing left your wallet.
@@ -106,11 +106,11 @@ Do this when you confirmed and no answer came. The money may have gone already.
 
 **On the web**
 
-1. The page says "You're offline, or Taskiem can't be reached. Check your connection and try again."
-2. Do not change the amount, close the tab or open another one.
-3. When the network is back, press **Withdraw** again on the same page.
+1. The page says "We could not hear back. It may have gone: look at your wallet before you try again."
+2. Press **Look at your wallet**. A withdrawal that went is under **Latest movements**, as your bank and the last four digits.
+3. If it is not there, withdraw the same amount again in the same tab. Taskiem takes it as the same withdrawal.
 
-If you already closed the page, look under **Latest movements** and at your bank before you withdraw again.
+**Try again** on the same page is safe too: the withdrawal is made once.
 
 **On the phone**
 
@@ -170,7 +170,7 @@ Taskiem cannot call it back. Ask that bank. Then change Your bank account.
 
 | What it says | What to do |
 | --- | --- |
-| **Withdraw** is grey on the web | The amount is empty or not right, is more than your balance, or your bank account is new. |
+| **Withdraw** is grey on the web | The amount is empty or not right, is more than your balance, or your bank account was changed less than 24 hours ago. |
 | "Withdraw at least ₦1." or "Say how much, like 45,000 or 45k." | Type an amount. |
 | "Your wallet holds" an amount | Type less. The bank's fee comes on top. |
 | "Your wallet moves at most ₦50,000 at a time for now." | Withdraw it in smaller parts, inside the day's limit. |
@@ -180,13 +180,13 @@ Taskiem cannot call it back. Ask that bank. Then change Your bank account.
 | "Check your bank account: choose your bank again in Settings, Your bank account, so the bank can say whose it is." | Open Your bank account, choose the bank again and save. |
 | "Your bank account was changed less than 24 hours ago: withdrawals reach it from" a time | Wait until that time. There is no way to make it shorter. Your money stays in the wallet, and you can still send it. |
 | "That PIN is not right. 4 tries left." | Type it again. After five wrong tries it locks. |
-| "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Wait 15 minutes. Or change the PIN in **Settings** with a code to your phone: the new PIN works at once. |
-| "Set a PIN, or add a passkey under Account, first: the withdrawal needs one." | Press **Go to Settings** and set a PIN. If you have one already, it is locked: wait 15 minutes. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until" a time | Wait until then. Or change it: on **You**, **Settings**, then **Your PIN** and **Change PIN** (web), or **PIN** and **Change PIN** (phone). A code goes to your phone, and the new PIN works at once. |
+| "Set a PIN first: the withdrawal needs one." | Press **Go to your PIN** on the web, or open **Settings**, then **PIN** on the phone. Set one, then withdraw again. |
 | "Set a PIN in Settings to withdraw from this phone." | On the phone: **Settings**, then **PIN**. |
 | "Over your PIN's limit of ₦100,000 a time: use your passkey for this one." | Withdraw less at a time, or use a passkey if you have one. |
 | "Your wallet is on hold" or "Your wallet is closed" | See Your own Taskiem wallet (`you/your-wallet`). |
 | "Taskiem has paused payments out for everyone for now." | Wait and try later. The page says nothing in the wallet is lost. |
-| "Your wallet has no account number yet: open Wallet and press Finish." | Open **Wallet**. On the web the button is **Try again**. |
+| "Your wallet has no account number yet: open Wallet and press Finish." | Open **Wallet** and press **Finish**. |
 | "Withdrawals are not ready yet: try again in a minute." or "That withdrawal is being asked for just now: try again in a minute." | Wait a minute. |
 
 If Taskiem asks you to prove it's you, see Proving it's you on a new device (`settings/proving-its-you`).
@@ -201,7 +201,7 @@ If Taskiem asks you to prove it's you, see Proving it's you on a new device (`se
 
 ## Questions people ask
 
-**How much does it cost?** The bank takes a fee, on top of the amount. The page does not say how much before you confirm. Open the withdrawal after to see it.
+**How much does it cost?** The bank takes a fee, on top of the amount. The page does not say how much before you confirm, and this page does not know the amount. Open the withdrawal after to see it.
 
 **How long does it take?** Usually minutes. The bank decides.
 
@@ -211,7 +211,9 @@ If Taskiem asks you to prove it's you, see Proving it's you on a new device (`se
 
 **Can I withdraw at night or on Sunday?** Taskiem does not stop you. The bank decides how fast it arrives.
 
-**I changed my bank account today. Can I withdraw?** Not to the new account for 24 hours.
+**I changed my bank account today. Can I withdraw?** No, not to the new account or the old one, for 24 hours.
+
+**Must my boss or anybody else agree?** No. It is your own money, and only you confirm it.
 
 ## Related
 

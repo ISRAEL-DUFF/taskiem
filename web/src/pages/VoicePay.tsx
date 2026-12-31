@@ -243,7 +243,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
             <HeardRow x={x} onChange={bill ? undefined : () => void act(async () => setForm(await filled(x)))} />
             {!ended && pay.view}
             <div className="toolbar">
-              {!pay.asking && (
+              {!pay.asking && !pay.lost && (
                 <button type="button" className="primary" disabled={pay.busy || busy} onClick={() => void pay.confirm(pay.again)} data-testid="voice-pay-confirm">
                   {pay.busy ? "Confirming…" : payWords(x, pay.again)}
                 </button>

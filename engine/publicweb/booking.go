@@ -125,9 +125,13 @@ func findService(items []storefront.Item, id string) (storefront.Item, storefron
 	return storefront.Item{}, storefront.Service{}, false
 }
 
-// payWords says how a booking is paid for, at price.
-func payWords(act storefront.PublicAction, price int64) string {
+// payWords says how a booking is paid for, at price; noWay when the
+// business cannot take the money online now, so nothing is paid when
+// booking.
+func payWords(act storefront.PublicAction, price int64, noWay bool) string {
 	switch {
+	case noWay && act.Payment != "none" && price >= 100:
+		return "Pay after we confirm. We will tell you how to pay."
 	case act.Payment == "at_order" && price >= 100:
 		dep := storefront.ActionOptions{DepositPercent: act.DepositPercent}.Deposit(price)
 		if dep < price {
@@ -307,7 +311,7 @@ func (s *Server) serveBooking(w http.ResponseWriter, r *http.Request, site Site,
 	if len(items) > 1 {
 		d.Others = visitHref(prefix, vis.Key, "") + "&change=1"
 	}
-	d.Pay = payWords(act, vis.PriceKobo)
+	d.Pay = payWords(act, vis.PriceKobo, sp.NoWayToPay)
 	link := func(day string) string { return visitHref(prefix, vis.Key, day) }
 	if err := s.picker(r.Context(), site.ID, &d, a, svc, day, nil, link); err != nil {
 		if !errors.Is(err, context.Canceled) {

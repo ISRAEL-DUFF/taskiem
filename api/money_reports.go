@@ -185,6 +185,11 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 			if err != nil {
 				return err
 			}
+			if acct != nil {
+				if err = s.ownStatementWords(r.Context(), tx, p.TenantID, rows); err != nil {
+					return err
+				}
+			}
 			if out, err = renderMoneyStatement(business, acct.lines(), from, to, f, totals, rows, time.Now()); err != nil {
 				return err
 			}

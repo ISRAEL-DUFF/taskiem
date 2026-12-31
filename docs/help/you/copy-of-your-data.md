@@ -6,7 +6,7 @@ also_called: [download my data, export my account, get my information, my data, 
 for: [customer, person, owner, staff]
 who_can_see: [everyone]
 who_can_change: [everyone]
-needs: [a phone number on your account to do it on the web]
+needs: []
 on: [web, phone]
 sources: [web/src/pages/YouAccount.tsx, web/src/lib/youaccount.ts, mobile/lib/screens/data_copy.dart, mobile/lib/screens/you.dart, api/data_copy.go, api/person_account.go, api/auth.go]
 verified: 081b02417
@@ -67,15 +67,16 @@ Do this on a phone or computer that is yours. Anyone who has the file can read a
 **On the web**
 
 1. On **You**, press **Settings**, then **Get a copy** beside **Get a copy of your data**.
-2. Press **Send me a code**. The code goes to the phone number of your account.
-3. Type the code and press **Get my copy**.
-4. Press **Download your copy** within 30 minutes. With many chats it can take a few minutes, so keep Taskiem open.
+2. If you have more than one way to prove it is you, choose one under **How do you want to prove it?**: a code to your phone, **Your passkey** or **Your password**.
+3. For a code, press **Send me a code** and type the code that comes. For a password, type it.
+4. Press **Get my copy**. With a passkey, your browser asks for it now.
+5. Press **Download your copy** within 30 minutes. With many chats it can take a few minutes, so keep Taskiem open.
 
 **On the phone**
 
 1. On **You**, tap the three dots, **Settings**, then **Get a copy of your data**.
 2. Tap **Send a code to** your number, **Use my passkey** or **Use my password**.
-3. Type the code or the password and tap **Get my copy**. With a passkey, confirm on your phone.
+3. Type the code or the password and tap **Get my copy**. With a passkey, confirm on your phone. To go back and choose another of these ways, tap **Another way**.
 4. Tap **Download your copy** within 30 minutes, and keep Taskiem open.
 5. Choose where to keep it, such as your phone's files.
 
@@ -117,11 +118,11 @@ WhatsApp, SMS or notifications may not be on for everybody yet.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| You get "A copy of your Taskiem data was asked for", and it was not you | Somebody else can open your account. | The message says to sign out your other devices in Settings, but **You** has no button for it. If you are in a business, open its **Chat**, then **Taskiem**, and type `sign out everywhere`. If you are not, press **Help** in **Settings** on **You** and tell Taskiem at once. Changing the phone number of your account also signs out every other device. |
-| "Your account has no way to prove it's you here. Add a phone number in Settings first." | Web: your account has no phone number. The web takes only a code here, also when you have a password or a passkey. | Add a phone number, or use the phone app with your password or passkey. |
+| You get "A copy of your Taskiem data was asked for", and it was not you | Somebody else can open your account. | At once, on **You**, open **Chats**, then **Taskiem**. Type `sign out everywhere` and press **Yes**. Every phone and computer is signed out, yours too, so sign in again. You do not need a business for this. Then open **Settings**, go to **Help**, and tell a person at Taskiem. |
+| "Your account has no way to prove it's you here. Add a phone number in Settings first." | Web: your account has no phone number, no password and no passkey that this browser can use. | Add a phone number in **Settings** on **You**. |
 | "That code is not right. Check it, or ask for a new one." | The code is wrong or not the newest. | Type the newest one. Or ask for a new code. |
 | The code does not come | WhatsApp did not deliver it. | Press **Send by SMS instead**, or wait a minute and ask again. |
-| "That password is not right." | It is wrong, or you never made a password. | Tap **Another way** and use a code. |
+| "That password is not right." | It is wrong, or you never made a password. | Use a code. Phone: tap **Another way** first. Web: choose it under **How do you want to prove it?**. |
 | "You have no passkey: use a code to your phone, or your password." | There is no passkey on your account. | Use a code. |
 | "You asked for 3 copies today. Ask again tomorrow." | Three copies in 24 hours is the most. | Wait a day after your first copy. |
 | "This link has expired. Ask for a new copy in Settings." | More than 30 minutes went by. | Ask for a new copy. |
@@ -148,7 +149,7 @@ WhatsApp, SMS or notifications may not be on for everybody yet.
 
 **Does Taskiem keep the file?** No. It is made while you download it. Taskiem keeps when you asked, for a year.
 
-**Can I get my business's records here?** No. Only your own side is in it.
+**Can I get my business's records here?** No. Only your own side is in it. Go to the business and open **Money**: on the web, the files are under **Exports**. See Transactions (`money/transactions`).
 
 **Can I read it without network?** Yes, once it is downloaded and unpacked.
 

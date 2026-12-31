@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -47,6 +48,33 @@ func TestCustomerDoorBookingAndLimits(t *testing.T) {
 	if got["open"] != true || len(svcs) != 1 || svcs[0].(map[string]any)["name"] != "Hair braiding" {
 		t.Fatalf("services: %v", got)
 	}
+	// How it is paid is the business's own rule, said before booking.
+	pays := func() string {
+		return tolu.must(200, "GET", "/v1/me/chats/"+id+"/services", nil)["services"].([]any)[0].(map[string]any)["pays"].(string)
+	}
+	if p := pays(); !strings.HasSuffix(p, " at the appointment, or as you agree with them.") {
+		t.Fatalf("paid at the appointment: %q", p)
+	}
+	owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "after_accept"})
+	if p := pays(); !strings.HasPrefix(p, "You pay ₦8,000 once ") || !strings.HasSuffix(p, " accepts your booking.") {
+		t.Fatalf("paid once accepted: %q", p)
+	}
+	took := w.srv.Orders.TakesMoney
+	w.srv.Orders.TakesMoney = func(context.Context, pgx.Tx, string) (bool, error) { return false, nil }
+	if p := pays(); !strings.HasSuffix(p, " accepts your booking. They will tell you how to pay.") {
+		t.Fatalf("no way to pay in the app: %q", p)
+	}
+	w.srv.Orders.TakesMoney = took
+	owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "at_order", "options": map[string]any{"deposit_percent": 25}})
+	if p := pays(); p != "You pay ₦2,000 after you book, to keep the time, and the rest at the appointment." {
+		t.Fatalf("a deposit when booking: %q", p)
+	}
+	w.srv.Orders.TakesMoney = func(context.Context, pgx.Tx, string) (bool, error) { return false, nil }
+	if p := pays(); !strings.HasSuffix(p, " accepts your booking. They will tell you how to pay.") {
+		t.Fatalf("paid when booking, with no way to pay: %q", p)
+	}
+	w.srv.Orders.TakesMoney = took
+	owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "none"})
 	svc := svcs[0].(map[string]any)["id"].(string)
 	times := tolu.must(200, "GET", "/v1/me/chats/"+id+"/services/"+svc+"/times", nil)
 	second := times["days"].([]any)[1].(string)
@@ -95,6 +123,12 @@ func TestCustomerDoorBookingAndLimits(t *testing.T) {
 	if e := tolu.must(409, "POST", "/v1/me/chats/"+id+"/bookings", book, "Idempotency-Key", "b2"); e["code"] != "slot_taken" {
 		t.Fatalf("the same time again: %v", e)
 	}
+	// Nothing is booked with a business the person blocks.
+	tolu.must(200, "POST", "/v1/me/chats/"+id+"/block", nil)
+	if e := tolu.must(409, "POST", "/v1/me/chats/"+id+"/bookings", book, "Idempotency-Key", "b3"); e["you_blocked"] != true || !strings.HasSuffix(e["error"].(string), ". Unblock them to book.") {
+		t.Fatalf("booking after blocking: %v", e)
+	}
+	tolu.must(200, "DELETE", "/v1/me/chats/"+id+"/block", nil)
 	if err := w.srv.Orders.Drain(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -104,12 +138,27 @@ func TestCustomerDoorBookingAndLimits(t *testing.T) {
 		kind != "booking" || person == nil || *person != toluID {
 		t.Fatalf("the business's booking: %s %v %v", kind, person, err)
 	}
+	// A deposit the business asks is the order's, as said before booking.
+	owner.must(200, "PUT", "/v1/storefront/actions/booking", map[string]any{"enabled": true, "payment": "after_accept", "options": map[string]any{"deposit_percent": 25}})
+	free := tolu.must(200, "GET", "/v1/me/chats/"+id+"/services/"+svc+"/times?day="+second, nil)["times"].([]any)
+	late := tolu.must(201, "POST", "/v1/me/chats/"+id+"/bookings", map[string]any{"service_id": svc, "start": free[len(free)-1]}, "Idempotency-Key", "b4")["booking"].(map[string]any)["reference"].(string)
+	if err := w.srv.Orders.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var deposit *int64
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT deposit_kobo FROM storefront_orders WHERE reference = $1`, late).Scan(&deposit); err != nil || deposit == nil || *deposit != 200000 {
+		t.Fatalf("the booking's deposit: %v %v", deposit, err)
+	}
 	mine := tolu.must(200, "GET", "/v1/me/chats/"+id+"/orders", nil)["orders"].([]any)
+	if len(mine) != 2 {
+		t.Fatalf("your bookings: %v", mine)
+	}
+	mine = mine[1:]
 	if len(mine) != 1 || mine[0].(map[string]any)["kind"] != "booking" || mine[0].(map[string]any)["summary"] != "Hair braiding" {
 		t.Fatalf("your bookings: %v", mine)
 	}
 	pm := tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any)
-	if len(pm) != 1 || pm[0].(map[string]any)["card"].(map[string]any)["type"] != "booking" {
+	if len(pm) != 2 || pm[0].(map[string]any)["card"].(map[string]any)["type"] != "booking" {
 		t.Fatalf("the booking's card: %v", pm)
 	}
 	// A booking made in the app is told in the conversation, not by SMS.
@@ -143,8 +192,8 @@ func TestCustomerDoorBookingAndLimits(t *testing.T) {
 	}
 
 	// In its first week, a person writes at most 10 messages a minute in a
-	// chat (the booking's card was one).
-	for i := range 9 {
+	// chat (the two bookings' cards were two).
+	for i := range 8 {
 		tolu.must(201, "POST", "/v1/me/chats/"+id+"/messages", map[string]any{"text": fmt.Sprintf("Message %d", i)})
 	}
 	tolu.must(429, "POST", "/v1/me/chats/"+id+"/messages", map[string]any{"text": "One too many"})

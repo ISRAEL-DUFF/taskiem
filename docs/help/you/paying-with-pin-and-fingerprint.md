@@ -51,7 +51,7 @@ Nobody can change these. Your own wallet has its own limit too, and the smaller 
 - **Web:** if you are in a business, press its name at the top of the menu and choose **You**. Press **Settings**, and go down to **Your PIN** and **Fingerprint on your phones**.
 - **Phone:** if you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You**. Tap the three dots, then **Settings**. Then tap **PIN** or **Fingerprint**.
 - **In a business:** on the web, press your name at the foot of the menu. On the phone, open **Settings**, and look under **Signing in**. It is the same PIN and the same fingerprint.
-- **Chat:** no. Typing `pin` to Taskiem on **You** does nothing.
+- **Chat:** no. Typing `pin` to Taskiem on **You** does nothing. To sign out a lost phone, type `sign out everywhere`.
 
 ## Who can use it
 
@@ -183,23 +183,25 @@ You cannot. A payment you typed opens **Confirm**, and you pay from there.
 
 ### Stop a phone from paying by fingerprint
 
-Do this at once for a phone that is lost, sold or given away. It does not sign that phone out: see App lock and phones (`settings/app-lock-and-phones`).
+Do this at once for a phone that is lost, sold or given away. It does not sign that phone out. To sign out every phone and computer, type `sign out everywhere` in your **Taskiem** chat on **You**.
 
 **On the web**
 
 1. On **You**, press **Settings** and go to **Fingerprint on your phones**.
 2. Press **Remove** beside the phone, and say yes to "Stop paying by fingerprint on" and its name.
+3. If the phone was lost or stolen, also type `sign out everywhere` in your **Taskiem** chat on **You**, and say yes.
 
 **On the phone**
 
 1. On **You**, open **Settings**, then **Fingerprint**.
 2. Under **Your phones**, tap **Remove** beside it, then **Remove phone**.
+3. If the phone was lost or stolen, also type `sign out everywhere` in your **Taskiem** chat on **You**, and say yes.
 
 **In chat**
 
-You cannot do this in chat.
+You cannot remove a phone in chat. `sign out everywhere` signs out every phone and computer.
 
-**What happens next:** that phone cannot pay by fingerprint any more. It stays signed in to Taskiem.
+**What happens next:** that phone cannot pay by fingerprint any more. It stays signed in to Taskiem until you sign out everywhere.
 
 **To undo it:** turn it on again, on that phone.
 
@@ -241,17 +243,17 @@ Nobody can tell you the old one. Set a new one with a code to your phone: on **Y
 
 ### My PIN is locked
 
-Five wrong PINs lock it for 15 minutes. It says "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." You can:
+Five wrong PINs lock it for 15 minutes. It says "Too many wrong PINs: your PIN is locked for 15 minutes, until" and the time. You can:
 
-- wait 15 minutes, or
-- set a new PIN with a code to your phone, which opens it at once, or
+- wait until then, or
+- press **Change your PIN** and set a new PIN with a code to your phone, which opens it at once, or
 - pay with your fingerprint or passkey, if you have one.
 
 If you did not type those wrong PINs, somebody else may have your phone or computer. Change the PIN.
 
 ### My PIN was set and it was not me
 
-Set a new PIN at once. Then, on **You**, open **Settings**. Remove phones you do not know under **Fingerprint on your phones** (web) or **Fingerprint** (phone). If money left your wallet, ask a person at Taskiem: **Settings**, **Help**, then **Ask a person at Taskiem**.
+Set a new PIN at once. Then, on **You**, open **Settings**. Remove phones you do not know under **Fingerprint on your phones** (web) or **Fingerprint** (phone). In your **Taskiem** chat on **You**, type `sign out everywhere` and say yes. That signs you out on every phone and computer. If money left your wallet, ask a person at Taskiem: **Settings**, **Help**, then **Ask a person at Taskiem**.
 
 ### Setting the PIN is refused
 
@@ -271,8 +273,7 @@ If the code does not come, check the last digits of the number it was sent to. I
 | What it says | What to do |
 | --- | --- |
 | "That PIN is not right. 4 tries left." | Type it again with care, or set a new one. |
-| "You have no PIN set. Set one under Settings, or confirm with your passkey." | Set a PIN. |
-| "Paying needs a passkey: add one under Account first." (web) | You have no PIN. Set one in **Settings**. |
+| "Set a PIN first: you confirm with it." | Press **Set a PIN** and set one. |
 | "Over your PIN's limit of ₦100,000", or "of ₦200,000 a day" | Use your passkey, or your fingerprint on the phone. |
 | "The account changed since it was last paid: confirm this one with your passkey." | Call the person first. Then use your passkey. A PIN or fingerprint cannot confirm this one. |
 | "Too many tries just now: try again in a moment." | Wait a little. |

@@ -997,6 +997,91 @@ On 30 and 31 December 2026 the web steps on the 14 People pages were tried in de
 | A share marked **Paid** and then set back to **Not paid yet** does not say who set it back: nothing is kept of it. In a group, a member sees "Marked paid by someone else", not the name: the server sends only `paid_by_me`. | `api/people_cards.go` splitPaidTx; `api/people_group_messages.go:268` | Read only |
 | With a device's preview turned off, the new notifications (added, let in, someone waiting) read as a new message in a group, which they are not | the push's preview-off words for kind `group` | Read only |
 
+## Found while writing the You pages
+
+On 31 December 2026 the web and chat steps on the 24 You pages were tried in demo accounts, with stand-ins for the banks. Phone steps were read in the code and in the app's test pictures. **Tried** says which. The worst were put right first and are not listed.
+
+### Money, a private word or a check is not where it should be
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Somebody not told.** A person with no business is told that their PIN was set, or that fingerprint paying was turned on, only by a confirmed email. Most who sign up by phone number have none, and You offers no way to add one, so they are told nothing: no SMS, no notification, nothing in their Taskiem chat on You. | `api/account_told.go:33` | Read only |
+| Removing a PIN, or a phone that pays by fingerprint, asks for no proof and tells nobody. Anybody holding the open phone or computer can do it. | `api/whatsapp_pin.go` (removeWhatsAppPin); `api/fingerprint_me.go` (removeMeFingerprint) | PIN on the web yes, the rest read only |
+| **Privacy.** Opening **Discover** on the phone asks for the person's location before Taskiem says why. The iPhone's own question now names Discover; Android's says nothing | `mobile/lib/chat/market.dart` (MarketPlace), `mobile/lib/chat/discover.dart` (`_loadHome`) | Read only |
+| The notice that somebody asked for a copy of your data goes only to a device with notifications on and to a checked email. A person with neither, which is most who signed up by phone, is told nothing | `api/data_copy.go:131-137` | Yes: as Kemi, nothing was sent |
+| **Businesses that have your number** counts only orders and chats in the app. A business that has your number from WhatsApp or an invoice is not there, and the page does not say so | `api/person_account.go:886-912` | Read only |
+| After the erasure, **Privacy** still says "1 business has your number" and names the business | `api/person_account.go:908` (counts any chat) | Yes |
+| A share card paid from the wallet says "Marked paid by you", not that Taskiem saw the money. Either of them can press **Not paid yet** on it | `web/src/pages/PeopleChat.tsx` (split card), `api/you_pays.go` (settleYouShare) | Yes |
+| A first chat opened from a business's card that a friend shared, or from a link to `/you/chats/new?business=…`, still starts at once with no question. Only Discover asks | `web/src/pages/PersonChats.tsx`, `mobile/lib/chat/people_cards.dart` | Read only |
+
+### Someone who should be told is not
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A person whose details a business erased gets no message about it (the chat now says so when it is opened), and their order disappears from **Orders** on You, also one the business has not finished | `api/admin.go:619` (erase), `web/src/pages/YouOrders.tsx` | Yes: AD-6XNRDF, not yet accepted |
+| "Your own WhatsApp number is switched off" does not say why, although staff must write a reason. Every other message of this kind says why | `api/ops_channels.go:215` | Read only |
+| Under the box the web says "Notifications are blocked in this browser, so we'll text you when they answer." That text is not always sent: only for a staff answer, at most once an hour, and only while the business has texts left | `web/src/pages/PersonChats.tsx` (TellMe) | Read only |
+
+### Needs your decision
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Needs a decision.** A person with no business cannot add a passkey or an email on **You**. So a payment to a saved account that changed since it was last paid can never be confirmed: only a passkey can, and they have none. The phone now says so. | `api/payments.go` (changed account); `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Read only |
+| **Needs a decision.** When the bank refuses to open a wallet because the BVN has another name, the person must ask Taskiem's support to correct their name: nobody can change their own name anywhere. A person whose name was typed short or wrong at sign-up cannot open a wallet until support does it. | `api/you_wallet.go` (openYouWallet, wallet name refusals); `web/src/pages/You.tsx:394` (the name has no button); `mobile/lib/screens/you.dart` (no way to change it) | Read only (the stand-in bank refuses nobody; the missing button was seen) |
+| "We found 1 order made with your number … Is it yours?" has only a yes. Somebody who got a second-hand number has no "Not mine", and the question stays on Orders for good. Not mended: remembering "Not mine" needs a new place in the database | `web/src/pages/YouOrders.tsx`, `mobile/lib/chat/your_orders.dart` | Yes (web); phone read only |
+| After a business erases somebody, their chat in Taskiem stays closed for good, on purpose (`docs/spec/taskiem-for-everyone.md`, An erased customer). Starting them afresh is not a small change: orders, ratings and sales are tied to the person, not only to the chat. Both sides are now told the truth | `api/customer_app.go` (appThreadTx), `api/customer_door_review_test.go` | Yes (test) |
+| A business or workflows started by mistake cannot be taken away. It then stops its owner from deleting their account | `api/start.go`, `api/person_account.go` | Read only |
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| You shows no list of the phones and computers signed in. A person with no business who loses one phone can only type *sign out everywhere* in the Taskiem chat on You, which signs out all of them. | `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Yes |
+| Filling Your bank account from a saved account needs a passkey: "Add a passkey to use a saved account here." A person with no business cannot add one, so the button never works for them. It fills the bank and leaves the number empty. | `web/src/pages/SavedFill.tsx:98` | Yes |
+| A person with no business cannot change the bank or number of an account they saved: "Add a passkey first: changing a saved account, or seeing its number in full, needs one." They cannot add a passkey on You, so they must remove it and save it again. | `api/saved.go:1080`; `web/src/pages/You.tsx` | Yes |
+| On the phone, You has no list of payments sent. A payment can be opened again only from its line in the Taskiem chat on You, and the notice that it ended opens the Wallet, not the payment. The web has the list, on **Send money**, but `menu` in the chat on You does not offer **Your payments** as a business's does. | `api/you_money_push.go:455` (Link "/you/wallet"); `mobile/lib/chat/payments_page.dart`; chat menu on You | Web yes, phone read only |
+| On the phone, Your bank account has no button to fill it from a saved account where the bank names accounts (everywhere the wallet works). The web has it. The person must type their own saved account again. | `mobile/lib/chat/people_cards.dart` (the button is only on the typed bank, `!_byBank`) | Read only |
+| The likely banks for a Taskiem wallet's own number (88...) do not include Wema Bank, where it is. A person paying a friend's Taskiem wallet must know to press **All banks**. Left: nothing in Taskiem says in one place that 88... numbers are Wema's. | `api/payments_banks.go`; seen for 8803920002 (offered Access Bank only) | Yes |
+| A booking made in the chat can be moved or cancelled only from the link in the message "Booked: …". The booking's card and its page under Orders on You have no way to change or cancel it, and before the business accepts there is no link at all | `web/src/pages/YouOrders.tsx` YouOrder, `mobile/lib/chat/your_orders.dart` | Yes (web); phone read only |
+| The limit on a business's tools (3, then one every 20 minutes) is said only after the form is filled in and yes is pressed, and not how long to wait | `api/tools_customers_door.go` doorToolConfirm | Yes |
+| A customer tells a business the 8-character reference of a tool's answer, but the business cannot search for it: it has to open the run and read the end of its number. Activity's box finds only an order or payment reference | `web/src/pages/Runs.tsx`, `api/runs.go` listRuns | Read only |
+| An order whose people each pay their own share says to pay "from the basket in your chat or group", with no link to that basket | `api/person_orders.go` payHowShares, `web/src/pages/YouOrders.tsx`, `mobile/lib/chat/your_orders.dart` | Read only |
+| When the business has no way to be paid in the app, **Pay for the order** in the basket still opens a page. The page says the business "will send you a way to pay here, or contact you about paying" | `api/people_baskets_place.go` (payBasketShare), the order's page | Yes: AD-G6YUC9 |
+| After a person reports a business in Discover, its products and services disappear for them for good, also if the moderators find nothing wrong. A product somebody shares with them then says "This business is not in Discover any more.", though the business still shows in the same Discover. Nothing tells them why | `api/discover_item.go` (discoverLookFail), `engine/db/migrations/01493_discover_item_page.sql` (p_reporter, no end) | Yes (server's answers), phone read |
+| On the phone, booking a service from Discover sends the booking at one tap on **Book**: no page to check it, and no place to write a note. The same booking from the business's chat has a note | `mobile/lib/chat/discover.dart` | Read only |
+| In Discover on the phone, a location that was refused once is not asked for again until the app is closed, not even after allowing it in the phone's settings. It is now said ("Taskiem can't tell where you are, so these are the best matches.") | `mobile/lib/chat/market.dart` (`MarketPlace._gaveUp`) | Read only |
+| In Pidgin, "abeg pay order P3ZTYL" is not understood: Taskiem answers with a menu about paying. "pay order P3ZTYL" works | `engine/lang/intents/pcm.json` (pay_order) | Yes |
+| On the phone the one who holds a basket cannot take out somebody else's item. The web can | `mobile/lib/chat/basket.dart` | Read only |
+| WhatsApp tells a person whose number is on Taskiem, but whose chat is not linked, to open the page `/account` to link it. A person in no business has no such page, so they cannot finish | `api/chat_signup.go` (`signup.number_taken`), `web/src/App.tsx` | Read only |
+| A person cannot close a question to Taskiem that is no longer needed. With 5 open they cannot ask about something new, and the refusal tells them to write it inside an unrelated question | `web/src/pages/Help.tsx`, `engine/db/migrations/02030_support_cases.sql:138` | Yes |
+| An owner of two businesses who opens the "asks to look inside" notification or link while in the other business sees "Nobody at Taskiem has asked", and must know to switch first | `web/src/pages/SupportAccess.tsx:42`, `api/ops_inside.go:241` | Read only |
+| A business told by its bell that its page is suspended is asked to "reply APPEAL": there is nothing to reply to in the bell, and no Appeal on the phone app's screens | `api/trust.go:280`, `:568`, `:900` | Read only |
+| Asking for help takes words only: no photo or screenshot can be added, on the web, the phone or in chat | `api/support.go`, `web/src/pages/Help.tsx`, `mobile/lib/chat/help.dart` | Yes on web |
+| On the phone, a person in no business has no Appearance on You: they cannot choose light or dark in the app | `mobile/lib/screens/you.dart`, `mobile/lib/screens/signed_in.dart` | Read only |
+| Typing `pin` or `change my pin` in the Taskiem chat on You answers "Sorry, I did not understand that." In a business's chat `pin` says where to set it. | `api/you_chat.go` | Yes |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| When an owner answers on WhatsApp, the answer starts with the name of the business the chat is on, not the one that was asked about: "[Business] Done. Ngozi can look until..." for a request about Ada's Kitchen | `api/support_access.go` (`waAccess`) | Yes |
+| Workflows left without a name all get the same name. Five of them show as five rows called "Chioma Eze's workflows" | `api/start.go` | Yes |
+| The refusals on Start something start with a small letter and use Taskiem's own words: "the business name needs 2 to 80 characters...", "you have started the most businesses and workspaces for one day: try again tomorrow" | `api/start.go` | Yes |
+| Settings on You on the phone puts Notifications under the heading "Businesses", though it also holds people, groups and the wallet | `mobile/lib/screens/you.dart` | Read only |
+| The same choices have different names: "Order and booking news" on the web is "Updates" on the phone | `web/src/lib/youaccount.ts:28`, `mobile/lib/screens/you_account.dart:307` | Read only |
+| The phone's Delete your account always offers "Use my passkey" and "Use my password", even to somebody who has neither | `mobile/lib/screens/you_account.dart:678` | Read only |
+| The refusals in Help start with a small letter: "you have 5 questions open with us already: write in one of them" | `engine/db/migrations/02030_support_cases.sql:138`, `:375` | Yes |
+| A used "Take your account back" link opens as if it still works, and only says that it was used after the button is pressed. It then offers no hint that the account is already back | `web/src/pages/Reissued.tsx` (`AccountBack`) | Yes |
+| A person's own saved accounts show "Name not checked yet" until one is paid: they are not checked with the bank when they are saved. | `api/saved_check.go`; You, Settings, Your saved things | Yes |
+| The limits shown do not agree. The PIN page says a PIN pays up to ₦100,000 a payment and a fingerprint ₦500,000, and the Pay sheet says "Pays up to ₦100,000 now", but a new wallet moves at most ₦50,000 at a time and ₦50,000 a day. | `mobile/lib/screens/you_pin.dart`; `web/src/pages/PaySheet.tsx`; `api/you_wallet.go:757` | Yes |
+| The CSV of a person's wallet still has the inner words of a withdrawal ("Withdrawal wd-...") and does not say who sent money in. The PDF does both. | `engine/moneyreport/moneyreport.go` (ExportLogOf) | Read only |
+| A business's own withdrawals are still called "Withdrawal wd-..." or a long code in Transactions: which bank account each went to is kept nowhere a list can read. | `api/receive_money.go` (withdraw); `engine/moneyreport/payees.go` | Read only |
+| On a phone the same button has two names: **Pay from my wallet** on an order, an invoice or a share, and **Pay from wallet** on some of the business's cards in the chat | `mobile/lib/chat/cards.dart:856`, `mobile/lib/chat/door.dart:371` | Read only |
+| The web's **Ask in the chat** opens an empty message. The phone's **Ask to erase** writes the request for you | `web/src/pages/YouAccount.tsx` (YouPrivacyPage), `mobile/lib/screens/you_account.dart:343` | Yes on the web, read only on the phone |
+| In the copy, a chat with a business is listed by a code and not by its name: "Your chats with businesses: 01a2cb1c-1ed1-79bf-aaa5-6d2a9d272afe" | `api/data_copy.go` (chats called with "business", which is the id) | Yes |
+| In the copy, money is written in kobo with no naira sign ("Amount kobo 700000" for ₦7,000), with programmers' words such as "Settled", "Movement" and "iswallet/taskiem" | `api/data_copy.go` (copyHTML) | Yes |
+| A friend's **Your share** card shows a scam warning to somebody who has not added that friend as a contact, though they chat together | `web/src/pages/PeopleChat.tsx` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

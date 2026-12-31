@@ -327,14 +327,23 @@ func TestYouMoneyIn(t *testing.T) {
 	if t2 := ada.must(200, "GET", "/v1/money/entries?movements=true", nil); len(t2["entries"].([]any)) != 0 {
 		t.Fatalf("the business sees it: %v", t2)
 	}
+	// The matcher left it for a person, as it does a business's: on You
+	// nothing waits to be matched, and nothing is "not counted yet".
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state) SELECT id, tenant_id, 'unmatched' FROM money_entries WHERE credit_id = 'c1'
+		ON CONFLICT (entry_id) DO UPDATE SET state = 'unmatched'`); err != nil {
+		t.Fatal(err)
+	}
 	list := tolu.must(200, "GET", "/v1/me/transactions?channel=paystack/main&matched=yes", nil)
 	es := list["entries"].([]any)
+	if m := es[0].(map[string]any); m["to_match"] != false || m["left_kobo"] != nil {
+		t.Fatalf("a person's own money to match: %v", m)
+	}
 	if len(es) != 1 || es[0].(map[string]any)["direction"] != "in" || es[0].(map[string]any)["amount_kobo"] != float64(2_000_000) || list["totals"] == nil {
 		t.Fatalf("transactions: %v", list)
 	}
 	id := es[0].(map[string]any)["id"].(string)
 	one := tolu.must(200, "GET", "/v1/me/transactions/"+id, nil)
-	if one["payer"] != "C•••" {
+	if e := one["entry"].(map[string]any); one["payer"] != "C•••" || e["to_match"] != false || e["left_kobo"] != nil {
 		t.Fatalf("a movement: %v", one)
 	}
 	if one = tolu.must(200, "GET", "/v1/me/transactions/"+id+"?reveal=true", nil); one["payer"] != "Chidi Okeke" {

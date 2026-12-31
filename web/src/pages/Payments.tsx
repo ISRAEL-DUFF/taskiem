@@ -131,7 +131,8 @@ export function PaymentsPage({ openId, changed = 0, beside }: { openId?: string;
         <label>
           Show{" "}
           <select value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}>
-            {STATUS_FILTERS.map((f) => (
+            {/* On You nobody else says OK to a payment. */}
+            {STATUS_FILTERS.filter((f) => !you || f.value !== "waiting_ok").map((f) => (
               <option key={f.label} value={f.value}>
                 {f.label}
               </option>
@@ -305,7 +306,7 @@ export function PaymentPage({ onChanged }: { /** Told of a press here: the list 
     reload();
     onChanged?.();
   };
-  const pay = usePayConfirm(x, done);
+  const pay = usePayConfirm(x, done, undefined, reload);
   const cancel = useAction();
   const again = useAction();
   const navigate = useNavigate();
@@ -372,7 +373,7 @@ export function PaymentPage({ onChanged }: { /** Told of a press here: the list 
             {/* Said by voice: the words heard, and its hour (voice.md §38). */}
             {x.status === "prepared" && <HeardRow x={x} />}
             {x.status === "prepared" && !x.ran_out && pay.view}
-            {x.status === "prepared" && (
+            {x.status === "prepared" && !pay.lost && (
               <div className="toolbar">
                 {x.ran_out ? (
                   <button type="button" className="primary" disabled={again.busy || cancel.busy} onClick={prepareAgain} data-testid="payment-ran-out-again">

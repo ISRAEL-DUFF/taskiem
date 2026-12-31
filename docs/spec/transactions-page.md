@@ -143,7 +143,7 @@ account details "relegated to the bottom of the page". What changed:
   first (date and time, what, account, the rail's reference, what it
   counts towards, status, the signed amount), on A4 pages, at most 2,000
   movements (400 beyond: a shorter period, or the CSV). Who paid is on
-  neither. Both are audited as `money.export` with the filters used and
+  neither (a person's own PDF on You says it: personal-money.md). Both are audited as `money.export` with the filters used and
   whether words were searched, never the words. `invoice.read`, as
   before. (`engine/moneyreport` `Filter.Status`, `MovementIDs`,
   `ExportLogOf`; `api/money_statement.go`; tests in
@@ -186,11 +186,12 @@ payout it knows, so each row (and one transaction) carries:
 - `paid_to`: the account's own name as the bank gave it, in ordinary
   letters when it was all capitals; for airtime, data, light and TV the
   saved person, or the network and the number's last four digits ("MTN
-  ••4821"); for a linked supplier's bill, the supplier.
+  ••4821"); for a linked supplier's bill, the supplier; for a person's
+  withdrawal on You, their bank and its last four digits.
 - `paid_into`: the bank and the last four digits, shown on the
   transaction's own page.
 - `paid_for`: Bill, Wages, Delivery, Refund, Stock, Airtime, Data,
-  Electricity, TV, or the note typed.
+  Electricity, TV, Withdrawal (on You), or the note typed.
 - `amount_kobo` of a payout the rail refused: what was to be paid. The
   totals count settled and pending money only, as before.
 

@@ -116,12 +116,12 @@ Future<WalletRead> readWallet(Auth auth) async {
 
 // --- the balance hidden, on this phone ---
 
-/// Whether the balance is hidden: kept on this phone, the same on Money
-/// and the Wallet.
+/// Whether the balance is hidden: kept on this phone, the same on Money,
+/// the Wallet and the Wallet on You.
 final walletHidden = ValueNotifier<bool>(false);
 bool _hiddenRead = false;
 
-Future<void> _readHidden(Auth auth) async {
+Future<void> readWalletHidden(Auth auth) async {
   if (_hiddenRead) return;
   _hiddenRead = true;
   try {
@@ -131,7 +131,7 @@ Future<void> _readHidden(Auth auth) async {
   }
 }
 
-Future<void> _toggleHidden(Auth auth) async {
+Future<void> toggleWalletHidden(Auth auth) async {
   walletHidden.value = !walletHidden.value;
   try {
     await auth.store.keys.write('wallet-balance-hidden', walletHidden.value ? 'yes' : null);
@@ -312,7 +312,7 @@ class _WalletCardState extends State<WalletCard> {
   @override
   void initState() {
     super.initState();
-    unawaited(_readHidden(widget.auth));
+    unawaited(readWalletHidden(widget.auth));
   }
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -415,7 +415,7 @@ class _WalletCardState extends State<WalletCard> {
           caption: 'Available balance',
           amount: amount,
           hidden: hidden && available != null,
-          onToggle: available == null ? null : () => _toggleHidden(widget.auth),
+          onToggle: available == null ? null : () => toggleWalletHidden(widget.auth),
           line: line,
           account: a,
           accountLine: a != null

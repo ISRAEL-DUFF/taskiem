@@ -91,6 +91,31 @@ var (
 	errDoorYouBlocked = errors.New("you blocked this business: unblock it to write to them")
 )
 
+// youBlockedErr refuses what makes the business write back (an order, a
+// booking, one of its tools) while the person blocks it: they would never
+// hear its answer (docs/spec/taskiem-for-everyone.md §8.3).
+type youBlockedErr struct{ name, to string }
+
+func (e youBlockedErr) Error() string {
+	name := e.name
+	if name == "" {
+		name = "this business"
+	}
+	return "You blocked " + name + ". Unblock them to " + e.to + "."
+}
+
+// unblockedTx refuses it (to: "order") when the person blocked the
+// business of chat c.
+func unblockedTx(ctx context.Context, tx pgx.Tx, c personChat, to string) error {
+	if !c.Blocked {
+		return nil
+	}
+	if err := nameOneTx(ctx, tx, &c); err != nil {
+		return err
+	}
+	return youBlockedErr{c.Name, to}
+}
+
 // doorErr reads the door's refusals.
 func doorErr(err error) error {
 	var pe *pgconn.PgError
@@ -113,9 +138,12 @@ func doorErr(err error) error {
 // personFail answers the person's routes' refusals.
 func (s *Server) personFail(w http.ResponseWriter, r *http.Request, err error) {
 	var se customerSendErr
+	var yb youBlockedErr
 	switch {
 	case errors.As(err, &se):
 		writeErr(w, se.code, se.msg)
+	case errors.As(err, &yb):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": yb.Error(), "you_blocked": true})
 	case errors.Is(err, errDoorBlocked):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "This business is not taking messages from you.", "blocked": true})
 	case errors.Is(err, errDoorYouBlocked):
@@ -164,6 +192,9 @@ type personChat struct {
 	// your messages.
 	Blocked    bool `json:"blocked"`
 	BlockedYou bool `json:"blocked_you"`
+	// One conversation only: why nothing more can be written in it, in the
+	// words writing would be refused with (the business erased them).
+	Closed string `json:"closed,omitempty"`
 	// Offers is your answer to "Get offers from {business}?": unasked,
 	// yes or no. AskOffers: ask it now (once, at the first chat or order).
 	Offers    string `json:"offers"`
@@ -613,6 +644,15 @@ func (s *Server) businessHead(ctx context.Context, person uuid.UUID, c *personCh
 	_ = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		if err := enterTx(ctx, tx, person, tenant, "customer.chat", map[string]any{"read": "header"}); err != nil {
 			return err
+		}
+		var erased bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_conversations a JOIN subject_keys k ON k.tenant_id = a.tenant_id
+			AND k.shredded_at IS NOT NULL AND k.subject_id = a.subject_id
+			WHERE a.tenant_id = $1 AND a.person_id = $2 AND a.line = 'app')`, tenant, person).Scan(&erased); err != nil {
+			return err
+		}
+		if erased {
+			c.Closed = errPersonErased.msg
 		}
 		card, err := chatlinks.CardTx(ctx, tx, tenant, s.previewDomain(), time.Now())
 		if err != nil {

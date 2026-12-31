@@ -191,7 +191,7 @@ None. On the web you see a short line, such as "Address saved", "Work is your de
 
 **Can I send food to my mother?** Yes. Save her address, and put her number as the phone for the rider.
 
-**I want to change my shop's address. Is it here?** No. This list is only for what you buy. Your business's address is in the business.
+**I want to change my shop's address. Is it here?** No. This list is only for what you buy. Your business's address is in the business, on its shop page: **Storefront**, **Business card**, **Address**. An owner or an admin changes it. See Set up your shop (`shop/set-up-your-shop`).
 
 **Where can I get help?** On **You**, open **Settings**, go to **Help**, and ask a person at Taskiem. For an order already placed, write to the business.
 

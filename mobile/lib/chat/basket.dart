@@ -34,11 +34,13 @@ import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'addresses.dart' show addressLine;
 import 'approve.dart' show TkTextBox;
 import 'checkout_look.dart';
 import 'door.dart' show BusinessFace;
 import 'groups.dart' show askSure, pickOneOf;
 import 'my_chat.dart' show sayFailure;
+import 'order_pay_words.dart' show byWords;
 import 'people_live.dart';
 import 'words.dart';
 
@@ -66,10 +68,23 @@ String basketShareWords(BasketShare s) => '${naira(s.amountKobo)}: ${basketShare
 /// What a share is made of: "items ₦4,500 and delivery ₦333.33".
 String basketShareParts(BasketShare s) => ['items ${naira(s.itemsKobo)}', if (s.deliveryKobo > 0) 'delivery ${naira(s.deliveryKobo)}'].join(' and ');
 
-/// Who pays, said as the placer chooses (C2).
-String basketPayNote(bool each, String business) => each
-    ? 'Each pays the business for their own items and an equal part of the delivery. You can pay what’s left for anyone who hasn’t.'
-    : '$business takes no payment in the app, so you pay for everyone. You can then send each a “Your share” card.';
+/// Who pays, said as the placer chooses (C2), with the day each has to pay
+/// and from when ([payment], the shop's).
+String basketPayNote(bool each, String business, [String payment = '']) => each
+    ? 'Each pays the business for their own items and an equal part of the delivery. You can pay what’s left for anyone who hasn’t. '
+          '${payment == 'after_accept' ? 'Once $business accepts, you all have 24 hours to pay.' : 'You all have 24 hours to pay once you place it.'} '
+          'Not all paid by then, the order lapses and $business sends back what was paid.'
+    : '$business can’t take each person’s share in the app, so you pay for everyone. You can then send each a “Your share” card.';
+
+/// On a placed basket each pays their share of: until when, or that they
+/// pay once the business accepts. '' when there is nothing to wait for.
+String basketSharesBy(Basket b, DateTime now) {
+  final o = b.order;
+  if (b.state != 'placed' || b.payment != 'each' || o == null || o.leftKobo <= 0) return '';
+  if (o.status == 'received') return 'Nobody pays yet: once ${b.business} accepts, you all have 24 hours to pay your shares.';
+  if (o.status != 'awaiting_payment' || o.payBy == null) return '';
+  return 'Pay your shares by ${byWords(o.payBy!, now)}. Not all paid by then, the order lapses and ${b.business} sends back what was paid.';
+}
 
 /// What the person may do now.
 class BasketCan {
@@ -419,6 +434,7 @@ class _BasketScreenState extends State<BasketScreen> {
     final can = BasketCan(b);
     final look = TkLook.of(context);
     final o = b.order;
+    final by = basketSharesBy(b, DateTime.now());
     return [
       if (_error != null) TkWrong(_error!),
       if (b.problems.isNotEmpty && b.state != 'placed')
@@ -442,6 +458,7 @@ class _BasketScreenState extends State<BasketScreen> {
             if (o.delivery != null) TkListRow(title: 'Delivery', sub: o.delivery!.line, subLines: 2, icon: 'b-bike'),
           ],
         ),
+      if (by.isNotEmpty) TkQuiet(by),
       if (b.people.isEmpty)
         TkEmpty(mark: 'b-bag', ring: true, title: 'Nothing in it yet', line: b.state == 'open' ? 'Add what you want from ${b.business}.' : null)
       else
@@ -661,6 +678,10 @@ class _MinePageState extends State<_MinePage> {
   /// What each item in the basket is called: one gone from their shop is
   /// not among [_picks].
   final Map<String, String> _names = {};
+
+  /// Something of theirs is in it already: with nothing, there is nothing
+  /// to take out either.
+  bool _had = false;
   String? _error;
   bool _busy = false;
 
@@ -674,6 +695,7 @@ class _MinePageState extends State<_MinePage> {
         _qty[l.itemId] = (_qty[l.itemId] ?? 0) + l.quantity;
       }
     }
+    _had = _qty.isNotEmpty;
     unawaited(_load());
   }
 
@@ -729,7 +751,7 @@ class _MinePageState extends State<_MinePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)),
-                TkCta(label: n == 0 ? 'Take my items out' : 'Put my $n in the basket', onTap: _busy ? null : _save),
+                TkCta(label: n > 0 ? 'Put my $n in the basket' : _had ? 'Take my items out' : 'Choose what you want', onTap: _busy || (n == 0 && !_had) ? null : _save),
               ],
             ),
       children: [
@@ -799,6 +821,32 @@ class _PlacePageState extends State<_PlacePage> {
   bool _nowhere = false;
   bool _busy = false;
 
+  /// The person's saved addresses, the one chosen, and whether they chose:
+  /// the default one to start, as in a chat's order (my_chat_tools.dart).
+  List<SavedAddress> _saved = const [];
+  String? _addressId;
+  bool _chose = false;
+  SavedAddress? get _savedChosen => _saved.where((a) => a.id == _addressId).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSaved());
+  }
+
+  Future<void> _loadSaved() async {
+    try {
+      final r = await widget.api.myAddresses();
+      if (!mounted) return;
+      setState(() {
+        _saved = r.addresses;
+        if (!_chose && _address.text.trim().isEmpty) _addressId = r.addresses.where((a) => a.default_).firstOrNull?.id ?? r.addresses.firstOrNull?.id;
+      });
+    } on Object {
+      // None offered: the address is typed.
+    }
+  }
+
   @override
   void dispose() {
     for (final c in [_address, _landmark, _note]) {
@@ -808,24 +856,45 @@ class _PlacePageState extends State<_PlacePage> {
   }
 
   Future<void> _editAddress() async {
+    if (_saved.isNotEmpty) {
+      final v = await pickOneOf(
+        context,
+        title: 'Deliver to',
+        value: _addressId ?? (_address.text.trim().isEmpty ? null : 'new'),
+        choices: [for (final a in _saved) (a.id, a.label, addressLine(a)), ('new', 'Another address', _address.text.trim())],
+        open: true,
+      );
+      if (v == null || !mounted) return;
+      if (v != 'new') return setState(() => (_addressId = v, _chose = true, _error = null, _nowhere = false));
+    }
     final r = await showTkOpenSheet<TypedAddress>(context, (_) => TkAppLook(child: AddressSheet(address: _address.text, landmark: _landmark.text, landmarkMax: 300)));
     if (r == null || !mounted) return;
     setState(() {
       _address.text = r.address;
       _landmark.text = r.landmark;
+      _addressId = null;
+      _chose = true;
       _error = null;
       _nowhere = false;
     });
   }
 
   Future<void> _place(Basket b) async {
-    if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => (_nowhere = true, _error = null));
+    final saved = b.fulfilment == 'delivery' ? _savedChosen : null;
+    if (b.fulfilment == 'delivery' && saved == null && _address.text.trim().isEmpty) return setState(() => (_nowhere = true, _error = null));
     final route = ModalRoute.of(context);
     setState(() => (_busy = true, _error = null));
     try {
       final r = await widget.api.placeBasket(
         id: b.id,
-        body: PlaceBasketRequest(payment: _payment, address: _address.text.trim(), landmark: _landmark.text.trim(), note: _note.text.trim(), totalKobo: b.totalKobo),
+        body: PlaceBasketRequest(
+          payment: _payment,
+          addressId: saved?.id,
+          address: saved == null ? _address.text.trim() : null,
+          landmark: saved == null ? _landmark.text.trim() : null,
+          note: _note.text.trim(),
+          totalKobo: b.totalKobo,
+        ),
       );
       if (!mounted) return;
       showTkToast(context, 'Order placed');
@@ -870,14 +939,16 @@ class _PlacePageState extends State<_PlacePage> {
             if (each) choice('each', 'Each pays their share', 'Their items and an equal part of the delivery'),
           ],
         ),
-        TkQuiet(basketPayNote(each, b.business)),
+        TkQuiet(basketPayNote(each, b.business, b.shop?.payment ?? '')),
         // Where it goes: the green row until it is typed in the address
         // sheet, then the address with Change.
         if (delivers)
           TkSection(
             title: 'Deliver to',
             children: [
-              if (_address.text.trim().isEmpty)
+              if (_savedChosen case final SavedAddress a)
+                CheckoutAddressCard(title: a.label, sub: addressLine(a), onChange: _busy ? null : _editAddress)
+              else if (_address.text.trim().isEmpty)
                 CheckoutAddAddress(onTap: _busy ? null : _editAddress)
               else
                 TkListRow(
@@ -948,7 +1019,7 @@ class _PayBackSheetState extends State<_PayBackSheet> with TkSending {
     onAction: busy ? null : _send,
     wrong: error,
     children: [
-      const TkQuiet('Taskiem moves no money: they pay with their bank app.'),
+      const TkQuiet('They pay with their bank app, or from their Taskiem wallet.'),
       TkFormGroup(
         children: [
           TkKitField(label: 'Bank', child: TkTextBox(controller: _bank, hint: 'GTBank')),

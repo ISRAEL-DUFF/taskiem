@@ -5,6 +5,8 @@ import {
   canShowMore,
   chatOffWords,
   chatPath,
+  firstChatAsk,
+  nearLine,
   hoursLine,
   previewResult,
   searchFromParams,
@@ -23,6 +25,7 @@ import {
   photoAt,
   placeProblem,
   resultLine,
+  starsLine,
   roundPlace,
   searchBody,
   standing,
@@ -56,6 +59,9 @@ describe("Discover's search", () => {
     expect(kmWords(undefined)).toBe("");
     expect(resultLine({ category_name: "Food and drinks", area: "Yaba", km: 1.2 })).toBe("Food and drinks · Yaba · 1.2 km away");
     expect(resultLine({ category_name: "Fashion", area: "" })).toBe("Fashion");
+    expect(starsLine({ rating_avg: 4.56, rating_count: 12 })).toBe("4.6 stars from 12 ratings");
+    expect(starsLine({ rating_avg: 5, rating_count: 2 })).toBe("");
+    expect(starsLine({})).toBe("");
   });
 
   it("counts and says when nothing was found", () => {
@@ -98,6 +104,10 @@ describe("Discover's search", () => {
   it("opens the person's own chat, or starts one from Discover", () => {
     expect(chatPath({ business: "b1", chat: "c1" }, "shop")).toEqual({ to: "/you/chats/c1", tool: "shop" });
     expect(chatPath({ business: "b1" })).toEqual({ to: "/you/chats/new?business=b1&from=discover" });
+    expect(nearLine([{ km: 1.2 }, {}])).toMatch(/^Nearest first/);
+    expect(nearLine([{}])).toMatch(/^None of these says how far it is/);
+    expect(nearLine(undefined)).toMatch(/^Your place/);
+    expect(firstChatAsk("Ada's Kitchen").body).toMatch(/^Ada's Kitchen will see your name and phone number/);
     expect(chatPath({ business: "b1" }, "book")).toEqual({ to: "/you/chats/new?business=b1&from=discover&tool=book" });
   });
 

@@ -855,6 +855,7 @@ type privacyBusiness struct {
 const eraseWords = "Each business keeps its own record of your orders and your messages with it, and your number. " +
 	"To have a business erase what it holds about you, ask it in your chat with it. Under Nigeria's Data Protection Act it must do so, " +
 	"unless the law makes it keep a record (for tax, say). If it does not answer you, use Report in your chat with it and Taskiem will follow it up. " +
+	"Once it has erased you, your chat with it is closed: you can read it, but not write in it. " +
 	"Deleting your Taskiem account removes your side at once, but not the businesses' records."
 
 // myPrivacy is GET /v1/me/privacy: what businesses see of the person

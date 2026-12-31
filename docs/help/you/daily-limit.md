@@ -131,7 +131,8 @@ None. Nobody is told that you set, changed or removed it. When a payment is over
 | "Your wallet moves at most ₦50,000 a day for now" | That is the wallet's own limit, not yours. Raising this one does not help. |
 | "Type a limit in naira, such as 20000." or "Type a whole number of naira, such as 20000." | Leave out kobo, dots and letters. |
 | "At least ₦1." or "A daily limit is at least ₦1." | Type ₦1 or more. |
-| "Set a PIN, or add a passkey under Account, first: the higher daily limit needs one." | Set a PIN under **Settings** on **You**. If you have one already, it is locked: wait 15 minutes. |
+| "Set a PIN first: the higher daily limit needs one." | On **You**, open **Settings**, then **Your PIN** (web) or **PIN** (phone). Type a PIN twice, then the code sent to your phone. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until" a time | Wait until then, or change your PIN with a code to your phone. |
 | "That PIN is not right. 4 tries left." | Try again. After five wrong tries it locks for 15 minutes. |
 | "Your daily limit changed just now: look at it again." | It was changed on another phone or computer. Open the page again. |
 | "Open your Taskiem wallet first." | You have no wallet yet. Open it on **Wallet**. |

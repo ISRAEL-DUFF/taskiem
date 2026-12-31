@@ -63,7 +63,7 @@ import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show BankDetailsCard, InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
 import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage, receiptVoidWords, youPaidWords;
 import 'made_tools.dart' show MadeRun;
-import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
+import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns, unblockFirst;
 import 'shop.dart' show openShop;
 import 'my_chat_tools.dart';
 import 'people.dart' show PeopleReportFields, PersonFace;
@@ -99,6 +99,9 @@ typedef OpenMyChat = Future<void> Function(String id, {String? notice, String dr
 /// One at a time for each [open] (each You): pressed again while a chat is
 /// being started or is open (a second tap on Chat, Chat about this), nothing
 /// more happens, so no second chat is started and none opens twice.
+///
+/// From Discover, a first chat is asked about before anything is sent
+/// ([askFirstChat]): [name] is the business's, until its profile says it.
 Future<void> chatWithBusiness(
   BuildContext context,
   Auth auth,
@@ -108,10 +111,20 @@ Future<void> chatWithBusiness(
   required String from,
   String draft = '',
   String? tool,
+  String name = '',
 }) async {
   if (!_opening.add(open)) return;
   try {
+    if (from == 'discover' && (chat ?? '').isEmpty) {
+      try {
+        final p = await auth.api.discoverProfile(business: business);
+        (chat, name) = (p.chat, p.name);
+      } on Object {
+        // Not read: asked all the same.
+      }
+    }
     if (chat != null && chat.isNotEmpty) return await open(chat, draft: draft, tool: tool);
+    if (from == 'discover' && (!context.mounted || !await askFirstChat(context, name))) return;
     final c = await auth.api.startMyChat(body: StartMyChatRequest(businessId: business, from: from));
     await open(c.id, notice: c.notice, draft: draft, tool: tool);
   } on Object catch (e) {
@@ -120,6 +133,20 @@ Future<void> chatWithBusiness(
     _opening.remove(open);
   }
 }
+
+/// Before a first chat with a business found in Discover: what it will see
+/// of the person, in the words of the chat's own notice. Nothing is sent to
+/// it until they agree.
+Future<bool> askFirstChat(BuildContext context, String name) => askSure(
+  context,
+  title: name.isEmpty ? 'Start a chat?' : 'Start a chat with $name?',
+  body:
+      '${name.isEmpty ? 'The business' : name} will see your name and phone number, for your orders and deliveries. '
+      'Messages with businesses can be read by Taskiem to help with your orders.',
+  ok: 'Start the chat',
+  face: name,
+  icon: 'b-chat',
+);
 
 /// The [OpenMyChat]s opening a chat now (a tear-off of the same home is
 /// equal to itself, so one home opens one chat at a time).
@@ -571,6 +598,10 @@ class MyChatData extends ChangeNotifier {
   /// (the server's words).
   String? closed;
 
+  /// Why nothing more can be written here: said as it opens, or by a
+  /// message refused.
+  String? get closedWords => closed ?? chat?.closed;
+
   /// What a change from the menu could not do, said once by the screen.
   String? actionError;
   bool _disposed = false;
@@ -743,7 +774,7 @@ class MyChatData extends ChangeNotifier {
   /// while either side has blocked the other (the server refuses it).
   void typing() {
     final c = chat;
-    if (c == null || c.blocked || c.blockedYou || closed != null) return;
+    if (c == null || c.blocked || c.blockedYou || closedWords != null) return;
     final at = now();
     if (at.difference(_typedAt).abs() < const Duration(seconds: 3)) return;
     _typedAt = at;
@@ -1029,9 +1060,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       opening.then((_) {
         if (!mounted || d.chat == null) return;
         if (tool == 'shop') {
-          openShop(context, d);
+          unawaited(_shop());
         } else if (tool == 'book') {
-          showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, onBooked: (_) => d.refresh());
+          unawaited(_book());
         }
       });
     }
@@ -1133,6 +1164,17 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     send: (reason, note) async => (await d.api.reportBusiness(id: d.id, body: ReportBusinessRequest(reason: reason, note: note, consent: true))).said,
     next: d.chat?.blocked ?? false ? null : (label: 'Block ${d.name}', go: _block),
   );
+
+  /// Their shop, and a service to book: not while you block them
+  /// (unblockFirst).
+  Future<void> _shop({String? item}) async {
+    if (await unblockFirst(context, d, 'order') && mounted) await openShop(context, d, item: item);
+  }
+
+  Future<void> _book({String? service}) async {
+    if (!await unblockFirst(context, d, 'book') || !mounted) return;
+    await showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, service: service, onBooked: (_) => d.refresh());
+  }
 
   Future<void> _block() async {
     final yes = await askSure(
@@ -1587,8 +1629,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     ),
     'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' && c.status != 'void' ? 'Pay' : 'View invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
     // One made already: the same service, another time.
-    'booking' => ((c.reference ?? '').isEmpty ? 'Book' : 'Book again', () => showBookSheet(context, auth: d.auth, link: '', business: d.name, customer: d.base, service: c.serviceId, onBooked: (_) => d.refresh())),
-    'product' => ('See in their shop', () => openShop(context, d, item: c.itemId)),
+    'booking' => ((c.reference ?? '').isEmpty ? 'Book' : 'Book again', () => unawaited(_book(service: c.serviceId))),
+    'product' => ('See in their shop', () => unawaited(_shop(item: c.itemId))),
     'order' => ('View order', () => showMyOrdersSheet(context, d)),
     'delivery' => ('View delivery', () => showMyOrdersSheet(context, d)),
     'saved' when c.saved != null => ('Save this', () => saveSavedCard(context, d.auth, c.saved!)),
@@ -1671,7 +1713,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         builder: (context, _) {
           final c = d.chat;
           final name = d.name;
-          final canSend = c != null && !c.blocked && !c.blockedYou && d.closed == null;
+          final canSend = c != null && !c.blocked && !c.blockedYou && d.closedWords == null;
           final proved = verifiedWords(c?.verified);
           final list = d.lines;
           final now = d.now();
@@ -1709,7 +1751,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                         onMore: c == null ? null : _menu,
                         // Their shop, to browse (shop.dart).
                         actions: [
-                          if (c != null) ChatHeadBar.headButton('Their shop', TkIcon('b-store', size: 22, stroke: 2, color: t.text), () => openShop(context, d)),
+                          if (c != null) ChatHeadBar.headButton('Their shop', TkIcon('b-store', size: 22, stroke: 2, color: t.text), () => unawaited(_shop())),
                         ],
                         // As a people chat's head opens their info: the
                         // business's profile (its photos, hours, shop).
@@ -1873,7 +1915,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                   ),
                   if (c != null && c.askOffers && c.offers == 'unasked' && canSend)
                     _OffersQuestion(name: name, onAnswer: (yes) => _say(d.put(offers: yes), yes ? 'You’ll get offers from $name' : 'No offers from $name'), onDismiss: () => d.put(offersAsked: true)),
-                  if (d.closed != null) _Note(text: d.closed!, stop: true),
+                  if (d.closedWords != null) _Note(text: d.closedWords!, stop: true),
                   if (c != null && c.blocked)
                     _Note(text: 'You blocked $name. They can’t write to you, and you can’t write to them.', action: 'Unblock', onAction: () => _say(d.block(false), 'Unblocked $name')),
                   if (c != null && !c.blocked && c.blockedYou) _Note(text: '$name is not taking messages from you.'),

@@ -301,7 +301,7 @@ func (s *Server) startTool(ctx context.Context, p *Principal, t toolRow, input m
 	}
 	raw, _ := json.Marshal(input)
 	if probs := s.inputProblems(t.Workflow, t.Version, def, raw); len(probs) > 0 {
-		return toolStart{}, toolInputError(probs)
+		return toolStart{}, toolInputError(problemWords(d, probs))
 	}
 	out := toolStart{Care: t.AsksFor(input), Values: toolValues(d, input)}
 	if out.Care == wdcheck.CareAnswers {
@@ -465,6 +465,51 @@ type toolInputError []string
 
 func (e toolInputError) Error() string {
 	return "the values do not fit the tool's form: " + strings.Join(e, "; ")
+}
+
+// problemWords are the values that do not fit a tool's form (the schema's
+// own words: "/: missing property 'ref'") as whoever filled it in reads
+// them: "Order number is missing", by the name the form shows.
+func problemWords(d *wd.Definition, probs []string) []string {
+	schema, _ := d.InputsSchema()
+	props := map[string]any{}
+	if m, ok := schema.(map[string]any); ok {
+		props, _ = m["properties"].(map[string]any)
+	}
+	label := func(name string) string {
+		if p, ok := props[name].(map[string]any); ok {
+			if t, ok := p["title"].(string); ok && t != "" {
+				return t
+			}
+		}
+		return name
+	}
+	out := []string{}
+	add := func(s string) {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, p := range probs {
+		path, why, _ := strings.Cut(p, ": ")
+		name, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+		if _, ok := props[name]; ok {
+			add(label(name) + " does not fit")
+			continue
+		}
+		_, names, missing := strings.Cut(why, "missing propert")
+		if !missing || name != "" {
+			add(p)
+			continue
+		}
+		// "y 'a'", "ies 'a', 'b'": the names are between the quotes.
+		for i, n := range strings.Split(names, "'") {
+			if i%2 == 1 {
+				add(label(n) + " is missing")
+			}
+		}
+	}
+	return out
 }
 
 // --- routes ---

@@ -37,7 +37,7 @@ Example: Tolu opens **Their shop** at Ada's Kitchen, puts 1 jollof rice (₦3,50
 - **Your bag**: what you chose and have not ordered yet.
 - **Pickup**: you go and collect it. **Delivery**: it is brought to you.
 - **Delivery area**: a part of town the business delivers to, with its fee.
-- **Waiting for them to accept**: the business has your order and has not answered.
+- **Sent** (web), or **Waiting for them to accept** (phone): the business has your order and has not answered.
 - **To pay**: money is due now.
 - **Invoice**: a bill from the business.
 - **Receipt**: the proof that a payment was counted. **Credit note**: the proof that the business keeps extra money you paid, for your next bill.
@@ -52,6 +52,8 @@ Example: Tolu opens **Their shop** at Ada's Kitchen, puts 1 jollof rice (₦3,50
 ## Who can use it
 
 Anybody with a Taskiem account that has a phone number. The business sees your name and phone number with your order.
+
+If you are signed in on the web as a **Sales person** or as **Gate** staff, you do not see your chats there. Use the phone app, or a browser where you are not signed in to that business. A cashier, and every other role, can use it.
 
 The business decides if it takes orders in the app, how you get the order and how you pay. Each business is different. Paying from a Taskiem wallet, and text messages, may not be on yet for everybody. Then you do not see **Pay from my wallet**, and you look in the chat for news.
 
@@ -143,6 +145,8 @@ After you press **Place order**, you cannot cancel it by yourself.
 
 Check the business and the amount first. A transfer cannot be called back.
 
+**Pay** shows only when you can pay in Taskiem. If there is no **Pay**, the order says why, such as "You pay once they accept it." or "They will tell you how to pay."
+
 **On the web**
 
 1. Press **Pay** and the amount on the order's card. Or open the tools and press **Pay**.
@@ -156,7 +160,7 @@ Check the business and the amount first. A transfer cannot be called back.
 2. Copy it and send exactly the amount shown from your bank app, before the time runs out.
 3. If the card has no such button, open the tools, tap **Pay**, and tap **Pay** under the order. Its pay page opens.
 
-**What happens next:** pressing **Pay** only gets the page or the number ready. Your money moves when you send it from your bank, or pay by card. When it lands, the order shows **Paid** and a receipt comes in the chat. If an order is not paid in time, it can be cancelled.
+**What happens next:** pressing **Pay** only gets the page or the number ready. Your money moves when you send it from your bank, or pay by card. When it lands, the order shows **Paid** and a receipt comes in the chat. The message or the pay page says how long you have, often a day. An order not paid in time closes and shows **Expired**. You owe nothing for it. Order again if you still want it.
 
 **To undo it:** you cannot. For your money back, write to the business. The business sends refunds, not Taskiem.
 
@@ -173,13 +177,13 @@ Check the business and the amount first. A transfer cannot be called back.
 1. On the invoice's card, tap **Pay by transfer**.
 2. Copy the number and send exactly the amount shown, before the time runs out.
 
-**What happens next:** the card says "Waiting for your transfer", then **Paid** when the money lands. Some businesses take invoices into their own bank account. Then you see "Send" the amount "to their bank account". Put the invoice's number in the description. It is marked paid only after the business sees the money.
+**What happens next:** the card says "Waiting for your transfer", then **Paid** when the money lands. Some businesses take invoices into their own bank account. Then the account opens under the invoice's card, with "Send" the amount "to their bank account". Only that one is real, not an account number typed in a message. Put the invoice's number in the description. It is marked paid only after the business sees the money.
 
 **To undo it:** you cannot call back a transfer. If a number expired, do not send to it. Press **Get a new number**.
 
 ### Tell the business you paid another way
 
-Use this when you paid an invoice in cash, or by a transfer that Taskiem cannot see.
+Use this when you paid an invoice in cash, or by a transfer that Taskiem cannot see. For an order with no invoice, write to the business in the chat and ask it to mark the order as paid. If you paid cash, say when and to whom.
 
 **On the web**
 
@@ -219,7 +223,7 @@ You cannot do this on the web. Write to the business in the chat and send your p
 2. Give stars to the items and to the business. You can leave some empty.
 3. Write a few words if you want, and press **Send**.
 
-A booking cannot be rated on the web. Once sent, stars cannot be changed on the web.
+A booking cannot be rated on the web. Once sent, stars cannot be changed on the web. You can change them in the phone app, also when you gave them on the web.
 
 **On the phone**
 
@@ -281,6 +285,7 @@ Notifications may not be on yet for everybody. If you hear nothing, open the cha
 | "Choose a delivery area." and your area is not there | The business may not deliver there. Choose pickup or ask in the chat. |
 | "Your bag changed", or a line that a price is now different | The shop changed while you were choosing. Read the total again before you order. |
 | "They do not take orders in the app right now. Ask them here in the chat." | The business turned orders off. |
+| "You blocked" the business. "Unblock them to order." | Press **Unblock**, then order. |
 
 If the network fails when you press **Place order**, press it again on the same screen. It does not order twice. If you closed the screen, look in **Your orders** first.
 
@@ -288,14 +293,14 @@ If the network fails when you press **Place order**, press it again on the same 
 
 | What you see | What to do |
 | --- | --- |
-| "You pay once they accept your order. They will tell you here." | Wait. The **Pay** button can show before the business has accepted. |
-| "They take payment for this outside the app. Ask them here how to pay." | Ask in the chat. |
+| "You pay once they accept your order. They will tell you here." | Wait. **Pay** shows when the business accepts. |
+| "They will tell you how to pay.", or "They take payment for this outside the app. Ask them here how to pay." | The business has no way to take payment in Taskiem. Ask in the chat. |
 | The pay page says the business "will send you a way to pay here, or contact you about paying." | The business has no way to pay there yet. Ask in the chat. |
 | "This order waits for you to confirm a new price. Ask them here in the chat." | A price changed. Open the link in the message about it, or write to the business. |
 | "This order was invoiced as" a number ": pay the invoice instead." | Pay with the invoice's card. |
 | "Nothing is due on this order." or "Nothing is left to pay on this order." | It is paid. Do not pay again. |
-| "This order is closed." | It was cancelled, declined or not paid in time. Order again. |
-| "Each pays their own share of this order: pay from the basket in your chat or group." | It is an order you made together. See Order together (`you/order-together`). |
+| "This order is closed." | It was cancelled or declined, or it expired because it was not paid in time. Order again. |
+| "Each pays their own share of this order: pay from the basket in your chat or group.", or "Each of you pays your own share, from the basket in your chat or group." | It is an order you made together. See Order together (`you/order-together`). |
 | "Their bank did not give a number just now. Try again." | Try again in a few minutes. |
 | "They can't give an account number just now" | Use the pay page, or ask how to pay. |
 | "Too many numbers asked for this order. Try again in an hour." | Wait an hour. |

@@ -6,6 +6,7 @@ import {
   mayHaveReached,
   openProblem,
   pageLink,
+  pinWay,
   refusalTitle,
   requestDone,
   requestKey,
@@ -268,5 +269,7 @@ describe("the wallet's words", () => {
       expect(refusalTitle(c), c).toBeTruthy();
     expect(refusalTitle("no_bank_account")).toBe("Add your bank account first");
     expect(refusalTitle("whatever")).toBeUndefined();
+    // The PIN's own get a button to it.
+    expect([pinWay("no_pin"), pinWay("pin_locked"), pinWay("pin_wrong"), pinWay(undefined)]).toEqual(["Set a PIN", "Change your PIN", undefined, undefined]);
   });
 });

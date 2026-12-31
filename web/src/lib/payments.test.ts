@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api";
 import {
   PAY_FIELDS,
   limitProblem,
@@ -9,7 +10,9 @@ import {
   payBody,
   payButtonWords,
   payFieldProblem,
+  payNotHeard,
   payWarnings,
+  sharesWord,
   payeeName,
   paymentState,
   paymentStatus,
@@ -18,6 +21,7 @@ import {
   purposeWords,
   type Payment,
 } from "./payments";
+import { setYouMoney } from "./youMoney";
 
 const base: Payment = {
   id: "p1",
@@ -148,16 +152,44 @@ describe("field problems", () => {
   });
 });
 
+describe("a payment sent with its proof and not answered", () => {
+  it("may have gone, unless Taskiem said why it did not", () => {
+    expect(payNotHeard(new ApiError(0, "offline"))).toBe(true);
+    expect(payNotHeard(new ApiError(502, "Bad gateway"))).toBe(true);
+    expect(payNotHeard(new ApiError(503, "The bank is not answering", [], { code: "no_bank" }))).toBe(false);
+    expect(payNotHeard(new ApiError(403, "Wrong PIN", [], { code: "pin_wrong" }))).toBe(false);
+    expect(payNotHeard(undefined)).toBe(false);
+  });
+});
+
 describe("what the person confirming sees", () => {
   it("puts a changed account first, in red", () => {
     const w = payWarnings({ ...base, changed_account: true, first_payment: true, again: true });
     expect(w.map((x) => x.key)).toEqual(["changed", "again", "first"]);
     expect(w[0]?.tone).toBe("danger");
     expect(w[0]?.words).toContain("Not the account you paid Bayo Rice Mills before (GTBank ••6789)");
+    expect(w[0]?.words).toContain("The owner's OK is asked for a changed account.");
+    // On You there is no owner.
+    setYouMoney(true);
+    expect(payWarnings({ ...base, changed_account: true })[0]?.words).toMatch(/on a number you know before paying\.$/);
+    setYouMoney(false);
     expect(w[1]?.words).toBe("You paid Bayo Rice Mills ₦45,000 in the last day. Pay again only if you mean to.");
   });
-  it("says when the bank's name is not known yet", () => {
-    expect(payWarnings({ ...base, account_name: null }).map((x) => x.key)).toEqual(["unchecked"]);
+  it("says when the bank's name shares nothing with the name it was saved under", () => {
+    const bola = { ...base, saved_id: "s1", payee: "Bola", account_name: "ADA OBI STORES", first_payment: true };
+    const w = payWarnings(bola);
+    expect(w.map((x) => x.key)).toEqual(["other_name", "first"]);
+    expect(w[0]?.words).toBe("You saved this as Bola; the bank says ADA OBI STORES. Check it is the right person before you pay.");
+    expect(payWarnings({ ...bola, payee: "Ada (rice)" }).map((x) => x.key)).toEqual(["first"]);
+    expect(payWarnings({ ...bola, saved_id: null }).map((x) => x.key)).toEqual(["first"]);
+    // Known already: paid before, or paid now.
+    expect(payWarnings({ ...bola, first_payment: false })).toEqual([]);
+    expect(sharesWord("Ádé", "ADE BELLO")).toBe(true);
+    expect(sharesWord("???", "ADE BELLO")).toBe(true);
+  });
+  it("says when the bank could not name the account", () => {
+    const w = payWarnings({ ...base, account_name: null });
+    expect(w.map((x) => x.words)).toEqual(["The bank could not name this account. Check the number with them."]);
     expect(payWarnings(base)).toEqual([]);
     // A phone or a meter has no bank's name to check.
     expect(payWarnings({ ...base, kind: "bill", account_name: null, first_payment: true })).toEqual([]);

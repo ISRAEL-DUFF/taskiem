@@ -26,7 +26,7 @@ import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill, cardDecoration, onChatCard;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'made_tools.dart' show MadeAnswerCard, MadeRun, SchemaField, schemaFields;
 import 'my_chat.dart' show MyChatData, sayFailure;
 import 'words.dart' show CardTone, naira;
@@ -167,7 +167,10 @@ class _TheirToolSheetState extends State<TheirToolSheet> {
   }
 
   String _say(Object e) {
-    if (e is ApiError && e.status == 422) return 'Some details don’t fit. Check them and try again.';
+    if (e is ApiError && e.status == 422) {
+      final why = ((e.body['problems'] as List?) ?? const []).whereType<String>().join('; ');
+      return why.isEmpty ? 'Some answers do not fit. Check them and try again.' : 'Some answers do not fit: $why.';
+    }
     return sayFailure(e);
   }
 
@@ -407,10 +410,21 @@ class TheirRuns extends ChangeNotifier {
   }
 }
 
+/// Ordering, booking and their tools wait while you block them (the
+/// server refuses them too): Unblock is offered in their place; false when
+/// they stay blocked.
+Future<bool> unblockFirst(BuildContext context, MyChatData d, String to) async {
+  if (d.chat?.blocked != true) return true;
+  if (!await askSure(context, title: 'You blocked ${d.name}', body: 'Unblock them to $to.', ok: 'Unblock', face: d.name)) return false;
+  final done = await d.block(false);
+  if (!done && context.mounted && d.actionError != null) showTkToast(context, d.actionError!, error: true);
+  return done;
+}
+
 /// A button on an answer pressed: the tool it opens, filled in.
 Future<void> pressTheirButton(BuildContext context, MyChatData d, ToolButton b) async {
   final token = b.token;
-  if (token == null) return;
+  if (token == null || !await unblockFirst(context, d, 'use this')) return;
   try {
     final p = await d.api.pressMyChatToolButton(id: d.id, token: token);
     final all = await theirTools(d);
@@ -437,7 +451,8 @@ class TheirAnswer extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final a = run.answer;
-    final reference = run.id.substring(0, 8).toUpperCase();
+    // The end of its id: its start is the time, the same for two close by.
+    final reference = run.id.substring(run.id.length - 8).toUpperCase();
     if (a == null || run.going) {
       return _note(
         context,

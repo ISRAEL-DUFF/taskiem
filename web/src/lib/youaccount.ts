@@ -144,7 +144,7 @@ export type DeleteProof = "code" | "passkey" | "password";
 
 /** Which proofs the account has: a code to its phone, its passkey (where
  * the browser has passkeys), its password. */
-export function deleteProofs(phone: string | null | undefined, factors: { passkey: boolean; password: boolean } | undefined, passkeys: boolean): DeleteProof[] {
+export function deleteProofs(phone: string | null | undefined, factors: { passkey: boolean; password?: boolean } | undefined, passkeys: boolean): DeleteProof[] {
   const out: DeleteProof[] = [];
   if (phone) out.push("code");
   if (factors?.passkey && passkeys) out.push("passkey");

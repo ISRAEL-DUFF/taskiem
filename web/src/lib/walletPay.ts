@@ -39,6 +39,10 @@ export function walletPayBody(pays: WalletPays, amountKobo?: number): Record<str
   return out;
 }
 
+/** The sheet's title for how the payment stands: "Paid" only once it is. */
+export const walletPayHead = (status: string): string =>
+  status === "prepared" ? "Check and pay" : status === "paid" ? "Paid from your wallet" : ["sending", "unknown"].includes(status) ? "Sending" : status === "waiting_ok" ? "Waiting for an OK" : "Not paid";
+
 /** A key for one payment from the wallet: the same request sent again (Try
  * again after the network failed, or Taskiem could not finish) takes the
  * same key, so it is made once. */

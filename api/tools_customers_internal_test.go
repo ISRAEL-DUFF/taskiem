@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -78,5 +79,28 @@ func TestCustomerAnswerLongList(t *testing.T) {
 	w := customerAnswerWords(lang.EN, a)
 	if !strings.HasSuffix(w, "…and 4 more.") || strings.Contains(w, "app") || strings.Count(w, "9:00") != 10 {
 		t.Errorf("words: %q", w)
+	}
+}
+
+// Two answers asked for close together have their own references: the end
+// of a run's id, not its start (the time).
+func TestRunReference(t *testing.T) {
+	a, b := uuid.MustParse("019a7c10-1111-7000-8000-0000beefcafe"), uuid.MustParse("019a7c10-1111-7000-8000-00001234abcd")
+	if runReference(a) != "BEEFCAFE" || runReference(b) != "1234ABCD" {
+		t.Errorf("references: %s %s", runReference(a), runReference(b))
+	}
+}
+
+// A saved address says its area once, however it was typed.
+func TestDeliverToSaysTheAreaOnce(t *testing.T) {
+	for _, c := range []struct{ line, area, want string }{
+		{"12 Allen Avenue", "Ikeja", "12 Allen Avenue, Ikeja"},
+		{"12 Allen Avenue, Ikeja", "ikeja", "12 Allen Avenue, Ikeja"},
+		{"3 New Yaba", "Aba", "3 New Yaba, Aba"},
+		{"Yaba", "Yaba", "Yaba"},
+	} {
+		if got := (savedAddress{Line: c.line, Area: c.area}).deliverTo().Address; got != c.want {
+			t.Errorf("%q in %q: %q, want %q", c.line, c.area, got, c.want)
+		}
 	}
 }

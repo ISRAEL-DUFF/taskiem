@@ -318,7 +318,14 @@ void main() {
     fast = false;
     await typeArea(t, 'Yab');
 
+    // The first chat with them is asked about first: not agreed, nothing
+    // is sent to the business.
     await press(t, find.bySemanticsLabel('Chat with Mama’s Kitchen'));
+    expect(find.textContaining('will see your name and phone number'), findsOneWidget);
+    await press(t, find.text('Not now'));
+    expect(api.sent('POST', '/v1/me/chats'), isEmpty);
+    await press(t, find.bySemanticsLabel('Chat with Mama’s Kitchen'));
+    await press(t, find.text('Start the chat'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
     expect(find.text('Open now, closes at 18:00'), findsOneWidget, reason: 'the conversation is open');
     await drain(t);
@@ -376,6 +383,7 @@ void main() {
 
     // Chat from a row starts the chat, as from a card.
     await press(t, find.bySemanticsLabel('Chat with Kemi Fabrics'));
+    await press(t, find.text('Start the chat'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b3', 'from': 'discover'});
     await drain(t);
   });
@@ -457,6 +465,7 @@ void main() {
     await press(t, find.text('Done'));
 
     await press(t, find.text('Their shop'));
+    await press(t, find.text('Start the chat'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
     expect(find.text('Mama’s Kitchen has nothing in their shop yet'), findsOneWidget, reason: 'the shop opened over the chat');
     await drain(t);

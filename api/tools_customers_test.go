@@ -225,7 +225,9 @@ func TestCustomerToolsInTheApp(t *testing.T) {
 	}
 
 	// Yes, always: this tool only reads.
-	tolu.must(422, "POST", "/v1/me/chats/"+id+"/tools/order-status/start", map[string]any{"input": map[string]any{}})
+	if r := tolu.must(422, "POST", "/v1/me/chats/"+id+"/tools/order-status/start", map[string]any{"input": map[string]any{}}); toJSON(r["problems"]) != `["Order number is missing"]` {
+		t.Errorf("a value left out: %v", r)
+	}
 	st := tolu.must(200, "POST", "/v1/me/chats/"+id+"/tools/order-status/start", map[string]any{"input": map[string]any{"ref": "A-100"}})
 	if st["care"] != "yes" || st["confirm"] == nil || st["run_id"] != nil || toJSON(st["values"]) != `[{"label":"Order number","name":"ref","value":"A-100"}]` {
 		t.Fatalf("start: %v", st)
@@ -272,6 +274,18 @@ func TestCustomerToolsInTheApp(t *testing.T) {
 	if p["command"] != "track" || toJSON(p["inputs"]) != `{"ref":"A-100"}` {
 		t.Errorf("pressed: %v", p)
 	}
+
+	// Nor are the tools of a business the person blocks run, by its form
+	// or a button on an answer.
+	asked := tolu.must(200, "POST", "/v1/me/chats/"+id+"/tools/order-status/start", map[string]any{"input": map[string]any{"ref": "A-100"}})
+	tolu.must(200, "POST", "/v1/me/chats/"+id+"/block", nil)
+	for path, body := range map[string]any{"/tools/order-status/start": map[string]any{"input": map[string]any{"ref": "A-100"}}, "/tools/buttons/" + token: nil,
+		"/tools/order-status/confirm": map[string]any{"confirm": asked["confirm"], "input": map[string]any{"ref": "A-100"}}} {
+		if e := tolu.must(409, "POST", "/v1/me/chats/"+id+path, body); e["you_blocked"] != true || !strings.HasSuffix(e["error"].(string), ". Unblock them to use this.") {
+			t.Errorf("%s after blocking: %v", path, e)
+		}
+	}
+	tolu.must(200, "DELETE", "/v1/me/chats/"+id+"/block", nil)
 
 	// The business blocks them: its tools are shut to them.
 	thread := ""

@@ -989,6 +989,7 @@ void main() {
         : answer({}, 204);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutAccountPage(auth: api.auth())));
     await settle(t);
+    expect(find.text('If you change it or remove it, withdrawals stop for 24 hours.'), findsOneWidget);
     await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
     await press(t, find.text('Save'));
     expect(find.text('Change your bank account to GTBank ••0000'), findsOneWidget);
@@ -1002,6 +1003,11 @@ void main() {
     expect(find.text('Change your bank account to GTBank ••0000'), findsNothing, reason: 'the PIN sheet closed');
     // No PIN to give: the server's own words.
     await press(t, find.text('Remove it'));
+    expect(find.text('Remove your bank account?'), findsOneWidget, reason: 'asked before it is removed');
+    await press(t, find.text('Not now'));
+    expect(api.sent('DELETE', '/v1/me/payout-account'), isEmpty);
+    await press(t, find.text('Remove it'));
+    await press(t, find.text('Remove'));
     expect(find.text('Set a PIN, or add a passkey under Account, first: the change to your bank account needs one.'), findsOneWidget);
     await drain(t);
   });

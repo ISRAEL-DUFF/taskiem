@@ -1,6 +1,7 @@
 package saved
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -549,6 +550,21 @@ func SamePerson(saved []string, bankName string) bool {
 		}
 	}
 	return true
+}
+
+// SharesWord says whether two names have a word in common (letters and
+// marks aside), so "Bola" and "ADA OBI STORES" do not. True when either
+// has no word to compare. The web's sharesWord (lib/payments.ts) and the
+// phone's (chat/pay_sheet.dart) read names the same way.
+func SharesWord(a, b string) bool {
+	words := func(s string) []string {
+		return slices.DeleteFunc(wordRe.FindAllString(lang.Fold(s), -1), func(w string) bool { return len(w) < 2 })
+	}
+	x, y := words(a), words(b)
+	if len(x) == 0 || len(y) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(x, func(w string) bool { return slices.Contains(y, w) })
 }
 
 // Whose is a saved thing's person words: its title's, else its name's.

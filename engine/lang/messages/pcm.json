@@ -7028,6 +7028,14 @@
       "text": "Dem don remove the authenticator app from your Taskiem account. No be you? Send *sign out everywhere*.",
       "reviewed": false
     },
+    "account.told.bank_changed": {
+      "text": "Your bank account for withdrawals na {bank} {account} now. Withdrawals go reach am for 24 hours time. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.bank_removed": {
+      "text": "Dem don remove your bank account for withdrawals, {bank} {account}. The next one wey you save go dey get withdrawals after 24 hours. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
     "account.told.fingerprint": {
       "text": "Dem don turn on pay by fingerprint for your Taskiem account, for {name}. No be you? Send *sign out everywhere*.",
       "reviewed": false

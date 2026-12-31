@@ -220,7 +220,7 @@ func (s *Server) payWays(ctx context.Context, pay InvoicePay, tokenHash []byte, 
 			case o.Status == "open" && o.ExpiresAt != nil && o.ExpiresAt.After(now):
 				left := o.ExpiresAt.Sub(now).Round(time.Minute)
 				v.Account = &accountView{Number: o.AccountNumber, Bank: o.BankName, Name: o.AccountName, Amount: invoicing.Naira(o.AmountKobo),
-					Until: "Valid until " + o.ExpiresAt.In(lagos).Format("15:04") + " (Lagos time)", Left: minutesLeft(left),
+					Until: "Valid until " + untilWhen(*o.ExpiresAt, now) + " (Lagos time)", Left: minutesLeft(left),
 					Late: lateWords[o.OnLate], Wrong: wrongWords[o.OnWrongAmount]}
 				v.TransferLabel, refresh = "Get a new account number", 30
 			case o.Status == "open" || o.Status == "requested":

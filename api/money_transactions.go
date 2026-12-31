@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -98,6 +99,9 @@ func (s *Server) listMovements(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if err := s.ownMoney(r.Context(), tenant, list); err != nil {
+			return err
+		}
 		out["entries"] = list
 		if next != nil {
 			out["next"] = next.String()
@@ -115,6 +119,20 @@ func (s *Server) listMovements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ownMoney takes out of a person's own movements (You) what is a
+// business's: nothing there waits to be matched to an invoice, and none of
+// it is "not counted yet" (docs/spec/personal-money.md §7).
+func (s *Server) ownMoney(ctx context.Context, tenant uuid.UUID, list []moneyreport.Movement) error {
+	you, err := s.inMoneySpace(ctx, tenant)
+	if err != nil || !you {
+		return err
+	}
+	for i := range list {
+		list[i].ToMatch, list[i].LeftKobo = false, nil
+	}
+	return nil
 }
 
 // maxPayersRead is how many payments a search by the payer's name reads,
@@ -195,6 +213,11 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			return pgx.ErrNoRows
 		}
+		one := []moneyreport.Movement{d.Movement}
+		if err = s.ownMoney(r.Context(), tenant, one); err != nil {
+			return err
+		}
+		d.Movement = one[0]
 		if removable, err = moneylog.Removable(r.Context(), tx, tenant, d.MovementID); err != nil {
 			return err
 		}

@@ -53,6 +53,9 @@ type linkService struct {
 	PriceKobo   *int64 `json:"price_kobo,omitempty"`
 	Description string `json:"description,omitempty"`
 	Category    string `json:"category,omitempty"`
+	// Pays says how a booking made in the app is paid for, by the
+	// business's own rule (bookingPays); empty on a link's services.
+	Pays string `json:"pays,omitempty"`
 }
 
 // theirBooking is what their storefront's booking offers, read in their

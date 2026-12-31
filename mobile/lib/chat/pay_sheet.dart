@@ -252,6 +252,18 @@ String paymentWhere(Payment p) {
   return [if (p.payee.isNotEmpty && p.payee.toLowerCase() != name.toLowerCase() && (p.account.isEmpty || !p.payee.contains(p.account))) p.payee, p.bankName, p.account].where((x) => x.isNotEmpty).join(' · ');
 }
 
+/// What the bank's name says against a prepared payment: that the bank
+/// could not name the account, or that a saved account not paid before is
+/// in a name with no word of the one it was saved under (lib/payments.ts
+/// payWarnings). Null when there is nothing to say.
+String? payNameWarning(Payment p) {
+  if (p.status != 'prepared' || p.kind == 'bill' || p.bill != null) return null;
+  final bank = p.accountName is String ? (p.accountName as String).trim() : '';
+  if (bank.isEmpty) return 'The bank could not name this account. Check the number with them.';
+  if (p.savedId == null || !(p.firstPayment == true || p.changedAccount == true) || sharesWord(p.payee, bank)) return null;
+  return 'You saved this as ${p.payee}; the bank says $bank. Check it is the right person before you pay.';
+}
+
 /// Why a payment waits for the owner's OK, in words.
 String needsOkWords(String needs) => [
   for (final n in needs.split(','))
@@ -277,6 +289,22 @@ bool sameName(String said, String bank) {
   final a = words(said), b = words(bank);
   if (a.isEmpty || b.isEmpty) return true;
   return a.every(b.contains) || b.every(a.contains);
+}
+
+/// Letters without the marks names here are written with ("ádé" is "ade").
+String _unmarked(String s) {
+  const plain = {'a': 'áàâǎāãä', 'e': 'éèêěēẹë', 'i': 'íìîǐīịï', 'o': 'óòôǒōọõö', 'u': 'úùûǔūụü', 'n': 'ńǹṅñ', 's': 'ṣ', 'm': 'ḿ', 'c': 'ç'};
+  var out = s.replaceAll(RegExp('[\u0300-\u036f]'), '');
+  plain.forEach((to, from) => out = out.replaceAll(RegExp('[$from]'), to));
+  return out;
+}
+
+/// Whether two names have a word in common, marks and capitals aside; true
+/// when either has none to compare (lib/payments.ts sharesWord).
+bool sharesWord(String a, String b) {
+  List<String> words(String s) => RegExp('[a-z0-9]+').allMatches(_unmarked(s.toLowerCase())).map((m) => m[0]!).where((w) => w.length > 1).toList();
+  final x = words(a), y = words(b);
+  return x.isEmpty || y.isEmpty || x.any(y.contains);
 }
 
 /// The name a message (or a photo: [saidIn]) gave against the bank's, in
@@ -1440,6 +1468,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final differs = p.accountName is String && _page.said.trim().isNotEmpty && !sameName(_page.said, p.accountName as String);
     final warnings = <Widget>[
       if (differs) _warn('b-alert', look.orangeInk, 'The ${_page.saidIn} says ${_page.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
+      if (payNameWarning(p) case final w?) _warn('b-alert', t.danger, w),
       if (p.changedAccount == true) _warn('b-warn', t.danger, 'The account changed since they were last paid. Check the new number with them by phone first: the owner’s OK is asked before it goes.'),
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
@@ -1509,7 +1538,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
             // is shared once it is paid.
             // What a payment from the wallet pays is told by Taskiem
             // itself (the order counted, the share marked with its line).
-            if (!bill && p.pays == null)
+            if (!bill && p.pays == null && (p.mayTell == true || _page.saveNumber != null || !_page.auth.isYou))
             TkSection(
               title: 'After paying',
               inset: 12,
@@ -1521,7 +1550,8 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                     on: _tell,
                     onChanged: (v) => setState(() => _tell = v),
                   )
-                else
+                // On You no bell reminds: the paid payment has its receipt to send.
+                else if (!_page.auth.isYou)
                   TkSwitchRow(
                     label: 'Send them a receipt',
                     hint: 'Once it is paid, your bell reminds you to send it.',

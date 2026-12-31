@@ -8,6 +8,7 @@ import {
   nextAsk,
   pressable,
   pressErrorWords,
+  runReference,
   startErrorWords,
   stillGoing,
   valuesLine,
@@ -79,6 +80,8 @@ describe("pressErrorWords", () => {
 describe("startErrorWords", () => {
   it("says a refusal plainly", () => {
     expect(startErrorWords(new ApiError(403, "only managers can start Log"))).toBe("This tool is not yours to use: only managers can start Log.");
+    expect(startErrorWords(new ApiError(403, "Only managers can start Log."))).toBe("This tool is not yours to use: Only managers can start Log.");
+    expect(runReference("019a7c10-1111-7000-8000-0000beefcafe")).toBe("BEEFCAFE");
     expect(startErrorWords(new ApiError(404, "no tool /x"))).toMatch(/not there any more/);
     expect(startErrorWords(new ApiError(422, "the values do not fit the tool's form", ["amount: must be a number"]))).toBe("Some answers do not fit: amount: must be a number.");
     expect(startErrorWords(new ApiError(429, "the plan's 100 runs a day are used; more tomorrow"))).toBe("Not started: the plan's 100 runs a day are used; more tomorrow");

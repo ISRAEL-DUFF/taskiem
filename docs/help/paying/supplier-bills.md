@@ -416,7 +416,7 @@ They come in the bell. They also come on WhatsApp, Telegram or Slack to people w
 | "There is no way to pay Bayo Rice Mills from Taskiem yet: they have given no account number or payment page." | Pay them another way, then say so on the bill. |
 | "Bayo Rice Mills has not given your business an account number to pay into; pay on the invoice's page instead" | The supplier has no Taskiem wallet and has given you no number. Nothing was paid. Pay on their page. |
 | "That PIN is not right. 4 tries left." | Type it again. After five wrong tries it locks for 15 minutes. |
-| "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Wait 15 minutes, or use your passkey. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until 14:35. Use your passkey instead." | Wait 15 minutes, or use your passkey. |
 | "A PIN pays up to ₦100,000 at a time: confirm this one with your fingerprint or passkey." | Confirm with one of those. |
 | "Over ₦500,000: confirm with your passkey." | Use a passkey. |
 | "You send this for approval: Ask to pay from wallet." | You may not pay at once. Use **Ask to pay from wallet**. |

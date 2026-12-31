@@ -13,6 +13,8 @@ export interface LinkService {
   price_kobo?: number;
   description?: string;
   category?: string;
+  /** In a person's chat: how a booking of it is paid for. */
+  pays?: string;
 }
 
 export interface LinkServices {
@@ -86,6 +88,7 @@ export function bookLine(s: LinkServices): string {
   return `${n} ${n === 1 ? "service" : "services"} · choose a time`;
 }
 
-/** How a booking is paid from the conversation. */
+/** How a booking is paid from a linked business's conversation (a person's
+ * chat shows the service's own `pays`). */
 export const bookPayWords = (business: string) =>
   `You pay ${business} at the appointment, or as you agree with them.`;

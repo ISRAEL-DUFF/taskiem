@@ -6836,6 +6836,14 @@
       "text": "Ewepụla ngwa authenticator n'akaụntụ Taskiem gị. Ọ bụghị gị? Ziga *sign out everywhere*.",
       "reviewed": false
     },
+    "account.told.bank_changed": {
+      "text": "Akaụntụ ụlọ akụ gị maka iwepụ ego bụ {bank} {account} ugbu a. Ego i wepụrụ ga-eru ya mgbe awa 24 gachara. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.bank_removed": {
+      "text": "Ewepụla akaụntụ ụlọ akụ gị maka iwepụ ego, {bank} {account}. Nke ọzọ ị chekwara ga-anata ego mgbe awa 24 gachara. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
     "account.told.fingerprint": {
       "text": "Agbanyela ịkwụ ụgwọ site na mbipụta mkpịsị aka maka akaụntụ Taskiem gị, na {name}. Ọ bụghị gị? Ziga *sign out everywhere*.",
       "reviewed": false

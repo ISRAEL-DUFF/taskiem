@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/engine/alerts"
 )
 
 // Money on You after review (docs/spec/personal-money.md, As built: phase
@@ -189,11 +191,16 @@ func TestYouWithdrawOutcomesAreTold(t *testing.T) {
 	var out bool
 	for _, e := range list {
 		if m := e.(map[string]any); m["direction"] == "out" && m["amount_kobo"] == float64(500_000) {
-			out = true
+			// Where it went, never its key.
+			out = m["paid_to"] == "GTBank ••6789" && m["paid_for"] == "Withdrawal" && m["description"] == nil
 		}
 	}
 	if !out {
 		t.Fatalf("the withdrawal on Transactions: %v", list)
+	}
+	day := time.Now().In(time.FixedZone("WAT", 3600)).Format("2006-01-02")
+	if st, _, body := tolu.rawGet(t, "/v1/me/statement?format=pdf&from="+day+"&to="+day); st != 200 || !pdfDraws(t, []byte(body), "Withdrawal to GTBank ••6789") {
+		t.Fatalf("the withdrawal on the statement: %d", st)
 	}
 
 	// Failed: the wallet's limit at iswallet; told, and not counted.
@@ -256,6 +263,16 @@ func TestYouBankAccountIsGuarded(t *testing.T) {
 	w := newYouWorld(t)
 	tolu, toluID, _ := w.walletReady(t, "+2348031112321", "dev-tolu")
 	pushed := w.youPushes(t, tolu, "/tolu")
+	// Told by email too, as every change of the account.
+	mail := &fakeMail{}
+	w.srv.Alerts = &alerts.Alerter{Mailer: mail, From: "ops@taskiem.test"}
+	w.srv.PublicURL = "https://app.taskiem.test"
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET email = 'tolu@ade.test', email_verified_at = now() WHERE id = $1`, toluID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE user_devices SET proved_at = now(), proved_by = 'email' WHERE user_id = $1`, toluID); err != nil {
+		t.Fatal(err)
+	}
 	platform := "ffffffff-ffff-ffff-ffff-ffffffffffff"
 	if got := tolu.must(200, "GET", "/v1/me/payout-account", nil)["account"].(map[string]any); got["bank"] != "GTBank" {
 		t.Fatalf("the bank's name from the list: %v", got)
@@ -299,6 +316,13 @@ func TestYouBankAccountIsGuarded(t *testing.T) {
 	if got := pushed(); len(got) != 1 || !strings.HasPrefix(got[0], "Your bank account: Your bank account changed to GTBank ••3334.") {
 		t.Fatalf("pushed: %q", got)
 	}
+	w.srv.WaitBackground()
+	if got := strings.Join(mail.all(), "\n"); !strings.Contains(got, "Your Taskiem account changed") || !strings.Contains(got, "is now GTBank ••3334") || strings.Contains(got, "1112223334") {
+		t.Fatalf("the change told by email: %q", got)
+	}
+	if got := tolu.must(200, "GET", "/v1/me/payout-account", nil); got["withdraw_from"] == nil {
+		t.Fatalf("the wait on the account: %v", got)
+	}
 	if n := auditCount(t, w.world, platform, "you.bank_account.change"); n != 2 {
 		t.Fatalf("the change audited: %d", n)
 	}
@@ -322,6 +346,10 @@ func TestYouBankAccountIsGuarded(t *testing.T) {
 	tolu.must(204, "DELETE", "/v1/me/payout-account", map[string]any{"pin": "4829"})
 	if got := pushed(); len(got) != 2 || !strings.Contains(got[1], "••3334 was removed") {
 		t.Fatalf("pushed: %q", got)
+	}
+	w.srv.WaitBackground()
+	if got := strings.Join(mail.all(), "\n"); !strings.Contains(got, "GTBank ••3334, was removed") {
+		t.Fatalf("the removal told by email: %q", got)
 	}
 	if n := auditCount(t, w.world, platform, "you.bank_account.remove"); n != 1 {
 		t.Fatalf("the removal audited: %d", n)
@@ -515,13 +543,19 @@ func TestYouMoneyInPushCanBeTurnedOff(t *testing.T) {
 // and name, in the PDF and the CSV.
 func TestYouStatementNamesTheAccount(t *testing.T) {
 	w := newYouWorld(t)
-	tolu, _ := w.person(t, "+2348031112371", "dev-tolu")
+	tolu, toluID := w.person(t, "+2348031112371", "dev-tolu")
 	open := tolu.must(201, "POST", "/v1/me/wallet", map[string]any{"email": "tolu@ade.test", "bvn": "22212345678"})
 	number := open["wallet"].(map[string]any)["account_number"].(string)
+	_, wallet, ref := w.space(t, toluID)
+	w.credit(t, wallet, ref, number, "s1", 2_000_000, "CHIDI OKEKE")
 	day := time.Now().In(time.FixedZone("WAT", 3600)).Format("2006-01-02")
 	st, _, body := tolu.rawGet(t, "/v1/me/statement?format=pdf&from="+day+"&to="+day)
 	if st != 200 || !pdfDraws(t, []byte(body), "Account "+number+", Wema Bank") || !pdfDraws(t, []byte(body), "In the name of Tolu Ade") {
 		t.Fatalf("the PDF's header: %d", st)
+	}
+	// Who it came from, as the bank said, in ordinary letters.
+	if !pdfDraws(t, []byte(body), "Money in from Chidi Okeke") {
+		t.Fatal("the PDF does not say who the money came from")
 	}
 	st, _, csv := tolu.rawGet(t, "/v1/me/statement?from="+day+"&to="+day)
 	if st != 200 || !strings.HasPrefix(csv, "Statement of,Tolu Ade\nAccount number,"+number+"\nBank,Wema Bank\nPeriod,"+day+" to "+day+"\n\ndate,entry_id,") {

@@ -545,6 +545,7 @@ void main() {
     expect(appPath(link), isTrue);
     expect(youChatOf(link), isNull);
     expect(youRouteOf(link!), (page: YouPage.standing, id: '', ref: '', tool: null));
+    expect(youRouteOf('/you/settings/payout'), (page: YouPage.payout, id: '', ref: '', tool: null));
     expect(routeOf(link).screen, RouteScreen.youPage, reason: 'opened over a business’s home too');
     expect(youRouteOf('/you/settings'), (page: YouPage.chats, id: '', ref: '', tool: null));
   });

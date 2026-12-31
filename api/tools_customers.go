@@ -216,6 +216,9 @@ func (s *Server) startForCustomer(ctx context.Context, tenant uuid.UUID, c custo
 	}
 	raw, _ := json.Marshal(c.input)
 	if probs := s.inputProblems(c.tool.Workflow, c.tool.Version, c.def, raw); len(probs) > 0 {
+		if d, err := s.definitionFor(c.tool.Workflow, c.tool.Version, c.def); err == nil {
+			probs = problemWords(d, probs)
+		}
 		return uuid.Nil, false, toolInputError(probs)
 	}
 	trigger := map[string]any{"type": "manual", "channel": c.channel, "body": c.input, "tool": c.tool.Command}

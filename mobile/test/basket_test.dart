@@ -65,8 +65,45 @@ void main() {
     expect(basketHolderWords(basket(state: 'placed', order: placedOrder)), '');
     expect(basketShareWords(BasketShare.fromJson({'items_kobo': 300000, 'delivery_kobo': 33333, 'amount_kobo': 333333, 'paid': false, 'refund_due': false, 'card_sent': false})),
         '₦3,333.33: items ₦3,000 and delivery ₦333.33');
-    expect(basketPayNote(false, 'Mama’s Kitchen'), contains('takes no payment in the app, so you pay for everyone'));
+    expect(basketPayNote(false, 'Mama’s Kitchen'), contains('can’t take each person’s share in the app, so you pay for everyone'));
     expect(basketPayNote(true, 'Mama’s Kitchen'), contains('equal part of the delivery'));
+    expect(basketPayNote(true, 'Mama’s Kitchen', 'at_order'), contains('24 hours to pay once you place it'));
+    expect(basketPayNote(true, 'Mama’s Kitchen', 'after_accept'), contains('Once Mama’s Kitchen accepts, you all have 24 hours to pay'));
+  });
+
+  test('until when the shares are paid', () {
+    final at = DateTime(2026, 11, 18, 10);
+    Basket placed(Map<String, dynamic> o, [String payment = 'each']) => basket(state: 'placed', payment: payment, order: {...placedOrder, ...o}, shares: true);
+    final by = DateTime(2026, 11, 19, 9, 30).toUtc().toIso8601String();
+    expect(basketSharesBy(placed({'pay_by': by}), at), startsWith('Pay your shares by 09:30 tomorrow.'));
+    expect(basketSharesBy(placed({'status': 'received'}), at), contains('once Mama’s Kitchen accepts, you all have 24 hours'));
+    expect(basketSharesBy(placed({'status': 'paid', 'left_kobo': 0}), at), '');
+    expect(basketSharesBy(placed({'pay_by': by}, 'all'), at), '');
+  });
+
+  testWidgets('delivery: the default saved address is offered, and placed with', (t) async {
+    phone(t);
+    final api = Api();
+    final b = basketJson(state: 'closed')..['fulfilment'] = 'delivery';
+    (b['shop'] as Map)['delivery'] = true;
+    api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+    api.routes['GET /v1/me/addresses'] = (_) => {
+      'addresses': [
+        for (final (id, label, line) in [('a1', 'Work', '4 Broad Street'), ('a2', 'Home', '7 Allen Avenue')])
+          {'id': id, 'label': label, 'line': line, 'area': 'Ikeja', 'landmark': '', 'default': id == 'a2', 'created_at': '2026-11-18T10:00:00Z', 'updated_at': '2026-11-18T10:00:00Z'},
+      ],
+    };
+    api.routes['POST /v1/me/baskets/b1/place'] = (_) => {'basket': b, 'order': {'reference': 'MA-1'}};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketScreen(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    await press(t, find.text('Place the order'));
+    expect(find.text('7 Allen Avenue, Ikeja'), findsOneWidget);
+    await press(t, find.text('Change'));
+    await press(t, find.text('Work'));
+    expect(find.text('4 Broad Street, Ikeja'), findsOneWidget);
+    await press(t, find.text('Place the order').last);
+    expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single), {'payment': 'all', 'address_id': 'a1', 'note': '', 'total_kobo': 750000});
+    await drain(t);
   });
 
   test('what each may do (C1, C2)', () {
@@ -180,7 +217,7 @@ void main() {
     // Closed, then placed: the business takes no payment in the app.
     await press(t, find.text('Close the basket'));
     await press(t, find.text('Place the order'));
-    expect(find.textContaining('takes no payment in the app, so you pay for everyone'), findsOneWidget);
+    expect(find.textContaining('can’t take each person’s share in the app, so you pay for everyone'), findsOneWidget);
     expect(find.text('Each pays their share'), findsNothing);
     await press(t, find.text('Place the order').last);
     expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single), containsPair('payment', 'all'));

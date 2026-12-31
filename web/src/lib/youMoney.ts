@@ -295,6 +295,9 @@ export const mayHaveReached = (e: unknown): boolean => {
   return typeof status === "number" && (status === 0 || status === 429 || status >= 500);
 };
 
+/** Said when a withdrawal's answer never came. */
+export const WITHDRAW_LOST = "We could not hear back. It may have gone: look at your wallet before you try again.";
+
 // --- refusals in plain words ---
 
 const TITLES: Record<string, string> = {
@@ -329,6 +332,13 @@ const TITLES: Record<string, string> = {
 
 /** A refusal's title by its code (the server's own words go under it). */
 export const refusalTitle = (code: unknown): string | undefined => (typeof code === "string" ? TITLES[code] : undefined);
+
+/** Where the person's PIN is set and changed on You. */
+export const YOUR_PIN = "/you/settings#acct-your-pin";
+
+/** The button a PIN's refusal gets on You: setting one, or changing one
+ * that is locked (with a code to the phone). Undefined for any other. */
+export const pinWay = (code: unknown): string | undefined => (code === "no_pin" ? "Set a PIN" : code === "pin_locked" ? "Change your PIN" : undefined);
 
 /** The daily limit typed, in kobo (null takes it away). */
 export function limitCheck(typed: string): { kobo?: number; problem?: string } {

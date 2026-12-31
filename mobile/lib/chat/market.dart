@@ -52,7 +52,7 @@ import 'explore.dart' show ExploreBizScreen, ExploreOpen, cardOffer, mayOrder, o
 import 'find_look.dart';
 import 'groups.dart' show pickOneOf;
 import 'meet.dart' show ConnectRow, notTaking;
-import 'my_chat.dart' show MyChatData, OpenMyChat, sayFailure;
+import 'my_chat.dart' show MyChatData, OpenMyChat, askFirstChat, sayFailure;
 import 'my_chat_tools.dart' show ShopSheet, variantWords;
 import 'people_cards.dart' show shareWithPeople;
 import 'people_place.dart' show DevicePlaceFinder, PlaceFinder;
@@ -539,7 +539,9 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
     if (v == null || !mounted) return;
     // Nearest: where the person is, asked of the phone now (once); a
     // business's own place is the server's.
-    if (v == 'nearest' && _page.reader is PersonMarket) await MarketPlace.find();
+    if (v == 'nearest' && _page.reader is PersonMarket) {
+      if (await MarketPlace.find() == null && mounted) showTkToast(context, 'Taskiem can’t tell where you are, so these are the best matches.');
+    }
     if (mounted) _change(_ask.copy(sort: v));
   }
 
@@ -555,10 +557,11 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
     if (area != null && mounted) _change(_ask.copy(area: area, deliversTo: area.isEmpty ? false : _ask.deliversTo));
   }
 
+  /// Nearest only where they say how far they are.
   String get _sortWords => switch (_ask.sort) {
     'price_up' => 'Price low to high',
     'price_down' => 'Price high to low',
-    _ => 'Nearest',
+    _ => (_items?.any((i) => i.business.km != null) ?? (_page.reader is BusinessMarket || MarketPlace.known != null)) ? 'Nearest' : 'Best matches',
   };
 
   /// The open look: Sort and Filters in words, Open now a switch.
@@ -869,10 +872,12 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
 
   int? get _price => _chosenSize?.priceKobo ?? _p?.item.priceKobo;
 
-  /// The business's own chat (a person's): the page's, else one started.
+  /// The business's own chat (a person's): the page's, else one started,
+  /// once they agree to it (askFirstChat); null when they do not.
   Future<PersonChat?> _personChat(PersonMarket r, DiscoverItemPage p) async {
     final id = p.business.chat;
     if (id != null && id.isNotEmpty) return r.api.getMyChat(id: id);
+    if (!await askFirstChat(context, p.business.name)) return null;
     return r.api.startMyChat(body: StartMyChatRequest(businessId: p.business.id, from: 'discover'));
   }
 

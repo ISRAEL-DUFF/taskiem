@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -30,7 +31,7 @@ const basketNoteMax = 1000
 // sold out or short, or an area not chosen, answers 409 with the
 // problems; a total_kobo that is not the total now (prices changed since
 // the holder looked) answers 409 changed, with nothing placed. A business
-// that takes no payment in the app takes "all" only. Placing again after a
+// that cannot take each share in the app now takes "all" only. Placing again after a
 // failure is safe: the order is placed once (its key is the basket's).
 func (s *Server) placeBasket(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -203,7 +204,7 @@ func (s *Server) placeBasket(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Payment == "each" && !eachOffered(shop) {
 		back()
-		writeJSON(w, http.StatusConflict, map[string]any{"error": b.BusinessName + " takes no payment in the app, so you pay for everyone: choose \"I'll pay all\".", "code": "pay_all_only"})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": b.BusinessName + " can't take each person's share in the app now, so you pay for everyone: choose \"I'll pay all\".", "code": "pay_all_only"})
 		return
 	}
 	if in.TotalKobo > 0 && in.TotalKobo != view.TotalKobo {
@@ -594,7 +595,7 @@ func (s *Server) sendBasketShareCards(w http.ResponseWriter, r *http.Request) {
 		if x.Person == person || x.CardAt != nil || x.Total < 100 || !slices.Contains(d.members, x.Person) {
 			continue
 		}
-		card, err := s.makeCard(ctx, person, cardRequest{Type: "split", AmountKobo: x.Total, What: fmt.Sprintf("Your share of order %s from %s", *b.Reference, b.BusinessName), PayTo: in.PayTo})
+		card, err := s.makeCard(ctx, person, cardRequest{Type: "split", AmountKobo: x.Total, What: fmt.Sprintf("order %s from %s", *b.Reference, b.BusinessName), PayTo: in.PayTo})
 		if err != nil {
 			s.personFail(w, r, err)
 			return
@@ -626,4 +627,39 @@ func (s *Server) sendBasketShareCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sent": sent, "failed": failed, "basket": out})
+}
+
+// BasketSharesDue tells everyone who still owes a share of an order that
+// the business has accepted it and it is time to pay (storefront.Orders
+// SharesDue): a push to each, opening the group or the chat the basket is
+// in, with their share and until when.
+func (s *Server) BasketSharesDue(ctx context.Context, tenant uuid.UUID, ord storefront.Order) {
+	if ord.PersonID == nil || ord.ExpiresAt == nil {
+		return
+	}
+	var id uuid.UUID
+	err := db.InPersonTx(ctx, s.Store.Pool, *ord.PersonID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT id FROM people_baskets WHERE business_id = $1 AND order_reference = $2 AND state = 'placed'`, tenant, ord.Reference).Scan(&id)
+	})
+	var b basketOut
+	if err == nil {
+		b, err = s.basketView(ctx, *ord.PersonID, id)
+	}
+	if err != nil {
+		s.Logger.Warn("baskets: telling who owes a share", "reference", ord.Reference, "err", err)
+		return
+	}
+	for _, p := range b.People {
+		if p.Share == nil || p.Share.Paid || p.Share.RefundDue || p.Share.AmountKobo < 100 {
+			continue
+		}
+		// Each of a chat's two has their own copy of it.
+		own, err := s.basketView(ctx, p.PersonID, id)
+		link := basketLink(own)
+		if err != nil || link == "" {
+			continue
+		}
+		s.tellYou(ctx, p.PersonID, b.Business+" accepted the order", "Pay your share of "+invoicing.Naira(p.Share.AmountKobo)+" by "+
+			ord.ExpiresAt.In(lagos()).Format("15:04 on Mon 2 Jan")+". Open the basket in your chat to pay.", link, "basket-due:"+id.String())
+	}
 }

@@ -559,7 +559,7 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 			m := "Too many wrong PINs: your PIN is locked for 15 minutes. Decide in Taskiem instead."
 			return finish("refused", m, m)
 		}
-		return screen(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		return screen(pinWrongWords(waPinMaxFailures - failures))
 	}
 	// The decision the form is bound to, if the request is still there.
 	var status string

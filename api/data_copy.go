@@ -132,8 +132,8 @@ func (s *Server) askDataCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.background(ctx, "a copy of someone's data", func(ctx context.Context) {
-		title, body := "A copy of your Taskiem data was asked for", "If it was not you, someone else can open your account: sign out your other devices in Settings"
-		s.tellYou(ctx, person, title, body+".", "/you/settings", "data-copy")
+		title, body := "A copy of your Taskiem data was asked for", "If it was not you, someone else can open your account: open the Taskiem chat on You and type \"sign out everywhere\""
+		s.tellYou(ctx, person, title, body+".", "/you", "data-copy")
 		if email != nil && realEmail(*email) != "" {
 			s.tellOwn(ctx, ownContacts{Person: person, Email: *email}, lang.EN, title, body+", and tell us"+s.writeTo()+".")
 		}

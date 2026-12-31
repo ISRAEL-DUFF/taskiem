@@ -695,7 +695,8 @@ export function CustomerInvoiceCard({
     }
   };
   const t = failed ?? (c ? fromCustomer(c) : null);
-  const due = c ? c.due_kobo > 0 && c.state !== "paid" : card.status !== "paid";
+  // Nothing to pay on one the business cancelled.
+  const due = card.status !== "void" && (c ? c.due_kobo > 0 && c.state !== "paid" : card.status !== "paid");
   // Paid from the wallet and still on its way (by bank): "Paying ₦X…", no
   // Pay, read again until it lands; over once it is paid, or the wallet
   // may pay it again (the payment failed).

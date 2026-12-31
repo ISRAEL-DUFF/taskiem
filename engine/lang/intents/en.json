@@ -72,7 +72,7 @@
   },
   "you": {
     "balance": ["balance", "my balance", "wallet balance", "my wallet", "how much do i have", "what is my balance", "check my balance", "how much is in my wallet"],
-    "account_number": ["my account number", "account number", "my account", "my bank account", "pay me", "my number for payments", "my wallet account number", "my wallet number"]
+    "account_number": ["my account number", "account number", "my account", "my bank account", "pay me", "my number for payments", "my wallet account number", "my wallet number", "add money", "add money to my wallet", "i want to add money", "how do i add money", "fund my wallet", "top up my wallet", "put money in my wallet"]
   },
   "you_pay": {
     "pay_share": ["pay my share to", "pay my share", "pay my part to", "pay my part", "send my share to", "send my share"],

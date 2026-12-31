@@ -45,7 +45,7 @@ To send money to a person or an account number, with no order or card, use Send 
 | An invoice | The invoice in your chat with the business | The same |
 | A friend's share | The **Your share** card in your chat with the friend, or in the group | The same |
 
-**Chat:** you can type it to Taskiem, in the chat called **Taskiem** on **You**.
+**Chat:** for an order or a friend's share, you can type it to Taskiem, in the chat called **Taskiem** on **You**. Not for an invoice.
 
 If you are in a business, go to **You** first. On the web, press the business's name at the top of the menu, then **You**. On the phone, tap **Chats**, the three dots, **Switch to You or a business**, then **You**.
 
@@ -65,7 +65,7 @@ The button is also missing when nothing is due now. Often you pay an order only 
 2. Read **Check and pay**: the name, the amount and the fee, if there is one. Nothing has moved yet.
 3. Press **Pay** with the amount.
 4. Use your passkey, or type **Your PIN** and press **Pay with my PIN**. This sends the money.
-5. Wait until it says **Received**, then press **Done**.
+5. The title says **Sending** until the money arrives, then **Paid from your wallet**. Press **Done**.
 
 **On the phone**
 
@@ -137,7 +137,7 @@ Pay only somebody you know. If you did not expect the card, call the person firs
 
 **On the web**
 
-1. Press **See the payment**, or open it from **Wallet**, **Transactions**. If it opens behind the box, press **Done** first.
+1. Press **See the payment**, or open it from **Wallet**, **Transactions**.
 2. Read why it failed.
 3. Press **Try again**. Check it and confirm again.
 
@@ -178,15 +178,13 @@ There is nothing to set up here. Your PIN is on the page Your PIN and fingerprin
 | **Not paid** | In your wallet. Money that was taken comes back to your balance. | Read why, then press **Try again**. |
 | **Came back** | The bank sent it back. It is in your balance again. | Pay again, or pay another way. |
 
-The title of the box on the web can say **Paid from your wallet** while the payment is still **Sending** or has failed. Read the word lower down.
-
 ### The order still says "To pay" after I paid
 
-First open **Wallet**, then **Transactions**. If the payment is **Paid**, do not pay the order again, also not on the pay page. Write to the business in your chat, with the receipt. Its money is in its Taskiem wallet, and it can match it to your order. If you try the wallet again, Taskiem refuses: "A payment of this from a Taskiem wallet went through: it shows as paid once they count it."
+The order changes to paid by itself when the payment is **Paid**. Open the order again after a minute. If it still says **To pay**, open **Wallet**, then **Transactions**. If the payment there is **Paid**, do not pay the order again, also not on the pay page. Write to the business in your chat, with the receipt. If you try the wallet again, Taskiem refuses: "A payment of this from a Taskiem wallet went through: it shows as paid once they count it."
 
 ### No network when I pressed Pay
 
-You may read "You're offline, or Taskiem can't be reached. Check your connection and try again." The payment can still have gone. When the network is back, press **Pay** on the same page again. It is the same payment, so it is not sent twice. If you closed the page, look in **Wallet**, **Transactions** before you pay again.
+The payment can still have gone. On the web you read "We could not hear back. It may have gone: look at the payment before you try again." Press **Look at the payment**. If it was not sent, press **Try again**. It is the same payment, so it is not sent twice. On the phone you read "It may have gone. Taskiem is asked again; it is never sent twice." Wait for the answer. If you closed the page, look in **Wallet**, **Transactions** before you pay again.
 
 ### What it says when it will not pay
 
@@ -194,14 +192,14 @@ You may read "You're offline, or Taskiem can't be reached. Check your connection
 | --- | --- | --- |
 | No **Pay from my wallet** | You have no wallet, or nothing is due now, or it is being paid already. | Open your wallet, or wait until the business accepts. |
 | "Open your Taskiem wallet first: Wallet, on You." | You typed it in chat with no wallet. | Open your wallet. |
-| "Paying needs a passkey: add one under Account first." | You have no PIN and no passkey. | On **You**, press **Settings** and set a PIN. A PIN is enough. |
+| "Set a PIN first: you confirm with it." | You have no PIN and no passkey. | Press **Set a PIN**. It opens **Settings** on **You**. Set your PIN there, then pay again. |
 | "That PIN is not right. 4 tries left." | Wrong PIN. | Try again. After five wrong tries it locks for 15 minutes. |
 | "Not enough in your wallet" | Your balance is less than the amount. | Add money, then try again. |
 | "Over your PIN's limit" | The payment is too big for a PIN. | Use your passkey. |
 | "Over your wallet's limit" | The wallet itself moves no more than that. See Your wallet (`you/your-wallet`). | Pay another way. |
 | "Over your daily limit" or "Over your own limit" | You reached a limit for today. | Pay tomorrow, or see Your daily limit (`you/daily-limit`). |
-| "The amount changed", and "It is ₦2,500 now: look again before you pay." | The business changed it, or part was paid. Nothing was sent. | Press **Pay** with the new amount, if you agree. Or go back. |
-| "It is ₦5,000 now, not ₦7,000: nothing was sent. Start again to pay it." | It changed while you were confirming. | Web: press **Look again**. Phone: go back and open it again. |
+| "The amount changed", and "It is ₦2,500 now: look again before you pay." | You had just pressed **Pay from my wallet**. The business changed it before that, or part was paid. Nothing was sent. | Press **Pay** with the new amount, if you agree. Or go back. |
+| "It is ₦5,000 now, not ₦7,000: nothing was sent. Start again to pay it." | You were already on the last page. It changed while you were confirming. | Web: press **Look again**. Phone: go back and open it again. |
 | "Where it is paid changed since you looked: nothing was sent. Start again to pay it." | The business or friend changed their account. | Start again and check the name. |
 | "The account number for this has expired: start again to pay it." | You waited too long. | Start again. |
 | "This is paid already: nothing is due on it." | Somebody paid it. | Nothing. |
@@ -213,7 +211,7 @@ You may read "You're offline, or Taskiem can't be reached. Check your connection
 | "Each pays their own share of this order: pay from the basket in your chat or group." | It is an order made together. | Open the basket and press **Pay my share**. See Order together (`you/order-together`). |
 | "This order was invoiced as INV-0007: pay the invoice instead." | The business made an invoice of it. | Pay the invoice in the chat. |
 | "This invoice is in USD: your wallet pays naira only. Pay on the invoice's page." | It is not in naira. | Use the invoice's own page. |
-| "This invoice was cancelled: nothing is due on it." | The business cancelled it. | Do not pay. |
+| "This invoice was cancelled: nothing is due on it." | The business cancelled it while you had it open. The invoice in the chat then has no **Pay** button. | Do not pay. |
 | "This share is for someone else in the group." | The card names another person. | Pay your own card. |
 | "They have no Taskiem wallet or bank account to be paid into from yours. Pay them from your bank app with the account on the card." | Your friend saved neither. | Use your bank app, then press **Mark as paid**. |
 | "Their bank account was changed lately: pay them another way, or try again after …" | Your friend changed it less than a day ago. | Call your friend, or wait. |
@@ -232,7 +230,7 @@ You may read "You're offline, or Taskiem can't be reached. Check your connection
 
 ## Questions people ask
 
-**What does it cost?** Nothing when the other side has a Taskiem wallet: the page says "no fee". By bank there can be a fee, and you see it before you confirm, or "The fee shows after paying".
+**What does it cost?** Nothing when the other side has a Taskiem wallet: the page says "no fee". To a bank account, there is the bank's fee, on top of the amount. This page does not know how much it is. If the last page shows a fee, that is the fee. If it says "The fee shows after paying", nobody can tell you before: open the payment in **Transactions** afterwards to see it.
 
 **Can I be charged twice for the same order?** Not from a Taskiem wallet: the second one is refused. But if you also pay on the pay page or by your bank, the business has both. Look at your wallet first.
 

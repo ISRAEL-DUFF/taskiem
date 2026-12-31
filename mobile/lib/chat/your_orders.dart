@@ -136,6 +136,7 @@ PersonOrder rowOf(PersonOrderDetail d) => PersonOrder(
   kind: d.kind,
   madeAt: d.madeAt,
   pay: d.pay,
+  payHow: d.payHow,
   payFromWallet: d.payFromWallet,
   photo: d.photo,
   reference: d.reference,
@@ -396,8 +397,14 @@ class _YourOrdersTabState extends State<_YourOrdersTabOpen> {
       onTap: () => _open(o),
       // Under the words: what is to pay (the row opens the order, its Pay
       // is there), or the invoice it is paid through.
+      // With nothing to press to pay it, how it is paid.
       foot: inv == null && !due
-          ? null
+          ? (o.earlier == true || (o.payHow ?? '').isEmpty
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 9, 0, 12),
+                  child: Text(o.payHow!, style: tkText(size: 14, lineHeight: 1.35, color: TkTheme.tokens(context).muted)),
+                ))
           : Padding(
               padding: const EdgeInsets.fromLTRB(6, 9, 0, 12),
               child: inv != null
@@ -677,6 +684,11 @@ class _YourOrderPageState extends State<_YourOrderPageOpen> with WidgetsBindingO
             statusTone: doorTone(inv.status),
             onTap: o.chatId is! String ? null : () => unawaited(_openInvoiced(inv, o.chatId! as String)),
           ),
+        // Nothing to press to pay it: how it is paid, in place of Pay.
+        if (!pay && !earlier && o.invoice == null && (o.payHow ?? '').isNotEmpty) ...[
+          const SizedBox(height: 6),
+          pad(Text(o.payHow!, style: quiet)),
+        ],
         if (earlier) ...[
           const SizedBox(height: 6),
           pad(

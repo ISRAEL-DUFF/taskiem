@@ -207,9 +207,12 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await page.goForward();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
-  // Chat from Discover: the chat opens (started with from: discover).
+  // Chat from Discover: asked first, then the chat opens (started with
+  // from: discover).
   const started = page.waitForRequest((r) => r.url().endsWith("/v1/me/chats") && r.method() === "POST");
   await page.getByTestId("discover-chat").click();
+  await expect(page.getByRole("dialog")).toContainText("will see your name and phone number");
+  await page.getByTestId("confirm-ok").click();
   expect((await started).postDataJSON()).toMatchObject({ from: "discover" });
   await expect(page).toHaveURL(/\/you\/chats\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: `Chat with ${name}` })).toBeAttached();
@@ -649,6 +652,7 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
     open_now: n % 2 === 0,
     line: n % 2 === 0 ? "Open now, closes at 18:00" : "Closed now. Opens tomorrow at 09:00",
     can_chat: n !== 2,
+    checked: n === 2,
     km: n * 0.7,
   });
   await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
@@ -683,6 +687,9 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
     can_chat: false,
     has_shop: false,
     has_book: false,
+    checked: true,
+    rating_avg: 4.6,
+    rating_count: 12,
   };
   await page.route(`**/v1/discover/${result(2).business}`, (r) => r.fulfill(json(profile)));
   await page.route(`**/v1/discover/${result(2).business}/report`, (r) => r.fulfill(json({ reported: true, words: "Thank you. Taskiem's moderators will look at this business." }, 202)));
@@ -694,6 +701,10 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
   await expect.poll(() => bodies.at(-1)).toEqual({ near: { lat: 6.5095, lng: 3.3711 } });
   expect(urls.every((u) => u.endsWith("/v1/discover/search"))).toBe(true);
   await expect(page.getByTestId("discover-result").first()).toContainText("700 m away");
+  // The shield is on the one business Taskiem checked.
+  await expect(page.getByTestId("discover-checked")).toHaveCount(1);
+  await expect(page.getByTestId("discover-result").filter({ hasText: "Checked by Taskiem" }).getByRole("link", { name: "Shop 2", exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/discover-shield-360.png" });
   await check(page, "Discover near me", 360);
   await page.getByTestId("discover-more").click();
   await expect(page.getByTestId("discover-result")).toHaveCount(39);
@@ -758,6 +769,9 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
   await expect(page.getByTestId("discover-no-chat")).toContainText("Shop 2 is not taking chats in Taskiem right now. You can still visit their page.");
   await expect(page.getByTestId("discover-chat")).toHaveCount(0);
   await expect(page.getByTestId("discover-hours")).toContainText("Monday 08:00 to 18:00");
+  await expect(page.getByTestId("discover-profile")).toContainText("Taskiem checked who they are, or an agent visited them.");
+  await expect(page.getByTestId("discover-stars")).toHaveText("4.6 stars from 12 ratings");
+  await page.screenshot({ path: "test-results/discover-shield-page-360.png" });
   await page.getByTestId("discover-report").click();
   await page.getByLabel("They sell something not allowed").check();
   await page.getByLabel("Tell us more").fill("Selling medicines");

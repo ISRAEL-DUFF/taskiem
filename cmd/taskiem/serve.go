@@ -1442,6 +1442,8 @@ func serve(ctx context.Context, args []string) error {
 			// An order that closed owing money back tells the business at
 			// once (busy-day.md).
 			e.orders.RefundDue = srv.OrderRefundDue
+			// An order each pays their share of, accepted: each is told.
+			e.orders.SharesDue = srv.BasketSharesDue
 		}
 		if e.invoices != nil {
 			// A linked business's terms set its invoices' due dates, and a

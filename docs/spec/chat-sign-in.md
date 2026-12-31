@@ -199,7 +199,7 @@ single sign-on.
   - Every chat sign-in sends a line to the person's chat: "You signed in to Taskiem
     on the web (Chrome on Windows, Lagos). Not you? Send *sign out everywhere*."
   - If they have a confirmed email, it is sent there too.
-  - `sign out everywhere` in chat revokes every web session of theirs (it is new
+  - `sign out everywhere` in chat revokes every web session of theirs, sent in the Taskiem chat on You too (it is new
     here). It asks first (`chat.signout.ask`), and does it at Yes.
 - **Audit:** `auth.chat_signin` (with the channel and how: code or link) and
   `auth.chat_signin_refused`, in every business of theirs, with the IP and agent as a

@@ -666,6 +666,9 @@ func TestYouTaskiemChat(t *testing.T) {
 	w := newYouPayWorld(t)
 	// With no wallet: the chat works, and says to open one.
 	kemi, _ := phoneIn(t, w.world, w.sms, "+2348031119040", appDevice(uuid.NewString()))
+	if got, _, _ := youSays(t, kemi, "add money to my wallet"); !strings.Contains(got, "Open your Taskiem wallet first") {
+		t.Fatalf("add money before a wallet: %s", got)
+	}
 	if got, _, _ := youSays(t, kemi, "balance"); !strings.Contains(got, "Open your Taskiem wallet first") {
 		t.Fatalf("balance before a wallet: %q", got)
 	}
@@ -721,6 +724,9 @@ func TestYouTaskiemChat(t *testing.T) {
 	// The wallet's words.
 	if got, _, _ := youSays(t, tolu, "balance"); !strings.Contains(got, "Your Taskiem wallet holds ₦") {
 		t.Fatalf("balance: %q", got)
+	}
+	if got, _, _ := youSays(t, tolu, "Add money"); !strings.Contains(got, w.number(t, space)) || strings.Contains(got, "for a business") {
+		t.Fatalf("add money: %s", got)
 	}
 	if got, _, _ := youSays(t, tolu, "my account number"); !strings.Contains(got, w.number(t, space)) || !strings.Contains(got, "Wema Bank") {
 		t.Fatalf("the account number: %q", got)

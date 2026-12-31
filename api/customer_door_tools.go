@@ -257,12 +257,16 @@ func (s *Server) doorServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b theirBooking
+	var pay bookingPay
 	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.book", nil, func(tx pgx.Tx, c personChat) error {
 		if err := nameOneTx(r.Context(), tx, &c); err != nil {
 			return err
 		}
 		var err error
-		b, err = theirBookingTx(r.Context(), tx, c.Business, c.Name)
+		if b, err = theirBookingTx(r.Context(), tx, c.Business, c.Name); err != nil || b.action == nil {
+			return err
+		}
+		pay, err = s.bookingPayTx(r.Context(), tx, *b.action)
 		return err
 	})
 	if err != nil {
@@ -272,13 +276,59 @@ func (s *Server) doorServices(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"services": []linkService{}, "open": b.open && s.bookingsRecorded()}
 	list := []linkService{}
 	for _, it := range b.services {
-		list = append(list, serviceOut(it))
+		x := serviceOut(it)
+		x.Pays = pay.words(b.name, x.PriceKobo)
+		list = append(list, x)
 	}
 	out["services"] = list
 	if out["open"] != true {
 		out["closed"] = b.name + " does not take bookings in the app right now. Ask them here in the chat."
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// bookingPay is how a business's bookings are paid for: its booking
+// form's payment and deposit, and whether it can take money online now.
+type bookingPay struct {
+	payment string
+	options storefront.ActionOptions
+	takes   bool
+}
+
+// bookingPayTx reads it, in the business's scope.
+func (s *Server) bookingPayTx(ctx context.Context, tx pgx.Tx, action uuid.UUID) (bookingPay, error) {
+	p := bookingPay{takes: true}
+	var opts []byte
+	if err := tx.QueryRow(ctx, `SELECT payment, options FROM storefront_actions WHERE id = $1`, action).Scan(&p.payment, &opts); err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal(opts, &p.options); err != nil {
+		return p, err
+	}
+	var err error
+	if s.Orders != nil && s.Orders.TakesMoney != nil {
+		p.takes, err = s.Orders.TakesMoney(ctx, tx, p.options.Connection)
+	}
+	return p, err
+}
+
+// words say it to the person before they book, as the business's own page
+// does (publicweb's payWords); a service with no price is paid on the day.
+func (p bookingPay) words(business string, price *int64) string {
+	if p.payment == "none" || price == nil || *price < storefront.MinDepositKobo {
+		return "You pay " + business + " at the appointment, or as you agree with them."
+	}
+	now, rest := p.options.Deposit(*price), "."
+	if now < *price {
+		rest = ", and the rest at the appointment."
+	}
+	switch {
+	case !p.takes: // paid when booking too: it is taken as one paid after (storefront's record)
+		return "You pay once " + business + " accepts your booking. They will tell you how to pay."
+	case p.payment == "at_order":
+		return "You pay " + storefront.FormatNaira(now) + " after you book, to keep the time" + rest
+	}
+	return "You pay " + storefront.FormatNaira(now) + " once " + business + " accepts your booking" + rest
 }
 
 // doorServiceTimes is GET /v1/me/chats/{id}/services/{service}/times?day=:
@@ -329,6 +379,9 @@ type doorOrder struct {
 	StartsAt    *time.Time `json:"starts_at,omitempty"`
 	// Pay: something is due now; GET .../orders/{reference}/pay is its link.
 	Pay bool `json:"pay"`
+	// PayHow says, in place of Pay, how something still due is paid
+	// (payHowTx).
+	PayHow string `json:"pay_how,omitempty"`
 	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
 	// (opened, not on hold or closed; its limits are checked as it is
 	// prepared): POST /v1/me/payments {order}.
@@ -391,7 +444,7 @@ func doorOrderOf(o storefront.Order) doorOrder {
 	if kind == "booking" {
 		x.Summary = o.ServiceName
 	}
-	x.Pay = x.DueKobo > 0 && o.Payment != "none" && (o.Status == "awaiting_payment" || o.Status == "accepted" || o.Status == "received" || o.Status == "paid")
+	x.Pay = o.PayableNow()
 	return x
 }
 
@@ -419,6 +472,10 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		hows, err := s.payHowTx(r.Context(), tx, c.Business, refs)
+		if err != nil {
+			return err
+		}
 		for _, ref := range refs {
 			o, err := s.Orders.GetOrder(r.Context(), tx, c.Business, ref)
 			if err != nil {
@@ -434,8 +491,8 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 			if x.Invoice, err = orderInvoiceTx(r.Context(), tx, c.Business, o.ID); err != nil {
 				return err
 			}
-			if x.Invoice != nil {
-				x.Pay = false
+			if x.Pay, x.PayHow = hows[ref].with(x.Pay); x.Invoice != nil {
+				x.Pay, x.PayHow = false, ""
 			}
 			out = append(out, x)
 		}
@@ -536,6 +593,12 @@ func (s *Server) payLinkTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, r
 		return "", 0, customerSendErr{http.StatusConflict, "They take payment for this outside the app. Ask them here how to pay."}
 	default: // received, to be paid once accepted
 		return "", 0, customerSendErr{http.StatusConflict, "You pay once they accept your order. They will tell you here."}
+	}
+	// No way to take it in the app: the page would only say to wait.
+	if hows, err := s.payHowTx(ctx, tx, business, []string{ref}); err != nil {
+		return "", 0, err
+	} else if !hows[ref].pay {
+		return "", 0, customerSendErr{http.StatusConflict, "They take payment for this outside the app. Ask them here how to pay."}
 	}
 	link, err := s.Orders.ChatStatusLink(ctx, tx, business, o)
 	if err != nil {
@@ -697,6 +760,9 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			return err
 		}
 		if err := nameOneTx(ctx, tx, &c); err != nil {
+			return err
+		}
+		if err := unblockedTx(ctx, tx, c, "order"); err != nil {
 			return err
 		}
 		shop, err := theirShopTx(ctx, tx, c.Business, c.Name)
@@ -1046,6 +1112,9 @@ func (s *Server) bookInApp(ctx context.Context, person uuid.UUID, chatID, key, p
 			}
 			return err
 		}
+		if err := unblockedTx(ctx, tx, c, "book"); err != nil {
+			return err
+		}
 		idem := sha256.Sum256([]byte("app-booking:" + person.String() + ":" + c.Business.String() + ":" + key))
 		b, err := theirBookingTx(ctx, tx, c.Business, "")
 		if err != nil {
@@ -1062,8 +1131,8 @@ func (s *Server) bookInApp(ctx context.Context, person uuid.UUID, chatID, key, p
 		if !b.avail.Offers(svc, start, now, nil) {
 			return errBookingTime
 		}
-		var payment string
-		if err := tx.QueryRow(ctx, `SELECT payment FROM storefront_actions WHERE id = $1`, *b.action).Scan(&payment); err != nil {
+		pay, err := s.bookingPayTx(ctx, tx, *b.action)
+		if err != nil {
 			return err
 		}
 		var name string
@@ -1076,12 +1145,16 @@ func (s *Server) bookInApp(ctx context.Context, person uuid.UUID, chatID, key, p
 			got.PriceKobo = it.PriceKobo
 		}
 		statusKey, hash := storefront.NewStatusKey()
-		sub := storefront.Submission{Kind: "booking", Customer: storefront.Customer{Name: name, Phone: phone, Message: note}, Payment: payment, Channel: "app",
+		sub := storefront.Submission{Kind: "booking", Customer: storefront.Customer{Name: name, Phone: phone, Message: note}, Payment: pay.payment, Channel: "app",
 			PersonID: person.String(), StatusKey: statusKey, Submitted: now.UTC(),
 			Booking: &storefront.Booked{ServiceID: it.ID, ServiceName: it.Name, Start: start.UTC(), End: start.Add(svc.Duration).UTC(),
 				Until: start.Add(svc.Duration + svc.Buffer).UTC(), Capacity: svc.Capacity}}
 		if got.PriceKobo != nil {
 			sub.TotalKobo = *got.PriceKobo
+			// The deposit the business asks, as its page's form does.
+			if pay.options.DepositPercent > 0 && pay.payment != "none" {
+				sub.DepositKobo = pay.options.Deposit(sub.TotalKobo)
+			}
 		}
 		payload, err := storefront.SealSubmission(s.Orders.InboxKey, b.storefront, r, sub)
 		if err != nil {

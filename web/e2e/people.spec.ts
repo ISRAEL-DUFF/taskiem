@@ -390,6 +390,7 @@ test("a product shared live, a business from Discover, and a 'Your share' card m
   await expect.poll(async () => (await ada.page.request.get(`/v1/discover/${tenant}`)).status(), { timeout: 60_000 }).toBe(200);
   await ada.page.goto(`/you/discover/${tenant}`);
   await ada.page.getByTestId("discover-chat").click({ timeout: 15_000 });
+  await ada.page.getByTestId("confirm-ok").click();
   await expect(ada.page).toHaveURL(/\/you\/chats\/[0-9a-f-]{36}$/);
 
   // In the chat with Bola: Share, a product, from that business's shop.

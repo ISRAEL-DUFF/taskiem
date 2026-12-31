@@ -139,6 +139,10 @@ type Orders struct {
 	// could no longer take it. nil tells nothing; a failure is the hook's
 	// own.
 	RefundDue func(ctx context.Context, tenant uuid.UUID, ord Order, late int64)
+	// SharesDue hears of an order paid in shares that the business has just
+	// accepted, waiting until ExpiresAt for its shares (everyone who owes
+	// one is told). nil tells nobody; a failure is the hook's own.
+	SharesDue func(ctx context.Context, tenant uuid.UUID, ord Order)
 	// Started hears of an order whose run has just started (the Taskiem
 	// chat's page order card, api/chat_page_order.go); nil tells nothing.
 	// A failure is the hook's own: the order goes on.
@@ -904,6 +908,24 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	if payment == "on_delivery" && (sub.Kind != "order" || sub.Fulfilment != "delivery") {
 		payment = "after_accept"
 	}
+	if payment == "at_order" && sub.Kind == "booking" && o.TakesMoney != nil {
+		// Paid when booking, but the business cannot take the money online
+		// now: it is taken as one paid after acceptance, for the business to
+		// say how, never made and cancelled at once (its pages say the same:
+		// publicweb's payWords, api's bookingPay).
+		var connection string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(a.options->>'connection', '') FROM storefront_actions a WHERE a.storefront_id = $1 AND `+actionOf("$2", "$3"),
+			x.storefront, x.action, x.kind).Scan(&connection); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Order{}, err
+		}
+		takes, err := o.TakesMoney(ctx, tx, connection)
+		if err != nil {
+			return Order{}, err
+		}
+		if !takes {
+			payment = "after_accept"
+		}
+	}
 	inShares := sub.InShares && sub.Channel == "app" && (payment == "at_order" || payment == "after_accept")
 	if payment == "at_order" {
 		status = "awaiting_payment"
@@ -1175,6 +1197,10 @@ func (x Order) payNowKobo() int64 {
 // for it.
 const noWayNote = "Your customer had no way to pay, so it was cancelled: connect Paystack, or set up your Taskiem wallet to receive money."
 
+// noWayBookingNote is on a booking to be paid once accepted whose customer
+// cannot be sent a way to pay online.
+const noWayBookingNote = "Your customer cannot pay online yet: tell them how to pay you. To take payment online, connect Paystack, or set up your Taskiem wallet to receive money."
+
 func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order, c Customer, statusKey, slug, connection string) error {
 	if o.TakesMoney != nil {
 		// No way to take the money (no Paystack connected, or the wallet not
@@ -1370,7 +1396,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	var wf uuid.UUID
 	var version int
 	var slug, name string
-	var found, autoConfirm, outside bool
+	var found, autoConfirm, outside, noWay bool
 	var rec submissionRecord
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
@@ -1410,6 +1436,26 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 				return err
 			}
 			autoConfirm = sf.Availability.AutoConfirm
+			// Paid once accepted, but with no way to take the money online:
+			// the run sends no payment link, which would be refused and end
+			// it, its reminders with it. The business is told on the
+			// booking, to say itself how it is paid.
+			if ord.Payment == "after_accept" && ord.PaidAt == nil && ord.action != uuid.Nil && o.TakesMoney != nil {
+				var connection string
+				if err := tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE id = $1`, ord.action).Scan(&connection); err != nil {
+					return err
+				}
+				takes, err := o.TakesMoney(ctx, tx, connection)
+				if err != nil {
+					return err
+				}
+				if noWay = !takes; noWay {
+					if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2 AND COALESCE(note, '') = ''`,
+						tenant, ord.ID, noWayBookingNote); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		// The workflow deployed on the order's action; a trade order with
 		// no action (a business without a storefront, or whose storefront
@@ -1432,8 +1478,10 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	if err != nil || !found {
 		return err
 	}
-	paymentStatus := "none"
+	paymentMode, paymentStatus := ord.Payment, "none"
 	switch {
+	case noWay:
+		paymentMode = "none"
 	case ord.PaidAt != nil:
 		paymentStatus = "paid"
 	case ord.Payment == "after_accept":
@@ -1451,7 +1499,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	// line reads the same in trigger.body and trigger.submission
 	// (forms-that-sell §5.6).
 	body := map[string]any{"reference": ord.Reference, "kind": runKind, "customer": ord.Customer, "basket": ord.Basket, "lines": ord.Basket, "total_kobo": ord.TotalKobo,
-		"total": FormatNaira(ord.TotalKobo), "summary": Summary(ord.Basket), "fulfilment": ord.Fulfilment, "payment": map[string]any{"mode": ord.Payment, "status": paymentStatus}}
+		"total": FormatNaira(ord.TotalKobo), "summary": Summary(ord.Basket), "fulfilment": ord.Fulfilment, "payment": map[string]any{"mode": paymentMode, "status": paymentStatus}}
 	if ord.Source != "" {
 		body["source"] = ord.Source
 	}

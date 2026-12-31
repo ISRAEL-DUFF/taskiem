@@ -174,7 +174,7 @@ void main() {
     await press(t, find.text('Next'));
     await press(t, find.text('Yes, ask them'));
     expect(find.text('Track an order didn’t go through'), findsOneWidget);
-    expect(find.textContaining('Your reference is 9F1B2C3D'), findsOneWidget);
+    expect(find.textContaining('Your reference is 00000002'), findsOneWidget);
     await looks(t, 'their-tool-failed');
     await drain(t);
   });

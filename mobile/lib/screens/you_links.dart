@@ -15,6 +15,7 @@ import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/groups.dart' show OpenGroup;
 import '../chat/help.dart' show HelpCaseScreen, HelpScreen;
 import '../chat/my_chat.dart';
+import '../chat/people_cards.dart' show PayoutAccountPage;
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import '../chat/people_find.dart' show OpenPeopleChat, PeopleRequestsScreen;
 import '../chat/people_standing.dart' show YourStandingScreen;
@@ -63,6 +64,8 @@ Future<void> openYouPage(
     case YouPage.standing:
       showTab?.call(youTabChats);
       await tkPush<void>(context, YourStandingScreen(auth: auth, now: now));
+    case YouPage.payout:
+      await tkPush<void>(context, PayoutAccountPage(auth: auth, backLabel: 'Back'));
     case YouPage.help:
       showTab?.call(youTabChats);
       final question = int.tryParse(r.id);

@@ -467,6 +467,40 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('an order card that cannot be paid now says how it is paid, with no way to pay', (t) async {
+    phone(t);
+    final api = businessChat(messages: () => [
+      {
+        'id': 'm1', 'mine': true, 'kind': 'card', 'body': 'Order MK-1050', 'read_at': null, 'created_at': '2026-11-16T09:07:00Z',
+        'card': {'type': 'order', 'reference': 'MK-1050', 'title': 'Order MK-1050', 'status': 'received', 'total_kobo': 450000, 'due_kobo': 450000, 'paid_kobo': 0, 'pay_how': 'You pay once they accept it.'},
+      },
+    ]);
+    await openBusiness(t, api);
+    expect(find.text('You pay once they accept it.'), findsOneWidget);
+    expect(find.text('Pay by transfer'), findsNothing);
+    expect(find.text('Pay from wallet'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('Your orders with them: an order that cannot be paid now says how it is paid, no Pay', (t) async {
+    phone(t);
+    final api = businessChat(messages: () => businessCards(wallet: false));
+    api.routes['GET /v1/me/chats/c1/orders'] = (_) => {
+      'orders': [
+        {
+          'reference': 'MK-1042', 'kind': 'order', 'status': 'received', 'summary': 'Jollof rice', 'total_kobo': 450000, 'due_kobo': 450000,
+          'pay': false, 'pay_how': 'You pay once they accept it.', 'created_at': '2026-11-16T09:00:00Z',
+        },
+      ],
+    };
+    final d = await openBusiness(t, api);
+    showMyOrdersSheet(t.element(find.byType(MyChatScreen)), d);
+    await settle(t);
+    expect(find.text('You pay once they accept it.'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Pay ₦')), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('Your orders with them: an invoiced order says so, no Pay; its row opens the sale', (t) async {
     phone(t);
     final api = businessChat(messages: () => businessCards(wallet: false));

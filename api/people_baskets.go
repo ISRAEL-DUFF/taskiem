@@ -317,7 +317,8 @@ func onlyWay(shop theirShop) string {
 }
 
 // eachOffered: each member may pay their own share (C2): the business
-// takes payment in the app, by card through Taskiem's pay links.
+// takes payment in the app, by card through Taskiem's pay links, and can
+// now (basketShopTx).
 func eachOffered(shop theirShop) bool {
 	return shop.card && (shop.Payment == "at_order" || shop.Payment == "after_accept")
 }
@@ -534,7 +535,18 @@ func basketShopTx(ctx context.Context, tx pgx.Tx, b basketRow, what string) (the
 	if _, err := tx.Exec(ctx, `SELECT taskiem_basket_enter($1, $2)`, b.ID, what); err != nil {
 		return theirShop{}, doorErr(err)
 	}
-	return theirShopTx(ctx, tx, b.Business, b.BusinessName)
+	shop, err := theirShopTx(ctx, tx, b.Business, b.BusinessName)
+	if err != nil || !shop.card || shop.action == nil {
+		return shop, err
+	}
+	// Each share is paid by a card page of its own: only where the
+	// business's Paystack connection takes money now.
+	var connection string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE id = $1`, *shop.action).Scan(&connection); err != nil {
+		return shop, err
+	}
+	shop.card, err = storefront.TakesMoneyTx(ctx, tx, connection)
+	return shop, err
 }
 
 // member is whether the person is in the basket's group or chat now (or
@@ -969,12 +981,12 @@ func (s *Server) basketShopPhoto(w http.ResponseWriter, r *http.Request) {
 
 // basketWrite runs a change to a basket in the person's transaction, the
 // basket locked, then answers the basket as it is now.
-func (s *Server) basketWrite(w http.ResponseWriter, r *http.Request, fn func(tx pgx.Tx, person uuid.UUID, d basketData) error) {
+func (s *Server) basketWrite(w http.ResponseWriter, r *http.Request, fn func(tx pgx.Tx, person uuid.UUID, d basketData) error) (done bool) {
 	ctx := r.Context()
 	person, err := personOf(r)
 	if err != nil {
 		s.personFail(w, r, err)
-		return
+		return false
 	}
 	var id uuid.UUID
 	err = s.peopleTx(ctx, person, func(tx pgx.Tx) error {
@@ -994,14 +1006,15 @@ func (s *Server) basketWrite(w http.ResponseWriter, r *http.Request, fn func(tx 
 	})
 	if err != nil {
 		s.personFail(w, r, err)
-		return
+		return false
 	}
 	out, err := s.basketView(ctx, person, id)
 	if err != nil {
 		s.personFail(w, r, err)
-		return
+		return true
 	}
 	writeJSON(w, http.StatusOK, out)
+	return true
 }
 
 // holderTx refuses anyone but the basket's holder.
@@ -1112,12 +1125,12 @@ func (s *Server) putMyBasketLines(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.Lines) > basketLinesPerPerson {
-		writeErr(w, http.StatusBadRequest, fmt.Sprintf("each person adds up to %d lines", basketLinesPerPerson))
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("Put up to %d different things in the basket.", basketLinesPerPerson))
 		return
 	}
 	for _, l := range in.Lines {
 		if l.ItemID == "" || len(l.ItemID) > 100 || l.Quantity < 1 || l.Quantity > 99 {
-			writeErr(w, http.StatusBadRequest, "each line is an item_id and 1 to 99 of it")
+			writeErr(w, http.StatusBadRequest, "Choose from 1 to 99 of each thing.")
 			return
 		}
 	}
@@ -1203,7 +1216,7 @@ func (s *Server) putMyBasketLines(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if others+len(lines) > basketLinesMax {
-			return customerSendErr{http.StatusConflict, fmt.Sprintf("A basket has up to %d lines in all.", basketLinesMax)}
+			return customerSendErr{http.StatusConflict, fmt.Sprintf("This basket is full: it holds up to %d different things in all.", basketLinesMax)}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM people_basket_lines WHERE basket_id = $1 AND person_id = $2`, d.b.ID, person); err != nil {
 			return err
@@ -1220,9 +1233,12 @@ func (s *Server) putMyBasketLines(w http.ResponseWriter, r *http.Request) {
 
 // deleteBasketLine is DELETE /v1/me/baskets/{id}/lines/{line}: a member
 // takes out one of their own lines while it is open; the holder takes out
-// anyone's while it is not placed (an item sold out, say).
+// anyone's while it is not placed (an item sold out, say), and whose it
+// was is told.
 func (s *Server) deleteBasketLine(w http.ResponseWriter, r *http.Request) {
-	s.basketWrite(w, r, func(tx pgx.Tx, person uuid.UUID, d basketData) error {
+	var took *basketLine
+	var from uuid.UUID
+	done := s.basketWrite(w, r, func(tx pgx.Tx, person uuid.UUID, d basketData) error {
 		if err := d.b.changeable(); err != nil {
 			return err
 		}
@@ -1243,8 +1259,41 @@ func (s *Server) deleteBasketLine(w http.ResponseWriter, r *http.Request) {
 			return errBasketClosed
 		}
 		_, err = tx.Exec(r.Context(), `DELETE FROM people_basket_lines WHERE basket_id = $1 AND id = $2`, d.b.ID, id)
+		if err == nil && l.Person != person && d.member(l.Person) {
+			took, from = &l, d.b.ID
+		}
 		return err
 	})
+	if done && took != nil {
+		s.tellTakenOut(context.WithoutCancel(r.Context()), from, *took)
+	}
+}
+
+// tellTakenOut tells a person that the basket's holder took out a line of
+// theirs: a push opening the group or the chat the basket is in.
+func (s *Server) tellTakenOut(ctx context.Context, basket uuid.UUID, l basketLine) {
+	b, err := s.basketView(ctx, l.Person, basket)
+	if err != nil {
+		s.Logger.Warn("baskets: telling whose line was taken out", "basket", basket, "err", err)
+		return
+	}
+	link := basketLink(b)
+	if link == "" {
+		return
+	}
+	s.tellYou(ctx, l.Person, "Order together from "+b.Business, fmt.Sprintf("%s took your %d × %s out of the basket.", b.Holder, l.Quantity, l.Name), link, "basket-out:"+l.ID.String())
+}
+
+// basketLink opens the group or the chat a basket is in, for the person
+// whose view it is ("" when they reach neither).
+func basketLink(b basketOut) string {
+	switch {
+	case b.GroupID != nil:
+		return "/you/groups/" + b.GroupID.String()
+	case b.ChatID != nil:
+		return "/you/people/" + b.ChatID.String()
+	}
+	return ""
 }
 
 // closeBasket is POST /v1/me/baskets/{id}/close: the holder closes it

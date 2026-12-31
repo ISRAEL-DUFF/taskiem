@@ -36,7 +36,7 @@ Example: Tolu opens **Where is my order** at Ada's Kitchen and types AD-YDDYBC. 
 - **Next**: shows you what you are about to ask. Nothing is sent to do yet.
 - **Yes, go ahead** (web) or **Yes, ask them** (phone): this starts it.
 - **Working on it**: the answer is not ready.
-- **Reference**: 8 letters and numbers to tell the business if you need help. Give the time too, because two answers close together can have the same reference.
+- **Reference**: 8 letters and numbers to tell the business if you need help. Each answer has its own.
 
 ## Where to find it
 
@@ -111,13 +111,14 @@ The answer shows on a card in the chat, only to you. It sends you no text messag
 
 | What you see | What it means and what to do |
 | --- | --- |
-| "Some answers do not fit:" and a reason (web), or "Some details don't fit. Check them and try again." (phone) | Something is empty or wrong in the form. Fill in every box with a star and try again. |
-| "Too many tries just now. Try again in a while." (web), or "Too many requests just now. Try again later." (phone) | You used this business's tools several times in a short time. You can use them 3 times, then about once every 20 minutes. Or write to the business. |
+| "Some answers do not fit:" and the box, such as "Order number is missing" | That box is empty or wrong. Fill it in and try again. |
+| "Too many tries just now. Try again in a while." (web), or "Too many requests just now. Try again later." (phone) | You can use this business's tools 3 times one after another. After that you get one more use every 20 minutes. So after an hour of waiting you have 3 again. If you cannot wait, write to the business. |
 | "This business is busy right now. Try again later." | Too much is going on at the business. Try later. |
 | "This can't be done from here. Ask them here in the chat." | The tool cannot be used by customers now. Write to the business. |
 | "This isn't available any more." | The business took the tool away. |
 | "That confirmation has expired; start the tool again" | You waited more than 10 minutes to say yes. Start again. |
 | "The tool changed since you started it; start it again" | The business changed it while you were filling it in. Start again. |
+| "You blocked" the business. "Unblock them to use this." | Press **Unblock**, then try again. |
 | "This business is not taking messages from you." | The business blocked you. |
 
 **I said yes and the network went.** Look in the chat for the card before you try again.
@@ -131,7 +132,7 @@ The answer shows on a card in the chat, only to you. It sends you no text messag
 - It never takes money from you and never sends money.
 - You do not talk to a person in it. To talk to a person, write in the chat.
 - The answers are not shown on your other devices.
-- You cannot make tools for yourself here.
+- You cannot make tools here. A business makes its own: its owners, admins and builders do it in the business, not on **You**. See Your own tools (`chat/your-own-tools`).
 - There is no list of all businesses' tools. Look in each chat.
 
 ## Questions people ask
@@ -144,7 +145,7 @@ The answer shows on a card in the chat, only to you. It sends you no text messag
 
 **Can I see where my order is without a tool?** Yes. On **You**, open **Orders**.
 
-**It has been working on it for a long time. What do I do?** Somebody at the business may need to act. Write to the business, with the reference and the time.
+**It has been working on it for a long time. What do I do?** Somebody at the business may need to act. Write to the business, with the reference.
 
 **What will this tool do with my details?** The business decides. Ask it in the chat before you say yes.
 

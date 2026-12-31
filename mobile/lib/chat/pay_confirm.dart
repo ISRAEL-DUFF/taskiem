@@ -338,6 +338,30 @@ class PayConfirm extends ChangeNotifier {
     return 'Your PIN can’t pay this one, so it needs your passkey.';
   }
 
+  /// On You with no passkey, most people's way there: what the PIN needs
+  /// (its title and words) and the link to its page. Null otherwise.
+  (String, String, String?)? get _youPinFirst {
+    if (!auth.isYou || _passkeyOnAccount) return null;
+    return switch (_pinWhy) {
+      'no_pin' => ('Set a PIN first', 'You confirm what you pay with it.', 'Set a PIN'),
+      'pin_locked' => ('Your PIN is locked', _pinWords ?? 'Wait a while, or change your PIN with a code to your phone.', 'Change your PIN'),
+      'pin_limit' => ('Over your PIN’s limit', _pinWords ?? 'Pay less than ${naira(pinOneKobo)} with your PIN.', null),
+      _ => ('This one needs a passkey', '${_changedAccount ? 'The account changed since you last paid it' : 'Your PIN cannot pay this one'}, and you have no passkey.', null),
+    };
+  }
+
+  /// To the PIN's page; what can pay is asked again on the next Pay.
+  void _toPin() {
+    onForgotPin?.call();
+    _asked = false;
+    pinOffered = null;
+    _pinWhy = _pinWords = null;
+    _passkeyOnAccount = true;
+    error = null;
+    _choose();
+    _changed();
+  }
+
   /// When the passkey is needed and cannot be used here.
   String get noPasskeyWords {
     final how = _passkeyOnAccount ? 'This phone can’t use your passkey.' : 'You have no passkey yet: add one in Settings.';
@@ -620,7 +644,7 @@ class PayConfirm extends ChangeNotifier {
       _picked = null;
       _choose();
       if (code == 'pin_locked') errorTitle = 'Your PIN is locked';
-      error = way == PayWay.passkey ? null : e.message;
+      error = way == PayWay.passkey || way == PayWay.none && _youPinFirst != null ? null : e.message;
       if (way == PayWay.passkey) why = code == 'pin_locked' ? e.message : passkeyWhy;
     } else if (code == 'fingerprint_gone') {
       error = e.message;
@@ -706,6 +730,10 @@ class PayConfirm extends ChangeNotifier {
       out.insert(0, TkCallout(leading: TkSquare('b-pin', color: look.orange), title: w, color: look.orange, subLines: 3));
     } else if (w != null && way == PayWay.passkey) {
       out.add(TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Needs your passkey', sub: w, subLines: 3, color: look.violet));
+    } else if (way == PayWay.none && _youPinFirst != null) {
+      final (title, words, link) = _youPinFirst!;
+      out.add(TkCallout(leading: TkSquare('b-pin', color: look.orange), title: title, sub: words, subLines: 4, color: look.orange));
+      if (link != null && onForgotPin != null) out.add(Center(child: TkLink(label: link, bold: true, onTap: _toPin)));
     } else if (w != null && way == PayWay.none) {
       out.add(TkCallout(leading: TkSquare('b-key', color: look.orange), title: 'Pay this one from the web', sub: w, subLines: 4, color: look.orange));
     }

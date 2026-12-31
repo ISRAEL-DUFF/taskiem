@@ -601,7 +601,7 @@ export function PeoplePrivacyPage() {
  * share cards only. Changing or removing one the bank named needs the PIN
  * or a passkey, as the server asks (403 step_up). */
 export function PayoutPage() {
-  const view = useLoad(() => get<{ account: (PayoutAccount & { bank_code?: string }) | null; checked?: boolean; words: string }>("/v1/me/payout-account"), []);
+  const view = useLoad(() => get<{ account: (PayoutAccount & { bank_code?: string }) | null; checked?: boolean; words: string; withdraw_from?: string | null }>("/v1/me/payout-account"), []);
   const banks = useLoad(
     () => get<{ banks: { code: string; name: string }[] }>("/v1/me/wallet/banks").then((r) => r.banks ?? [], () => [] as { code: string; name: string }[]),
     [],
@@ -622,6 +622,9 @@ export function PayoutPage() {
   // The bank names the account: chosen from the list, not typed.
   const byBank = list.length > 0;
   const saved = view.data?.account;
+  // The bank named it: changing or removing it stops withdrawals a day.
+  const named = !!saved && !!view.data?.checked;
+  const wait = view.data?.withdraw_from;
   return (
     <>
       <p className="crumbs">
@@ -650,6 +653,11 @@ export function PayoutPage() {
               testid="payout-saved"
             />
           </Items>
+        )}
+        {named && (
+          <p className={wait ? "pay-warn warn" : "hint"} role={wait ? "status" : undefined} data-testid="payout-wait">
+            {wait ? `Your bank account changed: withdrawals reach it from ${fmtTime(wait)}.` : "If you change it or remove it, withdrawals stop for 24 hours."}
+          </p>
         )}
         {view.data && banks.data && (
           <form
@@ -715,7 +723,7 @@ export function PayoutPage() {
                   className="danger"
                   disabled={act.busy}
                   onClick={() =>
-                    void sure.confirm({ title: "Remove your bank account?", body: "Withdrawals need one. Cards you already sent keep the account they show.", ok: "Remove", danger: true }).then(
+                    void sure.confirm({ title: "Remove your bank account?", body: `Withdrawals need one.${named ? " They stop now, and start again 24 hours after you remove it, once you save another." : ""} Cards you already sent keep the account they show.`, ok: "Remove", danger: true }).then(
                       (yes) =>
                         yes &&
                         act.run(async () => {

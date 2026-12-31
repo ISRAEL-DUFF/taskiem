@@ -127,8 +127,10 @@ wallet, as a business's (`taskiem_platform_route_event`).
   words), and a daily limit of the person's own, if they set one. No owner's
   OK: there is no one else.
 - **Any account number** may be paid (the person is the owner of their money),
-  after the bank's name check; a first payment to an account is said on the
-  card, as today; the transfer warning stays where a chat asks for money.
+  after the bank's name check; a saved account the bank never named is asked
+  about when its payment is prepared, and a name that shares no word with the
+  saved one, or no answer, is said before Pay (a business's too); a first
+  payment to an account is said on the card, as today; the transfer warning stays where a chat asks for money.
 - **Withdraw** goes only to the person's own bank account (a saved account they
   mark "mine", checked against their BVN name by iswallet when it can).
 - **Receipts** say "Sent with Taskiem by <the person's name>"; never the
@@ -378,7 +380,9 @@ A review of phase 1 found these; each is fixed, with its test (migration
   removing it needs the PIN or a passkey (`you.bank_account`, from
   `POST /v1/me/wallet/step-up/options {operation}`), is audited in the
   platform's chain (`you.bank_account.change`, `.remove`) and pushed
-  ("Your bank account changed to GTBank ••3334 …", always told), and no
+  ("Your bank account changed to GTBank ••3334 …", always told; the notice
+  opens Your bank account) and told by the linked chats and email as every
+  account change is (`account.told.bank_changed`, `.bank_removed`), and no
   withdrawal reaches the new account for 24 hours (409
   `bank_account_new`; `withdraw_from` on the account) unless it was the
   first ever. The bank's name is the one in the list of banks for the
@@ -457,12 +461,17 @@ A review of phase 1 found these; each is fixed, with its test (migration
   of the push, and one money space that cannot be told does not hold up
   the others. The three days are counted from when the money log
   recorded the deposit settled; its entries are written once per status,
-  so a deposit that settles late is told when it settles.
+  so a deposit that settles late is told when it settles. A payment of
+  theirs that arrived is the same kind; one that failed, came back or is
+  not known yet is told whatever they turned off.
 - **Receipts** open only the token: an erased meter address no longer
   breaks a receipt, and an erased token is left off.
 - **Statement.** On You it is headed with the wallet's account number in
   full, its bank and its name (the PDF under the name; the CSV's first
-  rows, a blank row, then the table).
+  rows, a blank row, then the table). The PDF says who money came in from,
+  where the bank said, and where each payment went.
+- **Nothing to match.** A person's movements are never `to_match` and have
+  no `left_kobo`: they are not a business's invoices.
 - **Operators** see each tenant's kind ("Personal wallet") in the
   console's list and page, which says suspending a person's wallet holds
   their money.
@@ -542,7 +551,7 @@ personal allow-list.
   the payment is its own, and a confirm asked again answers it as it
   stands.
 - **Who is told.** A money space has no riders or staff, so nobody is
-  told in a chat (`may_tell` false); Send them a receipt and Share stay.
+  told in a chat (`may_tell` false); Share stays; the Send them a receipt tick is a business's only (no bell reminds a person).
   The diary line, and the card a chat payment was prepared on, are in
   the person's Taskiem chat on You; a payment from that chat is not told
   again on WhatsApp, Telegram or Slack (`chatPayResultTx` skips a money
@@ -598,8 +607,8 @@ is made the first time the chat is used, with no wallet. Not built: files
   saved things; a Smarto's pick and a saved thing's pick; the Smarto
   words (group, add, remove, main, label, ungroup), a saved thing by its
   name, save words, reminders; send, transfer, airtime, data,
-  electricity and TV; "balance" and "my account number" (the wallet's,
-  or "Open your Taskiem wallet first"); "where is my order?" (Orders on
+  electricity and TV; "balance", "my account number" and "add money" (the
+  wallet's, or "Open your Taskiem wallet first"); "where is my order?" (Orders on
   You); help and a topic's words (its menu); the language.
 - A business's command (a recognised intent of a business, or its
   English words: a sale, stock, invoices, cash in or out, staff,
@@ -822,7 +831,7 @@ change was needed.
   what opening asks with the server's `why` for each, Open my wallet (the
   business's `OpenWalletSheet` given `auth.you`: "Your email", "Your BVN",
   POST `/v1/me/wallet`, refusals in the server's words). A wallet whose
-  number did not come is finished with Try again (POST with no body). After:
+  number did not come is finished with Finish (POST with no body). After:
   the business's `TkBalanceCard` (the eye shared with a business's wallet on
   this phone), the number with Copy and Share, Add money, Send, Withdraw,
   Bills; on hold or closed a callout and no action; the latest eight
@@ -953,7 +962,7 @@ page for businesses. No server change was needed.
 - **Wallet** (`pages/Wallet.tsx` `YouWalletPage`, `/you/wallet`): before a
   wallet, what it is for, the starting limits, the email and BVN with the
   server's `why` for each, Open my wallet (refusals titled by their code);
-  a wallet whose number did not come, Try again (POST with no body). Open:
+  a wallet whose number did not come, Finish (POST with no body). Open:
   the balance on pine with the number, bank and name; Add money (the
   number to copy or share), Send, Withdraw, Airtime and bills; the latest
   eight movements with See all; Your wallet (its limits in the server's

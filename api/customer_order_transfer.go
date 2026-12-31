@@ -92,9 +92,10 @@ func accountState(a invoicing.Account, paidInFull bool, now time.Time) string {
 
 // orderPayable says whether an order takes a payment from its chat now:
 // something due, in a state that takes money, and not invoiced (inv: its
-// invoice, orderInvoiceTx; it is paid through that instead).
+// invoice, orderInvoiceTx; it is paid through that instead), nor shared
+// (each pays their own share, from the basket).
 func orderPayable(ord storefront.Order, inv *orderInvoice) bool {
-	if ord.BalanceKobo() < 100 || inv != nil {
+	if ord.BalanceKobo() < 100 || inv != nil || ord.PaidInShares {
 		return false
 	}
 	return ord.Matchable() || ord.PayableNow()
@@ -204,6 +205,9 @@ func (s *Server) askOrderTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 		if inv != nil {
 			return errOrderInvoiced(inv)
+		}
+		if ord.PaidInShares {
+			return customerSendErr{http.StatusConflict, payHowShares}
 		}
 		if !orderPayable(ord, nil) {
 			return customerSendErr{http.StatusConflict, "Nothing is left to pay on this order."}

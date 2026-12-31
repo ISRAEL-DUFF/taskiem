@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/time/rate"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
 	"github.com/israel-duff/taskiem/engine/formguard"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -183,4 +185,55 @@ func TestBookingThroughTheDatabase(t *testing.T) {
 	if rw.Code != 404 {
 		t.Fatalf("a wrong key: %d", rw.Code)
 	}
+}
+
+// The booking page reads whether the business can take the money as
+// storefront.TakesMoneyTx does, for every way a form names its connection.
+func TestServicesSayTakesMoney(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	tn, other := d.SeedTenant(t, nil), d.SeedTenant(t, nil)
+	sf := uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := d.Admin.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO storefronts (id, tenant_id, slug, status, created_by) VALUES ($1, $2, 'ada-kitchen', 'published', 'user:ada')`, sf, tn.ID)
+	exec(`INSERT INTO storefront_actions (storefront_id, kind, tenant_id, enabled, label, payment) VALUES ($1, 'booking', $2, true, 'Book', 'at_order')`, sf, tn.ID)
+	read := DBServices(d.PublicPool(t, 1))
+	check := func(when string, want map[string]bool) {
+		t.Helper()
+		for _, connection := range []string{"", "main", "shop", "paystack/shop", "iswallet/taskiem"} {
+			exec(`UPDATE storefront_actions SET options = jsonb_build_object('connection', $2::text) WHERE storefront_id = $1`, sf, connection)
+			page, ok, err := read(ctx, sf)
+			if err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			var takes bool
+			if err := db.InTenantTx(ctx, d.App, []uuid.UUID{tn.ID}, func(tx pgx.Tx) error {
+				var err error
+				takes, err = storefront.TakesMoneyTx(ctx, tx, connection)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if page.NoWayToPay == takes || takes != want[connection] {
+				t.Errorf("%s, %q: the page says no way %v, the server takes %v", when, connection, page.NoWayToPay, takes)
+			}
+		}
+	}
+	connect := func(tenant uuid.UUID, name string) {
+		exec(`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status) VALUES ($1, $2, 'prod', 'paystack', $3, 'api_key', 'active')`, uuid.New(), tenant, name)
+	}
+	connect(other.ID, "main")
+	check("nothing connected", nil)
+	connect(tn.ID, "main")
+	check("main connected", map[string]bool{"": true, "main": true})
+	connect(tn.ID, "shop")
+	check("both connected", map[string]bool{"": true, "main": true, "shop": true, "paystack/shop": true})
+	exec(`INSERT INTO receive_money (tenant_id, connection_id, mode, wallet_id, owner_type, account_reference, account_number, created_by)
+		SELECT $1, id, 'test', 'w1', 'client_end_business', 'r1', '9900112233', 'user:ada' FROM connections WHERE tenant_id = $1 AND name = 'main'`, tn.ID)
+	check("and the wallet", map[string]bool{"": true, "main": true, "shop": true, "paystack/shop": true, "iswallet/taskiem": true})
 }

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // fakeOrderPay answers an order's transfer as the test sets it.
@@ -107,5 +109,22 @@ func TestStatusPagePayByTransfer(t *testing.T) {
 	}
 	if w := get(e.h, "GET", sfHost, "/o/"+ref+"/pay?k="+key); w.Code != 405 {
 		t.Errorf("GET /pay: %d", w.Code)
+	}
+}
+
+// A time an order or an account number is held until has its day when it is
+// not today: held a day, "09:18" alone read as an hour away.
+func TestUntilWhen(t *testing.T) {
+	now := time.Date(2026, 10, 23, 9, 18, 0, 0, storefront.Lagos)
+	for want, at := range map[string]time.Time{"10:03": now.Add(45 * time.Minute), "09:18 tomorrow": now.Add(24 * time.Hour), "09:18 on Sun 25 Oct": now.Add(48 * time.Hour),
+		"00:10 tomorrow": time.Date(2026, 10, 24, 0, 10, 0, 0, storefront.Lagos)} {
+		if got := untilWhen(at.UTC(), now.UTC()); got != want {
+			t.Errorf("%s: %q, want %q", at, got, want)
+		}
+	}
+	held := now.Add(24 * time.Hour)
+	d := statusData{pay: &OrderPayment{HeldUntil: &held}, now: now}
+	if got := d.heldLine(true); got != "Your time is held until 09:18 tomorrow (Lagos time)." {
+		t.Errorf("a booking paid in a day: %q", got)
 	}
 }

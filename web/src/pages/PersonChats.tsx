@@ -28,6 +28,7 @@ import {
   personFileURL,
   personCreditPDF,
   personReceiptPDF,
+  phoneNeeded,
   photoURL,
   startProblem,
   stopOffersWords,
@@ -56,6 +57,7 @@ import { BUSINESS_FILES, ComposerView, useComposer } from "./ChatComposer";
 import { LinkCard, LinkedWords, type PreviewChoice } from "./ChatLinks";
 import { ChatHead } from "./ChatHead";
 import { ChatRow } from "./ChatRow";
+import { ChangeNumber } from "./ChangeNumber";
 import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
 import { WalletPay } from "./WalletPay";
@@ -340,11 +342,16 @@ export function PersonChatList({ openPath = "" }: { openPath?: string }) {
 export function StartChat() {
   const loc = useLocation();
   const nav = useNavigate();
+  const { me } = useAuth();
   const [problem, setProblem] = useState<string>();
+  // No phone on the account: a business is given it, so it is added here
+  // (as the phone app does), then the chat opens.
+  const [needsPhone, setNeedsPhone] = useState(false);
+  const [adding, setAdding] = useState(false);
   const tried = useRef(false);
-  useEffect(() => {
-    if (tried.current) return;
-    tried.current = true;
+  const start = () => {
+    setProblem(undefined);
+    setNeedsPhone(false);
     const q = new URLSearchParams(loc.search);
     const code = q.get("code");
     const business = q.get("business");
@@ -366,12 +373,27 @@ export function StartChat() {
         nav(`/you/chats/${c.id}`, { replace: true, state: { notice: c.notice, tool: tool === "shop" || tool === "book" ? tool : undefined } });
       },
       (e: unknown) => {
+        setNeedsPhone(e instanceof ApiError && phoneNeeded(e.status, e.message));
         if (e instanceof ApiError && !code && e.status === 404) setProblem("This business can't be reached by chat in Taskiem right now.");
         else if (e instanceof ApiError) setProblem(startProblem(e.status, e.body, e.message.replace(/^./, (x) => x.toUpperCase())));
         else setProblem("The chat could not be opened. Check your connection and try again.");
       },
     );
+  };
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    start();
   }, []);
+  // Its number is on the account now: the chat opens (tried once for each
+  // time it was asked for).
+  const phone = me?.user?.phone;
+  const phoneAsked = useRef(false);
+  useEffect(() => {
+    if (!phoneAsked.current || adding || !phone) return;
+    phoneAsked.current = false;
+    start();
+  }, [phone, adding]);
   return (
     <section className="card" data-testid="start-chat">
       <h1 className="sr-only">Opening the chat</h1>
@@ -380,11 +402,19 @@ export function StartChat() {
           <p className="error" role="alert">
             {problem}
           </p>
+          {needsPhone && (
+            <p>
+              <button type="button" className="primary" onClick={() => ((phoneAsked.current = true), setAdding(true))} data-testid="start-chat-add-phone">
+                Add your phone
+              </button>
+            </p>
+          )}
           <Link to="/you">Back to your chats</Link>
         </>
       ) : (
         <Skeleton rows={2} label="Opening the chat…" />
       )}
+      {adding && <ChangeNumber onClose={() => setAdding(false)} />}
     </section>
   );
 }
@@ -416,7 +446,7 @@ export function PersonChatPage() {
   const [pollError, setPollError] = useState<unknown>();
   const [sendError, setSendError] = useState<unknown>();
   // The business erased the person's details: the conversation is closed.
-  const [erased, setErased] = useState<string>();
+  const [erasedNow, setErased] = useState<string>();
   // A send whose answer never came, its words back in the box: sent again
   // as they are, it keeps its client_id, so it is not there twice.
   const kept = useRef<KeptSend | undefined>(undefined);
@@ -444,7 +474,8 @@ export function PersonChatPage() {
   const [theirRuns, setTheirRuns] = useState<KeptTheirRun[]>(() => keptTheirRuns(id));
   useEffect(() => setTheirRuns(keptTheirRuns(id)), [id]);
   // A button on an answer opens another of their tools, filled in.
-  const openTheirTool = (command: string, values: Record<string, unknown>) =>
+  const openTheirTool = async (command: string, values: Record<string, unknown>) => {
+    if (!(await unblockFirst("use this"))) return;
     void (theirs.length > 0 ? Promise.resolve(theirs) : loadTheirTools(id)).then((list) => {
       setTheirs(list);
       const t = list.find((x) => x.command === command);
@@ -454,6 +485,7 @@ export function PersonChatPage() {
       }
       setTheir((cur) => ({ tool: t, values, n: (cur?.n ?? 0) + 1 }));
     });
+  };
   useEffect(() => {
     if (tool?.key !== "menu") return;
     let live = true;
@@ -477,8 +509,18 @@ export function PersonChatPage() {
     [messages, theirRuns, hasOlder],
   );
   const thread = useThread({ items: shown, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
+  // Come from an order that was invoiced (Orders): at its invoice's card.
+  const invoiceAsked = useRef((loc.state as { invoice?: string } | null)?.invoice);
+  useEffect(() => {
+    const m = invoiceAsked.current && messages?.findLast((x) => x.card?.invoice_id === invoiceAsked.current);
+    if (!m) return;
+    invoiceAsked.current = undefined;
+    const t = window.setTimeout(() => document.querySelector(`[data-msg="${CSS.escape(m.id)}"]`)?.scrollIntoView({ block: "center" }), 0);
+    return () => window.clearTimeout(t);
+  }, [messages]);
   const base = `/v1/me/chats/${encodeURIComponent(id)}`;
   const c = chat.data;
+  const erased = erasedNow ?? c?.closed;
 
   const pull = useCallback(
     async (first: boolean) => {
@@ -676,13 +718,24 @@ export function PersonChatPage() {
       if (r?.offers_refused) setNotice(`${c?.name ?? "This business"} is not taking messages from you, so your answer about offers was not kept.`);
       reloadChat();
     }, said);
+  const unblock = () =>
+    act.run(async () => {
+      await del(`${base}/block`);
+      reloadChat();
+    }, `${c?.name ?? "This business"} can write to you again`);
+  // Ordering, booking and their tools wait while you block them (the
+  // server refuses them too): Unblock is offered in their place. What was
+  // asked for opens once the chat is read again, unblocked.
+  const unblockFirst = async (to: string): Promise<boolean> => {
+    if (!c?.blocked) return true;
+    if (!(await sure.confirm({ title: `You blocked ${c.name}`, body: `Unblock them to ${to}.`, ok: "Unblock" }))) return false;
+    await unblock();
+    return true;
+  };
   const block = async () => {
     if (!c) return;
     if (c.blocked) {
-      await act.run(async () => {
-        await del(`${base}/block`);
-        reloadChat();
-      }, `${c.name} can write to you again`);
+      await unblock();
       return;
     }
     const yes = await sure.confirm({
@@ -728,7 +781,9 @@ export function PersonChatPage() {
   useEffect(() => {
     if (c?.business) keepPhoto(c.business, photo);
   }, [c?.business, photo]);
-  const openTool = (key: PersonTool, from?: DOMRect, extra?: { item?: string; service?: string }) => setTool({ key, from, ...extra });
+  const openTool = async (key: "shop" | "book", from?: DOMRect, extra?: { item?: string; service?: string }) => {
+    if (await unblockFirst(key === "shop" ? "order" : "book")) setTool({ key, from, ...extra });
+  };
   // The shop's bag at its checkout, and whether an order went from it.
   const [checkout, setCheckout] = useState<BasketLine[]>();
   const placedFromShop = useRef(false);
@@ -745,7 +800,7 @@ export function PersonChatPage() {
         avatar={<ChatAvatar name={name} logo={photo} />}
         actions={
           c && (
-            <button type="button" className="icon-button" aria-label="Their shop" onClick={() => setTool({ key: "shop" })} data-testid="person-shop">
+            <button type="button" className="icon-button" aria-label="Their shop" onClick={() => void openTool("shop")} data-testid="person-shop">
               <Icon name="store" />
             </button>
           )
@@ -785,11 +840,9 @@ export function PersonChatPage() {
                   >
                     {c.archived ? "Unarchive" : "Archive"}
                   </button>
-                  {c.offers !== "unasked" && (
-                    <button type="button" role="menuitem" onClick={() => (close(), void change({ offers: c.offers !== "yes" }, c.offers === "yes" ? `No more offers from ${c.name}` : `You'll get offers from ${c.name}`))}>
-                      {c.offers === "yes" ? stopOffersWords(c.name) : `Get offers from ${c.name}`}
-                    </button>
-                  )}
+                  <button type="button" role="menuitem" onClick={() => (close(), void change({ offers: c.offers !== "yes" }, c.offers === "yes" ? `No more offers from ${c.name}` : `You'll get offers from ${c.name}`))}>
+                    {c.offers === "yes" ? stopOffersWords(c.name) : `Get offers from ${c.name}`}
+                  </button>
                   <button type="button" role="menuitem" onClick={() => (close(), setSharing({}))} data-testid="person-share">
                     Share {c.name} with someone
                   </button>
@@ -828,7 +881,7 @@ export function PersonChatPage() {
           if ("theirRun" in m)
             return (
               <BubbleShell id={m.id} mine={false} first={first} testid="person-their-run" className="card-bubble" what={m.theirRun.name}>
-                <TheirRunCard chat={id} run={m.theirRun} onOpen={openTheirTool} />
+                <TheirRunCard chat={id} run={m.theirRun} onOpen={(command, values) => void openTheirTool(command, values)} />
               </BubbleShell>
             );
           if (isNotice(m)) return <ThreadLine testid="voice-notice">{m.body}</ThreadLine>;
@@ -958,12 +1011,16 @@ export function PersonChatPage() {
                       </>
                     ) : card.type === "order" && ord?.pay ? (
                       <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />
+                    ) : card.type === "order" && ord?.pay_how ? (
+                      <span className="tk-row-sub" data-testid="order-pay-how">
+                        {ord.pay_how}
+                      </span>
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
-                      <button type="button" className="tk-btn primary" onClick={(e) => openTool("book", e.currentTarget.getBoundingClientRect(), { service: card.service_id })}>
+                      <button type="button" className="tk-btn primary" onClick={(e) => void openTool("book", e.currentTarget.getBoundingClientRect(), { service: card.service_id })}>
                         Book<span className="sr-only"> {card.title}</span>
                       </button>
                     ) : card.type === "product" && card.item_id ? (
-                      <button type="button" className="tk-btn primary" onClick={(e) => openTool("shop", e.currentTarget.getBoundingClientRect(), { item: card.item_id })}>
+                      <button type="button" className="tk-btn primary" onClick={(e) => void openTool("shop", e.currentTarget.getBoundingClientRect(), { item: card.item_id })}>
                         Order<span className="sr-only"> {card.title}</span>
                       </button>
                     ) : undefined
@@ -1057,7 +1114,12 @@ export function PersonChatPage() {
       <PayListBar />
       {closed ? (
         <p className="customer-note stop" role="status" data-testid="person-closed">
-          {closed}
+          {closed}{" "}
+          {c?.blocked && !erased && (
+            <button type="button" className="link" disabled={act.busy} onClick={() => void unblock()} data-testid="person-unblock">
+              Unblock<span className="sr-only"> {c.name}</span>
+            </button>
+          )}
         </p>
       ) : (
         c && (
@@ -1101,7 +1163,7 @@ export function PersonChatPage() {
           }}
         />
       )}
-      {c && their && (
+      {c && !c.blocked && their && (
         <TheirToolSheet
           key={their.n}
           chat={id}
@@ -1114,7 +1176,7 @@ export function PersonChatPage() {
           onClose={() => setTheir(undefined)}
         />
       )}
-      {c && tool?.key === "shop" && (
+      {c && !c.blocked && tool?.key === "shop" && (
         // The shop, over the chat (Shop.tsx): to browse, then check out in
         // the shop's sheet.
         <ShopView
@@ -1135,7 +1197,7 @@ export function PersonChatPage() {
           onCheckout={(lines) => setCheckout(lines)}
         />
       )}
-      {c && checkout && (
+      {c && !c.blocked && checkout && (
         <ShopSheet
           chat={id}
           business={c.name}
@@ -1157,7 +1219,7 @@ export function PersonChatPage() {
           }}
         />
       )}
-      {c && tool?.key === "book" && (
+      {c && !c.blocked && tool?.key === "book" && (
         <BookSheet
           chat={id}
           business={c.name}

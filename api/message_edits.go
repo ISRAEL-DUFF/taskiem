@@ -107,9 +107,14 @@ func editFailed(w http.ResponseWriter, err error) bool {
 func notEditable(reason string) error { return &links.NotEditableError{Reason: reason} }
 
 // editWords checks new words as a new message's: not empty (unless a
-// caption), at most 4,000 characters.
-func editWords(text string, caption bool) error {
+// caption), at most 4,000 characters. deletable is whether the chat's
+// messages can be deleted: between people, not between a business and its
+// customer.
+func editWords(text string, caption, deletable bool) error {
 	if text == "" && !caption {
+		if !deletable {
+			return editWordsErr{"A message cannot be empty. Write the new words. It cannot be deleted from this chat."}
+		}
 		return editWordsErr{"A message says something: write the new words, or delete it."}
 	}
 	if len([]rune(text)) > links.MaxMessage {
@@ -478,7 +483,7 @@ func (s *Server) peopleEditable(m peopleRow, in editIn) error {
 	case *in.Edits < m.Edits:
 		return errEditStale
 	}
-	return editWords(in.Text, m.Kind == "media")
+	return editWords(in.Text, m.Kind == "media", true)
 }
 
 // editPreview is the link preview an edit's words carry, made when the
@@ -707,7 +712,7 @@ func (s *Server) groupEditable(person uuid.UUID, g groupRow, m groupMsgRow, in e
 	case *in.Edits < m.edits:
 		return errEditStale
 	}
-	return editWords(in.Text, m.kind == "media")
+	return editWords(in.Text, m.kind == "media", true)
 }
 
 // --- a person and a business ---
@@ -859,7 +864,7 @@ func (s *Server) personEditableTx(ctx context.Context, tx pgx.Tx, person, conv, 
 	case *in.Edits < edits:
 		return "", errEditStale
 	}
-	return body, editWords(in.Text, kind == "media")
+	return body, editWords(in.Text, kind == "media", false)
 }
 
 // editPersonCopyTx changes the person's copy of a message in a chat with a
@@ -1069,7 +1074,7 @@ func (s *Server) customerEditableTx(ctx context.Context, tx pgx.Tx, p *Principal
 	if out.body, err = s.openCustomerText(ctx, tx, p.TenantID, raw); err != nil {
 		return out, err
 	}
-	return out, editWords(in.Text, kind == "media")
+	return out, editWords(in.Text, kind == "media", false)
 }
 
 // customerMessageByID is one message of a customer's thread as the

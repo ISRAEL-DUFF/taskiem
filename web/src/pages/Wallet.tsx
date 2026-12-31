@@ -17,8 +17,9 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { passkeysSupported, assert } from "../passkeys";
 import { toast } from "../toast";
-import { ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
+import { payNotHeard } from "../lib/payments";
 import { PIN_DIGITS } from "../lib/pin";
 import { periodFor, periodProblem, periodWords, type Period } from "../lib/money";
 import { TX_ALL, WALLET_CHANNEL, txExportName, txExportPath } from "../lib/transactions";
@@ -32,11 +33,13 @@ import {
   limitCheck,
   mayHaveReached,
   openProblem,
+  pinWay,
   pageLink,
   refusalTitle,
   spaced,
   stillGoing,
   tierWords,
+  WITHDRAW_LOST,
   walletState,
   withdrawCheck,
   withdrawKey,
@@ -44,6 +47,7 @@ import {
   withdrawalState,
   type YouWalletView,
   type YouWithdrawal,
+  YOUR_PIN,
 } from "../lib/youMoney";
 import { BillSheet } from "./BillBuy";
 import { MoneyTabs } from "./Money";
@@ -55,11 +59,27 @@ import { RecentMovements } from "./Movements";
 export function Refusal({ error, action }: { error: unknown; action?: ReactNode }) {
   if (!error) return null;
   const title = error instanceof ApiError ? refusalTitle(error.body.code) : undefined;
-  if (!title) return <ErrorBox error={error} />;
+  if (!title)
+    return (
+      <>
+        <ErrorBox error={error} />
+        {action && <div className="toolbar refusal-acts">{action}</div>}
+      </>
+    );
+  const pin = pinWay((error as ApiError).body.code);
   return (
     <div className="error" role="alert" data-testid="refusal">
       <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
-      {action && <div className="toolbar refusal-acts">{action}</div>}
+      {(action || pin) && (
+        <div className="toolbar refusal-acts">
+          {pin && (
+            <Link className="button" to={YOUR_PIN}>
+              {pin}
+            </Link>
+          )}
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -152,7 +172,7 @@ function ProofModal({ a, onClose, onDone, onFail }: { a: Asked; onClose: () => v
     <Modal title={`Confirm: ${a.title}`} onClose={onClose}>
       {!pinOK && !keyOK ? (
         <p data-testid="proof-none">
-          {a.message} <Link to="/you/settings">Go to Settings</Link>
+          {a.message} <Link to={YOUR_PIN}>Go to your PIN</Link>
         </p>
       ) : (
         <p className="hint">Confirm it is you. This is good for this only.</p>
@@ -468,6 +488,32 @@ export function YouWalletPage() {
   );
 }
 
+/** A page of the person's money (Send money, Transactions): before they
+ * have a wallet, only the way to open one, never a form that ends refused. */
+export function NeedsYouWallet({ title, what, children }: { title: string; what: string; children: ReactNode }) {
+  const w = useLoad(loadWallet, []);
+  if (!w.data && !w.error) return <Skeleton rows={4} label="Loading your wallet…" />;
+  const state = w.data ? walletState(w.data) : undefined;
+  if (state !== "open_me" && state !== "unavailable") return <>{children}</>;
+  return (
+    <>
+      <PageHeader title={title} />
+      <EmptyState
+        icon="money"
+        action={
+          state === "open_me" && (
+            <Link className="button primary" to="/you/wallet" data-testid="needs-wallet-open">
+              Open my wallet
+            </Link>
+          )
+        }
+      >
+        {state === "open_me" ? what : "Taskiem wallets are not available here yet."}
+      </EmptyState>
+    </>
+  );
+}
+
 /** Before a wallet: what it is for, and opening it with the email and BVN. */
 function OpenWallet({ v, onOpened }: { v: YouWalletView; onOpened: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
@@ -543,7 +589,7 @@ function FinishWallet({ onDone }: { onDone: () => void }) {
       <Refusal error={act.error} />
       <div className="toolbar">
         <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(async () => (await post("/v1/me/wallet"), onDone()), false)} data-testid="wallet-finish-again">
-          {act.busy ? "Asking the bank…" : "Try again"}
+          {act.busy ? "Asking the bank…" : "Finish"}
         </button>
       </div>
     </section>
@@ -559,6 +605,8 @@ export function YouWithdrawPage() {
   const [amount, setAmount] = useState("");
   const [out, setOut] = useState<YouWithdrawal>();
   const [error, setError] = useState<unknown>();
+  // Sent with the PIN or passkey and never answered: it may have gone.
+  const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
   const proof = useYouProof();
   const v = w.data;
@@ -592,12 +640,18 @@ export function YouWithdrawPage() {
     // Taskiem answers for it: Try again, or leaving mid-request and coming
     // back, sends the same one, so it is made once.
     const key = withdrawKey(kobo);
+    let proved = false;
     try {
-      const r = await proof.request("Withdraw", (p) => postOnce<YouWithdrawal>("/v1/me/wallet/withdraw", key, { amount_kobo: kobo, ...p }));
+      const r = await proof.request("Withdraw", (p) => {
+        proved = !!(p.pin || p.passkey);
+        return postOnce<YouWithdrawal>("/v1/me/wallet/withdraw", key, { amount_kobo: kobo, ...p });
+      });
       withdrawKeyDone(kobo);
       setOut({ ...r, state: r.state ?? "sending" });
     } catch (e) {
       if (!mayHaveReached(e)) withdrawKeyDone(kobo);
+      // Lost before, and still not heard: still not known.
+      setLost((was) => (was || proved) && payNotHeard(e));
       setError(e);
     } finally {
       setBusy(false);
@@ -668,24 +722,39 @@ export function YouWithdrawPage() {
                   // Another amount is another withdrawal, with its own key.
                   setAmount(e.target.value);
                   setError(undefined);
+                  setLost(false);
                 }}
                 data-testid="withdraw-amount"
               />
             </Field>
-            <Refusal
-              error={error}
-              action={
-                // Not known to have reached Taskiem, or Taskiem could not
-                // finish it: asked again with the same key, made once.
-                mayHaveReached(error) ? (
+            {/* Not known to have reached Taskiem, or Taskiem could not
+                finish it: asked again with the same key, made once. */}
+            {lost && error ? (
+              <div className="pay-warn warn" role="alert" data-testid="withdraw-lost">
+                {WITHDRAW_LOST}
+                <div className="toolbar refusal-acts">
+                  <Link className="button" to="/you/wallet">
+                    Look at your wallet
+                  </Link>
                   <button type="button" disabled={busy} onClick={() => void send()} data-testid="withdraw-again">
                     Try again
                   </button>
-                ) : undefined
-              }
-            />
+                </div>
+              </div>
+            ) : (
+              <Refusal
+                error={error}
+                action={
+                  mayHaveReached(error) ? (
+                    <button type="button" disabled={busy} onClick={() => void send()} data-testid="withdraw-again">
+                      Try again
+                    </button>
+                  ) : undefined
+                }
+              />
+            )}
             <div className="toolbar">
-              <button type="submit" className="primary" disabled={busy || !check.kobo || !!check.problem || !!waitUntil} data-testid="withdraw-go">
+              <button type="submit" className="primary" disabled={busy || (lost && !!error) || !check.kobo || !!check.problem || !!waitUntil} data-testid="withdraw-go">
                 {busy ? "Withdrawing…" : check.kobo ? `Withdraw ${naira(check.kobo)}` : "Withdraw"}
               </button>
             </div>

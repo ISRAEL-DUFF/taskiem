@@ -23,6 +23,10 @@ import (
 type ServicesPage struct {
 	Availability storefront.Availability
 	Services     []storefront.Item
+	// NoWayToPay: the business cannot take money online now, so a booking
+	// its form has paid when booking is paid after it is accepted instead
+	// (storefront's record, which keeps it so).
+	NoWayToPay bool
 }
 
 // Services reads a storefront's services; ok is false when it is not
@@ -43,11 +47,12 @@ func DBServices(pool *pgxpool.Pool) Services {
 		var v struct {
 			Availability storefront.Availability `json:"availability"`
 			Services     []storefront.Item       `json:"services"`
+			TakesMoney   *bool                   `json:"takes_money"`
 		}
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return ServicesPage{}, false, err
 		}
-		return ServicesPage{Availability: v.Availability, Services: v.Services}, true, nil
+		return ServicesPage{Availability: v.Availability, Services: v.Services, NoWayToPay: v.TakesMoney != nil && !*v.TakesMoney}, true, nil
 	}
 }
 

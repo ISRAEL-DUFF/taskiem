@@ -33,7 +33,7 @@ import { YourPin } from "./Account";
 import { FingerprintPhones } from "./PayFingerprint";
 import { TaskiemLiveProvider } from "./ChatLive";
 import { TaskiemPane } from "./TaskiemChat";
-import { YouPayLimitPage, YouWalletPage, YouWithdrawPage } from "./Wallet";
+import { NeedsYouWallet, YouPayLimitPage, YouWalletPage, YouWithdrawPage } from "./Wallet";
 import { MoneyTransaction, MoneyTransactions } from "./Transactions";
 import { PaymentPage, PaymentsPage } from "./Payments";
 import { Items, Item } from "../ui";
@@ -146,9 +146,9 @@ export function YouApp() {
           <Route path="/you/settings/limit" element={<YouPayLimitPage />} />
           <Route path="/you/wallet" element={<YouMoneyAuth><YouWalletPage /></YouMoneyAuth>} />
           <Route path="/you/wallet/withdraw" element={<YouWithdrawPage />} />
-          <Route path="/you/wallet/transactions" element={<YouMoneyAuth><MoneyTransactions /></YouMoneyAuth>} />
+          <Route path="/you/wallet/transactions" element={<YouMoneyAuth><NeedsYouWallet title="Transactions" what="You have no wallet yet. Open one, and the money that comes in and goes out shows here."><MoneyTransactions /></NeedsYouWallet></YouMoneyAuth>} />
           <Route path="/you/wallet/transactions/:id" element={<YouMoneyAuth><MoneyTransaction /></YouMoneyAuth>} />
-          <Route path="/you/pay" element={<YouMoneyAuth><PaymentsPage /></YouMoneyAuth>} />
+          <Route path="/you/pay" element={<YouMoneyAuth><NeedsYouWallet title="Send money" what="Open your Taskiem wallet first, then send money from it to anyone."><PaymentsPage /></NeedsYouWallet></YouMoneyAuth>} />
           <Route path="/you/payments/:id" element={<YouMoneyAuth><YouPaymentRoute /></YouMoneyAuth>} />
           <Route path="/you/taskiem" element={<YouMoneyAuth><YouTaskiem /></YouMoneyAuth>} />
           <Route path="/m/:code" element={<ChatLinkPage />} />

@@ -290,6 +290,14 @@ func TestBookingPaymentWords(t *testing.T) {
 			t.Errorf("%s %d: no %q", c.payment, c.deposit, c.want)
 		}
 	}
+	// No way to take the money online: nothing is asked when booking.
+	for _, payment := range []string{"at_order", "after_accept"} {
+		e, c := bookingEnv(t, payment, 0)
+		c.page.NoWayToPay = true
+		if body, _ := e.form(t, "/a/booking?service=7"); !strings.Contains(body, "Pay after we confirm. We will tell you how to pay.") || strings.Contains(body, "now to book") {
+			t.Errorf("%s with no way to pay: %s", payment, body)
+		}
+	}
 }
 
 func TestBookingSubmission(t *testing.T) {

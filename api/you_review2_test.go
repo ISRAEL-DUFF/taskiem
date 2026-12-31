@@ -314,6 +314,17 @@ func TestYouPaymentEndsTold(t *testing.T) {
 	if !chatSays("Paid ADA OBI ₦3,000") {
 		t.Fatalf("the paid end not in the chat: %v", youChatMessages(t, tolu))
 	}
+
+	// One that failed is pushed all the same.
+	lost := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": acct, "bank_name": "GTBank", "amount_kobo": 250_000, "purpose": "other"})["payment"].(map[string]any)
+	w.sv.RefuseNextPayout("INSUFFICIENT_FUNDS")
+	if got := w.paid(t, tolu, lost["id"].(string)); got["status"] != "failed" {
+		t.Fatalf("lost: %v", got)
+	}
+	tell(1)
+	if p := pushed(); len(p) != 3 || !strings.Contains(p[2], "₦2,500") {
+		t.Fatalf("a failed payment with money pushes off: %q", p)
+	}
 }
 
 // at runs each request at once and answers their statuses and bodies.

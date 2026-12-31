@@ -155,7 +155,7 @@ Open **Discover** in **Settings**. Your listing is at the top, with what it offe
 2. Type in the search box, and tap **Area** to choose an area.
 3. Tap the business.
 
-**What happens next:** the business does not know that you looked. It hears from you only when you write, order or book. The place you share with **Near me** is used for that search and is not kept.
+**What happens next:** the business does not know that you looked. It hears from you only after you press **Start the chat**, which Taskiem asks the first time you press **Chat**, **Their shop** or **Book**. The place you share with **Near me** is used for that search and is not kept.
 
 **To undo it:** press **Clear** to empty the search.
 

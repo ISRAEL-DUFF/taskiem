@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ func TestBasketsReviewEachPays(t *testing.T) {
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET payment = 'at_order' WHERE tenant_id = $1 AND kind = 'order' AND builtin`, w.biz); err != nil {
 		t.Fatal(err)
 	}
+	paystackConnected(t, w.world, w.owner)
 	id := ada.must(201, "POST", "/v1/me/baskets", map[string]any{"business_id": w.biz, "group_id": gid})["basket"].(map[string]any)["id"].(string)
 	chapman := shopIDs(t, bola, id)["Chapman"]
 	mine(t, bola, id, line(chapman, 1))
@@ -246,4 +248,92 @@ func TestBasketsReviewLookAndBlocked(t *testing.T) {
 		t.Fatalf("blocked: %v", v)
 	}
 	bola.must(403, "PUT", "/v1/me/baskets/"+id+"/mine", map[string]any{"lines": []any{line(chapman, 2)}})
+}
+
+// "Each pays" where each is paid after the business accepts: offered only
+// while the business's Paystack takes money (refused at placing when that
+// stopped since the holder looked), and once accepted everyone who owes a
+// share is told, with their share and until when; paid or not owing, not.
+func TestBasketsSharesDue(t *testing.T) {
+	ctx := context.Background()
+	w := newJoinedWorld(t)
+	w.srv.Orders.Payments = newBasketPay()
+	w.srv.Push = pushSender(t)
+	w.srv.Orders.SharesDue = w.srv.BasketSharesDue
+	ada, adaID := w.many(t, "+2348031165001", "Ada Obi")
+	bola, bolaID := w.many(t, "+2348031165002", "Bola Ade")
+	adds(t, ada, bola)
+	adds(t, bola, ada)
+	for _, id := range []any{adaID, bolaID} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO push_subscriptions (id, tenant_id, user_id, kind, endpoint, endpoint_hash, p256dh, auth, label, kinds)
+			VALUES (gen_random_uuid(), NULL, $1::uuid, 'webpush', 'https://push.example/' || $1::uuid::text, sha256($1::uuid::text::bytea), 'k', 'a', 'Phone', '{you}')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gid, _ := newGroup(t, ada, "Lunch", bolaID)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET payment = 'after_accept' WHERE tenant_id = $1 AND kind = 'order' AND builtin`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	id := ada.must(201, "POST", "/v1/me/baskets", map[string]any{"business_id": w.biz, "group_id": gid})["basket"].(map[string]any)["id"].(string)
+	chapman := shopIDs(t, bola, id)["Chapman"]
+	// The holder takes out Bola's item: Bola is told, and puts it back.
+	v := mine(t, bola, id, line(chapman, 1))
+	l := basketPerson(v, bolaID)["lines"].([]any)[0].(map[string]any)["id"].(string)
+	ada.must(200, "DELETE", "/v1/me/baskets/"+id+"/lines/"+l, nil)
+	var body string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT body FROM push_outbox WHERE user_id = $1 AND tag = $2`, bolaID, "basket-out:"+l).Scan(&body); err != nil || !strings.Contains(body, "took your 1 × Chapman out of the basket") {
+		t.Fatalf("Bola told of an item taken out: %q %v", body, err)
+	}
+	mine(t, bola, id, line(chapman, 1))
+	ada.must(200, "PUT", "/v1/me/baskets/"+id, map[string]any{"fulfilment": "pickup"})
+	ada.must(200, "POST", "/v1/me/baskets/"+id+"/close", nil)
+	offered := func() bool {
+		return ada.must(200, "GET", "/v1/me/baskets/"+id, nil)["shop"].(map[string]any)["each_offered"].(bool)
+	}
+	// Nothing to take each share with: not offered, and refused.
+	if offered() {
+		t.Fatal("each offered with no Paystack connected")
+	}
+	paystackConnected(t, w.world, w.owner)
+	if !offered() {
+		t.Fatal("each not offered with Paystack connected")
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE connections SET status = 'expired' WHERE tenant_id = $1 AND connector = 'paystack'`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	if e := ada.must(409, "POST", "/v1/me/baskets/"+id+"/place", map[string]any{"payment": "each"}); e["code"] != "pay_all_only" {
+		t.Fatalf("each once Paystack stopped: %v", e)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE connections SET status = 'active' WHERE tenant_id = $1 AND connector = 'paystack'`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	ref := ada.must(200, "POST", "/v1/me/baskets/"+id+"/place", map[string]any{"payment": "each"})["order"].(map[string]any)["reference"].(string)
+	if err := w.srv.Orders.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.srv.Orders.Decide(ctx, w.biz, ref, "accept", "", "user:owner"); err != nil {
+		t.Fatal(err)
+	}
+	// Its workflow asks for the pay link: twice, told once.
+	for range 2 {
+		if _, err := w.srv.Orders.PaymentLink(ctx, w.biz, ref, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told := func(person any) (n int, body, link string) {
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*), COALESCE(min(body), ''), COALESCE(min(link), '') FROM push_outbox
+			WHERE user_id = $1 AND tag = $2`, person, "basket-due:"+id).Scan(&n, &body, &link); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if n, body, link := told(bolaID); n != 1 || !strings.Contains(body, "Pay your share of ₦1,500") || link != "/you/groups/"+gid {
+		t.Fatalf("Bola told of a share due: %d %q %q", n, body, link)
+	}
+	if n, _, _ := told(adaID); n != 0 {
+		t.Fatalf("Ada, who owes nothing, told %d times", n)
+	}
+	if o := bola.must(200, "GET", "/v1/me/baskets/"+id, nil)["order"].(map[string]any); o["pay_by"] == nil || o["payable_now"] != true {
+		t.Fatalf("payable, with until when: %v", o)
+	}
 }

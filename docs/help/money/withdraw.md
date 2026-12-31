@@ -288,7 +288,7 @@ Nobody has approved it. An owner who may approve must do it within 48 hours. If 
 | "confirm the withdrawal with your PIN, passkey or authenticator code" | Confirm it is you with one of the three. |
 | "that authenticator code is not right, or was already used" | Wait for the next code. Each code works once. |
 | "That PIN is not right." | Try again. It says how many tries are left. |
-| "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Wait, or use your passkey. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until 14:35. Use your passkey instead." | Wait, or use your passkey. |
 | "You have no PIN set. Set one under Settings, or confirm with your passkey." | Do one of the two. |
 | "The bank did not find that account" | Check the bank and the number. |
 | "the bank did not answer; try again" | Wait a little and save again. |

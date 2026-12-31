@@ -409,6 +409,13 @@ func TestCustomerDoor(t *testing.T) {
 	if e := tolu.must(409, "POST", "/v1/me/chats/"+id+"/messages", map[string]any{"text": "x"}); e["you_blocked"] != true {
 		t.Fatalf("writing after blocking: %v", e)
 	}
+	// Nor is anything ordered while they block it; what was ordered before
+	// still answers its own key.
+	if e := tolu.must(409, "POST", "/v1/me/chats/"+id+"/orders", order, "Idempotency-Key", "o-blocked"); e["you_blocked"] != true ||
+		!strings.HasPrefix(e["error"].(string), "You blocked ") || !strings.HasSuffix(e["error"].(string), ". Unblock them to order.") {
+		t.Fatalf("ordering after blocking: %v", e)
+	}
+	tolu.must(200, "POST", "/v1/me/chats/"+id+"/orders", order, "Idempotency-Key", "o1")
 	n := len(owner.must(200, "GET", "/v1/customer-chats/"+thread+"/messages", nil)["messages"].([]any))
 	if n < 8 {
 		t.Fatalf("messages deleted by the block: %d", n)

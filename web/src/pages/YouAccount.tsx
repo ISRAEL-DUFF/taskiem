@@ -388,7 +388,8 @@ function useOnPage() {
  * or their password, for what is asked under `what.path`. */
 function useProof(what: { name: string; path: string; codeLabel: string }, act: ReturnType<typeof useOnPage>) {
   const { me } = useAuth();
-  const ways = deleteProofs(me?.user?.phone, me?.factors, passkeysSupported());
+  // On You, /v1/me says which they have with the second proof's ways.
+  const ways = deleteProofs(me?.user?.phone, me?.factors ?? me?.second_proof?.ways, passkeysSupported());
   const [way, setWay] = useState<DeleteProof | undefined>(ways[0]);
   const [sent, setSent] = useState<{ sent_via: string; test_code?: string }>();
   const [code, setCode] = useState("");

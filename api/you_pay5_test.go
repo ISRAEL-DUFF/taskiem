@@ -276,6 +276,9 @@ func TestYouPayOrderAndInvoice(t *testing.T) {
 	if ix["route"] != "bank" || ix["amount_kobo"] != float64(1_200_000) || pays(t, ix)["kind"] != "invoice" {
 		t.Fatalf("an invoice by bank: %v", ix)
 	}
+	if title, _ := pays(t, ix)["title"].(string); !strings.HasPrefix(title, "Invoice ") || strings.HasSuffix(title, "from them") {
+		t.Fatalf("the invoice is not said by its business's name: %q", title)
+	}
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE customer_invoice_accounts SET expires_at = now() - interval '1 minute' WHERE invoice_id = $1`, inv); err != nil {
 		t.Fatal(err)
 	}

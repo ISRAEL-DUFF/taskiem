@@ -6838,6 +6838,14 @@
       "text": "A ti yọ áàpù authenticator kúrò nínú àkọọ́lẹ̀ Taskiem rẹ. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
       "reviewed": false
     },
+    "account.told.bank_changed": {
+      "text": "Àkáǹtì báńkì tí o ń gba owó sí ti di {bank} {account}. Owó tí o bá yọ yóò máa dé ibẹ̀ lẹ́yìn wákàtí 24. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.bank_removed": {
+      "text": "A ti yọ àkáǹtì báńkì tí o ń gba owó sí kúrò, {bank} {account}. Èyí tí o bá fi pamọ́ lẹ́yìn náà yóò gba owó lẹ́yìn wákàtí 24. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
     "account.told.fingerprint": {
       "text": "A ti tan sísanwó pẹ̀lú ìka ọwọ́ fún àkọọ́lẹ̀ Taskiem rẹ, lórí {name}. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
       "reviewed": false

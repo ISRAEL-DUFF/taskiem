@@ -441,7 +441,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 	if err != nil {
 		return err
 	}
-	reference := strings.ToUpper(run.String()[:8])
+	reference := runReference(run)
 	if t.AnswerType == "" {
 		return say(tr(l, "wa.public.started", "label", data.Label, "reference", reference))
 	}
@@ -549,11 +549,20 @@ func (s *Server) customerToolsNotify(ctx context.Context, tenant uuid.UUID) erro
 	return errors.Join(errs...)
 }
 
+// runReference is what a customer is told to name a tool's run by: the end
+// of its id, which differs from run to run (its start is the time), and
+// which the business reads at the end of the run's number on its page. The
+// apps say the same.
+func runReference(run uuid.UUID) string {
+	id := run.String()
+	return strings.ToUpper(id[len(id)-8:])
+}
+
 // sendCustomerAnswer sends one customer the answer of the run they
 // started.
 func (s *Server) sendCustomerAnswer(ctx context.Context, wa *whatsapp.Platform, run uuid.UUID, number, label, status string) error {
 	l := s.chooseLang(ctx, wa.Tenant, number, "").Tag
-	reference := strings.ToUpper(run.String()[:8])
+	reference := runReference(run)
 	m := whatsapp.Message{Tenant: wa.Tenant, Text: tr(l, "wa.public.failed", "label", label, "reference", reference)}
 	if status == "completed" {
 		a, err := s.customerAnswer(ctx, wa.Tenant, run, customerWAActor(number), chatRows)

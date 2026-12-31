@@ -379,12 +379,19 @@ func (o *Orders) refundDueTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 // order waiting ShareTTL for its shares once accepted.
 func (o *Orders) sharesStatusLink(ctx context.Context, tenant uuid.UUID, ord Order) (map[string]any, error) {
 	if ord.Status == "accepted" && ord.Payment == "after_accept" {
+		by, waits := o.now().Add(ShareTTL), false
 		if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'awaiting_payment', expires_at = $3, updated_at = now()
-				WHERE tenant_id = $1 AND id = $2 AND status = 'accepted'`, tenant, ord.ID, o.now().Add(ShareTTL))
+			tag, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'awaiting_payment', expires_at = $3, updated_at = now()
+				WHERE tenant_id = $1 AND id = $2 AND status = 'accepted'`, tenant, ord.ID, by)
+			waits = err == nil && tag.RowsAffected() == 1
 			return err
 		}); err != nil {
 			return nil, err
+		}
+		if waits && o.SharesDue != nil {
+			due := ord
+			due.Status, due.ExpiresAt = "awaiting_payment", &by
+			o.SharesDue(ctx, tenant, due)
 		}
 	}
 	m, err := o.statusLinkFor(ctx, tenant, ord)

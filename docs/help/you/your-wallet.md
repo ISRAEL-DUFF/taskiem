@@ -2,7 +2,7 @@
 id: you/your-wallet
 title: Your own Taskiem wallet
 area: you
-also_called: [personal wallet, my wallet, open a wallet, create wallet, my account number, how much do I have, wallet balance, add money, fund my wallet, top up, wallet statement, BVN, hide my balance, transaction history, wallet on hold, "Open your Taskiem wallet first.", "A BVN is 11 digits", "Your account number is on its way", "To match"]
+also_called: [personal wallet, my wallet, open a wallet, create wallet, my account number, how much do I have, wallet balance, add money, fund my wallet, top up, wallet statement, BVN, hide my balance, transaction history, wallet on hold, "Open your Taskiem wallet first.", "A BVN is 11 digits", "Your account number is on its way"]
 for: [customer, person, owner, staff]
 who_can_see: [everyone]
 who_can_change: [everyone]
@@ -34,7 +34,6 @@ It is on **You**, your own side of Taskiem. It is not a business's wallet, and n
 - **Add money**: the account number to transfer to.
 - **Latest movements** (web) or **Recent transactions** (phone): the last eight.
 - **Its limits** or **Wallet limits**: the most your wallet can move.
-- **To match**: shown beside money that came in. It is a word for businesses. You have nothing to do, and the money is in your balance.
 - **On hold**: Taskiem has stopped money going out of your wallet.
 
 ## Where to find it
@@ -82,7 +81,7 @@ Do this when your wallet is open but the bank has not given its account number y
 **On the web**
 
 1. On **You**, press **Wallet**. It says "Your account number is not ready yet".
-2. Press **Try again**.
+2. Press **Finish**.
 
 **On the phone**
 
@@ -93,7 +92,7 @@ Do this when your wallet is open but the bank has not given its account number y
 
 You cannot do this in chat.
 
-**What happens next:** the bank is asked again. Your email and BVN are not asked again. Until the number comes, nobody can pay into the wallet and you cannot send or withdraw.
+**What happens next:** the bank is asked again. Your email and BVN are not asked again. Until the number comes, nobody can pay into the wallet and you cannot send or withdraw. Taskiem does not say how long the bank takes. If **Finish** still brings no number, on **You**, open **Settings**, then **Help**, then **Ask a person at Taskiem**.
 
 **To undo it:** nothing to undo.
 
@@ -130,7 +129,7 @@ You cannot hide it on the web.
 
 You cannot hide it in chat. It shows only when you ask for it.
 
-**What happens next:** the amount is covered on this phone. When you close the app fully and open it again, it shows again.
+**What happens next:** the amount is covered on this phone. It stays covered after you close the app and open it again.
 
 **To undo it:** tap the eye again.
 
@@ -150,9 +149,9 @@ You cannot hide it in chat. It shows only when you ask for it.
 
 **In chat**
 
-1. Type `my account number`. Do not type "add money": Taskiem answers that it is for a business.
+1. Type `add money`, or `my account number`. Taskiem answers with the number, the bank and your name.
 
-**What happens next:** the money shows in your wallet when the bank delivers it. The phone says a minute or two. You get a notification.
+**What happens next:** the money shows in your wallet when the bank delivers it. The phone says a minute or two. You get a notification. If it takes longer, see "Somebody sent money and it is not in my wallet" on this page.
 
 **To undo it:** a transfer cannot be called back. To take the money out, withdraw it to your bank (`you/withdraw`).
 
@@ -162,13 +161,13 @@ You cannot hide it in chat. It shows only when you ask for it.
 
 1. On **You**, press **Wallet**. Look under **Latest movements**.
 2. Press **See all** for the rest. Choose the days, search, or show only **Money in** or **Money out**.
-3. Press a line to see when it was, its fee and its reference. For money that came in, press **Show who paid** to see the whole name and account number.
+3. Press a line, such as **GTBank ••6789** for a withdrawal, to see when it was, its fee and its reference. For money that came in, press **Show who paid** to see the whole name and account number.
 
 **On the phone**
 
 1. On **You**, tap **Wallet**. Look under **Recent transactions**.
 2. Tap **See all** for the rest. Search, or tap **Filter** to choose days and more.
-3. Tap a line to open it. **Show** beside **From** gives the whole name and account number. **Share receipt** sends it as words.
+3. Tap a line to open it. **Show** beside **From** gives the whole name and account number. **Share receipt** here sends it as words, with no link. For a receipt with a link, open the payment itself: see Send money (`you/send-money`).
 
 **In chat**
 
@@ -180,7 +179,7 @@ Chat does not list them. Type `balance` for the total.
 
 ### Get a statement
 
-The statement has your name, bank and account number, every movement between two days, and the total in, out and fees. It does not show an opening or closing balance. The PDF does not name who sent you money.
+The statement has your name, bank and account number, every movement between two days, and the total in, out and fees. It does not show an opening or closing balance. The PDF says who money came in from, where the bank said, and where each payment went. The CSV does not.
 
 **On the web**
 
@@ -212,7 +211,7 @@ There is one choice on this page. Your own daily limit is on Your daily limit (`
 - **What it does:** covers the amount on the phone's **Wallet**.
 - **Choices:** shown or hidden.
 - **Starts as:** shown.
-- **When you change it:** it changes at once, on this phone, until the app is closed.
+- **When you change it:** it changes at once, on this phone, and stays so until you tap the eye again.
 - **Who can change it:** you.
 - **Where:** phone only, the eye beside **Available balance**.
 
@@ -231,13 +230,13 @@ The person who sent the money is told nothing by Taskiem.
 | What it says | What to do |
 | --- | --- |
 | "Add your phone number first: a wallet needs a phone that is yours." | On **You**, open **Settings** and add your phone. |
-| "Add your name first (Account, Your name): your wallet is opened in it." | Your account has no name. You cannot add one yourself. Write to a person at Taskiem. |
+| "Your account has no name yet, and your wallet is opened in it. Ask Taskiem in Help, under Settings, to add it." | Your account has no name. You cannot add one yourself. On **You**, open **Settings**, then **Help**, then **Ask a person at Taskiem**, and give your full name as on your BVN. Never send the BVN itself. |
 | "Type your email, such as tolu@example.com.", "Give your email, like ada@example.com." or "Give your email and your 11-digit BVN." | Type the whole email, with the @, and the BVN. |
 | "Your BVN is 11 digits." or "A BVN is 11 digits: dial *565*0# to see yours." | Dial *565*0# and type all 11 digits. |
-| "The bank did not open your wallet: the name on your BVN is not the name on your Taskiem account. ..." | Use your own BVN. It says you can change your name under Account, but you cannot change it yourself. Write to a person at Taskiem. |
+| "The bank did not open your wallet: the name on your BVN is not the name on your Taskiem account. ..." | Use your own BVN. You cannot change your name yourself. If it is wrong, on **You**, open **Settings**, then **Help**, then **Ask a person at Taskiem**, and give your full name as on your BVN. Never send the BVN itself. |
 | "The bank did not open your wallet: it could not check that BVN. Look at it again (dial *565*0# to see yours)." | Check the digits and try again. |
 | "The bank did not open your wallet: it did not take that email. Check it and try again." | Correct the email, or use another one. |
-| "The bank did not open your wallet: it did not take your phone number. Check it under Account and try again." | Your number is on **You**, in **Settings**. **Change number** is there. |
+| "The bank did not open your wallet: it did not take your phone number. Check it in Settings on You and try again." | Your number is on **You**, in **Settings**. **Change number** is there. |
 | "The bank did not open your wallet. Check your email and BVN and try again; if it happens again, write to Taskiem's support." | Do as it says. |
 | "The bank did not answer whether it opened your wallet; asking again is safe." or "The bank did not answer with your account number just now; asking again is safe." | Wait a minute and press the button again. You will not get two wallets. |
 | "Too many tries to open your wallet: try again in an hour, or tomorrow." | You can try 5 times an hour and 10 times a day. |
@@ -254,7 +253,7 @@ The web says "The bank did not say what your wallet holds just now. Try again in
 1. Check the account number they used against yours.
 2. Look at **See all**, not only the balance. You may have spent since.
 3. If it is not there, ask them for the transfer's receipt and to ask their bank. Taskiem shows only what the bank has told it.
-4. If the bank says it was delivered, write to a person at Taskiem.
+4. If the bank says it was delivered, on **You**, open **Settings**, then **Help**, then **Ask a person at Taskiem**.
 
 ### My wallet is on hold, or closed
 
@@ -276,7 +275,7 @@ The phone says **Payments out are paused**.
 | What it says | What to do |
 | --- | --- |
 | "Open your Taskiem wallet first." | You have no wallet yet. Open it. |
-| "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish." | On the web the button is called **Try again**. |
+| "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish." | Open **Wallet** and press **Finish**. |
 | "a period is at most 400 days" | Choose days closer together, or take two statements. |
 
 ## What it does not do
@@ -285,7 +284,8 @@ The phone says **Payments out are paused**.
 - It does not show the balance of your bank account.
 - It does not take money from a card. Add money by bank transfer.
 - It does not let you choose the account number.
-- It does not let you raise the wallet's own limits by yourself. A new wallet moves up to ₦50,000 a payment and ₦50,000 a day. **Its limits** shows yours.
+- It does not say anything about interest: this page does not know of any on the money in your wallet.
+- It does not let you raise the wallet's own limits: there is no button for it, and this page does not know whether Taskiem can raise them for you. A new wallet moves up to ₦50,000 a payment and ₦50,000 a day. **Its limits** shows yours.
 
 ## Questions people ask
 
@@ -296,8 +296,6 @@ The phone says **Payments out are paused**.
 **Is my money lost when the wallet is on hold?** The page shows your balance and says money can still come in. Taskiem's support tells you why it is held.
 
 **Does the ₦50,000 a day count money coming in?** No. It counts what leaves: sending, bills and withdrawals. For payments to another Taskiem wallet, see Send money (`you/send-money`).
-
-**Why does my money say "To match"?** That word is for businesses. The money is yours to use.
 
 **Is it the same wallet as my shop's?** No. Each has its own account number and its own money.
 

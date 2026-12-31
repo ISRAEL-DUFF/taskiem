@@ -32,10 +32,10 @@ On the phone, Discover also shows products and services themselves, with their p
 
 - **Open now** and **Closed now**: by the opening hours the business gave, in Lagos time. A business that gave no hours has no such mark.
 - **Area**: a part of town, such as Yaba or Wuse.
-- **Near me** (web) and **Nearest** (phone): the nearest first.
+- **Near me** (web) and **Nearest** (phone): the nearest first, where the businesses say where they are. **Best matches** (phone): no distances are known, so what fits best comes first.
 - **Their shop**: the business's products, to order in your chat with it.
 - **Book**: the business's services, to take a time.
-- **A small green shield** beside a name, on the phone: Taskiem checked the business, or an agent visited it.
+- **A small green shield** beside a name: Taskiem checked the business, or an agent visited it.
 - **Few left** or **Only 3 left**: the business has 5 or fewer of it.
 - **Price on request**: the business shows no price. Ask in the chat.
 - **Comes to you**: the service is done at your place.
@@ -76,6 +76,8 @@ You see the businesses that are in Discover. A business that publishes its shop 
 
 **What happens next:** you see up to 20 at once. **Show more businesses** brings the next ones. No business is told that you searched.
 
+To put what you found in another order, for example the cheapest first, see "Look through products and services". The list of businesses itself has no order by price.
+
 **To undo it:** press **Clear**. It empties the words, the area and the kinds.
 
 ### See the nearest first
@@ -88,9 +90,9 @@ You see the businesses that are in Discover. A business that publishes its shop 
 **On the phone**
 
 1. Open **Discover** with no area chosen. The first time, your phone asks if Taskiem may see where you are. Say yes.
-2. Products, services and **Open near you** then show the nearest first, with how far they are. The list of all businesses does not.
+2. Products, services and **Open near you** then show the nearest first, with how far they are. If nothing says how far it is, you read **Open now** and **Best matches** instead. The list of all businesses is not in order of distance.
 
-**What happens next:** businesses that put their place on the map come first, with the distance. The others come after them, without one. On the web, your place is used for that search and is not kept. On the phone, the app remembers it until you close the app. No business is told where you are.
+**What happens next:** businesses that put their place on the map come first, with the distance. The others come after them, without one. If none of them has a distance, the web says so: "None of these says how far it is, so they are not in order of distance." On the web, your place is used for that search and is not kept. On the phone, the app remembers it until you close the app. No business is told where you are.
 
 **To undo it:** on the web, press **Near me** again. On the phone, stop Taskiem from seeing your location in your phone's settings.
 
@@ -102,9 +104,9 @@ The web shows no products in **Discover**. Open a business and press **Their sho
 
 **On the phone**
 
-1. In **Discover**, tap a picture such as **Food**, **Fashion** or **Phones**. **More** has the other kinds. Or tap **See all** beside a row.
+1. In **Discover**, tap a picture such as **Food**, **Fashion** or **Phones**. A tailor is under **Fashion**. **More** has the other kinds. Or type words such as `rice`, then tap **See all** beside **Products for "rice"**.
 2. Choose **Products**, **Services** or **Businesses** at the top.
-3. Tap **Nearest** to change the order: **Nearest**, **Price low to high** or **Price high to low**.
+3. Tap **Nearest** (or **Best matches**) to change the order: **Nearest**, **Price low to high** or **Price high to low**.
 4. Turn on **Open now** to see only what is sold by businesses open now.
 5. Tap **Filters** for a **Lowest price** and a **Highest price**. If you chose an area, you can also tick **Delivers to** that area. Tap **Show results**.
 
@@ -117,13 +119,13 @@ The web shows no products in **Discover**. Open a business and press **Their sho
 **On the web**
 
 1. Open the business with **See more**.
-2. Press **Their shop**. This starts a chat with the business, which then sees your name and phone number.
+2. Press **Their shop**. If you have no chat with the business yet, read the question and press **Start the chat**. The business then sees your name and phone number.
 3. Choose what you want and send your order from there.
 
 **On the phone**
 
 1. Open the product and choose a size, if there are sizes.
-2. Tap **Order from** and the business's name. This starts a chat with the business, which then sees your name and phone number.
+2. Tap **Order from** and the business's name. If you have no chat with it yet, read the question and tap **Start the chat**. The business then sees your name and phone number.
 3. Check the order: how many, pickup or delivery, and your address. Then send it.
 
 **What happens next:** the order goes to the business, and your chat with it opens. Nothing is ordered until you send that last page. Order in a chat (`you/order-in-a-chat`) tells the rest.
@@ -134,13 +136,13 @@ The web shows no products in **Discover**. Open a business and press **Their sho
 
 **On the web**
 
-1. Open the business with **See more** and press **Book**. This starts a chat with the business, which then sees your name and phone number.
-2. Choose the service and the time there.
+1. Open the business with **See more** and press **Book**. If you have no chat with it yet, read the question and press **Start the chat**. Nothing is booked yet. The business then sees your name and phone number.
+2. The page to book opens over the chat. Choose the service and the time there.
 
 **On the phone**
 
 1. Open the service. Under **Pick a time**, choose a day and a time. The next free time is chosen for you already.
-2. Tap the button at the foot, such as **Book today, 15:30**. It books at once and does not ask "are you sure?". The business sees your name and phone number.
+2. Tap the button at the foot, such as **Book today, 15:30**. If you have no chat with the business yet, read the question and tap **Start the chat**: it then books that time by itself, and you do not tap **Book** again. If you have a chat, it books at once. The business sees your name and phone number.
 
 **What happens next:** your chat with the business opens, with your booking in it. If you want to write a note with the booking, open the business and tap **Book** there instead: that way has a place for a note.
 
@@ -166,21 +168,23 @@ The web shows no products in **Discover**. Open a business and press **Their sho
 
 ### Chat with a business you found
 
-As soon as you press **Chat**, the business can see your name and phone number, before you write anything. If you are only looking, press **See more** or open its page instead.
+If you have no chat with the business yet, Taskiem asks first, such as "Start a chat with Mama's Kitchen?", and says what the business will see: your name and phone number. Press **Start the chat** to go on, or **Not now**. Until you press **Start the chat**, nothing is sent to the business.
 
 **On the web**
 
 1. Press **Chat** beside the business, or on its page.
-2. Write your question.
+2. The first time, read the question and press **Start the chat**.
+3. Write your question.
 
 **On the phone**
 
 1. Tap **Chat** beside the business, on its page, or at the foot of a product.
-2. Write your question.
+2. The first time, read the question and tap **Start the chat**.
+3. Write your question.
 
-**What happens next:** you get a chat of your own with the business. The first time, a line tells you what the business sees and that Taskiem can read messages with businesses, to help with your orders. Press **OK** to put the line away. Everything about the chat is in Chat with a business (`you/chat-with-a-business`).
+**What happens next:** you get a chat of your own with the business. The first time, a line in the chat says again what the business sees and that Taskiem can read messages with businesses, to help with your orders. Press **OK** to put the line away. Everything about the chat is in Chat with a business (`you/chat-with-a-business`).
 
-**To undo it:** you can block the business from the chat's menu. It keeps the name and number it saw.
+**To undo it:** press **Not now** when it asks. After that, you can block the business from the chat's menu. It keeps the name and number it saw.
 
 ### Share a business or a product with a friend
 
@@ -220,7 +224,7 @@ You cannot take a report back.
 
 **To undo it:** you cannot.
 
-If you already paid and got nothing, a report does not bring your money back. Tell your bank at once, and ask a person at Taskiem.
+If you already paid and got nothing, a report does not bring your money back. Tell your bank at once. Then, on **You**, open **Settings**, go to **Help**, and ask a person at Taskiem.
 
 ## Every setting
 
@@ -230,7 +234,7 @@ If you own a business and want to be found, or not found, that is another page: 
 
 ## Messages it sends
 
-Discover sends no messages. Looking, searching and reading a page tell nobody. A business hears from you when you press **Chat**, **Their shop**, **Book** or **Order from**.
+Discover sends no messages. Looking, searching and reading a page tell nobody. A business hears from you only once you have a chat with it: Taskiem asks before it starts the first one.
 
 ## If something goes wrong
 
@@ -241,7 +245,7 @@ Discover sends no messages. Looking, searching and reading a page tell nobody. A
 | "That is as far as this search goes. Add a word or an area to find fewer businesses." | A search stops after about 200. | Add a word or an area. |
 | "Your browser did not share where you are. You can still search by area." | You said no, or your browser blocks it. | Allow location for this site in your browser, or type an area. |
 | "Finding where you are took too long. Try again, or search by area." or "Your place could not be found. You can still search by area." | Your device could not find the place. | Try again outside or near a window, or type an area. |
-| On the phone, no distances show | The phone did not share its place, or the businesses gave none. | Allow location for Taskiem in your phone's settings, then close the app fully and open it again. |
+| "Taskiem can't tell where you are, so these are the best matches.", or no distances show, on the phone | The phone did not share its place, or the businesses gave none. | Allow location for Taskiem in your phone's settings, then close the app fully and open it again. |
 | "Not in Discover" and "This business is not in Discover any more." | It turned its listing off, or it was taken out. On the phone you also read this on a product of a business you reported. | If you have a chat with it, use the chat. If not, ask it for its link. |
 | "This item is not in their shop any more." | The business took it away. | Look at their other things, or ask in the chat. |
 | **Sold out** | None is left, or none of the size you want. | Choose another size, or ask in the chat. |
@@ -263,7 +267,7 @@ Discover sends no messages. Looking, searching and reading a page tell nobody. A
 
 ## What it does not do
 
-- It does not show products, prices, the shield or stars on the web.
+- It does not show products or prices on the web.
 - It does not show every business in Nigeria, only those on Taskiem that are in Discover.
 - It does not keep a list of businesses you like. Share one with yourself in a chat, or start a chat with it.
 - It does not promise that a business is honest. The shield says that Taskiem checked who the business is. It says nothing about its goods.
@@ -271,9 +275,9 @@ Discover sends no messages. Looking, searching and reading a page tell nobody. A
 
 ## Questions people ask
 
-**Does the business know that I looked at it?** No. It knows of you only after you press **Chat**, **Their shop**, **Book** or **Order from**.
+**Does the business know that I looked at it?** No. It knows of you only after you press **Start the chat**.
 
-**Why does the business have my number? I wrote nothing.** Pressing **Chat**, **Their shop** or **Book** starts a chat, and a business sees the name and phone number of everybody who starts one.
+**Why does the business have my number? I wrote nothing.** You pressed **Start the chat**, or opened a chat from its link. A business sees the name and phone number of everybody who has a chat with it.
 
 **Why can't I find a shop I know?** It may have turned Discover off, or it is not on Taskiem. Ask it for its link.
 

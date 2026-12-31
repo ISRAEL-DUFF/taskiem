@@ -56,7 +56,7 @@ Wallets may not be on yet for everybody. Then **Wallet** says so. Airtime and bi
 
 ### Send money to somebody you saved
 
-Look at the bank and the last four digits before you confirm. For an account you saved yourself, Taskiem may show the name you typed, not the bank's name.
+Look at the name, the bank and the last four digits before you confirm. For an account you saved yourself, Taskiem asks the bank for its name first. If the bank's name is not like the one you saved, you are warned before you pay.
 
 **On the web**
 
@@ -96,7 +96,7 @@ The bank gives the name on the account. Read it before you pay.
 3. Choose the bank. If it is not shown, press **All banks**. If you are not sure, press **Check the likely banks for me**: up to three banks are asked for the name, and nothing is paid.
 4. Type **How much?** and press **Check and pay**.
 5. Read **The bank's name for this account**. If it is not the person, press **Change**.
-6. To keep the account for next time, tick **Save as a beneficiary**. To get ready to send a receipt, tick **Send them a receipt**.
+6. To keep the account for next time, tick **Save as a beneficiary**.
 7. Press **Pay** and the amount, then confirm with your PIN or passkey. This sends the money.
 
 **On the phone**
@@ -289,8 +289,8 @@ Only a payment that says **Paid** has one. It shows your name, their name and ba
 
 **On the phone**
 
-1. Open the payment and tap **Share receipt**.
-2. Choose where to send it.
+1. On **You**, open **Chats**, then **Taskiem**. Find the payment's line and tap it.
+2. Tap **Share receipt** and choose where to send it. This one has the link. **Share receipt** on a line of **Wallet** sends words only.
 
 **In chat**
 
@@ -355,7 +355,7 @@ There is nothing to set on this page. Your PIN and fingerprint are on Your PIN a
 | The same | You, as a notification titled "Payment" | The same words, without a meter's token |
 | The bank has not said yet | You, in the chat and as a notification | "We cannot yet say whether ₦5,000 reached" the person. "Taskiem is checking with the bank; it counts in today's limits until then." |
 
-Notifications may not be on for you. The chat always has the message. On the phone, tapping the notification opens your wallet, not the payment. If you turned off **Money coming in**, these notifications stop too: see Your notifications (`you/your-notifications`).
+Notifications may not be on for you. The chat always has the message. On the phone, tapping the notification opens your wallet, not the payment. If you turned off **Money coming in**, you are not notified when a payment arrives, but you still are when it fails, comes back or is not known yet: see Your notifications (`you/your-notifications`).
 
 ## If something goes wrong
 
@@ -377,14 +377,13 @@ Open the payment and read what it says.
 
 ### The network went after I pressed Pay
 
-The money may have gone. The web can say "You're offline, or Taskiem can't be reached. Check your connection and try again." even when it went.
+The money may have gone. The web says "We could not hear back. It may have gone: look at the payment before you try again."
 
-1. Wait for your network.
-2. Close it. On the web, press **Wallet**, then **Send**, and look at the first payment in the list.
-3. If it says **Paid** or **Sending**, it went. Do not start another one.
-4. If it says **To confirm** or **Cancelled**, it did not go.
+1. Wait for your network, then press **Look at the payment**.
+2. If it says **Paid** or **Sending**, it went. Do not start another one.
+3. If it says **To confirm**, it did not go. Confirm it there.
 
-Pressing **Pay** again on the same page does not pay twice. Starting a new payment does.
+**Try again** on the same page is safe. Taskiem looks at the payment first, and never pays it twice. Starting a new payment does pay again.
 
 On the phone it says "It may have gone. Taskiem is asked again; it is never sent twice." Wait on that page until it knows.
 
@@ -402,9 +401,9 @@ Yes. A payment that says **Not paid** left nothing out of your wallet, or the mo
 
 | What it says | What to do |
 | --- | --- |
-| "Open your Taskiem wallet first." | Open one. See Your own Taskiem wallet (`you/your-wallet`). |
+| "Open your Taskiem wallet first", or **Send money** shows only **Open my wallet** | You have no wallet yet. Press **Open my wallet**. See Your own Taskiem wallet (`you/your-wallet`). |
 | "Your balance is ₦1,000: ₦4,000 short of ₦5,000. Add money first." | Add money to your wallet. |
-| "Your wallet moves at most ₦50,000 at a time for now." | Send ₦50,000 or less. Taskiem has no button to raise it. |
+| "Your wallet moves at most ₦50,000 at a time for now." | Send ₦50,000 or less. Taskiem has no button to raise it, and this page does not know whether a person at Taskiem can. |
 | "Your wallet moves at most ₦50,000 a day for now", with what is left | Send what is left, or wait until midnight, Lagos time. |
 | "Over your own limit of" an amount "a day" | You set that limit. Change it on Your daily limit (`you/daily-limit`). |
 | "Access Bank has no account ••0000. Check the number and the bank." | A digit or the bank is wrong. Ask the person. |
@@ -421,9 +420,11 @@ Yes. A payment that says **Not paid** left nothing out of your wallet, or the mo
 
 | What it says | What to do |
 | --- | --- |
-| "Paying needs a passkey: add one under Account first." | You have no PIN. Set one: on **You**, open **Settings**, then **Your PIN** (web) or **PIN** (phone). |
+| "Set a PIN first" | Press **Set a PIN** and set one. Then pay again. |
 | "That PIN is not right. 4 tries left." | Type it again with care. |
-| "Too many wrong PINs: your PIN is locked for 15 minutes." | Wait, or set a new PIN with a code to your phone. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until" a time | Wait until then, or press **Change your PIN** and set a new one with a code to your phone. |
+| "You saved this as Bola; the bank says ADA OBI STORES. Check it is the right person before you pay." | The account may not be Bola's. Call Bola and check the number. Pay only if it is right. |
+| "The bank could not name this account. Check the number with them." | The bank gave no name. Read the number back to the person before you pay. |
 | "You paid Bola ₦2,500 in the last day. Pay again?" | If you mean to pay twice, press **Pay ₦2,500 again**. If not, close it. |
 | "The account changed since it was last paid: confirm this one with your passkey." | Call the person first, on a number you know. Then confirm with your passkey. A PIN cannot confirm this one. |
 | "Nothing was paid yet: your OK did not reach this payment. Confirm it again." | On the web, open the payment and press **Confirm again**. |
@@ -451,7 +452,7 @@ On the web, press **Wallet**, then **Send**, and open the purchase. On the phone
 ## Questions people ask
 
 **What does it cost?**
-Money to another Taskiem wallet has no fee. For a bank account, the page says "The fee shows after paying". Open the payment afterwards to see it. Airtime and data say **No fee**.
+Money to another Taskiem wallet has no fee. For a bank account, the page says "The fee shows after paying". Open the payment afterwards to see it. This page does not know the amount. Airtime and data say **No fee**.
 
 **Can I send to a phone number?**
 Only airtime and data. To send money you need an account number, or somebody you saved with one.

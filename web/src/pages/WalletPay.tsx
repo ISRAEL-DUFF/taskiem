@@ -13,12 +13,13 @@
 // paid, so no longer offered) never takes it away. Inside another sheet (a
 // chat's orders) it opens in place, so one sheet never opens over another.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import { ApiError, get, post, postOnce } from "../api";
 import { naira } from "../lib/invoices";
 import { Sheet, useSheetHold } from "../kit";
 import type { Payment } from "../lib/payments";
-import { WALLET_PAY_WORDS, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, type WalletPays } from "../lib/walletPay";
+import { WALLET_PAY_WORDS, walletPayBody, walletPayDuePath, walletPayHead, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, type WalletPays } from "../lib/walletPay";
 import { OWN_BANK_NOTE, ownBankPayee, type CardBankAccount } from "../lib/invoicebank";
 import { PayCheck, PayRefusal, payWords, Sent, usePayConfirm } from "./PaySheet";
 
@@ -67,27 +68,40 @@ function HoldWhile({ busy }: { busy: boolean }) {
 function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?: boolean; onClose: () => void }) {
   const [prepared, setPrepared] = useState<Payment | undefined>(held.payment);
   const [sent, setSent] = useState<Payment>();
+  // How the sent one stands, followed until it is paid or not.
+  const [status, setStatus] = useState("");
   // Confirmed: where it went, with its receipt; what it paid is read
   // again on Done (read now, the order or card would take this away).
   const pay = usePayConfirm(prepared, (x) => {
     setSent(x);
+    setStatus(x.status);
     setPrepared(undefined);
   });
   // Cancel: the prepared payment is cancelled, so it never waits to be
-  // confirmed by mistake.
+  // confirmed by mistake. One that may have gone is left as it is.
   const cancel = () => {
     const x = prepared;
     onClose();
-    if (x) void post(`/v1/me/payments/${encodeURIComponent(x.id)}/cancel`).catch(() => undefined);
+    if (x && !pay.lost) void post(`/v1/me/payments/${encodeURIComponent(x.id)}/cancel`).catch(() => undefined);
   };
   const done = () => {
     onClose();
     held.onPaid?.();
   };
+  // Gone to another page (See the payment): the sheet is not left over it.
+  const { pathname } = useLocation();
+  const [openedOn] = useState(pathname);
+  const leave = useRef(cancel);
+  useEffect(() => {
+    leave.current = prepared ? cancel : done;
+  });
+  useEffect(() => {
+    if (pathname !== openedOn) leave.current();
+  }, [pathname, openedOn]);
   const changed = !!prepared && walletPayLookAgain(pay.error);
   const x = prepared ?? sent;
   if (!x) return null;
-  const title = prepared ? "Check and pay" : "Paid from your wallet";
+  const title = walletPayHead(prepared ? "prepared" : status);
   const body = (
     <>
       <HoldWhile busy={pay.busy} />
@@ -109,7 +123,7 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
         </div>
       )}
       <PayCheck x={x} />
-      {sent ? <Sent x={sent} /> : pay.view}
+      {sent ? <Sent x={sent} onStatus={setStatus} /> : pay.view}
       {changed && held.onChanged && (
         <LookAgain
           onClick={() => {
@@ -120,7 +134,7 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
       )}
     </>
   );
-  const foot = prepared ? (
+  const foot = pay.lost ? null : prepared ? (
     <>
       <div className="tk-form-foot-two">
         <button type="button" className="tk-btn soft" onClick={cancel} disabled={pay.busy} data-testid="wallet-pay-cancel">
@@ -142,13 +156,13 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
       <section className="wallet-pay-inline" aria-label={title} data-testid="wallet-pay-sheet">
         <h3 className="wallet-pay-head">{title}</h3>
         {body}
-        <div className="wallet-pay-foot">{foot}</div>
+        {foot && <div className="wallet-pay-foot">{foot}</div>}
       </section>
     );
   return (
     <Sheet title={title} onClose={prepared ? cancel : done} testid="wallet-pay-sheet">
       <div className="tk-form-body">{body}</div>
-      <div className="tk-sheet-foot">{foot}</div>
+      {foot && <div className="tk-sheet-foot">{foot}</div>}
     </Sheet>
   );
 }

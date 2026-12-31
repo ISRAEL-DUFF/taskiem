@@ -282,6 +282,7 @@ v1 has one calendar per business (one barber's chair, or one team booked as a wh
 **Slots:**
 - **Offering:** offered slots are the availability cut into the service's duration plus its buffer, minus what is booked or held.
 - **Holding:** a slot is **held** when the customer picks it, for 10 minutes or until payment is confirmed (pay at booking), so two customers cannot take the same slot.
+- **No way to pay:** pay at booking, at a business that cannot take money online, is taken as paid after acceptance: the page says so, no payment link is sent, and the booking tells the business to say how to pay.
 - **Concurrency:** holds and bookings are rows checked in one transaction against capacity, so concurrent picks cannot overbook.
 
 **The bookings table** (kept by the storefront, like `orders`):

@@ -14,7 +14,8 @@ import (
 
 // A person is told when how their account is opened, or how it pays,
 // changes: their number, a sign-in by a code to it on a device new to them,
-// a passkey, the PIN, an authenticator, paying by fingerprint. On the chats
+// a passkey, the PIN, an authenticator, paying by fingerprint, the bank
+// account withdrawals go to. On the chats
 // linked to them and by email (tellPerson), after answering, so a change
 // they did not make does not go unnoticed. Nothing told names who did it.
 

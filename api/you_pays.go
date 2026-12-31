@@ -352,6 +352,9 @@ func youOrderPayable(ord storefront.Order) error {
 		return errPaysPaid
 	case ord.AskedKobo() <= 0:
 		return refusePays(http.StatusConflict, "not_payable", "you.pays.later")
+	case !ord.Matchable():
+		// What it could not count is never paid.
+		return refusePays(http.StatusConflict, "not_payable", "you.pays.outside")
 	}
 	return nil
 }
@@ -406,6 +409,9 @@ func (s *Server) youPaysInvoiceOf(ctx context.Context, person uuid.UUID, in youP
 	name := ""
 	err := s.doorOnce(ctx, person, chat.String(), "customer.pay", map[string]any{"invoice": in.InvoiceID.String(), "from": "wallet"}, func(tx pgx.Tx, c personChat) error {
 		var err error
+		if err = nameOneTx(ctx, tx, &c); err != nil {
+			return err
+		}
 		business, name = c.Business, c.Name
 		x, err = s.customerInvoiceTx(ctx, tx, c, person, in.InvoiceID.String())
 		return err
@@ -1931,6 +1937,20 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 	}); err != nil {
 		s.warn("you: whether cards are paid from the wallet", "err", err)
 		return
+	}
+	// Nor one the business has no way to take in the app (payHowTx).
+	if len(keys) > 0 {
+		if err := s.tenantTx(ctx, business, func(tx pgx.Tx) error {
+			hows, err := s.payHowTx(ctx, tx, business, refs)
+			for _, ref := range refs {
+				if err == nil && !hows[ref].pay {
+					delete(keys, "order:"+ref)
+				}
+			}
+			return err
+		}); err != nil {
+			s.warn("you: how an order is paid", "business", business, "err", err)
+		}
 	}
 	names := make([]string, 0, len(keys))
 	list := make([]string, 0, len(keys))

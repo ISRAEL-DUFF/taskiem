@@ -35,7 +35,8 @@ import (
 // account is saved "Name not checked yet", and checked once one is
 // (POST /v1/saved/check). A person's own accounts are not checked in S0:
 // a person has no payments connection of their own, and a business's is
-// not used for them.
+// not used for them. Their wallet's bank is asked when one is paid
+// (preparePayment), and the name it gives is kept.
 
 // savedCheckResult is the bank's name for an account, and through which
 // connection it was asked.

@@ -102,9 +102,23 @@ func (d *statusData) heldLine(booking bool) string {
 		what = "Your time is held"
 	}
 	if d.pay != nil && d.pay.HeldUntil != nil {
-		return what + " until " + d.pay.HeldUntil.In(lagos).Format("15:04") + " (Lagos time)."
+		return what + " until " + untilWhen(*d.pay.HeldUntil, d.now) + " (Lagos time)."
 	}
 	return what + " for 30 minutes."
+}
+
+// untilWhen is a time in Lagos with its day when it is not today: "09:18",
+// "09:18 tomorrow", "09:18 on Sat 24 Oct".
+func untilWhen(at, now time.Time) string {
+	a, n := at.In(lagos), now.In(lagos)
+	clock := a.Format("15:04")
+	switch a.Format(time.DateOnly) {
+	case n.Format(time.DateOnly):
+		return clock
+	case n.AddDate(0, 0, 1).Format(time.DateOnly):
+		return clock + " tomorrow"
+	}
+	return clock + " on " + a.Format("Mon 2 Jan")
 }
 
 // payByTransfer adds Pay by bank transfer to an order waiting for its
@@ -126,7 +140,7 @@ func (s *Server) payByTransfer(d *statusData, ref, key, prefix string) {
 	case p.Status == "open" && p.ExpiresAt != nil && p.ExpiresAt.After(now):
 		left := p.ExpiresAt.Sub(now).Round(time.Minute)
 		t.Account = &accountView{Number: p.AccountNumber, Bank: p.BankName, Name: p.AccountName, Amount: invoicing.Naira(p.AmountKobo),
-			Until: "Valid until " + p.ExpiresAt.In(lagos).Format("15:04") + " (Lagos time)", Left: minutesLeft(left),
+			Until: "Valid until " + untilWhen(*p.ExpiresAt, now) + " (Lagos time)", Left: minutesLeft(left),
 			Late: lateWords[p.OnLate], Wrong: wrongWords[p.OnWrongAmount]}
 		t.Label, t.Primary, d.RefreshAfter = "Get a new account number", false, 30
 	case p.Status == "open" || p.Status == "requested":

@@ -1,6 +1,7 @@
 package moneyreport
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -11,7 +12,8 @@ import (
 // "Who was paid"). A rail's event says neither, and a failed one not even
 // the amount, but Taskiem made the payout: a payment to a person or a
 // purchase (payments, payment_bills), or a linked supplier's bill
-// (bill_payments), each keeping the payout's reference.
+// (bill_payments), each keeping the payout's reference; or a person's own
+// withdrawal on You (money_space_spends), whose key its narration has.
 
 // Payees says what of that the reader may see. The zero value reads none
 // of it: the movements are then what the log alone says.
@@ -24,6 +26,10 @@ type Payees struct {
 	// Personal: an owner's own payments too, which only owners see.
 	Personal bool
 }
+
+// withdrawalWords is what a withdrawal's narration starts with, before its
+// key ("Withdrawal wd-mybactc7…"), and what the payout was for.
+const withdrawalWords = "Withdrawal"
 
 // payeeSQL is the payment that movement r is the payout of, as a query of
 // at most one row: who, whether that is a name as a bank writes it, where
@@ -49,6 +55,10 @@ func (p Payees) payeeSQL() string {
 	  SELECT l.supplier_name, false, '', 'Bill', p.amount_kobo, p.created_at
 	    FROM bill_payments p JOIN bills l ON l.id = p.bill_id AND l.tenant_id = $1
 	   WHERE r.kind = 'payout' AND r.reference <> '' AND p.tenant_id = $1 AND p.payout_ref = r.reference
+	  UNION ALL
+	  SELECT w.whereto, false, w.whereto, '` + withdrawalWords + `', w.amount_kobo, w.at
+	    FROM (SELECT s.*, btrim(concat_ws(' ', s.to_bank_name, '••' || right(s.to_account_number, 4))) AS whereto FROM money_space_spends s WHERE s.tenant_id = $1) w
+	   WHERE r.kind = 'payout' AND r.description LIKE '` + withdrawalWords + ` %' AND w.key = 'withdraw:' || substr(r.description, ` + strconv.Itoa(len(withdrawalWords)+2) + `)
 	) t ORDER BY t.created_at DESC LIMIT 1)`
 }
 
@@ -83,6 +93,9 @@ func payeeWords(who string, bank bool) string {
 	}
 	return strings.Join(words, " ")
 }
+
+// BankName is a name as the bank gave it, as a list says it.
+func BankName(who string) string { return payeeWords(who, true) }
 
 // nameWord is one word of a name in capitals as it is written: "ADEBAYO-
 // WILLIAMS" is "Adebayo-Williams", "O'NEIL" is "O'Neil", "MAMA'S" is

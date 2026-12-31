@@ -11,6 +11,7 @@ import {
   lineKey,
   deliveryStep,
   fewLeftWords,
+  invoiceWords,
   itemsWords,
   minutesWords,
   orderLines,
@@ -32,7 +33,7 @@ import { onlyPickup, pickupChoices, pickupMissing, pickupPart } from "../lib/ord
 import { zoneLabel } from "../lib/sellercheckout";
 import { AddressCard, OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
-import { type PressedButton, type ToolStart } from "../lib/toolanswer";
+import { runReference, type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
 import { ErrorBox, useLoad } from "../ui";
 import { AnswerView, useAnswer } from "./MadeToolSheet";
@@ -289,7 +290,7 @@ export function TheirRunCard({ chat, run, onOpen }: { chat: string; run: KeptThe
           <p>Working on it…</p>
         </div>
       )}
-      <p className="hint">Your reference is {run.id.slice(0, 8).toUpperCase()}.</p>
+      <p className="hint">Your reference is {runReference(run.id)}.</p>
     </div>
   );
 }
@@ -897,6 +898,11 @@ export function BookSheet({
               </>
             )}
           </p>
+          {service.pays && (
+            <p className="hint" data-testid="book-pays">
+              {service.pays}
+            </p>
+          )}
           <KitField label="A note for them" hint="Optional">
             <VoiceTextarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
@@ -1019,6 +1025,13 @@ export function OrdersSheet({ chat, business, businessId, from, only, onClose }:
                 </span>
                 {o.delivery && <DeliveryLine d={o.delivery} />}
                 {o.pay && <PayButton chat={chat} order={o} businessId={businessId} onPaid={list.reload} />}
+                {o.invoice ? (
+                  <span className="tk-row-sub">
+                    Invoiced as {o.invoice.number} · {invoiceWords(o.invoice.status).label}{o.invoice.status !== "paid" && ". Pay it from its card in this chat."}
+                  </span>
+                ) : (
+                  !o.pay && o.pay_how && <span className="tk-row-sub">{o.pay_how}</span>
+                )}
               </li>
             );
           })}

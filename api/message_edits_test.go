@@ -364,6 +364,10 @@ func TestEditDoorMessages(t *testing.T) {
 	if n := count(t, w.world, `SELECT count(*) FROM customer_messages WHERE tenant_id = $1 AND body::text LIKE '%chapman%'`, w.biz); n != 0 {
 		t.Fatalf("kept in the clear")
 	}
+	// Emptied: it cannot be deleted from here, so it is not told to be.
+	if r := tolu.must(422, "PATCH", "/v1/me/chats/"+id+"/messages/"+m["id"].(string), editBody(" ", 1)); r["error"] != "A message cannot be empty. Write the new words. It cannot be deleted from this chat." {
+		t.Fatalf("emptied: %v", r)
+	}
 	if r := tolu.must(409, "PATCH", "/v1/me/chats/"+id+"/messages/"+m["id"].(string), editBody("x", 0)); r["stale"] != true {
 		t.Fatalf("stale: %v", r)
 	}

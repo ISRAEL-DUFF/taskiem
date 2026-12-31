@@ -107,6 +107,9 @@ type customerCard struct {
 	// wallet (POST /v1/me/payments; offered only with PayFromWallet).
 	// Never kept.
 	WaysToPay []string `json:"ways_to_pay,omitempty"`
+	// PayHow, on the person's side only, on an order card still due with no
+	// way to pay it now: how it is paid, in words (payHowTx). Never kept.
+	PayHow string `json:"pay_how,omitempty"`
 	// BankAccount, on the person's side only, on an invoice card still due
 	// whose business takes no transfer to a one-time number but has its
 	// own bank account (invoice_bank.go): the account to pay into, with

@@ -132,7 +132,7 @@ func TestPayByPin(t *testing.T) {
 	// PIN changes nothing of the payment, the sheet's ticks neither (H7).
 	for i := range 4 {
 		if st, e := confirm(small, map[string]any{"pin": fmt.Sprintf("000%d", i), "tell_payee": false, "send_receipt": true}); st != 403 || e["code"] != "pin_wrong" ||
-			!strings.Contains(fmt.Sprint(e["error"]), fmt.Sprintf("%d tries left", 4-i)) {
+			!strings.Contains(fmt.Sprint(e["error"]), []string{"4 tries left", "3 tries left", "2 tries left", "1 try left"}[i]) {
 			t.Fatalf("wrong %d: %d %v", i, st, e)
 		}
 	}

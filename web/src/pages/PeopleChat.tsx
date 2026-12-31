@@ -942,13 +942,13 @@ export function PeopleCardView({
           </span>
         )}
       </span>
-      {split && (
+      {split && !card.paid && (
         <span className="tk-ref-sub people-split-note">
           {mine
             ? "They pay you by their bank app or their Taskiem wallet."
             : wallet
               ? "Pay from your Taskiem wallet, or with your bank app and then mark it paid."
-              : "Taskiem moves no money: pay with your bank app, then mark it paid."}
+              : "Pay with your bank app, then mark it paid. Taskiem does not check bank app payments."}
         </span>
       )}
       {split && paidBy && (

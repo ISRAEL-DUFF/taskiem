@@ -34,6 +34,7 @@ import {
   personFileURL,
   plainItem,
   sizeWords,
+  phoneNeeded,
   startProblem,
   stateWords,
   stopOffersWords,
@@ -198,6 +199,8 @@ describe("a person's chats with businesses", () => {
     expect(startProblem(410, { link_replaced: true }, "x")).toBe("This link no longer works. Ask the business for its new link.");
     expect(startProblem(403, { blocked: true }, "x")).toBe("This business is not taking messages from you.");
     expect(startProblem(409, {}, "Add your phone number first.")).toBe("Add your phone number first.");
+    expect(phoneNeeded(409, "Add your phone number first: businesses need it for your orders and deliveries.")).toBe(true);
+    expect(phoneNeeded(409, "You already have a chat")).toBe(false);
   });
 
   it("chats about an order, and reads files from the person's own copy", () => {
@@ -331,6 +334,7 @@ describe("theirErrorWords", () => {
     expect(theirErrorWords(new ApiError(409, "This can't be done from here.", [], { not_offered: true }))).toBe("This can't be done from here. Ask them here in the chat.");
     expect(theirErrorWords(new ApiError(404, "no tool /x", []))).toBe("This isn't available any more.");
     expect(theirErrorWords(new ApiError(429, "slow down", []))).toBe("Too many tries just now. Try again in a while.");
+    expect(theirErrorWords(new ApiError(403, "This business is not taking messages from you.", [], { blocked: true }))).toBe("This business is not taking messages from you.");
     expect(theirErrorWords(new ApiError(409, "that confirmation has expired; start the tool again", [], {}))).toBe("That confirmation has expired; start the tool again");
   });
 });

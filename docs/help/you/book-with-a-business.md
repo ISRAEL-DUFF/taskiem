@@ -33,7 +33,7 @@ Example: Tolu opens **Book** at Ada's Kitchen, chooses "Small chops tray for 30"
 
 - **Service**: what you book, with how long it takes and its price.
 - **Price on the day**: on the phone, the business gave no price. Ask before you book.
-- **Sent**: the business has your booking and has not answered.
+- **Sent** (web), or **Waiting for them to accept** (phone): the business has your booking and has not answered.
 - **To pay**: the business said yes and asks you to pay.
 - **Reference**: the booking's number, such as AD-BA7GDF.
 - **Lagos time**: all times are Nigerian time.
@@ -50,6 +50,8 @@ If you have no chat with the business yet, find it in **Discover** or open its c
 
 Anybody with a Taskiem account that has a phone number. The business sees your name and phone number with the booking.
 
+If you are signed in on the web as a **Sales person** or as **Gate** staff, you do not see your chats there. Use the phone app, or a browser where you are not signed in to that business. A cashier, and every other role, can use it.
+
 The business must take bookings in the app. Some do not.
 
 ## How to
@@ -61,7 +63,7 @@ The business must take bookings in the app. Some do not.
 1. In the chat, open the tools and press **Book**.
 2. Press the service.
 3. Press a day, then a time, then **Continue**.
-4. Check the service, the time and the price. Write **A note for them** if you want.
+4. Check the service, the time, the price and when you pay. Write **A note for them** if you want.
 5. Press **Book**.
 
 **On the phone**
@@ -69,12 +71,12 @@ The business must take bookings in the app. Some do not.
 1. In the chat, open the tools and tap **Book**.
 2. Tap the service.
 3. Tap a day, then a time, then **Continue**.
-4. Check the price. Write a **Note for them** if you want. **Change the time** takes you back.
+4. Check the price and when you pay. Write a **Note for them** if you want. **Change the time** takes you back.
 5. Tap **Book**.
 
 If the business sent you a card with a service, press **Book** on the card. It opens at the times.
 
-**What happens next:** the time is kept for you, and a booking card is in the chat. The business is told. Some say yes at once. When it says yes, you get a message that starts with "Booked:", with a link to change or cancel. It may also ask you to pay, often within a day. If you do not pay in time, the booking is cancelled. So ask in the chat how and when you pay before you book. Booking takes no money from you.
+**What happens next:** the time is kept for you, and a booking card is in the chat. The business is told. Some say yes at once. When it says yes, you get a message that starts with "Booked:", with a link to change or cancel. If you pay after the business says yes, a second message has the amount and how long you have, often a day. If you must pay as you book, pay within 30 minutes. The business answers after you pay. If you do not pay in time, the booking ends, shows **Expired**, and you owe nothing. Pressing **Book** takes no money from you.
 
 **To undo it:** once you have the message that starts with "Booked:", cancel from its link. Before that, write to the business.
 
@@ -109,6 +111,8 @@ If you already paid, ask first if you get your money back. The business decides 
 1. In the chat, tap the link in the message that starts with "Booked:". It opens in your browser.
 2. Tap **Move to another time** or **Cancel booking** and follow the steps.
 
+**When you must pay first:** if you pay as you book, "Booked:" and its link come only after you pay and the business says yes. Before you pay, just do not pay: the booking ends after 30 minutes. If you pay after the business says yes, "Booked:" comes at once with its link, so you can cancel before you pay.
+
 **What happens next:** the business is told. You can do this until some time before the start, usually 2 hours. After that, write to or call the business.
 
 **To undo it:** you can move it again. A cancelled booking cannot be brought back. Book again.
@@ -125,7 +129,7 @@ If you already paid, ask first if you get your money back. The business decides 
 1. Tap the link in the message. Or on **You**, tap **Orders**, tap the booking, then **Pay**.
 2. Check the business and the amount, and pay as the page says.
 
-**What happens next:** the booking shows **Paid** when the money lands.
+**What happens next:** the booking shows **Paid** when the money lands. The message says how long you have to pay, often a day. The pay page says until when your time is held, with the day if it is not today.
 
 **To undo it:** a payment cannot be called back. Ask the business for your money.
 
@@ -140,9 +144,9 @@ All of these come to you in your chat with the business.
 | When | What you read |
 | --- | --- |
 | The business says yes | "Booked:", the service, the time, and a link to change or cancel |
-| You must pay | "To keep your booking" and its reference, the amount, how long you have, and a link |
+| You must pay after the business says yes | "To keep your booking" and its reference, the amount, how long you have, and a link |
 | The business says no, or does not answer in 24 hours | "Sorry, we cannot take your booking", and that you can choose another time |
-| You did not pay in time | The booking is cancelled, and you can book again |
+| You did not pay in time | The booking is cancelled, and you can book again. In **Orders** it shows **Expired** |
 | Someone moves it | The new time |
 | A day before, and 2 hours before | A reminder |
 
@@ -160,6 +164,7 @@ The business gets your booking, your name, your phone number and your note.
 | "Please choose one of the times shown." | The time is not free any more, or it passed. Choose again. |
 | "Add your phone number first: the business needs it for your booking." | On **You**, open **Settings**, then **Your account**, and add your phone. |
 | "They do not take bookings in the app right now. Ask them here in the chat." | Bookings were turned off while you were choosing. |
+| "You blocked" the business. "Unblock them to book." | Press **Unblock**, then book. |
 | "This business is not taking messages from you." | The business blocked you. You cannot book with it here. |
 
 **The network failed when I pressed Book.** Press it again on the same screen. It does not book twice. If you closed the screen, look for the booking's card in the chat first.
@@ -184,9 +189,9 @@ Your note can be 500 letters at most.
 
 **Is my time sure once I press Book?** It is kept for you, but the business must say yes. Wait for the message that starts with "Booked:".
 
-**Do I pay when I book?** No money leaves when you press **Book**. The business may ask you to pay after it says yes.
+**Do I pay when I book?** No money leaves when you press **Book**. Before you press it, the screen says when you pay: after you book, once the business says yes, or at the appointment.
 
-**The app says I pay at the appointment, but they ask me now. Which is right?** Follow the message from the business. If you do not pay in the time it gives, you lose the booking.
+**It says "They will tell you how to pay." What does it mean?** The business cannot take payment in Taskiem. Wait for its message, or ask in the chat.
 
 **Will I be reminded?** Yes, a day before and 2 hours before, in the chat. If you book when it is already close, that reminder does not come.
 

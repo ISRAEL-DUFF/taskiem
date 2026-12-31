@@ -37,7 +37,9 @@ type statusData struct {
 	// Rate asks how a delivered order's delivery was (dispatch D5).
 	Rate *rateView
 	// pay is the waiting order's transfer, read before the words.
-	pay  *OrderPayment
+	pay *OrderPayment
+	// now is the page's time, for a held time's day.
+	now  time.Time
 	Home string
 	// Buttons post a change (each a form with Token); Links go to the
 	// change pages, or back.
@@ -189,7 +191,7 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 			return d, err
 		}
 		if ok {
-			d.pay = &p
+			d.pay, d.now = &p, s.now()
 		}
 	}
 	another := false

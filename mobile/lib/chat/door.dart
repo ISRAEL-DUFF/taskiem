@@ -346,6 +346,8 @@ class DoorCard extends StatelessWidget {
         ),
       if (says.isNotEmpty) Text(says, style: quiet),
       if (where.isNotEmpty) Text(where, style: quiet),
+      // Nothing to press to pay it: how it is paid, in place of Pay.
+      if (inv == null && pay == null && (c.payHow ?? '').isNotEmpty) Text(c.payHow!, style: quiet),
       if (pay?.paying == true) Padding(padding: const EdgeInsets.only(top: 6), child: _Paying(pay!)),
       if (steps.isNotEmpty)
         Padding(

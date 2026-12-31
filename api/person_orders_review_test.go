@@ -60,6 +60,52 @@ func TestOrdersPayRuleClosedOrders(t *testing.T) {
 			t.Fatalf("%s: the pay link from the chat: %v", st, e)
 		}
 	}
+	// Finished and not marked as paid: said plainly, in place of Pay; one
+	// that did not go ahead asks for nothing.
+	if h := rowOf(t, tolu, o.Reference)["pay_how"]; h != "They have not marked this as paid in full. If you paid, ask them in the chat." {
+		t.Fatalf("completed and unpaid: %v", h)
+	}
+	// Pay only where it can really be paid (payHowTx), on the list, on the
+	// order's page and in the chat, each saying how it is paid instead.
+	took := w.srv.Orders.TakesMoney
+	for _, c := range []struct {
+		set   string
+		takes bool
+		pay   bool
+		how   string
+	}{
+		{`status = 'declined', payment = 'after_accept'`, true, false, ""},
+		{`status = 'received', payment = 'after_accept'`, true, false, "You pay once they accept it."},
+		{`status = 'accepted', payment = 'after_accept'`, true, true, ""},
+		{`status = 'accepted', payment = 'after_accept'`, false, false, "They will tell you how to pay."},
+		{`status = 'accepted', payment = 'none'`, true, false, "They will tell you how to pay."},
+		{`status = 'accepted', payment = 'on_delivery'`, false, false, "You pay when it reaches you."},
+		{`status = 'awaiting_payment', payment = 'after_accept', paid_in_shares = true`, true, false, "Each of you pays your own share, from the basket in your chat or group."},
+		{`status = 'awaiting_payment', payment = 'at_order', paid_in_shares = false`, false, true, ""},
+	} {
+		w.srv.Orders.TakesMoney = func(context.Context, pgx.Tx, string) (bool, error) { return c.takes, nil }
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET `+c.set+` WHERE id = $1`, o.ID); err != nil {
+			t.Fatal(err)
+		}
+		inChat := map[string]any{}
+		for _, m := range tolu.must(200, "GET", "/v1/me/chats/"+chat+"/orders", nil)["orders"].([]any) {
+			if m := m.(map[string]any); m["reference"] == o.Reference {
+				inChat = m
+			}
+		}
+		for where, r := range map[string]map[string]any{"list": rowOf(t, tolu, o.Reference), "page": tolu.must(200, "GET", base, nil), "chat": inChat} {
+			how, _ := r["pay_how"].(string)
+			if r["pay"] != c.pay || how != c.how {
+				t.Errorf("%s (takes %v), %s: pay %v, %q", c.set, c.takes, where, r["pay"], how)
+			}
+		}
+		want := 409
+		if c.pay {
+			want = 200
+		}
+		tolu.must(want, "GET", base+"/pay", nil)
+	}
+	w.srv.Orders.TakesMoney = took
 	// Waiting for a new price: not closed, but not payable either.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'price_changed' WHERE id = $1`, o.ID); err != nil {
 		t.Fatal(err)

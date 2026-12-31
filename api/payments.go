@@ -356,6 +356,10 @@ type payeeAccount struct {
 	title    string
 	bank     saved.BankAccount
 	checked  *string
+	// savedBy and savedAt: whose the saved account is, and as it was when
+	// read, to keep on it the name the bank gives (keepSavedName).
+	savedBy savedOwner
+	savedAt time.Time
 }
 
 // payeeOf reads the saved account a payment is made to: the business's,
@@ -467,7 +471,7 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 				return err
 			}
 		}
-		out = payeeAccount{title: x.Title, bank: b, checked: x.CheckedName, personal: in.Mine, saved: &id, smart: smart}
+		out = payeeAccount{title: x.Title, bank: b, checked: x.CheckedName, personal: in.Mine, saved: &id, smart: smart, savedBy: o, savedAt: x.UpdatedAt}
 		return nil
 	})
 	return out, err
@@ -675,6 +679,21 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 		if in.RiderID == nil {
 			payee.title = res.AccountName
 		}
+	} else if payee.checked == nil {
+		// A saved account the bank never named (a person's own, or one saved
+		// before the wallet): named now, so the person confirming sees whose
+		// it is. It is prepared all the same when the bank cannot say, and
+		// the check step says so (payWarnings).
+		bank := payee.bank
+		bank.BankCode, bank.CodeFrom = code, rl.Channel()
+		res, _, err := s.checkWithRail(ctx, tenant, *rl, bank)
+		if err != nil && refusedWords(err) == "" {
+			return payment{}, err
+		}
+		if res != nil {
+			payee.checked = &res.AccountName
+			s.keepSavedName(ctx, payee, *res)
+		}
 	}
 	// The route, the fee and the balance (Settled 2, 4, 7): another
 	// business's Taskiem wallet is paid wallet to wallet, at once and with
@@ -780,6 +799,24 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 		return err
 	})
 	return x, err
+}
+
+// keepSavedName keeps on a saved account the name the bank gave it as a
+// payment to it was prepared, unless it was changed or named meanwhile.
+// The payment has the name either way: not kept is only logged.
+func (s *Server) keepSavedName(ctx context.Context, payee payeeAccount, res savedCheckResult) {
+	if payee.saved == nil || payee.savedAt.IsZero() {
+		return
+	}
+	if err := s.savedTx(ctx, payee.savedBy, func(tx pgx.Tx) error {
+		where, who := ownerWhere(payee.savedBy)
+		_, err := tx.Exec(ctx, `UPDATE saved_objects SET check_state = $3, checked_name = $4, checked_via = $5, checked_at = now(), check_problem = NULL, updated_at = now()
+			WHERE `+where+` AND id = $2 AND check_state = 'unchecked' AND updated_at = $6`,
+			who, *payee.saved, saved.Checked, res.AccountName, res.Via, payee.savedAt)
+		return err
+	}); err != nil && s.Logger != nil {
+		s.Logger.Warn("payments: keeping the bank's name on a saved account", "err", err)
+	}
 }
 
 // paidThroughPayments says whether the business paid the account through
@@ -914,6 +951,11 @@ func (s *Server) payPasskey(w http.ResponseWriter, r *http.Request, proof stepUp
 		methods, msg := []string{}, "add a passkey under Account first: "+doing+" needs one"
 		if f.Passkey {
 			methods, msg = []string{"passkey"}, "confirm with your passkey"
+		}
+		if words, _ := extra["pin_words"].(string); words != "" && !f.Passkey && p.you {
+			// On You there is no Account to add a passkey under: what the PIN
+			// needs is what to do (pinRefusal).
+			msg = words
 		}
 		out := map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": op, "target": target}
 		maps.Copy(out, extra)

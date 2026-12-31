@@ -62,6 +62,7 @@ import {
 } from "../lib/billbuy";
 import type { SavedList, SavedThing } from "../lib/saved";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
+import { youMoneyOn } from "../lib/youMoney";
 import { PayBalanceLine, Sent, payWords, usePayConfirm } from "./PaySheet";
 import { BillCheck } from "./BillCard";
 import { NetworkMark } from "./NetworkMark";
@@ -553,7 +554,8 @@ function BillForm({
     if (x) void post(`/v1/payments/${encodeURIComponent(x.id)}/cancel`).catch(() => undefined);
   };
   const close = () => {
-    if (prepared) void post(`/v1/payments/${encodeURIComponent(prepared.id)}/cancel`).catch(() => undefined);
+    // One that may have gone is left as it is, to be looked at.
+    if (prepared && !pay.lost) void post(`/v1/payments/${encodeURIComponent(prepared.id)}/cancel`).catch(() => undefined);
     onClose();
   };
 
@@ -591,22 +593,24 @@ function BillForm({
 
   if (prepared)
     return (
-      <Sheet title="Check and buy" from={rect} onClose={close} onBack={cancelPrepared} testid="bill-sheet">
+      <Sheet title="Check and buy" from={rect} onClose={close} onBack={pay.lost ? undefined : cancelPrepared} testid="bill-sheet">
         <div className="tk-form-body">
           <BillCheck x={prepared} />
           {pay.view}
         </div>
-        <div className="tk-sheet-foot">
-          <div className="tk-form-foot-two">
-            <button type="button" className="tk-btn soft" onClick={cancelPrepared} disabled={pay.busy}>
-              Change
-            </button>
-            <button type="button" className="tk-cta" onClick={() => void pay.confirm(pay.again)} disabled={pay.busy} data-testid="pay-confirm">
-              {pay.busy ? "Confirming…" : payWords(prepared, pay.again)}
-            </button>
+        {!pay.lost && (
+          <div className="tk-sheet-foot">
+            <div className="tk-form-foot-two">
+              <button type="button" className="tk-btn soft" onClick={cancelPrepared} disabled={pay.busy}>
+                Change
+              </button>
+              <button type="button" className="tk-cta" onClick={() => void pay.confirm(pay.again)} disabled={pay.busy} data-testid="pay-confirm">
+                {pay.busy ? "Confirming…" : payWords(prepared, pay.again)}
+              </button>
+            </div>
+            <p className="pay-foot-hint">{youMoneyOn() ? "You confirm with your PIN or your passkey." : "You confirm with your passkey, or your PIN for small amounts."} Nothing is bought before.</p>
           </div>
-          <p className="pay-foot-hint">You confirm with your passkey, or your PIN for small amounts. Nothing is bought before.</p>
-        </div>
+        )}
       </Sheet>
     );
 

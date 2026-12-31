@@ -228,7 +228,7 @@ func (s *Server) fingerprintProof(w http.ResponseWriter, r *http.Request, proof 
 			if t.NowLocked {
 				return refused("Too many wrong PINs: your PIN is locked for 15 minutes. Confirm another way.")
 			}
-			return refused(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures))
+			return refused(pinWrongWords(waPinMaxFailures - t.Failures))
 		}
 		return "pin"
 	case code != "" && has("code"):

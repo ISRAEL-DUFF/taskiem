@@ -7537,7 +7537,7 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.bankAccount, this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.order, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
+  const CustomerCard({this.bankAccount, this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.order, this.paidAt, this.paidKobo, this.payFromWallet, this.payHow, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
 
   final CardBankAccount? bankAccount;
   /// On the person's side only, on an invoice card still due: "I paid another
@@ -7573,6 +7573,11 @@ class CustomerCard {
   /// paid and not yet counted (phase 5 review fixes); on a card, read from what
   /// it is now, not from the card as sent.
   final bool? payFromWallet;
+  /// On the person's side only, as messages are read, on an order card still
+  /// due with no way to pay it in the app now: how it is paid, in words to show
+  /// in place of the buttons ("You pay once they accept it.", "They will tell
+  /// you how to pay.").
+  final String? payHow;
   /// On the person's side only, on a rate card (type `rate`: "How was your
   /// order?", sent once a day after an order was delivered or a booking took
   /// place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as
@@ -7624,6 +7629,7 @@ class CustomerCard {
         paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
         paidKobo: j['paid_kobo'] == null ? null : (j['paid_kobo'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        payHow: j['pay_how'] == null ? null : j['pay_how'] as String,
         rated: j['rated'] == null ? null : CustomerCardRated.fromJson(j['rated'] as Map<String, dynamic>),
         receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
         reference: j['reference'] == null ? null : j['reference'] as String,
@@ -7656,6 +7662,7 @@ class CustomerCard {
         'paid_at': ?paidAt?.toUtc().toIso8601String(),
         'paid_kobo': ?paidKobo,
         'pay_from_wallet': ?payFromWallet,
+        'pay_how': ?payHow,
         'rated': ?rated?.toJson(),
         'receipt': ?receipt?.toJson(),
         'reference': ?reference,
@@ -11349,7 +11356,7 @@ class ListMyChatsResponse {
 /// One of a person's chats with a business, as their own side shows it
 /// (taskiem-for-everyone §7, §8).
 class PersonChat {
-  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
+  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.closed, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
 
   final bool archived;
   /// Ask it now (once, at the first chat or order). False once answered, once
@@ -11361,6 +11368,9 @@ class PersonChat {
   /// The business is not taking your messages.
   final bool blockedYou;
   final String business;
+  /// One chat only, why nothing more can be written in it, in words (the
+  /// business erased your details). Absent while it is open.
+  final String? closed;
   /// One chat only, when the business keeps hours.
   final PersonChatHours? hours;
   final String id;
@@ -11402,6 +11412,7 @@ class PersonChat {
         blocked: j['blocked'] as bool,
         blockedYou: j['blocked_you'] as bool,
         business: j['business'] as String,
+        closed: j['closed'] == null ? null : j['closed'] as String,
         hours: j['hours'] == null ? null : PersonChatHours.fromJson(j['hours'] as Map<String, dynamic>),
         id: j['id'] as String,
         last: j['last'] as String,
@@ -11426,6 +11437,7 @@ class PersonChat {
         'blocked': blocked,
         'blocked_you': blockedYou,
         'business': business,
+        'closed': ?closed,
         'hours': ?hours?.toJson(),
         'id': id,
         'last': last,
@@ -11812,7 +11824,7 @@ class MyChatServicesResponse {
 
 /// One of a linked business's services, as its storefront shows it
 class LinkService {
-  const LinkService({this.category, this.description, required this.id, required this.minutes, required this.name, this.priceKobo});
+  const LinkService({this.category, this.description, required this.id, required this.minutes, required this.name, this.pays, this.priceKobo});
 
   final String? category;
   final String? description;
@@ -11820,6 +11832,9 @@ class LinkService {
   /// How long it takes
   final int minutes;
   final String name;
+  /// In a person's chat, how a booking of it is paid for, by the business's own
+  /// rule, in words to show before Book
+  final String? pays;
   /// Its storefront price; none when paid on the day
   final int? priceKobo;
 
@@ -11829,6 +11844,7 @@ class LinkService {
         id: j['id'] as String,
         minutes: (j['minutes'] as num).toInt(),
         name: j['name'] as String,
+        pays: j['pays'] == null ? null : j['pays'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
       );
 
@@ -11838,6 +11854,7 @@ class LinkService {
         'id': id,
         'minutes': minutes,
         'name': name,
+        'pays': ?pays,
         'price_kobo': ?priceKobo,
       };
 }
@@ -11881,7 +11898,7 @@ class MyChatOrdersResponse {
 
 /// One of a person's orders or bookings with a business.
 class DoorOrder {
-  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, this.invoice, required this.kind, required this.pay, this.payFromWallet, this.priceNotes, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
+  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, this.invoice, required this.kind, required this.pay, this.payFromWallet, this.payHow, this.priceNotes, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
 
   final DateTime createdAt;
   final DeliveryProgress? delivery;
@@ -11902,6 +11919,11 @@ class DoorOrder {
   /// counted (phase 5 review fixes); on a card, read from what it is now, not
   /// from the card as sent.
   final bool? payFromWallet;
+  /// In place of `pay`, how something still due is paid, in words to show: once
+  /// they accept it, from the basket (each pays their own share), as they tell
+  /// the person (no way to pay in the app), or that a finished order is not
+  /// marked as paid.
+  final String? payHow;
   /// On the order just placed: each line charged other than the app showed it
   /// ("Jollof rice is now ₦2,500"); none when every line is as shown.
   final List<String>? priceNotes;
@@ -11921,6 +11943,7 @@ class DoorOrder {
         kind: j['kind'] as String,
         pay: j['pay'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        payHow: j['pay_how'] == null ? null : j['pay_how'] as String,
         priceNotes: j['price_notes'] == null ? null : (j['price_notes'] as List).map((e) => e as String).toList(),
         reference: j['reference'] as String,
         serviceName: j['service_name'] == null ? null : j['service_name'] as String,
@@ -11938,6 +11961,7 @@ class DoorOrder {
         'kind': kind,
         'pay': pay,
         'pay_from_wallet': ?payFromWallet,
+        'pay_how': ?payHow,
         'price_notes': ?priceNotes?.map((e) => e).toList(),
         'reference': reference,
         'service_name': ?serviceName,
@@ -16767,7 +16791,7 @@ class MyOrdersResponse {
 
 /// One row of Orders on You.
 class PersonOrder {
-  const PersonOrder({this.bookingType, required this.business, required this.businessId, this.chatId, required this.dueKobo, this.earlier, this.invoice, required this.kind, required this.madeAt, required this.pay, this.payFromWallet, this.photo, required this.reference, required this.state, required this.summary, required this.totalKobo});
+  const PersonOrder({this.bookingType, required this.business, required this.businessId, this.chatId, required this.dueKobo, this.earlier, this.invoice, required this.kind, required this.madeAt, required this.pay, this.payFromWallet, this.payHow, this.photo, required this.reference, required this.state, required this.summary, required this.totalKobo});
 
   /// What kind of booking (bookings only).
   final String? bookingType;
@@ -16804,6 +16828,11 @@ class PersonOrder {
   /// counted (phase 5 review fixes); on a card, read from what it is now, not
   /// from the card as sent.
   final bool? payFromWallet;
+  /// In place of `pay`, how something still due is paid, in words to show: once
+  /// they accept it, from the basket (each pays their own share), as they tell
+  /// the person (no way to pay in the app), or that a finished order is not
+  /// marked as paid.
+  final String? payHow;
   final OrderPhoto? photo;
   final String reference;
   /// The order's status, as the business's order has it.
@@ -16826,6 +16855,7 @@ class PersonOrder {
         madeAt: DateTime.parse(j['made_at'] as String),
         pay: j['pay'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        payHow: j['pay_how'] == null ? null : j['pay_how'] as String,
         photo: j['photo'] == null ? null : OrderPhoto.fromJson(j['photo'] as Map<String, dynamic>),
         reference: j['reference'] as String,
         state: j['state'] as String,
@@ -16845,6 +16875,7 @@ class PersonOrder {
         'made_at': madeAt.toUtc().toIso8601String(),
         'pay': pay,
         'pay_from_wallet': ?payFromWallet,
+        'pay_how': ?payHow,
         'photo': ?photo?.toJson(),
         'reference': reference,
         'state': state,
@@ -16871,7 +16902,7 @@ class OrderPhoto {
 /// One of the person's orders, with what it holds. An earlier order (`earlier`)
 /// is its row alone, with no lines.
 class PersonOrderDetail {
-  const PersonOrderDetail({this.address, this.bookingType, required this.business, required this.businessId, this.chatId, this.delivery, this.deliveryKobo, required this.dueKobo, this.earlier, this.endsAt, this.fulfilment, this.invoice, required this.kind, required this.lines, required this.madeAt, required this.paidKobo, required this.pay, this.payFromWallet, this.photo, required this.reference, this.serviceName, this.startsAt, required this.state, required this.summary, required this.totalKobo, this.zone});
+  const PersonOrderDetail({this.address, this.bookingType, required this.business, required this.businessId, this.chatId, this.delivery, this.deliveryKobo, required this.dueKobo, this.earlier, this.endsAt, this.fulfilment, this.invoice, required this.kind, required this.lines, required this.madeAt, required this.paidKobo, required this.pay, this.payFromWallet, this.payHow, this.photo, required this.reference, this.serviceName, this.startsAt, required this.state, required this.summary, required this.totalKobo, this.zone});
 
   /// The address on the order, as it was copied there when it was placed.
   final PersonOrderDetailAddress? address;
@@ -16900,6 +16931,11 @@ class PersonOrderDetail {
   /// counted (phase 5 review fixes); on a card, read from what it is now, not
   /// from the card as sent.
   final bool? payFromWallet;
+  /// In place of `pay`, how something still due is paid, in words to show: once
+  /// they accept it, from the basket (each pays their own share), as they tell
+  /// the person (no way to pay in the app), or that a finished order is not
+  /// marked as paid.
+  final String? payHow;
   final OrderPhoto? photo;
   final String reference;
   final String? serviceName;
@@ -16928,6 +16964,7 @@ class PersonOrderDetail {
         paidKobo: (j['paid_kobo'] as num).toInt(),
         pay: j['pay'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        payHow: j['pay_how'] == null ? null : j['pay_how'] as String,
         photo: j['photo'] == null ? null : OrderPhoto.fromJson(j['photo'] as Map<String, dynamic>),
         reference: j['reference'] as String,
         serviceName: j['service_name'] == null ? null : j['service_name'] as String,
@@ -16957,6 +16994,7 @@ class PersonOrderDetail {
         'paid_kobo': paidKobo,
         'pay': pay,
         'pay_from_wallet': ?payFromWallet,
+        'pay_how': ?payHow,
         'photo': ?photo?.toJson(),
         'reference': reference,
         'service_name': ?serviceName,
@@ -18985,8 +19023,8 @@ class PayoutAccountAnswer {
   /// The bank named the account (it was saved with a bank_code); only such an
   /// account takes withdrawals.
   final bool checked;
-  /// On saving, when withdrawals reach this account (24 hours after a change;
-  /// null at once).
+  /// When withdrawals reach this account (24 hours after a change; null at
+  /// once).
   final Object? withdrawFrom;
   final String words;
 

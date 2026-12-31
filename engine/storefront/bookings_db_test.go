@@ -1,6 +1,7 @@
 package storefront_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -78,7 +79,7 @@ func (w *world) book(it storefront.Item, start time.Time) (string, string, error
 	ref := storefront.NewReference("ada-kitchen")
 	key, hash := storefront.NewStatusKey()
 	sub := storefront.Submission{Kind: "booking", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"}, TotalKobo: *it.PriceKobo,
-		Payment: "none", Channel: "direct", Submitted: time.Now(), StatusKey: key,
+		Payment: cmp.Or(w.payment, "none"), Channel: "direct", Submitted: time.Now(), StatusKey: key,
 		Booking: &storefront.Booked{ServiceID: it.ID, ServiceName: it.Name, Start: start, End: start.Add(svc.Duration), Until: start.Add(svc.Duration + svc.Buffer), Capacity: svc.Capacity}}
 	ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
 	if err != nil {
@@ -492,4 +493,46 @@ func TestCancelPaidBooking(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// A booking paid when booking, at a business that cannot take the money
+// online: its time is kept and it waits for the business, to be paid once
+// accepted, not cancelled as soon as it is made.
+func TestBookingWithNoWayToPay(t *testing.T) {
+	w := bookingWorld(t, false, "at_order")
+	takes := false
+	w.orders.TakesMoney = func(context.Context, pgx.Tx, string) (bool, error) { return takes, nil }
+	w.payment = "at_order"
+	ref, _, err := w.book(haircut, slot(2, 10, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.drain()
+	if o := w.order(ref); o.Status != "received" || o.Payment != "after_accept" || o.ExpiresAt != nil || !strings.Contains(o.Note, "tell them how to pay you") {
+		t.Fatalf("no way to pay: %+v", o)
+	}
+	if _, _, err := w.book(haircut, slot(2, 10, 0)); !taken(err) {
+		t.Fatalf("its time is kept: %v", err)
+	}
+	// Accepted: the customer is told it is booked, with no way to pay sent,
+	// and it stands.
+	w.decide(ref, "ask", "approved")
+	if o := w.order(ref); o.Status != "accepted" {
+		t.Fatalf("accepted with no way to pay: %+v", o)
+	}
+	if texts := w.texts(); len(texts) != 1 || !strings.Contains(texts[0], "Booked: Haircut, ") {
+		t.Fatalf("told: %q", texts)
+	}
+	w.fire(ref)
+	if texts := w.texts(); len(texts) != 2 || !strings.Contains(texts[1], "Reminder: Haircut") {
+		t.Errorf("reminded: %q", texts)
+	}
+	takes = true
+	if ref, _, err = w.book(haircut, slot(2, 12, 0)); err != nil {
+		t.Fatal(err)
+	}
+	w.drain()
+	if o := w.order(ref); o.Status != "awaiting_payment" || o.Payment != "at_order" {
+		t.Fatalf("with a way: %+v", o)
+	}
 }

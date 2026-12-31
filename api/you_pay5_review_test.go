@@ -485,3 +485,32 @@ func TestYouPayReviewBasketShares(t *testing.T) {
 		}
 	}
 }
+
+// An order the business accepted with no way made yet for its customer to
+// pay (its form takes no money online) is paid from the wallet and counted:
+// what may be paid is what can be counted.
+func TestYouPayAcceptedOrderCounted(t *testing.T) {
+	w := newPay5World(t)
+	w.owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "owner@mamas.test", "bvn": "22212345678"})
+	tolu, _ := w.walletPerson(t, "+2348031150061", "Tolu Ade", true, true)
+	chat := tolu.must(201, "POST", "/v1/me/chats", map[string]any{"business_id": w.biz, "from": "shop"})["id"].(string)
+	ref := w.order(t, tolu, chat)
+	w.exec(t, `UPDATE storefront_orders SET status = 'accepted', payment = 'after_accept', expires_at = NULL, decided_at = now(), decided_by = 'user:owner'
+		WHERE tenant_id = $1 AND reference = $2`, w.biz, ref)
+	if o := orderRow(t, tolu.must(200, "GET", "/v1/me/orders", nil)["orders"].([]any), ref); o["pay_from_wallet"] != true {
+		t.Fatalf("not offered: %v", o)
+	}
+	x := tolu.must(201, "POST", "/v1/me/payments", w.orderBody(ref))["payment"].(map[string]any)
+	if p := w.pay(t, tolu, x["id"].(string)); p["status"] != "paid" {
+		t.Fatalf("the payment: %v", p)
+	}
+	if n := w.count(t, `SELECT count(*) FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 AND status = 'paid' AND paid_at IS NOT NULL AND paid_kobo = due_kobo`, w.biz, ref); n != 1 {
+		t.Fatalf("the order did not count it: %v", w.one(t, `SELECT status || ' ' || paid_kobo FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, w.biz, ref))
+	}
+	if n := w.count(t, `SELECT count(*) FROM you_pays WHERE payment_id = $1 AND outcome = 'counted'`, x["id"]); n != 1 {
+		t.Fatal("left for the business to match")
+	}
+	if e := tolu.must(409, "POST", "/v1/me/payments", w.orderBody(ref)); e["code"] != "already_paid" {
+		t.Fatalf("paid twice: %v", e)
+	}
+}

@@ -405,7 +405,7 @@ func youPayEndWords(l lang.Tag, x payment) string {
 // said in their Taskiem chat on You (with it).
 func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID) (int, error) {
 	l := s.chooseLang(ctx, tenant, webAddr(person), "").Tag
-	type told struct{ id, push, chat string }
+	type told struct{ id, push, chat, kind string }
 	var list []told
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT payment_id, status FROM you_payment_ends WHERE tenant_id = $1 AND told_at IS NULL
@@ -441,7 +441,13 @@ func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID
 			if err := s.billOpenTx(ctx, tx, tenant, &x); err != nil {
 				return err
 			}
-			list = append(list, told{id: e.id.String(), push: push, chat: youPayEndWords(l, x)})
+			// One that arrived is told as money is, which may be turned off;
+			// one that did not, or is not known yet, always.
+			kind := ""
+			if e.status == "paid" {
+				kind = chatlinks.KindMoney
+			}
+			list = append(list, told{id: e.id.String(), push: push, chat: youPayEndWords(l, x), kind: kind})
 		}
 		return nil
 	})
@@ -452,7 +458,7 @@ func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID
 		s.keepHistory(ctx, tenant, person, "web", false, "text", m.chat, nil)
 		sum := sha256.Sum256([]byte(m.id))
 		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: tr(l, "you.pay.push_title"), Body: m.push, Link: "/you/wallet",
-			Tag: "pay:" + hex.EncodeToString(sum[:8]), Kind: chatlinks.KindMoney}); err != nil {
+			Tag: "pay:" + hex.EncodeToString(sum[:8]), Kind: m.kind}); err != nil {
 			s.Logger.Warn("you: pushing a payment's end", "err", err)
 		}
 	}

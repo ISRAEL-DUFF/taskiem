@@ -69,9 +69,9 @@ You cannot do this in the phone app. Use the web.
 
 You cannot do this in chat.
 
-**What happens next:** nobody can read their name, numbers, address, messages and files in your business any more. Your orders, invoices and money log keep their amounts and dates. Their chat says "This customer's details were erased." and is closed. The customer is not told, so write to them before you erase.
+**What happens next:** nobody can read their name, numbers, address, messages and files in your business any more. Your orders, invoices and money log keep their amounts and dates. Their chat in Taskiem says "This customer's details were erased." and is closed: neither of you can write in it. The customer gets no message about it. When they open the chat, they read that you erased their details. So write to them before you erase.
 
-**To undo it:** you cannot. If they write or buy again, they start as somebody new.
+**To undo it:** you cannot. If they write to you on WhatsApp or buy from your shop page, they start as somebody new. The old chat in Taskiem stays closed.
 
 ### Remove one thing
 
@@ -133,7 +133,7 @@ Taskiem sends no message about it. The customer hears only what you write to the
 | **Erase a person's details** is not on the page | You are not an owner, or you are in the phone app. | Ask an owner to do it on the web. |
 | "Taskiem holds nothing sealed under that number." | It is spelt differently, or you know them by an email. | Check it, or try the other one. |
 | Taskiem asks for a passkey or a code and you have none | An erasure is always confirmed with one. | Add a passkey in **Account**, then try again. |
-| "This customer's details were erased." | Their details were erased. | You cannot write in that chat any more. If they buy again, they start a new chat. |
+| "This customer's details were erased." | Their details were erased. | Neither of you can write in that chat any more. They can still buy from your shop page, or write to you on WhatsApp, as somebody new. |
 | The old messages of a customer are gone | They sent `STOP` to your WhatsApp number. | Nothing. Their confirmed orders stay. |
 
 ## What it does not do

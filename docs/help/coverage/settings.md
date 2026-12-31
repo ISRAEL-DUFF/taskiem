@@ -128,7 +128,7 @@ Moving between the businesses you work in and your own side.
 | Switch to | Screen | The name at the top of the menu, Switch to | Chats, the three dots, Switch to You or a business; Settings, Your businesses | Type "switch", or Your account, Switch business | `settings/switching.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `phone:screens/signed_in#SignedInScreen` `chat:account.switch` |
 | Work in another business | Action | Switch to, the business | Switch to, the business | Type "switch" and its name | `settings/switching.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/switch` `chat:account.switch` |
 | Go to You | Action | Switch to, You | Chats, the three dots, Switch to You or a business, You | No | `settings/switching.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/switch` |
-| Start another business or workflows | Action | Switch to, Start something | Switch to, Start a business or workflows | Type "new business" | `you/starting-a-business.md` | To do | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api/chat_signup.go` |
+| Start another business or workflows | Action | The name at the top, Start something | Chats, the three dots, Switch to You or a business, Start a business or workflows | Type "new business" in a linked chat | `you/starting-a-business.md` | Written | `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` `api/chat_signup.go` |
 | Sign in your organisation's way before its business opens | Action | Continue with your organisation's sign-in | No: the app says to open it on the web | No | `settings/switching.md` | Written | `web:pages/Switch#SSOStep` `phone:screens/switcher#SwitcherSheet` |
 | Use your passkey before a business opens | Action | Use your passkey | Switch to, the business | No | `settings/switching.md` | Written | `web:pages/Switch#PasskeyStep` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/step-up/options` |
 | Add a passkey before you can work in a business that needs one | Action | The page Add a passkey, which opens in place of the business | No | No | `settings/switching.md` | Written | `web:pages/Switch#PasskeyStep` `web:pages/Account#Passkeys` `api:POST /v1/me/passkeys` |
@@ -195,8 +195,8 @@ Your name's page: your phone number, your email, your password and how the app l
 | Change your own name | Action | No | No | No | `settings/your-account.md` | Written | `web/src/pages/You.tsx` |
 | Add an email, a password or a passkey with no business | Action | No | No | No | `settings/your-account.md` | Written | `api/personal.go` |
 | "Your Taskiem password was changed" | Message | Your email | Your email | No | `settings/your-account.md` | Written | `api/password.go` |
-| Add or change your photo | Action | Settings on You, Photo | Settings on You, Add a photo or Change photo | No | `you/your-account.md` | To do | `api:PUT /v1/me/photo` `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` |
-| Remove your photo | Action | Settings on You, Photo | Settings on You, Remove | No | `you/your-account.md` | To do | `api:DELETE /v1/me/photo` `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` |
+| Add or change your photo | Action | Settings on You, Photo | Settings on You, Add a photo or Change photo | No | `you/your-account.md` | Written | `api:PUT /v1/me/photo` `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` |
+| Remove your photo | Action | Settings on You, Photo | Settings on You, Remove | No | `you/your-account.md` | Written | `api:DELETE /v1/me/photo` `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` |
 
 ## Passkeys, PIN and authenticator app
 
@@ -248,7 +248,7 @@ Keeping the phone app closed to others, and signing out a phone you no longer ha
 | A phone stays signed in 30 days without use, 180 days at most; a browser 12 hours | Limit | Sign in | Sign in | No | `settings/app-lock-and-phones.md` | Written | `api/devices.go` `api/auth.go` |
 | "1 recording has not been sent. Sign out anyway?" | Message | No | Sign out of this phone | No | `settings/app-lock-and-phones.md` | Written | `mobile/lib/voice/voice_sign_out.dart` |
 | See the browsers you are signed in on, or sign one out | Action | No | No | No | `settings/app-lock-and-phones.md` | Written | `api/devices.go` |
-| Pay with your fingerprint or face | Setting | No (Account lists the phones, to remove one) | Settings, Signing in, Fingerprint | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/signed_in#SignedInScreen` `web:pages/Account#Account` `api:POST /v1/me/fingerprint` `api:DELETE /v1/me/fingerprint/{id}` |
+| Pay with your fingerprint or face | Setting | No (Account, and Settings on You, list the phones, to remove one) | Settings, Signing in, Fingerprint; on You, Settings, Fingerprint | No | `you/paying-with-pin-and-fingerprint.md` | Written | `phone:screens/signed_in#SignedInScreen` `web:pages/Account#Account` `api:POST /v1/me/fingerprint` `api:DELETE /v1/me/fingerprint/{id}` |
 
 ## Notifications
 
@@ -286,7 +286,7 @@ What Taskiem tells you, and whether it comes to your phone, your computer, your 
 | No quiet hours | Limit | No | No | No | `settings/notifications.md` | Written | `api/notifications.go` `engine/push/push.go` |
 | A customer wrote | Message | The bell; a browser notification | A phone notification | No | `settings/notifications.md` | Written | `api/customer_chat.go` `push:customers` |
 | Something waits for your OK | Message | The bell; a browser notification | A phone notification | Your linked chat | `settings/notifications.md` | Written | `api/whatsapp_approvals.go` `push:approvals` |
-| What businesses and people may tell you on You | Setting | Settings on You, Notifications | Settings on You, Notifications | No | `you/your-notifications.md` | To do | `api:PUT /v1/me/notifications` `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` |
+| What businesses and people may tell you on You | Setting | Settings on You, Notifications | Settings on You, Notifications | No | `you/your-notifications.md` | Written | `api:PUT /v1/me/notifications` `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` |
 
 ## Linking WhatsApp
 

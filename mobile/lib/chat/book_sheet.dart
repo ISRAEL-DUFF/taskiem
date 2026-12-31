@@ -83,7 +83,7 @@ String bookLine(Map<String, dynamic> s) {
   return '$n ${n == 1 ? 'service' : 'services'} · choose a time';
 }
 
-/// linkbook.ts bookPayWords.
+/// linkbook.ts bookPayWords: a linked business's booking.
 String bookPayWords(String business) => 'You pay $business at the appointment, or as you agree with them.';
 
 /// linkbook.ts linkServices: their services, read once a minute at most:
@@ -399,7 +399,8 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
           const TkOpenLine(dashed: true),
           TkFactLines([(words: 'Price', note: '', end: servicePrice(s))]),
           const SizedBox(height: 6),
-          TkQuiet(bookPayWords(_biz)),
+          // A person's chat says the business's own rule (the service's pays).
+          TkQuiet(s['pays'] as String? ?? bookPayWords(_biz)),
           const SizedBox(height: 14),
           if (_mayBook)
             TkFormGroup(

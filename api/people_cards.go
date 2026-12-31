@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Businesses inside people chats (people-chatting §10.1) and money between
@@ -606,7 +607,7 @@ func (s *Server) getPayoutAccount(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"account": a, "checked": a != nil && a.checked, "words": payoutWords(a)})
+	writeJSON(w, http.StatusOK, map[string]any{"account": a, "checked": a != nil && a.checked, "words": payoutWords(a), "withdraw_from": a.withdrawFrom()})
 }
 
 // payoutProtected is whether the person's bank account is guarded: a
@@ -827,6 +828,7 @@ func (s *Server) putPayoutAccount(w http.ResponseWriter, r *http.Request) {
 	if guarded && !same {
 		s.tellBankChange(ctx, person, "Your bank account changed to "+in.Bank+" ••"+last4(in.AccountNumber)+
 			". Withdrawals reach it in 24 hours. If you did not change it, change your PIN and write to Taskiem's support.")
+		s.tellAccount(ctx, person, subjectAccount, "account.told.bank_changed", "bank", whatsapp.SafeText(in.Bank), "account", "••"+last4(in.AccountNumber))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"account": in, "checked": in.checked, "words": payoutWords(&in), "withdraw_from": in.withdrawFrom()})
 }
@@ -866,9 +868,10 @@ func (s *Server) youNames(ctx context.Context, person uuid.UUID) ([]string, erro
 }
 
 // tellBankChange pushes a change of the person's bank account to their
-// devices: always, whatever they turned off.
+// devices: always, whatever they turned off. Their linked chats and email
+// are told too (tellAccount, as every change of how the account pays).
 func (s *Server) tellBankChange(ctx context.Context, person uuid.UUID, words string) {
-	if _, err := s.PersonPusher().PushPerson(context.WithoutCancel(ctx), person, chatlinks.PersonPush{Title: "Your bank account", Body: words, Link: "/you/settings",
+	if _, err := s.PersonPusher().PushPerson(context.WithoutCancel(ctx), person, chatlinks.PersonPush{Title: "Your bank account", Body: words, Link: "/you/settings/payout",
 		Tag: "bank-account"}); err != nil {
 		s.Logger.Warn("you: pushing a bank account change", "err", err)
 	}
@@ -939,6 +942,7 @@ func (s *Server) deletePayoutAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if guarded && cur != nil {
 		s.tellBankChange(ctx, person, "Your bank account "+cur.Bank+" ••"+last4(cur.AccountNumber)+" was removed. If you did not remove it, change your PIN and write to Taskiem's support.")
+		s.tellAccount(ctx, person, subjectAccount, "account.told.bank_removed", "bank", whatsapp.SafeText(cur.Bank), "account", "••"+last4(cur.AccountNumber))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

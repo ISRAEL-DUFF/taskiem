@@ -439,7 +439,7 @@ func (s *Server) billPayPin(r *http.Request, b links.Bill, in billPayNowIn) erro
 	if t.NowLocked {
 		return refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead.")
 	}
-	return refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures))
+	return refusePay(http.StatusForbidden, "pin_wrong", pinWrongWords(waPinMaxFailures-t.Failures))
 }
 
 // billPayerVote is the payer's own approval of a bill's run, confirmed in

@@ -396,7 +396,7 @@ Your own conversation with Taskiem outside any business: your money and your sav
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Taskiem on You | Screen | You, Taskiem | Chats on You, Taskiem | No | `chat/taskiem-on-you.md` | Written | `phone:chat/you_taskiem#YouTaskiemScreen` `api:POST /v1/me/taskiem-chat` |
 | Ask about your own balance or account number | Action | You, Taskiem: type "balance" or "my account number" | Chats on You, Taskiem: the same words | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/taskiem-chat` `phone:chat/you_taskiem#YouTaskiemScreen` |
-| Send money or buy airtime by typing | Action | You, Taskiem | Chats on You, Taskiem | Type "send 5k to @mum" or "recharge N500 MTN" | `you/send-money.md` | To do | `api:POST /v1/me/taskiem-chat` `phone:chat/you_taskiem#YouTaskiemScreen` |
+| Send money or buy airtime by typing | Action | You, Taskiem | Chats on You, Taskiem | Type "send 5k to @mum" or "recharge 500 MTN to 08031234567" | `you/send-money.md` | Written | `api:POST /v1/me/taskiem-chat` `phone:chat/you_taskiem#YouTaskiemScreen` |
 | Do something from the menu on You | Action | You, Taskiem: type "menu" or "help", then Pay, Smarto or Saved things | Chats on You, Taskiem: the same | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/chat/actions/{id}/run` `phone:chat/you_taskiem#YouTaskiemScreen` |
 | Close a menu on You | Action | You, Taskiem, a menu, Close this menu | Chats on You, Taskiem, a menu, Close this menu | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/taskiem-chat/menus/{id}/close` |
 | Send Taskiem a voice note on You | Action | You, Taskiem, the microphone | Chats on You, Taskiem, the microphone | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/taskiem-chat/files` `phone:chat/you_taskiem#YouTaskiemScreen` |
@@ -419,7 +419,7 @@ Parts found with the chat whose home is another page.
 | Choose the environment to look at: dev or prod | Setting | Activity, the editor, and Secrets & settings, the environment list | No | No | `building/environments.md` | To do | `web:environments#EnvSelect` |
 | Allowed hosts | Setting | Secrets & settings, Allowed hosts | No | No | `building/workflow-settings.md` | To do | `api:POST /v1/egress` |
 | Write or check a step's code | Action | A workflow, a code step | No | No | `building/code-and-json.md` | To do | `api:POST /v1/code/compile` `api:POST /v1/code/generate` |
-| Add or change a saved address | Action | Settings on You, Saved addresses | Settings on You, Saved addresses | No | `you/saved-addresses.md` | To do | `phone:chat/addresses#AddressSheet` |
+| Add or change a saved address | Action | Settings on You, Your addresses | Settings on You, Saved addresses | No | `you/saved-addresses.md` | Written | `phone:chat/addresses#AddressSheet` |
 | One bill, and paying it | Screen | A bill opened from Tools, Bills, or from its card | Money, Bills, a bill | Type "bill INV-0042" to see it, "pay INV-0042" for an account number | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#BillPage` `phone:chat/bills_page#_BillPage` |
 | Say you paid a bill outside Taskiem | Action | Tools, Bills, a bill, I paid outside Taskiem | Tools, Bills, a bill, I paid outside Taskiem | No, not by typing | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#_Declare` |
 | Query a bill | Action | Tools, Bills, a bill, Question it | Tools, Bills, a bill, Question it | No | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#_Query` |

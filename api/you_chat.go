@@ -31,6 +31,7 @@ import (
 //   - A business's command ("record a sale", stock, invoices, staff, a
 //     business's orders, payroll) is answered "That is for a business.
 //     Start something to have one.", with Start something.
+//   - "sign out everywhere", asked first, as in a linked chat.
 //   - "Where is my order?" points at Orders on You; "help" and a topic's
 //     words show the menus, of the actions You has.
 //
@@ -259,6 +260,22 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	// for when You's chat reaches a chat app.
 	if done, err := s.waPayForward(ctx, c); done || err != nil {
 		return err
+	}
+	// "sign out everywhere", as the notices of an account change say to send
+	// (account.told.*): asked first, whoever read the words, then done.
+	if u := c.data.Understand; u != nil && c.state == stateConfirming && slices.Contains(signOutWords, u.Command) && (cmd == "yes" || cmd == "no") {
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		if cmd == "no" {
+			return c.say(ctx, s, c.t("wa.understood.left"))
+		}
+		c.understood = true
+		return s.waSignOutEverywhere(ctx, c)
+	}
+	if slices.Contains(signOutWords, strings.TrimRight(cmd, " .!")) {
+		c.understood, c.tapped = false, false
+		return s.waSignOutEverywhere(ctx, c)
 	}
 	// The menus: a row pressed, a number, a step's answer, help.
 	// "/smarto", and the same in plain words (saved_smarto_chat.go).

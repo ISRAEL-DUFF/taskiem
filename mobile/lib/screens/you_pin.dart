@@ -610,7 +610,7 @@ class _PinTop extends StatelessWidget {
               ),
             ),
           ),
-          Text(locked == null ? 'Pays up to ₦100,000 a payment, and approves on WhatsApp' : 'Too many wrong tries. Until then, confirm with your passkey.', style: small),
+          Text(locked == null ? 'Pays up to ₦100,000 a payment, and approves on WhatsApp' : 'Too many wrong tries. Wait until then, or change it with a code to your phone.', style: small),
           if (onChange != null) TkPineCta(label: 'Change PIN', onTap: onChange),
         ],
       ),

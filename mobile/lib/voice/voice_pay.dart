@@ -19,7 +19,7 @@ import '../chat/chats.dart' show ChatAvatar;
 import '../chat/groups.dart' show pickOneOf;
 import '../chat/pay_chip.dart' show payFormsOf, payFromReading;
 import '../chat/pay_confirm.dart';
-import '../chat/pay_sheet.dart' show PaySheet, PaymentSheet, openPay, payPurposes, paymentName, paymentSentWords, paymentWhere;
+import '../chat/pay_sheet.dart' show PaySheet, PaymentSheet, openPay, payPurposes, payNameWarning, paymentName, paymentSentWords, paymentWhere;
 import '../chat/pin_pad.dart';
 import '../chat/bill_pay_now.dart' show BillProofSheet;
 import '../chat/words.dart' show clock, naira;
@@ -482,6 +482,7 @@ class VoicePayHead extends StatelessWidget {
         ),
         if (problem != null) warn(problem!, danger: true),
         if (p.voice?.check != null) warn(p.voice!.check!),
+        if (payNameWarning(p) case final w?) warn(w, danger: true),
         if (p.changedAccount == true) warn('The account changed since they were last paid. Check the new number with them by phone first.', danger: true),
         if (p.firstPayment == true && bill == null) warn(account.isEmpty ? 'First payment to this account. Check the name with them.' : 'First payment to this account. Check the name and number.'),
         if (guess.isNotEmpty) warn('The number looks like a $guess number; this buys ${bill!.biller}.'),

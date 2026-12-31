@@ -3,6 +3,7 @@
 // GET /v1/me/baskets/{id} and the words the basket's screens say.
 
 import { pickupChoices, type PickupPlace } from "./orderPlaces";
+import { byWords } from "./orderpay";
 import type { DeliveryProgress } from "./personchat";
 
 export interface BasketLineOut {
@@ -158,15 +159,26 @@ export function basketCan(b: Basket) {
   };
 }
 
-/** "Each pays their share" said, or why only "I'll pay all". */
-export function payChoiceWords(each: boolean, business: string): { all: string; each: string; note: string } {
+/** "Each pays their share" said, with the day each has to pay (and from
+ * when), or why only "I'll pay all". */
+export function payChoiceWords(each: boolean, business: string, payment = ""): { all: string; each: string; note: string } {
   return {
     all: "I'll pay all",
     each: "Each pays their share",
     note: each
-      ? "Each pays the business for their own items and an equal part of the delivery. You can pay what's left for anyone who hasn't."
-      : `${business} takes no payment in the app, so you pay for everyone. You can then send each a "Your share" card.`,
+      ? `Each pays the business for their own items and an equal part of the delivery. You can pay what's left for anyone who hasn't. ${payment === "after_accept" ? `Once ${business} accepts, you all have 24 hours to pay.` : "You all have 24 hours to pay once you place it."} Not all paid by then, the order lapses and ${business} sends back what was paid.`
+      : `${business} can't take each person's share in the app, so you pay for everyone. You can then send each a "Your share" card.`,
   };
+}
+
+/** On a placed basket each pays their share of: until when, or that they
+ * pay once the business accepts. "" when there is nothing to wait for. */
+export function sharesByWords(b: Pick<Basket, "state" | "payment" | "business" | "order">, now = new Date()): string {
+  const o = b.order;
+  if (b.state !== "placed" || b.payment !== "each" || !o || o.left_kobo <= 0) return "";
+  if (o.status === "received") return `Nobody pays yet: once ${b.business} accepts, you all have 24 hours to pay your shares.`;
+  if (o.status !== "awaiting_payment" || !o.pay_by) return "";
+  return `Pay your shares by ${byWords(o.pay_by, now)}. Not all paid by then, the order lapses and ${b.business} sends back what was paid.`;
 }
 
 /** A member's share in words: "₦4,833.33: items ₦4,500 and delivery ₦333.33". */

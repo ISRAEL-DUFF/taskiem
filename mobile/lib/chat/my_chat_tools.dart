@@ -581,6 +581,9 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
               child: TkInWords(label: rest ? 'Pay the rest, ${naira(o.dueKobo)}' : 'Pay ${naira(o.dueKobo)}', size: 15.5, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onTap: () => _pay(o)),
             ),
             )
+          // Nothing to press to pay it: how it is paid.
+          : o.invoice == null && (o.payHow ?? '').isNotEmpty
+          ? Padding(padding: const EdgeInsets.only(bottom: 9), child: TkQuiet(o.payHow!))
           : null,
       onTap: o.invoice == null ? null : () => _openInvoiced(o.invoice!),
     );

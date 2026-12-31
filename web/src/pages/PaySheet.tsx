@@ -10,7 +10,7 @@
 // command, and the payment's own page (/payments/<id>, the link the chat
 // sends) confirms with the same parts.
 
-import { apiHref, pageLink, refusalTitle, youMoneyOn } from "../lib/youMoney";
+import { apiHref, pageLink, pinWay, refusalTitle, YOUR_PIN, youMoneyOn } from "../lib/youMoney";
 import { walletPayTitle } from "../lib/walletPay";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -53,7 +53,9 @@ import {
   payBody,
   payButtonWords,
   payFieldProblem,
+  payNotHeard,
   payWarnings,
+  PAY_LOST,
   paymentStatus,
   purposeOf,
   purposeWords,
@@ -139,6 +141,8 @@ interface Ask {
   message: string;
   /** What the PIN may still pay in one payment now, when it is offered. */
   pinLimit?: number;
+  /** Why the PIN cannot confirm it (pin_why), when it cannot. */
+  pinWhy?: unknown;
 }
 
 /**
@@ -155,6 +159,8 @@ export function usePayConfirm(
   onConfirmed: (p: Payment) => void,
   /** What else goes with the confirmation: the sheet's ticks. */
   extra?: () => Record<string, unknown>,
+  /** On the payment's own page: reading it again, in place of a link. */
+  look?: () => void,
 ) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -162,10 +168,13 @@ export function usePayConfirm(
   const [ask, setAsk] = useState<Ask>();
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
+  // The proof was sent and no answer came: it may have gone.
+  const [lost, setLost] = useState(false);
   const yes = useRef(false);
   // A yes to paying again is for that payment only.
   useEffect(() => {
     yes.current = false;
+    setLost(false);
   }, [x?.id]);
 
   const send = (proof: Record<string, unknown>) =>
@@ -173,6 +182,20 @@ export function usePayConfirm(
       `/v1/payments/${encodeURIComponent(x?.id ?? "")}/confirm`,
       { ...(extra?.() ?? {}), ...proof, again: yes.current },
     );
+
+  /** Sent with its proof: true once it was answered. No answer is not a
+   * refusal, so it is never said as one: the payment is looked at first. */
+  const prove = async (proof: Record<string, unknown>) => {
+    try {
+      onConfirmed((await send(proof)).payment);
+      return true;
+    } catch (e) {
+      if (!payNotHeard(e)) throw e;
+      setAsk(undefined);
+      setLost(true);
+      return false;
+    }
+  };
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -191,6 +214,12 @@ export function usePayConfirm(
       if (!x) return;
       if (payAgain) yes.current = true;
       setAgain(undefined);
+      if (lost) {
+        // How it stands now: one that went is never asked for again.
+        const { payment } = await get<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}`);
+        setLost(false);
+        if (payment.status !== "prepared") return onConfirmed(payment);
+      }
       try {
         onConfirmed((await send({})).payment);
         return;
@@ -220,25 +249,23 @@ export function usePayConfirm(
             setAsk({ methods, message: e.message, pinLimit });
             return;
           }
-          onConfirmed((await send({ passkey })).payment);
+          await prove({ passkey });
           return;
         }
-        setAsk({ methods, message: e.message, pinLimit });
+        setAsk({ methods, message: e.message, pinLimit, pinWhy: e.body.pin_why });
       }
     });
 
   const withCode = () =>
     run(async () => {
-      onConfirmed((await send({ totp: code })).payment);
-      setAsk(undefined);
+      if (await prove({ totp: code })) setAsk(undefined);
       setCode("");
     });
 
   const withPin = () =>
     run(async () => {
       try {
-        onConfirmed((await send({ pin })).payment);
-        setAsk(undefined);
+        if (await prove({ pin })) setAsk(undefined);
       } catch (e) {
         // A wrong PIN: typed again. Anything else the PIN cannot pay
         // (locked, over its limit, a changed account): said, and the pad
@@ -255,6 +282,25 @@ export function usePayConfirm(
    * type, or that a passkey must be added first. */
   const view = (
     <>
+      {lost && x && (
+        <div className="pay-warn warn" role="alert" data-testid="pay-lost">
+          {PAY_LOST}
+          <div className="toolbar refusal-acts">
+            {look ? (
+              <button type="button" onClick={look} data-testid="pay-lost-look">
+                Look at the payment
+              </button>
+            ) : (
+              <Link className="button" to={pageLink(`/payments/${encodeURIComponent(x.id)}`)} data-testid="pay-lost-look">
+                Look at the payment
+              </Link>
+            )}
+            <button type="button" disabled={busy} onClick={() => void confirm()} data-testid="pay-lost-again">
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
       {again && (
         <div className="pay-warn warn" role="alert" data-testid="pay-again">
           {again}
@@ -334,10 +380,18 @@ export function usePayConfirm(
           role="alert"
           data-testid="pay-needs-passkey"
         >
-          {ask.methods.length === 0
-            ? "Paying needs a passkey: add one under Account first."
-            : "This browser cannot use your passkey here."}{" "}
-          <Link to={pageLink("/account")}>Go to Account</Link>
+          {youMoneyOn() && ask.methods.length === 0 ? (
+            // On You there is no Account: the PIN is set, or changed when
+            // it is locked, in Settings.
+            <>
+              {ask.message} {pinWay(ask.pinWhy) && <Link to={YOUR_PIN}>{pinWay(ask.pinWhy)}</Link>}
+            </>
+          ) : (
+            <>
+              {ask.methods.length === 0 ? "Paying needs a passkey: add one under Account first." : "This browser cannot use your passkey here."}{" "}
+              <Link to={pageLink("/account")}>Go to Account</Link>
+            </>
+          )}
         </div>
       )}
       <PayRefusal error={error} />
@@ -345,7 +399,7 @@ export function usePayConfirm(
   );
   /** A PIN or a code is typed here now, with its own button. */
   const asking = !!ask && (ask.methods.includes("pin") || ask.methods.includes("totp"));
-  return { busy, again: !!again, asking, confirm, view, error };
+  return { busy, again: !!again, asking, lost, confirm, view, error };
 }
 
 /** A refusal of confirming: on You, titled by its code (over a limit, the
@@ -362,10 +416,20 @@ export function PayRefusal({ error, action }: { error: unknown; action?: ReactNo
         {action && <div className="toolbar refusal-acts">{action}</div>}
       </>
     );
+  const pin = pinWay(code);
   return (
     <div className="error" role="alert" data-testid="refusal" data-code={String(code)}>
       <strong className="refusal-title">{title}</strong> {(error as ApiError).message}
-      {action && <div className="toolbar refusal-acts">{action}</div>}
+      {(action || pin) && (
+        <div className="toolbar refusal-acts">
+          {pin && (
+            <Link className="button" to={YOUR_PIN}>
+              {pin}
+            </Link>
+          )}
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -1119,7 +1183,8 @@ export function PaySheet({
       );
   };
   const close = () => {
-    if (prepared)
+    // One that may have gone is left as it is, to be looked at.
+    if (prepared && !pay.lost)
       void post(`/v1/payments/${encodeURIComponent(prepared.id)}/cancel`).catch(
         () => undefined,
       );
@@ -1243,7 +1308,7 @@ export function PaySheet({
         title="Check and pay"
         from={rect}
         onClose={close}
-        onBack={change}
+        onBack={pay.lost ? undefined : change}
         testid="pay-sheet"
       >
         <div className="tk-form-body">
@@ -1258,7 +1323,7 @@ export function PaySheet({
               {nameWarning(expectName, prepared.account_name, saidIn)}
             </div>
           )}
-          <fieldset className="pay-ticks">
+          {(prepared.may_tell || newAccount || !youMoneyOn()) && <fieldset className="pay-ticks">
             <legend className="sr-only">After paying</legend>
             {prepared.may_tell ? (
               <label className="tk-check">
@@ -1268,7 +1333,8 @@ export function PaySheet({
                   <span className="tk-field-hint">Once the bank has it: the amount, what for and the day. Never your balance or the fee.</span>
                 </span>
               </label>
-            ) : (
+            ) : youMoneyOn() ? null : (
+              // On You no bell reminds: the paid payment has Send them the receipt.
               <label className="tk-check">
                 <input type="checkbox" checked={receipt} onChange={(e) => setReceipt(e.target.checked)} data-testid="pay-send-receipt" />
                 <span>
@@ -1295,34 +1361,36 @@ export function PaySheet({
                 />
               </KitField>
             )}
-          </fieldset>
+          </fieldset>}
           {pay.view}
         </div>
-        <div className="tk-sheet-foot">
-          <div className="tk-form-foot-two">
-            <button
-              type="button"
-              className="tk-btn soft"
-              onClick={change}
-              disabled={pay.busy}
-            >
-              Change
-            </button>
-            <button
-              type="button"
-              className="tk-cta"
-              onClick={() => void pay.confirm(pay.again)}
-              disabled={pay.busy}
-              data-testid="pay-confirm"
-            >
-              {pay.busy ? "Confirming…" : payWords(prepared, pay.again)}
-            </button>
+        {!pay.lost && (
+          <div className="tk-sheet-foot">
+            <div className="tk-form-foot-two">
+              <button
+                type="button"
+                className="tk-btn soft"
+                onClick={change}
+                disabled={pay.busy}
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                className="tk-cta"
+                onClick={() => void pay.confirm(pay.again)}
+                disabled={pay.busy}
+                data-testid="pay-confirm"
+              >
+                {pay.busy ? "Confirming…" : payWords(prepared, pay.again)}
+              </button>
+            </div>
+            <p className="pay-foot-hint">
+              {youMoneyOn() ? "You confirm with your PIN or your passkey." : "You confirm with your passkey, or your PIN for small amounts."}{" "}
+              Nothing is paid before.
+            </p>
           </div>
-          <p className="pay-foot-hint">
-            You confirm with your passkey, or your PIN for small amounts.
-            Nothing is paid before.
-          </p>
-        </div>
+        )}
       </Sheet>
     );
 

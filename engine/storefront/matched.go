@@ -99,8 +99,9 @@ type OrderPayment struct {
 // something to pay, not paid, that waits for its checkout payment
 // (awaiting_payment), or was taken without online payment (payment none)
 // and is not cancelled, expired or decided against. An order paid after
-// acceptance waits for its payment link to be made first: its workflow
-// sends the link and waits for it.
+// acceptance waits for it from the moment it is accepted, link or no link
+// (its workflow could make none when the business had no way to be paid
+// yet): PayableNow lets its customer pay it then, so it is counted then.
 func (x Order) Matchable() bool {
 	// A later step (a balance, an instalment) waits for its money while
 	// the order stands (fronts F5).
@@ -130,6 +131,8 @@ func (x Order) Matchable() bool {
 			return true
 		}
 		return false
+	case "after_accept":
+		return x.Status == "awaiting_payment" || x.Status == "accepted"
 	}
 	return x.Status == "awaiting_payment"
 }
@@ -146,7 +149,7 @@ func (x Order) owedKobo() int64 {
 // matchableSQL is Matchable in SQL.
 const matchableSQL = `(` + restOwedSQL + ` OR (kind <> 'trade' OR status <> 'awaiting_payment') AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
 	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
-	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted')
+	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted') OR payment = 'after_accept' AND status = 'accepted'
 	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived'))))`
 
 // restOwedSQL is RestOwed in SQL, but not one invoiced for its rest: its

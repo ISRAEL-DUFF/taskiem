@@ -24,6 +24,8 @@ export interface DiscoverResult {
   /** "Open now, closes at 18:00", "Closed now. Opens tomorrow at 09:00". */
   line: string;
   can_chat: boolean;
+  /** Taskiem checked who they are, or an agent visited them. */
+  checked?: boolean;
   km?: number;
 }
 
@@ -51,6 +53,10 @@ export interface DiscoverProfile {
   can_chat: boolean;
   has_shop: boolean;
   has_book: boolean;
+  checked?: boolean;
+  /** Its stars, from people who bought from it; none below 3 ratings. */
+  rating_avg?: number;
+  rating_count?: number;
   /** The person's own conversation with it, when they have one. */
   chat?: string;
 }
@@ -149,6 +155,12 @@ export function resultLine(r: Pick<DiscoverResult, "category_name" | "area" | "k
   return [r.category_name, r.area, kmWords(r.km)].filter(Boolean).join(" · ");
 }
 
+/** "4.6 stars from 12 ratings"; nothing below 3 ratings, as on the phone. */
+export function starsLine(p: Pick<DiscoverProfile, "rating_avg" | "rating_count">): string {
+  if (p.rating_avg === undefined || (p.rating_count ?? 0) < 3) return "";
+  return `${p.rating_avg.toFixed(1)} stars from ${p.rating_count} ratings`;
+}
+
 /** "Open now" or "Closed now", for a result's badge. */
 export const openNow = (open: boolean) => (open ? "Open now" : "Closed now");
 
@@ -172,6 +184,13 @@ export function categoriesWords(names: string[]): string {
  * search (the app's nothingTitle). */
 export function nothingTitle(s: DiscoverQuery, near?: boolean): string {
   return !s.q.trim() && !s.area.trim() && s.categories.length === 0 && !near ? "No businesses in Discover yet" : "No businesses found";
+}
+
+/** Under Near me: nearest first only where the results say how far they
+ * are. */
+export function nearLine(results: Pick<DiscoverResult, "km">[] | undefined): string {
+  const order = !results?.length ? "" : results.some((r) => r.km != null) ? "Nearest first. " : "None of these says how far it is, so they are not in order of distance. ";
+  return `${order}Your place is used for this search only and is not kept.`;
 }
 
 /** What the person searched, in words, for the empty list; with nothing
@@ -277,6 +296,16 @@ export function chatPath(p: Pick<DiscoverProfile, "business" | "chat">, tool?: "
   if (tool) q.set("tool", tool);
   return { to: `/you/chats/new?${q.toString()}` };
 }
+
+/** Before a first chat with a business found in Discover: what it will
+ * see of the person, in the words of the chat's own notice. Nothing is
+ * sent to it until they agree. */
+export const firstChatAsk = (name: string) => ({
+  title: `Start a chat with ${name}?`,
+  body: `${name} will see your name and phone number, for your orders and deliveries. Messages with businesses can be read by Taskiem to help with your orders.`,
+  ok: "Start the chat",
+  cancel: "Not now",
+});
 
 // --- the business's own listing ---
 

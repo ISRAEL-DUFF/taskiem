@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -59,6 +61,9 @@ type personOrder struct {
 	// GET /v1/me/orders/{business_id}/{reference}/pay is its link. False
 	// for an invoiced order (Invoice).
 	Pay bool `json:"pay"`
+	// PayHow says, in place of Pay, how something still due is paid
+	// (payHowTx): once they accept it, from the basket, as they say.
+	PayHow string `json:"pay_how,omitempty"`
 	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
 	// (opened, not on hold or closed; its limits are checked as it is
 	// prepared): POST /v1/me/payments {order: {business_id, reference}}.
@@ -255,6 +260,7 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []personOrder{}
 	}
+	s.payHowList(r.Context(), list)
 	keys := make([]string, len(list))
 	for i, o := range list {
 		if o.Pay {
@@ -265,6 +271,132 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 		list[i].PayFromWallet = offer
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"orders": list, "next": next, "waiting_count": waiting})
+}
+
+// payHow is whether an order can really be paid in the app now, and, when
+// something is due and it cannot, how it is paid, in words.
+type payHow struct {
+	pay bool
+	how string
+}
+
+// with narrows a Pay the order's list or status gave: never shown where
+// the order cannot be paid. A Pay refused for another reason (the business
+// blocked the person, or turned Orders off) stays refused, unsaid.
+func (h payHow) with(pay bool) (bool, string) { return pay && h.pay, h.how }
+
+const (
+	payHowShares = "Each of you pays your own share, from the basket in your chat or group."
+	payHowAccept = "You pay once they accept it."
+	payHowTold   = "They will tell you how to pay."
+	payHowDoor   = "You pay when it reaches you."
+	payHowDay    = "You pay at the appointment, or as you agree with them."
+	payHowOver   = "They have not marked this as paid in full. If you paid, ask them in the chat."
+)
+
+// payHowTx reads it for orders of the business in scope. An order that
+// waits for its payment has its way to pay; one that does not needs the
+// form it came from to take money online (storefront.TakesMoney), or, for
+// one with no form, any connection that gives account numbers.
+func (s *Server) payHowTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, refs []string) (map[string]payHow, error) {
+	rows, err := tx.Query(ctx, `SELECT o.reference, o.kind, o.status, o.payment, GREATEST(o.total_kobo + o.extra_kobo - o.paid_kobo, 0), o.paid_in_shares,
+			o.pay_to_kobo IS NOT NULL, a.id IS NOT NULL, COALESCE(a.options->>'connection', '')
+		FROM storefront_orders o LEFT JOIN storefront_actions a ON a.id = o.action_id
+		WHERE o.tenant_id = $1 AND o.reference = ANY($2)`, business, refs)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		ref, kind, status, payment string
+		left                       int64
+		shares, asked, form        bool
+		connection                 string
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.ref, &x.kind, &x.status, &x.payment, &x.left, &x.shares, &x.asked, &x.form, &x.connection)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]payHow, len(list))
+	for _, x := range list {
+		switch {
+		case x.left <= 0:
+		case x.status == "completed":
+			out[x.ref] = payHow{how: payHowOver}
+		case !slices.Contains(storefront.PayableStatuses, x.status):
+		case x.shares:
+			out[x.ref] = payHow{how: payHowShares}
+		case x.status == "awaiting_payment":
+			out[x.ref] = payHow{pay: true}
+		case x.payment == "none" && x.kind == "booking":
+			out[x.ref] = payHow{how: payHowDay}
+		case x.payment == "none":
+			out[x.ref] = payHow{how: payHowTold}
+		case !storefront.PayableNow(x.status, x.payment, x.left):
+			out[x.ref] = payHow{how: payHowAccept}
+		default:
+			takes, err := s.takesPayTx(ctx, tx, business, x.asked, x.form, x.connection)
+			switch {
+			case err != nil:
+				return nil, err
+			case takes:
+				out[x.ref] = payHow{pay: true}
+			case x.payment == "on_delivery":
+				out[x.ref] = payHow{how: payHowDoor}
+			default:
+				out[x.ref] = payHow{how: payHowTold}
+			}
+		}
+	}
+	return out, nil
+}
+
+// takesPayTx is whether the business can take an order's money in the app
+// now: asked (a later step's payment was asked for), or by its form's connection, or,
+// for an order with no form, by an account number.
+func (s *Server) takesPayTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, asked, form bool, connection string) (bool, error) {
+	if asked || s.Orders == nil || s.Orders.TakesMoney == nil {
+		return true, nil
+	}
+	ok, err := s.Orders.TakesMoney(ctx, tx, connection)
+	if err != nil || ok || form || s.Invoices == nil || s.Invoices.Rails == nil {
+		return ok, err
+	}
+	rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, business, "", "transfer")
+	if errors.Is(err, invoicing.ErrNoRail) {
+		return false, nil
+	}
+	return err == nil && rl.Transfer != nil, err
+}
+
+// payHowList says it on a page of the person's orders, each business read
+// in its own scope. One that could not be read keeps its Pay: its pay link
+// says why when it refuses.
+func (s *Server) payHowList(ctx context.Context, list []personOrder) {
+	refs := map[uuid.UUID][]string{}
+	for _, o := range list {
+		if o.DueKobo > 0 && !o.Earlier && o.Invoice == nil {
+			refs[o.BusinessID] = append(refs[o.BusinessID], o.Reference)
+		}
+	}
+	hows := map[uuid.UUID]map[string]payHow{}
+	for b, r := range refs {
+		if err := s.tenantTx(ctx, b, func(tx pgx.Tx) error {
+			got, err := s.payHowTx(ctx, tx, b, r)
+			hows[b] = got
+			return err
+		}); err != nil {
+			s.warn("you: how an order is paid", "business", b, "err", err)
+			delete(hows, b)
+		}
+	}
+	for i, o := range list {
+		if h, ok := hows[o.BusinessID]; ok && o.DueKobo > 0 && !o.Earlier && o.Invoice == nil {
+			list[i].Pay, list[i].PayHow = h[o.Reference].with(o.Pay)
+		}
+	}
 }
 
 // orderPath is the business and reference of /v1/me/orders/{business}/{reference}.
@@ -375,8 +507,11 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		if out.Invoice != nil {
 			out.Pay = false
+			return nil
 		}
-		return nil
+		hows, err := s.payHowTx(ctx, tx, business, []string{ref})
+		out.Pay, out.PayHow = hows[ref].with(out.Pay)
+		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)

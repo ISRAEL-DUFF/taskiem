@@ -553,7 +553,7 @@ It says "Your balance is ₦343,000: ₦557,000 short of ₦900,000. Add money f
 | "Paying is confirmed with a passkey, not an authenticator code." | A code from an authenticator app does not pay. Use your passkey or PIN. |
 | "You have no PIN set: confirm with your passkey." | Use your passkey, or set a PIN. |
 | "That PIN is not right. 4 tries left." | Type it again with care. |
-| "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Five wrong PINs in 15 minutes lock it. Wait, or use your passkey. Setting a new PIN also opens it at once. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until 14:35. Use your passkey instead." | Five wrong PINs in 15 minutes lock it. Wait, or use your passkey. Setting a new PIN also opens it at once. |
 | "Over your PIN's limit of ₦100,000 a payment", or "of ₦200,000 a day" | Use your passkey. For the fingerprint it is ₦500,000 and ₦1,000,000. |
 | "The account changed since it was last paid: confirm this one with your passkey." | A PIN or a fingerprint cannot pay an account that changed. |
 | "This one needs the owner's OK: confirm it with your passkey." | You are staff. Use your passkey, and it goes to an owner. |

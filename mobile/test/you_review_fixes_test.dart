@@ -176,9 +176,10 @@ void main() {
       api.routes['POST /v1/me/chats'] = (_) => held.future;
       await openDiscover(t, api);
       await t.tap(find.bySemanticsLabel('Chat with Mama’s Kitchen'));
-      await t.pump();
       await t.tap(find.bySemanticsLabel('Chat with Mama’s Kitchen'));
-      await t.pump();
+      await settle(t);
+      expect(find.text('Start a chat with Mama’s Kitchen?'), findsOneWidget, reason: 'asked once');
+      await press(t, find.text('Start the chat'));
       held.complete(chat(id: 'c1', offers: 'no', ask: false));
       await settle(t);
       expect(api.sent('POST', '/v1/me/chats'), hasLength(1));
@@ -242,6 +243,23 @@ void main() {
   });
 
   group('Orders', () {
+    testWidgets('an order that cannot be paid now says how it is paid, on its row and its page, with no Pay', (t) async {
+      phone(t);
+      const how = 'They will tell you how to pay.';
+      final api = you();
+      final o = {...order(chatId: 'c1', state: 'accepted'), 'due_kobo': 450000, 'pay': false, 'pay_how': how};
+      api.routes['GET /v1/me/orders'] = (_) => {'orders': [o], 'next': null, 'waiting_count': 0};
+      api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => {...o, 'lines': <Object>[], 'paid_kobo': 0};
+      await openYou(t, api);
+      await press(t, find.text('Orders').first);
+      expect(find.text(how), findsOneWidget);
+      expect(find.textContaining(RegExp('^Pay ₦')), findsNothing);
+      await press(t, find.text('Mama’s Kitchen'));
+      expect(find.text(how), findsWidgets);
+      expect(find.textContaining(RegExp('^Pay ₦')), findsNothing);
+      await drain(t);
+    });
+
     testWidgets('back from an order: only its row is read again, the older pages stay', (t) async {
       phone(t);
       final api = you();

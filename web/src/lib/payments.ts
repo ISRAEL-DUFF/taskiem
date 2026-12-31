@@ -5,6 +5,7 @@
 
 import { naira } from "./invoices";
 import type { PaymentBill } from "./billbuy";
+import { youMoneyOn } from "./youMoney";
 
 export type PaymentStatus =
   | "prepared"
@@ -356,9 +357,30 @@ export function payBody(
 }
 
 export interface PayWarning {
-  key: "changed" | "first" | "again" | "unchecked";
+  key: "changed" | "other_name" | "first" | "again" | "unchecked";
   tone: "danger" | "warn";
   words: string;
+}
+
+/** Said when a confirmed payment's answer never came. */
+export const PAY_LOST = "We could not hear back. It may have gone: look at the payment before you try again.";
+
+/** Whether [e], from a payment sent with its proof, leaves it unknown
+ * whether it went: no answer, or Taskiem broke before one. A refusal says
+ * why (its code). */
+export const payNotHeard = (e: unknown): boolean => {
+  const { status, body } = (e instanceof Error ? e : {}) as { status?: unknown; body?: { code?: unknown } };
+  return typeof status === "number" && !body?.code && (status === 0 || status >= 500);
+};
+
+/** Whether two names have a word in common, marks and capitals aside;
+ * true when either has none to compare (engine/saved SharesWord). */
+export function sharesWord(a: string, b: string): boolean {
+  const words = (s: string) =>
+    (s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 1);
+  const x = words(a);
+  const y = words(b);
+  return x.length === 0 || y.length === 0 || x.some((w) => y.includes(w));
 }
 
 /** What the person confirming must see before they do, worst first. */
@@ -368,7 +390,13 @@ export function payWarnings(x: Payment): PayWarning[] {
     out.push({
       key: "changed",
       tone: "danger",
-      words: `Not the account you paid ${x.payee} before (${x.bank_name} ${x.account}). Call them on a number you know before paying. The owner's OK is asked for a changed account.`,
+      words: `Not the account you paid ${x.payee} before (${x.bank_name} ${x.account}). Call them on a number you know before paying.${youMoneyOn() ? "" : " The owner's OK is asked for a changed account."}`,
+    });
+  if (x.status === "prepared" && x.saved_id && x.account_name && (x.first_payment || x.changed_account) && !sharesWord(x.payee, x.account_name))
+    out.push({
+      key: "other_name",
+      tone: "danger",
+      words: `You saved this as ${x.payee}; the bank says ${x.account_name}. Check it is the right person before you pay.`,
     });
   if (x.again)
     out.push({
@@ -384,12 +412,12 @@ export function payWarnings(x: Payment): PayWarning[] {
       tone: "warn",
       words: x.voice?.account ? "First payment to this account. Check the name and number." : "First payment to this account.",
     });
-  if (!x.account_name && !bill)
+  if (x.status === "prepared" && !x.account_name && !bill)
     out.push({
       key: "unchecked",
       tone: "warn",
       words:
-        "The bank's name for this account is checked before the money goes.",
+        "The bank could not name this account. Check the number with them.",
     });
   return out;
 }
@@ -417,7 +445,7 @@ export function outcomeWords(x: Payment): string {
   switch (x.status) {
     case "prepared":
       if (x.ran_out) return "A payment you say waits 1 hour. Nothing was sent.";
-      return "Check the name the bank gave, then confirm with your passkey.";
+      return "Check who it goes to and how much, then confirm it.";
     case "waiting_ok":
       return needsOkWords(x.needs_ok);
     case "sending":

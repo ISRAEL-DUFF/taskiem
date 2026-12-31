@@ -4,7 +4,7 @@
 // Pure helpers, tested on their own.
 
 import { ApiError } from "../api";
-import type { DeliveryProgress } from "./personchat";
+import type { DeliveryProgress, OrderInvoice } from "./personchat";
 import { formatPrice } from "./storefront";
 
 /** A business's photo, its sizes' addresses. */
@@ -26,8 +26,12 @@ export interface PersonOrder {
   total_kobo: number;
   due_kobo: number;
   pay: boolean;
+  /** In place of Pay, how something still due is paid. */
+  pay_how?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
+  /** The invoice it is paid through (no Pay of its own). */
+  invoice?: OrderInvoice;
   made_at: string;
   chat_id: string | null;
   /** Made with the number before it was verified on this account (it may
@@ -144,9 +148,17 @@ export function bookingWhen(starts: string, ends: string | undefined, day: (iso:
   return day(ends) === day(starts) ? `${from} to ${time(ends)}` : `${from} to ${day(ends)}, ${time(ends)}`;
 }
 
+/** The states of an order that did not go ahead: nothing is owed on it. */
+const NOT_ON = new Set(["declined", "cancelled", "expired", "refund_due", "refunded", "no_show"]);
+
+/** Whether the order asks for money still: an invoiced one is paid through
+ * its invoice, and one that did not go ahead asks for none. */
+export const stillOwed = (o: Pick<PersonOrder, "due_kobo" | "state" | "invoice">) => o.due_kobo > 0 && !o.invoice && !NOT_ON.has(o.state);
+
 /** What is due, under the total: "₦2,500 to pay", or nothing. */
-export function dueWords(o: Pick<PersonOrder, "due_kobo" | "total_kobo" | "pay">): string {
-  if (o.due_kobo <= 0) return "";
+export function dueWords(o: Pick<PersonOrder, "due_kobo" | "total_kobo" | "pay" | "state" | "invoice">): string {
+  if (!stillOwed(o)) return "";
+  if (o.state === "completed") return o.due_kobo === o.total_kobo ? "Not marked as paid" : `${formatPrice(o.due_kobo)} not marked as paid`;
   if (o.due_kobo === o.total_kobo) return o.pay ? "To pay" : "Not paid yet";
   return `${formatPrice(o.due_kobo)} still to pay`;
 }
@@ -160,7 +172,12 @@ export function fulfilmentWords(f: PersonOrderDetail["fulfilment"], zone?: strin
 
 /** A saved address in one line: "12 Herbert Macaulay Way, Yaba". */
 export function addressLine(a: Pick<SavedAddress, "line" | "area">): string {
-  return [a.line.trim(), a.area.trim()].filter(Boolean).join(", ");
+  const bare = (s: string) => s.toLowerCase().replace(/^[ .,]+|[ .,]+$/g, "");
+  const line = bare(a.line);
+  const area = bare(a.area);
+  // An area the line already ends with is not said twice.
+  const said = area !== "" && (line === area || line.endsWith(` ${area}`) || line.endsWith(`,${area}`));
+  return [a.line.trim(), said ? "" : a.area.trim()].filter(Boolean).join(", ");
 }
 
 /** A saved address's second line: the landmark and the rider's phone. */

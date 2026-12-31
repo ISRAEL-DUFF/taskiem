@@ -114,7 +114,7 @@ You can also do it in **Chat**, in your chat with **Taskiem**: find the card **A
 
 Taskiem sends the owner the request in WhatsApp or Telegram, if one of them is connected. Answer it there. You cannot accept a booking by typing its number.
 
-**What happens next:** accepted, the booking becomes **Accepted** and the customer is told "Booked: Braids, Sat 24 Oct, 10:30", with a link to change it. If your form takes payment after you confirm, they also get a link to pay, and must pay within a day. Declined, the customer is told you cannot take it and may choose another time. The time is free again.
+**What happens next:** accepted, the booking becomes **Accepted** and the customer is told "Booked: Braids, Sat 24 Oct, 10:30", with a link to change it. If your form takes payment after you confirm, they also get a link to pay, and must pay within a day. If you cannot take payment online yet, no link goes out, also when the form asks for payment at booking. Tell the customer yourself how to pay. Declined, the customer is told you cannot take it and may choose another time. The time is free again.
 
 **To undo it:** you cannot undo either one. If you accepted by mistake, cancel the booking. If you declined by mistake, ask the customer to book again.
 

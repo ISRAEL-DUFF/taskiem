@@ -53,7 +53,7 @@ Anybody with a Taskiem account that has a phone number. The business sees your n
 
 A business can turn chats in Taskiem off. Then you can still visit its shop page, if it has one.
 
-If you work for a business as a **Sales person** or another role that sees only a small part of it, the web may refuse to open the chat link while you are signed in there. Use the phone app, or another browser where you are not signed in.
+If you are signed in on the web as a **Sales person** or as **Gate** staff, the web does not open the chat link. Use the phone app, or a browser where you are not signed in to that business. A cashier, and every other role, can use it.
 
 Text messages and notifications may not be on yet for everybody. If nothing reaches you, open **Chats** and look.
 
@@ -100,7 +100,7 @@ If it is not your own phone or computer, sign out when you finish: press the thr
 
 ### Send a photo, a file or a voice note
 
-You cannot take back what you send.
+You cannot take back words, photos or files you send. Of a voice note, you can delete the recording, but its words stay in the chat.
 
 **On the web**
 
@@ -176,14 +176,14 @@ The first time, the chat asks "Get offers from" and the business's name.
 
 **On the web**
 
-1. Press **Yes** or **No** under the question.
+1. Press **Yes** or **No** under the question. To decide later, press **Not now** beside them.
 2. To change it later, press the three dots at the top, then **Get offers from** or **Stop offers from** the business.
 
-If you pressed **Not now**, the web menu has no line for offers. Use the phone app to say yes or no.
+If you pressed **Not now**, the line in the menu is still there. You can say yes or no at any time.
 
 **On the phone**
 
-1. Tap **Yes** or **No** under the question.
+1. Tap **Yes** or **No** under the question. To decide later, tap the small x, **Not now**.
 2. To change it later, tap the three dots at the top, then **Get offers from** or **Stop offers from** the business.
 
 **What happens next:** after **Yes**, the business may send you at most 2 offers a week. After **No**, it can send you none. Messages about your orders come either way.
@@ -237,6 +237,8 @@ You can share only with a person you already chat with on Taskiem.
 2. Tap **Block** and the business's name, then **Block** again.
 
 **What happens next:** the business cannot write to you and you cannot write to it. Its staff see that you stopped messages. Nothing is deleted: the business keeps its copy of the chat for your orders. An order or a payment you already made is not cancelled by a block. Settle that first.
+
+While you block a business, you cannot order, book or use its tools in the chat. The web shows **Unblock** there, and the phone asks if you want to unblock.
 
 **To undo it:** press **Unblock** and the business's name, in the same menu. The business can then write to you again.
 
@@ -325,7 +327,7 @@ There is no **Sales** page. In the chat, press the four squares, **Open tools**,
 | --- | --- |
 | "This link no longer works" | The business made a new link. Ask for it. |
 | "This is not a chat link", or "This link doesn't open a chat with any business." | The address is wrong. Check it, or ask the business. |
-| "Add your phone number first: businesses need it for your orders and deliveries." | Add your number. On the web: on **You**, press **Settings**, then **Your account**, then **Add a phone**. Then open the link again. On the phone, tap **Add your phone**. |
+| "Add your phone number first: businesses need it for your orders and deliveries." | Press **Add your phone** under the words, and add your number. On the web, the chat then opens. On the phone, press the button to chat again. |
 | The business "is not taking chats in Taskiem right now." | It turned chats off. Visit its shop page, or call it. |
 | "This business is not taking messages from you." | The business blocked you. Only the business can change that. |
 | "a sales person sees the order desk only" | You are signed in to a business where your role is small. Use the phone app, or a browser where you are not signed in. |
@@ -339,7 +341,7 @@ There is no **Sales** page. In the chat, press the four squares, **Open tools**,
 | "Taskiem can send photos, voice notes, PDFs and Word, Excel, PowerPoint and text documents." | Send one of these kinds. |
 | "This file is larger than" and a size | A photo can be up to 10 MB, a document up to 25 MB. Send a smaller one. |
 | "This file did not pass the safety check, so it was not sent." | Send another copy, or a photo of it. |
-| "You blocked" the business. "Unblock them to write to them." | Unblock the business first. |
+| "You blocked" the business. "Unblock them to write to them.", or "to order.", "to book." or "to use this." | Unblock the business first. |
 | The business "is not taking messages from you." | The business blocked you. |
 | "This business erased your details from its records, so this conversation is closed." | You can read the chat, but not write in it. |
 | "Waiting for network…" on the phone | Your message is not sent yet. It goes when you have network, or tap to try again. |
@@ -352,10 +354,13 @@ There is no **Sales** page. In the chat, press the four squares, **Open tools**,
 | "Taskiem acted on this message, so its words are kept as they were." | Send a new message. |
 | "This message was sent on WhatsApp, so it cannot be edited here." | Send a new message. |
 | "This message was edited on another device. Its newer words are shown." | Read the newer words, then edit again if you must. |
+| "A message cannot be empty. Write the new words. It cannot be deleted from this chat." | Write new words, or leave the message as it was. |
 
 ### They sent me an account number
 
 Under a message with an account number you read "Pay only through Taskiem's pay links. Taskiem never asks you to send money to a personal account." Believe it. Pay with the **Pay** button of your order or invoice. Money you send another way does not show as paid by itself.
+
+Some businesses take invoices into their own bank account. The real account comes from the invoice: press **Pay** and then **Pay by transfer** on the invoice's card, and the account opens under that card with the amount and "to their bank account". An account number that somebody types in a message is not that. Do not pay to it, even if it looks the same.
 
 ### They do not answer
 
@@ -375,7 +380,7 @@ Look at the opening hours under the business's name. If it is open, write again 
 
 ## What it does not do
 
-- You cannot delete a message you sent to a business, or the whole chat.
+- You cannot delete a message you sent to a business, or the whole chat. You can delete only the recording of a voice note.
 - You cannot forward a message or react to one here. That is for chats with people.
 - You cannot call the business from the chat.
 - A block does not cancel an order and does not bring money back.
@@ -403,7 +408,7 @@ Look at the opening hours under the business's name. If it is open, write again 
 
 - Order in a chat (`you/order-in-a-chat`): their shop, your bag, and paying.
 - Book with a business (`you/book-with-a-business`): choose a service and a time.
-- A business's own tools (`you/their-tools`): ask for a price or fill a form in the chat.
+- Their tools (`you/their-tools`): ask for a price or fill a form in the chat.
 - Your orders (`you/your-orders`): all your orders in one place.
 - Discover (`you/discover`): find a business.
 - Your notifications (`you/your-notifications`): what reaches your phone.

@@ -1105,7 +1105,7 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
 				return "", false
 			}
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", pinWrongWords(waPinMaxFailures-t.Failures)))
 			return "", false
 		}
 		return payStepUpPIN, true

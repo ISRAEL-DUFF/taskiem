@@ -27,6 +27,7 @@ import 'package:taskiem/chat/bills.dart' show buyBills;
 import 'package:taskiem/chat/people_cards.dart' show PayoutAccountPage;
 import 'package:taskiem/chat/saved_accounts.dart' show SavedAccountsPage;
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
+import 'package:taskiem/screens/you_pin.dart' show PinScreen;
 import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 import 'package:taskiem/chat/transactions_page.dart' show MoneyTransactionsPage, TxFilterSheet;
@@ -34,6 +35,7 @@ import 'package:taskiem/chat/wallet_page.dart' show forgetWalletHidden, walletSe
 import 'package:taskiem/chat/you_taskiem.dart';
 import 'package:taskiem/chat/withdraw.dart' show WithdrawPage;
 import 'package:taskiem/chat/you_wallet.dart';
+import 'package:taskiem/kit/balance.dart' show tkHiddenAmount;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/start_something.dart' show StartSomethingScreen;
@@ -308,6 +310,21 @@ void main() {
     await snap(t, 'you-transactions-filters');
     onlyYou(api);
     await drain(t);
+  });
+
+  testWidgets('the eye hides the balance on You, and this phone remembers after the app closes', (t) async {
+    final api = money();
+    final auth = api.auth();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: auth, now: () => at)));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Hide the balance'));
+    await t.pump();
+    expect(find.text(tkHiddenAmount), findsOneWidget);
+    forgetWalletHidden();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: auth, now: () => at)));
+    await settle(t);
+    expect(find.text(tkHiddenAmount), findsOneWidget);
   });
 
   testWidgets('a wallet opened without its number: nothing can leave it; Finish finishes it, nothing asked again', (t) async {
@@ -778,7 +795,11 @@ void main() {
       }
       return answer({'payment': {...payment('p1', payee: '0123456789'), 'personal': true}}, 201);
     };
-    api.routes['POST /v1/me/payments/p1/confirm'] = (r) => api.body(r)['pin'] == null
+    var pinSet = false;
+    api.routes['GET /v1/me/pin'] = (_) => {'set': false, 'digits': 4, 'ways': ['code']};
+    api.routes['POST /v1/me/payments/p1/confirm'] = (r) => !pinSet
+        ? _err(403, 'step_up', 'Set a PIN first: you confirm with it.', {'step_up': 'required', 'methods': <String>[], 'pin_why': 'no_pin', 'pin_words': 'Set a PIN first: you confirm with it.'})
+        : api.body(r)['pin'] == null
         ? _err(403, 'step_up', 'Confirm it with your PIN.', {'step_up': 'required', 'methods': ['pin', 'passkey'], 'pin_limit_kobo': 10000000})
         : answer({'payment': {...payment('p1', status: 'sending'), 'personal': true}}, 202);
     final auth = api.auth();
@@ -804,6 +825,14 @@ void main() {
     expect(api.sent('POST', '/v1/me/payments').map(api.body).last, containsPair('account_number', '0123456789'));
     expect(api.sent('POST', '/v1/me/payments').map(api.body).last, containsPair('mine', true));
     await snap(t, 'you-send-check');
+    // No PIN, and no passkey: what to do, with a link to it; nothing of a
+    // passkey, the web or a page You has not.
+    expect(find.text('Set a PIN first'), findsOneWidget);
+    expect(find.textContaining('passkey'), findsNothing);
+    pinSet = true;
+    await press(t, find.text('Set a PIN'));
+    await Navigator.of(t.element(find.byType(PinScreen))).maybePop();
+    await settle(t);
     await press(t, find.text('Pay ₦45,000'));
     expect(find.byType(PinPadSheet), findsOneWidget);
     await typePin(t, '1234');

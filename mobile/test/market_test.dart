@@ -280,6 +280,7 @@ void main() {
     expect(find.text('₦6,000'), findsOneWidget, reason: 'a size sold out cannot be chosen');
 
     await press(t, find.bySemanticsLabel('Order from Ada’s Kitchen'));
+    await press(t, find.text('Start the chat'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
     expect(find.text('Check your order'), findsOneWidget, reason: 'the chat shop’s own check step');
     await press(t, find.textContaining('Place order'));
@@ -319,6 +320,7 @@ void main() {
     };
     await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
     await press(t, find.bySemanticsLabel('Order from Ada’s Kitchen'));
+    await press(t, find.text('Start the chat'));
     expect(find.text('Ada’s Kitchen will tell you here how you get it.'), findsOneWidget);
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single).containsKey('fulfilment'), isFalse);
@@ -407,6 +409,7 @@ void main() {
     await press(t, find.text('10:00'));
     expect(find.text('Book Mon 14 Dec, 10:00'), findsOneWidget);
     await press(t, find.text('Book Mon 14 Dec, 10:00'));
+    await press(t, find.text('Start the chat'));
     final booked = api.sent('POST', '/v1/me/chats/c2/bookings').single;
     expect(api.body(booked)['service_id'], 's1');
     expect(DateTime.parse(api.body(booked)['start'] as String), DateTime.utc(2026, 12, 14, 9));

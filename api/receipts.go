@@ -751,14 +751,14 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 		}
 	}
 	type liveOrd struct {
-		status, payment string
-		paid, due       int64
-		paidAt          *time.Time
-		invoice         *orderInvoice
+		status    string
+		paid, due int64
+		paidAt    *time.Time
+		invoice   *orderInvoice
 	}
 	ord := map[string]liveOrd{}
 	if len(orders) > 0 {
-		rows, err := tx.Query(ctx, `SELECT o.reference, o.status, COALESCE(o.payment, ''), COALESCE(o.paid_kobo, 0),
+		rows, err := tx.Query(ctx, `SELECT o.reference, o.status, COALESCE(o.paid_kobo, 0),
 				GREATEST(o.total_kobo + COALESCE(o.extra_kobo, 0) - COALESCE(o.paid_kobo, 0), 0), o.paid_at, x.id, x.number, x.status
 			FROM storefront_orders o LEFT JOIN LATERAL (`+invoicedSQL+`) x ON true WHERE o.tenant_id = $1 AND o.reference = ANY ($2)`, tenant, orders)
 		if err != nil {
@@ -768,7 +768,7 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			var ref string
 			var v liveOrd
 			var invID, invNumber, invStatus *string
-			if err := rows.Scan(&ref, &v.status, &v.payment, &v.paid, &v.due, &v.paidAt, &invID, &invNumber, &invStatus); err != nil {
+			if err := rows.Scan(&ref, &v.status, &v.paid, &v.due, &v.paidAt, &invID, &invNumber, &invStatus); err != nil {
 				rows.Close()
 				return err
 			}
@@ -799,6 +799,13 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	var hows map[string]payHow
+	if person && len(orders) > 0 {
+		var err error
+		if hows, err = s.payHowTx(ctx, tx, tenant, orders); err != nil {
 			return err
 		}
 	}
@@ -845,7 +852,10 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			paid, due := v.paid, v.due
 			c.Status, c.PaidKobo, c.DueKobo, c.PaidAt, c.Invoice = v.status, &paid, &due, v.paidAt, v.invoice
 			// Invoiced: paid through its invoice, never on its own.
-			if person && due > 0 && v.invoice == nil && (storefront.PayableNow(v.status, v.payment, due) || v.status == "awaiting_payment") {
+			if person && v.invoice == nil {
+				c.PayHow = hows[c.Reference].how
+			}
+			if person && due > 0 && v.invoice == nil && hows[c.Reference].pay {
 				c.WaysToPay = []string{}
 				if transfer {
 					c.WaysToPay = append(c.WaysToPay, "transfer")

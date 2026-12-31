@@ -57,10 +57,16 @@ describe("Orders on You", () => {
   it("says a row's line and what is due", () => {
     expect(orderLine(row("MK-1"), "Today, 10:00")).toBe("2 × Jollof rice · MK-1 · Today, 10:00");
     expect(orderLine({ ...row("MK-2"), summary: "", kind: "booking" }, "")).toBe("A booking · MK-2");
-    expect(dueWords({ due_kobo: 0, total_kobo: 100, pay: false })).toBe("");
-    expect(dueWords({ due_kobo: 100, total_kobo: 100, pay: true })).toBe("To pay");
-    expect(dueWords({ due_kobo: 100, total_kobo: 100, pay: false })).toBe("Not paid yet");
-    expect(dueWords({ due_kobo: 50_000, total_kobo: 100_000, pay: true })).toBe("₦500 still to pay");
+    expect(dueWords({ state: "accepted", due_kobo: 0, total_kobo: 100, pay: false })).toBe("");
+    expect(dueWords({ state: "awaiting_payment", due_kobo: 100, total_kobo: 100, pay: true })).toBe("To pay");
+    expect(dueWords({ state: "received", due_kobo: 100, total_kobo: 100, pay: false })).toBe("Not paid yet");
+    // One that did not go ahead owes nothing; an invoiced one is paid
+    // through its invoice; a finished unpaid one says so plainly.
+    for (const state of ["declined", "cancelled", "expired", "refunded", "refund_due", "no_show"]) expect(dueWords({ state, due_kobo: 100, total_kobo: 100, pay: false })).toBe("");
+    expect(dueWords({ state: "accepted", due_kobo: 100, total_kobo: 100, pay: false, invoice: { id: "i", number: "INV-0005", status: "sent" } })).toBe("");
+    expect(dueWords({ state: "completed", due_kobo: 100, total_kobo: 100, pay: false })).toBe("Not marked as paid");
+    expect(dueWords({ state: "completed", due_kobo: 50_000, total_kobo: 100_000, pay: false })).toBe("₦500 not marked as paid");
+    expect(dueWords({ state: "paid", due_kobo: 50_000, total_kobo: 100_000, pay: true })).toBe("₦500 still to pay");
     expect(fulfilmentWords("delivery", "Yaba")).toBe("Delivered to you in Yaba");
     expect(fulfilmentWords("pickup")).toBe("You pick it up from them");
   });
@@ -126,6 +132,8 @@ describe("saved addresses", () => {
   it("shows an address in a line and its details", () => {
     expect(addressLine({ line: "12 Herbert Macaulay Way ", area: "Yaba" })).toBe("12 Herbert Macaulay Way, Yaba");
     expect(addressLine({ line: "12 Allen Avenue", area: "" })).toBe("12 Allen Avenue");
+    expect(addressLine({ line: "12 Allen Avenue, Ikeja", area: "ikeja" })).toBe("12 Allen Avenue, Ikeja");
+    expect(addressLine({ line: "3 New Yaba", area: "Aba" })).toBe("3 New Yaba, Aba");
     expect(addressSub({ default: true, landmark: "the blue gate", phone: "+2348031234567" })).toBe("Default · Near the blue gate · Rider calls +2348031234567");
     expect(addressSub({ default: false, landmark: "", phone: null })).toBe("");
   });

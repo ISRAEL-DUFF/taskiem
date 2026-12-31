@@ -418,6 +418,14 @@ func payWarnings(l lang.Tag, x payment) []string {
 		}
 		return lines
 	}
+	name := strings.TrimSpace(deref(x.AccountName))
+	switch {
+	case name == "":
+		lines = append(lines, tr(l, "wa.pay.unnamed"))
+	case x.SavedID != nil && (x.FirstPayment || x.ChangedAccount) && !saved.SharesWord(x.Payee, name):
+		// Saved under one name, the bank's another: said until it is paid.
+		lines = append(lines, tr(l, "wa.pay.other_name", "saved", whatsapp.SafeText(x.Payee), "name", whatsapp.SafeText(name)))
+	}
 	if x.FirstPayment {
 		lines = append(lines, tr(l, "wa.pay.first"))
 	}

@@ -194,6 +194,10 @@ export function firstRows<T>(rows: T[], n = 10): { shown: T[]; more: number } {
 export const valuesLine = (values: ToolValue[]) =>
   values.map((v) => `${v.label}: ${v.value}`).join(" · ");
 
+/** What a customer names a tool's run by: the end of its id, which differs
+ * from run to run (its start is the time), as the phone and WhatsApp say. */
+export const runReference = (id: string) => id.slice(-8).toUpperCase();
+
 /** Why a tool could not start, in plain words. */
 export function startErrorWords(e: unknown): string {
   if (!(e instanceof ApiError))
@@ -204,7 +208,7 @@ export function startErrorWords(e: unknown): string {
       return "You are offline. Try again when you are back online.";
     case 403:
       return e.message
-        ? `This tool is not yours to use: ${e.message}.`
+        ? `This tool is not yours to use: ${e.message.replace(/\.+$/, "")}.`
         : "This tool is not yours to use. Ask an owner if you need it.";
     case 404:
       return "This tool is not there any more. It may have been turned off or renamed.";
@@ -215,7 +219,7 @@ export function startErrorWords(e: unknown): string {
         .map((p) => (typeof p === "string" ? p : (p.plain ?? p.message)))
         .filter(Boolean);
       return why.length
-        ? `Some answers do not fit: ${why.join("; ")}.`
+        ? `Some answers do not fit: ${why.join("; ").replace(/\.+$/, "")}.`
         : "Some answers do not fit. Check them and try again.";
     }
     case 429:

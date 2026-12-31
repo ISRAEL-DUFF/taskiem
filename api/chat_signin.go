@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -700,9 +701,14 @@ func emailDomain(email string) string {
 	return whatsapp.SafeText(email[at+1:])
 }
 
+// signOutWords end every session of the person's.
+var signOutWords = []string{"sign out everywhere", "log out everywhere", "sign out all", "sign out of the web"}
+
 // waSignOutEverywhere answers "sign out everywhere": every web session of
 // the person's ends, in every business; chat is not a session and goes on.
 // Asked first: it cannot be undone, and the person signs in again on each.
+// In the Taskiem chat on You too (you_chat.go), where the person may have
+// no business: their own sessions are counted there.
 func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 	if !c.understood && !c.tapped {
 		if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: "sign out everywhere"}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
@@ -713,6 +719,10 @@ func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 	tenants, err := s.userTenants(ctx, c.p.UserID)
 	if err != nil {
 		return err
+	}
+	you := c.tenant.Kind == "personal"
+	if you && !slices.Contains(tenants, c.tenant.ID) {
+		tenants = append(tenants, c.tenant.ID)
 	}
 	var n int64
 	if err := db.InTenantTx(ctx, s.Store.Pool, tenants, func(tx pgx.Tx) error {
@@ -728,9 +738,13 @@ func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 			}
 		}
 		// Their own side's sessions too, which no business scope reaches
-		// (not counted: the count is of their businesses' sessions).
-		if _, err := tx.Exec(ctx, `SELECT taskiem_auth_revoke_sessions($1, NULL)`, c.p.UserID); err != nil {
+		// (not counted in a business: the count is of their businesses').
+		var own int64
+		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_revoke_sessions($1, NULL)`, c.p.UserID).Scan(&own); err != nil {
 			return err
+		}
+		if you {
+			n += own
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "auth.signout_everywhere", c.p.UserID.String(), map[string]any{"sessions": n})
 	}); err != nil {

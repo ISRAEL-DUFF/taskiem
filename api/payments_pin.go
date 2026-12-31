@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -68,6 +69,44 @@ func (s *Server) pinForPay(ctx context.Context, user uuid.UUID) (pinPayState, er
 			". Use your passkey instead.")
 	}
 	return st, nil
+}
+
+// pinWrongWords say a PIN was wrong, with the tries left before it locks.
+func pinWrongWords(left int) string {
+	if left == 1 {
+		return "That PIN is not right. 1 try left."
+	}
+	return fmt.Sprintf("That PIN is not right. %d tries left.", left)
+}
+
+// pinRefusal is err, a PIN that cannot confirm now, in words the person
+// can act on: one with no passkey (most people on You, who have only a
+// PIN) is told to set a PIN, to wait or to change it with a code to their
+// phone, never to use a passkey they do not have. Nothing is let through:
+// only the words change.
+func (s *Server) pinRefusal(ctx context.Context, user uuid.UUID, err error) error {
+	var pr payRefused
+	if !errors.As(err, &pr) || pr.code != "no_pin" && pr.code != "pin_locked" && pr.code != "pin_limit" {
+		return err
+	}
+	var has bool
+	if e := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_has_passkey($1)`, user).Scan(&has); e != nil || has {
+		return err
+	}
+	switch pr.code {
+	case "no_pin":
+		pr.msg = "Set a PIN first: you confirm with it."
+	case "pin_locked":
+		pr.msg = strings.TrimSuffix(pr.msg, " Use your passkey instead.") + " Wait until then, or change your PIN with a code to your phone."
+	case "pin_limit":
+		pr.msg = strings.TrimSuffix(pr.msg, ": use your passkey for this one.") + "."
+	}
+	return pr
+}
+
+// pinLockedNow says a wrong PIN has just locked it, and until when.
+func pinLockedNow() string {
+	return "Too many wrong PINs: your PIN is locked for 15 minutes, until " + time.Now().Add(waPinWindow).In(lagosTZ).Format("15:04") + ". Use your passkey instead."
 }
 
 // pinPaidTodayTx is what the person confirmed with their PIN today, in
@@ -143,6 +182,7 @@ func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, 
 			s.Logger.Warn("payments: offering the PIN", "payment", x.ID, "err", err)
 			return false, nil
 		}
+		_ = errors.As(s.pinRefusal(r.Context(), p.UserID, err), &pr)
 		return false, map[string]any{"pin_why": pr.code, "pin_words": pr.msg}
 	}
 	f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID)
@@ -168,6 +208,9 @@ func (s *Server) confirmPaymentPin(w http.ResponseWriter, r *http.Request, id uu
 	}
 	x, err := s.payByPin(r, id, in.Pin, in.Again, in)
 	if err != nil {
+		if p := principalFrom(r.Context()); p != nil {
+			err = s.pinRefusal(r.Context(), p.UserID, err)
+		}
 		s.payFail(w, r, err)
 		return
 	}
@@ -235,7 +278,7 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 	case t.None:
 		return x, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Use your passkey.")
 	case t.LockedUntil != nil:
-		return x, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries: use your passkey instead.")
+		return x, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead.")
 	}
 	ok, failures, locked := t.Right, t.Failures, t.NowLocked
 	if !ok {
@@ -248,9 +291,9 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 			return x, err
 		}
 		if locked {
-			return x, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead.")
+			return x, refusePay(http.StatusForbidden, "pin_locked", pinLockedNow())
 		}
-		return x, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		return x, refusePay(http.StatusForbidden, "pin_wrong", pinWrongWords(waPinMaxFailures-failures))
 	}
 	if !revote {
 		// What an order, invoice or share card payment pays, read again

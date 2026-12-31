@@ -121,12 +121,12 @@ func TestOrdersOnYou(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	if fmt.Sprint(keys) != "[business business_id chat_id due_kobo kind made_at pay pay_from_wallet reference state summary total_kobo]" {
+	if fmt.Sprint(keys) != "[business business_id chat_id due_kobo kind made_at pay pay_from_wallet pay_how reference state summary total_kobo]" {
 		t.Fatalf("a row's fields: %v", keys)
 	}
 	a := list[2].(map[string]any)
 	if a["business"] != "Mama's Kitchen" || a["business_id"] != w.biz.String() || a["chat_id"] != chat || a["kind"] != "order" ||
-		a["summary"] != "2 × Jollof rice, 1 × Chapman" || a["total_kobo"] != float64(1050000) || a["pay"] != false {
+		a["summary"] != "2 × Jollof rice, 1 × Chapman" || a["total_kobo"] != float64(1050000) || a["pay"] != false || a["pay_how"] != "They will tell you how to pay." {
 		t.Fatalf("the app order: %v", a)
 	}
 	tr := list[1].(map[string]any)

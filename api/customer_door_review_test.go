@@ -438,6 +438,9 @@ func TestCustomerDoorErasedCustomer(t *testing.T) {
 	if files() == 0 {
 		t.Fatal("the business kept no copy")
 	}
+	if c := tolu.must(200, "GET", "/v1/me/chats/"+id, nil); c["closed"] != nil {
+		t.Fatalf("closed before the erasure: %v", c)
+	}
 	secret := enrol(t, w.owner)
 	w.owner.must(200, "POST", "/v1/pii/erase", map[string]any{"category": "phone", "value": "+2348031120051", "totp": codeAfter(secret, 1)})
 	if n := files(); n != 0 {
@@ -445,6 +448,10 @@ func TestCustomerDoorErasedCustomer(t *testing.T) {
 	}
 	if e := w.owner.must(409, "POST", "/v1/customer-chats/"+thread+"/messages", map[string]any{"text": "Hello?"}); !strings.Contains(e["error"].(string), "erased") {
 		t.Fatalf("writing to an erased customer: %v", e)
+	}
+	// Said as the chat opens, before they write.
+	if c := tolu.must(200, "GET", "/v1/me/chats/"+id, nil); c["closed"] != "This business erased your details from its records, so this conversation is closed." {
+		t.Fatalf("the chat opened after the erasure: %v", c)
 	}
 	if e := tolu.must(409, "POST", "/v1/me/chats/"+id+"/messages", map[string]any{"text": "Hello?"}); !strings.Contains(e["error"].(string), "erased") {
 		t.Fatalf("writing after the erasure: %v", e)

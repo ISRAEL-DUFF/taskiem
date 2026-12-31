@@ -33,7 +33,13 @@ const maxSavedAddresses = 20;
 const maxSavedLine = 200;
 
 /// A saved address in a line: "12 Herbert Macaulay Way, Yaba".
-String addressLine(SavedAddress a) => [a.line, if (a.area.isNotEmpty) a.area].join(', ');
+String addressLine(SavedAddress a) {
+  String bare(String s) => s.toLowerCase().replaceAll(RegExp(r'^[ .,]+|[ .,]+$'), '');
+  final (line, area) = (bare(a.line), bare(a.area));
+  // An area the line already ends with is not said twice.
+  final said = area.isEmpty || line == area || line.endsWith(' $area') || line.endsWith(',$area');
+  return [a.line, if (!said) a.area].join(', ');
+}
 
 /// Settings > Saved addresses.
 class SavedAddressesPage extends StatefulWidget {

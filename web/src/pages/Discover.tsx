@@ -9,6 +9,8 @@ import {
   canShowMore,
   chatPath,
   discoverProblem,
+  firstChatAsk,
+  nearLine,
   DISCOVER_REPORT_REASONS,
   foundWords,
   nothingFound,
@@ -17,6 +19,7 @@ import {
   photoAt,
   placeProblem,
   resultLine,
+  starsLine,
   searchBody,
   searchFromParams,
   searchKey,
@@ -31,6 +34,7 @@ import { hoursLines, type ChatLinkCard } from "../lib/personchat";
 import { ShareToPerson } from "./People";
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { ChatAvatar } from "./ChatAvatar";
+import { useConfirm } from "./ConfirmSheet";
 import { VoiceTextarea } from "../voiceType";
 
 // Discover (docs/spec/taskiem-for-everyone.md §10), on You: the public
@@ -78,9 +82,12 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
         preview ? (
           <span className="discover-name">{r.name}</span>
         ) : (
-          <Link to={to} className="discover-name">
-            {r.name}
-          </Link>
+          <>
+            <Link to={to} className="discover-name">
+              {r.name}
+            </Link>
+            {r.checked && <CheckedMark />}
+          </>
         )
       }
       // Open or closed only with hours; no hours, no mark.
@@ -111,11 +118,40 @@ export function DiscoverRow({ r, onChat, preview = false }: { r: DiscoverResult;
   );
 }
 
+/** The small green shield beside a business's name, as on the phone;
+ *  hidden from a screen reader where the words stand under it. */
+function CheckedMark({ hidden = false }: { hidden?: boolean }) {
+  return (
+    <span className="discover-checked" data-testid="discover-checked" aria-hidden={hidden || undefined}>
+      <Icon name="shield" />
+      {!hidden && <span className="sr-only"> Checked by Taskiem</span>}
+    </span>
+  );
+}
+
+/** Chat, Their shop and Book: the person's own chat with the business when
+ * they have one; else a first one, asked about before it is started. */
+function useOpenChat() {
+  const nav = useNavigate();
+  const { confirm, node } = useConfirm();
+  const openChat = async (p: { business: string; name: string; chat?: string }, tool?: "shop" | "book") => {
+    if (!p.chat && !(await confirm(firstChatAsk(p.name)))) return;
+    const to = chatPath(p, tool);
+    nav(to.to, to.tool ? { state: { tool: to.tool } } : undefined);
+  };
+  return { openChat, sure: node };
+}
+
 /** Discover's start, /you/discover. The search lives in the address
  * (?q=&area=&categories=), so Back from a profile returns to it, with the
  * pages that were open. */
 export function Discover() {
-  const nav = useNavigate();
+  const { openChat, sure } = useOpenChat();
+  // A row does not say whether they chat already: its profile does.
+  const chatFrom = async (r: DiscoverResult) => {
+    const p = await get<DiscoverProfile>(`/v1/discover/${encodeURIComponent(r.business)}`).catch(() => undefined);
+    await openChat({ business: r.business, name: r.name, chat: p?.chat });
+  };
   const [params, setParams] = useSearchParams();
   const cats = useLoad(() => get<{ categories: DiscoverCategory[] }>("/v1/discover/categories"), []);
   // The search the results are for: the address's.
@@ -285,7 +321,7 @@ export function Discover() {
       )}
       {near && (
         <p className="hint" data-testid="discover-near-line">
-          Nearest first. Your place is used for this search only and is not kept.
+          {nearLine(results?.results)}
         </p>
       )}
       <FilterBar
@@ -333,7 +369,7 @@ export function Discover() {
           </h2>
           <Items label="Businesses found">
             {results.results.map((r) => (
-              <DiscoverRow key={r.business} r={r} onChat={() => nav(chatPath({ business: r.business }).to)} />
+              <DiscoverRow key={r.business} r={r} onChat={() => void chatFrom(r)} />
             ))}
           </Items>
           {moreError ? (
@@ -348,6 +384,7 @@ export function Discover() {
           )}
         </section>
       )}
+      {sure}
     </div>
   );
 }
@@ -355,16 +392,12 @@ export function Discover() {
 /** A business's profile in Discover, /you/discover/:business. */
 export function DiscoverBusiness() {
   const { business = "" } = useParams();
-  const nav = useNavigate();
+  const { openChat, sure } = useOpenChat();
   const view = useLoad(() => get<DiscoverProfile>(`/v1/discover/${encodeURIComponent(business)}`), [business]);
   const [reporting, setReporting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const p = view.data;
-  const open = (tool?: "shop" | "book") => {
-    if (!p) return;
-    const to = chatPath(p, tool);
-    nav(to.to, to.tool ? { state: { tool: to.tool } } : undefined);
-  };
+  const open = (tool?: "shop" | "book") => void (p && openChat(p, tool));
   const gone = discoverProblem(view.error, "profile");
   return (
     <>
@@ -389,9 +422,18 @@ export function DiscoverBusiness() {
             <div className="discover-who">
               <ChatAvatar name={p.name} logo={photoAt(p.photo?.urls, 320)} className="chat-link-avatar" />
               <div className="grow">
-                <h1 id="discover-business">{p.name}</h1>
+                <h1 id="discover-business">
+                  {p.name}
+                  {p.checked && <CheckedMark hidden />}
+                </h1>
                 {p.tagline && <p className="discover-tagline">{p.tagline}</p>}
                 <p className="hint">{[p.category_name, p.area].filter(Boolean).join(" · ")}</p>
+                {p.checked && <p className="hint">Taskiem checked who they are, or an agent visited them.</p>}
+                {starsLine(p) && (
+                  <p className="hint" data-testid="discover-stars">
+                    {starsLine(p)}
+                  </p>
+                )}
                 {p.line && (
                   <p className="discover-open">
                     <span className={`badge sf-status ${p.open_now ? "ok" : "muted"}`}>{openNow(p.open_now)}</span> <span className="hint">{p.line}</span>
@@ -469,6 +511,7 @@ export function DiscoverBusiness() {
           </p>
           {reporting && <ReportListing business={p.business} name={p.name} onClose={() => setReporting(false)} />}
           {sharing && <ShareToPerson card={{ type: "business", business_id: p.business }} what={p.name} onClose={() => setSharing(false)} />}
+          {sure}
         </>
       )}
     </>

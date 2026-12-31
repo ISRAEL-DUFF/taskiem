@@ -340,6 +340,7 @@ func TestBasketsOneToOneEachPays(t *testing.T) {
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET payment = 'at_order' WHERE tenant_id = $1 AND kind = 'order' AND builtin`, w.biz); err != nil {
 		t.Fatal(err)
 	}
+	paystackConnected(t, w.world, w.owner)
 	started := bola.must(201, "POST", "/v1/me/baskets", map[string]any{"business_id": w.biz, "chat_id": bolaChat})
 	b := started["basket"].(map[string]any)
 	id := b["id"].(string)

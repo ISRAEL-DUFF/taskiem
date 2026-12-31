@@ -37,7 +37,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'chat_pick.dart';
 import 'door.dart' show BusinessFace, deliveryRail, deliveryStep, deliverySteps, doorStamp, shortState, yourOrderStatus;
-import 'groups.dart' show pickChatsAndGroups, pickOneOf;
+import 'groups.dart' show askSure, pickChatsAndGroups, pickOneOf;
 import 'my_chat.dart' show OpenMyChat, chatWithBusiness, sayFailure;
 import 'pay_transfer.dart' show spacedNumber;
 import 'people.dart';
@@ -189,13 +189,14 @@ class PeopleCardView extends StatelessWidget {
           Text([to.bank, to.accountName].where((w) => w.isNotEmpty).join(' · '), style: tkText(size: 14.4, weight: 580, lineHeight: 1.35, color: t.text)),
         ],
         const SizedBox(height: 5),
-        TkSlipSmall(
-          mine
-              ? 'They pay you by their bank app or their Taskiem wallet.'
-              : wallet != null
-              ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
-              : 'Pay by your bank app. Taskiem does not check bank app payments.',
-        ),
+        if (!paid)
+          TkSlipSmall(
+            mine
+                ? 'They pay you by their bank app or their Taskiem wallet.'
+                : wallet != null
+                ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
+                : 'Pay by your bank app. Taskiem does not check bank app payments.',
+          ),
         if (paid && c.paidByMe != null) TkSlipSmall('Marked paid by ${c.paidByMe! ? 'you' : person ?? 'someone else'}'),
       ],
       [
@@ -1084,6 +1085,15 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   }
 
   Future<void> _remove() async {
+    final yes = await askSure(
+      context,
+      title: 'Remove your bank account?',
+      body: 'Withdrawals need one.${_a?.checked == true ? ' They stop now, and start again 24 hours after you remove it, once you save another.' : ''} Cards you already sent keep the account they show.',
+      ok: 'Remove',
+      danger: true,
+      icon: 'b-bank',
+    );
+    if (!yes || !mounted) return;
     setState(() => (_busy = true, _error = null));
     try {
       final done = await _proved((pin, passkey) async {
@@ -1116,6 +1126,14 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
             style: tkText(size: 15.5, lineHeight: 1.45, color: t.muted),
           ),
         ),
+        // The bank named it: changing or removing it stops withdrawals a day.
+        if (a?.checked == true)
+          tkOnLine(
+            Text(switch (DateTime.tryParse('${a?.withdrawFrom ?? ''}')) {
+              final from? => 'Your bank account changed: withdrawals reach it from ${whenInWords(from, DateTime.now())}.',
+              _ => 'If you change it or remove it, withdrawals stop for 24 hours.',
+            }, style: tkText(size: 15.5, lineHeight: 1.45, color: t.muted)),
+          ),
         if (a == null && _error == null) const TkLoading(label: 'Loading…'),
         TkFormGroup(
           children: [

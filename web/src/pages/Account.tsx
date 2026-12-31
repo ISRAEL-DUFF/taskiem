@@ -1,5 +1,5 @@
 import { PhoneSetting } from "./ChangeNumber";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SectionIndex } from "../frame";
 import { useMediaQuery } from "../kit";
 import { SPLIT_FROM } from "../lib/frame";
@@ -259,6 +259,10 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
   const { me } = useAuth();
   const phone = me?.user?.phone ?? null;
   const pin = useLoad<MePin>(() => get<MePin>("/v1/me/pin"), [phone]);
+  // Sent here by a payment that needs the PIN (lib/youMoney.ts YOUR_PIN).
+  useEffect(() => {
+    if (pin.data && window.location.hash === "#acct-your-pin") document.getElementById("acct-your-pin")?.scrollIntoView({ block: "start" });
+  }, [pin.data]);
   const [value, setValue] = useState("");
   const [again, setAgain] = useState("");
   const [typed, setTyped] = useState("");
@@ -329,10 +333,11 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
     <section className="card" data-testid="your-pin">
       <h2 id="acct-your-pin" style={{ marginTop: 0 }}>Your PIN</h2>
       <p className="hint">
-        Four digits for when your passkey is not to hand: it approves on
-        WhatsApp, and pays up to ₦100,000 (₦200,000 a day) here, in the app or
-        in WhatsApp&rsquo;s form. Taskiem never asks for it in a message. Five
-        wrong PINs lock it for 15 minutes.
+        {you
+          ? "Four digits to confirm what you pay and withdraw: up to ₦100,000 at a time (₦200,000 a day), within your wallet’s own limit."
+          : "Four digits for when your passkey is not to hand: it approves on WhatsApp, and pays up to ₦100,000 (₦200,000 a day) here, in the app or in WhatsApp’s form."}{" "}
+        Taskiem never asks for it in a message. Five wrong PINs lock it for 15
+        minutes: wait, or change it.
       </p>
       <ErrorBox error={pin.error ?? act.error} />
       {p && !p.set && p.renew && (

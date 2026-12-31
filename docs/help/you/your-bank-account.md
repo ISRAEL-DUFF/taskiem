@@ -33,7 +33,7 @@ It is not the account number of your Taskiem wallet, and it is not the account a
 
 - **Named by the bank**: the bank said whose account it is. Withdrawals can go there.
 - **Not checked by the bank**: you typed the name yourself. It is for share cards only.
-- **Withdrawals reach it from tomorrow** (phone): you changed the account, and there is a wait of 24 hours.
+- **Your bank account changed: withdrawals reach it from** a time: there is a wait of 24 hours after a change.
 
 ## Where to find it
 
@@ -75,7 +75,7 @@ You cannot add it in chat.
 
 ### Change your bank account
 
-Check the new number well. After a change, you cannot withdraw for 24 hours.
+Check the new number well. After a change, you cannot withdraw for 24 hours. The page says so before you change it.
 
 **On the web**
 
@@ -94,13 +94,13 @@ Check the new number well. After a change, you cannot withdraw for 24 hours.
 
 You cannot change it in chat.
 
-**What happens next:** the new account is saved. Withdrawals reach it 24 hours later. **Withdraw** shows the time. You get a notification that it changed. Cards you already sent to friends keep the old account.
+**What happens next:** the new account is saved. Withdrawals reach it 24 hours later. The page and **Withdraw** show the time. You are told that it changed: see "Messages it sends" on this page. Cards you already sent to friends keep the old account.
 
 **To undo it:** change it back. That is a new change, with 24 hours again.
 
 ### Remove your bank account
 
-After this, the next account you add also waits 24 hours before a withdrawal.
+Withdrawals stop now. They start again 24 hours after you remove it, once you save another account.
 
 **On the web**
 
@@ -110,14 +110,15 @@ After this, the next account you add also waits 24 hours before a withdrawal.
 
 **On the phone**
 
-1. Open **Your bank account** and tap **Remove it**. The app does not ask if you are sure.
-2. Confirm with your PIN or passkey.
+1. Open **Your bank account** and tap **Remove it**.
+2. In **Remove your bank account?**, tap **Remove**.
+3. Confirm with your PIN or passkey.
 
 **In chat**
 
 You cannot remove it in chat.
 
-**What happens next:** you cannot withdraw until you add one. The money in your wallet stays there. Cards you already sent keep the account they show. You get a notification. An account that the bank never checked is removed with no PIN and no notification.
+**What happens next:** you cannot withdraw until you add one. The money in your wallet stays there. Cards you already sent keep the account they show. You are told that it was removed. An account that the bank never checked is removed with no PIN and no message.
 
 **To undo it:** add it again.
 
@@ -130,7 +131,7 @@ You cannot remove it in chat.
 3. If Taskiem asks for your passkey, use it. It shows the number.
 4. Press **Check with the bank and save**.
 
-Without a passkey it says "Add a passkey to use a saved account here." It fills the bank only, and you type the number.
+Without a passkey it says "Add a passkey to use a saved account here." It fills the bank only, and you type the number. A person with no business cannot add a passkey today, so type the number.
 
 **On the phone**
 
@@ -177,9 +178,9 @@ You cannot do this in chat.
 
 ## Messages it sends
 
-When a checked account is changed or removed, you get a notification called **Your bank account**. It says which bank and the last four digits, and "If you did not change it, change your PIN and write to Taskiem's support." You cannot turn it off.
+When a checked account is changed or removed, you get a notification called **Your bank account**. It says which bank and the last four digits, and "If you did not change it, change your PIN and write to Taskiem's support." Tapping it opens **Your bank account**. You cannot turn it off.
 
-It goes only to phones and browsers where you allowed Taskiem's notifications. There is no SMS or email. The bank and your friends are told nothing.
+You are also told by email, if you confirmed an email address. If you are in a business and joined WhatsApp, Telegram or Slack, you are told there too. That message ends "Not you? Send *sign out everywhere*." The bank and your friends are told nothing.
 
 ## If something goes wrong
 
@@ -188,7 +189,7 @@ It goes only to phones and browsers where you allowed Taskiem's notifications. T
 1. On **You**, open **Settings** and change your PIN.
 2. Put your own account back. For 24 hours no withdrawal goes to a changed account.
 3. Write to a person at Taskiem: **Settings**, **Help**, **Ask a person at Taskiem**.
-4. If you are in a business, sign out everywhere too. See App lock and phones (`settings/app-lock-and-phones`). **You** has no way to do it: tell the person at Taskiem.
+4. Sign out every phone and computer: in your **Taskiem** chat on **You**, type `sign out everywhere`, and say yes when it asks. You then sign in again on yours.
 
 ### What you may be told
 
@@ -196,11 +197,12 @@ It goes only to phones and browsers where you allowed Taskiem's notifications. T
 | --- | --- |
 | The save button is grey, or "Choose your bank and write the 10-digit account number." | Choose the bank and type all ten digits. |
 | "The bank found no such account: check the bank and the number." | One of the two is wrong. |
-| "This account is in another name: withdrawals go only to an account in your name." | Use your own account. To pay somebody else, use **Send**. If it is yours and the name on Taskiem is not right, write to a person at Taskiem. You cannot change your name yourself. |
+| "This account is in another name: withdrawals go only to an account in your name." | Use your own account. To pay somebody else, use **Send**. If it is yours and the name on Taskiem is not right, ask on **You**, **Settings**, **Help**, **Ask a person at Taskiem**. You cannot change your name yourself. |
 | "The bank gave no name for that account: check the bank and the number." | Check both, or use another account. |
 | "The bank did not answer just now. Try again in a minute." or "The list of banks did not come just now. Try again in a minute." | Wait a minute. |
 | "Too many bank accounts looked up today: try again tomorrow." | At most 30 accounts are checked in a day. |
-| "Set a PIN, or add a passkey under Account, first: the change to your bank account needs one." | Set a PIN under **Settings** on **You**. If you have one, it is locked: wait 15 minutes. |
+| "Set a PIN first: the change to your bank account needs one." | Set a PIN under **Settings** on **You**. |
+| "Too many wrong PINs: your PIN is locked for 15 minutes, until" a time | Wait until then, or change your PIN with a code to your phone. |
 | "That PIN is not right. 4 tries left." | Try again. After five wrong tries it locks for 15 minutes. |
 | "Type the bank's name and the name on the account." or "Write the bank, the 10-digit account number and the name on the account." | Fill in all of them. |
 
@@ -210,7 +212,7 @@ It goes only to phones and browsers where you allowed Taskiem's notifications. T
 - It does not let you see that bank account's balance.
 - It does not take money from the bank account.
 - It does not change the account of a business you own. See Withdraw to your bank (`money/withdraw`).
-- It does not change the account your employer pays your salary to.
+- It does not change the account your employer pays your salary to. Change that in the business, on My pay (`payroll/my-pay`).
 
 ## Questions people ask
 

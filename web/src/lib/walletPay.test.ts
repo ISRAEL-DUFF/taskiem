@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, postOnce } from "../api";
 import { refusalTitle } from "./youMoney";
-import { keepWalletPay, orderWalletPays, showWalletPay, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
+import { keepWalletPay, orderWalletPays, showWalletPay, walletPayBody, walletPayDuePath, walletPayHead, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, walletPayTitle, WALLET_PAY_WORDS } from "./walletPay";
 import { threadWithLive } from "./peoplelive";
 import { groupThreadWithLive, type GroupMessage } from "./groups";
 import type { PeopleMessage } from "./people";
@@ -21,6 +21,10 @@ describe("Pay from my wallet (personal-money.md phase 5)", () => {
     expect(orderWalletPays(undefined, "MA-7KQ2")).toBeUndefined();
     expect(orderWalletPays("", "MA-7KQ2")).toBeUndefined();
     expect(walletPayBody(orderWalletPays("b1", "MA-7KQ2") ?? { order: { business_id: "", reference: "" } }, 450_000)).toEqual({ order: { business_id: "b1", reference: "MA-7KQ2" }, amount_kobo: 450_000, from: "card" });
+  });
+
+  it("says paid only when it is", () => {
+    expect(["prepared", "sending", "unknown", "paid", "failed", "cancelled"].map(walletPayHead)).toEqual(["Check and pay", "Sending", "Sending", "Paid from your wallet", "Not paid", "Not paid"]);
   });
 
   it("asks for exactly one thing, with the amount the person saw", () => {

@@ -444,7 +444,7 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(name) == "" {
-		s.payFail(w, r, refusePay(http.StatusConflict, "name_needed", "Add your name first (Account, Your name): your wallet is opened in it."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "name_needed", "Your account has no name yet, and your wallet is opened in it. Ask Taskiem in Help, under Settings, to add it."))
 		return
 	}
 	// What is there already: a wallet still without its number is
@@ -535,13 +535,13 @@ func openRefusedWords(err error) string {
 	code := strings.ToUpper(iswallet.ErrorCode(err))
 	switch {
 	case strings.Contains(code, "BVN") && (strings.Contains(code, "MISMATCH") || strings.Contains(code, "NAME")):
-		return "The bank did not open your wallet: the name on your BVN is not the name on your Taskiem account. Use your own BVN, or change your name under Account to the one on your BVN."
+		return "The bank did not open your wallet: the name on your BVN is not the name on your Taskiem account. Use your own BVN. If your name here is wrong, ask Taskiem in Help, under Settings, to correct it. Never send the BVN itself."
 	case strings.Contains(code, "BVN"):
 		return "The bank did not open your wallet: it could not check that BVN. Look at it again (dial *565*0# to see yours)."
 	case strings.Contains(code, "EMAIL"):
 		return "The bank did not open your wallet: it did not take that email. Check it and try again."
 	case strings.Contains(code, "PHONE"):
-		return "The bank did not open your wallet: it did not take your phone number. Check it under Account and try again."
+		return "The bank did not open your wallet: it did not take your phone number. Check it in Settings on You and try again."
 	}
 	return "The bank did not open your wallet. Check your email and BVN and try again; if it happens again, write to Taskiem's support."
 }
@@ -694,7 +694,7 @@ func (s *Server) youStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(ids) == 0 {
-		s.payFail(w, r, refusePay(http.StatusConflict, "no_passkey", "You have no passkey: confirm with your PIN, or add a passkey under Account."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "no_passkey", "You have no passkey: confirm with your PIN."))
 		return
 	}
 	ch, err := s.issueChallenge(r.Context(), "step_up", &p.UserID, scope)
@@ -978,7 +978,7 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 	if in.PIN != "" {
 		if amount > 0 {
 			if _, err := youPinFits(amount, pinToday); err != nil {
-				s.payFail(w, r, err)
+				s.payFail(w, r, s.pinRefusal(ctx, p.UserID, err))
 				return "", false
 			}
 		}
@@ -988,10 +988,10 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 			s.fail(w, r, err)
 			return "", false
 		case t.None:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey."))
+			s.payFail(w, r, s.pinRefusal(ctx, p.UserID, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey.")))
 			return "", false
 		case t.LockedUntil != nil:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
+			s.payFail(w, r, s.pinRefusal(ctx, p.UserID, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead.")))
 			return "", false
 		case !t.Right:
 			err := audit(op+".pin_fail", map[string]any{"failures": t.Failures, "via": p.AuthMethod})
@@ -1003,16 +1003,17 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 				return "", false
 			}
 			if t.NowLocked {
-				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
+				s.payFail(w, r, s.pinRefusal(ctx, p.UserID, refusePay(http.StatusForbidden, "pin_locked", pinLockedNow())))
 				return "", false
 			}
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", pinWrongWords(waPinMaxFailures-t.Failures)))
 			return "", false
 		}
 		return payStepUpPIN, true
 	}
 	methods := []string{}
-	if _, err := s.pinForPay(ctx, p.UserID); err == nil {
+	_, pinErr := s.pinForPay(ctx, p.UserID)
+	if pinErr == nil {
 		methods = append(methods, payStepUpPIN)
 	}
 	var passkey bool
@@ -1040,9 +1041,16 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 	what := map[string]string{youWithdrawOp: "the withdrawal", youBankOp: "the change to your bank account", youPayLimitOp: "the higher daily limit"}[op]
 	msg := "Confirm " + what + " with your PIN or passkey."
 	if len(methods) == 0 {
-		msg = "Set a PIN, or add a passkey under Account, first: " + what + " needs one."
+		msg = "Set a PIN first: " + what + " needs one."
+	}
+	var pr payRefused
+	if errors.As(s.pinRefusal(ctx, p.UserID, pinErr), &pr) && pr.code == "pin_locked" && len(methods) == 0 {
+		msg = pr.msg
 	}
 	out := map[string]any{"error": msg, "code": "step_up", "step_up": "required", "methods": methods, "operation": op, "target": "you"}
+	if pr.code != "" {
+		out["pin_why"] = pr.code // no_pin or pin_locked, as paying says it
+	}
 	if amount > 0 {
 		left, _ := youPinFits(0, pinToday)
 		out["pin_limit_kobo"] = max(left, 0)

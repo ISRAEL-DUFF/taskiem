@@ -6,7 +6,7 @@
 enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, links, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, payout, group, groupInvites, help }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -74,10 +74,12 @@ YouRoute? _youRouteOf(String path) {
       if (parts[2] == 'invites') return r(YouPage.groupInvites);
       final id = part(2);
       return id == null ? r(YouPage.chats) : r(YouPage.group, id);
-    // Your standing with Taskiem's moderators (a push of kind you, tag
+    // Your bank account (told of when it changed), and
+    // your standing with Taskiem's moderators (a push of kind you, tag
     // standing: people-chatting, "safety and moderation").
     case 'settings':
       if (parts.length == 3 && parts[2] == 'standing') return r(YouPage.standing);
+      if (parts.length == 3 && parts[2] == 'payout') return r(YouPage.payout);
       return r(YouPage.chats);
     // Help from a person at Taskiem, and one question (a push of kind you,
     // tag support-{id}, and the link the chat answers with).

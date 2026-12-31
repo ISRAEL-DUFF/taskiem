@@ -212,7 +212,7 @@ test("order together in a chat: a shared basket, each their own items, placed by
   // Placed as Ada's own order; the business takes no payment in the app: Ada pays all.
   await sheet.getByTestId("basket-place").click();
   const form = ada.page.getByTestId("basket-place-form");
-  await expect(form).toContainText("takes no payment in the app, so you pay for everyone");
+  await expect(form).toContainText("can't take each person's share in the app, so you pay for everyone");
   await expect(form.getByTestId("basket-pay-each")).toHaveCount(0);
   await check(ada.page, "placing a basket", 390);
   await form.getByTestId("basket-place-send").click();

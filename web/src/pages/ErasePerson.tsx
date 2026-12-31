@@ -31,7 +31,7 @@ export function ErasePerson() {
     act.run(async () => {
       const ask = { category: by, value: value.trim(), cancel_runs: stop };
       const finish = () => {
-        setDone(`${value.trim()} is erased. If they write or buy again, they start as somebody new.`);
+        setDone(`${value.trim()} is erased. A chat they had with you in Taskiem is closed: neither of you can write in it. If they write to you on WhatsApp or buy from your shop page, they start as somebody new.`);
         setValue("");
         reset();
       };
@@ -60,7 +60,7 @@ export function ErasePerson() {
       <h2 style={{ marginTop: 0 }}>Erase a person's details</h2>
       <p className="hint">
         For a customer, or anyone else, who asks you to forget them. Their name, numbers, address, messages and files in your business can no longer be read by
-        anyone. Your orders, invoices and money log keep their amounts and dates. It cannot be undone.
+        anyone. Your orders, invoices and money log keep their amounts and dates. A chat they have with you in Taskiem closes for good. It cannot be undone.
       </p>
       {done && (
         <p className="notice ok" role="status">

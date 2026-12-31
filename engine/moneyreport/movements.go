@@ -425,6 +425,10 @@ SELECT r.pick, r.movement, r.kind, r.direction, r.amount, r.fee, r.status, r.cha
 			return m, err
 		}
 		m.PaidFor = firstUpper(m.PaidFor)
+		// A withdrawal's key means nothing to a person.
+		if m.PaidFor == withdrawalWords && strings.HasPrefix(m.Description, withdrawalWords+" ") {
+			m.Description = ""
+		}
 		if f.Payees.Names {
 			if m.PaidTo = payeeWords(who, bank); into != m.PaidTo {
 				m.PaidInto = into

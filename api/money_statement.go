@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/pdf"
+	"github.com/israel-duff/taskiem/engine/pii"
 )
 
 // The statement (docs/spec/transactions-page.md, "Export"): the money log
@@ -131,6 +133,64 @@ func statementWhat(m moneyreport.Movement) string {
 		what = strings.ReplaceAll(m.Kind, "_", " ")
 	}
 	return what
+}
+
+// ownStatementWords says on a person's own statement (You) who each payment
+// came from, where the bank said, and where each one went: it is what a
+// landlord or a visa office asks. A business's says neither (names are
+// sealed there, and seeing one is recorded).
+func (s *Server) ownStatementWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []moneyreport.Movement) error {
+	at := map[uuid.UUID]*moneyreport.Movement{}
+	in := []uuid.UUID{}
+	for i := range rows {
+		m := &rows[i]
+		switch {
+		case m.Direction == "out" && m.PaidTo != "":
+			m.Description = "Paid " + m.PaidTo
+			if m.PaidFor != "" {
+				m.Description = m.PaidFor + " to " + m.PaidTo
+			}
+			if m.PaidInto != "" {
+				m.Description += ", " + m.PaidInto
+			}
+		case m.Direction == "in" && m.Description == "":
+			m.Description = "Money in"
+			at[m.MovementID], in = m, append(in, m.MovementID)
+		}
+	}
+	if len(in) == 0 || s.Store.PII == nil {
+		return nil
+	}
+	list, err := tx.Query(ctx, `SELECT COALESCE(corrects, id), payer FROM money_entries
+		WHERE tenant_id = $1 AND payer IS NOT NULL AND COALESCE(corrects, id) = ANY($2) ORDER BY recorded_at, id`, tenant, in)
+	if err != nil {
+		return err
+	}
+	type paid struct {
+		id    uuid.UUID
+		payer map[string]any
+	}
+	who, err := pgx.CollectRows(list, func(row pgx.CollectableRow) (x paid, err error) {
+		err = row.Scan(&x.id, &x.payer)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range who {
+		v, err := s.Store.PII.OpenTx(ctx, tx, tenant, x.payer)
+		if errors.Is(err, pii.ErrErased) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		m, _ := v.(map[string]any)
+		if name, _ := m["name"].(string); strings.TrimSpace(name) != "" {
+			at[x.id].Description = "Money in from " + moneyreport.BankName(name)
+		}
+	}
+	return nil
 }
 
 // statementRef is the reference as a person sees it (empty for Taskiem's own

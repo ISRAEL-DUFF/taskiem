@@ -84,8 +84,21 @@ func TestACopyOfYourData(t *testing.T) {
 	code := w.sms.code(t, number)
 	tolu.must(401, "POST", "/v1/me/delete", map[string]any{"confirm": true, "code": code})
 	tolu.must(401, "POST", "/v1/me/data-copy", map[string]any{"code": "111111"})
+	w.srv.Push = pushSender(t)
+	w.srv.Push.Validate = func(string) error { return nil }
+	svc, br := newPushService(t), newPushBrowser(t)
+	tolu.must(200, "PUT", "/v1/me/push", map[string]any{"endpoint": svc.srv.URL + "/tolu", "keys": map[string]any{"p256dh": br.p256dh, "auth": br.au}})
 	link := tolu.must(201, "POST", "/v1/me/data-copy", map[string]any{"code": code})["url"].(string)
 	tolu.must(401, "POST", "/v1/me/data-copy", map[string]any{"code": code}) // once
+	// They are told, with what a person with no business can do about it
+	// too (you_chat_signout_test.go).
+	pushSettle(t, w.srv)
+	if svc.count("/tolu") != 1 {
+		t.Fatalf("pushes: %d", svc.count("/tolu"))
+	}
+	if p := br.decrypt(t, svc.bodies["/tolu"][0]); p.Link != "/you" || !strings.HasSuffix(p.Body, `open the Taskiem chat on You and type "sign out everywhere".`) {
+		t.Errorf("the notice: %+v", p)
+	}
 
 	if st, _ := bola.download(t, link); st != 404 {
 		t.Fatalf("another person's link: %d", st)

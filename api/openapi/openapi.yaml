@@ -74468,6 +74468,9 @@ components:
           type: string
         category:
           type: string
+        pays:
+          type: string
+          description: In a person's chat, how a booking of it is paid for, by the business's own rule, in words to show before Book
     LinkBooking:
       type: object
       additionalProperties: false
@@ -76810,6 +76813,9 @@ components:
         blocked_you:
           type: boolean
           description: The business is not taking your messages.
+        closed:
+          type: string
+          description: One chat only, why nothing more can be written in it, in words (the business erased your details). Absent while it is open.
         offers:
           type: string
           enum: ['unasked', 'yes', 'no']
@@ -77167,6 +77173,9 @@ components:
           items:
             type: string
             enum: [transfer, bank, wallet]
+        pay_how:
+          type: string
+          description: 'On the person''s side only, as messages are read, on an order card still due with no way to pay it in the app now: how it is paid, in words to show in place of the buttons ("You pay once they accept it.", "They will tell you how to pay.").'
         bank_account:
           $ref: '#/components/schemas/CardBankAccount'
         invoice:
@@ -77991,7 +78000,7 @@ components:
         withdraw_from:
           type: [string, 'null']
           format: date-time
-          description: On saving, when withdrawals reach this account (24 hours after a change; null at once).
+          description: When withdrawals reach this account (24 hours after a change; null at once).
     PersonStanding:
       type: object
       additionalProperties: false
@@ -78540,6 +78549,9 @@ components:
         pay:
           type: boolean
           description: 'Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay. False for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
+        pay_how:
+          type: string
+          description: 'In place of `pay`, how something still due is paid, in words to show: once they accept it, from the basket (each pays their own share), as they tell the person (no way to pay in the app), or that a finished order is not marked as paid.'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
@@ -78609,6 +78621,9 @@ components:
         pay:
           type: boolean
           description: 'Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, never for an earlier order, and never for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
+        pay_how:
+          type: string
+          description: 'In place of `pay`, how something still due is paid, in words to show: once they accept it, from the basket (each pays their own share), as they tell the person (no way to pay in the app), or that a finished order is not marked as paid.'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
@@ -78667,6 +78682,9 @@ components:
           type: integer
         pay:
           type: boolean
+        pay_how:
+          type: string
+          description: 'In place of `pay`, how something still due is paid, in words to show: once they accept it, from the basket (each pays their own share), as they tell the person (no way to pay in the app), or that a finished order is not marked as paid.'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'

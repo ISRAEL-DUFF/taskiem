@@ -401,6 +401,12 @@ void main() {
     expect(api.sent('POST', '/v1/me/chats/c1/block'), hasLength(1));
     expect(find.textContaining('You blocked Mama’s Kitchen.'), findsOneWidget);
     expect(find.byType(EditableText), findsNothing, reason: 'no box while blocked');
+    // Their shop asks to unblock first, and stays shut without it.
+    await press(t, find.bySemanticsLabel('Their shop'));
+    expect(find.text('Unblock them to order.'), findsOneWidget);
+    await press(t, find.text('Not now'));
+    expect(api.sent('DELETE', '/v1/me/chats/c1/block'), isEmpty);
+    expect(api.sent('GET', '/v1/me/chats/c1/shop'), isEmpty);
     await press(t, find.text('Unblock'));
     expect(api.sent('DELETE', '/v1/me/chats/c1/block'), hasLength(1));
     expect(find.byType(EditableText), findsOneWidget);
@@ -685,7 +691,7 @@ void main() {
     api.routes['GET /v1/me/chats/c1/services'] = (_) => {
       'open': true,
       'services': [
-        {'id': 's1', 'name': 'Braids', 'minutes': 90, 'price_kobo': 800000},
+        {'id': 's1', 'name': 'Braids', 'minutes': 90, 'price_kobo': 800000, 'pays': 'You pay ₦8,000 once Mama’s Kitchen accepts your booking.'},
       ],
     };
     api.routes['GET /v1/me/chats/c1/services/s1/times'] = (_) => {
@@ -704,6 +710,7 @@ void main() {
     await press(t, find.text('10:00'));
     await press(t, find.bySemanticsLabel(RegExp('at 10:00')));
     expect(find.text('Phone number they can reach you on'), findsNothing);
+    expect(find.text('You pay ₦8,000 once Mama’s Kitchen accepts your booking.'), findsOneWidget);
     await press(t, find.text('Book').last);
     final b = api.sent('POST', '/v1/me/chats/c1/bookings').single;
     expect(api.body(b), {'service_id': 's1', 'start': '2026-11-17T09:00:00Z', 'note': ''});
@@ -1114,6 +1121,12 @@ void main() {
     await press(t, find.bySemanticsLabel('Send'));
     expect(find.text('This business erased your details from its records, so this conversation is closed.'), findsOneWidget);
     expect(find.byType(EditableText), findsNothing, reason: 'nothing more can be sent');
+    await drain(t);
+
+    // Said as the chat opens, before anything is written.
+    await openChat(t, conversation(c: {...chat(offers: 'no', ask: false), 'closed': 'This business erased your details from its records, so this conversation is closed.'}));
+    expect(find.text('This business erased your details from its records, so this conversation is closed.'), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
     await drain(t);
 
     final blocked = conversation(c: chat(offers: 'no', ask: false, blockedYou: true));

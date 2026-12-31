@@ -104,6 +104,9 @@ export interface PersonChat {
   blocked: boolean;
   /** The business is not taking your messages. */
   blocked_you: boolean;
+  /** One chat only: why nothing more can be written in it (the business
+   * erased their details), in the server's words. */
+  closed?: string;
   offers: "unasked" | "yes" | "no";
   /** Ask "Get offers from …?" now (once). */
   ask_offers: boolean;
@@ -315,13 +318,25 @@ export interface DoorOrder {
   service_name?: string;
   starts_at?: string;
   pay: boolean;
+  /** In place of Pay, how something still due is paid. */
+  pay_how?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
+  /** The invoice it is paid through (no Pay of its own). */
+  invoice?: OrderInvoice;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
   /** On an order just placed: each line charged other than shown ("Jollof rice is now ₦2,500"). */
   price_notes?: string[];
   created_at: string;
+}
+
+/** The invoice an order is paid through ("Invoiced as INV-0007"). */
+export interface OrderInvoice {
+  id: string;
+  number: string;
+  /** sent, part_paid, overdue or paid. */
+  status: string;
 }
 
 /** A storefront order made with the person's phone (GET /v1/me/storefront-orders). */
@@ -424,7 +439,8 @@ export const offersQuestion = (business: string) => `Get offers from ${business}
 export const stopOffersWords = (business: string) => `Stop offers from ${business}`;
 
 /** What the box says when nothing can be written, or null. */
-export function closedNote(c: Pick<PersonChat, "blocked" | "blocked_you" | "name">): string | null {
+export function closedNote(c: Pick<PersonChat, "blocked" | "blocked_you" | "closed" | "name">): string | null {
+  if (c.closed) return c.closed;
   if (c.blocked) return `You blocked ${c.name}. Unblock them to write to them.`;
   if (c.blocked_you) return `${c.name} is not taking messages from you.`;
   return null;
@@ -547,6 +563,7 @@ export function invoiceWords(status: string | undefined): { label: string; tone:
     case "overdue":
       return { label: "Overdue", tone: "danger" };
     case "sent":
+    case "recorded":
     case "viewed":
       return { label: "To pay", tone: "warn" };
     default:
@@ -751,6 +768,10 @@ export function startProblem(status: number, body: Record<string, unknown>, fall
   return fallback;
 }
 
+/** Whether a chat was not started for want of a phone number (409, "Add
+ * your phone number first: …"): adding it is offered there. */
+export const phoneNeeded = (status: number, message: string) => status === 409 && /phone number first/i.test(message);
+
 /** The report's reasons, in words. */
 export const REPORT_REASONS: { key: "spam" | "scam" | "abuse" | "other"; words: string }[] = [
   { key: "spam", words: "Spam" },
@@ -781,5 +802,6 @@ export function theirErrorWords(e: unknown): string {
   if (e instanceof ApiError && e.status === 409 && e.body.not_offered) return "This can't be done from here. Ask them here in the chat.";
   if (e instanceof ApiError && e.status === 404) return "This isn't available any more.";
   if (e instanceof ApiError && e.status === 429) return "Too many tries just now. Try again in a while.";
+  if (e instanceof ApiError && e.status === 403 && e.body.blocked) return "This business is not taking messages from you.";
   return startErrorWords(e);
 }

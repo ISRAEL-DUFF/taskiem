@@ -87,7 +87,7 @@ The one who places the order needs a phone number on their account.
 1. On the card, press **Open basket**.
 2. Press **Add my items**, or **Change my items** if you have some.
 3. Use the plus and minus signs. To take an item out, bring it down to 0.
-4. Press **Put my 2 in the basket**. The number is how many you chose. With 0 of everything, the button says **Take my items out**.
+4. Press **Put my 2 in the basket**. The number is how many you chose. If you had items and bring all of them to 0, the button says **Take my items out**.
 
 **On the phone**
 
@@ -102,18 +102,19 @@ The one who places the order needs a phone number on their account.
 
 ### Take out somebody else's item
 
-Only the one who holds the basket can do this. The person is not told, so tell them in the chat.
+Only the one who holds the basket can do this.
 
 **On the web**
 
 1. Open the basket.
-2. Beside the item, press **Take out**. It goes at once, with no question.
+2. Beside the item, press **Take out**.
+3. Read the question, such as "Take out 1 × Chapman?", and press **Take it out**.
 
 **On the phone**
 
 You cannot do this on the phone. Ask the person to take it out, or use the web.
 
-**What happens next:** the total goes down for everybody.
+**What happens next:** the total goes down for everybody. The person gets a notification that you took it out, if their notifications are on.
 
 **To undo it:** the person adds the item again.
 
@@ -159,7 +160,7 @@ Close it before you place the order, so that nobody changes it while you do.
 
 **On the web**
 
-1. Open the basket. Under **Hand the basket to**, choose the person and press **Hand on**. It happens at once.
+1. Open the basket. Under **Hand the basket to**, choose the person and press **Hand on**. Then press **Hand it on**.
 2. If the one who held it has left, everybody sees **Take it over**. Press it to hold the basket yourself.
 
 **On the phone**
@@ -177,7 +178,7 @@ A cancelled basket cannot be opened again. Everybody's items in it are gone.
 
 **On the web**
 
-1. Open the basket and press **Cancel the basket**. It is cancelled at once, with no question.
+1. Open the basket and press **Cancel the basket**, then **Cancel basket**. **Keep it** changes nothing.
 
 **On the phone**
 
@@ -194,15 +195,15 @@ This sends a real order to the business, in your name. The business sees your na
 **On the web**
 
 1. Close the basket, then press **Place the order**.
-2. Under **Who pays**, choose **I'll pay all** or **Each pays their share**. You see the second one only when the business is set to take card payments.
-3. For delivery, type the **Address**. **Landmark** and **A note for the business** are optional.
+2. Under **Who pays**, choose **I'll pay all** or **Each pays their share**. If the business cannot take each person's share in Taskiem now, you can choose only the first one, and a line says so.
+3. For delivery, check the address. Your main saved address is there already: press **Change** for another saved one, or **Another address** to type one. With none saved, type the **Address**. **Landmark** and **A note for the business** are optional.
 4. Check the total, then press **Place the order** with the amount.
 
 **On the phone**
 
 1. Close the basket, then tap **Place the order**.
 2. Under **Who pays**, choose **I'll pay all** or **Each pays their share**.
-3. For delivery, tap the row under **Deliver to** and type the address.
+3. For delivery, check the address. Your main saved address is there already. Tap it to choose another one, or to type one.
 4. Check the total, then tap **Place the order**.
 
 **What happens next:** the business gets one order from you. Your chat with it has the order too. The card in your friends' chat follows it: "Sent to the business", "Accepted by the business", "Waiting for payment", "On its way" and so on. No money has moved yet.
@@ -211,7 +212,7 @@ This sends a real order to the business, in your name. The business sees your na
 
 ### Pay your share, or pay for everybody
 
-Often you pay only after the business accepts the order. Before that, there is no button to pay. When each pays, all the shares must be paid within 24 hours after the business accepts, or the order can lapse. If the business takes payment before it accepts, the 24 hours start when you place the order. Taskiem does not show this time and does not remind the others, so tell them in the chat.
+Often you pay only after the business accepts the order. Before that, there is no button to pay. When each pays, all the shares must be paid within 24 hours after the business accepts, or the order can lapse. If the business takes payment before it accepts, the 24 hours start when you place the order. Taskiem says this before you place the order. After the business accepts, the basket shows the time, such as "Pay your shares by 09:30 tomorrow.", and each person who owes gets a notification, if their notifications are on. There is no second reminder.
 
 **On the web**
 
@@ -252,14 +253,16 @@ You can do this when you placed the order with **I'll pay all**, even before you
 
 ## Every setting
 
-There is nothing to set up. If your bank account is saved in **Settings** on **You**, the share cards use it. See Your bank account (`you/your-bank-account`).
+There is nothing to set up. You cannot set a time for a basket to close. If your bank account is saved in **Settings** on **You**, the share cards use it. See Your bank account (`you/your-bank-account`).
 
 ## Messages it sends
 
 - **When you start a basket:** the card is a message in the chat, so the others get the usual notification for that chat.
 - **When you send share cards:** the same.
+- **When the one who holds the basket takes your item out:** you get a notification.
+- **When the business accepts and each pays their share:** each person who owes gets a notification with the amount and the time to pay by.
 - **While people add items, or when the basket is closed, handed on, cancelled or placed:** no notification. People see it when they open the chat.
-- **When the business accepts, declines or sends the order:** only the one who placed it is told, in their chat with the business. The others see it on the card.
+- **When the business declines or sends the order:** only the one who placed it is told, in their chat with the business. The others see it on the card.
 
 ## If something goes wrong
 
@@ -275,12 +278,12 @@ There is nothing to set up. If your bank account is saved in **Settings** on **Y
 | "Write the address to deliver to." | The address is empty. | Type it. |
 | "Prices or delivery changed since you looked: check the basket and place it again." | The business changed a price or a fee. Nothing was ordered. | Look at the new total, then place it again. |
 | "Add your phone number first: the business needs it for your order." | Your account has no phone number. | Add it under **Settings** on **You**, or hand the basket to somebody who has one. |
-| No **Each pays their share** | The business does not take card payments in Taskiem. | Choose **I'll pay all**, then send each their share. |
+| "… can't take each person's share in the app, so you pay for everyone." | The business has not connected card payments in Taskiem, or they stopped working. | Choose **I'll pay all**, then send each their share. |
 | "You pay once the business accepts the order." | It has not answered yet. | Wait. The card changes when it accepts. |
-| "Something went wrong on our side." when you press **Pay my share** | It can be that the business has not connected card payments. No money left you. | The one who placed the order asks the business to cancel it. Then start again with **I'll pay all**. |
+| "Something went wrong on our side." when you press **Pay my share** | It can be that the business's card payments stopped working after you placed the order. No money left you. | The one who placed the order asks the business to cancel it. Then start again with **I'll pay all**. If the business says that its card payments work, try once more. If it fails again, open **Settings** on **You**, go to **Help**, and ask a person at Taskiem. |
 | "Each pays their own share of this order: pay from the basket in your chat or group." | You pressed **Pay** in **Orders** for an order where each pays. | Open the basket in the chat and press **Pay my share**. |
 | The pay page says the business "will send you a way to pay here, or contact you about paying" | The business has no payment in Taskiem. | Pay as the business tells you in your chat with it. |
-| "Paid after the order closed", and the business sends it back | Your share came after the order had lapsed or been cancelled. | Your money is with the business, and it must send it back. The one who placed the order writes to it. |
+| "Paid after the order closed", and the business sends it back | Your share came after the order had lapsed or been cancelled. | Your money is with the business, and it must send it back. The one who placed the order writes to it. If it does not send it back, ask a person at Taskiem: **Settings** on **You**, then **Help**. Nobody can promise that the money will come back. |
 | "Not paid in time: the order lapsed" | Not all the shares were paid in time. | What was paid is for the business to send back. Start a new basket. |
 | "The price changed: the placer confirms it with the business" | The business set a new price. | The one who placed it answers in their chat with the business. |
 | "This basket's order is being placed." | Somebody is placing it now. | Wait a moment and look again. |
@@ -300,9 +303,9 @@ There is nothing to set up. If your bank account is saved in **Settings** on **Y
 
 - It does not order from two businesses at once.
 - It does not move money between friends.
-- It does not offer your saved addresses. You type the address.
 - It does not hold an item for you. Somebody else can buy the last one before you place the order.
-- It does not remind anybody to add items or to pay.
+- It does not close by itself, or at a set time. It stays open until the one who holds it closes, places or cancels it.
+- It does not remind anybody to add items. It tells people once that it is time to pay, and not again.
 - The business never sees your chat or your group. It does see everybody's name and items.
 - A basket card cannot be forwarded to another chat.
 

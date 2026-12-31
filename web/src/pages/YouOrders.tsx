@@ -4,7 +4,7 @@ import { del, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { ShareToPerson } from "./People";
 import { getDraft, setDraft } from "../lib/drafts";
-import { aboutOrderDraft, deliveryStep, photoURL, stateWords, waitingWords } from "../lib/personchat";
+import { aboutOrderDraft, deliveryStep, invoiceWords, photoURL, stateWords, waitingWords } from "../lib/personchat";
 import { dayLabel, lagosDay, lagosTime } from "../lib/bookings";
 import { PageCache } from "../lib/pagecache";
 import { formatPrice } from "../lib/storefront";
@@ -32,6 +32,7 @@ import {
   ordersPage,
   orderTitle,
   payProblem,
+  stillOwed,
   type AddressForm,
   type PersonOrder,
   type PersonOrderDetail,
@@ -51,6 +52,25 @@ import { showWalletPay } from "../lib/walletPay";
 
 /** A pill tone of the chat's words as a row's badge tone. */
 const BADGE: Record<string, string> = { warn: "warn", lime: "ok", plain: "muted", danger: "danger" };
+
+/** "Invoiced as INV-0007": the order is paid through its invoice, opened
+ * at its card in the chat with the business (words alone with no chat). */
+function InvoicedAs({ order }: { order: Pick<PersonOrder, "invoice" | "chat_id"> }) {
+  if (!order.invoice) return null;
+  const words = `Invoiced as ${order.invoice.number}`;
+  return (
+    <span className="block" data-testid="order-invoiced">
+      {order.chat_id ? (
+        <Link to={`/you/chats/${encodeURIComponent(order.chat_id)}`} state={{ invoice: order.invoice.id }}>
+          {words}
+        </Link>
+      ) : (
+        words
+      )}{" "}
+      · {invoiceWords(order.invoice.status).label}
+    </span>
+  );
+}
 
 /** Pay one order: its pay link asked for, then opened by the person (a
  * link opened after a request would be blocked as a pop-up); and, where
@@ -258,6 +278,12 @@ export function YouOrders() {
                       {st.label && <span className={`badge sf-status ${BADGE[st.tone] ?? "muted"}`}>{st.label}</span>}
                       {due && due !== st.label && <> {due}</>}
                     </span>
+                    {o.invoice && !o.earlier && <InvoicedAs order={o} />}
+                    {!o.pay && !o.earlier && o.pay_how && (
+                      <span className="block" data-testid="order-pay-how">
+                        {o.pay_how}
+                      </span>
+                    )}
                   </span>
                 }
                 testid="you-order"
@@ -303,6 +329,7 @@ export function YouOrder() {
   const st = stateWords(o?.state);
   const step = o?.delivery ? deliveryStep(o.delivery) : 0;
   const said = orderProblem(view.error);
+  const owed = !!o && stillOwed(o);
   return (
     <>
       <p className="crumbs">
@@ -354,14 +381,14 @@ export function YouOrder() {
           <PageHeader title={orderTitle(o)} />
           <div className="run-desk flip-cols you-order">
             <div>
-          <section className="hero" aria-label={o.due_kobo > 0 ? "What is due" : "The total"} data-testid="you-order-hero">
+          <section className="hero" aria-label={owed ? "What is due" : "The total"} data-testid="you-order-hero">
             <div className="hero-top">
-              <span className="hero-label">{o.due_kobo > 0 ? "Still to pay" : "Total"}</span>
+              <span className="hero-label">{!owed ? "Total" : o.state === "completed" ? "Not marked as paid" : "Still to pay"}</span>
               {st.label && <span className="hero-tag">{st.label}</span>}
             </div>
-            <div className="hero-amount">{formatPrice(o.due_kobo > 0 ? o.due_kobo : o.total_kobo)}</div>
+            <div className="hero-amount">{formatPrice(owed ? o.due_kobo : o.total_kobo)}</div>
             <p className="hero-sub">
-              {o.due_kobo > 0 && o.due_kobo !== o.total_kobo ? `of ${formatPrice(o.total_kobo)} · ${formatPrice(o.paid_kobo)} paid` : o.paid_kobo > 0 ? `${formatPrice(o.paid_kobo)} paid` : o.summary}
+              {owed && o.due_kobo !== o.total_kobo ? `of ${formatPrice(o.total_kobo)} · ${formatPrice(o.paid_kobo)} paid` : o.paid_kobo > 0 ? `${formatPrice(o.paid_kobo)} paid` : o.summary}
             </p>
             <dl className="hero-foot">
               <div>
@@ -374,6 +401,16 @@ export function YouOrder() {
               </div>
             </dl>
           </section>
+          {o.invoice && (
+            <p className="hint">
+              <InvoicedAs order={o} />
+            </p>
+          )}
+          {!o.pay && o.pay_how && (
+            <p className="hint" data-testid="order-pay-how">
+              {o.pay_how}
+            </p>
+          )}
           <div className="row-actions page-actions you-order-actions">
             {o.pay && <OrderPay order={o} small={false} onPaid={view.reload} />}
             <button type="button" className={o.pay ? "" : "primary"} onClick={() => chatAbout(o)} data-testid="order-chat-about">
