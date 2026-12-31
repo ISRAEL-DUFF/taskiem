@@ -11,8 +11,10 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // Token renewal. Xenibase tokens expire (a year at most), so the
@@ -32,19 +34,57 @@ const TokenAlert = "data_tables_token" //nolint:gosec // an alert kind, not a to
 func (s *Service) RunRenewals(ctx context.Context) error {
 	if !s.Available() {
 		s.log().Info("data tables: no platform Xenibase configured; token renewal is off")
+		stuckwatch.Gone(ctx, s.Pool, s.log(), stuckwatch.DataTables)
 		<-ctx.Done()
 		return nil
 	}
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.TableKeys)
+	again := s.LookAgain
+	if again <= 0 {
+		again = 5 * time.Minute
+	}
+	var renewed time.Time
 	for {
-		if err := s.RenewTick(ctx); err != nil && ctx.Err() == nil {
-			s.log().Error("data tables: token renewal", "err", pii.Redact(err.Error()))
+		works := s.checkPlatform(ctx)
+		if time.Since(renewed) >= RenewEvery {
+			err := s.RenewTick(ctx)
+			if err != nil && ctx.Err() == nil {
+				s.log().Error("data tables: token renewal", "err", pii.Redact(err.Error()))
+			}
+			jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.TableKeys, err)
+			renewed = time.Now()
+		}
+		wait := time.Until(renewed.Add(RenewEvery))
+		if !works {
+			wait = min(wait, again)
 		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(RenewEvery):
+		case <-time.After(wait):
 		}
 	}
+}
+
+// checkPlatform asks whether the platform's own token works, and until when:
+// staff are told a month before it ends (Connected services in the staff
+// console), since no other can be made from it then. It counts as one look,
+// and two that fail raise the alarm: a slip of Xenibase's is not one.
+func (s *Service) checkPlatform(ctx context.Context) (works bool) {
+	c, err := s.platform("platform")
+	var ends time.Time
+	if err == nil {
+		ends, err = c.tokenExpiry(ctx)
+	}
+	if ctx.Err() != nil {
+		return false
+	}
+	var at *time.Time
+	if !ends.IsZero() {
+		at = &ends
+	}
+	stuckwatch.Checked(ctx, s.Pool, s.log(), stuckwatch.DataTables, err, at, "")
+	return err == nil
 }
 
 // RenewTick renews every token due now and returns how many it renewed.

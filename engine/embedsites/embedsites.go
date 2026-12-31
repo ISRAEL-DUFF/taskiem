@@ -37,6 +37,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/publicnames"
 )
 
@@ -353,10 +354,13 @@ func (c *Checker) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 10 * time.Minute
 	}
+	jobwatch.Began(ctx, c.Pool, c.log(), jobwatch.EmbedSites)
 	for {
-		if err := c.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := c.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			c.log().Error("embed site checks", "err", err)
 		}
+		jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.EmbedSites, err)
 		select {
 		case <-ctx.Done():
 			return nil

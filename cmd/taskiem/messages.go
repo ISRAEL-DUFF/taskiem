@@ -33,6 +33,10 @@ type messagesConfig struct {
 	ATUser, ATKey, ATSender, ATURL string
 	// Rate caps sends per second to each provider (TASKIEM_SMS_RATE).
 	Rate float64
+	// LowBalance is what is left with an SMS provider, in its own money,
+	// under which staff are told to pay it (TASKIEM_SMS_LOW_BALANCE, 5000;
+	// 0 tells nobody).
+	LowBalance float64
 	// Countries SMS may go to (TASKIEM_SMS_COUNTRIES, 234).
 	Countries []string
 	// From is the no-reply address emails come from (TASKIEM_MESSAGE_FROM,
@@ -60,8 +64,8 @@ func messagesConfigFromEnv() (messagesConfig, error) {
 		TermiiChannel: envOr("TASKIEM_SMS_TERMII_CHANNEL", "dnd"), TermiiURL: envOr("TASKIEM_SMS_TERMII_URL", "https://api.ng.termii.com"),
 		ATUser: os.Getenv("TASKIEM_SMS_AT_USERNAME"), ATKey: os.Getenv("TASKIEM_SMS_AT_API_KEY"), ATSender: os.Getenv("TASKIEM_SMS_AT_SENDER_ID"),
 		ATURL: envOr("TASKIEM_SMS_AT_URL", "https://api.africastalking.com"),
-		Rate:  10,
-		From:  envOr("TASKIEM_MESSAGE_FROM", os.Getenv("TASKIEM_ALERT_FROM")),
+		Rate:  10, LowBalance: 5000,
+		From: envOr("TASKIEM_MESSAGE_FROM", os.Getenv("TASKIEM_ALERT_FROM")),
 	}
 	if (c.TermiiKey == "") != (c.TermiiSender == "") {
 		return c, errors.New("TASKIEM_SMS_TERMII_API_KEY and TASKIEM_SMS_TERMII_SENDER_ID go together")
@@ -78,6 +82,13 @@ func messagesConfigFromEnv() (messagesConfig, error) {
 			return c, fmt.Errorf("TASKIEM_SMS_RATE: %q is not a rate from 0 to 1000 a second", v)
 		}
 		c.Rate = n
+	}
+	if v := os.Getenv("TASKIEM_SMS_LOW_BALANCE"); v != "" {
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || !(n >= 0 && n <= 1e9) {
+			return c, fmt.Errorf("TASKIEM_SMS_LOW_BALANCE: %q is not an amount of money", v)
+		}
+		c.LowBalance = n
 	}
 	for _, cc := range strings.Split(envOr("TASKIEM_SMS_COUNTRIES", "234"), ",") {
 		if cc = strings.TrimPrefix(strings.TrimSpace(cc), "+"); cc != "" {
@@ -146,7 +157,7 @@ func providerClient(raw string, purpose string, log *slog.Logger) *http.Client {
 
 // senderWorker is the outbox worker, or nil when nothing can be sent.
 func (c config) senderWorker(e *engine, mailer alerts.Mailer, log *slog.Logger) *sender.Worker {
-	sms := c.Messages.smsProviders(log)
+	sms := e.watchedSMS(log)
 	if len(sms) == 0 && (mailer == nil || c.Messages.From == "") {
 		return nil
 	}

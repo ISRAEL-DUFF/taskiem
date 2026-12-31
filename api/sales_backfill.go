@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/receipts"
 )
 
@@ -97,10 +98,13 @@ func (s *Server) BackfillReceipts(ctx context.Context) (receipts.Backfilled, err
 // every ten minutes.
 func (s *Server) runReceiptBackfill(ctx context.Context) {
 	run := func() {
-		if _, err := s.BackfillReceipts(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.BackfillReceipts(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: receipts for past payments", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.ReceiptBackfill, err)
 	}
+	s.jobBegan(ctx, jobwatch.ReceiptBackfill)
 	select {
 	case <-ctx.Done():
 		return

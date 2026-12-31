@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -106,6 +107,12 @@ type CapabilityRails interface {
 	ResolveChannel(ctx context.Context, tenant uuid.UUID, channel, capability string) (Rail, error)
 	// Call does capability with the rail, each write keyed from key.
 	Call(ctx context.Context, tenant uuid.UUID, r Rail, capability string, input map[string]any, key effects.KeyInput) (map[string]any, error)
+	// CallAgain is Call for writes whose keys were first sent at first: the
+	// rail asks what became of an old one before it sends it again.
+	CallAgain(ctx context.Context, tenant uuid.UUID, r Rail, capability string, input map[string]any, key effects.KeyInput, first time.Time) (map[string]any, error)
+	// Look answers what became of writes sent with key, and sends nothing:
+	// connector.ErrNotFound when none of it moved.
+	Look(ctx context.Context, tenant uuid.UUID, r Rail, capability string, input map[string]any, key effects.KeyInput) (map[string]any, error)
 }
 
 var _ CapabilityRails = (*RegistryRails)(nil)
@@ -226,6 +233,35 @@ func latest(reg connector.Lookup, id string) *connector.Connector {
 
 // Call implements Rails.
 func (r *RegistryRails) Call(ctx context.Context, tenant uuid.UUID, rl Rail, capability string, input map[string]any, key effects.KeyInput) (map[string]any, error) {
+	return r.call(ctx, tenant, rl, capability, input, key, 1, time.Now())
+}
+
+// CallAgain implements CapabilityRails.
+func (r *RegistryRails) CallAgain(ctx context.Context, tenant uuid.UUID, rl Rail, capability string, input map[string]any, key effects.KeyInput, first time.Time) (map[string]any, error) {
+	return r.call(ctx, tenant, rl, capability, input, key, 2, first)
+}
+
+// Look implements CapabilityRails: each write is its reconcile action, given
+// the write's own input and key.
+func (r *RegistryRails) Look(ctx context.Context, tenant uuid.UUID, rl Rail, capability string, input map[string]any, key effects.KeyInput) (map[string]any, error) {
+	if rl.conn == nil {
+		return nil, fmt.Errorf("%w: the rail was not resolved", ErrNoRail)
+	}
+	c := *rl.conn
+	c.Actions = maps.Clone(c.Actions)
+	for name, spec := range c.Manifest.Actions {
+		if !spec.Class.IsWrite() {
+			continue
+		}
+		if c.Actions[name] = c.Actions[spec.Reconcile]; spec.Reconcile == "" {
+			delete(c.Actions, name)
+		}
+	}
+	rl.conn = &c
+	return r.call(ctx, tenant, rl, capability, input, key, 1, time.Now())
+}
+
+func (r *RegistryRails) call(ctx context.Context, tenant uuid.UUID, rl Rail, capability string, input map[string]any, key effects.KeyInput, attempt int, first time.Time) (map[string]any, error) {
 	if rl.conn == nil {
 		return nil, fmt.Errorf("%w: the rail was not resolved", ErrNoRail)
 	}
@@ -250,7 +286,7 @@ func (r *RegistryRails) Call(ctx context.Context, tenant uuid.UUID, rl Rail, cap
 		timeout = 30 * time.Second
 	}
 	hc := g.Client(egress.Policy{Tenant: tenant.String(), Hosts: m.HostsFor(creds), Purpose: "connector:" + m.ID}, timeout)
-	base := connector.Request{Credentials: creds, HTTP: hc, Attempt: 1, KeyFirstSent: time.Now()}
+	base := connector.Request{Credentials: creds, HTTP: hc, Attempt: attempt, KeyFirstSent: first}
 	return connector.CallCapability(ctx, rl.conn, capability, input, base, func(step string) (string, error) {
 		return stepKey(m, capability, step, key)
 	})

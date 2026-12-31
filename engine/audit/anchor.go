@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // Anchoring (spec 9.2): every day each tenant's chain head is signed and
@@ -95,10 +96,13 @@ type Anchorer struct {
 
 // Run anchors on a loop until ctx ends.
 func (x *Anchorer) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, x.Pool, x.Logger, jobwatch.AuditAnchors)
 	for {
-		if _, err := x.Tick(ctx); err != nil && ctx.Err() == nil && x.Logger != nil {
+		_, err := x.Tick(ctx)
+		if err != nil && ctx.Err() == nil && x.Logger != nil {
 			x.Logger.Error("audit anchoring", "err", err)
 		}
+		jobwatch.Beat(ctx, x.Pool, x.Logger, jobwatch.AuditAnchors, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -136,7 +140,7 @@ func (x *Anchorer) Tick(ctx context.Context) (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
-	n := 0
+	n, undelivered := 0, 0
 	var bad error
 	for _, d := range list {
 		// Sign only a head the chain itself reproduces: a head row moved by
@@ -154,7 +158,9 @@ func (x *Anchorer) Tick(ctx context.Context) (int, error) {
 		// Outside first: an anchor recorded only in the database would prove
 		// nothing. A failure after this point anchors the same head again.
 		if err := x.deliver(a); err != nil {
-			return n, fmt.Errorf("anchor tenant %s: %w", d.tenant, err)
+			bad = errors.Join(bad, fmt.Errorf("anchor tenant %s: %w", d.tenant, err))
+			undelivered++
+			continue
 		}
 		sig, _ := base64.StdEncoding.DecodeString(a.Signature)
 		at, _ := time.Parse(time.RFC3339, a.At)
@@ -164,9 +170,14 @@ func (x *Anchorer) Tick(ctx context.Context) (int, error) {
 			return err
 		})
 		if err != nil {
-			return n, err
+			bad = errors.Join(bad, fmt.Errorf("anchor tenant %s: %w", d.tenant, err))
+			continue
 		}
 		n++
+	}
+	if undelivered > 0 && n == 0 {
+		// Not one could be put outside: the place itself does not answer.
+		return n, fmt.Errorf("no anchor could be written: %w", bad)
 	}
 	return n, bad
 }

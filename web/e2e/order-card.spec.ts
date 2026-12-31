@@ -166,6 +166,7 @@ async function personChat(page: Page) {
   const posted: unknown[] = [];
   const order = (k: string, n: number) => ({ id: `m-${k}`, mine: n % 2 === 0, kind: "card", body: "Order", card: world[k], read_at: ago(1), created_at: ago(60 - n) });
   const chat = { id: "c1", business: "b1", name: "Mama's Kitchen", last: "Order", last_mine: true, last_at: ago(1), unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "yes", ask_offers: false, hours: { open: true, line: "Open now" } };
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));

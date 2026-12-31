@@ -402,7 +402,11 @@ html.no-scroll { overflow: hidden; }
 .timeline .step.waiting, .timeline .step.retrying { border-color: var(--warn); }
 .timeline .step.running, .timeline .step.scheduled { border-color: var(--info); }
 details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+/* Background jobs' groups (/ops/jobs): each heading is a whole line to tap. */
+.ops-jobs-group > summary { padding: 10px 0; color: var(--text); font-size: 15px; }
+.ops-jobs-group + .ops-jobs-group { border-top: 1px solid var(--border); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.kv + table { margin: 16px 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; word-break: break-word; }
 
@@ -832,9 +836,42 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .sf-appeal, .sf-verify { margin-top: 12px; }
 .sf-verify { border-top: 1px solid var(--border); padding-top: 12px; }
 /* The operator console's photo grid for a storefront review. */
+.ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 12px 0 16px; }
+.ops-cards > .card { margin: 0; }
+.ops-cards .kv, .ops-lines .kv { grid-template-columns: 1fr; gap: 0; }
+.ops-cards .kv > div, .ops-lines .kv > div { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.ops-cards .kv > div:first-child, .ops-lines .kv > div:first-child { border-top: none; }
+.ops-cards .kv dd, .ops-lines .kv dd { margin: 0; overflow-wrap: anywhere; }
+.ops-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.ops-needs { list-style: none; margin: 12px 0; padding: 4px 20px; }
+.ops-needs li { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--border); }
+.ops-needs li:first-child { border-top: 0; }
+.ops-needs li > :first-child { font-weight: 500; justify-self: start; }
+.ops-passkeys, .ops-codes { list-style: none; margin: 12px 0; padding: 0; }
+.ops-passkeys li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--border); }
+.ops-passkeys strong { overflow-wrap: anywhere; }
+.ops-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 20px; font-family: var(--mono, monospace); }
+.ops-look, .ops-bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ops-look strong { margin-right: 6px; }
+.ops-bills li { display: grid; gap: 2px; }
+.ops-lines li { display: flex; justify-content: space-between; gap: 16px; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ops-thread { list-style: none; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ops-thread li { max-width: min(92%, 620px); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.ops-thread .hint { margin: 0; }
+.ops-thread .said { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ops-thread .ours { align-self: flex-end; background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.ops-thread .kept { align-self: flex-end; border-style: dashed; background: none; }
+.ops-thread .event { align-self: center; max-width: 100%; padding: 0; border: 0; background: none; text-align: center; }
+.tabs + .tabs.ops-whose { margin-left: 8px; }
+.ops-stack > button { display: block; width: 100%; white-space: nowrap; margin: 0 0 6px; }
 .ops-photos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-photos li { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ops-photos img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-sm); background: var(--code-bg); }
+.ops-photos.wide li { width: 190px; }
+.ops-photos.wide img { width: 100%; height: 160px; }
+.ops-photos.wide .hint, .ops-photos.wide span { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .tabs + .tabs.ops-whose { margin-left: 0; } .ops-photos.wide li { width: calc(50% - 6px); } .ops-photos.wide li:has(form) { width: 100%; } }
 /* The agent's consent screen: WhatsApp or Telegram. */
 .agent-channels { display: flex; gap: 8px; margin: 12px 0; }
 .sf-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
@@ -1584,6 +1621,10 @@ th { background: var(--panel-2); }
 .recipe-tool ul { margin: 6px 0 0; padding-left: 18px; }
 .notice.ok { background: color-mix(in srgb, var(--ok) 8%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 28%, transparent); }
 /* Add a way to sign in on a new phone (SignInWay.tsx): the reason beside its button. */
+.notice.announcement { display: flex; gap: 8px 12px; align-items: flex-start; }
+.notice.announcement .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notice.announcement a { white-space: nowrap; }
+.notice.announcement .icon-button { flex: none; margin: -6px -8px -6px 0; }
 .notice.sign-in-way { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 /* Staging's test mode for phone codes (WayIn.tsx TestCode): the code, and Fill in. */
 .notice.test-code { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }

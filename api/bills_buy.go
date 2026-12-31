@@ -1286,6 +1286,6 @@ func (s *Server) sendBillRun(r *http.Request, x payment, rl invoicing.Rail, need
 		return runtime.RunRef{}, err
 	}
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: p.TenantID, WorkflowID: wf, Version: version, Environment: "prod",
-		Trigger: map[string]any{"type": "manual", "body": billRunInput(x, number, needs)}, StartedBy: p.Actor(), TriggerID: "payments/bill", DedupKey: "payment:" + x.ID.String()})
-	return ref, err
+		Trigger: map[string]any{"type": "manual", "body": billRunInput(x, number, needs)}, StartedBy: p.Actor(), TriggerID: "payments/bill", Pays: true, DedupKey: "payment:" + x.ID.String()})
+	return ref, payHeld(err)
 }

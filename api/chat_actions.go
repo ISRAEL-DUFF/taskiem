@@ -565,6 +565,8 @@ var chatActions = []chatAction{
 		Shortcut: "sign in", may: func(s *Server, _ *chat, _ areas.State) bool { return s.PublicURL != "" }},
 	{ID: "account.plan", Topic: "account", Title: "Your plan", Line: "What you pay, what you get", Icon: "you", Does: doesShow, Opens: opensShow,
 		Shortcut: "plan", may: anyone},
+	{ID: "account.person", Topic: "account", Title: "Talk to a person", Line: "Someone at Taskiem answers you", Icon: "you", Does: doesAsks, Opens: opensShow,
+		Shortcut: "talk to a person", may: anyone},
 }
 
 // word is a catalogue word in a language: its message ("menu.<id>") where

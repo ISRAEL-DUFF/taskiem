@@ -404,6 +404,15 @@ A review of phase 1 found these; each is fixed, with its test (migration
   PIN, a withdrawal over the balance is refused (409 `not_enough`, "…
   The bank's fee comes on top": iswallet quotes no fee ahead). A paid
   withdrawal is on Transactions (the payout's entry).
+- **One nobody knows the end of is settled** (26 December 2026). A money
+  space has no members, so a parked or unknown withdrawal, payment or
+  purchase had nobody to settle it. An engineer does, with `taskiem
+  payments` ([runbook](../runbooks/stuck-withdrawals.md)): iswallet is
+  asked by the payment's key and its answer decides; what someone at
+  iswallet told us is taken only when their records do not say. The
+  person is told, and both audit chains keep why. Tests:
+  `TestStuckWithdrawalIsSettledByISwallet`,
+  `TestStuckWithdrawalTheBankNeverConfirmed`, `TestStuckPaymentsOnYou`.
 - **Failed and unknown in the limits.** The engine never fails a payment
   that may have reached the bank: it parks it (`needs_reconciliation`).
   A run can still end failed after its payment was accepted (the bank's
@@ -421,8 +430,10 @@ A review of phase 1 found these; each is fixed, with its test (migration
   told of it, no run starts, and a deposit after is not routed to it
   (`taskiem_platform_route_event` skips a deleted tenant): it is logged
   at error level and counted in `app_event_drops`, as for a wallet no
-  one holds. Its money log stays. Moderators closing an account with a
-  wallet log an error for operators. Closing the wallet at iswallet is
+  one holds. Its money log stays. Moderators closing an account whose
+  wallet is not known to be empty raises a money alarm
+  (docs/runbooks/money-alarms.md), as real money to a wallet no one
+  holds does. Closing the wallet at iswallet is
   still not built.
 - **Opening.** A wallet opened without its number is finished by `POST
   /v1/me/wallet` with no body (200): the email and BVN are not asked

@@ -115,7 +115,7 @@ String? youPaysTitle(Object? code) => switch (code) {
 /// network, a limit, another payment on its way) may go on Try again.
 const _final = {
   'already_paid', 'closed', 'not_payable', 'other_currency', 'amount_changed', 'no_account', 'no_way', 'own_share', 'not_a_share', //
-  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'key_reused', 'invoiced',
+  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'payouts_held', 'key_reused', 'invoiced',
 };
 
 /// Pays [what] from the person's own wallet over [context]: prepared with

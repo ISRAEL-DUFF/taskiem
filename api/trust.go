@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -170,8 +172,8 @@ func (s *Server) appeal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, messag
 
 // --- telling the owner ---
 
-// tellOwners sends the owners and admins of a business a short notice on
-// WhatsApp and Telegram (inside the conversation window as text, outside
+// tellOwners gives the owners and admins of a business a short notice in the
+// app, and on the WhatsApp and Telegram they linked (inside the conversation window as text, outside
 // as the alert template), linking to the storefront page in the app.
 func (s *Server) tellOwners(ctx context.Context, tenant uuid.UUID, title, body string) {
 	s.tellOwnersAt(ctx, tenant, title, body, "/storefront")
@@ -179,6 +181,15 @@ func (s *Server) tellOwners(ctx context.Context, tenant uuid.UUID, title, body s
 
 // tellOwnersAt is tellOwners linking to another page of the app (path).
 func (s *Server) tellOwnersAt(ctx context.Context, tenant uuid.UUID, title, body, path string) {
+	s.tellOwnersLevel(ctx, tenant, notices.Warning, title, body, path)
+}
+
+// tellOwnersGood is tellOwnersAt for good news: something is back.
+func (s *Server) tellOwnersGood(ctx context.Context, tenant uuid.UUID, title, body, path string) {
+	s.tellOwnersLevel(ctx, tenant, notices.Success, title, body, path)
+}
+
+func (s *Server) tellOwnersLevel(ctx context.Context, tenant uuid.UUID, level, title, body, path string) {
 	var name string
 	var users []uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -189,8 +200,10 @@ func (s *Server) tellOwnersAt(ctx context.Context, tenant uuid.UUID, title, body
 		if err != nil {
 			return err
 		}
-		users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		return err
+		if users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+			return err
+		}
+		return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Level: level, Title: title, Body: body, Link: path})
 	})
 	if err != nil {
 		s.Logger.Warn("trust: telling the owners", "tenant", tenant, "err", err)
@@ -270,7 +283,8 @@ func (s *Server) TrustTick(ctx context.Context) error {
 	return s.pauseOrders(ctx)
 }
 
-// pauseOrders sets or lifts each live page's orders_paused.
+// pauseOrders sets or lifts each live page's orders_paused: a plan unpaid
+// too long, the plan's month, or the unverified daily limit.
 func (s *Server) pauseOrders(ctx context.Context) error {
 	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, storefront_id, orders_paused FROM taskiem_live_storefronts()`)
 	if err != nil {
@@ -284,10 +298,12 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var errs []error // one shop's must not leave the others as they are
 	for _, p := range list {
 		lim, err := s.Store.LimitsFor(ctx, p.Tenant)
 		if err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("tenant %s: %w", p.Tenant, err))
+			continue
 		}
 		var why string
 		var changed bool
@@ -305,6 +321,8 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 				return err
 			}
 			switch {
+			case lim.OrdersStopped(time.Now()):
+				why = storefront.PausedUnpaid
 			case lim.StorefrontOrdersMonthly > 0 && month >= lim.StorefrontOrdersMonthly:
 				why = fmt.Sprintf("this month's %d orders, the plan's limit", lim.StorefrontOrdersMonthly)
 			case lim.StorefrontBookingsMonthly > 0 && monthBookings >= lim.StorefrontBookingsMonthly:
@@ -316,14 +334,18 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 			return err
 		})
 		if err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("tenant %s: %w", p.Tenant, err))
+			continue
 		}
-		if changed && why != "" {
+		if changed && why == storefront.PausedUnpaid {
+			s.tellOwners(ctx, p.Tenant, "Your shop has stopped taking orders",
+				"You have had no paid Taskiem plan for a month, so your page's order and booking forms are paused. Withdrawals still work. Pay for a plan under Billing and orders start again within minutes.")
+		} else if changed && why != "" {
 			s.tellOwners(ctx, p.Tenant, "Orders on your page are paused",
 				"Your page has taken "+why+", so its order and booking forms are paused. Change plan, or ask Taskiem to verify your business, to take more.")
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // --- operators ---
@@ -348,32 +370,34 @@ type opsReview struct {
 	Verified     bool            `json:"verified"`
 	AgentCode    *string         `json:"agent_code"`
 	OpenReports  int64           `json:"open_reports"`
+	opsHand
 }
 
 func (s *Server) opsReviews(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	if status == "" {
-		status = "pending"
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews($1)`, status)
-	if err != nil {
-		s.fail(w, r, err)
+	status := statusParam(r, "pending", "pending", "approved", "rejected", "all")
+	var out []opsReview
+	var more bool
+	if err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		out, more, err = opsQueueTx[opsReview](r, tx, "storefront", status)
+		return err
+	}); err != nil {
+		s.opsDBFail(w, r, err)
 		return
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsReview])
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].Status == "pending")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reviews": nonNil(out)})
+	writeJSON(w, http.StatusOK, map[string]any{"reviews": out, "more": more})
 }
 
 func (s *Server) opsReviewOf(r *http.Request, id uuid.UUID) (opsReview, error) {
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews('all') WHERE id = $1`, id)
+	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews('all', NULL, $1, 1, 0)`, id)
 	if err != nil {
 		return opsReview{}, err
 	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[opsReview])
+	rev, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[opsReview])
+	rev.wait(rev.CreatedAt, rev.Status == "pending")
+	return rev, err
 }
 
 // opsStorefrontReview shows a review with what the reviewer needs: the page's
@@ -474,7 +498,10 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		Note string `json:"note"`
 		// RejectPhotos are photos not to show, whatever the decision.
 		RejectPhotos []uuid.UUID `json:"reject_photos"`
-		StepUp       *opsStepUp  `json:"step_up,omitempty"`
+		// Remove are the reported ratings to take away when the rest are
+		// kept (approve): each is decided on its own.
+		Remove []uuid.UUID `json:"remove"`
+		StepUp *opsStepUp  `json:"step_up,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -498,6 +525,10 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "this review is decided already")
 		return
 	}
+	if ids := reviewRatingIDs(rev.Detail); len(req.Remove) > 0 && (rev.Kind != "ratings" || decision != "approve" || slices.ContainsFunc(req.Remove, func(x uuid.UUID) bool { return !slices.Contains(ids, x) })) {
+		writeErr(w, http.StatusUnprocessableEntity, "remove names ratings of this review, when the others are kept")
+		return
+	}
 	// Bound to the decision too, so a passkey given to reject cannot approve.
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.storefront.review", id.String()+"/"+decision) {
 		return
@@ -519,8 +550,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: this review is decided already", errConflict)
 		}
 		if len(req.RejectPhotos) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE storefront_media SET moderation = 'rejected', moderation_reason = 'a reviewer' WHERE tenant_id = $1 AND id = ANY ($2)`,
-				rev.TenantID, req.RejectPhotos); err != nil {
+			if _, err := rejectPhotosTx(ctx, tx, rev.TenantID, req.RejectPhotos, "a reviewer", o.Actor()); err != nil {
 				return err
 			}
 		}
@@ -541,15 +571,13 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				if _, err := storefront.Restore(ctx, tx, rev.TenantID); err != nil {
 					return err
 				}
-				if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'dismissed', handled_by = $2, handled_at = now() WHERE site_id = $1 AND status = 'open'`,
-					rev.StorefrontID, o.Actor()); err != nil {
+				if err := closeReportsTx(ctx, tx, rev.StorefrontID, "dismissed", o.Actor()); err != nil {
 					return err
 				}
 				tell = [2]string{"Your page is back", "Taskiem checked your page and it is live again."}
 			}
 		case rev.Kind == "reports":
-			if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'actioned', handled_by = $2, handled_at = now() WHERE site_id = $1 AND status = 'open'`,
-				rev.StorefrontID, o.Actor()); err != nil {
+			if err := closeReportsTx(ctx, tx, rev.StorefrontID, "actioned", o.Actor()); err != nil {
 				return err
 			}
 			tell = [2]string{"Your page stays suspended", "Taskiem checked the reports about your page: " + req.Note + " Reply APPEAL and your message to explain."}
@@ -566,7 +594,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			tell = [2]string{"Your business could not be verified", req.Note}
 		case rev.Kind == "ratings":
 			// Reported ratings (ratings.go): kept, shown again; or removed.
-			if tell, err = decideRatingsTx(ctx, tx, rev.TenantID, rev.Detail, approve, req.Note); err != nil {
+			if tell, err = decideRatingsTx(ctx, tx, rev.TenantID, rev.Detail, approve, req.Remove, req.Note); err != nil {
 				return err
 			}
 		case (rev.Kind == "edit" || rev.Kind == "catalogue") && !approve:
@@ -582,7 +610,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		detail := map[string]any{"kind": rev.Kind, "note": req.Note, "rejected_photos": len(req.RejectPhotos)}
+		detail := map[string]any{"kind": rev.Kind, "note": req.Note, "rejected_photos": len(req.RejectPhotos), "removed_ratings": len(req.Remove)}
 		if err := tenantAudit(r, tx, rev.TenantID, o.Actor(), "storefront.review_"+status, id.String(), detail); err != nil {
 			return err
 		}
@@ -596,8 +624,15 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
+	if len(req.RejectPhotos) > 0 {
+		s.photosChanged(r.Context(), rev.TenantID)
+	}
 	if tell[0] != "" {
-		s.tellOwners(r.Context(), rev.TenantID, tell[0], tell[1])
+		if decision == "approve" {
+			s.tellOwnersGood(r.Context(), rev.TenantID, tell[0], tell[1], "/storefront")
+		} else {
+			s.tellOwners(r.Context(), rev.TenantID, tell[0], tell[1])
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": map[string]string{"approve": "approved", "reject": "rejected"}[decision]})
 }
@@ -616,7 +651,16 @@ func (s *Server) opsReviewImage(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	data, ctype, err := s.Media.FetchPublic(r.Context(), rev.TenantID, r.URL.Query().Get("src"))
+	s.sendTenantImage(w, r, rev.TenantID, r.URL.Query().Get("src"))
+}
+
+// sendTenantImage serves one of a business's stored photos to the console.
+func (s *Server) sendTenantImage(w http.ResponseWriter, r *http.Request, tenant uuid.UUID, src string) {
+	if s.Media == nil {
+		writeErr(w, http.StatusNotFound, "no such photo")
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(r.Context(), tenant, src)
 	if errors.Is(err, media.ErrNotOurs) {
 		writeErr(w, http.StatusBadRequest, plainError(err))
 		return
@@ -630,39 +674,71 @@ func (s *Server) opsReviewImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
 
+type opsPageReport struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	Business      string     `json:"business"`
+	Kind          string     `json:"kind"`
+	SiteID        uuid.UUID  `json:"site_id"`
+	Slug          *string    `json:"slug"`
+	Reason        string     `json:"reason"`
+	Message       string     `json:"message"`
+	HasContact    bool       `json:"has_contact"`
+	Status        string     `json:"status"`
+	CreatedAt     time.Time  `json:"created_at"`
+	HandledBy     *string    `json:"handled_by"`
+	HandledAt     *time.Time `json:"handled_at"`
+	ReportsOnSite int64      `json:"reporters_on_site"`
+	AgentCode     *string    `json:"agent_code"`
+	// The hosted form a report is about, and the page's or form's
+	// state now (null for a listing in Discover).
+	FormTitle    *string `json:"form_title"`
+	FormPublicID *string `json:"form_public_id"`
+	SiteStatus   *string `json:"site_status"`
+	opsHand
+	// ChatReports are open reports people made from their chats with the
+	// same business.
+	ChatReports int64 `json:"chat_reports" db:"-"`
+}
+
 func (s *Server) opsReports(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	if status == "" {
-		status = "open"
-	}
-	type report struct {
-		ID            uuid.UUID  `json:"id"`
-		TenantID      uuid.UUID  `json:"tenant_id"`
-		Business      string     `json:"business"`
-		Kind          string     `json:"kind"`
-		SiteID        uuid.UUID  `json:"site_id"`
-		Slug          *string    `json:"slug"`
-		Reason        string     `json:"reason"`
-		Message       string     `json:"message"`
-		HasContact    bool       `json:"has_contact"`
-		Status        string     `json:"status"`
-		CreatedAt     time.Time  `json:"created_at"`
-		HandledBy     *string    `json:"handled_by"`
-		HandledAt     *time.Time `json:"handled_at"`
-		ReportsOnSite int64      `json:"reporters_on_site"`
-		AgentCode     *string    `json:"agent_code"`
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_page_reports($1)`, status)
-	if err != nil {
-		s.fail(w, r, err)
+	status := statusParam(r, "open", "open", "dismissed", "actioned", "all")
+	var out []opsPageReport
+	var more bool
+	if err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		if out, more, err = opsQueueTx[opsPageReport](r, tx, "page", status); err != nil {
+			return err
+		}
+		open, err := openReportsTx(r.Context(), tx, "taskiem_ops_customer_reports_open", out, func(x opsPageReport) uuid.UUID { return x.TenantID })
+		for i := range out {
+			out[i].ChatReports = open[out[i].TenantID]
+			out[i].wait(out[i].CreatedAt, out[i].Status == "open")
+		}
+		return err
+	}); err != nil {
+		s.opsDBFail(w, r, err)
 		return
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[report])
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	writeJSON(w, http.StatusOK, map[string]any{"reports": out, "more": more})
+}
+
+// openReportsTx counts, with fn, the open reports of the other kind that
+// the businesses in list have.
+func openReportsTx[T any](ctx context.Context, tx pgx.Tx, fn string, list []T, of func(T) uuid.UUID) (map[uuid.UUID]int64, error) {
+	ids := make([]uuid.UUID, len(list))
+	for i, x := range list {
+		ids[i] = of(x)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out)})
+	type count struct {
+		Tenant uuid.UUID
+		Open   int64
+	}
+	rows, err := opsRows[count](ctx, tx, `SELECT tenant_id, open FROM `+fn+`($1)`, ids)
+	out := map[uuid.UUID]int64{}
+	for _, c := range rows {
+		out[c.Tenant] = c.Open
+	}
+	return out, err
 }
 
 // opsReportAction dismisses a report, marks it acted on, or reveals the
@@ -684,7 +760,7 @@ func (s *Server) opsReportAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var tenant uuid.UUID
 	var kind string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT tenant_id, kind FROM taskiem_ops_page_reports('all') WHERE id = $1`, id).Scan(&tenant, &kind); err != nil {
+	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT tenant_id, kind FROM taskiem_ops_page_reports('all', NULL, $1, 1, 0)`, id).Scan(&tenant, &kind); err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
@@ -737,6 +813,31 @@ func (s *Server) opsReportAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// closeReportsTx closes the open reports on a page or a form: dismissed,
+// or acted on.
+func closeReportsTx(ctx context.Context, tx pgx.Tx, site uuid.UUID, status, by string) error {
+	_, err := tx.Exec(ctx, `UPDATE page_reports SET status = $2, handled_by = $3, handled_at = now() WHERE site_id = $1 AND status = 'open'`, site, status, by)
+	return err
+}
+
+// restorePageTx puts a suspended page back by hand. Its open reports are
+// dismissed, as when a review restores it: left open, they would suspend
+// it again within minutes (TrustTick). A review still waiting on the
+// suspension is decided with it, or a later one would answer for a page
+// that is back.
+func restorePageTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string, sf *storefront.Storefront) error {
+	var err error
+	if *sf, err = storefront.Restore(ctx, tx, tenant); err != nil {
+		return err
+	}
+	if err := closeReportsTx(ctx, tx, sf.ID, "dismissed", by); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefront_reviews SET status = 'approved', decided_by = $2, decision_note = 'The page was restored.', decided_at = now()
+		WHERE storefront_id = $1 AND kind IN ('reports', 'appeal') AND status = 'pending'`, sf.ID, by)
+	return err
+}
+
 // opsStorefrontAction suspends a business's page, or restores it.
 func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
@@ -775,7 +876,7 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 			} else if !ok {
 				return fmt.Errorf("%w: only a live page can be suspended", errConflict)
 			}
-		} else if sf, err = storefront.Restore(ctx, tx, tenant); err != nil {
+		} else if err := restorePageTx(ctx, tx, tenant, o.Actor(), &sf); err != nil {
 			return err
 		}
 		if err := tenantAudit(r, tx, tenant, o.Actor(), "storefront."+action, sf.ID.String(), map[string]any{"reason": req.Reason}); err != nil {
@@ -798,7 +899,7 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	if action == "suspend" {
 		s.tellOwners(r.Context(), tenant, "Your page is suspended", req.Reason+" To explain, reply APPEAL and your message.")
 	} else {
-		s.tellOwners(r.Context(), tenant, "Your page is back", "Taskiem restored your page.")
+		s.tellOwnersGood(r.Context(), tenant, "Your page is back", "Taskiem restored your page.", "/storefront")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "status": sf.Status})
 }

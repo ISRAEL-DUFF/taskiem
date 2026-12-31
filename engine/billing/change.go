@@ -224,20 +224,14 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	if err != nil {
 		return nil, err
 	}
-	// Operator overrides stay with the tenant whatever the plan.
-	var raw []byte
-	err = tx.QueryRow(ctx, `SELECT jsonb_strip_nulls(to_jsonb(l) - 'tenant_id' - 'updated_by' - 'updated_at') FROM tenant_limits l WHERE tenant_id = $1`, tenant).Scan(&raw)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	// Operator overrides stay with the tenant whatever the plan; a limit
+	// raised only until a date does not count.
+	over, _, err := runtime.OwnLimits(ctx, tx, tenant)
+	if err != nil {
 		return nil, err
 	}
-	if len(raw) > 0 {
-		over := map[string]any{}
-		if err := jsonUnmarshal(raw, &over); err != nil {
-			return nil, err
-		}
-		if target, err = target.With(over); err != nil {
-			return nil, err
-		}
+	if target, err = target.With(over); err != nil {
+		return nil, err
 	}
 	var out []Blocker
 	count := func(limit string, allowed int64, q, noun string) error {
@@ -515,14 +509,17 @@ func (s *Service) Cancel(ctx context.Context, tenant uuid.UUID, resume bool, by 
 		switch sub.Status {
 		case StatusActive, StatusTrial, StatusPastDue:
 		case StatusComped:
-			return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			// Free until a day: whether it is paid for after that is theirs.
+			if sub.CompUntil == nil || sub.CompThenFree {
+				return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
+			}
 		default:
 			return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
 		}
 		if sub.Status == StatusPastDue && !resume {
 			// Unpaid: cancelling now ends it (the open invoice is voided).
 			sub.Status = StatusCancelled
-			if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'subscription cancelled' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
+			if err := s.voidOpen(ctx, tx, sub, "subscription cancelled"); err != nil {
 				return err
 			}
 		}
@@ -632,6 +629,8 @@ type Overview struct {
 	History           []Snapshot         `json:"history"`
 	SubTenants        []PartnerUsage     `json:"subtenant_usage,omitempty"`
 	Invoices          []Invoice          `json:"invoices"`
+	Refunds           []SentBack         `json:"refunds"`
+	CreditNotes       []NoteSeen         `json:"credit_notes"`
 	OpenInvoice       *Invoice           `json:"open_invoice,omitempty"`
 	PendingPlan       *Plan              `json:"pending_plan,omitempty"`
 	Banner            *Banner            `json:"banner,omitempty"`
@@ -648,7 +647,7 @@ type Banner struct {
 
 // Overview reads the tenant's billing page.
 func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, error) {
-	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Plans: []Plan{}, History: []Snapshot{}}
+	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Refunds: []SentBack{}, CreditNotes: []NoteSeen{}, Plans: []Plan{}, History: []Snapshot{}}
 	view, err := s.Store.ViewLimits(ctx, tenant)
 	if err != nil {
 		return out, err
@@ -679,6 +678,12 @@ func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, err
 			return err
 		}
 		if out.Invoices, err = Invoices(ctx, tx, tenant, 24); err != nil {
+			return err
+		}
+		if out.Refunds, err = SentBacks(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if out.CreditNotes, err = NotesSeen(ctx, tx, tenant); err != nil {
 			return err
 		}
 		for i := range out.Invoices {
@@ -720,13 +725,18 @@ func (s *Service) Banner(sub *Subscription) *Banner {
 	case StatusPastDue:
 		msg := "Your payment is overdue."
 		if sub.PastDueSince != nil {
-			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep starting new runs."
+			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep your reports and automations running."
 		}
 		return &Banner{Level: "warning", Message: msg}
-	case StatusDegraded:
-		return &Banner{Level: "error", Message: "Your subscription is unpaid: new runs are refused. Running runs, approvals and reconciliation continue. Pay the open invoice to restore service."}
-	case StatusCancelled:
-		return &Banner{Level: "error", Message: "Your subscription is cancelled: new runs are refused. Choose a plan to resume."}
+	case StatusDegraded, StatusCancelled:
+		what, do := "Your plan is unpaid", "Pay the open invoice to turn everything back on."
+		if sub.Status == StatusCancelled {
+			what, do = "Your plan has ended", "Choose a plan to turn everything back on."
+		}
+		if stop := sub.ordersStop(); s.now().Before(stop) {
+			return &Banner{Level: "error", Message: what + ", so your reports and automations are paused. Customer orders keep working until " + day(stop) + ", and withdrawals always work. " + do}
+		}
+		return &Banner{Level: "error", Message: what + ", so your shop has stopped taking new orders. Withdrawals still work. " + do}
 	case StatusTrial:
 		if sub.TrialEnd != nil && sub.TrialEnd.Sub(s.now()) < 3*24*time.Hour {
 			return &Banner{Level: "warning", Message: "Your trial ends on " + day(*sub.TrialEnd) + ". Choose a plan to keep going."}

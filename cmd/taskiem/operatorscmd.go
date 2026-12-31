@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -20,15 +21,19 @@ import (
 const operatorsUsage = `usage:
   taskiem operators
       list operator accounts (the operator console, docs/operator-console.md)
-  taskiem operators add EMAIL [--name NAME] [--ttl 24h]
-      create an operator (or reactivate one) and print a one-time link to enrol a passkey
+  taskiem operators add EMAIL --role ROLE[,ROLE] [--name NAME] [--ttl 24h]
+      create an operator (or reactivate one) and print a one-time link to enrol a passkey;
+      the first one is an owner, and needs no --role
+  taskiem operators role EMAIL ROLE[,ROLE]
+      replace what an operator may do; it holds from their next click
   taskiem operators enrol EMAIL [--ttl 24h]
       a new enrolment link: another passkey, or after a reset
   taskiem operators reset EMAIL
       remove an operator's passkeys and end their sessions (a lost device); then enrol again
   taskiem operators disable EMAIL
       stop an operator: their sessions and unused links end at once
-Accounts are made here only, never through the API. Every change is recorded in the platform audit chain`
+Roles: owner, support, finance, moderator, engineer, content, read_only (docs/operator-console.md#roles).
+Every change is recorded in the platform audit chain`
 
 // operatorsCmd manages operator accounts (decision 0027).
 func operatorsCmd(ctx context.Context, args []string, stdout io.Writer) error {
@@ -48,13 +53,13 @@ func operatorsCmd(ctx context.Context, args []string, stdout io.Writer) error {
 			return fmt.Errorf("operators: %w", err)
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "EMAIL\tNAME\tSTATUS\tPASSKEYS\tSSO\tLAST SIGN-IN\tCREATED BY")
+		fmt.Fprintln(tw, "EMAIL\tNAME\tROLES\tSTATUS\tPASSKEYS\tSSO\tLAST SIGN-IN\tCREATED BY")
 		for _, o := range list {
 			last := "never"
 			if o.LastSignIn != nil {
 				last = o.LastSignIn.UTC().Format("2006-01-02 15:04")
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%v\t%s\t%s\n", o.Email, o.Name, o.Status, o.Passkeys, o.SSO, last, o.CreatedBy)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%v\t%s\t%s\n", o.Email, o.Name, rolesWord(o.Roles), o.Status, o.Passkeys, o.SSO, last, o.CreatedBy)
 		}
 		return tw.Flush()
 	}
@@ -62,9 +67,24 @@ func operatorsCmd(ctx context.Context, args []string, stdout io.Writer) error {
 		return errors.New(operatorsUsage)
 	}
 	verb, email := args[0], args[1]
+	if verb == "role" {
+		if len(args) != 3 {
+			return errors.New(operatorsUsage)
+		}
+		roles, err := ops.ParseRoles(args[2])
+		if err != nil {
+			return fmt.Errorf("operators role: %w", err)
+		}
+		if err := ops.SetRoles(ctx, pool, email, roles, by); err != nil {
+			return fmt.Errorf("operators role: %w", err)
+		}
+		fmt.Fprintf(stdout, "%s is now %s\n", strings.ToLower(email), rolesWord(roles))
+		return nil
+	}
 	fs := flag.NewFlagSet("operators "+verb, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := fs.String("name", "", "the operator's name")
+	role := fs.String("role", "", "what they may do")
 	ttl := fs.Duration("ttl", ops.EnrolTTL, "how long the enrolment link lasts (at most 7 days)")
 	if err := fs.Parse(args[2:]); err != nil || fs.NArg() > 0 {
 		return errors.New(operatorsUsage)
@@ -74,7 +94,13 @@ func operatorsCmd(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	switch verb {
 	case "add":
-		if _, err := ops.Add(ctx, pool, email, *name, by); err != nil {
+		var roles []ops.Role
+		if *role != "" {
+			if roles, err = ops.ParseRoles(*role); err != nil {
+				return fmt.Errorf("operators add: %w", err)
+			}
+		}
+		if _, err := ops.Add(ctx, pool, email, *name, by, roles...); err != nil {
 			return fmt.Errorf("operators add: %w", err)
 		}
 		fmt.Fprintf(stdout, "operator %s is active\n", strings.ToLower(email))
@@ -98,6 +124,18 @@ func operatorsCmd(ctx context.Context, args []string, stdout io.Writer) error {
 	return errors.New(operatorsUsage)
 }
 
+// rolesWord is an operator's roles on one line.
+func rolesWord(roles []ops.Role) string {
+	if len(roles) == 0 {
+		return "none"
+	}
+	names := make([]string, len(roles))
+	for i, r := range roles {
+		names[i] = string(r)
+	}
+	return strings.Join(names, ",")
+}
+
 func printEnrol(ctx context.Context, stdout io.Writer, email, publicURL string, ttl time.Duration, by string, pool *pgxpool.Pool) error {
 	link, err := ops.Enrol(ctx, pool, email, publicURL, ttl, by)
 	if err != nil {
@@ -114,6 +152,12 @@ func opsSettings() (*api.OpsSettings, error) {
 		return nil, err
 	}
 	s := &api.OpsSettings{}
+	if v := os.Getenv("TASKIEM_GRAFANA_URL"); v != "" {
+		if u, err := url.Parse(v); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return nil, errors.New("TASKIEM_GRAFANA_URL must be the https address of the dashboards, without a password in it")
+		}
+		s.GrafanaURL = v
+	}
 	if v := os.Getenv("TASKIEM_OPS_SESSION_TTL"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil || d < 5*time.Minute || d > 8*time.Hour {

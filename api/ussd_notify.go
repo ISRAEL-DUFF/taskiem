@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -29,10 +30,13 @@ const ussdSMSConnector = "africastalking@1"
 // RunUSSD works the USSD queue until ctx ends.
 func (s *Server) RunUSSD(ctx context.Context) error {
 	s.chatHooks()
+	s.jobBegan(ctx, jobwatch.USSD)
 	for {
-		if err := s.USSDTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.USSDTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("ussd notifier", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.USSD, err)
 		select {
 		case <-ctx.Done():
 			return nil

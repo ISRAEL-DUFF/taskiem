@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -69,6 +70,9 @@ type lawfulRequest struct {
 	// none; sent (their own messages in groups); seen (every group message
 	// they could see, within their own time in each group).
 	Groups string `json:"groups"`
+	// GoesAt is when one recorded by an Owner who is alone is approved by
+	// itself (decision 0082).
+	GoesAt *time.Time `json:"goes_at" db:"-"`
 }
 
 func (s *Server) lawfulTx(r *http.Request, id *uuid.UUID) ([]lawfulRequest, error) {
@@ -78,10 +82,85 @@ func (s *Server) lawfulTx(r *http.Request, id *uuid.UUID) ([]lawfulRequest, erro
 		if err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[lawfulRequest])
-		return err
+		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[lawfulRequest]); err != nil {
+			return err
+		}
+		alone, err := lawfulAloneTx(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		for i := range out {
+			if a, ok := alone[out[i].ID]; ok {
+				out[i].GoesAt = &a.goesAt
+			}
+		}
+		return nil
 	})
 	return out, err
+}
+
+// lawfulAlone is a request recorded by an Owner who is alone.
+type lawfulAlone struct {
+	by     uuid.UUID
+	email  string
+	goesAt time.Time
+}
+
+func lawfulAloneTx(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]lawfulAlone, error) {
+	rows, err := tx.Query(ctx, `SELECT id, by_id, by_email, goes_at FROM taskiem_ops_lawful_alone()`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]lawfulAlone{}
+	var id uuid.UUID
+	var a lawfulAlone
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.by, &a.email, &a.goesAt}, func() error {
+		out[id] = a
+		return nil
+	})
+	return out, err
+}
+
+// lawfulGoes approves, a day after they were recorded, the requests an
+// Owner who is alone recorded and did not refuse. Handing anything over is
+// still theirs to do.
+func (s *Server) lawfulGoes(ctx context.Context) error {
+	went := map[uuid.UUID]string{}
+	var errs []error
+	err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		clear(went)
+		errs = nil
+		alone, err := lawfulAloneTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for id, a := range alone {
+			if a.goesAt.After(time.Now()) {
+				continue
+			}
+			by := "operator:" + a.email
+			// Each apart: one that cannot go leaves the others to.
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `SELECT taskiem_ops_lawful_step($1, 'approve', $2, NULL, NULL, NULL)`, id, by); err != nil {
+					return err
+				}
+				return ops.AuditTx(ctx, tx, by, "ops.lawful.approve", id.String(), map[string]any{"alone": true})
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("lawful request %s: %w", id, err))
+				continue
+			}
+			went[id] = a.email
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for id, email := range went {
+		s.mailStaff(ctx, []string{email}, "Taskiem staff: a lawful request is approved",
+			fmt.Sprintf("Its 24 hours have passed and nobody refused it.\n\nOpen it: %s/ops/lawful/%s\n", strings.TrimRight(s.PublicURL, "/"), id))
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Server) opsLawfulRequests(w http.ResponseWriter, r *http.Request) {
@@ -180,6 +259,11 @@ func (s *Server) opsRecordLawful(w http.ResponseWriter, r *http.Request) {
 	if err != nil || len(out) == 0 {
 		s.opsDBFail(w, r, errors.Join(err, errOpsNotFound))
 		return
+	}
+	if at := out[0].GoesAt; at != nil {
+		s.mailStaff(ctx, []string{o.Email}, "Taskiem staff: this goes through in 24 hours",
+			fmt.Sprintf("You recorded an authority's request, and nobody else could approve it. Unless it is refused, it is approved at %s: %s/ops/lawful/%s\n",
+				at.Add(time.Minute).In(lagos()).Format("2 January, 3:04 PM (Lagos time)"), strings.TrimRight(s.PublicURL, "/"), id))
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"request": out[0]})
 }

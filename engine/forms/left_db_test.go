@@ -228,6 +228,9 @@ func TestFormLeftKeptAndPurged(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM form_left_inbox`).Scan(&waiting); err != nil || waiting != 0 {
 		t.Fatalf("keeps left in the inbox: %d %v", waiting, err)
 	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM inbox_drops WHERE kind = 'kept' AND tenant_id = $1`, w.env.Tenant).Scan(&waiting); err != nil || waiting != 1 {
+		t.Fatalf("the one dropped is not said to staff: %d %v", waiting, err)
+	}
 
 	// The api role reads nothing of them directly, even in its own tenant;
 	// nor can the public role.

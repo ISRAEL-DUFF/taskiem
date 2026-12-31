@@ -331,6 +331,17 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you belong to no organisation yet: accept an invitation first", "invitations_only": true})
 			return
 		}
+		if p.AuthMethod == heldSession && !heldAllowed(r.Method, r.URL.Path) {
+			// Waiting for a second proof on a number unused for long
+			// (reissued.go).
+			ways, err := s.secondProofsOf(r.Context(), p.UserID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			secondProofRequiredOut(w, ways)
+			return
+		}
 		if p.Personal && !personalAllowed(r.Method, r.URL.Path) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this is your own side: switch to a business for this", "personal_only": true})
 			return
@@ -442,9 +453,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	if tenant == nil {
 		// The person's own session, in no business (personal.go).
 		p.Personal = true
-		if p.Device {
-			s.touchDevice(ctx, tok, lastUsed)
-		}
+		s.touchSession(ctx, tok, lastUsed, r)
 		return &p, nil
 	}
 	p.TenantID = *tenant
@@ -454,11 +463,9 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	if len(p.Roles) == 0 {
 		return nil, errors.New("no membership")
 	}
-	if p.Device {
-		// A phone's session is renewed by use (devices.go): a member's use,
-		// not a request refused for having none.
-		s.touchDevice(ctx, tok, lastUsed)
-	}
+	// Used now, which renews a phone's session (devices.go): a member's use,
+	// not a request refused for having none.
+	s.touchSession(ctx, tok, lastUsed, r)
 	// Held to passkeys (passkey_rule.go): without one, a session that did
 	// not sign in with a passkey can only add one; with one, a password or
 	// chat session is refused, to sign in with it.

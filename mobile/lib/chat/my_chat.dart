@@ -1093,7 +1093,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         ),
         if (c.offers == 'yes') ('Stop offers from ${c.name}', _stopOffers) else ('Get offers from ${c.name}', () => _say(d.put(offers: true), 'You’ll get offers from ${c.name}')),
         if (c.blocked) ('Unblock ${c.name}', () => _say(d.block(false), 'Unblocked ${c.name}')) else ('Block ${c.name}', _block),
-        ('Report ${c.name}', () => showReportSheet(context, d, onBlock: c.blocked ? null : _block)),
+        ('Report ${c.name}', _report),
         // Their card into a chat with a person (people-chatting §10.1).
         ('Share ${c.name} with someone', () => shareWithPeople(context, d.auth, SendPeopleMessageRequestCard(type: 'business', businessId: c.business), what: c.name)),
       ],
@@ -1126,6 +1126,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   );
 
   Future<void> _stopOffers() => _say(d.put(offers: false), 'No more offers from ${d.name}. Messages about your orders still come.');
+
+  Future<void> _report() => showReportSheet(
+    context,
+    name: d.name,
+    send: (reason, note) async => (await d.api.reportBusiness(id: d.id, body: ReportBusinessRequest(reason: reason, note: note, consent: true))).said,
+    next: d.chat?.blocked ?? false ? null : (label: 'Block ${d.name}', go: _block),
+  );
 
   Future<void> _block() async {
     final yes = await askSure(
@@ -2073,13 +2080,18 @@ class _Note extends StatelessWidget {
 
 /// Report (§15): why, a note, and consent to send the last 20 messages to
 /// Taskiem's moderators.
-/// [onBlock]: offered once it is sent, where they are not blocked yet.
-Future<void> showReportSheet(BuildContext context, MyChatData d, {VoidCallback? onBlock}) => showTkOpenSheet<void>(context, (_) => _ReportSheet(d: d, onBlock: onBlock));
+/// [send] sends it and answers the words to show; [next] is offered once it
+/// is sent (block them, end the link).
+Future<void> showReportSheet(BuildContext context, {required String name, required ReportSend send, ({String label, VoidCallback go})? next}) =>
+    showTkOpenSheet<void>(context, (_) => _ReportSheet(name: name, send: send, next: next));
+
+typedef ReportSend = Future<String> Function(String reason, String? note);
 
 class _ReportSheet extends StatefulWidget {
-  const _ReportSheet({required this.d, this.onBlock});
-  final MyChatData d;
-  final VoidCallback? onBlock;
+  const _ReportSheet({required this.name, required this.send, this.next});
+  final String name;
+  final ReportSend send;
+  final ({String label, VoidCallback go})? next;
 
   @override
   State<_ReportSheet> createState() => _ReportSheetState();
@@ -2105,8 +2117,8 @@ class _ReportSheetState extends State<_ReportSheet> {
     if (!_consent) return setState(() => _error = 'Agree to send the last 20 messages, so the moderators can see what happened.');
     setState(() => (_busy = true, _error = null));
     try {
-      final out = await widget.d.api.reportBusiness(id: widget.d.id, body: ReportBusinessRequest(reason: r, note: _note.text.trim().isEmpty ? null : _note.text.trim(), consent: true));
-      if (mounted) setState(() => _done = out.said);
+      final said = await widget.send(r, _note.text.trim().isEmpty ? null : _note.text.trim());
+      if (mounted) setState(() => _done = said);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = sayFailure(e), _busy = false));
     }
@@ -2114,7 +2126,7 @@ class _ReportSheetState extends State<_ReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.d.name;
+    final name = widget.name;
     if (_done case final said?) {
       return TkMiddleSheet(
         icon: 'b-check',
@@ -2125,14 +2137,14 @@ class _ReportSheetState extends State<_ReportSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).maybePop()),
-            if (widget.onBlock case final block?) ...[
+            if (widget.next case final next?) ...[
               const SizedBox(height: 6),
               TkGhostButton(
-                label: 'Block $name',
+                label: next.label,
                 danger: true,
                 onTap: () {
                   Navigator.of(context).pop();
-                  block();
+                  next.go();
                 },
               ),
             ],

@@ -15,7 +15,7 @@ func TestLanguagesConfig(t *testing.T) {
 	if err != nil || !slices.Equal(c.Enabled, []lang.Tag{lang.EN}) || c.Voice.Provider != "" {
 		t.Fatalf("default: %+v %v", c, err)
 	}
-	ls, vs, err := channelLanguages(c, ai.Config{}, slog.New(slog.DiscardHandler))
+	ls, vs, err := channelLanguages(c, ai.Config{}, nil, slog.New(slog.DiscardHandler))
 	if err != nil || ls.Model != nil || vs != nil {
 		t.Fatalf("default settings: %+v %+v %v", ls, vs, err)
 	}
@@ -27,7 +27,7 @@ func TestLanguagesConfig(t *testing.T) {
 	if err != nil || !slices.Equal(c.Enabled, []lang.Tag{lang.EN, lang.YO, lang.PCM}) || c.Voice.Provider != "openai" {
 		t.Fatalf("on: %+v %v", c, err)
 	}
-	ls, vs, err = channelLanguages(c, ai.Config{Provider: "fake"}, slog.New(slog.DiscardHandler))
+	ls, vs, err = channelLanguages(c, ai.Config{Provider: "fake"}, nil, slog.New(slog.DiscardHandler))
 	if err != nil || ls.Model == nil || vs == nil || vs.Provider.Name() != "openai" {
 		t.Fatalf("settings: %+v %+v %v", ls, vs, err)
 	}

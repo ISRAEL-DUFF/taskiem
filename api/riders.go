@@ -158,7 +158,7 @@ func (s *Server) linkRiderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x
 	}
 	told, err := links.RequestBlindTx(ctx, sp, tenant, links.Blind{Phone: x.Phone}, links.RoleSupplier, by, s.linkKey(tenant))
 	switch {
-	case errors.Is(err, links.ErrTooMany), errors.Is(err, links.ErrState), errors.Is(err, links.ErrInvalid):
+	case errors.Is(err, links.ErrTooMany), errors.Is(err, links.ErrStopped), errors.Is(err, links.ErrState), errors.Is(err, links.ErrInvalid):
 		s.Logger.Warn("riders: asking the rider's business to link", "tenant", tenant, "err", err)
 		return x, uuid.Nil, sp.Rollback(ctx)
 	case err != nil:

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -98,10 +99,13 @@ func (m *Mirror) log() *slog.Logger {
 
 // Run copies every 30 seconds until ctx ends.
 func (m *Mirror) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, m.Schools.Pool, m.log(), jobwatch.SchoolCopies)
 	for {
-		if err := m.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := m.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			m.log().Error("schools: copying to the kept tables", "err", err)
 		}
+		jobwatch.Beat(ctx, m.Schools.Pool, m.log(), jobwatch.SchoolCopies, err)
 		select {
 		case <-ctx.Done():
 			return nil

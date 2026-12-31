@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -548,6 +549,11 @@ func offerAllowedTx(ctx context.Context, tx pgx.Tx, tenant, person, thread uuid.
 	// are counted one after the other, never both under the limit.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM customer_conversations WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, thread); err != nil {
 		return err
+	}
+	if stopped, err := offersStoppedTx(ctx, tx, tenant); err != nil {
+		return err
+	} else if stopped {
+		return errOffersStopped
 	}
 	var yes bool
 	err := tx.QueryRow(ctx, `SELECT answer FROM customer_offer_consents WHERE tenant_id = $1 AND person_id = $2`, tenant, person).Scan(&yes)
@@ -1218,6 +1224,11 @@ func (s *Server) broadcastOffer(w http.ResponseWriter, r *http.Request) {
 	}
 	var threads []uuid.UUID
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if stopped, err := offersStoppedTx(ctx, tx, p.TenantID); err != nil {
+			return err
+		} else if stopped {
+			return errOffersStopped
+		}
 		rows, err := tx.Query(ctx, `SELECT c.id FROM customer_conversations c JOIN customer_offer_consents o ON o.tenant_id = c.tenant_id AND o.person_id = c.person_id AND o.answer
 			WHERE c.tenant_id = $1 AND c.line = 'app' AND c.blocked_at IS NULL AND c.person_blocked_at IS NULL ORDER BY c.last_message_at DESC LIMIT 5000`, p.TenantID)
 		if err != nil {
@@ -1226,7 +1237,7 @@ func (s *Server) broadcastOffer(w http.ResponseWriter, r *http.Request) {
 		threads, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 		return err
 	}); err != nil {
-		s.fail(w, r, err)
+		s.customerSendFail(w, r, err)
 		return
 	}
 	sender := s.memberFirstName(ctx, p)
@@ -1604,10 +1615,13 @@ func (s *Server) customerWaitingAlerts(ctx context.Context, p *Principal) ([]cha
 
 // RunCustomerChats tells owners of customers waiting until ctx ends.
 func (s *Server) RunCustomerChats(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.CustomerChats)
 	for {
-		if err := s.CustomerChatsTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.CustomerChatsTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("customer chats", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.CustomerChats, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -1638,7 +1652,16 @@ func (s *Server) CustomerChatsTick(ctx context.Context) error {
 	// Orders delivered and bookings that took place a day ago: their
 	// persons asked, once, to rate them (ratings.go).
 	rateErr := s.RatingAsksTick(ctx)
-	return errors.Join(joinErr, staleErr, rateErr, s.ownersTick(ctx))
+	// Accounts whose number went to someone else, unclaimed for 90 days
+	// (reissued.go): deleted.
+	asideErr := s.setAsideSweep(ctx)
+	// Accounts being recovered: told again, given back, paying again
+	// (ops_recovery.go).
+	recoverErr := s.RecoverySweep(ctx)
+	// Businesses whose lost owner is replaced (ops_owners.go), and those
+	// closed whose data is due to go (ops_closing.go).
+	ownerErr := errors.Join(s.OwnerSweep(ctx), s.ClosingSweep(ctx))
+	return errors.Join(joinErr, staleErr, rateErr, asideErr, recoverErr, ownerErr, s.ownersTick(ctx))
 }
 
 // ownersTick tells the owners of customers waiting 2 hours (CustomerChatsTick).

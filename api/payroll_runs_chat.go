@@ -320,6 +320,10 @@ func (s *Server) payrollAskCode(ctx context.Context, c *chat, run, action, shown
 		c.note = c.t("payroll.stale.changed", "period", periodWords(r.PeriodStart, r.PeriodEnd))
 		return s.sayPayrollCard(ctx, c, cl, r)
 	}
+	if err := s.payrollHeld(ctx, c.p.TenantID, action); err != nil {
+		_, err = s.sayRefused(ctx, c, err)
+		return err
+	}
 	_, conn, wr, err := s.runWrite(ctx, c.p, "chat-code:"+action+":"+run, uuid.NewString())
 	if err != nil {
 		return err

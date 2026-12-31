@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -81,10 +82,13 @@ func (m *Mirror) log() *slog.Logger {
 
 // Run copies every 30 seconds until ctx ends.
 func (m *Mirror) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, m.Log.Pool, m.log(), jobwatch.MoneyLog)
 	for {
-		if err := m.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := m.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			m.log().Error("money log: copying to money_log", "err", err)
 		}
+		jobwatch.Beat(ctx, m.Log.Pool, m.log(), jobwatch.MoneyLog, err)
 		select {
 		case <-ctx.Done():
 			return nil

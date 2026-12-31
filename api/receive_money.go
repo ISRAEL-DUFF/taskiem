@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -88,6 +89,17 @@ type receiveMoney struct {
 	WithdrawWorkflow *uuid.UUID
 }
 
+// receiveMoneyOf is the tenant's Taskiem wallet, nil without one.
+func (s *Server) receiveMoneyOf(ctx context.Context, tenant uuid.UUID) (*receiveMoney, error) {
+	var m *receiveMoney
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		m, err = loadReceiveMoney(ctx, tx, tenant)
+		return err
+	})
+	return m, err
+}
+
 func loadReceiveMoney(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*receiveMoney, error) {
 	var m receiveMoney
 	err := tx.QueryRow(ctx, `SELECT connection_id, mode, wallet_id, owner_type, account_reference, account_number, bank_name, account_name, account_problem,
@@ -150,6 +162,9 @@ type receiveMoneyView struct {
 	// WithdrawWaiting says what a change to withdrawals waits for (a
 	// second person, a promotion), in plain words; "" when none.
 	WithdrawWaiting string `json:"withdraw_waiting,omitempty"`
+	// Held is whose hold stops payments out of it now (ops_holds.go):
+	// "one", its own, or "everyone"; "" when none does.
+	Held string `json:"payouts_held,omitempty"`
 	// Sweep is the sweep to the bank (N2), once it is on.
 	Sweep *sweepView `json:"sweep,omitempty"`
 }
@@ -179,6 +194,11 @@ func (s *Server) receiveMoneyView(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	if out.WithdrawWaiting, err = withdrawWaiting(ctx, tx, m.WithdrawWorkflow); err != nil {
 		return out, err
 	}
+	held, err := payouts.Check(ctx, tx, tenant, true)
+	if err != nil {
+		return out, err
+	}
+	out.Held = held.Whose()
 	out.Sweep, err = s.sweepOf(ctx, tx, tenant)
 	return out, err
 }
@@ -325,14 +345,7 @@ func (s *Server) makeReceiveWallet(r *http.Request, c *connector.Connector, mode
 	}
 	// Taskiem making a wallet under its own client is not a business's
 	// shared-client call, which is kept to that business's wallets.
-	keys, _ := s.Vault.Platform.For(receiveConnector, mode)
-	creds := map[string]string{}
-	for k, v := range keys {
-		if k != "shared_client" {
-			creds[k] = v
-		}
-	}
-	creds = withMode(creds, mode)
+	creds := s.platformKeys(mode)
 	in := map[string]any{"owner_type": req.OwnerType, "owner_ref": "tenant:" + p.TenantID.String(), "currency": "NGN",
 		"business_email": req.BusinessEmail, "bvn": req.BVN, "business_name": req.BusinessName}
 	out, err := s.runAction(r.Context(), p.TenantID, c, creds, "create_wallet", "receive_money.create_wallet", in, key)
@@ -473,6 +486,12 @@ func (s *Server) issueAccountNumber(ctx context.Context, tenant uuid.UUID, c *co
 // runAction runs one of a connector's actions with the credentials given,
 // for the platform's own calls outside a run.
 func (s *Server) runAction(ctx context.Context, tenant uuid.UUID, c *connector.Connector, creds map[string]string, action, purpose string, in map[string]any, key string) (map[string]any, error) {
+	return s.runActionAgain(ctx, tenant, c, creds, action, in, key, 1, time.Time{})
+}
+
+// runActionAgain is runAction for one that may have been sent before:
+// attempt counts from 1, and first is when its key was first sent.
+func (s *Server) runActionAgain(ctx context.Context, tenant uuid.UUID, c *connector.Connector, creds map[string]string, action string, in map[string]any, key string, attempt int, first time.Time) (map[string]any, error) {
 	a := c.Actions[action]
 	if a == nil {
 		return nil, fmt.Errorf("%w: %s cannot %s", errConflict, c.Manifest.Name, action)
@@ -484,7 +503,7 @@ func (s *Server) runAction(ctx context.Context, tenant uuid.UUID, c *connector.C
 	hc := g.Client(egress.Policy{Tenant: tenant.String(), Hosts: c.Manifest.HostsFor(creds), Purpose: "connector:" + c.Manifest.ID}, 20*time.Second)
 	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	resp, err := a.Execute(cctx, connector.Request{Input: in, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: 1, IdempotencyKey: key})
+	resp, err := a.Execute(cctx, connector.Request{Input: in, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: attempt, IdempotencyKey: key, KeyFirstSent: first})
 	if err != nil {
 		return nil, err
 	}
@@ -1117,7 +1136,9 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	ref, created, err := s.Store.StartRun(r.Context(), runtime.StartRequest{
 		TenantID: p.TenantID, WorkflowID: *m.WithdrawWorkflow, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", DedupKey: "withdraw:" + key,
+		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", Pays: true, DedupKey: "withdraw:" + key,
+		// Its own money: an unpaid plan never holds it.
+		WhenUnpaid: runtime.UnpaidAlways,
 	})
 	if err != nil {
 		s.fail(w, r, err)

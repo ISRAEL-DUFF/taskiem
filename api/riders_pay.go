@@ -343,7 +343,7 @@ func (s *Server) payRiders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref, _, err := s.Store.StartRun(r.Context(), runtime.StartRequest{TenantID: p.TenantID, WorkflowID: *wf, Version: version, Environment: "prod",
-		Trigger: map[string]any{"type": "manual", "body": map[string]any{"batch_id": batch.String()}}, StartedBy: p.Actor(), TriggerID: trigger,
+		Trigger: map[string]any{"type": "manual", "body": map[string]any{"batch_id": batch.String()}}, StartedBy: p.Actor(), TriggerID: trigger, Pays: true,
 		DedupKey: "riders-pay:" + batch.String()})
 	if err != nil {
 		s.fail(w, r, err)

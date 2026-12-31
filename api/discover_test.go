@@ -508,14 +508,13 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 		t.Fatal("a Discover report took Mama's out of Explore")
 	}
 
-	// A newer report on a page comes first while no listing has three
-	// counting reports.
+	// The oldest waits first, while no listing has three counting reports.
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash, created_at)
-		VALUES (gen_random_uuid(), $1, 'storefront', gen_random_uuid(), 'other', decode(repeat('ab', 32), 'hex'), now() + interval '1 minute')`, choseID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'storefront', gen_random_uuid(), 'other', decode(repeat('ab', 32), 'hex'), now() - interval '1 hour')`, choseID); err != nil {
 		t.Fatal(err)
 	}
 	if q := queue(); q[0]["kind"] != "storefront" {
-		t.Fatalf("the newest first: %v", q[0])
+		t.Fatalf("the oldest first: %v", q[0])
 	}
 
 	// A reporter whose two earlier Discover reports were dismissed (and
@@ -574,6 +573,10 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 	// the reports are acted on, then shown again.
 	op.must(422, "POST", "/v1/ops/discover/"+biz+"/remove", map[string]any{"step_up": op.stepUp(a, "ops.discover.remove", biz)})
 	op.must(200, "POST", "/v1/ops/discover/"+biz+"/remove", map[string]any{"reason": "Selling something not allowed", "step_up": op.stepUp(a, "ops.discover.remove", biz)})
+	if st := op.must(200, "GET", "/v1/ops/discover/"+biz, nil); st["shown"] != false || st["why"] != "removed" || st["removed_note"] != "Selling something not allowed" ||
+		st["removed_by"] != "operator:moderator@taskiem.test" || st["removed_at"] == nil {
+		t.Errorf("why it is not shown: %v", st)
+	}
 	st := w.owner.must(200, "GET", "/v1/settings/discover", nil)
 	if st["hidden"] != "removed" || st["removed_note"] != "Selling something not allowed" || st["shown"] != false {
 		t.Fatalf("removed: %v", st)
@@ -589,6 +592,10 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 		t.Fatal("a removed listing came back")
 	}
 	op.must(200, "POST", "/v1/ops/discover/"+biz+"/restore", map[string]any{"step_up": op.stepUp(a, "ops.discover.restore", biz)})
+	if st := op.must(200, "GET", "/v1/ops/discover/"+biz, nil); st["shown"] != true || st["why"] != nil {
+		t.Errorf("shown again: %v", st)
+	}
+	op.must(404, "GET", "/v1/ops/discover/"+uuid.NewString(), nil)
 	if !found() {
 		t.Fatal("restored, not found")
 	}
@@ -612,13 +619,19 @@ func TestDiscoverReportsAndNotice(t *testing.T) {
 		t.Fatalf("the twelfth report: %v", out)
 	}
 
-	// A report on Mama's page still takes it out of Explore.
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash)
-		SELECT gen_random_uuid(), $1, 'storefront', s.id, 'other', decode(repeat('cd', 32), 'hex') FROM storefronts s WHERE s.tenant_id = $1`, w.biz); err != nil {
-		t.Fatal(err)
+	// Reports on Mama's page take it out of Explore once three different
+	// people have made them.
+	for n, person := range []string{"cd", "ce", "cf"} {
+		if !inExplore() {
+			t.Fatalf("%d people's reports on a page took it out of Explore", n)
+		}
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash)
+			SELECT gen_random_uuid(), $1, 'storefront', s.id, 'other', decode(repeat($2, 32), 'hex') FROM storefronts s WHERE s.tenant_id = $1`, w.biz, person); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if inExplore() {
-		t.Fatal("a report on a page no longer takes it out of Explore")
+		t.Fatal("three people's reports on a page do not take it out of Explore")
 	}
 }
 

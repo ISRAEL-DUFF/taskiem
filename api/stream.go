@@ -42,10 +42,17 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	deadline := time.Now().Add(30 * time.Minute)
+	checked := time.Now()
 	poll := time.NewTicker(300 * time.Millisecond)
 	defer poll.Stop()
 	lastWrite := time.Now()
 	for time.Now().Before(deadline) {
+		if time.Since(checked) >= s.pageLiveRecheck() {
+			if !s.stillIn(r, principalFrom(ctx)) {
+				return
+			}
+			checked = time.Now()
+		}
 		events, err := s.Store.HistoryAfter(ctx, ref, after, 500)
 		if err != nil {
 			if ctx.Err() == nil {

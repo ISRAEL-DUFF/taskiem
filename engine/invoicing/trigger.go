@@ -115,9 +115,10 @@ func (s *Invoices) startPaid(ctx context.Context, tenant, invoice, workflow uuid
 		return uuid.Nil, noLongerPaid, nil
 	}
 	st, err := s.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: workflow, Version: version, Environment: "prod",
-		Trigger: PaidTrigger(x, link), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: x.ID.String()})
+		Trigger: PaidTrigger(x, link), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: x.ID.String(),
+		WhenUnpaid: runtime.UnpaidUntilOrdersStop})
 	if le, ok := runtime.IsLimit(err); ok {
-		return uuid.Nil, "Not started: the plan's limit " + le.Limit + " was reached.", nil
+		return uuid.Nil, le.NotStarted(), nil
 	}
 	var ce *runtime.CapabilityError
 	switch {

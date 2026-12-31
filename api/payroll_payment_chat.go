@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -387,10 +388,13 @@ func (s *Server) sendPayslipItem(ctx context.Context, it whatsapp.OutboxItem, ne
 // runPayrollFunds runs PayrollFundsCheck hourly: it warns in the morning,
 // once a run and warning.
 func (s *Server) runPayrollFunds(ctx context.Context) {
+	s.jobBegan(ctx, jobwatch.PayrollFunds)
 	every(ctx, time.Hour, func() {
-		if _, err := s.PayrollFundsCheck(ctx, time.Now()); err != nil && ctx.Err() == nil {
+		_, err := s.PayrollFundsCheck(ctx, time.Now())
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("payroll: the morning funds check", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.PayrollFunds, err)
 	})
 }
 

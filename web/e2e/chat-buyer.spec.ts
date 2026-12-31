@@ -378,6 +378,7 @@ test("without leave to send orders, their shop is to look around", async ({ brow
   test.setTimeout(120_000);
   const { buyer, link, name } = await linked(browser, { width: 390, height: 844 });
   await trade(buyer, link, name);
+  await buyer.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await buyer.route("**/v1/me", async (r) => {
     const res = await r.fetch();
     const me = await res.json();

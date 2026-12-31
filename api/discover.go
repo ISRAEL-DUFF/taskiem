@@ -20,6 +20,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/discover"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
@@ -491,6 +492,29 @@ func (s *Server) putDiscoverSettings(w http.ResponseWriter, r *http.Request) {
 
 // --- the moderators ---
 
+// opsDiscoverStanding is GET /v1/ops/discover/{tenant}: whether customers
+// find the business in Discover and, when they do not, why.
+func (s *Server) opsDiscoverStanding(w http.ResponseWriter, r *http.Request) {
+	tenant, ok := opsID(w, r, "tenant", "business")
+	if !ok {
+		return
+	}
+	var out discover.Standing
+	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		out, err = discover.StandingTx(r.Context(), tx, tenant, s.previewDomain())
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, errNotFoundTenant.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // opsDiscoverAction is POST /v1/ops/discover/{tenant}/{remove,restore}: a
 // moderator takes a listing out of Discover (a reason is required; the
 // owners are told it) or puts it back. Open reports on it are acted on, or
@@ -545,7 +569,7 @@ func (s *Server) opsDiscoverAction(w http.ResponseWriter, r *http.Request) {
 	} else if out.WasRemoved {
 		// Restoring a listing that was not taken out only dismisses its
 		// reports: the owners have nothing to hear.
-		s.tellOwnersAt(r.Context(), tenant, "Your listing is back in Discover", "Taskiem put your listing back in Discover.", discover.SettingsPath)
+		s.tellOwnersGood(r.Context(), tenant, "Your listing is back in Discover", "Taskiem put your listing back in Discover.", discover.SettingsPath)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "shown": out.Shown, "hidden": out.Hidden})
 }
@@ -568,10 +592,13 @@ func (s *Server) DiscoverTick(ctx context.Context) error {
 
 // RunDiscover runs DiscoverTick every minute until ctx ends.
 func (s *Server) RunDiscover(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.Discover)
 	for {
-		if err := s.DiscoverTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.DiscoverTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("discover", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Discover, err)
 		select {
 		case <-ctx.Done():
 			return nil

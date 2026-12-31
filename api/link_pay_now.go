@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -17,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -383,9 +385,13 @@ func (s *Server) closeUnpaid(ctx context.Context, seller, id uuid.UUID) error {
 // --- money going back ---
 
 // refundUnknownFor is how long a refund whose end the wallet never said is
-// asked for again under the same key; then the seller looks and settles it
-// by hand, as the key may no longer be known.
-const refundUnknownFor = 20 * time.Hour
+// asked for again under the same key; then the wallet's records say whether
+// it went. With no answer from those either by refundGiveUp, the seller looks
+// and settles it by hand.
+const (
+	refundUnknownFor = 20 * time.Hour
+	refundGiveUp     = 72 * time.Hour
+)
 
 // refundWalletsOf are the seller's and the buyer's Taskiem wallets and
 // whether money can go from one to the other: both are open, of the same
@@ -413,18 +419,34 @@ func (s *Server) refundWalletsOf(ctx context.Context, seller, buyer uuid.UUID) (
 // then cancelled goes back from the seller's Taskiem wallet to the
 // buyer's, at once and free. Too little in the seller's wallet, it waits
 // for more and goes by itself; with no wallet to wallet way, the seller is
-// asked to send it back. Asked again after an answer that never came, it
-// is asked under the same key: it goes once.
+// asked to send it back. While Taskiem holds payments out of the seller's
+// wallet, it waits too; one asked for before is only looked up then. Asked
+// again after an answer that never came, it is asked under the same key: it
+// goes once.
 func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) error {
 	var r links.OrderRefund
-	open := false
+	open, onHold := false, false
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
 		var err error
 		if r, err = links.RefundTx(ctx, tx, id); err != nil && !errors.Is(err, links.ErrNotFound) {
 			return err
 		}
 		if open = err == nil && (r.Status == stock.RefundDue || r.Status == stock.RefundShort); open {
-			return nil
+			if r.Entry == nil {
+				return nil
+			}
+			// Payments out of the seller's wallet are on hold: no run's step
+			// asks here, so this does. It goes by itself once they are not.
+			held, err := payouts.Check(ctx, tx, seller, true)
+			if err != nil || held == nil {
+				return err
+			}
+			// It may have gone already: that is asked, and nothing is sent.
+			if onHold = r.Asked; onHold {
+				return nil
+			}
+			open = false
+			return links.RefundLaterTx(ctx, tx, r)
 		}
 		return links.Undue(ctx, tx, seller, "refund", id)
 	}); err != nil || !open {
@@ -462,11 +484,12 @@ func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) erro
 		can = err == nil && rl.Maps("pay_wallet")
 	}
 	if !can {
-		if r.Asked && time.Since(*r.AskedAt) < refundUnknownFor {
+		if r.Asked && (onHold || time.Since(*r.AskedAt) < refundGiveUp) {
 			return errors.New("the wallet a refund went from cannot be asked how it ended just now")
 		}
 		return hold(stock.RefundByHand, 0)
 	}
+	again := r.Asked
 	if !r.Asked {
 		if have, ok := s.payBalance(ctx, seller, rl); ok && have < r.AmountKobo {
 			return hold(stock.RefundShort, r.AmountKobo-max(have, 0))
@@ -478,8 +501,31 @@ func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) erro
 		r.Asked, r.AskedAt = true, &now
 	}
 	in := map[string]any{"source": from, "wallet_id": to, "amount_kobo": r.AmountKobo, "currency": "NGN", "narration": "Refund for order " + r.Reference}
-	out, err := rails.Call(ctx, seller, rl, "pay_wallet", in,
-		effects.KeyInput{TenantID: seller.String(), Seed: "order-refund:" + id.String(), StepID: "refund", AttemptGroup: r.Attempt})
+	key := effects.KeyInput{TenantID: seller.String(), Seed: "order-refund:" + id.String(), StepID: "refund", AttemptGroup: r.Attempt}
+	var out map[string]any
+	switch {
+	case onHold:
+		out, err = rails.Look(ctx, seller, rl, "pay_wallet", in, key)
+		if errors.Is(err, connector.ErrNotFound) {
+			return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error { return links.RefundUnaskedTx(ctx, tx, r) })
+		}
+		if err != nil {
+			return fmt.Errorf("payments out are on hold, and what became of a refund asked for before is not known yet: %w", err)
+		}
+	case again:
+		out, err = rails.CallAgain(ctx, seller, rl, "pay_wallet", in, key, *r.AskedAt)
+	default:
+		out, err = rails.Call(ctx, seller, rl, "pay_wallet", in, key)
+	}
+	if err != nil && !errors.Is(err, effects.ErrFatal) && time.Since(*r.AskedAt) >= refundUnknownFor {
+		found, lost := rails.Look(ctx, seller, rl, "pay_wallet", in, key)
+		switch {
+		case lost == nil:
+			out, err = found, nil
+		case !errors.Is(lost, connector.ErrNotFound) && time.Since(*r.AskedAt) < refundGiveUp:
+			return lost
+		}
+	}
 	switch {
 	case err != nil && strings.Contains(err.Error(), "INSUFFICIENT_FUNDS"):
 		have, _ := s.payBalance(ctx, seller, rl)

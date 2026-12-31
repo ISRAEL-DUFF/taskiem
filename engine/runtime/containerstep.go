@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // ContainerSecondsThisMonth is what a tenant's container steps ran this
@@ -222,10 +223,13 @@ func (w *Worker) watchCancel(ctx context.Context, p *plan, cancel context.Cancel
 func (w *Worker) sweep(ctx context.Context, sw container.Sweeper) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	jobwatch.Began(ctx, w.Store.Pool, w.Logger, jobwatch.Containers)
 	for {
-		if err := sw.Sweep(ctx); err != nil && ctx.Err() == nil {
+		err := sw.Sweep(ctx)
+		if err != nil && ctx.Err() == nil {
 			w.Logger.Warn("container sweep failed", "err", err)
 		}
+		jobwatch.Beat(ctx, w.Store.Pool, w.Logger, jobwatch.Containers, err)
 		select {
 		case <-ctx.Done():
 			return

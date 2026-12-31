@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/lru"
@@ -123,6 +124,9 @@ type Platform struct {
 	// Meter counts template messages per tenant against the plan's
 	// allowance (spec 16); nil counts nothing.
 	Meter Meter
+	// Costs counts the templates Taskiem pays for: this number's, never a
+	// business's own.
+	Costs *costs.Recorder
 	// Secrets reads tenants' own numbers' credentials from their vaults;
 	// nil turns own numbers off (everything goes from this number).
 	Secrets Secrets
@@ -333,6 +337,9 @@ func (p *Platform) SendTemplate(ctx context.Context, tenant uuid.UUID, number st
 		}
 	}
 	id, err := p.Client.SendTemplate(ctx, number, t, p.Config.Language, vars, payloads)
+	if !p.Own() {
+		p.Costs.Template(Category(t), number, t.Name == TplOTP.Name, err)
+	}
 	if err == nil && metered {
 		if merr := p.Meter.Record(ctx, tenant, t); merr != nil && p.Logger != nil {
 			p.Logger.Error("whatsapp: counting a template", "template", t.Name, "err", merr)

@@ -3,7 +3,9 @@ package alerts
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"testing"
@@ -91,5 +93,61 @@ func TestSMTPEnvelope(t *testing.T) {
 	lines := strings.Join(<-got, "\n")
 	if !strings.Contains(lines, "MAIL FROM:<noreply@xenibase.ng>") || !strings.Contains(lines, "DATA From: Taskiem <noreply@xenibase.ng>") {
 		t.Fatalf("the server saw:\n%s", lines)
+	}
+}
+
+// Check signs in and leaves without a message; an address the server
+// refuses is no fault of the server's.
+func TestSMTPCheck(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	got := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			r, seen := bufio.NewReader(conn), ""
+			_, _ = conn.Write([]byte("220 fake ESMTP\r\n"))
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					break
+				}
+				word := strings.ToUpper(strings.Fields(line)[0])
+				seen += word + " "
+				answer := "250 ok"
+				switch word {
+				case "RCPT":
+					answer = "550 no such person"
+				case "QUIT":
+					answer = "221 bye"
+				}
+				_, _ = conn.Write([]byte(answer + "\r\n"))
+			}
+			_ = conn.Close()
+			got <- seen
+		}
+	}()
+	m := &SMTPMailer{URL: &url.URL{Scheme: "smtp", Host: ln.Addr().String()}}
+	if err := m.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if seen := <-got; seen != "EHLO NOOP QUIT " {
+		t.Errorf("the check said %q", seen)
+	}
+	err = m.Send(context.Background(), "a@taskiem.test", []string{"b@acme.test"}, []byte("x"))
+	var re *RecipientError
+	var tp *textproto.Error
+	if !errors.As(err, &re) || !errors.As(err, &tp) || tp.Code != 550 {
+		t.Errorf("a refused address: %v", err)
+	}
+	_ = ln.Close()
+	if err := m.Check(context.Background()); err == nil {
+		t.Error("a server that is gone passes")
 	}
 }

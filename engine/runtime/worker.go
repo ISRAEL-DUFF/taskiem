@@ -34,9 +34,12 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -141,7 +144,11 @@ type Worker struct {
 	// passed, so a stalled worker cannot send after another has re-sent.
 	CallTimeout time.Duration
 	Hooks       *Hooks
+	Calls       *stuckwatch.Recorder // counts how the services answer; nil counts nothing
+	Switches    *switches.Watch      // what staff switched off for everyone; nil: nothing
 	Logger      *slog.Logger
+	// Accounts are the bank accounts nothing is paid to.
+	Accounts payouts.Accounts
 	// Drain is how long in-flight steps may run on after shutdown begins
 	// before they are cancelled (spec 15.4); default 30s. Nothing new is
 	// claimed once shutdown begins.
@@ -485,6 +492,7 @@ type plan struct {
 	sched    history.ScheduledPayload
 	pins     map[string]string // connector versions the run started with
 	stepType string
+	schedAt  time.Time // when this attempt was scheduled
 	class    effects.Class
 	conn     *connector.Connector
 	action   string
@@ -603,12 +611,39 @@ func (w *Worker) run(ctx context.Context, c claim, target, outcome *string) erro
 		}
 	}
 	*outcome = "completed"
+	var fp history.FailedPayload
 	if result.Type == history.StepFailed {
-		var fp history.FailedPayload
 		_ = json.Unmarshal(result.Payload, &fp)
 		*outcome = "failed_" + fp.Error.Next
 	}
+	w.countCall(p, result, fp.Error)
 	return w.finish(ctx, p, &result)
+}
+
+// countCall counts what a call to a service that comes with Taskiem came to
+// (Connected services in the staff console). A business's own connector is
+// its own affair, and a step that asked nobody says nothing.
+func (w *Worker) countCall(p *plan, result history.Event, e history.Error) {
+	if w.Calls == nil || p.conn == nil || len(p.conn.Manifest.Hosts()) == 0 || p.mode != modeSend && p.mode != modeReconcile {
+		return
+	}
+	if _, ours := w.Registry.Get(p.conn.Ref()); !ours {
+		return
+	}
+	res := stuckwatch.Answered
+	if result.Type == history.StepFailed {
+		switch e.Kind {
+		case effects.KindRetryable.String(), effects.KindNotSent.String(), effects.KindUnknownOutcome.String():
+			res = stuckwatch.Failed
+		case effects.KindFatal.String():
+			res = stuckwatch.Refused
+		case effects.KindIndeterminate.String():
+			// It answered, and does not know yet.
+		default:
+			return // a key of the business's own, and other things asked before
+		}
+	}
+	w.Calls.Called(p.c.tenant, p.conn.Ref(), res, e.Message)
 }
 
 // stopped is what an attempt records when it was refused leave to send
@@ -756,6 +791,7 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 						return err
 					}
 					found = true
+					p.schedAt = e.RecordedAt
 				}
 			case history.StepCompleted:
 				p.mode = modeDone
@@ -824,8 +860,35 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 			p.mode = modeDone
 			return w.recordFailure(ctx, tx, p, "fatal", err.Error())
 		}
+		// What it asks is switched off for everyone
+		// (docs/operator-console.md#emergency-switches): it waits until it
+		// is on again, a day at most, and nothing is sent meanwhile. A
+		// payment is not kept for later (decision 0085).
+		off, err := w.switchedOff(ctx, p)
+		if err != nil {
+			return err
+		}
+		if off != nil && len(intents) == 0 {
+			if pays := p.conn != nil && payouts.Sends(p.conn.Manifest, p.action); pays || dbNow.Sub(p.schedAt) > offWait {
+				p.mode = modeDone
+				return w.recordFailure(ctx, tx, p, "fatal", off.Error())
+			}
+			return &rateLimited{wait: heldRetry}
+		}
 		if !p.class.IsWrite() {
 			return takeRate(ctx, tx, p)
+		}
+		// Payments out on hold (docs/operator-console.md#payouts-on-hold):
+		// money nothing was sent for yet is not sent. A payment sent before
+		// the hold, maybe, is only asked after; sending it again, which its
+		// key makes the same payment, waits until the hold is off.
+		held, err := w.payoutHeld(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		if held != nil && len(intents) == 0 {
+			p.mode = modeDone
+			return w.recordFailure(ctx, tx, p, "fatal", held.Error())
 		}
 
 		// Choose how to proceed from what earlier attempts left behind.
@@ -899,8 +962,14 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 				return w.recordFailure(ctx, tx, p, history.KindNotApplied, "no attempt reached the provider under the key in force, and the step is not sent again: it was stopped")
 			}
 		}
+		if off != nil && p.mode != modePark {
+			return &rateLimited{wait: heldRetry} // to ask after it, too, is a call
+		}
 		if p.mode != modeSend {
 			return nil
+		}
+		if held != nil {
+			return &rateLimited{wait: heldRetry}
 		}
 		// A token before the intent: a write that must wait is not open.
 		if err := takeRate(ctx, tx, p); err != nil {
@@ -1002,6 +1071,65 @@ func (w *Worker) resolveExecutor(ctx context.Context, p *plan) error {
 		return fmt.Errorf("step type %q has no executor in this engine version", p.stepType)
 	}
 	return nil
+}
+
+// heldRetry is how often a payment that may have been sent already, and
+// would be sent again, looks whether the hold on payments out is off.
+const heldRetry = time.Minute
+
+// offWait is how long a step waits for what staff switched off, before it
+// fails: what it is about has passed by then.
+const offWait = 24 * time.Hour
+
+// switchedOff is that the step's service, or AI for one that asks a model,
+// is switched off for everyone; nil when it is on.
+func (w *Worker) switchedOff(ctx context.Context, p *plan) (*switches.OffError, error) {
+	var s switches.Switch
+	switch {
+	case p.conn != nil:
+		s = switches.Switch{What: switches.Connector, Name: p.conn.Manifest.ID}
+	case p.stepType == "ai":
+		s = switches.Switch{What: switches.AI}
+	default:
+		return nil, nil
+	}
+	err := w.Switches.Check(ctx, s)
+	off := (*switches.OffError)(nil)
+	if errors.As(err, &off) {
+		if p.conn != nil {
+			off.Label = p.conn.Manifest.Name
+		}
+		return off, nil
+	}
+	return nil, err
+}
+
+// payoutHeld is the hold that stops what the step sends, nil when nothing
+// does or it sends no money.
+func (w *Worker) payoutHeld(ctx context.Context, tx pgx.Tx, p *plan) (*payouts.Held, error) {
+	if p.conn == nil || !payouts.Sends(p.conn.Manifest, p.action) {
+		return nil, nil
+	}
+	held, err := payouts.Check(ctx, tx, p.c.tenant, walletStep(p.sched.Connector, p.sched.Connection))
+	if held != nil || err != nil || !w.Accounts.Ready() {
+		return held, err
+	}
+	to, err := payouts.To(p.sched.Input, func(v any) (any, error) {
+		if !pii.IsEnvelope(v) || w.Store.PII == nil {
+			return v, nil
+		}
+		return w.Store.PII.OpenTx(ctx, tx, p.c.tenant, v.(map[string]any))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return w.Accounts.Check(ctx, tx, to)
+}
+
+// walletStep is that a step acts on a Taskiem wallet: iswallet on Taskiem's
+// own client. A step that names no connection may.
+func walletStep(ref, connection string) bool {
+	return strings.HasPrefix(ref, "iswallet@") && (connection == "" || connection == secrets.PlatformName)
 }
 
 func (w *Worker) fence(ctx context.Context, tx pgx.Tx, c claim) error {
@@ -1227,107 +1355,114 @@ func (w *Worker) record(ctx context.Context, p *plan, outcome *history.Event) er
 		if outcome == nil {
 			return nil
 		}
-		// A copy: this function can run more than once (a failover), and
-		// each pass must start from what the call returned, not from what
-		// the pass before made of it.
-		ev := *outcome
-		result := &ev
-		// The history cannot hold a NUL character (jsonb refuses it): one
-		// in what a provider or a script returned is replaced.
-		raw, err := dropNUL(result.Payload)
+		return w.recordOutcome(ctx, tx, p, outcome)
+	})
+}
+
+// recordOutcome appends how a step's attempt ended to the run and does
+// all that follows from it (a payout's money log entry, the wallet paid,
+// the accounts paid, the next decision), in the caller's transaction.
+func (w *Worker) recordOutcome(ctx context.Context, tx pgx.Tx, p *plan, outcome *history.Event) error {
+	// A copy: record's transaction can run more than once (a failover), and
+	// each pass must start from what the call returned, not from what
+	// the pass before made of it.
+	ev := *outcome
+	result := &ev
+	// The history cannot hold a NUL character (jsonb refuses it): one
+	// in what a provider or a script returned is replaced.
+	raw, err := dropNUL(result.Payload)
+	if err != nil {
+		return err
+	}
+	result.Payload = raw
+	if len(p.scrub) > 0 {
+		// A provider error or a script may repeat a secret (an API key in
+		// a URL, a token echoed back): it is replaced before it is written.
+		raw, err := scrubSecrets(result.Payload, p.scrub)
 		if err != nil {
 			return err
 		}
 		result.Payload = raw
-		if len(p.scrub) > 0 {
-			// A provider error or a script may repeat a secret (an API key in
-			// a URL, a token echoed back): it is replaced before it is written.
-			raw, err := scrubSecrets(result.Payload, p.scrub)
+	}
+	if len(p.drift) > 0 && result.Type == history.StepCompleted {
+		if err := w.recordDrift(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	proj := result.Type == history.StepCompleted && projected(p)
+	*result = project(p, *result)
+	// The payout told first: a payment it pays then knows its payout,
+	// so the money log's entry for it says what it was for.
+	if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.recordPayout(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
+		return err
+	}
+	var payload any = result.Payload
+	if w.Store.PII != nil {
+		// Personal data in what the provider returned is sealed before it
+		// is written: values seen earlier in the run, and values the
+		// detectors recognise (spec 9.3). Free text is masked.
+		v, err := expr.DecodeJSON(result.Payload)
+		if err != nil {
+			return err
+		}
+		redactText(v, p.taint)
+		var paths []pii.Path
+		switch {
+		case result.Type == history.StepCompleted && proj:
+			paths = capabilityOutputPaths(p)
+		case result.Type == history.StepCompleted:
+			paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
+			// A data table's rows: only its personal columns
+			// (datatables.StepRows), by its definition now.
+			if v, paths, err = sealTableRows(ctx, w.Store.PII, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
+				return err
+			}
+		}
+		if v, err = pii.Seal(ctx, w.Store.PII, tx, p.c.tenant, v, paths, p.taint); err != nil {
+			return err
+		}
+		if payload, err = pii.SealDetected(ctx, w.Store.PII, tx, p.c.tenant, v, p.taint); err != nil {
+			return err
+		}
+	}
+	if _, err := appendEvent(ctx, tx, p.c.run, result.Type, result.StepID, result.Attempt, payload, history.OriginWorker); err != nil {
+		return err
+	}
+	if result.Type == history.StepFailed {
+		var fp history.FailedPayload
+		_ = json.Unmarshal(result.Payload, &fp)
+		if fp.Error.Next == "park" {
+			tag, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1 AND status NOT IN ('completed', 'failed', 'cancelled')`, p.c.run)
 			if err != nil {
 				return err
 			}
-			result.Payload = raw
-		}
-		if len(p.drift) > 0 && result.Type == history.StepCompleted {
-			if err := w.recordDrift(ctx, tx, p); err != nil {
-				return err
-			}
-		}
-		proj := result.Type == history.StepCompleted && projected(p)
-		*result = project(p, *result)
-		// The payout told first: a payment it pays then knows its payout,
-		// so the money log's entry for it says what it was for.
-		if err := w.tellPayoutSent(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.recordPayout(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.keepWalletTransfer(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		if err := w.rememberPaidAccounts(ctx, tx, p, *result); err != nil {
-			return err
-		}
-		var payload any = result.Payload
-		if w.Store.PII != nil {
-			// Personal data in what the provider returned is sealed before it
-			// is written: values seen earlier in the run, and values the
-			// detectors recognise (spec 9.3). Free text is masked.
-			v, err := expr.DecodeJSON(result.Payload)
-			if err != nil {
-				return err
-			}
-			redactText(v, p.taint)
-			var paths []pii.Path
-			switch {
-			case result.Type == history.StepCompleted && proj:
-				paths = capabilityOutputPaths(p)
-			case result.Type == history.StepCompleted:
-				paths = outputPIIPaths(p.conn, p.action) // what the manifest declares personal
-				// A data table's rows: only its personal columns
-				// (datatables.StepRows), by its definition now.
-				if v, paths, err = sealTableRows(ctx, w.Store.PII, tx, p.c.tenant, v, tableRows(p.sched, p.env, true), paths, p.taint); err != nil {
-					return err
-				}
-			}
-			if v, err = pii.Seal(ctx, w.Store.PII, tx, p.c.tenant, v, paths, p.taint); err != nil {
-				return err
-			}
-			if payload, err = pii.SealDetected(ctx, w.Store.PII, tx, p.c.tenant, v, p.taint); err != nil {
-				return err
-			}
-		}
-		if _, err := appendEvent(ctx, tx, p.c.run, result.Type, result.StepID, result.Attempt, payload, history.OriginWorker); err != nil {
-			return err
-		}
-		if result.Type == history.StepFailed {
-			var fp history.FailedPayload
-			_ = json.Unmarshal(result.Payload, &fp)
-			if fp.Error.Next == "park" {
-				tag, err := tx.Exec(ctx, `UPDATE runs SET status = 'needs_reconciliation' WHERE id = $1 AND status NOT IN ('completed', 'failed', 'cancelled')`, p.c.run)
-				if err != nil {
-					return err
-				}
-				if tag.RowsAffected() == 1 {
-					if err := QueueOutcome(ctx, tx, p.c.run, "needs_reconciliation"); err != nil {
-						return err
-					}
-				}
-			}
-			if fp.Error.Kind == KindKeyUnavailable {
-				mode := "send"
-				if p.mode == modeReconcile {
-					mode = "reconcile"
-				}
-				if _, err := tx.Exec(ctx, `INSERT INTO key_parked_steps (tenant_id, run_id, step_id, attempt, mode) VALUES ($1, $2, $3, $4, $5)
-					ON CONFLICT DO NOTHING`, p.c.tenant, p.c.run, p.c.step, p.c.attempt, mode); err != nil {
+			if tag.RowsAffected() == 1 {
+				if err := QueueOutcome(ctx, tx, p.c.run, "needs_reconciliation"); err != nil {
 					return err
 				}
 			}
 		}
-		return w.Store.decideInline(ctx, tx, RunRef{ID: p.c.run, TenantID: p.c.tenant})
-	})
+		if fp.Error.Kind == KindKeyUnavailable {
+			mode := "send"
+			if p.mode == modeReconcile {
+				mode = "reconcile"
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO key_parked_steps (tenant_id, run_id, step_id, attempt, mode) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT DO NOTHING`, p.c.tenant, p.c.run, p.c.step, p.c.attempt, mode); err != nil {
+				return err
+			}
+		}
+	}
+	return w.Store.decideInline(ctx, tx, RunRef{ID: p.c.run, TenantID: p.c.tenant})
 }
 
 // reconcile asks the provider whether an earlier attempt's effect happened.
@@ -1384,7 +1519,16 @@ func (w *Worker) reconcile(ctx context.Context, p *plan) (history.Event, error) 
 		}
 		// Retried only when it certainly did not commit: a second
 		// EffectIntent must never be appended.
-		err := db.InTenantTxRetry(ctx, w.Store.Pool, []uuid.UUID{p.c.tenant}, false, func(tx pgx.Tx) error { return w.recordIntent(ctx, tx, p) })
+		var held *payouts.Held
+		err := db.InTenantTxRetry(ctx, w.Store.Pool, []uuid.UUID{p.c.tenant}, false, func(tx pgx.Tx) (err error) {
+			if held, err = w.payoutHeld(ctx, tx, p); err != nil || held != nil {
+				return err
+			}
+			return w.recordIntent(ctx, tx, p)
+		})
+		if held != nil && err == nil {
+			return notApplied(p.c, held.Error()), nil
+		}
 		if errors.Is(err, errCancelled) && p.owes {
 			// Stopped while it was asking: the answer still stands.
 			return notApplied(p.c, gone), nil

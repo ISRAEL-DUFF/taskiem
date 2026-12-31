@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/billing"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 // Reading a photo with AI (I3): a phone or a browser reads a photo's text
@@ -135,6 +136,10 @@ func (s *Server) readPhotoAI(w http.ResponseWriter, r *http.Request) {
 	}
 	if !on {
 		s.payFail(w, r, refusePay(http.StatusConflict, "off", "Reading photos with AI is off: an owner can turn it on in Settings."))
+		return
+	}
+	if err := s.Switches.AI(ctx); err != nil {
+		s.payFail(w, r, refusePay(http.StatusLocked, switches.Code, "Taskiem has paused AI for everyone for now: type the details in."))
 		return
 	}
 	if !s.limiter("photo-ai:"+p.Actor(), time.Hour/photoAIPerHour, photoAIPerHour).Allow() {
