@@ -146,6 +146,7 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   testWidgets('Refund an order: the ones due, then the sheet; by card, through Paystack', (t) async {
     final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.refund, now: () => DateTime.utc(2026, 12, 9, 9)));

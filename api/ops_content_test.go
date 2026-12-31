@@ -264,6 +264,8 @@ func TestTermsArePublishedByTwoFromADay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Signed up before: in a new text's first hour a sign-up names its versions.
+	ada := w.tenant(t, "Ada Stores", "ada@stores.test")
 	start("terms", -1)
 	if n := now(); n["terms"] != testTerms.Version || n["url"] != testTerms.URL {
 		t.Errorf("only one is published, and people are asked for %v", n)
@@ -274,7 +276,6 @@ func TestTermsArePublishedByTwoFromADay(t *testing.T) {
 	}
 	// They came into force today: an answer that names no versions may be to
 	// the ones before.
-	ada := w.tenant(t, "Ada Stores", "ada@stores.test")
 	if st, out := ada.do("POST", "/v1/me/terms", map[string]any{"accept": true}); st != 409 || out["terms_changed"] != true {
 		t.Errorf("no versions, on the day: %d %v", st, out)
 	}

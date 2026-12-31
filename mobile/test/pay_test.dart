@@ -21,7 +21,6 @@ import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/connect.dart' show openTaskiemLink;
-import 'package:taskiem/chat/invoices_page.dart' show shortDayNow;
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
 import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/chat/payments_page.dart';
@@ -34,7 +33,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'guidelines.dart';
 import 'looks.dart';
 import 'passkey_test.dart' show FakePasskeys;
-import 'support.dart' show loadFonts, snap, typePin;
+import 'support.dart' show holdWords, loadFonts, snap, typePin;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -192,10 +191,8 @@ class _HostState extends State<_Host> {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
   setUp(() => TkField.debugHideCaret = true);
-  // The dates' year is said only when it is not this one.
-  setUp(() => shortDayNow = () => DateTime.utc(2026, 11, 25));
-  tearDown(() => shortDayNow = DateTime.now);
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {

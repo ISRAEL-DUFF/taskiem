@@ -80,10 +80,11 @@ async function payApi(page: Page) {
       if (url.pathname === "/v1/payments/read") {
         const text = String(body.text ?? "");
         if (text === NEW) return json(r, 200, { found: true, account_number: "0123456789", amount_kobo: 4_500_000, name: "Chidi Okafor", likely: banks.slice(0, 3) });
+        // This year in Lagos, so the day is said without its year.
         if (text === PAID)
           return json(r, 200, {
             found: true, account_number: "0987654321", bank_name: "Guaranty Trust Bank", bank_code: "058",
-            paid: { id: "p0", amount_kobo: 4_500_000, status: "paid", at: `${new Date().getFullYear()}-11-03T10:00:00Z` },
+            paid: { id: "p0", amount_kobo: 4_500_000, status: "paid", at: `${new Date(Date.now() + 3_600_000).getUTCFullYear()}-11-03T10:00:00Z` },
           });
         if (text === SAVED) return json(r, 200, { found: true, account_number: "0555555555", bank_name: "OPay Digital Services", bank_code: "96", payee: "chidi" });
         return json(r, 200, { found: false });

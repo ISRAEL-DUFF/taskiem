@@ -46,7 +46,7 @@ import 'money_sheets.dart' show InvoiceActions, invoiceActions, invoicePath, inv
 import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSaved, pickSavedDate;
 import 'storefront_orders_page.dart' show isMasked;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show CardTone, naira, wordsNow;
 import '../kit/mobile.dart';
 import '../kit/icon.dart';
 import '../kit/tap_area.dart';
@@ -81,15 +81,12 @@ const invoiceFilters = [
 
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/// The clock [shortDay] tells this year by (a test's own).
-DateTime Function() shortDayNow = DateTime.now;
-
 /// A date short, as a phone says it: "12 Nov", with the year only when it
 /// is not this one.
 String shortDay(String ymd, [DateTime? now]) {
   final d = DateTime.tryParse('${ymd.length >= 10 ? ymd.substring(0, 10) : ymd}T00:00:00Z');
   if (d == null) return '';
-  final year = (now ?? shortDayNow()).toUtc().add(const Duration(hours: 1)).year;
+  final year = (now ?? wordsNow()).toUtc().add(const Duration(hours: 1)).year;
   return '${d.day} ${_mon[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }
 
@@ -392,7 +389,7 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
         letters: name.isEmpty ? '?' : name,
         sub: [
           '${x['number']}',
-          if (part) '${naira(_int(x['due_kobo']))} still due' else if (_str(x['due_on']).isNotEmpty) 'due ${dueShort(x['due_on'], x['due_time'], DateTime.now())}',
+          if (part) '${naira(_int(x['due_kobo']))} still due' else if (_str(x['due_on']).isNotEmpty) 'due ${dueShort(x['due_on'], x['due_time'], wordsNow())}',
         ].join(' · '),
         amountKobo: _int(x['total_kobo']),
         status: st.label,
@@ -734,7 +731,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
   Widget _hero(Map<String, dynamic> x, InvoiceActions may, String link) {
     final h = invoiceHero(x);
     final status = _str(x['status']);
-    final due = dueShort(x['due_on'], x['due_time'], DateTime.now());
+    final due = dueShort(x['due_on'], x['due_time'], wordsNow());
     final late = status == 'overdue';
     final name = _str(_map(x['customer'])['name']);
     final send = may.send ? 'Send' : (may.sendAgain ? 'Send again' : null);

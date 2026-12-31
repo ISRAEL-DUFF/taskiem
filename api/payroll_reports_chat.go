@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,6 +98,22 @@ func scheduleKindOf(word string) string {
 
 var scheduleTitles = map[string]string{"paye": "PAYE", "pension": "pension", "nhf": "NHF", "nhis": "NHIS"}
 
+// payrollMonthNamed is whether a month was said by its name ("november"),
+// not as this one or the next.
+func payrollMonthNamed(month string) bool {
+	m := strings.ToLower(strings.TrimSpace(month))
+	return m != "" && !strings.HasPrefix(m, "this") && m != "the" && m != "next"
+}
+
+// yearBefore is the same month a year earlier ("2027-11": "2026-11").
+func yearBefore(period string) string {
+	at, err := time.Parse("2006-01", period)
+	if err != nil {
+		return period
+	}
+	return at.AddDate(-1, 0, 0).Format("2006-01")
+}
+
 // payrollScheduleChat finds the newest schedule of a kind (for a month, if
 // named) and gives its total and a link; with one schedule a PFA, a
 // month's pension is said as one total.
@@ -117,22 +134,24 @@ func (s *Server) payrollScheduleChat(ctx context.Context, c *chat, word, month, 
 	if err != nil {
 		return s.sayReportRefused(ctx, c, s.reportsSays(ctx, c.p, err))
 	}
-	// The month asked for; a month named without a year that has none yet
-	// may be last year's.
+	// A month named without a year is the latest one there is: last year's
+	// where this year's has none yet ("november" asked in January).
+	has := func(p string) bool {
+		return slices.ContainsFunc(list, func(rm payrolla.Remittance) bool { return rm.Period == p && scheduleKind(rm.Authority) == kind })
+	}
+	if year == "" && !has(period) && payrollMonthNamed(month) {
+		now := time.Now().In(lagos()).Format("2006-01")
+		if back := yearBefore(period); has(back) || period > now {
+			period = back
+		}
+	}
 	var found []payrolla.Remittance
 	for _, rm := range list {
 		if scheduleKind(rm.Authority) != kind {
 			continue
 		}
-		switch {
-		case period == "":
-			if len(found) == 0 || found[0].Period == rm.Period {
-				found = append(found, rm)
-			}
-		case rm.Period == period, year == "" && len(found) == 0 && len(rm.Period) == 7 && rm.Period[5:] == period[5:]:
-			if len(found) == 0 || found[0].Period == rm.Period {
-				found = append(found, rm)
-			}
+		if rm.Period == period || period == "" && (len(found) == 0 || found[0].Period == rm.Period) {
+			found = append(found, rm)
 		}
 	}
 	title := scheduleTitles[kind]

@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/invoices_page.dart' show shortDayNow;
 import 'package:taskiem/chat/purchases_page.dart';
 import 'package:taskiem/chat/treat_line.dart' show Treat, TreatChoices, askUses, usesQuestion;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
@@ -93,9 +92,7 @@ Map<String, dynamic> _line(int at, String item, {int quantity = 2, int received 
 
 void main() {
   setUpAll(loadFonts);
-  // The dates' year is said only when it is not this one.
-  setUp(() => shortDayNow = () => DateTime.utc(2026, 11, 25));
-  tearDown(() => shortDayNow = DateTime.now);
+  holdWords();
 
   test('an order in words; what may be done with it', () {
     expect(sellerLine(_purchase(seller: 'changed')), 'Bayo Rice Mills asks to change it.');

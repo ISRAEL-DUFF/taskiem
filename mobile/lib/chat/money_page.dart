@@ -63,7 +63,7 @@ import 'stock_page.dart' show feeTyped;
 import 'pages_page.dart' show PlacedPages;
 import 'thread.dart' show showHeadMenu;
 import 'transactions_page.dart' show Movement, openTransaction, openTransactions, txPeriodFrom, txRow;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show CardTone, naira, wordsNow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -1560,7 +1560,7 @@ String _shortDay(String iso) {
   final d = dateLabel(iso);
   if (d.isEmpty) return '';
   final p = d.split(' ');
-  return '${p[0]} ${p[1].substring(0, 3)}${p[2] == '${DateTime.now().year}' ? '' : ' ${p[2]}'}';
+  return '${p[0]} ${p[1].substring(0, 3)}${p[2] == '${wordsNow().year}' ? '' : ' ${p[2]}'}';
 }
 
 /// How a leak was closed, in a sheet: recovered (how much), written off,

@@ -43,7 +43,7 @@ import 'tags.dart' show unitPlural;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
 import 'order_pay.dart' show PayHowPick;
-import 'words.dart' show dayWords, naira;
+import 'words.dart' show dayWords, naira, wordsNow;
 
 /// Where the sheet starts: an item in the bag, a past order's lines, a
 /// category picked in "@", or Make an offer from its tile.
@@ -869,7 +869,7 @@ class _OrderSheetState extends State<OrderSheet> {
     final at = DateTime.tryParse(last['created_at'] as String? ?? '')?.toLocal();
     return <String>[
       '${said.join(', ')}${lines.length > 3 ? ' and ${lines.length - 3} more' : ''}',
-      if (at != null) dayWords(at, DateTime.now()),
+      if (at != null) dayWords(at, wordsNow()),
     ].where((x) => x.isNotEmpty).join(' · ');
   }
 
