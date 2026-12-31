@@ -61364,7 +61364,7 @@ paths:
       tags:
       - Tools
       summary: 'Publish your app'
-      description: 'Everything checked and tried again, then the draft made the app: at once, or once Taskiem has looked (`waiting`, with why: `first`, `name`, `handle`, `host`, `sees`, `protected`, `words`). Another word or another web address for a live app asks for a passkey or an authenticator code (operation `app.move`). 422 `app_not_ready` with what is wrong. Needs a paid plan.'
+      description: 'Everything checked and tried again, then the draft made the app: at once, or once Taskiem has looked (`waiting`, with why: `first`, `name`, `handle`, `host`, `sees`, `protected`, `words`). Another word or another web address for a live app asks for a passkey or an authenticator code (operation `app.move`). `to` is everyone (also when left out), half, some (one in ten) or team (your own people): who has it first (POST /v1/app/rollout). 422 `app_not_ready` with what is wrong. Needs a paid plan.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61456,6 +61456,521 @@ paths:
               - handle
       responses:
         '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/starts:
+    get:
+      operationId: getBusinessAppStarts
+      tags:
+      - Tools
+      summary: 'Ready-made apps to start from'
+      description: 'What each makes, in words. describe says whether Describe it can draft one from a sentence.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'The starts'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  starts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        line:
+                          type: string
+                        icon:
+                          type: string
+                        about:
+                          type: string
+                        system:
+                          type: boolean
+                        commands:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: true
+                        tables:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: true
+                        asks:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: true
+                      additionalProperties: false
+                      required:
+                      - id
+                      - title
+                      - line
+                      - icon
+                      - about
+                      - system
+                      - commands
+                      - tables
+                      - asks
+                  describe:
+                    type: boolean
+                additionalProperties: false
+                required:
+                - starts
+                - describe
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/start:
+    post:
+      operationId: startBusinessApp
+      tags:
+      - Tools
+      summary: 'Make your app from a start'
+      description: 'From a ready-made start, or from a draft of Describe it. who is tables (its tables and a workflow for each command are made) or system (your own system answers, and only the commands and their forms are written). The app is a draft until you publish it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                start:
+                  type: string
+                build:
+                  type: string
+                  format: uuid
+                handle:
+                  type: string
+                name:
+                  type: string
+                who:
+                  type: string
+                  enum:
+                  - tables
+                  - system
+                choices:
+                  type: object
+                  additionalProperties:
+                    type: array
+                    items:
+                      type: string
+              additionalProperties: false
+              required:
+              - handle
+              - name
+              - who
+      responses:
+        '201':
+          description: Made
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tables:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        title:
+                          type: string
+                        asked:
+                          type: string
+                        changed:
+                          type: boolean
+                        id:
+                          type: string
+                      additionalProperties: false
+                      required:
+                      - name
+                      - title
+                      - asked
+                      - changed
+                  tools:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        command:
+                          type: string
+                        asked:
+                          type: string
+                        changed:
+                          type: boolean
+                        name:
+                          type: string
+                        workflow:
+                          type: string
+                          format: uuid
+                        state:
+                          type: string
+                      additionalProperties: false
+                      required:
+                      - command
+                      - asked
+                      - changed
+                      - name
+                      - workflow
+                      - state
+                  waiting:
+                    type: string
+                  app:
+                    $ref: '#/components/schemas/BusinessApp'
+                additionalProperties: false
+                required:
+                - tables
+                - tools
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/builds:
+    post:
+      operationId: describeBusinessApp
+      tags:
+      - Tools
+      summary: 'Describe your app'
+      description: 'One sentence, drafted in the background into an app to look at. Nothing is made.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                goal:
+                  type: string
+              additionalProperties: false
+              required:
+              - goal
+      responses:
+        '202':
+          description: 'Being drafted'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                additionalProperties: false
+                required:
+                - id
+                - status
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/builds/{id}:
+    get:
+      operationId: getBusinessAppBuild
+      tags:
+      - Tools
+      summary: 'A described app'
+      description: 'How the draft stands and, once drafted, what it would make.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'The draft'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  error:
+                    type: string
+                  goal:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+                  finished_at:
+                    type: string
+                    format: date-time
+                  summary:
+                    type: string
+                  makes:
+                    $ref: '#/components/schemas/AppStartMakes'
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        message:
+                          type: string
+                      additionalProperties: false
+                      required:
+                      - path
+                      - message
+                additionalProperties: false
+                required:
+                - id
+                - status
+                - goal
+                - created_at
+                - problems
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/versions:
+    get:
+      operationId: getBusinessAppVersions
+      tags:
+      - Tools
+      summary: 'Every version of your app'
+      description: 'The latest first, each with what it changed. `some` is how a version given to some people is doing beside the one the rest have.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        200:
+          description: 'The versions'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppVersionLine'
+                  some:
+                    type: object
+                    properties:
+                      version:
+                        type: integer
+                      live:
+                        type: integer
+                      to:
+                        type: string
+                      since:
+                        type: string
+                        format: date-time
+                      people:
+                        type: integer
+                      of:
+                        type: integer
+                      asked:
+                        type: integer
+                      missed:
+                        type: integer
+                      live_asked:
+                        type: integer
+                      live_missed:
+                        type: integer
+                    additionalProperties: false
+                    required:
+                    - version
+                    - live
+                    - to
+                    - since
+                    - people
+                    - of
+                    - asked
+                    - missed
+                    - live_asked
+                    - live_missed
+                additionalProperties: false
+                required:
+                - versions
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/rollout:
+    post:
+      operationId: rollOutBusinessApp
+      tags:
+      - Tools
+      summary: 'Give the version some people have to more people, or take it back'
+      description: '`to` is everyone, half, some (one in ten), team (your own people) or none, which takes it back.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+                  enum:
+                  - everyone
+                  - half
+                  - some
+                  - team
+                  - none
+              additionalProperties: false
+              required:
+              - to
+      responses:
+        200:
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/back:
+    post:
+      operationId: backBusinessApp
+      tags:
+      - Tools
+      summary: 'Go back to an earlier version'
+      description: 'It answers everyone at once. Not one with another word, address or PIN key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version:
+                  type: integer
+              additionalProperties: false
+              required:
+              - version
+      responses:
+        200:
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/closing:
+    put:
+      operationId: setBusinessAppClosing
+      tags:
+      - Tools
+      summary: 'Close your app on a day'
+      description: '`on` is the last day it answers (2027-01-31); people are told now and a week before. Asks for a passkey or an authenticator code (operation `app.close`). Empty keeps the app open.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                'on':
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+              required:
+              - 'on'
+      responses:
+        200:
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/chats:
+    put:
+      operationId: setBusinessAppInChats
+      tags:
+      - Tools
+      summary: 'Offer your app in your chats with customers'
+      description: 'Whoever has not added it sees a line with Add.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                show:
+                  type: boolean
+              additionalProperties: false
+              required:
+              - show
+      responses:
+        200:
           description: 'The app'
           content:
             application/json:
@@ -64983,6 +65498,120 @@ components:
       - version
       - state
       - published_at
+    AppVersionLine:
+      type: object
+      properties:
+        version:
+          type: integer
+        state:
+          type: string
+          description: 'waiting, live, some, refused, past or withdrawn'
+        changed:
+          type: array
+          items:
+            type: string
+        by:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        live_at:
+          type: string
+          format: date-time
+        over_at:
+          type: string
+          format: date-time
+        back:
+          type: boolean
+        back_why:
+          type: string
+      additionalProperties: false
+      required:
+      - version
+      - state
+      - changed
+      - published_at
+    AppStartMakes:
+      type: object
+      properties:
+        about:
+          type: string
+        system:
+          type: boolean
+          description: 'Only a system of the business’s own can answer it'
+        commands:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              title:
+                type: string
+              about:
+                type: string
+              reads:
+                type: boolean
+                description: 'It answers at once; the others ask yes first'
+              home:
+                type: boolean
+            additionalProperties: false
+            required:
+            - name
+            - title
+            - about
+            - reads
+        tables:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              title:
+                type: string
+              yours:
+                type: boolean
+                description: 'The business writes it, and people see it'
+              columns:
+                type: array
+                items:
+                  type: string
+            additionalProperties: false
+            required:
+            - name
+            - title
+            - yours
+            - columns
+        asks:
+          type: array
+          description: 'Choices the business writes before it is made, given back under choices by table.column'
+          items:
+            type: object
+            properties:
+              table:
+                type: string
+              column:
+                type: string
+              title:
+                type: string
+              now:
+                type: array
+                items:
+                  type: string
+            additionalProperties: false
+            required:
+            - table
+            - column
+            - title
+            - now
+      additionalProperties: false
+      required:
+      - about
+      - system
+      - commands
+      - tables
+      - asks
     BusinessApp:
       type: object
       properties:
@@ -65005,6 +65634,16 @@ components:
           $ref: '#/components/schemas/AppVersion'
         waiting:
           $ref: '#/components/schemas/AppVersion'
+        some:
+          $ref: '#/components/schemas/AppVersion'
+        some_to:
+          type: string
+          description: 'half, some or team'
+        closes_on:
+          type: string
+          description: 'the last day it answers'
+        in_chats:
+          type: boolean
         refused:
           $ref: '#/components/schemas/AppVersion'
         connection:
@@ -65302,6 +65941,9 @@ components:
           format: date-time
         status:
           type: string
+        closes_on:
+          type: string
+          description: 'The last day it answers (2027-01-31), once its business said so.'
         note:
           type: string
         commands:

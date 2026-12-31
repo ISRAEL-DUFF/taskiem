@@ -46,9 +46,14 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 	var a *personApp
 	var after time.Time
 	fresh := false
+	// Whose it is, for the version they have; the rest is read whole below.
+	var whose struct {
+		Customer string `json:"customer"`
+	}
+	_ = json.Unmarshal(raw, &whose)
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if a, err = liveAppTx(ctx, tx, tenant); err != nil {
+		if a, err = liveAppTx(ctx, tx, tenant, whose.Customer); err != nil {
 			return err
 		}
 		if a.Status != "live" {
@@ -310,7 +315,7 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 			return err
 		}
 		var err error
-		if a, err = liveAppTx(ctx, tx, tenant); err != nil {
+		if a, err = liveAppTx(ctx, tx, tenant, customer); err != nil {
 			return err
 		}
 		end := "done"

@@ -373,7 +373,7 @@ func (s *Server) retellAppRemoval(ctx context.Context, tenant, req uuid.UUID, cu
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		if a, err = liveAppTx(ctx, tx, tenant); err != nil {
+		if a, err = liveAppTx(ctx, tx, tenant, customer); err != nil {
 			return err
 		}
 		conn, err = loadAppConn(ctx, tx, tenant)

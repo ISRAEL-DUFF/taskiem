@@ -1,0 +1,185 @@
+{
+  "id": "tracking",
+  "title": "Tracking",
+  "line": "Where an order or a parcel is",
+  "icon": "box",
+  "about": "See where your parcel is, and say when something is wrong",
+  "home": "home",
+  "tables": [
+    {
+      "name": "app_parcels",
+      "title": "App parcels",
+      "whose": "phone",
+      "columns": [
+        {
+          "name": "what",
+          "title": "What it is",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "status",
+          "title": "Status",
+          "type": "text",
+          "choices": [
+            "Received",
+            "On the way",
+            "Out for delivery",
+            "Delivered"
+          ]
+        },
+        {
+          "name": "place",
+          "title": "Where it is now",
+          "type": "text"
+        },
+        {
+          "name": "going_to",
+          "title": "Going to",
+          "type": "text"
+        },
+        {
+          "name": "expected",
+          "title": "Expected",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "name": "app_parcel_reports",
+      "title": "App parcel reports",
+      "whose": "asker",
+      "columns": [
+        {
+          "name": "parcel",
+          "title": "Parcel number",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "problem",
+          "title": "What is wrong",
+          "type": "text",
+          "required": true,
+          "choices": [
+            "It is late",
+            "It is damaged",
+            "Something is missing",
+            "It went to the wrong place",
+            "Something else"
+          ]
+        },
+        {
+          "name": "details",
+          "title": "Tell us more",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "title": "Status",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "home",
+      "title": "Latest parcel",
+      "about": "Your latest parcel",
+      "says": [
+        "where is my parcel",
+        "has my order come"
+      ],
+      "does": "show",
+      "table": "app_parcels",
+      "order": "created_at",
+      "last": true,
+      "head": "status",
+      "sub": "what",
+      "lines": [
+        "place",
+        "going_to",
+        "expected",
+        "ref"
+      ],
+      "empty": "There is no parcel for your number",
+      "buttons": [
+        {
+          "label": "All parcels",
+          "command": "parcels"
+        },
+        {
+          "label": "Say what is wrong",
+          "command": "report-parcel"
+        }
+      ]
+    },
+    {
+      "name": "track",
+      "title": "Track a parcel",
+      "about": "One parcel, by its number",
+      "says": [
+        "track this number"
+      ],
+      "does": "show",
+      "table": "app_parcels",
+      "asks": [
+        "ref"
+      ],
+      "head": "status",
+      "sub": "what",
+      "lines": [
+        "place",
+        "going_to",
+        "expected"
+      ],
+      "empty": "There is no parcel of yours with that number"
+    },
+    {
+      "name": "parcels",
+      "title": "My parcels",
+      "about": "All that came to you, and what is coming",
+      "says": [
+        "show all my parcels"
+      ],
+      "does": "show",
+      "table": "app_parcels",
+      "order": "created_at",
+      "last": true,
+      "list": true,
+      "head": "what",
+      "lines": [
+        "place",
+        "ref"
+      ],
+      "state": "status",
+      "empty": "There is no parcel for your number"
+    },
+    {
+      "name": "report-parcel",
+      "title": "Something is wrong",
+      "about": "Tell us about a parcel that is late, damaged or lost",
+      "says": [
+        "my parcel is damaged",
+        "it has not come"
+      ],
+      "does": "add",
+      "table": "app_parcel_reports",
+      "asks": [
+        "parcel",
+        "problem",
+        "details"
+      ],
+      "sets": {
+        "status": "New"
+      },
+      "most": 20,
+      "lines": [
+        "parcel",
+        "problem"
+      ],
+      "done": "We have it, and will call you"
+    }
+  ]
+}

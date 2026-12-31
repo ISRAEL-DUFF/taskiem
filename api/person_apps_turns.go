@@ -662,7 +662,11 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	var person, space *uuid.UUID
 	card, fresh, paid := appCard{}, false, false
 	err = s.tx(r, func(tx pgx.Tx) error {
-		v, err := liveAppTx(ctx, tx, tenant)
+		var whose string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT customer_id FROM app_requests WHERE id = $1 AND tenant_id = $2), '')`, id, tenant).Scan(&whose); err != nil {
+			return err
+		}
+		v, err := liveAppTx(ctx, tx, tenant, whose)
 		if err != nil {
 			return err
 		}
@@ -753,12 +757,15 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// liveAppTx is a business's own app as it answers people now.
-func liveAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*personApp, error) {
+// liveAppTx is a business's own app as it answers one of its people now, by
+// the id its system knows them by: in the version they have.
+func liveAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string) (*personApp, error) {
 	a := &personApp{Tenant: tenant}
 	var doc []byte
-	if err := tx.QueryRow(ctx, `SELECT CASE WHEN b.stopped_at IS NOT NULL THEN 'stopped' ELSE b.status END, v.version, v.document, v.links FROM business_apps b JOIN business_app_versions v ON v.tenant_id = b.tenant_id AND v.version = b.live_version WHERE b.tenant_id = $1`, tenant).
-		Scan(&a.Status, &a.Version, &doc, &a.Links); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN b.stopped_at IS NOT NULL THEN 'stopped' ELSE b.status END, b.closes_on, v.version, v.document, v.links FROM business_apps b
+		LEFT JOIN app_customers c ON c.tenant_id = b.tenant_id AND c.customer_id = $2
+		JOIN business_app_versions v ON v.tenant_id = b.tenant_id AND v.version = taskiem_app_version_of(b.tenant_id, b.live_version, b.some_version, b.some_share, c.person_id) WHERE b.tenant_id = $1`, tenant, customer).
+		Scan(&a.Status, &a.ClosesOn, &a.Version, &doc, &a.Links); err != nil {
 		return nil, err
 	}
 	d, err := bizapps.Parse(doc)

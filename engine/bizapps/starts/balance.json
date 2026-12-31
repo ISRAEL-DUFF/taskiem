@@ -1,0 +1,87 @@
+{
+  "id": "balance",
+  "title": "An account with a balance",
+  "line": "Needs a system of your own",
+  "icon": "money",
+  "system": true,
+  "about": "Your balance, what came in and went out, and saving",
+  "home": "home",
+  "tables": [],
+  "commands": [
+    {
+      "name": "home",
+      "title": "My account",
+      "about": "Your account in one card",
+      "does": "",
+      "reads": true
+    },
+    {
+      "name": "balance",
+      "title": "Balance",
+      "about": "What you have",
+      "says": [
+        "how much do I have"
+      ],
+      "does": "",
+      "reads": true
+    },
+    {
+      "name": "history",
+      "title": "History",
+      "about": "What came in and went out",
+      "says": [
+        "what did I save this month"
+      ],
+      "does": "",
+      "reads": true,
+      "fields": [
+        {
+          "name": "from",
+          "title": "From",
+          "type": "date"
+        },
+        {
+          "name": "to",
+          "title": "To",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "name": "save",
+      "title": "Save",
+      "about": "Put money in",
+      "says": [
+        "save five thousand"
+      ],
+      "does": "",
+      "fields": [
+        {
+          "name": "amount",
+          "title": "How much",
+          "type": "integer",
+          "money": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "title": "Withdraw",
+      "about": "Take money out",
+      "says": [
+        "send me ten thousand"
+      ],
+      "does": "",
+      "fields": [
+        {
+          "name": "amount",
+          "title": "How much",
+          "type": "integer",
+          "money": true,
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -90,6 +90,10 @@ type appCard struct {
 	// word for giving up.
 	Until *time.Time `json:"until,omitempty"`
 	Stop  string     `json:"stop,omitempty"`
+	// ClosesOn is the last day the app answers (2027-01-31), once its
+	// business said so. View closing says that by itself, and staying that it
+	// does not close after all.
+	ClosesOn string `json:"closes_on,omitempty"`
 	// Words is the same in words, for an app too old to draw it.
 	Words string `json:"words"`
 }
@@ -106,7 +110,7 @@ type appOption struct {
 }
 
 func newAppCard(a *personApp) appCard {
-	return appCard{V: 1, Handle: a.Handle, Name: a.Doc.Name, Colour: a.Doc.Colour, At: time.Now().UTC()}
+	return appCard{V: 1, Handle: a.Handle, Name: a.Doc.Name, Colour: a.Doc.Colour, At: time.Now().UTC(), ClosesOn: a.closes()}
 }
 
 // off is an app that answers nobody now, with the company's own phone and
@@ -199,6 +203,10 @@ func (c *appCard) inWords() string {
 		}
 	case "sorry":
 		out = append(out, c.Sorry)
+	case "closing":
+		out = append(out, c.Name+" closes its app on "+appDay(c.ClosesOn)+". You can use it until then.", "What you have with "+c.Name+" stays with "+c.Name+".")
+	case "staying":
+		out = append(out, c.Name+" is not closing its app after all.")
 	case "trouble":
 		switch c.Trouble {
 		case "nonsense":

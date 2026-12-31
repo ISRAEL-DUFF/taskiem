@@ -41,7 +41,7 @@ const (
 	maxLine     = 80
 	maxValue    = 40
 	maxPairs    = 8
-	maxRows     = 20
+	MaxRows     = 20
 	maxSteps    = 10
 	maxTiles    = 4
 	maxButtons  = 4
@@ -352,7 +352,7 @@ func (r *reader) answer(a *Answer) {
 		a.Pairs = r.pairs("answer.pairs", pairs)
 	case TypeList:
 		a.Empty = r.text("answer.empty", empty, maxLine, len(rows) == 0)
-		most("rows", len(rows), maxRows)
+		most("rows", len(rows), MaxRows)
 		for i, w := range rows {
 			at := fmt.Sprintf("answer.rows[%d]", i)
 			o := Row{Title: r.text(at+".title", w.Title, maxLine, true), Sub: r.text(at+".sub", w.Sub, maxLine, false), State: r.state(at+".state.text", w.State)}

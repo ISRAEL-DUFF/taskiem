@@ -70,6 +70,15 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/close", s.closeBusinessApp)
+	r.With(edit, s.tenantWide).Get("/app/starts", s.businessAppStarts)
+	r.With(edit, s.tenantWide).Post("/app/start", s.startBusinessApp)
+	r.With(edit, s.tenantWide).Post("/app/builds", s.describeApp)
+	r.With(edit, s.tenantWide).Get("/app/builds/{id}", s.getAppBuild)
+	r.With(edit, s.tenantWide).Get("/app/versions", s.businessAppVersions)
+	r.With(publish, s.tenantWide).Post("/app/rollout", s.rollOutBusinessApp)
+	r.With(publish, s.tenantWide).Post("/app/back", s.backBusinessApp)
+	r.With(publish, s.tenantWide).Put("/app/closing", s.setBusinessAppClosing)
+	r.With(publish, s.tenantWide).Put("/app/chats", s.setBusinessAppInChats)
 }
 
 // appCaller calls companies' systems, through the egress guard.
@@ -92,15 +101,22 @@ type businessAppRow struct {
 	StoppedAt   *time.Time
 	StoppedNote *string
 	UpdatedAt   time.Time
+	// Some is the version some people have before the rest, SomeShare of a
+	// hundred, or 0 for the business's own people only.
+	Some      *int
+	SomeShare int
+	SomeAt    *time.Time
+	ClosesOn  *time.Time
+	InChats   bool
 }
 
 func loadBusinessApp(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lock bool) (businessAppRow, error) {
 	var a businessAppRow
-	q := `SELECT draft, draft_rev, status, live_version, checked_at, checked_as, stopped_at, stopped_note, updated_at FROM business_apps WHERE tenant_id = $1`
+	q := `SELECT draft, draft_rev, status, live_version, checked_at, checked_as, stopped_at, stopped_note, updated_at, some_version, some_share, some_at, closes_on, in_chats FROM business_apps WHERE tenant_id = $1`
 	if lock {
 		q += ` FOR UPDATE`
 	}
-	err := tx.QueryRow(ctx, q, tenant).Scan(&a.Draft, &a.Rev, &a.Status, &a.Live, &a.CheckedAt, &a.CheckedAs, &a.StoppedAt, &a.StoppedNote, &a.UpdatedAt)
+	err := tx.QueryRow(ctx, q, tenant).Scan(&a.Draft, &a.Rev, &a.Status, &a.Live, &a.CheckedAt, &a.CheckedAs, &a.StoppedAt, &a.StoppedNote, &a.UpdatedAt, &a.Some, &a.SomeShare, &a.SomeAt, &a.ClosesOn, &a.InChats)
 	return a, err
 }
 
@@ -114,17 +130,23 @@ type appVersionRow struct {
 	Tried       []bizapps.Tried
 	PublishedAt time.Time
 	Note        *string
+	// Share is what it was published to: of a hundred people, nil everyone.
+	Share *int
+	// LiveAt is when everyone had it, the last time, and OverAt when they
+	// did not any more.
+	LiveAt, OverAt *time.Time
+	By             string
 }
 
 func appVersions(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string) ([]appVersionRow, error) {
-	rows, err := tx.Query(ctx, `SELECT version, document, links, state, why, tried, published_at, decided_note FROM business_app_versions WHERE tenant_id = $1 AND `+where+` ORDER BY version DESC LIMIT 20`, tenant)
+	rows, err := tx.Query(ctx, `SELECT version, document, links, state, why, tried, published_at, decided_note, share, live_at, over_at, published_by FROM business_app_versions WHERE tenant_id = $1 AND `+where+` ORDER BY version DESC LIMIT 20`, tenant)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (appVersionRow, error) {
 		var v appVersionRow
 		var doc []byte
-		if err := row.Scan(&v.Version, &doc, &v.Links, &v.State, &v.Why, &v.Tried, &v.PublishedAt, &v.Note); err != nil {
+		if err := row.Scan(&v.Version, &doc, &v.Links, &v.State, &v.Why, &v.Tried, &v.PublishedAt, &v.Note, &v.Share, &v.LiveAt, &v.OverAt, &v.By); err != nil {
 			return v, err
 		}
 		v.Doc, err = bizapps.Parse(doc)
@@ -384,26 +406,34 @@ type appVersionOut struct {
 
 type businessAppOut struct {
 	// Status: none (no app yet), draft, live, paused or closed.
-	Status     string            `json:"status"`
-	Rev        int               `json:"rev"`
-	Document   json.RawMessage   `json:"document"`
-	Problems   []bizapps.Problem `json:"problems"`
-	Changed    bool              `json:"changed"`
-	Live       *appVersionOut    `json:"live,omitempty"`
-	Waiting    *appVersionOut    `json:"waiting,omitempty"`
-	Refused    *appVersionOut    `json:"refused,omitempty"`
-	Connection *appHealth        `json:"connection,omitempty"`
-	CheckedAs  *string           `json:"checked_as,omitempty"`
-	CheckedAt  *time.Time        `json:"checked_at,omitempty"`
-	StoppedAt  *time.Time        `json:"stopped_at,omitempty"`
-	StopNote   *string           `json:"stopped_note,omitempty"`
-	Hosts      []string          `json:"hosts"`
-	Tools      []appTool         `json:"tools"`
-	People     int               `json:"people"`
-	PlanOK     bool              `json:"plan_ok"`
-	Colours    []string          `json:"colours"`
-	Sees       []string          `json:"sees"`
-	CanPublish bool              `json:"can_publish"`
+	Status   string            `json:"status"`
+	Rev      int               `json:"rev"`
+	Document json.RawMessage   `json:"document"`
+	Problems []bizapps.Problem `json:"problems"`
+	Changed  bool              `json:"changed"`
+	Live     *appVersionOut    `json:"live,omitempty"`
+	Waiting  *appVersionOut    `json:"waiting,omitempty"`
+	Refused  *appVersionOut    `json:"refused,omitempty"`
+	// Some is the version some people have before the rest; SomeTo who: half,
+	// some or team.
+	Some   *appVersionOut `json:"some,omitempty"`
+	SomeTo string         `json:"some_to,omitempty"`
+	// ClosesOn is the last day it answers (2027-01-31).
+	ClosesOn string `json:"closes_on,omitempty"`
+	// InChats: the business's chats with people offer the app.
+	InChats    bool       `json:"in_chats"`
+	Connection *appHealth `json:"connection,omitempty"`
+	CheckedAs  *string    `json:"checked_as,omitempty"`
+	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+	StoppedAt  *time.Time `json:"stopped_at,omitempty"`
+	StopNote   *string    `json:"stopped_note,omitempty"`
+	Hosts      []string   `json:"hosts"`
+	Tools      []appTool  `json:"tools"`
+	People     int        `json:"people"`
+	PlanOK     bool       `json:"plan_ok"`
+	Colours    []string   `json:"colours"`
+	Sees       []string   `json:"sees"`
+	CanPublish bool       `json:"can_publish"`
 }
 
 // businessAppStands is the business's app as its page shows it.
@@ -427,6 +457,9 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 			return err
 		}
 		out.Status, out.Rev, out.Document, out.CheckedAs, out.CheckedAt, out.StoppedAt, out.StopNote = a.Status, a.Rev, a.Draft, a.CheckedAs, a.CheckedAt, a.StoppedAt, a.StoppedNote
+		if out.InChats = a.InChats; a.ClosesOn != nil && a.Status != "closed" {
+			out.ClosesOn = a.ClosesOn.Format(time.DateOnly)
+		}
 		conn, err := loadAppConn(ctx, tx, p.TenantID)
 		if err != nil {
 			return err
@@ -450,12 +483,14 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 			switch {
 			case v.State == "live":
 				out.Live = o
+			case v.State == "some":
+				out.Some, out.SomeTo = o, appShareWord(&a.SomeShare)
 			case v.State == "waiting":
 				out.Waiting = o
 			case v.State == "refused" && i == 0:
 				out.Refused = o
 			}
-			if (v.State == "live" && out.Waiting == nil || v.State == "waiting") && sameApp(v.Doc, doc) {
+			if (v.State == "live" && out.Waiting == nil && out.Some == nil || v.State == "some" && out.Waiting == nil || v.State == "waiting") && sameApp(v.Doc, doc) {
 				out.Changed = false
 			}
 		}
@@ -727,11 +762,29 @@ func appWaits(d, live *bizapps.Document, checked bool) []string {
 	return why
 }
 
-// appGoLiveTx makes a version the one that answers.
+// appGoLiveTx makes a version the one that answers: for everyone, or, when
+// it was published to some people first, for them, beside the live one.
 func appGoLiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, version int, by string) error {
+	var share, live *int
+	if err := tx.QueryRow(ctx, `SELECT v.share, a.live_version FROM business_app_versions v JOIN business_apps a ON a.tenant_id = v.tenant_id WHERE v.tenant_id = $1 AND v.version = $2`, tenant, version).Scan(&share, &live); err != nil {
+		return err
+	}
+	if share != nil && live != nil && *live != version {
+		if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'past', over_at = now() WHERE tenant_id = $1 AND state = 'some' AND version <> $2`, tenant, version); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'some' WHERE tenant_id = $1 AND version = $2`, tenant, version); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE business_apps SET some_at = CASE WHEN some_version = $2 THEN some_at ELSE now() END, some_version = $2, some_share = $3, updated_by = $4 WHERE tenant_id = $1 AND status <> 'closed'`, tenant, version, *share, by)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = fmt.Errorf("%w: this app is closed", errConflict)
+		}
+		return err
+	}
 	for _, q := range []string{
-		`UPDATE business_app_versions SET state = 'past' WHERE tenant_id = $1 AND state = 'live' AND version <> $2`,
-		`UPDATE business_app_versions SET state = 'live' WHERE tenant_id = $1 AND version = $2`,
+		`UPDATE business_app_versions SET state = 'past', over_at = now() WHERE tenant_id = $1 AND state IN ('live', 'some') AND version <> $2`,
+		`UPDATE business_app_versions SET state = 'live', live_at = now(), over_at = NULL, share = NULL WHERE tenant_id = $1 AND version = $2`,
 	} {
 		if _, err := tx.Exec(ctx, q, tenant, version); err != nil {
 			return err
@@ -739,7 +792,8 @@ func appGoLiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, version int, 
 	}
 	// Paused stays paused: its business says when it answers again. Closed is
 	// for good.
-	tag, err := tx.Exec(ctx, `UPDATE business_apps SET status = CASE WHEN status = 'paused' THEN 'paused' ELSE 'live' END, live_version = $2, live_at = COALESCE(live_at, now()), updated_by = $3 WHERE tenant_id = $1 AND status <> 'closed'`, tenant, version, by)
+	tag, err := tx.Exec(ctx, `UPDATE business_apps SET status = CASE WHEN status = 'paused' THEN 'paused' ELSE 'live' END, live_version = $2, live_at = COALESCE(live_at, now()), updated_by = $3,
+		some_version = NULL, some_share = 0, some_at = NULL WHERE tenant_id = $1 AND status <> 'closed'`, tenant, version, by)
 	if err != nil {
 		return err
 	}
@@ -764,9 +818,16 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		stepUpProof
+		// To: everyone (also when left out), half, some (one in ten) or team.
+		To string `json:"to"`
 	}
 	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	share, ok := appShares[cmp.Or(req.To, "everyone")]
+	if !ok {
+		s.fail(w, r, fmt.Errorf("%w: to is everyone, half, some or team", errBadRequest))
 		return
 	}
 	// Another word, another address for people's details to go to, or
@@ -812,6 +873,12 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if len(lives) > 0 {
 			live = lives[0].Doc
 		}
+		if share != nil && live == nil {
+			return fmt.Errorf("%w: your first version goes to everyone", errConflict)
+		}
+		if share != nil && live.Handle != d.Handle {
+			return fmt.Errorf("%w: a new word goes to everyone at once. Publish it to everyone, or keep /%s", errConflict, live.Handle)
+		}
 		var claimed string
 		if err := tx.QueryRow(ctx, `SELECT taskiem_app_handle_claim($1, $2, $3)`, p.TenantID, d.Handle, bizapps.FoldHandle(d.Handle)).Scan(&claimed); err != nil {
 			return err
@@ -842,9 +909,9 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(d)
 		tried, _ := json.Marshal(got.Tried)
 		var version int
-		if err := tx.QueryRow(ctx, `INSERT INTO business_app_versions (tenant_id, version, document, links, state, why, tried, published_by)
-			SELECT $1, COALESCE(max(version), 0) + 1, $2, $3, 'waiting', $4, $5, $6 FROM business_app_versions WHERE tenant_id = $1 RETURNING version`,
-			p.TenantID, raw, hosts, nonNil(why), tried, p.Actor()).Scan(&version); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO business_app_versions (tenant_id, version, document, links, state, why, tried, published_by, share)
+			SELECT $1, COALESCE(max(version), 0) + 1, $2, $3, 'waiting', $4, $5, $6, $7::int FROM business_app_versions WHERE tenant_id = $1 RETURNING version`,
+			p.TenantID, raw, hosts, nonNil(why), tried, p.Actor(), share).Scan(&version); err != nil {
 			return err
 		}
 		if len(why) == 0 {
@@ -852,7 +919,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return auditTx(r, tx, "app.publish", "/"+d.Handle, map[string]any{"version": version, "waits": nonNil(why)})
+		return auditTx(r, tx, "app.publish", "/"+d.Handle, map[string]any{"version": version, "waits": nonNil(why), "to": cmp.Or(req.To, "everyone")})
 	})
 	if errors.Is(err, errAppWords) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "Your app is not ready yet.", "code": "app_not_ready", "problems": notAllowed, "tried": got.Tried})
@@ -867,7 +934,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 			s.tellOwnersAt(ctx, p.TenantID, "Your app is waiting for Taskiem", "/"+d.Handle+" was sent to be checked. We tell you when it is live.", "/app")
 			return
 		}
-		s.tellOwnersGood(ctx, p.TenantID, "Your app changed", "A new version of /"+d.Handle+" is live.", "/app")
+		s.tellOwnersGood(ctx, p.TenantID, "Your app changed", "A new version of /"+d.Handle+map[bool]string{true: " is live.", false: " is with some people first."}[share == nil], "/app")
 	})
 	s.getBusinessApp(w, r)
 }
@@ -1027,13 +1094,10 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
-		} else if _, err := tx.Exec(ctx, `UPDATE business_apps SET status = 'closed', updated_by = $2 WHERE tenant_id = $1`, p.TenantID, p.Actor()); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'withdrawn' WHERE tenant_id = $1 AND state = 'waiting'`, p.TenantID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `SELECT taskiem_app_handle_mark($1, false)`, p.TenantID); err != nil {
+			if _, err := tx.Exec(ctx, `SELECT taskiem_app_handle_mark($1, false)`, p.TenantID); err != nil {
+				return err
+			}
+		} else if err := closeAppTx(ctx, tx, p.TenantID, p.Actor()); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "app.close", "/"+d.Handle, nil)

@@ -2790,3 +2790,8 @@ app_payment_refunds.tenant_id
 app_payment_refunds.state
 app_payment_refunds.next_at
 customer_invoice_accounts.app_payment_id
+business_apps.some_version
+business_apps.some_share
+business_apps.closes_on
+business_apps.in_chats
+app_customers.closing_told

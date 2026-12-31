@@ -3,8 +3,6 @@ package builder
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -227,135 +225,31 @@ func parsePageEnvelope(resp *ai.Response) (string, PageDraft, error) {
 	return env.Summary, d, nil
 }
 
-func (b *PageBuilder) progress(s string) {
-	if b.Progress != nil {
-		b.Progress(s)
-	}
-}
-
 // Build drafts a page from req.Goal. It returns an error only when there
 // is nothing to review: the budget was spent before the first draft, the
 // model declined, the provider failed, or recording failed.
 func (b *PageBuilder) Build(ctx context.Context, req PageRequest) (*PageProposal, error) {
-	if b.Provider == nil {
-		return nil, ai.ErrNotConfigured
-	}
 	if strings.TrimSpace(req.Goal) == "" {
 		return nil, errors.New("a goal is required")
 	}
-	provider := ai.Redacted(b.Provider)
-	maxCorr := b.MaxCorrections
-	if maxCorr <= 0 {
-		maxCorr = 3
-	}
-	effort := b.Effort
-	if effort == "" {
-		effort = ai.DefaultEffort
-	}
-	maxTokens := b.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = ai.DefaultMaxTokens
-	}
-	b.progress("context")
-	system := pageSystem()
-	digest := sha256.Sum256([]byte(system[0].Text))
-	sysDigest := hex.EncodeToString(digest[:])
-	messages := []ai.Message{{Role: "user", Text: pagePrompt(req.Goal, req.Language, req.Context)}}
-	p := &PageProposal{Problems: []Problem{}, Warnings: []Warning{}, PageDraft: PageDraft{Tables: []TableSpec{}, Tools: []json.RawMessage{}}}
-	have := false
-	release := func() {}
-	defer func() { release() }()
-	for round := 1; round <= maxCorr+1; round++ {
-		release()
-		release = func() {}
-		kind := "draft"
-		if round > 1 {
-			kind = "correct"
-			b.progress(fmt.Sprintf("correct %d", round-1))
-		} else {
-			b.progress("draft")
-		}
-		areq := ai.Request{System: system, Messages: messages, Schema: pageEnvelopeSchema, MaxTokens: maxTokens, Effort: effort}
-		if b.Meter != nil {
-			rel, err := b.Meter.Reserve(ctx, areq.Estimate())
-			if err != nil {
-				if round == 1 {
-					return nil, err
-				}
-				p.Warnings = append(p.Warnings, Warning{Kind: "budget", Message: "the monthly AI budget ran out during self-correction; the last draft is shown as it stands"})
-				break
+	p := &PageProposal{PageDraft: PageDraft{Tables: []TableSpec{}, Tools: []json.RawMessage{}}}
+	l := draftLoop{Provider: b.Provider, Meter: b.Meter, Recorder: b.Recorder, Progress: b.Progress, MaxCorrections: b.MaxCorrections, MaxTokens: b.MaxTokens, Effort: b.Effort}
+	d, err := l.run(ctx, pageSystem(), pagePrompt(req.Goal, req.Language, req.Context), pageEnvelopeSchema, "every page passes before it is made",
+		func(resp *ai.Response) error {
+			summary, draft, err := parsePageEnvelope(resp)
+			if err == nil {
+				p.Summary, p.PageDraft = summary, draft
 			}
-			release = rel
-		}
-		resp, err := provider.Complete(ctx, areq)
-		it := Interaction{Round: round, Kind: kind, Request: ai.RedactRequest(areq), Response: resp, SystemDigest: sysDigest}
-		if err != nil {
-			it.Outcome, it.Err = "error", err.Error()
-			if rerr := b.record(ctx, it); rerr != nil {
-				return nil, rerr
+			return err
+		}, func() []Problem {
+			if b.Validate == nil {
+				return nil
 			}
-			if round == 1 || ctx.Err() != nil {
-				return nil, err
-			}
-			p.Warnings = append(p.Warnings, Warning{Kind: "error", Message: "the model could not be reached during self-correction; the last draft is shown as it stands"})
-			break
-		}
-		p.Rounds = round
-		p.Usage = p.Usage.Add(resp.Usage)
-		p.Model = resp.Model
-		if resp.StopReason == ai.StopRefusal || resp.StopReason == ai.StopMaxTokens {
-			it.Outcome = map[string]string{ai.StopRefusal: "refused", ai.StopMaxTokens: "truncated"}[resp.StopReason]
-			if rerr := b.record(ctx, it); rerr != nil {
-				return nil, rerr
-			}
-			if resp.StopReason == ai.StopRefusal && !have {
-				return p, ErrRefused
-			}
-			p.Warnings = append(p.Warnings, Warning{Kind: it.Outcome, Message: "the model stopped before it finished; the last draft is shown as it stands"})
-			break
-		}
-		summary, draft, perr := parsePageEnvelope(resp)
-		var problems []Problem
-		if perr != nil {
-			problems = []Problem{{Path: "/", Message: perr.Error()}}
-			it.Outcome = "unparseable"
-		} else {
-			have = true
-			p.Summary, p.PageDraft = summary, draft
-			b.progress("validate")
-			if b.Validate != nil {
-				problems = b.Validate(draft)
-			}
-			it.Outcome = "valid"
-			if len(problems) > 0 {
-				it.Outcome = "problems"
-			}
-		}
-		if err := b.record(ctx, it); err != nil {
-			return nil, err
-		}
-		if round == 1 {
-			p.ValidFirstTry = perr == nil && len(problems) == 0
-		}
-		p.Problems = problems
-		if len(problems) == 0 || round == maxCorr+1 {
-			break
-		}
-		messages = append(messages, ai.Message{Role: "assistant", Text: resp.Text},
-			ai.Message{Role: "user", Text: strings.Replace(feedback(problems), "every workflow passes before publishing", "every page passes before it is made", 1)})
+			return b.Validate(p.PageDraft)
+		})
+	if d == nil {
+		return nil, err
 	}
-	if !have && len(p.Problems) == 0 {
-		p.Problems = []Problem{{Path: "/", Message: "the model returned no usable draft"}}
-	}
-	if p.Problems == nil {
-		p.Problems = []Problem{}
-	}
-	return p, nil
-}
-
-func (b *PageBuilder) record(ctx context.Context, it Interaction) error {
-	if b.Recorder == nil {
-		return nil
-	}
-	return b.Recorder.Record(ctx, it)
+	p.Problems, p.Warnings, p.Rounds, p.ValidFirstTry, p.Usage, p.Model = d.Problems, d.Warnings, d.Rounds, d.ValidFirstTry, d.Usage, d.Model
+	return p, err
 }

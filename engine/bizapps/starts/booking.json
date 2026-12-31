@@ -1,0 +1,189 @@
+{
+  "id": "booking",
+  "title": "Booking",
+  "line": "See free times, book, cancel",
+  "icon": "calendar",
+  "about": "Book a time, see it, or cancel it",
+  "home": "home",
+  "tables": [
+    {
+      "name": "app_bookings",
+      "title": "App bookings",
+      "whose": "asker",
+      "columns": [
+        {
+          "name": "service",
+          "title": "Service",
+          "type": "text",
+          "required": true,
+          "choices": [
+            "Haircut",
+            "Shave",
+            "Treatment"
+          ],
+          "ask": "What people can book"
+        },
+        {
+          "name": "day",
+          "title": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "time",
+          "title": "Time",
+          "type": "text",
+          "required": true,
+          "choices": [
+            "09:00",
+            "10:00",
+            "11:00",
+            "12:00",
+            "13:00",
+            "14:00",
+            "15:00",
+            "16:00",
+            "17:00"
+          ],
+          "ask": "Times you take a booking"
+        },
+        {
+          "name": "note",
+          "title": "Note",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "title": "Status",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "home",
+      "title": "Next booking",
+      "about": "Your next booking",
+      "says": [
+        "when is my booking",
+        "my next visit"
+      ],
+      "does": "show",
+      "table": "app_bookings",
+      "without": {
+        "status": "Cancelled"
+      },
+      "from": "day",
+      "order": "day",
+      "head": "service",
+      "sub": "day",
+      "lines": [
+        "time",
+        "ref",
+        "note"
+      ],
+      "empty": "You have no booking yet",
+      "buttons": [
+        {
+          "label": "Book",
+          "command": "book"
+        },
+        {
+          "label": "Cancel it",
+          "command": "cancel",
+          "number": true
+        }
+      ]
+    },
+    {
+      "name": "book",
+      "title": "Book",
+      "about": "Choose a service, a day and a free time",
+      "says": [
+        "book me for saturday morning",
+        "I want to come tomorrow"
+      ],
+      "does": "add",
+      "table": "app_bookings",
+      "asks": [
+        "service",
+        "day",
+        "time",
+        "note"
+      ],
+      "sets": {
+        "status": "Booked"
+      },
+      "without": {
+        "status": "Cancelled"
+      },
+      "from": "day",
+      "free": [
+        "day",
+        "time"
+      ],
+      "most": 5,
+      "lines": [
+        "service",
+        "day",
+        "time",
+        "ref"
+      ],
+      "done": "You are booked",
+      "buttons": [
+        {
+          "label": "See my bookings",
+          "command": "bookings"
+        }
+      ]
+    },
+    {
+      "name": "bookings",
+      "title": "My bookings",
+      "about": "What you have booked",
+      "says": [
+        "show my bookings"
+      ],
+      "does": "show",
+      "table": "app_bookings",
+      "without": {
+        "status": "Cancelled"
+      },
+      "from": "day",
+      "order": "day",
+      "list": true,
+      "head": "service",
+      "sub": "day",
+      "lines": [
+        "time",
+        "ref"
+      ],
+      "state": "status",
+      "empty": "You have no booking yet"
+    },
+    {
+      "name": "cancel",
+      "title": "Cancel a booking",
+      "about": "Give a time back",
+      "says": [
+        "cancel my booking"
+      ],
+      "does": "change",
+      "table": "app_bookings",
+      "without": {
+        "status": "Cancelled"
+      },
+      "sets": {
+        "status": "Cancelled"
+      },
+      "sub": "service",
+      "lines": [
+        "day",
+        "time"
+      ],
+      "done": "Your booking is cancelled",
+      "empty": "You have no booking with that number"
+    }
+  ]
+}

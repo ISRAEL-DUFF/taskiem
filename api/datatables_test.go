@@ -31,7 +31,12 @@ type tablesWorld struct {
 
 func newTablesWorld(t *testing.T) *tablesWorld {
 	t.Helper()
-	w := newWorld(t)
+	return tablesOn(t, newWorld(t))
+}
+
+// tablesOn gives a world its tables.
+func tablesOn(t *testing.T, w *world) *tablesWorld {
+	t.Helper()
 	pg := xenibasetest.New(t)
 	pg.AddToken(xenibasetest.Token{Secret: tablesPlatformToken, Name: "platform", Scopes: []string{"read", "write", "admin"}, ExpiresAt: time.Now().Add(5 * 365 * 24 * time.Hour)})
 	if err := w.env.Registry.Register(xenibase.New(xenibase.Options{BaseURL: pg.URL})); err != nil {

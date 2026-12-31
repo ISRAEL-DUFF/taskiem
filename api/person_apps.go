@@ -109,8 +109,11 @@ type personApp struct {
 	CheckedAt *time.Time
 	// Status: live, paused, closed (by the business) or stopped (by
 	// Taskiem, with why in Note).
-	Status  string
-	Note    *string
+	Status string
+	Note   *string
+	// ClosesOn is the last day it answers, once its business said so.
+	ClosesOn *time.Time
+	// Version is the one this person has.
 	Version int
 	Doc     *bizapps.Document
 	Links   []string
@@ -135,15 +138,17 @@ type appCommandOut struct {
 
 // appOut is an app as a person sees it: never its address or its key.
 type appOut struct {
-	Handle    string          `json:"handle"`
-	Name      string          `json:"name"`
-	About     string          `json:"about"`
-	Colour    string          `json:"colour,omitempty"`
-	Company   string          `json:"company"`
-	CheckedAt *time.Time      `json:"checked_at,omitempty"`
-	Status    string          `json:"status"`
-	Note      string          `json:"note,omitempty"`
-	Commands  []appCommandOut `json:"commands"`
+	Handle    string     `json:"handle"`
+	Name      string     `json:"name"`
+	About     string     `json:"about"`
+	Colour    string     `json:"colour,omitempty"`
+	Company   string     `json:"company"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	Status    string     `json:"status"`
+	Note      string     `json:"note,omitempty"`
+	// ClosesOn is the last day it answers (2027-01-31).
+	ClosesOn string          `json:"closes_on,omitempty"`
+	Commands []appCommandOut `json:"commands"`
 	// Asks is what the app asks to see; Sees what the person agreed to.
 	Asks  []string `json:"asks"`
 	Sees  []string `json:"sees"`
@@ -166,7 +171,7 @@ type appOut struct {
 }
 
 func (a *personApp) out() appOut {
-	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status,
+	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status, ClosesOn: a.closes(),
 		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
@@ -175,6 +180,14 @@ func (a *personApp) out() appOut {
 		}
 	}
 	return o
+}
+
+// closes is the last day it answers, "" when none is set.
+func (a *personApp) closes() string {
+	if a.ClosesOn == nil || a.Status == "closed" {
+		return ""
+	}
+	return a.ClosesOn.Format(time.DateOnly)
 }
 
 func (a *personApp) commands() []appCommandOut {
@@ -191,7 +204,7 @@ func (a *personApp) commands() []appCommandOut {
 func scanPersonApp(row pgx.CollectableRow) (personApp, error) {
 	a := personApp{Added: true}
 	var doc []byte
-	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed); err != nil {
+	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed); err != nil {
 		return a, err
 	}
 	var err error
@@ -251,8 +264,8 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 	var a personApp
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		var doc []byte
-		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links FROM taskiem_app_find($1)`, handle).
-			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links)
+		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links, closes_on FROM taskiem_app_find($1)`, handle).
+			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoApp
 		}
@@ -960,7 +973,11 @@ func asMap(v any) map[string]any {
 // false while it runs. One that changes things and failed may have done some
 // of it, so nobody is offered to try it again.
 func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer string, run uuid.UUID, reads bool) (bizapps.Reply, *bizapps.Trouble, bool, error) {
-	m, err := s.customerAnswer(ctx, tenant, run, appRunActor(customer), 0)
+	m, err := s.customerAnswer(ctx, tenant, run, appRunActor(customer), bizapps.MaxRows)
+	if err != nil {
+		return bizapps.Reply{}, nil, false, err
+	}
+	button, err := s.appToolButtons(ctx, tenant, customer, m)
 	if err != nil {
 		return bizapps.Reply{}, nil, false, err
 	}
@@ -980,6 +997,9 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 		if x == nil {
 			return nil
 		}
+		if x.Text == "" {
+			return nil // nothing to say, as an empty line is
+		}
 		return &bizapps.State{Text: x.Text, Tone: x.Tone}
 	}
 	switch m.Type {
@@ -991,12 +1011,23 @@ func (s *Server) appToolReply(ctx context.Context, tenant uuid.UUID, customer st
 			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: "Amount", Value: naira(*m.Amount)})
 		}
 		for _, l := range m.Lines {
-			ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: l.Label, Value: l.Value})
+			if l.Value != "" {
+				ans.Pairs = append(ans.Pairs, bizapps.Pair{Label: l.Label, Value: l.Value})
+			}
+		}
+		for _, b := range m.Buttons {
+			if x := button(b); x != nil {
+				ans.Buttons = append(ans.Buttons, *x)
+			}
 		}
 	case "list":
 		ans = &bizapps.Answer{Type: bizapps.TypeList, Title: m.Title, Empty: m.Empty}
 		for _, x := range m.Rows {
-			ans.Rows = append(ans.Rows, bizapps.Row{Title: x.Title, Sub: x.Sub, State: state(x.State)})
+			row := bizapps.Row{Title: x.Title, Sub: x.Sub, State: state(x.State)}
+			if len(x.Actions) > 0 {
+				row.Button = button(x.Actions[0])
+			}
+			ans.Rows = append(ans.Rows, row)
 		}
 	}
 	return bizapps.Reply{Answer: ans}, nil, true, nil
@@ -1734,4 +1765,49 @@ func (s *Server) pressAppButton(w http.ResponseWriter, r *http.Request) {
 	who := s.appWhoOf(r)
 	card, err := s.pressApp(r.Context(), who, chi.URLParam(r, "token"))
 	s.saidApp(w, r, who, card, err)
+}
+
+// appToolButtons gives a workflow's buttons as the app's own: each starts
+// the command its tool answers. One whose tool answers none of them is left
+// out, and so is one with a value missing (the number of a booking when
+// there is no booking).
+func (s *Server) appToolButtons(ctx context.Context, tenant uuid.UUID, customer string, m madeAnswer) (func(answerBtn) *bizapps.Button, error) {
+	none := func(answerBtn) *bizapps.Button { return nil }
+	if len(m.Buttons) == 0 && !slices.ContainsFunc(m.Rows, func(r answerRow) bool { return len(r.Actions) > 0 }) {
+		return none, nil
+	}
+	commands := map[string]string{} // a tool's word to the app's command
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		a, err := liveAppTx(ctx, tx, tenant, customer)
+		if err != nil || a == nil {
+			return err
+		}
+		tools, err := customerToolsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, t := range tools {
+			for _, c := range a.Doc.Commands {
+				if c.Workflow == t.Workflow.String() {
+					commands[t.Command] = c.Name
+				}
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return none, nil
+	}
+	return func(b answerBtn) *bizapps.Button {
+		c := commands[b.Tool]
+		if c == "" {
+			return nil
+		}
+		for _, v := range b.Inputs {
+			if v == nil || v == "" {
+				return nil
+			}
+		}
+		return &bizapps.Button{Label: b.Label, Command: c, Input: b.Inputs}
+	}, err
 }

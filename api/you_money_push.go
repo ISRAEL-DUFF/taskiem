@@ -85,6 +85,10 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 			s.Logger.Error("apps: telling companies who left", "err", err)
 			errs = append(errs, err)
 		}
+		if _, err := s.RunAppClosings(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("apps: closing apps on their day", "err", err)
+			errs = append(errs, err)
+		}
 		// Companies told of what was paid in their apps, and what they send
 		// back (person_apps_pay.go).
 		if _, err := s.RunAppMoney(ctx); err != nil && ctx.Err() == nil {

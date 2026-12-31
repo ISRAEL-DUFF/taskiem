@@ -886,3 +886,6 @@ taskiem_app_tell_to(uuid,text)	@ISRAEL-DUFF (business apps; to review)	Whom a bu
 taskiem_app_removals_untold(integer)	@ISRAEL-DUFF (business apps; to review)	People who removed an app whose company did not hear of it, for the server's round that tells it again: ids only (02420)
 taskiem_app_runs_over(integer)	@ISRAEL-DUFF (business apps; to review)	Requests to apps whose workflow ended and nobody looked at since, for the server's round that tells the person: ids only (02420)
 taskiem_app_money_due(integer)	@ISRAEL-DUFF (business apps; to review)	Payments made in apps whose company did not answer yet, and money companies are sending back, for the server's round that tells them and sends it: ids only (02430)
+taskiem_app_offered(uuid,uuid)	@ISRAEL-DUFF (business apps; to review)	The word of a business's app, for the person in scope in their chat with it: only an app that answers and that its business offers there (02440)
+taskiem_app_closings(date,integer)	@ISRAEL-DUFF (business apps; to review)	Who is to be told that an app closes on a day, or does not after all, for the server's round: ids and the day only (02440)
+taskiem_app_closings_over(date)	@ISRAEL-DUFF (business apps; to review)	The apps whose last day is over, for the server's round that closes them: ids only (02440)

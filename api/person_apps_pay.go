@@ -429,7 +429,7 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 		if _, err := tx.Exec(ctx, `UPDATE app_payments SET tell_tries = tell_tries + 1, tell_next_at = now() + $2::interval WHERE id = $1`, id, appTellHold.String()); err != nil {
 			return err
 		}
-		if a, err = liveAppTx(ctx, tx, tenant); errors.Is(err, pgx.ErrNoRows) {
+		if a, err = liveAppTx(ctx, tx, tenant, y.Customer); errors.Is(err, pgx.ErrNoRows) {
 			a = nil // no app of theirs any more: told to nobody, and alerted
 		} else if err != nil {
 			return err

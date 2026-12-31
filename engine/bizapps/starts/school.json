@@ -1,0 +1,180 @@
+{
+  "id": "school",
+  "title": "School",
+  "line": "Results, fees, tell us of an absence",
+  "icon": "file",
+  "about": "Your child’s results and fees, and telling us of an absence",
+  "home": "home",
+  "tables": [
+    {
+      "name": "app_children",
+      "title": "App children",
+      "whose": "phone",
+      "columns": [
+        {
+          "name": "child",
+          "title": "Child",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "class",
+          "title": "Class",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "fees_left",
+          "title": "Fees left",
+          "type": "integer",
+          "money": true
+        },
+        {
+          "name": "due",
+          "title": "Due",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "name": "app_results",
+      "title": "App results",
+      "whose": "phone",
+      "columns": [
+        {
+          "name": "child",
+          "title": "Child",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "term",
+          "title": "Term",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "subject",
+          "title": "Subject",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "score",
+          "title": "Score",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "name": "app_absences",
+      "title": "App absences",
+      "whose": "asker",
+      "columns": [
+        {
+          "name": "child",
+          "title": "Child",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "day",
+          "title": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "why",
+          "title": "Why",
+          "type": "text",
+          "required": true,
+          "choices": [
+            "Sick",
+            "Family",
+            "Travelling",
+            "Something else"
+          ]
+        },
+        {
+          "name": "details",
+          "title": "Tell us more",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "title": "Status",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "home",
+      "title": "My children",
+      "about": "Your children, and the fees left",
+      "says": [
+        "how much is left to pay",
+        "my children"
+      ],
+      "does": "show",
+      "table": "app_children",
+      "order": "child",
+      "list": true,
+      "head": "child",
+      "sub": "class",
+      "lines": [
+        "fees_left",
+        "due"
+      ],
+      "empty": "No child is written under your number"
+    },
+    {
+      "name": "results",
+      "title": "Results",
+      "about": "Your child’s scores",
+      "says": [
+        "show the results",
+        "how did my child do"
+      ],
+      "does": "show",
+      "table": "app_results",
+      "order": "created_at",
+      "last": true,
+      "list": true,
+      "head": "subject",
+      "sub": "child",
+      "lines": [
+        "term",
+        "score"
+      ],
+      "empty": "There are no results for you yet"
+    },
+    {
+      "name": "absent",
+      "title": "Tell us of an absence",
+      "about": "Say that your child is not coming",
+      "says": [
+        "Ada is sick today",
+        "my child will not come tomorrow"
+      ],
+      "does": "add",
+      "table": "app_absences",
+      "asks": [
+        "child",
+        "day",
+        "why",
+        "details"
+      ],
+      "sets": {
+        "status": "New"
+      },
+      "lines": [
+        "child",
+        "day",
+        "why"
+      ],
+      "done": "Thank you, the school has it"
+    }
+  ]
+}
