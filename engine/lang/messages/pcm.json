@@ -2564,7 +2564,7 @@
       "reviewed": false
     },
     "rider.statement.owed": {
-      "text": "Wetin remain to send back: {owed}, for {orders} orders.",
+      "text": "Wetin remain to send back: {owed}. Order: {orders}.",
       "reviewed": false
     },
     "rider.statement.clear": {
@@ -2591,6 +2591,7 @@
     "rider.stock_waybill": {
       "text": "Waybill {waybill}.",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: Under a rider's stock card: its waybill number, with no carrier named"
     },
     "rider.stock_arrived": {

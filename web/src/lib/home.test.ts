@@ -28,7 +28,7 @@ describe("ordersToday", () => {
     ];
     expect(ordersToday(orders, now)).toEqual({ count: 2, waiting: 2 });
     // A refund waits only for who manages the shop.
-    const due = [...orders, { ...orders[0]!, status: "refund_due" as const }];
+    const due = [...orders, ...orders.slice(0, 1).map((o) => ({ ...o, status: "refund_due" as const }))];
     expect(ordersToday(due, now).waiting).toBe(3);
     expect(ordersToday(due, now, false).waiting).toBe(1);
   });

@@ -46,6 +46,7 @@ import {
   type RidersPay,
   type SettingsForm,
 } from "../lib/dispatch";
+import { toast } from "../toast";
 import { StorefrontTabs } from "./Storefront";
 import { SavedFill } from "./SavedFill";
 import { bankCodeFor } from "../lib/saved";
@@ -869,7 +870,7 @@ export function RidersPayPage() {
                   }
                   testid="rider-due"
                 >
-                  {mayPay && l.bank && (
+                  {mayPay && l.bank && l.net_kobo > 0 && (
                     <button
                       type="button"
                       className="small"

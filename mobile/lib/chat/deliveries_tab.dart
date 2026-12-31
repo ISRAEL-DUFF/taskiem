@@ -22,6 +22,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import 'groups.dart' show askSure;
+import '../kit/open_settings.dart' show showTkPick;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
@@ -456,9 +457,11 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   /// Delivered: with the photo first when the business asks for one
   /// (drawing 3); Not yet leaves it at the door.
-  Future<void> _delivered({bool cash = false}) async {
+  /// Cash still due is what delivers it, asked first.
+  Future<void> _delivered() async {
     final o = _o;
     if (o == null) return;
+    final cash = _int(_map(o['delivery'])['cash_kobo']) > 0;
     final step = cash ? 'cash' : 'delivered';
     if (cash && !await askCashTaken(context, o)) return;
     if (!mounted) return;
@@ -713,8 +716,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
-                'delivered' => _delivered(),
-                'cash' => _delivered(cash: true),
+                'delivered' || 'cash' => _delivered(),
                 'accept' => _accept(),
                 _ => _step(next.$1),
               })),

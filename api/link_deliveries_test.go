@@ -524,7 +524,7 @@ func TestConfirmPaysPerDelivery(t *testing.T) {
 	// and nothing is paid by bank.
 	ref2, _ := deliver("on_delivery")
 	out = ada.must(200, "POST", "/v1/storefront/orders/"+ref2+"/confirm", map[string]any{})
-	if out["net_kobo"] != float64(0) || out["run_id"] != nil || out["delivery"].(map[string]any)["fee_paid"] != "bank" {
+	if out["net_kobo"] != float64(0) || out["run_id"] != nil || out["delivery"].(map[string]any)["fee_paid"] != "owed" {
 		t.Fatalf("netted: %v", out)
 	}
 	// The fee came off what Musa owes: a remittance part netted from the payout.

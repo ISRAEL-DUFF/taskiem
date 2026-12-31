@@ -19,6 +19,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart' show TkHeadButton, TkListRow;
 import '../kit/open_money.dart' show TkSheetWords, TkWrong;
 import '../kit/open_school.dart' show TkPageFigure;
+import '../kit/open_settings.dart' show showTkPick;
 import '../theme/look.dart';
 import 'composer.dart' show Pickers;
 import 'customer.dart' show phoneWords;

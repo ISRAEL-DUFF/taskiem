@@ -301,7 +301,9 @@ func (d *Dispatch) riderStepTx(ctx context.Context, tx pgx.Tx, rider uuid.UUID, 
 		return t, ref, nil, err
 	}
 	pair := uuid.Must(uuid.NewV7())
-	if _, err := links.EnterTx(ctx, tx, ref.Link, "link.delivery."+action, nil, linkActor); err != nil {
+	// Could not deliver is failed:<why>: its first word names it.
+	named, _, _ := strings.Cut(action, ":")
+	if _, err := links.EnterTx(ctx, tx, ref.Link, "link.delivery."+named, nil, linkActor); err != nil {
 		return t, ref, nil, err
 	}
 	x, err := scanDelivery(tx.QueryRow(ctx, `SELECT `+deliveryCols+` FROM deliveries d JOIN storefront_orders o ON o.id = d.order_id

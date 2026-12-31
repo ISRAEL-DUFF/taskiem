@@ -50,6 +50,9 @@ func (o *ops) OfferPlace(context.Context, uuid.UUID, string, string) (sf.Order, 
 func (o *ops) Refund(context.Context, uuid.UUID, string, string) (sf.Order, error) {
 	return sf.Order{}, nil
 }
+func (o *ops) RefundWords(context.Context, uuid.UUID, string) (string, error) {
+	return "₦500", nil
+}
 func (o *ops) CustomerLanguage(context.Context, uuid.UUID) lang.Tag { return o.l }
 
 // A customer message by name is sent in the business's language, filled

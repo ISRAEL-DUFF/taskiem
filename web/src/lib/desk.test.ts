@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, sourceNames, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
+import { asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, payWords, reasonWords, sourceNames, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
 
 const order = (over: Partial<DeskOrder>): DeskOrder => ({
   order_id: "1", reference: "AK-1", state: "new", holder_id: null, given_at: null, answered_at: null, created_at: "2026-12-07T09:00:00Z", attempts: 0, call_at: null, delivery_tries: 0,
@@ -66,6 +66,11 @@ describe("the order desk's words", () => {
     expect(holdWords({ hold: "blocked", released: true })).toContain("let this order through");
     expect(deskViews(false).map((v) => v[0])).not.toContain("held");
     expect(deskViews(true).map((v) => v[0])).toContain("held");
+  });
+  it("says how it is paid, for the call", () => {
+    expect(payWords({ payment: "on_delivery" })).toBe("Pays on delivery");
+    expect(payWords({ payment: "on_delivery", paid: true })).toBe("Paid");
+    expect(payWords({ payment: "after_accept" })).toBe("");
   });
   it("makes a number to dial", () => {
     expect(telHref("+234 803 123 4567")).toBe("tel:+2348031234567");

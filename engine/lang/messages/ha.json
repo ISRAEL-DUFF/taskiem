@@ -2496,6 +2496,7 @@
     "rider.stock_waybill": {
       "text": "Waybill {waybill}.",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: Under a rider's stock card: its waybill number, with no carrier named"
     },
     "rider.stock_arrived": {

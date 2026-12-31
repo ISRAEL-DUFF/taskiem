@@ -2680,7 +2680,7 @@
       "context": "A rider's statement: money they sent or handed back"
     },
     "rider.statement.owed": {
-      "text": "Still to send back: {owed}, for {orders} orders.",
+      "text": "Still to send back: {owed}. Orders: {orders}.",
       "reviewed": true,
       "context": "A rider's statement: what they still owe, and for how many orders"
     },

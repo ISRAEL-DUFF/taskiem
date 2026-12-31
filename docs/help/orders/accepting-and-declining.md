@@ -281,6 +281,7 @@ Taskiem says how many did not go through and why. The rest are done.
 | "It is another place's order." | It belongs to a place you do not work at. |
 | "There is no such order." | The number is wrong, or the order is not your business's. |
 | "It is still being set up. Try again in a minute." | The order has just come in. Wait a minute, then accept or decline it. |
+| "It is on the Desk with Bisi, who calls the customer. Answer it there." | The order came from a form on your order desk. A sales person calls the buyer first. See the order desk (`desk/order-desk`). |
 | "It waits for the owner to agree the price." | A linked business offered less than your lowest price. An owner decides. |
 | "The buyer priced some lines; someone who sets prices accepts it." | A linked business wrote its own prices. Someone who may set prices has to accept it. |
 | An item "has no price; change the order to give it yours." | Open the linked business's order, press **Change** and add your price. |

@@ -109,7 +109,7 @@ For an order paid at the door and not yet paid, **Arrived** issues a **one-time 
 
 When it lands, the rider gets **Paid. Hand it over and tap Delivered.** **New number** gets a fresh account number when one expires.
 
-**Cash received**, shown while the order is unpaid at the door, completes the order as paid in cash. The money log records a cash receipt for the order. The rider then **owes** that amount until they hand it in:
+**Cash received**, shown while the order is unpaid at the door, completes the order as paid in cash. A rider who is a business on Taskiem has it on the order in their own Taskiem (`POST /v1/trade-orders/{id}/cash`), and **Could not deliver** with why (`/could_not {"reason"}`). The money log records a cash receipt for the order; what the rider hands in or sends later is that same cash, not money in again. The rider then **owes** that amount until they hand it in:
 
 - A transfer from the rider whose narration names the order's reference counts by itself, oldest debt first. It is then used up in the money log, as a payment counted towards an invoice or order is: it cannot also count towards an invoice, an order or a sale, and a transfer one of those already took is not counted for the rider.
 - Cash handed in is recorded under **Pay riders > Record cash handed in**, and is added to the money log as cash.

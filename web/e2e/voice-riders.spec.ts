@@ -145,6 +145,7 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   const orders = deliveries();
   const steps: string[] = [];
   const photos: string[] = [];
+  const reasons: string[] = []; // why a delivery could not be made
   await page.route(/\/v1\/trade-orders(\/.*)?(\?.*)?$/, async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -170,7 +171,8 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
     if (!o) return json(route, { error: "not found" }, 404);
     if (req.method() === "POST" && step) {
       steps.push(`${id}:${step}`);
-      if (step === "delivered") {
+      if (step === "could_not") reasons.push((req.postDataJSON() as { reason: string }).reason);
+      if (step === "delivered" || step === "cash") {
         photos.push(req.headers()["content-type"] ?? "");
         Object.assign(o, { status: "delivered", delivered_at: new Date().toISOString() });
       }
@@ -329,10 +331,17 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   await sheet.getByRole("button", { name: "Not yet" }).click();
   await expect(sheet).toHaveCount(0);
   expect(steps).toEqual([]);
-  // Delivered asks for it too; the photo sends the step.
+  // ₦18,500 is due at the door: taking it is what delivers it. It is asked
+  // first, then the photo sends the step.
+  await expect(page.getByTestId("rider-next")).toHaveText("Cash received");
+  await expect(page.getByTestId("rider-cash-hint")).toContainText("Paid by transfer?");
   await page.getByTestId("rider-next").click();
+  const took = page.getByRole("dialog").filter({ hasText: "You took ₦18,500 in cash?" });
+  await expect(took).toContainText("You hand the cash to Mama Put.");
+  await took.getByRole("button", { name: "Cash received" }).click();
+  await expect(page.getByTestId("rider-photo-ask")).toContainText("This records that you took ₦18,500 in cash.");
   await page.getByTestId("rider-photo-input").setInputFiles({ name: "door.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") });
-  await expect.poll(() => steps).toEqual([`${O.q7}:delivered`]);
+  await expect.poll(() => steps).toEqual([`${O.q7}:cash`]);
   expect(photos[0]).toContain("multipart/form-data");
   await expect(page.getByTestId("rider-hero")).toContainText("Delivered");
 
@@ -347,6 +356,12 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   await expect(page.getByTestId("rider-steps").locator('[aria-current="step"]')).toHaveText("At the door");
   expect(steps).toContain(`${O.l4}:not_home`);
   await axeBoth(page, "customer not home");
+
+  // Could not deliver: why, one tap; the business is told.
+  await page.getByRole("button", { name: "Could not deliver" }).click();
+  await axeBoth(page, "why it could not be delivered");
+  await page.getByTestId("rider-could-not").getByRole("button", { name: "The customer refused the goods" }).click();
+  await expect.poll(() => reasons).toEqual(["refused"]);
 
   // A delivered said on the way (picked up, not yet at the door) waits for
   // its photo: Take the photo is offered there too (V6-9).

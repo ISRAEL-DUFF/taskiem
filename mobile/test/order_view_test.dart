@@ -53,7 +53,7 @@ void main() {
     ],
   };
 
-  Map<String, dynamic> delivery(String status, {bool proof = false}) => {
+  Map<String, dynamic> delivery(String status, {bool proof = false, int cash = 0}) => {
     'id': 'd1',
     'order_reference': 'DL-1',
     'buyer_name': 'Ada Stores',
@@ -65,6 +65,7 @@ void main() {
       'drop_area': 'Yaba',
       'proof_required': proof,
       'door_payment': true,
+      'cash_kobo': cash,
       'customer': {'name': 'Ngozi', 'phone': '08031234567', 'address': '4 Herbert Macaulay', 'landmark': 'By the church'},
     },
   };
@@ -243,10 +244,34 @@ void main() {
     expect(r.sent.single, 'POST /v1/trade-orders/d1/delivered {}');
   });
 
+  testWidgets('cash to take at the door: asked first, then sent as cash', (t) async {
+    final r = await open(t, delivery('arrived', cash: 1850000));
+    expect(find.bySemanticsLabel('Delivered'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Cash received'));
+    await t.pumpAndSettle();
+    expect(find.text('You took ₦18,500 in cash?'), findsOneWidget);
+    expect(r.sent, isEmpty);
+    await t.tap(find.text('Cash received').last);
+    await settle(t);
+    expect(r.sent.single, 'POST /v1/trade-orders/d1/cash {}');
+    expect(r.lines.single, 'Delivered DL-1 for Ada Stores, cash received');
+  });
+
+  testWidgets('could not deliver: why, and the business is told', (t) async {
+    final r = await open(t, delivery('dispatched'));
+    await t.tap(find.bySemanticsLabel('Could not deliver'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('The customer had no money'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.sent.single, 'POST /v1/trade-orders/d1/could_not {reason: no_money}');
+    expect(r.lines.single, 'Ada Stores is told DL-1 could not be delivered');
+  });
+
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
     final f = Fixture('chats');
     final chats = ChatsData(f.auth(), now: () => f.at);
-    for (final o in [order, delivery('received'), delivery('arrived', proof: true)]) {
+    for (final o in [order, delivery('received'), delivery('arrived', proof: true), delivery('arrived', proof: true, cash: 1850000)]) {
       await expectLargeText(
         t,
         TaskiemApp(

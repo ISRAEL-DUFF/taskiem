@@ -293,7 +293,7 @@ export function PhotoSheet({
       const form = new FormData();
       form.append("photo", file);
       await postForm(`${orderPath(o.id)}/${cash ? "cash" : "delivered"}`, form);
-      onDone(`Delivered ${o.order_reference}`);
+      onDone(`Delivered ${o.order_reference}${cash ? ", cash received" : ""}`);
     }, false);
   };
   return (
@@ -303,6 +303,9 @@ export function PhotoSheet({
         {said
           ? "You said “delivered”: take the photo and it is done."
           : "Take the photo and it is done."}
+        {cash && (
+          <> This records that you took {naira(o.delivery?.cash_kobo ?? 0)} in cash.</>
+        )}
       </p>
       <ErrorBox error={act.error} />
       <div className="row-actions rider-photo-acts">
@@ -495,7 +498,7 @@ export function RiderDeliveryPage({
   const cash = d?.cash_kobo ?? 0;
   // Not paid yet: the cash is what delivers it. Paid by transfer, the
   // order says so and it is Delivered again.
-  const takeCash = cash > 0 && o.status === "arrived" && !waitsPhoto;
+  const takeCash = cash > 0 && (o.status === "arrived" || waitsPhoto);
   const next = waitsPhoto
     ? { s: "delivered", word: "Take the photo", line: `Delivered ${o.order_reference}` }
     : o.status === "received"
@@ -677,7 +680,7 @@ export function RiderDeliveryPage({
           >
             {next.word}
           </button>
-          {takeCash && (
+          {takeCash && !waitsPhoto && (
             <p className="hint" data-testid="rider-cash-hint">
               Paid by transfer? This becomes Delivered once the money arrives.
             </p>

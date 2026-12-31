@@ -43,7 +43,7 @@ If the form starts a workflow you made yourself, you are asked before it is repl
 
 ## When a delivery cannot be made
 
-Beside **Delivered**, a rider has **Could not deliver** (not once they have taken the cash), and says why: the buyer could not be reached, nobody was at the address, the buyer had no money, refused the goods, wants another day, or the address was wrong.
+Beside **Delivered**, a rider has **Could not deliver** (not once they have taken the cash), and says why: the buyer could not be reached, nobody was at the address, the buyer had no money, refused the goods, wants another day, or the address was wrong. A rider who is a business on Taskiem has it on the order in their own Taskiem too, on the web and in the app.
 
 The order comes back to the sales person who confirmed it, in their chat and under **Could not deliver** on the desk. They choose:
 
@@ -128,12 +128,12 @@ If you sell on WooCommerce, or keep orders in a sheet, send them to your desk. S
 
 **A link for a tool.** Under **Orders from other tools**, **Add a link for a tool** gives you an address and a secret, shown once.
 
-- *WooCommerce:* in WooCommerce open **Settings → Advanced → Webhooks**, add two webhooks, one with the topic **Order created** and one with **Order updated**, each with the address as its **Delivery URL** and the secret as its **Secret**. Taskiem takes orders that are *processing* or *on hold*. One still waiting for an online payment is left, and comes with Order updated once it is paid, which is why both are needed. An old order that is already *completed* when Taskiem first hears of it (you edited it) is left, as it needs no call. An order sent many times to one webhook is still one order; two shops, each with its own webhook, may both have an order 1234, and each is its own. The order's total is the shop's own: tax and other charges the shop added are a line of their own, and a coupon's discount comes off. An order Taskiem cannot take (a phone number that is not a Nigerian mobile, no name) is answered with the reason and left. An order WooCommerce says is paid is kept as paid; any other is paid on delivery.
+- *WooCommerce:* in WooCommerce open **Settings → Advanced → Webhooks**, add two webhooks, one with the topic **Order created** and one with **Order updated**, each with the address as its **Delivery URL** and the secret as its **Secret**. Taskiem takes orders that are *processing* or *on hold*. One still waiting for an online payment is left, and comes with Order updated once it is paid, which is why both are needed. An old order that is already *completed* when Taskiem first hears of it (you edited it) is left, as it needs no call. An order sent many times to one webhook is still one order; two shops, each with its own webhook, may both have an order 1234, and each is its own. The order's total is the shop's own: tax and other charges the shop added are a line of their own, and a coupon's discount comes off. An order Taskiem cannot take (a phone number that is not a Nigerian mobile, no name) is answered with the reason and left, and those who manage the desk are told. An order WooCommerce says is paid is kept as paid, also when it says so after the order was taken; any other is paid on delivery. One cancelled or refunded in the shop after it was taken goes on here until you cancel it: those who manage the desk are told.
 - *Another tool:* `POST` the address with JSON `{"ref", "name", "phone", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo"}]}` and the header `X-Taskiem-Signature: sha256=<hex>`, the body's HMAC-SHA256 made with the secret.
 
 A delivery is trusted by its signature alone. The same order sent twice is one order.
 
-**A file.** **Bring in a file** takes a CSV, one order a row, up to 500 rows. Its first row names the columns: `name`, `phone`, `item`, `quantity` and `price` are needed; `address`, `area`, `delivery`, `paid` (yes or no), `ref` and `note` may be given. Prices are in naira. Rows that cannot be read are listed with why, and the rest go ahead. The same file again brings nothing in twice.
+**A file.** **Bring in a file** takes a CSV, one order a row, up to 500 rows; rows with the same `ref` and phone are one order of several items. Its columns may be parted by commas, semicolons or tabs. Its first row names the columns: `name`, `phone`, `item`, `quantity` and `price` are needed; `address`, `area`, `delivery`, `paid` (yes or no), `ref` and `note` may be given. Prices are in naira. Rows that cannot be read are listed with why, and the rest go ahead. The same file again brings nothing in twice.
 
 ## Orders held before a person's time is spent
 

@@ -269,18 +269,25 @@ void main() {
 
   testWidgets('Delivered needs a photo: Not yet sends nothing; Take the photo opens the camera and sends it', (t) async {
     final (r, _) = await open(t, (a) => DeliveryPage(auth: a, id: 'o1', pickers: const _Camera(), now: () => _now), height: 1000);
-    await t.tap(find.widgetWithText(TkCta, 'Delivered'));
-    await _go(t);
+    // ₦18,500 is due at the door: taking it is what delivers it, asked first.
+    Future<void> tookCash() async {
+      await t.tap(find.widgetWithText(TkCta, 'Cash received'));
+      await _go(t);
+      expect(find.text('You took ₦18,500 in cash?'), findsOneWidget);
+      await t.tap(find.text('Cash received').last);
+      await _go(t);
+    }
+
+    await tookCash();
     expect(find.text('Delivered needs a photo'), findsOneWidget);
     await snap(t, 'delivery-photo');
     await t.tap(find.text('Not yet'));
     await _go(t);
     expect(r.sent, isEmpty);
-    await t.tap(find.widgetWithText(TkCta, 'Delivered'));
-    await _go(t);
+    await tookCash();
     await t.tap(find.text('Take the photo'));
     await _go(t);
-    expect(r.sent.single, (method: 'POST', path: '/v1/trade-orders/o1/delivered', body: 'photo'));
+    expect(r.sent.single, (method: 'POST', path: '/v1/trade-orders/o1/cash', body: 'photo'));
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -304,6 +311,9 @@ void main() {
     await t.tap(find.text('Take the photo').last);
     await _go(t, 10);
     expect(find.byType(DeliveryPage), findsOneWidget);
+    // The cash due at the door is asked first: it is what delivers it.
+    await t.tap(find.text('Cash received').last);
+    await _go(t);
     expect(find.text('Delivered needs a photo'), findsOneWidget);
     expect(find.text('Waiting for the photo'), findsOneWidget, reason: 'on the page under the sheet');
     await t.pump(const Duration(seconds: 6));

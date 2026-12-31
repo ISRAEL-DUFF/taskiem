@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bankProblem,
+  confirmedWords,
   currentDelivery,
   deliveryStatus,
   deliverySteps,
@@ -117,5 +118,12 @@ describe("payouts stuck being paid", () => {
     expect(payoutSub(x)).toBe("2 deliveries, ₦500 cash taken off");
     expect(payoutSub({ ...x, created_at: "2026-10-28T09:00:00Z" })).toMatch(/^2 deliveries, ₦500 cash taken off · started .+, 10:00$/);
     expect(notPaidQuestion(x)).toMatch(/^Mark Musa's payout of ₦1,500 as not paid\? Only once your bank shows it did not go/);
+  });
+});
+
+describe("what a confirm did", () => {
+  it("says the fee is on its way only when some of it goes to the bank", () => {
+    expect(confirmedWords(100000)).toContain("on its way");
+    expect(confirmedWords(0)).toContain("taken off the cash");
   });
 });

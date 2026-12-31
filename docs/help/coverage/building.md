@@ -921,7 +921,7 @@ Turning a form into one people can order and pay from.
 | Button, and Line above the button | Setting | Forms, a form, Sell something with this form | No | No | `building/sell-with-a-form.md` | To do | `web/src/pages/SellForm.tsx` |
 | The order form a customer fills in | Screen | The shop's order form page | The shop's order form page, in the browser | No | `building/sell-with-a-form.md` | To do | `public:form` |
 | The page a shop shows while it is with Taskiem for a check (Coming soon) | Screen | The shop's address | The shop's address, in the browser | No | `shop/set-up-your-shop.md` | Written | `public:setup` `public:embedsetup` |
-| Take orders from another website or tool | Action | No | No | No | `desk/orders-from-other-tools.md` | To do | `api:POST /v1/in/orders/{id}` |
+| Take orders from another website or tool | Action | Desk, "Orders from other tools", gives the link and secret | No | No | `desk/orders-from-other-tools.md` | Written | `api:POST /v1/in/orders/{id}` |
 
 ## Write a form's questions
 
