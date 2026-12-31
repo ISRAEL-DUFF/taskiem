@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **draft for review** (rewritten 30 December 2026 after the founder's correction, below). Nothing here is built.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). A2 to A5 are not built: the company's own PIN, bringing an account, later answers, messages, sharing, and paying from the Taskiem wallet.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -8,7 +8,7 @@ The founder's idea, in the founder's words: workflow builders should be able to 
 
 Builds on: [made tools](made-tools.md) ([0073](../decisions/0073-made-tools.md)), [Taskiem for everyone](taskiem-for-everyone.md) ([0068](../decisions/0068-taskiem-for-everyone.md): the customer door), [money on You](personal-money.md) (a person's wallet, the PIN), [Smartos](saved-smart-objects.md) §16 (the pattern `/gorro` follows), [people chatting](people-chatting.md) (groups), [wd/v1](../contracts/wd-v1.md) (workflows, `http` and `callback` steps), [moderation](../moderation.md).
 
-It needs a decision record (proposed **0078, business apps**), written when this is accepted. What the founder has to choose is in [§20](#20-for-the-founder-to-decide).
+Decided in [0078, business apps](../decisions/0078-business-apps.md). What the founder has to choose is in [§20](#20-for-the-founder-to-decide).
 
 Gorro, SwiftGo, Mama Clinic, Greenfield School, FitZone and every person and number here are made up. Gorro is **an example** of a company with many services; its loan is there to show how Taskiem behaves when a lender brings its service, not a plan to offer loans.
 
@@ -744,7 +744,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | Phase | What | Done when | Size |
 | --- | --- | --- | --- |
 | **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0078, two companies willing to try | One has its own system, one has none | S |
-| **A1. The socket** | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
+| **A1. The socket** (built) | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
 | **A2. A two-way line** | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |

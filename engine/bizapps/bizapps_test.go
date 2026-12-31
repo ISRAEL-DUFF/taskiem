@@ -138,7 +138,7 @@ func TestAnswers(t *testing.T) {
 	d := parse(t, bizappstest.New(t).Document())
 	links := []string{"gorro.example"}
 	read := func(s string) (bizapps.Reply, error) { return bizapps.ReadReply([]byte(s), d, links) }
-	good, err := read(`{"answer":{"type":"card","title":"Bal‮ance","pairs":[{"label":"Saved","value":"₦45,000"}],"rows":[{"title":"x"}],
+	good, err := read(`{"answer":{"type":"card","title":"Bal` + "\u202e" + `ance","pairs":[{"label":"Saved","value":"₦45,000"}],"rows":[{"title":"x"}],
 		"buttons":[{"label":"More","command":"statement"},{"label":"Site","link":"https://www.gorro.example/me"},{"label":"Call","call":"08030000000"}],"new_later":1}}`)
 	if err != nil {
 		t.Fatal(err)

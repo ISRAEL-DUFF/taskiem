@@ -80,6 +80,7 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 | `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports |
 | `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension by hand |
 | `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back |
+| `GET /v1/ops/apps`, `POST /v1/ops/apps/{tenant}/{approve,refuse,stop,resume}` | Business apps ([decision 0078](decisions/0078-business-apps.md)): the versions that wait for a person at Taskiem, and stopping an app that harms people. A report of an app is in Reports, of kind `app` |
 
 ## Plans
 
