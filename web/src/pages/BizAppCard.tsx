@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, del, post } from "../api";
+import { ApiError, del, patch, post } from "../api";
 import { SchemaForm } from "../forms/SchemaForm";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import {
+  appAskStands,
   appCommands,
+  appTellLine,
   appInside,
   appPath,
   appSeesWords,
@@ -211,6 +213,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   const [removed, setRemoved] = useState(false);
   // Said yes to, before the cards are read again: yes is not offered twice.
   const [chose, setChose] = useState("");
+  const [muted, setMuted] = useState(false);
   // A workflow on its way: looked at again every few seconds, for a while.
   const looks = useRef(0);
   const again = useRef(onChanged);
@@ -260,6 +263,17 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "answer"), { value }).then(said))) setChose(value);
     onChanged();
   };
+  // A yes or no the company asked for. Not answered: the card says so.
+  const say = async (yes: boolean) => {
+    if (await run(() => post<{ messages: TaskiemMessage[] }>(requestPath(c, "say"), { yes }).then(said))) setChose(yes ? "yes" : "no");
+    onChanged();
+  };
+  const mute = (on: boolean) =>
+    void run(async () => {
+      await patch(appPath(c.handle), { reminders: !on });
+      setMuted(on);
+      return [];
+    });
   const bring = async () => {
     if (await run(() => bringAccount(c.handle, c.request))) onChanged();
   };
@@ -329,6 +343,46 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
               </SlipAct>
             </p>
           )}
+        </>,
+      );
+    }
+    case "told": {
+      const a = c.answer ?? { type: "text", text: c.words };
+      const t = c.tell ?? { kind: "" };
+      const stands = !t.yes ? "" : chose ? `You said ${(chose === "yes" ? t.yes : t.no) ?? ""}` : appAskStands(c);
+      return frame(
+        <>
+          <AppHead c={c} line={appTellLine(t.kind)} />
+          <AppFacts a={a} onButton={appOld(c) ? undefined : press} busy={busy} />
+          {stands && (
+            <p className="ba-sub" role="status">
+              {stands}
+            </p>
+          )}
+          {t.yes && !stands && (
+            <SlipActs>
+              <SlipAct quiet disabled={busy} what={`to ${c.name}`} onClick={() => void say(false)}>
+                {t.no}
+              </SlipAct>
+              <SlipAct disabled={busy} what={`to ${c.name}`} onClick={() => void say(true)} testid="app-say-yes">
+                {busy ? `Telling ${c.name}…` : t.yes}
+              </SlipAct>
+            </SlipActs>
+          )}
+          {t.yes && c.state === "unknown" && !chose && t.said !== undefined && (
+            <div className="tk-slip-acts ba-one">
+              <SlipAct disabled={busy} onClick={() => void say(!!t.said)}>
+                {busy ? "Sending…" : "Send it again"}
+              </SlipAct>
+            </div>
+          )}
+          <AppButtons all={(a.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={press} busy={busy} />
+          <p className="ba-sub ba-from">
+            <span role="status">{muted ? `${c.name} is muted` : `${c.name} sent you this`}</span>
+            <SlipAct quiet disabled={busy} what={c.name} onClick={() => mute(!muted)} testid="app-mute">
+              {muted ? "Undo" : "Mute"}
+            </SlipAct>
+          </p>
         </>,
       );
     }
@@ -678,8 +732,8 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
         <Icon name="bell" />
         <label>
           <span>
-            <b>Reminders from {a.name}</b>
-            <span className="ba-row-sub">When something is due</span>
+            <b>Messages from {a.name}</b>
+            <span className="ba-row-sub">Reminders and news of what you have there, never offers unless you ask for them</span>
           </span>
           <input type="checkbox" role="switch" checked={reminders} onChange={(e) => onReminders(e.target.checked)} />
         </label>

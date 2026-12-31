@@ -39,7 +39,9 @@ export interface PersonApp {
   /** One may have an account there already, and bring it; linked_at is when. */
   accounts?: boolean;
   linked_at?: string | null;
+  /** It may write to them; false is muted. offers: with offers too. */
   reminders?: boolean;
+  offers?: boolean;
   added_at?: string | null;
   help?: AppHelp;
 }
@@ -130,7 +132,30 @@ export interface AppCard {
   /** Of waiting for a later answer, with the company's word for giving up. */
   until?: string;
   stop?: string;
+  /** Of a message the company started; yes and no are the buttons of one that asks. */
+  tell?: { kind: string; yes?: string; no?: string; said?: boolean };
   words?: string;
+}
+
+/** What kind of message a company sent, under its name. */
+export const appTellLine = (kind: string) =>
+  ({ due: "Reminder", done: "Done", changed: "Something changed", ask: "Needs your answer", security: "Your account’s safety", offer: "Offer" })[kind] ?? "Message";
+
+/** How a yes or no it asked for stands; empty while it can be given. */
+export function appAskStands(c: Pick<AppCard, "name" | "state" | "tell">): string {
+  const { yes, no, said } = c.tell ?? {};
+  switch (c.state) {
+    case "asking":
+      return "";
+    case "working":
+      return `Telling ${c.name}…`;
+    case "unknown":
+      return `We do not know yet whether ${c.name} has your answer. Send it again: it is counted once.`;
+    case "expired":
+      return "This waited too long to be answered.";
+    default:
+      return said === undefined ? "This is over." : `You said ${(said ? yes : no) ?? ""}`;
+  }
 }
 
 export function parseAppCard(text: string): AppCard | null {

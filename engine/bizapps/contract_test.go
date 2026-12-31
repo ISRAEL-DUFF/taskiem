@@ -39,13 +39,16 @@ func TestContractPage(t *testing.T) {
 			t.Errorf("the page's document and the schema: %v", p)
 		}
 	}
-	if doc == nil || len(answers) != 9 {
-		t.Fatalf("the page has a document: %v, and %d answers, want 9", doc != nil, len(answers))
+	if doc == nil || len(answers) != 10 {
+		t.Fatalf("the page has a document: %v, and %d answers, want 10", doc != nil, len(answers))
 	}
 	for _, a := range answers {
 		_, err := bizapps.ReadReply(a, doc, nil)
 		if err != nil {
 			_, err = bizapps.ReadLink(a, doc, nil)
+		}
+		if err != nil && strings.Contains(string(a), `"kind"`) {
+			_, err = bizapps.ReadTell(a, doc, nil)
 		}
 		if err != nil {
 			t.Errorf("%s: %v", a, err)

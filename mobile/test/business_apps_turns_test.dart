@@ -199,6 +199,40 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a message the company started: its buttons, its yes, and muted', (t) async {
+    final w = _World();
+    w.cards
+      ..add(w.card('told', {
+        'title': '', 'command': '', 'state': '', 'request': 't1', 'tell': {'kind': 'due'},
+        'answer': {
+          'type': 'card', 'title': '₦21,000', 'sub': 'Your last loan repayment, Friday 8 January', 'state': {'text': 'Due tomorrow', 'tone': 'bad'},
+          'buttons': [{'label': 'I can’t pay it all', 'token': 't1.0'}, {'label': 'Repay', 'token': 't1.1'}],
+        },
+      }))
+      ..add(w.card('told', {
+        'title': '', 'command': '', 'state': 'asking', 'request': 't2', 'until': '2027-01-02T00:00:00Z', 'tell': <String, dynamic>{'kind': 'ask', 'yes': 'Agree', 'no': 'Not now'},
+        'answer': {'type': 'card', 'title': 'Send ₦80,000 to Musa Ibrahim', 'sub': 'From Bodija Traders. 1 of 3 has agreed.', 'pairs': [{'label': 'Asked by', 'value': 'Kemi A.'}]},
+      }));
+    w.api.routes['PATCH /v1/me/apps/gorro'] = (_) => {'app': w.app};
+    w.api.routes['POST /v1/me/app-requests/t2/say'] = (_) {
+      w.cards.last['state'] = 'done';
+      (w.cards.last['tell'] as Map)['said'] = true;
+      w.cards.add(w.card('answer', {'state': '', 'answer': {'type': 'text', 'text': 'Thank you. 2 of 3 have agreed.'}}));
+      return {'messages': [_World._row(2, w.cards.last)]};
+    };
+    await w.open(t);
+    expect(find.text('Reminder'), findsOneWidget);
+    await looks(t, 'app-told');
+    await expectPressable(t);
+    await press(t, find.text('Agree'));
+    expect(w.api.body(w.api.sent('POST', '/v1/me/app-requests/t2/say').single), {'yes': true});
+    expect(_says('2 of 3 have agreed'), findsOneWidget);
+    await press(t, find.text('Mute').first);
+    expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').single), {'reminders': false});
+    expect(_says('Gorro is muted'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('and from the app’s page; one the company does not find is said', (t) async {
     final w = _World();
     w.on('/v1/me/apps/gorro/link', 'done', () => w.card('sorry', {'sorry': 'We found no account for you.'}));

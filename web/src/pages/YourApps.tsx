@@ -10,7 +10,7 @@ import { useConfirm } from "./ConfirmSheet";
 import { useSwitch } from "./Switch";
 
 // Your apps (docs/spec/business-apps.md §8.4, §12): the business apps a
-// person added, and one of them: who runs it, what it sees, its reminders,
+// person added, and one of them: who runs it, what it sees, its messages,
 // what went to it, and the ways out. The phone app's biz_apps_page.dart.
 
 /** The door to them in You's Settings. */
@@ -149,12 +149,12 @@ export function YourAppPage() {
               })}
               <Row
                 icon="bell"
-                title="Reminders"
+                title="Messages"
                 side={
                   <input
                     type="checkbox"
                     role="switch"
-                    aria-label={`Reminders from ${a.name}`}
+                    aria-label={`Messages from ${a.name}`}
                     checked={!!a.reminders}
                     disabled={act.busy}
                     onChange={(e) => {
@@ -166,8 +166,32 @@ export function YourAppPage() {
                     }}
                   />
                 }
-                sub={<div className="sub">When something is due</div>}
+                sub={<div className="sub">{a.reminders ? "Reminders and news of what you have there" : `Muted: ${a.name} cannot write to you`}</div>}
               />
+              {a.reminders && (
+                <Row
+                  icon="bell"
+                  title="Offers"
+                  testid="app-offers"
+                  side={
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={`Offers from ${a.name}`}
+                      checked={!!a.offers}
+                      disabled={act.busy}
+                      onChange={(e) => {
+                        const offers = e.target.checked;
+                        void act.run(async () => {
+                          await patch(appPath(a.handle), { offers });
+                          app.reload();
+                        }, false);
+                      }}
+                    />
+                  }
+                  sub={<div className="sub">At most one a week</div>}
+                />
+              )}
               <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
               {a.accounts && (
                 <Row

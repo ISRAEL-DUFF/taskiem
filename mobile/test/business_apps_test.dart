@@ -158,7 +158,7 @@ void main() {
     expect(find.text('Your name and phone number'), findsOneWidget);
     expect(find.text('Gorro Technologies Ltd'), findsOneWidget);
     await looks(t, 'app-add');
-    await press(t, find.bySemanticsLabel('Reminders from Gorro').last);
+    await press(t, find.bySemanticsLabel('Messages from Gorro').last);
     await press(t, find.text('Add Gorro').last);
     expect(w.api.body(w.api.sent('POST', '/v1/me/apps').single), {'handle': 'gorro', 'sees': ['name', 'phone'], 'reminders': false});
     expect(find.text('₦120,000'), findsOneWidget);
@@ -321,7 +321,7 @@ void main() {
     await press(t, find.text('Gorro'));
     expect(find.byType(AppPage), findsOneWidget);
     await looks(t, 'app-page');
-    await press(t, find.bySemanticsLabel('Reminders from Gorro'));
+    await press(t, find.bySemanticsLabel('Messages from Gorro'));
     expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').single), {'reminders': false});
     await press(t, find.bySemanticsLabel('Gorro sees: Your phone number'));
     expect(w.api.body(w.api.sent('PATCH', '/v1/me/apps/gorro').last), {'sees': ['name']});

@@ -52,6 +52,7 @@ class PersonApp {
       sees = _words(j['sees']),
       added = j['added'] == true,
       reminders = j['reminders'] == true,
+      offers = j['offers'] == true,
       addedAt = _at(j['added_at']),
       accounts = j['accounts'] == true,
       linkedAt = _at(j['linked_at']),
@@ -69,7 +70,10 @@ class PersonApp {
 
   /// What it asks to see of the person, and what they agreed to.
   final List<String> asks, sees;
-  final bool added, reminders;
+  final bool added;
+
+  /// It may write to them (false is muted), and with offers too.
+  final bool reminders, offers;
   final DateTime? addedAt;
 
   /// One may have an account there already, and bring it; when they did.
@@ -116,6 +120,8 @@ class AppsApi {
   Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders}) async =>
       _said(await _send('POST', '/v1/me/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders}));
   Future<PersonApp> setReminders(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'reminders': on}));
+  Future<PersonApp> setOffers(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'offers': on}));
+
   /// What it may see of them from now: some of what it asks for.
   Future<PersonApp> setSees(String handle, List<String> sees) async => _app(await _send('PATCH', _of(handle), body: {'sees': sees}));
   Future<void> remove(String handle) => _send('DELETE', _of(handle));
@@ -157,6 +163,9 @@ class AppsApi {
   Future<List<TaskiemMessage>> answer(String request, Object? value) async => _said(await _send('POST', _request(request, 'answer'), body: {'value': value}));
   Future<List<TaskiemMessage>> pin(String request, String locked) async => _said(await _send('POST', _request(request, 'pin'), body: {'pin': locked}));
   Future<List<TaskiemMessage>> code(String request, String code) async => _said(await _send('POST', _request(request, 'code'), body: {'code': code}));
+
+  /// Yes or no to a message of the company's that asks.
+  Future<List<TaskiemMessage>> say(String request, bool yes) async => _said(await _send('POST', _request(request, 'say'), body: {'yes': yes}));
 
   /// Has the company find the account they have there and send its code;
   /// [request]: what is asked again once it is here.
@@ -273,13 +282,14 @@ class _AddAppSheetState extends State<AddAppSheet> with TkSending {
           children: [
             TkListRow(title: '$n runs this, not Taskiem', titleLines: 2, sub: 'What you have there is with $n', subLines: 2, icon: 'b-store', chevron: false),
             TkListRow(
-              title: 'Reminders from $n',
+              title: 'Messages from $n',
               titleLines: 2,
-              sub: 'When something is due',
+              sub: 'Reminders and news of what you have there, never offers unless you ask for them',
+              subLines: 3,
               icon: 'b-bell',
               chevron: false,
               merge: false,
-              trailing: TkSwitch(label: 'Reminders from $n', on: _reminders, onChanged: busy ? null : (on) => setState(() => _reminders = on)),
+              trailing: TkSwitch(label: 'Messages from $n', on: _reminders, onChanged: busy ? null : (on) => setState(() => _reminders = on)),
             ),
           ],
         ),

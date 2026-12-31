@@ -513,3 +513,49 @@ test("Taskiem's people look at an app that waits", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Approve with passkey" })).toBeDisabled();
   await look(page, "ops-apps");
 });
+
+test("a message a company starts: its buttons, its yes, and muted", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const app = { handle: "gorro", name: "Gorro", about: "Save", colour: "purple", company: "Gorro Technologies Ltd", checked_at: "2026-12-20T09:00:00Z", status: "live", commands: [], asks: [], sees: [], added: true, reminders: true, offers: false, help: {} };
+  const row = (id: string, c: Record<string, unknown>) => ({ id, channel: "web", inbound: false, kind: "app", text: JSON.stringify({ v: 1, view: "told", handle: "gorro", name: "Gorro", colour: "purple", at: new Date().toISOString(), ...c }), created_at: new Date().toISOString() });
+  const ask = { request: "t2", state: "asking", until: new Date(Date.now() + 86_400_000).toISOString(), tell: { kind: "ask", yes: "Agree", no: "Not now" } as Record<string, unknown>, answer: { type: "card", title: "Send ₦80,000 to Musa Ibrahim", sub: "From Bodija Traders. 1 of 3 has agreed." } };
+  const due = { request: "t1", tell: { kind: "due" }, answer: { type: "card", title: "₦21,000", sub: "Your last loan repayment, Friday 8 January", state: { text: "Due tomorrow", tone: "bad" }, buttons: [{ label: "I can’t pay it all", token: "t1.0" }, { label: "Repay", token: "t1.1" }] } };
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r) => r.fulfill(json({ messages: [row("m1", due), row("m2", ask)] })));
+  await page.route("**/v1/me/apps", (r) => r.fulfill(json({ apps: [app] })));
+  const patched: unknown[] = [];
+  await page.route("**/v1/me/apps/gorro", (r) => {
+    if (r.request().method() === "PATCH") {
+      patched.push(r.request().postDataJSON());
+      Object.assign(app, r.request().postDataJSON());
+    }
+    return r.fulfill(json({ app }));
+  });
+  await page.route("**/v1/me/app-requests/t2/say", (r) => {
+    expect(r.request().postDataJSON()).toEqual({ yes: true });
+    ask.state = "done";
+    ask.tell.said = true;
+    return r.fulfill(json({ messages: [row("m3", { view: "answer", request: "t2", answer: { type: "text", text: "Thank you. 2 of 3 have agreed." } })] }));
+  });
+  await page.goto("/you/taskiem");
+  await expect(page.getByText("Due tomorrow")).toBeVisible();
+  await expect(page.getByText("Reminder", { exact: true })).toBeVisible();
+  await look(page, "told");
+  await page.getByTestId("app-say-yes").click();
+  await expect(page.getByText("2 of 3 have agreed")).toBeVisible();
+  await expect(page.getByText("You said Agree")).toBeVisible();
+  await page.getByTestId("app-mute").first().click();
+  await expect(page.getByText("Gorro is muted")).toBeVisible();
+  await page.goto("/you/apps/gorro");
+  await expect(page.getByText("Muted: Gorro cannot write to you")).toBeVisible();
+  await expect(page.getByTestId("app-offers")).toHaveCount(0);
+  await page.getByRole("switch", { name: "Messages from Gorro" }).click();
+  await page.getByRole("switch", { name: "Offers from Gorro" }).click();
+  await expect(page.getByRole("switch", { name: "Offers from Gorro" })).toBeChecked();
+  expect(patched).toEqual([{ reminders: false }, { reminders: true }, { offers: true }]);
+});

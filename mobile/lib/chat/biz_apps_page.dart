@@ -1,5 +1,5 @@
 // Your apps (docs/spec/business-apps.md §8.4, §12): the business apps a
-// person added, and one of them: who runs it, what it sees, its reminders,
+// person added, and one of them: who runs it, what it sees, its messages,
 // what went to it, and the ways out.
 
 import 'dart:async';
@@ -142,6 +142,8 @@ class _AppPageState extends State<AppPage> {
 
   Future<void> _reminders(bool on) => _set(() => _api.setReminders(widget.handle, on));
 
+  Future<void> _offers(bool on) => _set(() => _api.setOffers(widget.handle, on));
+
   /// One detail given or taken back: only what it asks for now is sent.
   Future<void> _sees(PersonApp a, String what, bool on) => _set(() => _api.setSees(widget.handle, [for (final k in a.asks) if (k == what ? on : a.sees.contains(k)) k]));
 
@@ -262,13 +264,23 @@ class _AppPageState extends State<AppPage> {
                     trailing: TkSwitch(label: '${a.name} sees: ${x.$1}', on: a.sees.contains(k), onChanged: _busy ? null : (on) => _sees(a, k, on)),
                   ),
               TkListRow(
-                title: 'Reminders',
-                sub: 'When something is due',
+                title: 'Messages',
+                sub: a.reminders ? 'Reminders and news of what you have there' : 'Muted: ${a.name} cannot write to you',
+                subLines: 2,
                 icon: 'b-bell',
                 chevron: false,
                 merge: false,
-                trailing: TkSwitch(label: 'Reminders from ${a.name}', on: a.reminders, onChanged: _busy ? null : _reminders),
+                trailing: TkSwitch(label: 'Messages from ${a.name}', on: a.reminders, onChanged: _busy ? null : _reminders),
               ),
+              if (a.reminders)
+                TkListRow(
+                  title: 'Offers',
+                  sub: 'At most one a week',
+                  icon: 'b-tag',
+                  chevron: false,
+                  merge: false,
+                  trailing: TkSwitch(label: 'Offers from ${a.name}', on: a.offers, onChanged: _busy ? null : _offers),
+                ),
               TkListRow(
                 title: 'What went to ${a.name}',
                 titleLines: 2,

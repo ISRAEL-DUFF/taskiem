@@ -29,7 +29,7 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | Field | Meaning |
 | --- | --- |
 | `request` | The number in `Taskiem-Request` again, so that it is signed too: use this one |
-| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn). Answer `204` to a kind you do not know |
+| `kind` | `command`; `added` and `removed` if you ask for them; `link`, `unlinked` and `stopped` for [more than one turn](#more-than-one-turn); `event` for the answer to [a message that asks](#messages-you-start). Answer `204` to a kind you do not know |
 | `command`, `input` | Which command, and its form's values, already checked against the form |
 | `preview` | `true`: say what would happen and **change nothing**. The person has not said yes |
 | `customer.id` | `cus_` and 20 letters and digits: this person at your company, always the same, and different at every other company. Use it as the key |
@@ -235,6 +235,44 @@ They type it in Taskiem, and you get `"link": {"step": "code", "code": "491735"}
 
 From then on every request has `customer.account`, until they remove your app or their phone number changes. Then you get `kind` `unlinked`, with the account it was.
 
+## Messages you start
+
+`POST https://app.taskiem.ng/v1/app/tell`, with the same key as later answers, writes to one person who added your app. It comes as your card in their Taskiem chat, and their phone says "Gorro has a message for you", never what it is about.
+
+```json
+{
+  "customer": "cus_7f3k2m9q4d8s1x6w0b5n",
+  "id": "repay-2027-01-08",
+  "kind": "due",
+  "answer": {
+    "type": "card",
+    "title": "₦21,000",
+    "sub": "Your last loan repayment, Friday 8 January",
+    "state": { "text": "Due tomorrow", "tone": "bad" },
+    "buttons": [{ "label": "See my balance", "command": "balance" }]
+  }
+}
+```
+
+`id` is your own name for the message, one for each to a person: the same one again is shown once, so send it again when you do not know whether it arrived. `answer` is a text, a card, a list or steps.
+
+| `kind` | For | When it may go |
+| --- | --- | --- |
+| `due` | Something is owed or due soon | 8 am to 6 pm, one a day, three in seven days |
+| `done`, `changed` | What they asked for has happened; something of theirs is not as it was | 7 am to 9 pm |
+| `ask` | A yes or a no | 7 am to 9 pm |
+| `security` | Somebody may be in their account | At any hour, three a day, beside the others |
+| `offer` | Something to buy or try, only to people who turned offers on | 7 am to 9 pm, one in seven days |
+
+One person gets at most three a day from you, `security` apart. Times are Nigerian. Answers to what they asked, later ones too, are not counted.
+
+- `204`: shown, now or before. `404`: nobody with that id has your app now.
+- `409`: they muted you, have not turned offers on, or the `id` was used for other words. Do not try again.
+- `429`: not now. `Retry-After` says in how many seconds, and the words say why.
+- `422`: it cannot be shown, with why.
+
+An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), and `for`, how long it may be answered (`1h` to `144h`; 72 hours unless you say). It has no other buttons. The answer comes to your address as a request of kind `event`, with `"event": { "id": "your id", "yes": true }`. Answer it with `answer` or `sorry`, or `204`. When we do not hear from you it comes again under the same number: count it once.
+
 ## The document
 
 **Your app** writes it for you; it is also what `GET` and `PUT /v1/app` hold.
@@ -284,4 +322,4 @@ What your app says (its name, its lines, its commands) is read too: some words a
 
 ## Still to come
 
-Not accepted yet, and refused if sent: `pay`, in phase A3. Choices from your system in a form, and messages you start, come later in A2.
+Not accepted yet, and refused if sent: `pay`, in phase A3. Choices from your system in a form come later in A2.

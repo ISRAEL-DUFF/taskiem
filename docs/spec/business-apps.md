@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). The first part of **A2** is built: one more question, the company's own PIN, later answers and bringing an account. Not built yet: the rest of A2 (messages an app starts, live choices, sharing), and A3 to A5 with paying from the Taskiem wallet.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). The first part of **A2** is built: one more question, the company's own PIN, later answers and bringing an account; and the second: messages an app starts, with their limits. Not built yet: the rest of A2 (live choices, sharing), and A3 to A5 with paying from the Taskiem wallet.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -763,7 +763,6 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | A photo in a card, a card opened full | Words and figures only | A2 |
 | A QR code, **Add to your chat** from a chat with the business, a tile in the tools tray, the link's page for someone signed out | The word, and the link `/a/gorro` for someone signed in | A2 |
 | `removed` sent again for days | Told once, with one quick try | A2 |
-| A workflow's late end told to the person | Settled when they look again | A2, with later answers |
 | Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.

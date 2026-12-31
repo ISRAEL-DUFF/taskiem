@@ -121,6 +121,24 @@ class AppCode {
   final int? triesLeft;
 }
 
+/// A message the company started; [yes] and [no] are the buttons of one that
+/// asks, and [said] which was pressed.
+class AppTell {
+  AppTell(AppJson j) : kind = _s(j['kind']), yes = _s(j['yes']), no = _s(j['no']), said = j['said'] is bool ? j['said'] as bool : null;
+  final String kind, yes, no;
+  final bool? said;
+
+  String get line => switch (kind) {
+    'due' => 'Reminder',
+    'done' => 'Done',
+    'changed' => 'Something changed',
+    'ask' => 'Needs your answer',
+    'security' => 'Your account’s safety',
+    'offer' => 'Offer',
+    _ => 'Message',
+  };
+}
+
 class AppCardData {
   AppCardData(AppJson j)
     : view = _s(j['view']),
@@ -152,6 +170,7 @@ class AppCardData {
       ask = _map(j['ask']) == null ? null : AppAsk(_map(j['ask'])!),
       pin = _map(j['pin']) == null ? null : AppPin(_map(j['pin'])!),
       code = _map(j['code']) == null ? null : AppCode(_map(j['code'])!),
+      tell = _map(j['tell']) == null ? null : AppTell(_map(j['tell'])!),
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
       words = _s(j['words']);
@@ -159,6 +178,7 @@ class AppCardData {
   final AppAsk? ask;
   final AppPin? pin;
   final AppCode? code;
+  final AppTell? tell;
 
   /// Of waiting for a later answer, with the company's word for giving up.
   final DateTime? until;
@@ -218,7 +238,7 @@ class AppChatCard extends StatefulWidget {
 class _AppChatCardState extends State<AppChatCard> {
   AppCardData get c => widget.card;
   late final _api = AppsApi(widget.auth);
-  bool _busy = false, _all = false, _removed = false, _kept = false;
+  bool _busy = false, _all = false, _removed = false, _kept = false, _muted = false;
 
   /// Yes or no pressed, until the card is read again.
   bool? _chose;
@@ -302,6 +322,22 @@ class _AppChatCardState extends State<AppChatCard> {
     if (mounted && (!ok || c.state != 'asking')) setState(() => _chose = null);
   }
 
+  /// Yes or no to what the company asked in a message.
+  Future<void> _say(bool yes) async {
+    setState(() => _chose = yes);
+    final ok = await _do(() => _api.say(c.request, yes));
+    await widget.onChanged();
+    if (mounted && !ok) setState(() => _chose = null);
+  }
+
+  Future<void> _mute(bool on) async {
+    final ok = await _do(() async {
+      await _api.setReminders(c.handle, !on);
+      return const [];
+    });
+    if (ok && mounted) setState(() => _muted = on);
+  }
+
   Future<void> _pin(AppCardData card) => askAppPin(context, widget.auth, card, onSaid: widget.onSaid, onChanged: widget.onChanged, onAsk: (command) => unawaited(_do(() => _api.ask(c.handle, command, const {}))));
 
   Future<void> _code(AppCardData card) async {
@@ -370,6 +406,7 @@ class _AppChatCardState extends State<AppChatCard> {
     if (_removed) return TkSlipDone(c.name, 'removed');
     final paper = switch (c.view) {
       'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons)),
+      'told' when c.answer != null && c.tell != null => _told(),
       'sorry' => _slip([..._head(), _says(c.sorry)], _live(c.buttons)),
       'form' => _slip([
         ..._head(big: true, line: c.title),
@@ -719,6 +756,47 @@ class _AppChatCardState extends State<AppChatCard> {
       ],
       const [],
       foot: needs ? TkSlipAnswers([slipAnswer('Type the code', _tap(() => unawaited(_code(c))))]) : null,
+    );
+  }
+
+  /// A message the company started: what it says, its buttons or its yes and
+  /// no, and the way to hear no more of them.
+  Widget _told() {
+    final n = c.name, a = c.answer!, tell = c.tell!;
+    final asks = tell.yes.isNotEmpty;
+    final chosen = _chose ?? tell.said;
+    final open = asks && c.state == 'asking';
+    final again = asks && c.state == 'unknown' && tell.said != null;
+    final over = !asks || open || c.state == 'done' || c.state == 'sorry'
+        ? ''
+        : switch (c.state) {
+            'unknown' => 'We do not know yet whether $n has your answer. Send it again: it is counted once.',
+            'working' => 'Telling $n…',
+            'expired' => 'This waited too long to be answered.',
+            _ => 'This is over.',
+          };
+    return _slip(
+      [
+        ..._head(line: tell.line),
+        ..._body(a),
+        if (over.isNotEmpty) _overLine(over),
+        Padding(
+          padding: const EdgeInsets.only(top: 9),
+          child: Row(
+            children: [
+              Expanded(child: TkSlipSmall(_muted ? '$n is muted' : '$n sent you this')),
+              const SizedBox(width: 10),
+              TkSlipWord(slipAnswer(_muted ? 'Undo' : 'Mute', _tap(() => unawaited(_mute(!_muted))), quiet: true, said: _muted ? 'Undo muting $n' : 'Mute $n'), size: 14.5),
+            ],
+          ),
+        ),
+      ],
+      asks ? const [] : _live(a.buttons),
+      foot: again
+          ? TkSlipAnswers([slipAnswer(_busy ? 'Sending…' : 'Send it again', _tap(() => unawaited(_say(tell.said!))))])
+          : asks && over.isEmpty
+          ? TkSlipYesNo(yes: tell.yes, no: tell.no, chosen: chosen, onAnswer: open && _chose == null && !_busy ? (yes) => unawaited(_say(yes)) : null)
+          : null,
     );
   }
 
