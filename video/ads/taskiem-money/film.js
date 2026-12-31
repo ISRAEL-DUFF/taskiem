@@ -1,6 +1,6 @@
 // The pictures of the film: window.seek(scene, t) and window.cover(), timed from the narration (timeline.json).
 // Made of the story film's parts (../taskiem-story/kit.js), and drawn with its render.mjs: FILM=../taskiem-money.
-import { THREE, TALL, fit, W, H, D2R, R, cam, start, stage, look, at, cl, lerp, soft, span, up, glide, Phone, Card, D, Line, bead, glow, floor, mark, slab, face, pic, canvasTex, RoundedBoxGeometry } from "../taskiem-story/kit.js";
+import { THREE, TALL, fit, W, H, R, cam, start, stage, look, at, cl, lerp, soft, span, up, glide, Phone, Card, D, Line, bead, glow, mark, slab, face, pic, canvasTex, RoundedBoxGeometry } from "../taskiem-story/kit.js";
 
 const T = window.TL, SC = Object.fromEntries(T.scenes.map((s) => [s.id, s])), V = THREE.Vector3, V3 = (x, y, z) => new V(x, y, z);
 const ui = document.getElementById("ui"), dip = document.getElementById("dip"), BG = ["hand", "path", "pine", "night"].map((k) => [k, document.getElementById(k)]);
@@ -65,7 +65,7 @@ function touch() {
 function keyed() {
   const g = new THREE.Group(), body = M(0xcfd3cd, 0.55, 0.05), dark = M(0x171b1a, 0.4, 0.2), key = M(0x39403d, 0.6);
   g.add(mesh(slab(1.0, 2.0, 0.17, 0.28, 0.045), body), box(0.92, 0.46, 0.4, 0.12, body, 0, 0.74, -0.2), box(0.7, 0.035, 0.1, 0.015, dark, 0, 0.975, -0.12), mesh(face(0.84, 0.78, 0.06), dark, 0, 0.42, 0.141));
-  g.screen = new Card(0.74, 0.66, (c, w, h, u) => { D.round(c, 0, 0, w, h, 14, "#b9cbbb"); D.text(c, "COUNTER 2", 24, 52, 28, "#1f2c24", { f: "mono", w: 700 }); D.text(c, "18:58", w - 24, 52, 28, "#1f2c24", { f: "mono", a: "right" }); D.text(c, "TOTAL TODAY", w / 2, 142, 30, "#1f2c24", { f: "mono", a: "center" }); D.text(c, "₦139,200", w / 2, 222, 70, "#131c17", { f: "mono", w: 700, a: "center" }); D.text(c, "11 transactions", w / 2, 290, 28, "#1f2c24", { f: "mono", a: "center" }); }, { r: 0.03, px: 520 }); g.screen.position.set(0, 0.42, 0.146); g.add(g.screen);
+  g.screen = new Card(0.74, 0.66, (c, w, h) => { D.round(c, 0, 0, w, h, 14, "#b9cbbb"); D.text(c, "COUNTER 2", 24, 52, 28, "#1f2c24", { f: "mono", w: 700 }); D.text(c, "18:58", w - 24, 52, 28, "#1f2c24", { f: "mono", a: "right" }); D.text(c, "TOTAL TODAY", w / 2, 142, 30, "#1f2c24", { f: "mono", a: "center" }); D.text(c, "₦139,200", w / 2, 222, 70, "#131c17", { f: "mono", w: 700, a: "center" }); D.text(c, "11 transactions", w / 2, 290, 28, "#1f2c24", { f: "mono", a: "center" }); }, { r: 0.03, px: 520 }); g.screen.position.set(0, 0.42, 0.146); g.add(g.screen);
   const kc = new Card(0.8, 0.98, (c, w, h) => { const s = "123456789*0#"; [...s].forEach((d, i) => D.text(c, d, w * (0.5 + ((i % 3) - 1) * 0.325), h * (0.222 + Math.floor(i / 3) * 0.2), 38, "#eef2ee", { a: "center", w: 600 })); }, { px: 420 });
   for (let i = 0; i < 12; i++) g.add(box(0.21, 0.14, 0.06, 0.03, key, ((i % 3) - 1) * 0.26, -0.115 - Math.floor(i / 3) * 0.196, 0.155));
   for (const [x, c] of [[-0.26, 0xa33b33], [0, 0xb59a38], [0.26, 0x2f7d55]]) g.add(box(0.21, 0.12, 0.06, 0.03, M(c, 0.5), x, -0.89, 0.155));
@@ -111,7 +111,7 @@ function nib(u) { const X = (px) => px / 400, Z = (py) => py / 400 - 2.05 / 2; i
 
 const ALERTS = [["₦60,000", "11:20"], ["₦98,300", "08:10"], ["₦25,000", "15:42"]];
 const alert = ([a, at0]) => (g, w, h) => { D.round(g, 0, 0, w, h, 44, "#fffdf6"); D.round(g, 32, 32, 88, 88, 24, "#0f4c81"); D.text(g, "₦", 76, 94, 50, "#fff", { a: "center", w: 600 }); D.text(g, "Bank alert", 148, 68, 34, "#1b1712", { w: 600 }); D.text(g, at0, w - 36, 66, 30, "#8a7f6c", { a: "right" }); D.text(g, "Credit: " + a, 148, 114, 36, "#1b1712"); };
-const night = (g, w, h, u) => { const l = g.createLinearGradient(0, 0, w * 0.4, h); l.addColorStop(0, "#1c3b34"); l.addColorStop(1, "#0a1614"); D.round(g, 0, 0, w, h, 70, l); D.text(g, "18:58", w / 2, h * 0.2, 150, "#fff", { a: "center", f: "geo", w: 500 }); D.text(g, "Friday 27 November", w / 2, h * 0.245, 34, "#cfe0d8", { a: "center" }); };
+const night = (g, w, h) => { const l = g.createLinearGradient(0, 0, w * 0.4, h); l.addColorStop(0, "#1c3b34"); l.addColorStop(1, "#0a1614"); D.round(g, 0, 0, w, h, 70, l); D.text(g, "18:58", w / 2, h * 0.2, 150, "#fff", { a: "center", f: "geo", w: 500 }); D.text(g, "Friday 27 November", w / 2, h * 0.245, 34, "#cfe0d8", { a: "center" }); };
 
 const ON = { A: fit([-6.5, 0.1], [-1.85, -3.0]), B: fit([-3.6, 0.1], [0, -3.2]), P: fit([-0.7, 0.25], [1.85, -3.0]), C: fit([2.9, 0.1], [0, 0.1]), N: fit([7.1, 0.35], [0, 3.1]) }, TILT = fit(0.72, 0.86);
 const SAID = [["Did the money enter?", "09:14"], ["Has it entered?", "11:40"], ["I have sent it", "13:05"], ["Please check your phone", "15:20"], ["Did the money enter?", "17:32"]];
@@ -220,7 +220,7 @@ scene.one = async (s, t) => {
 
 // ---------------------------------------------------------------- one page
 const KIND = [["Counter 1", "OPay", 186500, "#1f8f5a"], ["Counter 2", "Moniepoint", 119200, "#8bc53f"], ["Online", "Paystack", 85000, "#a9d3b8"], ["Cash", "Typed in", 42300, "#8b9a91"]];
-const row = ([a, b, n, c]) => (g, w, h, u) => { D.round(g, 0, 0, w, h, 50, "#ffffff"); D.round(g, 36, 44, 16, h - 88, 8, c); D.text(g, a, 84, h / 2 - 4, 46, "#101613", { w: 600 }); D.text(g, b, 84, h / 2 + 48, 34, "#5b6a62"); D.text(g, naira(n), w - 44, h / 2 + 24, 66, "#101613", { a: "right", f: "geo", w: 500 }); };
+const row = ([a, b, n, c]) => (g, w, h) => { D.round(g, 0, 0, w, h, 50, "#ffffff"); D.round(g, 36, 44, 16, h - 88, 8, c); D.text(g, a, 84, h / 2 - 4, 46, "#101613", { w: 600 }); D.text(g, b, 84, h / 2 + 48, 34, "#5b6a62"); D.text(g, naira(n), w - 44, h / 2 + 24, 66, "#101613", { a: "right", f: "geo", w: 500 }); };
 const DAY = { from: 39, stop: 69, down: 69, moved: 93, end: 122 };
 scene.day = async (s, t) => {
   const v = s.v, k = (K.day ??= (() => { const w = stage(), ph = new Phone(), c = KIND.map((x) => new Card(1.86, 0.44, row(x), { r: 0.12, thick: 0.05, edge: 0xb9c7bf, px: 440 })), l = KIND.map(() => new Line(0.008, 0.22)), b = KIND.map(() => bead(0.024)), g = glow(); w.add(g, ph, ...c, ...l, ...b); return { w, ph, c, l, b, g }; })());
@@ -326,7 +326,7 @@ scene.home = async (s, t) => {
     words("h1", 130, 330, ["Halima doesn’t", "count again."], t, v.count[0], v.looks[0] - 0.3, fit(92, 96)); words("h2", 130, 330, ["<b>She looks.</b>"], t, v.looks[0], cut - 0.3, fit(124, 124)); if (t > v.looks[0] + 0.4) para("h2p", fit(134, 96), fit(480, 440), "₦433,000. All of it, in one place.", t, v.looks[0] + 0.5, cut - 0.3, { size: 40, cls: "warm" });
     return;
   }
-  const k = front(), q = t - cut, down = 1 - Math.pow(1 - span(t, cut + 0.25, 1.75), 1.6), drop = span(t, cut + 0.25, 1.75) >= 1 ? 0.05 * Math.exp(-(t - cut - 2.0) * 9) * Math.abs(Math.sin((t - cut - 2.0) * 22)) : 0, y = lerp(k.OH - 0.55, 0, down) + drop, near = glide(t, cut + 1.9, 2.2);
+  const k = front(), down = 1 - Math.pow(1 - span(t, cut + 0.25, 1.75), 1.6), drop = span(t, cut + 0.25, 1.75) >= 1 ? 0.05 * Math.exp(-(t - cut - 2.0) * 9) * Math.abs(Math.sin((t - cut - 2.0) * 22)) : 0, y = lerp(k.OH - 0.55, 0, down) + drop, near = glide(t, cut + 1.9, 2.2);
   look(lerp(fit(1.2, 0.3), fit(0.6, 0), near), lerp(3.0, 1.7, near), lerp(fit(14.5, 22), fit(8.6, 13), near), lerp(0, fit(0.2, 0), near), lerp(fit(2.9, 3.0), fit(1.35, 1.9), near), 0);
   k.slats.position.y = y; k.slats.children.forEach((c) => { c.visible = c.position.y + y < k.OH + 0.3; }); const off = glide(t, v.locks[1] + 0.35, 0.7); k.warm.intensity = 60 * (1 - off) * lerp(0.35, 1, 1 - down); k.spill.material.opacity = 0.75 * (1 - off) * lerp(1, 0.65, down); k.inside.color.setScalar(lerp(1, 0.15, off));
   const a = up(t, cut + 2.0, 0.6), sn = span(t, v.locks[1] - 0.05, 0.16); k.pl.position.set(0, 0.24 - (1 - a) * 0.4, 0.26); k.pl.scale.setScalar(0.9 * cl(a * 2)); k.pl.bow.position.y = lerp(0.3, 0.2, sn); k.pl.bow.rotation.y = lerp(0.5, 0, sn); show(k.pl, a > 0.01);

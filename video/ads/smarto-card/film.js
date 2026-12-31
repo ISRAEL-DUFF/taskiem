@@ -1,5 +1,5 @@
 // The pictures of the film: window.seek(scene, t) and window.cover(name), from timeline.json (render.mjs gives it).
-import { THREE, C, KINDS, KIND, D2R, R, start, camera, stage, mat, own, mesh, box, cyl, ball, group, rrect, face, draw, print, font, icon, tile, slot, word, car, palm, bush, house, person, thing, cl, lerp, io, out, soft, back, span, up, pop, px, py } from "./kit.js";
+import { THREE, C, KINDS, KIND, D2R, R, start, camera, stage, own, mesh, box, cyl, ball, group, rrect, face, draw, print, font, tile, slot, word, car, palm, bush, house, person, thing, cl, lerp, io, out, soft, back, span, up, pop, px, py } from "./kit.js";
 
 const T = window.TL, SC = Object.fromEntries(T.scenes.map((s) => [s.id, s])), V3 = THREE.Vector3;
 const ui = document.querySelector("#ui"), el = (c, h = "") => { const e = document.createElement("div"); e.className = c; e.innerHTML = h; ui.append(e); return e; };
@@ -160,11 +160,11 @@ function world() {
   W.cam = camera(); W.cam.fov = 26; W.cam.updateProjectionMatrix();
 }
 const pose = (c, a, b, u) => { const L = (i) => a[i].map((v, j) => lerp(v, b[i][j], u)); c.position.set(...L(0)); c.lookAt(...L(1)); c.updateMatrixWorld(); };
-const NEAR = [[2.2, 7.2, 4.5], [0, 4.6, -19.4]], ROAD = [[4.6, 17.5, 38], [-0.1, 4.4, 1.2]], DUSK = [[-3.4, 7.2, 9.5], [0, 4.0, -18.2]], TWOH = [[0.5, 8.5, 22], [0, 6.4, -18.4]];
+const ROAD = [[4.6, 17.5, 38], [-0.1, 4.4, 1.2]], DUSK = [[-3.4, 7.2, 9.5], [0, 4.0, -18.2]], TWOH = [[0.5, 8.5, 22], [0, 6.4, -18.4]];
 function light(n) { const { key, hemi } = W.s.userData; key.intensity = lerp(2.7, 0.75, n); key.color.set(n ? "#ffb27a" : "#fff0d2"); if (n < 1 && n > 0) key.color.lerpColors(new THREE.Color("#fff0d2"), new THREE.Color("#ff9a62"), n); hemi.intensity = lerp(0.7, 0.55, n); hemi.color.set("#e8fff2").lerp(new THREE.Color("#8fb0ff"), n); W.s.environmentIntensity = lerp(0.4, 0.2, n); W.h1.userData.lit(n); W.h2.userData.lit(n); }
 function little(t, o) {
   if (!W.s) world();
-  W.palms.forEach((p, i) => (p.userData.top.rotation.z = Math.sin(t * 1.2 + i) * 0.05)); show(W.h2, !!o.two); show(W.clock, false); W.guests.forEach((g) => show(g, false)); W.tiles.forEach((g) => show(g, false)); W.cars.forEach((c, i) => show(c, !!o.cars)); show(W.pole, !o.two);
+  W.palms.forEach((p, i) => (p.userData.top.rotation.z = Math.sin(t * 1.2 + i) * 0.05)); show(W.h2, !!o.two); show(W.clock, false); W.guests.forEach((g) => show(g, false)); W.tiles.forEach((g) => show(g, false)); W.cars.forEach((c) => show(c, !!o.cars)); show(W.pole, !o.two);
 }
 const finish3d = (s, c = cam) => { R.clear(); R.render(bg, c); R.clearDepth(); R.render(s, c); };
 
@@ -218,7 +218,7 @@ const scene = {
   },
   reveal(s, t) {
     if (!K.s) book(); ground(0.5, 0.5); const a = s.at[0];
-    letters(t, a, py(640), 1); const o = pop(t, a + 0.45, 1.1), r = [0, 1, 2, 3].map((i) => pop(t, a + 1.1 + i * 0.16, 0.7)); setBook(t, io(span(t, a + 0.75, 0.9)), r, { y: py(1330), s: 0.92 * Math.max(0.001, up(t, 0.1, 0.8)), ry: lerp(-0.7, 0, up(t, 0.1, 1.6)) });
+    letters(t, a, py(640), 1); const r = [0, 1, 2, 3].map((i) => pop(t, a + 1.1 + i * 0.16, 0.7)); setBook(t, io(span(t, a + 0.75, 0.9)), r, { y: py(1330), s: 0.92 * Math.max(0.001, up(t, 0.1, 0.8)), ry: lerp(-0.7, 0, up(t, 0.1, 1.6)) });
     finish3d(K.s); heads(s, t);
   },
   remember(s, t) {
@@ -237,7 +237,7 @@ const scene = {
   end(s, t) {
     if (!K.s) book(); ground(0.5, 0.62); K.book.visible = false; letters(t, 0.1, py(640), 0.98);
     ring(t, 0.35, 580); finish3d(K.s);
-    const [a, b] = s.at, u = up(t, a), v = up(t, b - 0.05); const e = note("big", "big", s.lines.join("<br>"), 0, 1010 + (1 - u) * 50, u); e.style.fontSize = "92px"; const c = note("cta", "cta", "<span>Start with Taskiem</span><p>taskiem.ng</p>", 0, 1290 + (1 - v) * 50, v); note("wm", "cta wm", window.WORDMARK, 0, 1610, up(t, b + 0.4));
+    const [a, b] = s.at, u = up(t, a), v = up(t, b - 0.05); const e = note("big", "big", s.lines.join("<br>"), 0, 1010 + (1 - u) * 50, u); e.style.fontSize = "92px"; note("cta", "cta", "<span>Start with Taskiem</span><p>taskiem.ng</p>", 0, 1290 + (1 - v) * 50, v); note("wm", "cta wm", window.WORDMARK, 0, 1610, up(t, b + 0.4));
   },
 };
 const px2 = (x) => 540 + x * 100;
@@ -260,7 +260,7 @@ function bubbles() {
 function book() {
   K.s = stage(13); wallOf(K.s, -4.5, 0.35); K.word = word("Smarto", 1, C.cream, 0.7); K.fit = 9.3 / K.word.userData.w; K.s.remove(K.word); K.word = word("Smarto", K.fit, C.cream, 0.8); K.s.add(K.word);
   const g = (K.book = new THREE.Group()), w = 9.0, h = 7.0; g.add(box(w + 0.3, h + 0.3, 0.34, 0.3, own(C.lime, 0.45), 0, 0, -0.42)); for (let i = 0; i < 3; i++) g.add(box(w - i * 0.03, h - i * 0.03, 0.09, 0.04, i % 2 ? "#f1e6cb" : "#fdf6e6", 0, 0, -0.22 + i * 0.09));
-  const p = print(w, h, (x, W, H) => { font(x, 800, 78, "#0b3527"); x.fillText("Ade", 52, 74); font(x, 700, 34, "#5c7a6c", "right"); x.fillText("@ade", W - 52, 80); x.fillStyle = "#d8c9a4"; x.fillRect(48, 126, W - 96, 3); }); p.position.z = 0.01; g.add(p); K.page = p; K.anyone = print(w, h, (x, W, H) => { font(x, 800, 66, "#0b3527"); x.fillText("Your customer", 52, 74); x.fillStyle = "#d8c9a4"; x.fillRect(48, 126, W - 96, 3); }); K.anyone.position.z = 0.01; K.anyone.visible = false; g.add(K.anyone); K.more = KINDS.map((k) => { const m = tile(k, 1, "big"); m.visible = false; g.add(m); return m; });
+  const p = print(w, h, (x, W) => { font(x, 800, 78, "#0b3527"); x.fillText("Ade", 52, 74); font(x, 700, 34, "#5c7a6c", "right"); x.fillText("@ade", W - 52, 80); x.fillStyle = "#d8c9a4"; x.fillRect(48, 126, W - 96, 3); }); p.position.z = 0.01; g.add(p); K.page = p; K.anyone = print(w, h, (x, W) => { font(x, 800, 66, "#0b3527"); x.fillText("Your customer", 52, 74); x.fillStyle = "#d8c9a4"; x.fillRect(48, 126, W - 96, 3); }); K.anyone.position.z = 0.01; K.anyone.visible = false; g.add(K.anyone); K.more = KINDS.map((k) => { const m = tile(k, 1, "big"); m.visible = false; g.add(m); return m; });
   const c = (K.cover = new THREE.Group()), cb = group(box(w + 0.3, h + 0.3, 0.26, 0.12, own(C.lime, 0.45), 0, -(h + 0.3) / 2, 0.1)), cp = print(w, h, (x, W, H) => { font(x, 900, 178, "#0b3527", "center"); x.fillText("Smarto", W / 2, H / 2 - 24); font(x, 600, 42, "#2f6a45", "center"); x.fillText("one name, everything on it", W / 2, H / 2 + 96); x.strokeStyle = "#0b352733"; x.lineWidth = 4; x.beginPath(); x.roundRect(28, 28, W - 56, H - 56, 34); x.stroke(); }); cp.position.set(0, -(h + 0.3) / 2, 0.236); cb.add(cp); c.add(cb); c.position.set(0, (h + 0.3) / 2, 0.05); g.add(c);
   for (const x of [-2.6, 2.6]) { const r = cyl(0.16, 0.16, 0.9, own("#fdf6e6", 0.35), x, (h + 0.3) / 2, -0.06); r.rotation.z = Math.PI / 2; g.add(r); }
   K.tiles = KINDS.map((k) => { const x = tile(k, 0, "big"); g.add(x); return x; }); K.s.add(g);
@@ -275,7 +275,7 @@ function ring(t, a, y, r = 4.7, s = 0.46) { K.ring.forEach((g, i) => { const e =
 function which() { Q.s = stage(13); wallOf(Q.s, -3); Q.pairs = KINDS.map((k) => [0, 1].map((n) => { const g = tile(k, n, "big"); Q.s.add(g); return g; })); Q.q = word("?", 4.4, C.coral, 0.9); Q.q.children[0].position.y = -1.5; Q.s.add(Q.q); }
 function recap(s) {
   const r = { s: stage(13) }; wallOf(r.s, -2); r.rows = s.cards.map((c, i) => { const g = new THREE.Group(), col = [C.lime, ...KINDS.map((k) => KIND[k].c)][i] || C.sand; g.add(box(9.36, 2.05, 0.3, 0.3, own("#fdf6e6", 0.6)), box(0.5, 2.05, 0.34, 0.2, own(col, 0.5), -4.5, 0, 0));
-    const p = print(9.36, 2.05, (x, W, H) => { font(x, 700, 34, "#4a7560"); x.fillText(c.a, 64, 56); const parts = c.p.split(/<u>|<\/u>/); let z = 54; const wide = () => { x.font = `700 ${z}px "DM Sans"`; return parts.reduce((n, q) => n + x.measureText(q).width, 0); }; while (wide() > W - 120) z--; let X = 64; parts.forEach((q, j) => { x.font = `700 ${z}px "DM Sans"`; const w = x.measureText(q).width; if (j % 2) { x.fillStyle = "#c8f169"; x.beginPath(); x.roundRect(X - 8, 132 - z * 0.62, w + 16, z * 1.24, 14); x.fill(); } font(x, 700, z, "#0b3527"); x.fillText(q, X, 132); X += w; }); }, { scale: 180 }); p.position.z = 0.156; g.add(p); r.s.add(g); return g; });
+    const p = print(9.36, 2.05, (x, W) => { font(x, 700, 34, "#4a7560"); x.fillText(c.a, 64, 56); const parts = c.p.split(/<u>|<\/u>/); let z = 54; const wide = () => { x.font = `700 ${z}px "DM Sans"`; return parts.reduce((n, q) => n + x.measureText(q).width, 0); }; while (wide() > W - 120) z--; let X = 64; parts.forEach((q, j) => { x.font = `700 ${z}px "DM Sans"`; const w = x.measureText(q).width; if (j % 2) { x.fillStyle = "#c8f169"; x.beginPath(); x.roundRect(X - 8, 132 - z * 0.62, w + 16, z * 1.24, 14); x.fill(); } font(x, 700, z, "#0b3527"); x.fillText(q, X, 132); X += w; }); }, { scale: 180 }); p.position.z = 0.156; g.add(p); r.s.add(g); return g; });
   return r;
 }
 

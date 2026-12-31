@@ -1,5 +1,5 @@
 // The pictures of the film: window.seek(scene, t) and window.cover(name), timed from the narration (timeline.json, which render.mjs gives it).
-import { THREE, TALL, fit, W, H, LIME, D2R, R, cam, HALF, start, stage, look, at, cl, lerp, soft, io, out, span, up, glide, pad, Phone, Card, D, Line, bead, glow, floor, mark, picture, pic, face, canvasTex, RoundedBoxGeometry } from "./kit.js";
+import { THREE, TALL, fit, W, H, R, cam, start, stage, look, at, cl, lerp, soft, out, span, up, glide, Phone, Card, D, Line, bead, glow, floor, mark, canvasTex, RoundedBoxGeometry } from "./kit.js";
 
 const T = window.TL, SC = Object.fromEntries(T.scenes.map((s) => [s.id, s])), V = THREE.Vector3, V3 = (x, y, z) => new V(x, y, z);
 const ui = document.getElementById("ui"), dip = document.getElementById("dip"), BG = ["hand", "path", "pine", "night"].map((k) => [k, document.getElementById(k)]);
@@ -32,12 +32,12 @@ function mirrored(o) { const m = new THREE.Group(), c = plain(o); m.scale.y = -1
 const reflect = (m) => follow(m.userData.of, m.userData.c);
 
 // ---------------------------------------------------------------- one sale, by hand and on Taskiem: seven places, side by side
-const N = 7, FLOOR_Y = 0, HAND = "#1d3a7a";
+const N = 7, HAND = "#1d3a7a";
 const JOBS = [["Read it.", "08:12"], ["Write|it down.", "08:14"], ["Type|the invoice.", "08:19"], ["Wait for|the alert.", "08:31"], ["Send|the receipt.", "08:36"], ["Cross it off|the book.", "08:40"], ["Call the rider.", "08:45"]];
 const lines = (g, w, h, from, step, col) => { g.fillStyle = col; for (let y = from; y < h - 10; y += step) g.fillRect(0, y, w, 2); };
 const PAPER = [
   [1.4, 0.68, (g, w, h) => { D.round(g, 0, 0, w, h, 54, "#fffdf6"); D.text(g, "Nneka", 48, 74, 36, "#8a5a2b", { w: 600 }); D.text(g, "Good morning! I want the", 48, 134, 40, "#1b1712"); D.text(g, "gold one, size 12. Please", 48, 188, 40, "#1b1712"); D.text(g, "deliver to Surulere.", 48, 242, 40, "#1b1712"); }, { r: 0.12 }],
-  [1.14, 1.5, (g, w, h, u) => { D.round(g, 0, 0, w, h, 14, "#fbf5e3"); lines(g, w, h, 116, 66, "#c9d4dc"); g.fillStyle = "#e2aaa0"; g.fillRect(78, 0, 3, h); D.write(g, [["Saturday", 96, 104], ["Nneka", 96, 236], ["Gold Ankara", 96, 302], ["Size 12", 96, 368], ["28,000 + 2,000", 96, 434], ["Surulere", 96, 500], ["Total  30,000", 96, 566]], u, (s, l, now) => { D.text(g, s, l[1], l[2], 60, HAND, { f: "hand", w: 600 }); }); }, { curl: 0.24 }],
+  [1.14, 1.5, (g, w, h, u) => { D.round(g, 0, 0, w, h, 14, "#fbf5e3"); lines(g, w, h, 116, 66, "#c9d4dc"); g.fillStyle = "#e2aaa0"; g.fillRect(78, 0, 3, h); D.write(g, [["Saturday", 96, 104], ["Nneka", 96, 236], ["Gold Ankara", 96, 302], ["Size 12", 96, 368], ["28,000 + 2,000", 96, 434], ["Surulere", 96, 500], ["Total  30,000", 96, 566]], u, (s, l) => { D.text(g, s, l[1], l[2], 60, HAND, { f: "hand", w: 600 }); }); }, { curl: 0.24 }],
   [1.14, 1.5, (g, w, h, u) => { D.round(g, 0, 0, w, h, 8, "#fffefa"); D.write(g, [["INVOICE", 44, 100, 58], ["No: 0231", 44, 160, 32], ["To: Nneka Eze", 44, 206, 32], ["1 dress", 44, 316, 34], ["28,000", 0, 316, 34, 1], ["Delivery", 44, 366, 34], ["2,000", 0, 366, 34, 1], ["TOTAL", 44, 462, 42], ["30,000", 0, 462, 42, 1]], u, (s, l, now) => { D.text(g, s + (now ? "▏" : ""), l[4] ? w - 44 : l[1], l[2], l[3], "#26221b", { f: "mono", w: l[3] > 40 ? 700 : 400, a: l[4] ? "right" : "left" }); }); g.fillStyle = "#d8d0bf"; for (const y of [262, 404]) g.fillRect(44, y, w - 88, 2); }, { curl: 0.2 }],
   [1.34, 0.56, (g, w, h, u) => { const s = soft(cl((u - 0.72) * 5)); g.setLineDash([16, 14]); g.lineWidth = 4; g.strokeStyle = `rgba(217,199,168,${0.6 * (1 - s)})`; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 50); g.stroke(); g.setLineDash([]); g.globalAlpha = 1 - s; D.text(g, "Has it entered?", w / 2, h / 2 + 2, 46, "#d9c7a8", { a: "center" }); D.text(g, "·".repeat(1 + (Math.floor(u * 16) % 3)), w / 2, h / 2 + 62, 80, "#d9c7a8", { a: "center" }); g.globalAlpha = s; D.round(g, 0, 0, w, h, 54, "#fffdf6"); D.round(g, 40, 40, 108, 108, 28, "#0f4c81"); D.text(g, "₦", 94, 116, 62, "#fff", { a: "center", w: 600 }); D.text(g, "Bank alert", 178, 84, 40, "#1b1712", { w: 600 }); D.text(g, "Credit: ₦30,000", 178, 138, 42, "#1b1712"); D.text(g, "From NNEKA EZE", 178, 190, 36, "#6d6252"); g.globalAlpha = 1; }, { r: 0.12 }],
   [1.3, 1.06, (g, w, h, u) => { D.round(g, 0, 0, w, h, 8, "#f7e6e2"); D.text(g, "RECEIPT", 40, 80, 46, "#8c2f25", { w: 700 }); D.text(g, "No. 0042", w - 40, 78, 36, "#8c2f25", { a: "right", w: 600 }); g.fillStyle = "#d3a49c"; for (const y of [176, 252, 328]) g.fillRect(40, y, w - 80, 2.5); D.write(g, [["From:  Nneka", 40, 164], ["Thirty thousand naira", 40, 240], ["Gold dress, size 12", 40, 316], ["₦30,000", 40, 404]], u, (s, l) => D.text(g, s, l[1], l[2], 60, HAND, { f: "hand", w: 600 })); }, { curl: 0.16 }],
@@ -69,7 +69,7 @@ scene.hand = (s, t) => {
   const v = s.v, k = (K.hand ??= (() => {
     const w = stage({ fog: [0x0e0c09, 7, 24] }), p = papers(), m = p.map(mirrored), f = floor(0x0c0a07, 0.8); w.add(...p, ...m, f);
     // forty times: each paper again and again, behind
-    const many = p.map((c, i) => { const q = new THREE.InstancedMesh(c.geometry, c.material, 39); q.frustumCulled = false; w.add(q); return q; }), lamp = glow("255,196,120"); w.add(lamp); return { w, p, m, f, many, lamp };
+    const many = p.map((c) => { const q = new THREE.InstancedMesh(c.geometry, c.material, 39); q.frustumCulled = false; w.add(q); return q; }), lamp = glow("255,196,120"); w.add(lamp); return { w, p, m, f, many, lamp };
   })());
   const all = glide(t, v.seven[0] - fit(1.0, 1.55), fit(2.4, 2.2)), rows = span(t, v.forty[0] + 0.15, 3.6), high = glide(t, v.forty[0] - 0.4, 4.2);
   const i = walk(t, [[0, -0.55], [0.1, 0, 2.6], ...HANDS.slice(1).map((h, n) => [v[h][0] - 0.75, n + 1])]);
@@ -105,7 +105,7 @@ const SAY = [["A message<br>comes in", "Nneka wants the<br>gold dress, size 12."
 /** What each of the seven phones shows, w seconds after its step begins. */
 const SHOWS = [
   (p, w) => p.show("nneka", 18 + cl(w + 0.4, 0, 1.8) * 30), (p, w) => p.show(w < 0.45 ? "orders-a" : "orders-b", 0),
-  (p, w) => p.show("nneka", 126 + cl(w, 0, 4.6) * 30 + (w > 0 ? 24 : 0)), (p, w) => p.show("matched", 0), (p, w) => p.show("nneka", 432 + cl(w + 0.2, 0, 1.9) * 30),
+  (p, w) => p.show("nneka", 126 + cl(w, 0, 4.6) * 30 + (w > 0 ? 24 : 0)), (p) => p.show("matched", 0), (p, w) => p.show("nneka", 432 + cl(w + 0.2, 0, 1.9) * 30),
   (p, w) => p.show(w < 0.75 ? "stock-12" : "stock-11", 0), (p, w) => p.show("nneka", 398 + cl(w - 0.1, 0, 1.1) * 30),
 ];
 function track(u) { // the line on the floor, in front of the phones; it comes from far left and goes on
@@ -173,7 +173,7 @@ scene.under = async (s, t) => {
   // along the steps, two at a time
   const f = walk(t, [[0, 0.5], [v.w2[0] - 0.8, 2.5, 1.5], [v.w3[0] - 0.7, 4.45, 1.4]]), x = (f - 2.5) * 2.08, [bx, by] = breathe(t);
   const [a, l] = FAR(); if (TALL) { const y = DEEP + 1.72 - (f - 0.5) / 2 * 1.72 * (3.44 / 3.397); a.lerp(V3(0, y + 0.3, 14.6), down); l.lerp(V3(0, y, 0), down); a.lerp(V3(0, DEEP + 1.25, 19), whole); l.lerp(V3(0, DEEP + 0.97, 0), whole); a.lerp(V3(0, DEEP - 0.6, 17), once); l.lerp(V3(0, DEEP - 1.2, 0), once); } else { a.lerp(V3(x * 0.96, DEEP + 0.35, 6.6), down); l.lerp(V3(x, DEEP, 0), down); a.lerp(V3(0, DEEP + 0.35, 16), whole); l.lerp(V3(0, DEEP - 0.12, 0), whole); a.lerp(V3(0, DEEP - 1.2, 15), once); l.lerp(V3(0, DEEP - 1.75, 0), once); } look(a.x + bx, a.y + by, a.z, l.x, l.y, l.z);
-  k.w.fog.near = fit(14, 24); k.w.fog.far = fit(40, 60); k.line.along(track(1)).lit(0, 1, 1); show(k.dot, false); show(k.pool, false); k.pp.forEach((c) => show(c, false)); const away = lerp(1, 0.2, down) * (1 - once * 0.6);
+  k.w.fog.near = fit(14, 24); k.w.fog.far = fit(40, 60); k.line.along(track(1)).lit(0, 1, 1); show(k.dot, false); show(k.pool, false); k.pp.forEach((c) => show(c, false)); 
   await Promise.all(k.ph.map(async (p, n) => { const o = ROW(n); show(p, true).put(o.x, 1.17 + Math.sin(t * 0.8 + n) * 0.012, o.z, Math.sin(t * 0.45 + n) * 0.03, 1, LEAN).lit(lerp(1, 0.32, down)); if (p.ring) show(p.ring, false); await SHOWS[n](p, 9); reflect(k.pm[n]); show(k.pm[n], down < 0.16); }));
   // the floor closes over what it mirrors, then clears to show what is under it
   k.f.material.opacity = down < 0.16 ? lerp(0.84, 1, down / 0.16) : 1 - soft(cl((down - 0.16) / 0.34)); show(k.f, down < 0.5);
@@ -201,11 +201,11 @@ scene.under = async (s, t) => {
 // ---------------------------------------------------------------- the other businesses
 const KIND = [["Fashion", "Zuri Atelier", "orders-b", 0], ["Gadgets", "Techline Gadgets", "phones-money", 0], ["Wholesale", "Gwarzo Distributors", "owing", 0], ["Food", "Ada’s Kitchen", "kitchen", 30]];
 scene.kinds = async (s, t) => {
-  const v = s.v, k = (K.kinds ??= (() => { const w = stage({ env: 1 }), ph = KIND.map(() => new Phone()); w.add(...ph); return { w, ph }; })());
+  const k = (K.kinds ??= (() => { const w = stage({ env: 1 }), ph = KIND.map(() => new Phone()); w.add(...ph); return { w, ph }; })());
   look(Math.sin(t * 0.5) * 0.15, fit(0.12, 0), fit(7.7, 11.9), 0, fit(0.02, 0), 0);
   await Promise.all(k.ph.map((p, n) => { const u = up(t, 0.1 + n * 0.16, 1.3), x = (n - 1.5) * 1.62; if (TALL) { p.put((n % 2 ? 1 : -1) * 0.7, (n < 2 ? 1.14 : -1.36) - (1 - u) * 3.4 + Math.sin(t * 0.8 + n) * 0.02, 0, (n % 2 ? -1 : 1) * 0.1 + (1 - u) * 0.8, 1).lit(1); return p.show(KIND[n][2], KIND[n][3]); } p.put(x, -0.28 - (1 - u) * 2.6 + Math.sin(t * 0.8 + n) * 0.02, -Math.abs(n - 1.5) * 0.22, -(n - 1.5) * 0.17 + (1 - u) * 0.8, 1.08).lit(1); return p.show(KIND[n][2], KIND[n][3]); }));
   bg({ pine: 1 }); R.render(k.w, cam);
-  KIND.forEach(([a, b], n) => { const p = k.ph[n].position, [x, y] = at(p.x, fit(1.08, p.y + 1.02), p.z), u = up(t, 0.5 + n * 0.16, 0.9); const e = el("k" + n, "h", a, x, y - fit(84, 86) + (1 - u) * 20, u, "translateX(-50%)"); e.style.fontSize = fit(54, 50) + "px"; });
+  KIND.forEach(([a], n) => { const p = k.ph[n].position, [x, y] = at(p.x, fit(1.08, p.y + 1.02), p.z), u = up(t, 0.5 + n * 0.16, 0.9); const e = el("k" + n, "h", a, x, y - fit(84, 86) + (1 - u) * 20, u, "translateX(-50%)"); e.style.fontSize = fit(54, 50) + "px"; });
 };
 
 /** Upright, the words of a scene stand over its phone. */
@@ -243,7 +243,7 @@ scene.bulk = async (s, t) => {
   words("b1", 130, 320, ["Your money", "is outside."], t, v.out[0], v.late[0] - 0.4, 96); words("b2", 130, 320, fit(["Every day,", "it checks", "<b>who is late.</b>"], ["Every day, it checks", "<b>who is late.</b>"]), t, v.late[0], send - 0.35, fit(96, 90));
 };
 
-function sack() { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.85 }), b = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.24, 0.4, 5, 0.1), m), c = new Card(0.34, 0.15, (x, w, h) => { D.text(x, "RICE", w / 2, 34, 38, "#1f6b4c", { a: "center", w: 800 }); D.text(x, "25kg", w / 2, 57, 21, "#1f6b4c", { a: "center", w: 600 }); }, { r: 0.02 }); c.position.z = 0.206; g.add(b, c); g.m = m; g.c = c; return g; }
+function sack() { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.85 }), b = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.24, 0.4, 5, 0.1), m), c = new Card(0.34, 0.15, (x, w) => { D.text(x, "RICE", w / 2, 34, 38, "#1f6b4c", { a: "center", w: 800 }); D.text(x, "25kg", w / 2, 57, 21, "#1f6b4c", { a: "center", w: 600 }); }, { r: 0.02 }); c.position.z = 0.206; g.add(b, c); g.m = m; g.c = c; return g; }
 scene.kitchen = async (s, t) => {
   const v = s.v, k = (K.kitchen ??= (() => { const w = stage({ key: 2.4 }), ph = new Phone(), b = Array.from({ length: 12 }, sack), l = new Line(0.008, 0.26); w.add(ph, ...b, l); const bs = new THREE.Mesh(new RoundedBoxGeometry(2.3, 0.05, 0.62, 3, 0.02), new THREE.MeshStandardMaterial({ color: 0x1a5a45, metalness: 0.4, roughness: 0.4 })); bs.position.set(fit(-0.9, 0), fit(-1.0, -0.25), 0); if (TALL) bs.scale.x = 0.8; w.add(bs); return { w, ph, b, l, bs }; })());
   look(Math.sin(t * 0.4) * 0.08, 0.05, fit(5.6, 7.7), 0, 0, 0);

@@ -5,7 +5,7 @@
 import GRAPH from "./figures/graph.json";
 import MANY from "./figures/many.json";
 import CUES from "./figures/cues.json"; // where each thing happens in the phones' films
-import { THREE, TALL, fit, W, H, D2R, R, cam, start, stage, look, at, cl, lerp, soft, span, up, glide, Phone, Card, D, Line, bead, glow, mark, slab, face, pic, rrect, canvasTex, radial, RoundedBoxGeometry } from "../taskiem-story/kit.js";
+import { THREE, TALL, fit, W, H, R, cam, start, stage, look, cl, lerp, soft, span, up, glide, Phone, Card, D, Line, bead, glow, mark, slab, face, pic, canvasTex, radial, RoundedBoxGeometry } from "../taskiem-story/kit.js";
 
 const T = window.TL, SC = Object.fromEntries(T.scenes.map((s) => [s.id, s])), V = THREE.Vector3, V3 = (x, y, z) => new V(x, y, z);
 const ui = document.getElementById("ui"), dip = document.getElementById("dip"), BG = ["hand", "path", "pine", "night"].map((k) => [k, document.getElementById(k)]);
@@ -110,7 +110,7 @@ function board() {
 }
 /** As it stands built: every card home, every arrow drawn, nothing running. */
 function rest(B, o = {}) {
-  B.shell.is(1, o.halo ?? 0.25); B.pool.material.opacity = 0.38 * B.shell.lum; for (const k in B.card) B.card[k].is(1, 0), B.card[k].position.copy(B.card[k].home), B.card[k].rotation.set(0, 0, 0), B.card[k].scale.setScalar(1);
+  B.shell.is(1, o.halo ?? 0.25); B.pool.material.opacity = 0.38 * B.shell.lum; for (const k in B.card) { B.card[k].is(1, 0); B.card[k].position.copy(B.card[k].home); B.card[k].rotation.set(0, 0, 0); B.card[k].scale.setScalar(1); }
   for (const k in B.arrow) B.arrow[k].drawn(1, 0.42); B.past.lit(0, 0, 0); for (const k in B.tick) show(B.tick[k], false); B.Yes.material.opacity = B.No.material.opacity = 1; show(B.Yes, true); show(B.No, true); show(B.bead, false); B.spot.material.opacity = 0; show(B.spot, false); show(B.pool, true);
 }
 /** A run: [step, when the light reaches it, when it leaves]; yes or no is the way it takes. */
