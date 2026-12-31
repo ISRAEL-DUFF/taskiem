@@ -1096,7 +1096,7 @@ function SessionBlock({ session, sessions, manage, onChange, onStarted }: { sess
                 </Link>
               )}
               {manage && t.state !== "past" && (
-                <button type="button" disabled={act.busy} aria-label={`Change ${t.name} ${session.label}`} onClick={() => setChanging(t)}>
+                <button type="button" disabled={act.busy} aria-label={`Change dates: ${t.name} ${session.label}`} onClick={() => setChanging(t)}>
                   Change dates
                 </button>
               )}

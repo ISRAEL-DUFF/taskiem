@@ -194,7 +194,7 @@ function SendAgain({ receipt: r }: { receipt: Receipt }) {
   };
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setKey(newRequestKey())} aria-label={`Send receipt ${r.number} again`}>
+      <button type="button" className="secondary" onClick={() => setKey(newRequestKey())} aria-label={`Send the receipt again: ${r.number}`}>
         Send the receipt again
       </button>
       {key && (

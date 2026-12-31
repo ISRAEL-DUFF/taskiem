@@ -64,7 +64,7 @@ test("debtors are aged, reminded by the ladder, promises kept or missed, and a p
   await expect(page.getByText("Promise recorded")).toBeVisible();
   await expect(second).toContainText("Promised by");
 
-  // Rung 1 to both: one sent (to nobody: the e2e server sends no SMS), one
+  // Rung 1 to both: one sent, by SMS, one
   // skipped for the promise, each said so. The counter shows the cap.
   await page.getByLabel("Select FAM/001").check();
   await page.getByLabel("Select FAM/002").check();
@@ -78,8 +78,8 @@ test("debtors are aged, reminded by the ladder, promises kept or missed, and a p
   await ask.getByRole("button", { name: "Send", exact: true }).click();
   const results = page.getByTestId("reminder-results");
   await expect(results).toBeVisible();
-  await expect(results).toContainText("Sent to 0 families, 1 student skipped. Nobody could be reached for 1 family");
-  await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/001" })).toContainText("not sent: no guardian could be reached");
+  await expect(results).toContainText("Sent to 1 family, 1 student skipped.");
+  await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/001" })).toContainText("sent (rung 1), by sms to 1 guardian");
   await expect(results.getByTestId("reminder-result").filter({ hasText: "FAM/002" })).toContainText("skipped: a promise to pay by");
   await expect(rows.filter({ hasText: "FAM/001" })).toContainText("Rung 1");
   await axeBoth(page, "/schools/debtors (sent)");
