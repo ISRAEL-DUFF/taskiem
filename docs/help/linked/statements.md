@@ -87,7 +87,7 @@ Not possible. Use the web or the phone.
 **On the web**
 
 1. Open the **Suppliers** page.
-2. Beside the supplier, press **Statement**. It shows only for a linked supplier.
+2. Press the supplier's name if you do not see the buttons, then press **Statement**. It shows only for a linked supplier.
 
 **On the phone**
 

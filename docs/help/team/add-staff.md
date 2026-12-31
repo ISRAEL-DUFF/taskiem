@@ -18,7 +18,7 @@ verified: 96f1c2666
 
 Add somebody to your business with only their mobile number. Taskiem sends them a message on WhatsApp. They tap **Join**, and they are in, with the role you chose. They need no email and no password.
 
-There is another way: **Add member**, on **Members & keys**, adds a person by email. Use that one for somebody who has an email and works on a computer. Use **Add staff** for somebody who works from their phone.
+There is another way: **Invite someone**, on **Members & keys**, adds a person by email. Use that one for somebody who has an email and works on a computer. Use **Add staff** for somebody who works from their phone.
 
 ## When to use it
 
@@ -297,7 +297,7 @@ Nobody is told when an invitation runs out, or when you cancel one. One that ran
 
 ## What it does not do
 
-- It does not send an SMS or an email. For email, use **Add member** on **Members & keys**.
+- It does not send an SMS or an email. For email, use **Invite someone** on **Members & keys**.
 - It does not take away a role. If you add somebody who is already on your staff, they get the new role as well as the old one.
 - It does not keep a list of old invitations.
 - It does not set their hours or pay. Do that on their own page after they join.

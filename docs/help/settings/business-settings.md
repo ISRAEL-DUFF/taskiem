@@ -39,7 +39,7 @@ It is also a map. The Settings pages hold many other things, and the tables unde
 
 ## Where to find it
 
-- **Web:** in the menu, open **Settings**, then **Secrets & settings**.
+- **Web:** in the menu, open **Settings**, then **Secrets & settings**. On a wide screen, Settings then has a menu of its own beside the page, in groups: **Your business**, **Customers**, **Every day** and **Technical**.
 - **Phone:** tap the **Chats** tab, then the three dots at the top, then **Settings**. Go down to **For everyone here**.
 - **Chat:** you cannot change these in chat.
 
@@ -48,13 +48,9 @@ It is also a map. The Settings pages hold many other things, and the tables unde
 | Heading | What it is for | Explained in |
 | --- | --- | --- |
 | The list at the top right | Choosing between your real work (prod) and other sets, such as one for tests | Environments (`building/environments`) |
-| **Saved** | Accounts, people and places you call up by name | Saved things (`paying/saved-things`) |
-| **Voice** | Talking to Taskiem | Voice settings (`voice/voice-settings`) |
 | **Advanced** | Showing the technical parts | This page |
 | **Chat tools** | Tools and tagging in chats | This page |
 | **Reading photos** | Handwriting read with AI | This page |
-| **Customer chats** | Your chat link and how you answer | Customer chats (`orders/customer-chats`) |
-| **Discover** | Being found by the public in the app | Discover (`shop/discover`) |
 | **Security** | Making owners and admins sign in with a passkey | Passkeys and codes (`settings/passkeys-and-codes`) |
 | **Schools** | Turning Schools on or off | What your business uses (`settings/what-your-business-uses`) |
 | **Environments** | Keeping tests apart from real work | Environments (`building/environments`) |
@@ -65,9 +61,10 @@ It is also a map. The Settings pages hold many other things, and the tables unde
 | **WhatsApp number** | Your business's own WhatsApp number | Your own WhatsApp number (`settings/whatsapp-number`) |
 | **USSD channels** | A short code customers dial | USSD (`building/ussd`) |
 | **Four-eyes**, **AI steps**, **Retention** | Rules for workflows | Two-person rules (`building/two-person-rules`) |
+| **Erase a person's details** | Taking one person out for good. Only an owner sees it | When a customer asks you to erase their details (`settings/privacy-of-customers`) |
 | **Plan limits** | How much you may use | Plans and limits (`settings/plans-and-limits`) |
 
-**On the web, the other pages under Settings in the menu:**
+**On the web, the other pages of Settings.** Some are not in the main menu at the side. On a wide screen, find those in the second menu, which Settings opens beside the page. On a small screen, they are in a list at the top of **Secrets & settings**. The table says which.
 
 | Menu | Explained in |
 | --- | --- |
@@ -80,6 +77,11 @@ It is also a map. The Settings pages hold many other things, and the tables unde
 | **Encryption keys** | Encryption keys (`settings/encryption-keys`) |
 | **Audit log** | Audit log (`team/audit-log`) |
 | **Reports** | Reports (`building/reports`) |
+| **Saved accounts** | Saved things (`paying/saved-things`). Not in the main menu |
+| **Voice** | Voice settings (`voice/voice-settings`). Not in the main menu |
+| **Customer chats** | Customer chats (`orders/customer-chats`). Not in the main menu |
+| **Discover** | Discover (`shop/discover`). Not in the main menu |
+| **Taskiem support** | People at Taskiem who ask to look inside your business to help you. Only an owner sees it. Not in the main menu |
 
 **On the phone, what Settings holds:**
 

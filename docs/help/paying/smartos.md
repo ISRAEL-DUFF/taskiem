@@ -47,7 +47,7 @@ The business has its own Smartos, which everyone in it can see. You can also hav
 
 **The business's Smartos**
 
-- **Web:** in the menu, under **Settings**, choose **Secrets & settings**. Under **Saved**, press **Open saved accounts**. When you have one, press **Smartos** above the list to see only those.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**. Press **Saved accounts**. When you have one, press **Smartos** above the list to see only those.
 - **Phone:** tap the **Chats** tab, the three dots at the top, then **Settings**. Under **Saved**, tap **Saved things**.
 - **Chat:** type `my smartos` to Taskiem.
 
@@ -109,7 +109,7 @@ In Slack, leave out the "/": type `smarto new tunde: 08031234567`.
 
 **On the web**
 
-1. Open the saved things page: **Settings**, **Secrets & settings**, then **Open saved accounts**.
+1. Open the saved things page: **Settings**, **Secrets & settings**, then **Saved accounts**.
 2. Press **Save something**. Beside **A Smarto**, press **Choose**.
 3. Type the **Name to call it up by** and the **Title**.
 4. Under **What it holds**, tick two or more saved things.
@@ -158,7 +158,7 @@ When two saved things look like the same person, Taskiem offers to group them. I
 
 **On the web**
 
-1. Open the saved things page: **Settings**, **Secrets & settings**, then **Open saved accounts**.
+1. Open the saved things page: **Settings**, **Secrets & settings**, then **Saved accounts**.
 2. Read the suggestion, such as "Adeyemi mail and Adeyemi look like the same person. Group them under @adeyemi?"
 3. Press **Group** or **Add**, or press **Not now**.
 

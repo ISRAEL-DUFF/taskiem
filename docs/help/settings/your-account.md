@@ -41,7 +41,7 @@ Changing something here changes it for you everywhere. It does not change your b
 
 **Your number and password**
 
-- **Web:** at the foot of the menu, press your own name. The page is called **Account**.
+- **Web:** at the foot of the menu, press your own name. The page is called **Account**. On a wide screen its parts, such as **Phone**, **WhatsApp** and **Passkeys**, are listed at the left: press one to go to it.
 - **Phone:** tap the **Chats** tab, the three dots, then **Settings**. Your name, email and role are at the top. **Change number** is under **Signing in**. There is no place to change your password on the phone.
 - **Chat:** type `email` to Taskiem to see or add your email. Type `password` on WhatsApp or Telegram for a link to choose a new password.
 

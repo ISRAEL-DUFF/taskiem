@@ -41,7 +41,7 @@ Only your own pay is there. Your workmates cannot open it.
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **My pay**. If you may see the whole payroll, choose **Payroll** and go down to **My pay**.
+- **Web:** in the menu, under Money, choose **My pay**. If you may see the whole payroll, choose **Payroll**, then **My pay**.
 - **Phone:** open the app's **Settings**. Under **Your account**, tap **My pay**. If you may see the whole payroll, it is at the bottom of the **Payroll** page, under **Yours**.
 - **Chat:** type `open my pay`. For the payslip itself, type `my payslip`.
 
@@ -62,7 +62,7 @@ Only your own pay is there. Your workmates cannot open it.
 **On the web**
 
 1. In the menu, under Money, choose **My pay**.
-2. Go down to **Payslips**. Each month shows the amount, whether it is paid, and the pay day.
+2. Look under **Payslips**. Each month shows the amount, whether it is paid, and the pay day.
 3. Press a month to see what you earned and what was taken off.
 
 **On the phone**

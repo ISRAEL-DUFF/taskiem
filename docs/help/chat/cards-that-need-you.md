@@ -47,7 +47,7 @@ In the list of chats, **Taskiem** shows how many cards wait, such as "4 things n
 
 ## Who can use it
 
-**Chat tools** must be on. An owner or an admin turns it on in **Settings**, under **Chat tools** (on the phone, Settings, **For everyone here**, **Chat tools**). While it is off, no cards come, and `how did we do` is answered in words only.
+**Chat tools** must be on. An owner or an admin turns it on in **Settings**, **Secrets & settings**, under **Chat tools** (on the phone, Settings, **For everyone here**, **Chat tools**). While it is off, no cards come, and `how did we do` is answered in words only.
 
 Each person sees only the cards their role may see. Gate staff and field sales staff do not have **Chat**.
 

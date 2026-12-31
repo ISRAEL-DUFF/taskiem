@@ -71282,7 +71282,6 @@ components:
       type: object
       required:
       - user_id
-      - emailed
       properties:
         user_id:
           type: string

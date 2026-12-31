@@ -39,7 +39,7 @@ This page also explains the bar of tabs along the bottom of the phone app.
 - **Live**: a workflow that is switched on. On the money card, **Live** means the figure is kept fresh while the page is open.
 - **Jobs done this week** (**Jobs this week** on the phone): how many times your workflows started in the last 7 days. "1 needs a look" means one failed.
 - **Activity**: the last jobs, each with how it ended, such as "finished", "failed" or "is waiting".
-- **A usual Thursday**: the average of the same day of the week over the last 4 weeks, up to the same hour. Only on the phone.
+- **A usual Thursday**: the average of the same day of the week over the last 4 weeks, up to the same hour.
 
 ## Where to find it
 
@@ -77,9 +77,15 @@ An owner turns parts of Taskiem on or off on the web, in **Settings**, **What yo
 **On the web**
 
 1. In the menu, choose **Home**.
-2. Read **Money in today**, with the number of payments, **Money out** and **To match** under it.
-3. Beside it, read **Orders today** and how many are waiting for you.
+2. Read **Money in today**. Under it is how the day compares, such as "₦25,000 ahead of a usual Thursday", then the number of payments, **Money out** and **To match**.
+3. Find **Today** for **Orders today** and how many are waiting for you, **Best hour** with what that hour brought in, and **Jobs done this week**.
 4. Press the amount to open Money. Press **Orders today** to open Orders.
+
+On a computer, Home also has these. You see the ones your role may:
+
+- **Orders now**: how many open orders are at each step, such as to accept or with a rider. Press one to see them.
+- **Money, last 7 days**: what came in, with a bar for each day.
+- **Owed to you**: how much customers owe you, and the first four of them. **See all** opens the rest.
 
 **On the phone**
 
@@ -154,10 +160,12 @@ Tapping the line itself opens the Approvals page in your browser. To say no in t
 
 **On the web**
 
-1. In the menu, choose **Home** and find **What would you like to do?** It shows the seven subjects you use most, such as Sales or Stock. **All topics** shows the rest.
+1. In the menu, choose **Home**. Under the top part are the seven subjects you use most, such as Sales or Stock. **All topics** shows the rest.
 2. Press a subject, then what you want. For example, press **Sales**, then **Today's sales** or **Record a sale**. You see only what your role may do.
 3. If it needs details, fill in the form and press its button.
 4. Read the answer, then press **Done**. **Taskiem chat** opens the chat, where the answer is kept.
+
+On a computer, **New** at the top of every page but **Chat** starts an **Invoice**, a **Sale**, a **Payment** or a **Task**. You see only the ones your role may make.
 
 **On the phone**
 
@@ -264,7 +272,7 @@ There are no tabs in chat.
 
 ## Every setting
 
-There is nothing to set on Home or Today. You cannot choose the parts or move them. The subjects under **What would you like to do?** put themselves in order by how often you use them. An owner decides which parts of Taskiem the business uses in **Settings**, **What your business uses**, and each person's role decides what they see.
+There is nothing to set on Home or Today. You cannot choose the parts or move them. The subjects, such as Sales or Stock, put themselves in order by how often you use them. An owner decides which parts of Taskiem the business uses in **Settings**, **What your business uses**, and each person's role decides what they see.
 
 ## Messages it sends
 
@@ -290,13 +298,13 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 
 **The money looks too small.** Money counts here once it is recorded. Cash you have not recorded, and bank money you have not added, is not in it.
 
-**There is no "usual" line on the phone.** No money came in on that day of the week in the last 4 weeks, so there is nothing to compare with.
+**There is no "usual" line.** No money came in on that day of the week in the last 4 weeks, so there is nothing to compare with.
 
 ## What it does not do
 
 - It shows today only. For other days open Money, or ask Taskiem `how did we do this week`.
 - It cannot be arranged, and parts cannot be hidden one by one.
-- **Best hour**, the comparison with a usual day, voice, your team and your pages are on the phone only.
+- Voice, your team and your pages are on Today on the phone, and not on Home.
 - On the phone, workflows, their jobs and the set-up steps open in your browser, not in the app.
 - It is about one business. If you have two, switch to the other one to see its day.
 
@@ -304,9 +312,9 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 
 **Why is Money in today different from what Taskiem says I sold?** Money in today is the money that came in today, old invoices too. `how did we do today` counts today's sales in Stock, the customer orders you accepted and the invoices you sent today, even if they are not paid yet.
 
-**Does "Money in today" take away what I spent?** No. **Money out** is beside it on the web. On the phone, tap the amount to see both.
+**Does "Money in today" take away what I spent?** No. **Money out** is under it on the web. On the phone, tap the amount to see both.
 
-**I be cashier. Why I no see orders for Home?** New orders dey show there for cashier and shift manager too, if **Orders** is on for your business. If you no see any, no order dey wait. To see all of them, open **Orders**.
+**I be cashier. Why I no see orders for Home?** If you no see any, no new order dey wait, or **Orders** dey off for your business. Cashier and shift manager dey see new orders for Home. To see all of them, open **Orders**.
 
 **Can my cashier see all the money that came in?** Yes, a cashier sees the whole business's money in today. An owner can give the person a role that does not see money.
 
@@ -323,7 +331,7 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 - Menus (`chat/menus`): what is under each subject.
 - Talking to Taskiem (`chat/talking-to-taskiem`): asking for these things in chat.
 - Your chats (`chat/your-chats`): the Chats tab.
-- Search (`chat/search`): the magnifying glass on Home.
+- Search (`chat/search`): finding anything by its name or number.
 - Money (`money/money`): every figure behind Money in today.
 - Match money to invoices (`invoices/match-money-to-invoices`): the payments under To match.
 - Accepting and declining orders (`orders/accepting-and-declining`): the orders waiting for you.

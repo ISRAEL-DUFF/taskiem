@@ -41,7 +41,7 @@ You accept it, change it or decline it. Then you say when it is ready, on its wa
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Orders**. Press **Linked businesses** over the list for theirs alone. **All linked orders**, on the left, opens the page **Orders from linked businesses** with every one.
+- **Web:** in the menu, choose **Orders**. Press **Linked businesses** over the list for theirs alone. **All linked orders** opens the page **Orders from linked businesses** with every one.
 - **Phone:** tap the **Orders** tab. For every one, go down to **Older orders** and tap **From linked businesses**.
 - **Chat:** each new order is a card in your chat with that business. On WhatsApp, Telegram or Slack it comes as a message with **Accept** and **Decline**.
 
@@ -51,7 +51,7 @@ WhatsApp, Telegram and phone notifications may not be on yet for every business.
 
 | What | Who |
 | --- | --- |
-| See the orders, accept at your own price, decline, mark ready, mark delivered | An owner, an admin, a shift manager and a cashier |
+| See the orders, accept at your listed prices, decline, mark ready, mark delivered | An owner, an admin, a shift manager and a cashier |
 | Change an order, cancel or keep it, agree their count, choose your items, write an order for them, mark a refund sent, accept prices the other business wrote | An owner and an admin |
 
 A shift manager or a cashier who opens one of these orders can accept it, decline it, mark it ready and mark it delivered. Changing how many or the price is for an owner or an admin. Other staff do not see these orders.
@@ -66,11 +66,11 @@ Accepting cannot be taken back. You can only cancel the order.
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **To accept**.
-2. Press the order's number. Look at **Your items** if you count stock.
+1. In the menu, choose **Orders** and find it under **To accept**.
+2. Press the order. It opens on its own page, or beside the others on a wide screen. Look at **Your items** if you count stock.
 3. Press **Accept**. It does not ask again.
 
-Or tick the order in the list and press **Accept 1**.
+In a list of orders, you can also tick the order and press **Accept 1**.
 
 **On the phone**
 
@@ -133,7 +133,7 @@ Press **Decline** on the card, or under the message. You cannot give a reason th
 
 **On the web**
 
-Open the order and press **It is ready** or **Sent on its way**. You may skip either one. From the list, tick the order in **Preparing** and press **Mark ready**.
+Open the order and press **It is ready** or **Sent on its way**. You may skip either one. In a list of orders, you can also tick the order in **Preparing** and press **Mark ready**.
 
 **On the phone**
 

@@ -134,7 +134,7 @@ Moving between the businesses you work in and your own side.
 | Add a passkey before you can work in a business that needs one | Action | The page Add a passkey, which opens in place of the business | No | No | `settings/switching.md` | Written | `web:pages/Switch#PasskeyStep` `web:pages/Account#Passkeys` `api:POST /v1/me/passkeys` |
 | The tabs along the bottom of the app | Screen | The bar along the bottom, on a phone-sized screen | Chats, Today, Wallet, and Orders, School, Results or Deliveries by what you do | No | `chat/home-and-today.md` | Written | `phone:screens/home_tabs#_Tab` `phone:main#_Home` |
 | A tab that is coming later | Screen | No | No | No | None | Not for users: in the code but nothing shows it | `phone:screens/home_tabs#ComingTab` |
-| Search everything | Screen | Home or Chat, the magnifying glass at the top | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` |
+| Search everything | Screen | The top of the page on a computer; the magnifying glass in Chat and on a small screen's Home | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` |
 
 ## Get started
 
@@ -507,9 +507,9 @@ Choosing the language Taskiem answers you in. The Voice area explains the langua
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Languages Taskiem hears: English, Pidgin, Yorùbá, Hausa, Igbo | Setting | Voice settings, Hearing, Languages | The microphone's menu, Voice settings, Languages, I hear | No | `voice/voice-languages.md` | Written | `api:PUT /v1/languages` `web:pages/Voice#VoiceLanguagesPage` `phone:voice/voice_settings#VoiceLanguagesPage` |
 | I answer in | Setting | Voice settings, Languages, Answers | Voice settings, Languages, And, I answer in | No | `voice/voice-languages.md` | Written | `api:PUT /v1/languages` `web:pages/Voice#VoiceLanguagesPage` `phone:voice/voice_settings#VoiceLanguagesPage` |
-| The language customers are told in ("I answer in") | Setting | Settings, Open voice, Languages | You, Voice, Languages | No | `orders/what-customers-are-told.md` | Written | `web/src/pages/Voice.tsx` `mobile/lib/voice/voice_settings.dart` `engine/storefront/orders.go` |
+| The language customers are told in ("I answer in") | Setting | Settings, Voice, Languages | You, Voice, Languages | No | `orders/what-customers-are-told.md` | Written | `web/src/pages/Voice.tsx` `mobile/lib/voice/voice_settings.dart` `engine/storefront/orders.go` |
 | Choose the language Taskiem answers you in | Action | Chat, Taskiem, type "language" and its name | Chats, Taskiem, type "language" and its name | Type "language" and its name, or "account", then Language | `settings/languages.md` | Written | `chat:account.lang` `api/languages.go` |
-| See which languages are on | Action | Chat, Taskiem, type "language"; or Settings, Open voice, Languages | Chats, Taskiem, type "language"; or You, Voice, Languages | Type "language" | `settings/languages.md` | Written | `chat:account.lang` `api/languages.go` |
+| See which languages are on | Action | Chat, Taskiem, type "language"; or Settings, Voice, Languages | Chats, Taskiem, type "language"; or You, Voice, Languages | Type "language" | `settings/languages.md` | Written | `chat:account.lang` `api/languages.go` |
 | English is always on | Limit | Settings, Voice, Languages | The microphone's menu, Voice settings, Languages | No | `voice/voice-languages.md` | Written | `api/languages.go` `web:pages/Voice#VoiceLanguagesPage` |
 | A language in beta: more waits for you to check | Limit | Settings, Voice, Languages | The microphone's menu, Voice settings, Languages | "This translation is a draft" | `voice/voice-languages.md` | Written | `api/languages.go` `phone:voice/voice_settings#VoiceLanguagesPage` |
 | Taskiem says it will reply in the language you wrote in | Message | Chat, Taskiem | Chats, Taskiem | WhatsApp, Telegram, Slack or Taskiem's chat | `settings/languages.md` | Written | `api/languages.go` |

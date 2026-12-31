@@ -42,7 +42,7 @@ It also decides whether you take chats, what the chat button on your shop page d
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Settings**, then under **Customer chats** press **Open customer chats**.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 - **Phone:** open **Settings**, then under **Customers** tap **Customer chats**.
 - **A quicker way to the link and offers:** in your chat with Taskiem, open the tools and choose **Customers**. On the web press **Open settings** there for the full page. On the phone tap **QR code and settings**.
 - **The customers themselves** are in your **Chats** list, under **Customers**, not on this page.
@@ -64,7 +64,7 @@ WhatsApp and the public shop page may not be on yet for every business.
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Under **Your chat link**, press **Copy the link** to copy only the address, or **Copy the words** to copy the sentence with the link in it.
 3. Paste it where your customers will see it, such as your Instagram page or a WhatsApp status.
 
@@ -81,7 +81,7 @@ WhatsApp and the public shop page may not be on yet for every business.
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Press **Download the QR code**. A picture is saved on your computer.
 3. Print it, or put it on a flyer or a receipt.
 
@@ -99,7 +99,7 @@ Do this if the old link is in the wrong hands. The old link and every printed QR
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Press **Make a new link**. A box asks "Make a new link?"
 3. Press **Make a new link**. You see "Your new link is ready".
 4. Change the link and the QR code everywhere you put the old ones.
@@ -119,7 +119,7 @@ Do this if the old link is in the wrong hands. The old link and every printed QR
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Under **Taking chats**, untick **Customers can start a chat with you** to stop, or tick it to start. You see "Saved".
 
 **On the phone**
@@ -135,7 +135,7 @@ Do this if the old link is in the wrong hands. The old link and every printed QR
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Under **When nobody answers**, tick **Answer when you are closed**.
 3. Type your words under **Your words**, for example "We are closed. Please order before 6pm tomorrow." Use at most 300 letters and no links.
 4. Press **Save the words**. You see "Saved".
@@ -157,7 +157,7 @@ This messages many people and cannot be taken back. Each customer can get only t
 
 **On the web**
 
-1. In the menu, choose **Settings**, then **Open customer chats**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Customer chats**.
 2. Under **Send an offer**, type your offer under **Your offer**, for example "10% off party trays this weekend". Use at most 1,000 letters.
 3. Press **Send to customers**. A box asks "Send this offer?" and shows your words.
 4. Press **Send**.

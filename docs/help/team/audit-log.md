@@ -55,7 +55,7 @@ Anybody else has no **Audit log** in the menu. If they open its address, they re
 **On the web**
 
 1. In the menu, under Settings, choose **Audit log**. The newest entry is first.
-2. Read an entry like this. The first line is the action and the time. The second is who did it, what it was done to, and the entry's number. The third has details, such as the internet address or the role.
+2. Each entry has the action, who did it, what it was done to, the time and the entry's number. Under the action are details, such as the internet address or the role.
 3. Some details are cut short. Hold your mouse on them to see the rest.
 
 **What happens next:** nothing changes, and nobody is told that you looked.

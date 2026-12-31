@@ -41,7 +41,7 @@ Taskiem uses these to work out the free times it shows on your page.
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Storefront**, then **Bookings** at the top. The settings are below the list of bookings, under **Services**, **Booking hours** and **Booking rules**.
+- **Web:** in the menu, under Selling, choose **Storefront**, then **Bookings** at the top. The settings are below the bookings, under **Services**, **Booking hours** and **Booking rules**.
 - **Phone:** tap the **Orders** tab, the round **+**, then **Booking**. Go down to **How you take bookings**.
 - **Chat:** two things can be done by typing to Taskiem: `add service Haircut 30 2000` and `off 25 Dec`.
 

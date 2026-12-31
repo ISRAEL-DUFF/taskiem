@@ -62,7 +62,7 @@ Call the buyer first. They are not told that the delivery failed.
 **On the web**
 
 1. Choose **Desk**, then **Could not deliver**.
-2. Press **Open and decide** on the order. You see why it failed, such as "The buyer had no money".
+2. Press the order, or **Open and decide** on it on a smaller screen. You see why it failed, such as "The buyer had no money".
 3. Press **Try again**.
 
 **On the phone**
@@ -74,7 +74,7 @@ Call the buyer first. They are not told that the delivery failed.
 
 Tap **Try again** on the message "Could not deliver AD-EL2AXK".
 
-**What happens next:** you read "Offered to a rider again." It is offered to the rider who had it last, and to nobody else. When the rider sets out, the buyer is told, as the first time.
+**What happens next:** you read "Offered to a rider again." It is offered to the rider who had it last, or to another one if that rider no longer rides for you. When the rider sets out, the buyer is told, as the first time.
 
 To send another rider instead, open the order on **Orders**, press **Choose the rider** and pick one. You need a role that works on **Orders** for this.
 
@@ -84,7 +84,7 @@ To send another rider instead, open the order on **Orders**, press **Choose the 
 
 **On the web**
 
-1. Choose **Desk**, then **Could not deliver**, and press **Open and decide**.
+1. Choose **Desk**, then **Could not deliver**, and open the order.
 2. Press **Try on a day**.
 3. Under **Which day should it go out?**, choose from tomorrow up to 10 days.
 4. Press **Send it out that day**.
@@ -108,7 +108,7 @@ This cancels the order. It cannot be brought back. The buyer is told that you co
 
 **On the web**
 
-1. Choose **Desk**, then **Could not deliver**, and press **Open and decide**.
+1. Choose **Desk**, then **Could not deliver**, and open the order.
 2. Press **Close it**, then say yes.
 
 **On the phone**
@@ -131,7 +131,7 @@ For a manager. If you do nothing for a day after the second failure, the order c
 **On the web**
 
 1. Choose **Desk**, then **Could not deliver**. The order shows how many times it failed, such as "(2 times)".
-2. Press **Open and decide**.
+2. Open the order.
 3. Press **Try again**, **Try on a day** or **Close it**.
 
 You can also choose another rider yourself on **Orders**. The desk then knows that the order is out again, and does not close it.

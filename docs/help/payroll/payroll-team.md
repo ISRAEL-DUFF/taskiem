@@ -41,7 +41,7 @@ This is not the same as **Staff** under Team in the menu. Staff is who works wit
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. Go down and press **Team**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Team**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**, then **Payroll**. Under **People**, tap **Team**.
 - **Chat:** type `payroll team`. You get the names of up to 6 people, how many more there are, and a link.
 
@@ -61,7 +61,7 @@ Changing somebody's pay does not wait for an approval. So give **payroll.prepare
 
 **On the web**
 
-Open **Payroll**, then **Team**. Each line shows the pay, the department, the bank and the last 4 digits of the account. People who have left are at the end.
+Open **Payroll**, then **Team**. Each line shows the pay, the department, the bank and the last 4 digits of the account. People who have left are at the end. On a wide screen, press a name to open the person beside the list, with their phone, email and what you can change.
 
 **On the phone**
 
@@ -81,7 +81,7 @@ If the pay is split into basic, housing and transport, the web's form shows the 
 
 **On the web**
 
-1. On **Team**, press **Change** on their line.
+1. On **Team**, find the person and press **Change**. On a wide screen, press their name first.
 2. Type the new **Monthly pay**. To give or change the parts, use **Basic**, **Housing** and **Transport**, under **Split into basic, housing and transport**.
 3. Under **New pay starts**, choose the day.
 4. Press **Save**.
@@ -107,7 +107,7 @@ If the pay is split into basic, housing and transport, the web's form shows the 
 
 **On the web**
 
-1. On **Team**, press **Change** on their line.
+1. On **Team**, find the person and press **Change**. On a wide screen, press their name first.
 2. Type the new **First name**, **Last name**, **Email** or **Department**.
 3. Press **Save**.
 
@@ -130,7 +130,7 @@ You cannot bring them back from Taskiem, so be sure first. It takes effect today
 
 **On the web**
 
-1. On **Team**, press **End employment** on their line.
+1. On **Team**, find the person and press **End employment**. On a wide screen, press their name first.
 2. Read the warning, and press **Yes, end it today**. To stop, press **Keep them**.
 
 **On the phone**

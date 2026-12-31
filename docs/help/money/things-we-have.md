@@ -118,7 +118,7 @@ When you write the order in chat, Taskiem asks how to treat an item it does not 
 1. In the menu, under Money, choose **Money**, then **Things we have**.
 2. Type part of its name, label, supplier or serial number in the search box.
 3. To see sold, broken, given away and gone things too, tick **Show those no longer had**.
-4. Press a thing to open it.
+4. Press a thing to open it. It opens beside the list, or on its own page on a smaller screen.
 
 The web always groups the list by label.
 

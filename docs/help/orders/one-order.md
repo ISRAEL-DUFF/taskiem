@@ -44,7 +44,7 @@ The same order also shows as a small card in your chat with Taskiem once you hav
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders** and press the order's number. For older orders, press **All customer orders**, pick what to see under **Show**, and press the order.
+- **Web:** in the menu, under Selling, choose **Orders** and press the order's number (on the board, the customer's name). For older orders, press **All customer orders**, pick what to see under **Show**, and press the order.
 - **Phone:** tap the **Orders** tab at the bottom, then tap the order in any list. Older orders are under **Older orders**, then **From customers**.
 - **Chat:** in your chat with Taskiem, type `order` and the number, for example `order AD-3HZ8YY`. You can also ask by name: `where is Amaka's order`.
 
@@ -76,7 +76,7 @@ Your shop page, WhatsApp, Telegram, text messages and email may not be on yet fo
 **On the web**
 
 1. In the menu, choose **Orders**.
-2. Press the order's number.
+2. Press the order's number. On the board, press the customer's name, and the order opens beside the board.
 3. At the top you see the total, the status, how it is paid, the customer and when it came.
 4. Under **Details** you see the items with their prices, the delivery price, the total, pickup or delivery, payment, any note, and who decided it.
 5. Under **Customer** you see who ordered.
@@ -316,7 +316,7 @@ You cannot do this from the order in chat.
 
 **What happens next:** they are kept in your business's saved things with their phone, email and address. Everyone in your business can see saved things.
 
-**To undo it:** on the web, open **Settings**, then **Open saved accounts**, find them and press **Remove**. On the phone, open **Saved things** in Settings, open them and tap **Remove**.
+**To undo it:** on the web, open **Settings**, **Secrets & settings**, then **Saved accounts**, find them and press **Remove**. On the phone, open **Saved things** in Settings, open them and tap **Remove**.
 
 ### Open the linked order
 

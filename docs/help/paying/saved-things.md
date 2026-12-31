@@ -44,7 +44,7 @@ There are two lists. **The business's** saved things are seen by everyone in the
 
 **The business's saved things**
 
-- **Web:** in the menu, under **Settings**, choose **Secrets & settings**. Under **Saved**, press **Open saved accounts**. Your own list is lower on the same page, under **Your saved things**.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**. Press **Saved accounts**. Your own list is lower on the same page, under **Your saved things**.
 - **Phone:** tap the **Chats** tab, the three dots at the top, then **Settings**. Under **Saved**, tap **Saved things**.
 - **Chat:** type `saved things` to Taskiem, then choose **Your saved things**.
 

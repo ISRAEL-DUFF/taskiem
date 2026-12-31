@@ -50,7 +50,7 @@ What stands beside each amount:
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. At the bottom, choose **Tax and pension**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Tax and pension**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Go down and tap **Tax and pension**.
 - **Chat:** type the kind and the month, such as `pension schedule for november`.
 
@@ -70,7 +70,7 @@ Payrolla must be connected, and connecting may not be on yet for every business.
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**. At the bottom, choose **Tax and pension**.
+1. In the menu, under Money, choose **Payroll**, then **Tax and pension**.
 2. The newest month is first. Each line shows the kind, the amount, the date it is due, how many people, and if it is paid.
 3. Press a line to see whom it is paid to and each person's part.
 

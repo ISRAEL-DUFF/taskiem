@@ -39,7 +39,7 @@ The settings are for the whole business, not for one person. Only **Typing by vo
 
 ## Where to find it
 
-- **Web:** press the small tray beside **Say it**, then **Voice settings**. Or open **Settings**, then **Secrets & settings**, and press **Open voice**.
+- **Web:** press the small tray beside **Say it**, then **Voice settings**. Or open **Settings**, then **Secrets & settings**, and press **Voice**.
 - **Phone:** tap the round microphone in the bottom bar, then **Settings**. With or without a microphone, you can also tap the **Chats** tab, the three dots, then **Settings**, and under **Voice** tap **Talking to Taskiem**.
 - **Chat:** type `open voice settings` to Taskiem and open the link it sends. For the minutes, type `voice minutes`.
 

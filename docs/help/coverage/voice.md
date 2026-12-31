@@ -228,7 +228,7 @@ Turning voice on or off for the business, what is recorded at once, and how long
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Voice settings | Screen | Settings, Secrets & settings, Open voice; or Voice, Voice settings | The microphone's menu, Settings; or the business's Settings, Voice, Talking to Taskiem | Type "open voice settings" | `voice/voice-settings.md` | Written | `route:/settings/voice` `web:pages/Voice#VoiceSettingsPage` `phone:voice/voice_settings#VoiceSettingsPage` `api/chat_office_find.go` |
+| Voice settings | Screen | Settings, Secrets & settings, Voice; or Voice, Voice settings | The microphone's menu, Settings; or the business's Settings, Voice, Talking to Taskiem | Type "open voice settings" | `voice/voice-settings.md` | Written | `route:/settings/voice` `web:pages/Voice#VoiceSettingsPage` `phone:voice/voice_settings#VoiceSettingsPage` `api/chat_office_find.go` |
 | Use your voice | Setting | Voice settings | Voice settings | No | `voice/voice-settings.md` | Written | `web:pages/Voice#VoiceSettingsPage` `phone:voice/voice_settings#VoiceSettingsPage` `api:PUT /v1/voice/settings` |
 | Record at once | Setting | Voice settings | Voice settings | No | `voice/voice-settings.md` | Written | `web:pages/Voice#VoiceSettingsPage` `phone:voice/voice_settings#VoiceSettingsPage` `api:PUT /v1/voice/settings` |
 | Remind me in the evening (for the whole business) | Setting | Voice settings | Voice settings | No | `voice/voice-settings.md` | Written | `web:pages/Voice#VoiceSettingsPage` `phone:voice/voice_settings#VoiceSettingsPage` `api:PUT /v1/voice/settings` |

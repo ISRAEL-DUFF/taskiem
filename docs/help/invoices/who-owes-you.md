@@ -44,7 +44,7 @@ From it you can record a payment, send a customer a reminder, and join two recor
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Money**, then **Debtors**. You can also open your chat with Taskiem and type `who owes me`.
+- **Web:** in the menu, choose **Money**, then **Debtors**. Or, in **Invoices**, press **See who owes**. You can also open your chat with Taskiem and type `who owes me`.
 - **Phone:** open your chat with Taskiem and type `who owes me`. A card shows the first 4 customers. When more than 4 owe you, tap **See all** and the number, such as **See all 9**, to open the full page.
 - **Chat:** type `who owes me`. Or type `menu` and choose **Debtors**. You see **Debtors**, **Someone owes you**, **Someone paid** and **Send a customer their balance**.
 
@@ -97,7 +97,7 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 1. In the menu, choose **Money**, then **Debtors**.
 2. Type the customer's name in **Search a name or number**. A phone number is found only by its last three or four digits.
-3. Press the customer. You see what they owe in all, each debt with its number and when it is due, and any credit you hold for them.
+3. Press the customer. They open beside the list, or over the page on a smaller screen. You see what they owe in all, each debt with its number and when it is due, and any credit you hold for them.
 
 **On the phone**
 

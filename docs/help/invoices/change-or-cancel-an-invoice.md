@@ -47,7 +47,7 @@ Each invoice has its own page. It shows what is due, what it is for, every chang
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Invoices**, then press the invoice.
+- **Web:** in the menu, under Money, choose **Invoices**, then press the invoice. It opens beside the list, or on its own page on a smaller screen.
 - **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices**. Tap the invoice.
 - **Chat:** in your chat with Taskiem, press the button with four squares beside the message box, then **Invoices**. Tap the invoice.
 
@@ -71,7 +71,7 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 1. In the menu, choose **Invoices**, then press the invoice.
 2. At the top, read what is still due and how much is paid.
-3. Read down the page: **What it is for**, **Amendments**, **Details**, **Customer**, **The customer's money** and **Payments**. **Details** shows the status and when it was made, sent, paid or voided.
+3. Read the parts of the page: **What it is for**, **Amendments**, **Details**, **Customer**, **The customer's money** and **Payments**. **Details** shows the status and when it was made, sent, paid or voided.
 
 **On the phone**
 

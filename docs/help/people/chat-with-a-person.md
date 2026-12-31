@@ -47,7 +47,7 @@ Each of you has a copy. What you delete from yours stays in theirs, unless you d
 
 ## Where to find it
 
-- **Web:** if you are in a business, press its name at the top of the menu and choose **You**. Press **Chats**, then the person's name.
+- **Web:** if you are in a business, press its name at the top of the menu and choose **You**. Press **Chats**, then the person's name. On a wide screen your chats stay listed beside the open one.
 - **Phone:** if you are in a business, tap **Chats**, the three dots, **Switch to You or a business**, then **You**. On **Chats**, tap the person's name.
 
 If you have not chatted with them before, start with **New chat**. You cannot chat with people through Taskiem on WhatsApp or Telegram.

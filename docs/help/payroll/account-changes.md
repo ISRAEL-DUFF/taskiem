@@ -40,7 +40,7 @@ The first account of a new person does not wait here. It is used at once.
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. Go down and press **Account changes**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Account changes**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**, then **Payroll**. Under **People**, tap **Account changes**.
 - **Chat:** type `account changes`.
 
@@ -69,7 +69,7 @@ Get the new account from the person themselves, and be sure it is really them. T
 **On the web**
 
 1. Choose **Payroll**, then **Team**.
-2. Press **New account** on their line.
+2. Find the person and press **New account**. On a wide screen, press their name first.
 3. Choose the **Bank** and type the 10-digit **Account number**.
 4. Press **Check the account** and read the name.
 5. Press **Ask for the change**.

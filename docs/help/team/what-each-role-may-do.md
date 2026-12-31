@@ -75,7 +75,7 @@ Give the smallest role that lets the person do their work. You can add another l
 **On the web**
 
 1. To add a person by mobile number, choose **Staff** under Team, then **Add staff**.
-2. To add a person by email, choose **Members & keys** under Team, then **Add member**.
+2. To add a person by email, choose **Members & keys** under Team, then **Invite someone**.
 3. Choose the role there.
 
 **On the phone**
@@ -160,7 +160,7 @@ There is nothing to set on these roles: what each one may do is fixed. This part
 
 - **What it does:** decides what a person sees and does.
 - **Choices:** the roles in the table.
-- **Starts as:** whoever makes the business is its **Owner**. **Add member** starts with **viewer** ticked.
+- **Starts as:** whoever makes the business is its **Owner**. **Invite someone** starts with **viewer** ticked.
 - **When you change it:** it works at once, on the web, the phone and in chat.
 - **Who can change it:** an owner. An admin can give and take the roles that do no more than an admin does.
 - **Where:** web: Members & keys. You can also choose a role in **Add staff** on the web and the phone, and in chat.
@@ -188,7 +188,7 @@ Everybody, except on the gate and sales screens, can chat with Taskiem, do the t
 - **Starts as:** none.
 - **When you change it:** at once. When you take it away, the person can no longer decide those approvals.
 - **Who can change it:** an owner. An admin cannot give one, because it decides approvals.
-- **Where:** web: Members & keys, **Add member**, **Business roles** or **A new business role**.
+- **Where:** web: Members & keys, **Invite someone**, **Business roles** or **A new business role**.
 
 A person with a business role has **Approvals** in the menu on the web, on **Today** on the phone, and in chat by typing `approvals`.
 

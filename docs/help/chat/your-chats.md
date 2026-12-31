@@ -226,7 +226,7 @@ The list sends nothing. Opening a chat with a linked business tells them their m
 | "Some chats didn’t load" on the phone | Tap **Try again**. |
 | "Linked businesses is not turned on for this business. An owner turns it on in Settings." | You pressed **Find a business** with **Linked businesses** off. Ask an owner to turn it on. |
 | No sound for a new order | Check **Sound for new orders and payments** in the three dots, and the volume. It plays only while Taskiem is open in front of you. On the web, press anywhere on the page once first: a browser allows sound only after that. |
-| There is no line for the sound | **Chat tools** is off for your business. An owner or an admin turns it on: on the web in **Settings**, under **Chat tools**; on the phone in Settings, **For everyone here**, **Chat tools**. |
+| There is no line for the sound | **Chat tools** is off for your business. An owner or an admin turns it on: on the web in **Settings**, **Secrets & settings**, under **Chat tools**; on the phone in Settings, **For everyone here**, **Chat tools**. |
 
 ## What it does not do
 

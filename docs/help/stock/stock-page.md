@@ -92,9 +92,12 @@ Type your first item, such as `add 50 cartons of Indomie at 8,500`, and answer t
 
 1. Open the Stock page and go down to **What you count**.
 2. Choose **All**, **Sold** or **Not sold**.
-3. Read the row: how many there are, the low number, the number to buy up to, the cost, the supplier and how many to order.
+3. Read the row: what it is sold as, the cost, the low number under **Reorder at**, and how many are left.
+4. Press an item's name to open it. You see the number to buy up to, how many to order now, what it is worth, the supplier, and its history. It opens beside the list, or on its own page on a smaller screen.
 
-The line above the list says how many items you count, what they are worth at cost, and how many are low. The page has no search box. To search, open the **Stock** tool in your chat with Taskiem and use **Search stock**.
+The line above the list says how many items you count, what they are worth at cost, and how many are low.
+
+On a small screen, such as a phone's browser, the row says all of this itself, and has buttons in place of a page to open.
 
 **On the phone**
 
@@ -110,6 +113,27 @@ The line above the list says how many items you count, what they are worth at co
 **What happens next:** nothing changes. In chat, the answer for one item also says what last changed it, such as "Last: received 6 bags, 20:50."
 
 **To undo it:** nothing to undo when you look.
+
+### Find one item in a long list
+
+**On the web**
+
+1. Open the Stock page and go down to **What you count**.
+2. In the search box, type part of the item's name, its category, its supplier, or what it is sold as.
+
+The box shows only when the window is wide, as on most computers. On a small screen, open the **Stock** tool in your chat with Taskiem and use **Search stock**.
+
+**On the phone**
+
+Open the **Stock** tool in your chat with Taskiem and use the search box there. The Stock page itself has none.
+
+**In chat**
+
+Type `stock` and part of the name, such as `stock rice`.
+
+**What happens next:** the list shows only what matches. On the web, if nothing does, it says "Nothing you count matches" and what you typed.
+
+**To undo it:** empty the search box.
 
 ### See what is low
 
@@ -153,11 +177,11 @@ Type `how did we do today`. The total in chat can be bigger than the one on the 
 
 **On the web**
 
-1. Open the Stock page and find the item under **What you count**.
-2. Press **History**.
-3. Go down to the end of the page. The last list now shows only that item's changes.
-4. To see one kind of change, choose it where it says **Every reason**.
-5. Press **Every item** to see all items again.
+1. Open the Stock page and press the item's name under **What you count**. It opens beside the list, or on its own page on a smaller screen.
+2. Its changes are under **History**.
+3. To see the changes of every item, close it and go down to **Every change**. To see one kind of change, choose it where it says **Every reason**.
+
+On a small screen, such as a phone's browser, press **History** beside the item. The list at the end of the page then shows only that item's changes. Press **Every item** to see them all again.
 
 **On the phone**
 
@@ -232,7 +256,7 @@ Looking at stock sends nothing to anyone, and customers never see the Stock page
 - It does not keep a separate count for each branch or shop. There is one count for the whole business.
 - It does not show who made a change.
 - It shows only the latest 50 changes. Older ones are in **Tables**, **Stock movements**, on the web.
-- It has no search box of its own.
+- On the phone, the Stock page has no search box of its own. The **Stock** tool in the chat with Taskiem has one.
 - It does not order anything by itself.
 - A business can count at most 5,000 items. At most 500 of them can be things you sell, with each size and colour as one.
 

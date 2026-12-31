@@ -78,7 +78,7 @@ The supplier must be linked with you, and the **Linked businesses** part must be
 2. Press **Their shop** at the top.
 3. Press an item to see its price, the fewest you can order, and any lower price for more.
 
-You can also open **Storefront**, then **Suppliers**, and press **Prices** beside the supplier. That page can draft an order too. To pay, or to choose sizes and delivery, use **Their shop**.
+You can also open **Storefront**, then **Suppliers**, and press **Prices** on the supplier. On a wide screen, press the supplier's name first. That page can draft an order too. To pay, or to choose sizes and delivery, use **Their shop**.
 
 **On the phone**
 

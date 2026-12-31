@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, cashier]
 who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
-sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/orderPlaces.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/Areas.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, web/src/pages/ChatOrderDay.tsx, web/src/lib/orderDay.ts, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/tool_sheet.dart, api/order_queue.go, api/order_places.go, api/order_drafts.go, api/areas.go, api/whatsapp_storefront.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_spending.go, api/chat_actions.go, engine/storefront/queue.go, engine/storefront/orders.go, engine/orderqueue/orderqueue.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
+sources: [web/src/pages/OrderQueue.tsx, web/src/pages/OrderBoard.tsx, web/src/lib/orderBoard.ts, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/orderPlaces.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/Areas.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, web/src/pages/ChatOrderDay.tsx, web/src/lib/orderDay.ts, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/tool_sheet.dart, api/order_queue.go, api/order_places.go, api/order_drafts.go, api/areas.go, api/whatsapp_storefront.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_spending.go, api/chat_actions.go, engine/storefront/queue.go, engine/storefront/orders.go, engine/orderqueue/orderqueue.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
 verified: 498722b4b
 ---
 
@@ -18,7 +18,7 @@ verified: 498722b4b
 
 The Orders page shows every order that still needs work, sorted by the step it has reached: **To accept**, **Waiting for the customer**, **Preparing**, **Ready** and **On the way**. **Done** and **Cancelled** hold today's finished orders.
 
-It holds orders from your customers and orders from other businesses you are linked with, in one list. On the web it is a page called **Orders**. On the phone it is the **Orders** tab. In your chat with Taskiem you can ask for the same orders by typing.
+It holds orders from your customers and orders from other businesses you are linked with, in one list. On the web it is a page called **Orders**, shown as a board or as a list. On the phone it is the **Orders** tab. In your chat with Taskiem you can ask for the same orders by typing.
 
 This page is about finding and reading orders. Accepting them, moving them on and cancelling them have their own pages.
 
@@ -49,12 +49,14 @@ This page is about finding and reading orders. Accepting them, moving them on an
 - **Accepted by itself**: auto-accept took the order. Nobody pressed Accept.
 - **Note**: the customer wrote something. Open the order to read it.
 - **Place**: one of your branches or shops.
+- **Board**: on the web, a column for each step, with a card for each order. It shows only on a wide screen.
+- **List**: on the web, one step at a time, with boxes to tick.
 - **Linked businesses**: other businesses on Taskiem that you are connected to and that order from you.
 - **Order number**: the letters and numbers that name an order, such as AD-3HZ8YY. An order from a linked business starts with P, such as P-7KM2QX.
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders**.
+- **Web:** in the menu, under Selling, choose **Orders**. On a wide screen it opens as a board, until you choose **List**. On a smaller screen it is always the list.
 - **Phone:** tap the **Orders** tab at the bottom.
 - **Chat:** in your chat with Taskiem, type `orders`.
 
@@ -77,11 +79,11 @@ WhatsApp and Telegram may not be on yet for every business. Your chat with Taski
 **On the web**
 
 1. In the menu, choose **Orders**.
-2. Choose a step, such as **Preparing**. The steps are in a row at the top of the page, or down the left side on a wide screen. The number beside each step is how many orders are in it.
-3. Read the list. Each order shows its number, the customer, the items, the payment, the amount and how long it has waited. The oldest order is at the top.
-4. Press an order's number to open it.
+2. If you see a board, each step has its own column, with the number of orders in it. Press a customer's name to open the order beside the board.
+3. If you see a list, choose a step, such as **Preparing**. The steps are in a row at the top of the page. The number above each step is how many orders are in it. Press an order's number to open it.
+4. Read the orders. Each shows its number, the customer, the items, the payment, the amount and how long it has waited. The oldest order is at the top.
 
-The page opens on **To accept** when orders are waiting there. If none are, it opens on the first step that has orders.
+The list opens on **To accept** when orders are waiting there. If none are, it opens on the first step that has orders. The board shows **Waiting for the customer** only while an order waits there.
 
 **On the phone**
 
@@ -101,6 +103,32 @@ The phone has no **Cancelled** step at the top. Find cancelled orders under **Ol
 
 **To undo it:** nothing changes when you look.
 
+### Use the board, or change to the list
+
+The board and the list show the same orders. Use the board to see every step at once and move one order at a time. Use the list to tick many orders, or to work with the keyboard keys.
+
+**On the web**
+
+1. In the menu, choose **Orders**. You see **Board** and **List** at the top only when your screen is wide enough.
+2. Press **Board** or **List**.
+3. On the board, each order that you can move has one button for its next step, such as **Accept**, **Mark ready**, **I'll deliver it**, **Collected** or **Delivered**. Press it to move the order. It does not ask "are you sure?", and the customer may be told.
+4. To read an order first, press the customer's name. The order opens beside the board. Press **Close** to put it away.
+5. For finished orders, press **Done** or **Cancelled** above the columns. They open in the list.
+
+A column shows its 50 oldest orders. Press **See all in the list** under it for the rest. An order has no button while its rider has it, or while the customer still has to pay.
+
+**On the phone**
+
+The phone has no board. Tap the **Orders** tab, then a step along the top.
+
+**In chat**
+
+There is no board in chat. Type `orders` to see the open orders.
+
+**What happens next:** the browser remembers what you chose for the next time. When you move an order on the board, the page says what was done, such as "AD-3HZ8YY: Accepted 1", and the order goes to its next column. If it fails, press **Try again**.
+
+**To undo it:** press **Board** or **List** again to change the view. An order you moved on the board cannot be put back a step on the web.
+
 ### Show only one place's orders
 
 You see this only if your business has two or more places and you work at more than one of them.
@@ -108,7 +136,7 @@ You see this only if your business has two or more places and you work at more t
 **On the web**
 
 1. In the menu, choose **Orders**.
-2. Beside **Place:**, choose a place. The number beside each name is how many orders it has at this step.
+2. Beside **Place:**, choose a place. In the list, the number beside each name is how many orders it has at this step.
 3. To see them all again, choose **All places**. Each order then shows the name of its place.
 
 **On the phone**
@@ -129,8 +157,8 @@ You cannot choose one place in chat. Use the web or the phone.
 
 **On the web**
 
-1. In the menu, choose **Orders**, then a step.
-2. Above the list, press **Paid** or **Pay on delivery**. Only one of the two can be on.
+1. In the menu, choose **Orders**. In the list, choose a step.
+2. Above the orders, press **Paid** or **Pay on delivery**. Only one of the two can be on.
 3. Press it again to see every order.
 
 **On the phone**
@@ -152,8 +180,8 @@ You cannot filter orders by payment in chat. Use the web or the phone.
 
 **On the web**
 
-1. In the menu, choose **Orders**, then a step.
-2. Above the list, press **Customers** or **Linked businesses**. Only one of the two can be on.
+1. In the menu, choose **Orders**. In the list, choose a step.
+2. Above the orders, press **Customers** or **Linked businesses**. Only one of the two can be on.
 
 **On the phone**
 
@@ -174,8 +202,9 @@ On the web and on the phone, in your chat with Taskiem, open **Tools** and choos
 
 **On the web**
 
-1. Go to the bottom of the list. It shows 50 orders at first.
-2. Press **Show more** for the next 50.
+1. On the board, press **See all in the list** under the column.
+2. In the list, go to the bottom. It shows 50 orders at first.
+3. Press **Show more** for the next 50.
 
 **On the phone**
 
@@ -324,7 +353,7 @@ Take care with **A**: it accepts at once and does not ask "are you sure?".
 
 **On the web**
 
-1. In the menu, choose **Orders**, then a step. The keys are listed at the bottom of the page.
+1. In the menu, choose **Orders**. If you see **Board** and **List** at the top, press **List**. Then choose a step. The keys are listed at the bottom of the page.
 2. Press the down and up arrows to move from order to order.
 3. Press **X** to tick the order you are on. Press it again to take the tick off.
 4. Press one of these:
@@ -335,6 +364,8 @@ Take care with **A**: it accepts at once and does not ask "are you sure?".
    - **Enter**: open the order.
 
 If any orders are ticked, A, D, R and T work on all the ticked ones. If none are ticked, they work on the order you are on.
+
+On the board, the arrow keys only move from card to card. Press **Enter** to open the order. The letter keys do nothing there.
 
 **On the phone**
 
@@ -442,8 +473,8 @@ Looking at orders sends nothing. One button here sends a message: **Send again**
 | --- | --- |
 | "You cannot work the orders here. Ask an owner or a manager for the access." (web) or "No orders for you here" (phone) | Your role does not include orders. Ask an owner to change it. |
 | "Orders is not turned on for your business." | An owner turns it on, on the web, in **Settings**, **What your business uses**. |
-| "Nothing in Preparing right now.", or another step's name (web), or "Nothing here now" (phone) | No order is at that step. Look at the other steps. |
-| "None like this here now" (phone) | Your filter hides the orders. Tap **Filter**, then **Clear**. |
+| "Nothing in Preparing right now.", or another step's name, or "Nothing here." on the board (web), or "Nothing here now" (phone) | No order is at that step. Look at the other steps. |
+| "None like this here now" (phone) or "None of these." on the board (web) | Your filter hides the orders. On the phone, tap **Filter**, then **Clear**. On the web, press the filter again. |
 | "Nothing to accept. Auto-accept is on." | Orders are accepted without you. Look in **Preparing**. |
 | "No order needs a rider now." | Every delivery has a rider, or no order is ready for one. |
 | "The orders waiting for customers could not be loaded." | Check your internet, then press **Try again**. |
@@ -456,6 +487,10 @@ Looking at orders sends nothing. One button here sends a message: **Send again**
 **An order I am looking for is not on the page.** On the web, check that no filter is pressed and **Place:** is on **All places**. If it was finished or cancelled before today, look in **All customer orders** on the web, or **Older orders** on the phone.
 
 **The customer's name is hidden, such as "B•••".** Taskiem hides customers' names and phone numbers in the lists. An owner can open the order and choose **Show customer's details**, and so can someone whose role lets them see personal details. Taskiem records that they looked.
+
+**I cannot see Board and List on the web.** Your window is not wide enough for the board, so you have the list. Make the window wider, or use a bigger screen.
+
+**I cannot tick orders on the web.** You are on the board. Press **List** at the top.
 
 **I cannot find Needs a rider on the web.** It opens only from the bar at the top of your chat with Taskiem, and only when an order needs a rider and none needs accepting.
 

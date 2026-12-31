@@ -39,7 +39,7 @@ Example: Tola types her number on Ada's Kitchen's order form, chooses delivery t
 
 ## Where to find it
 
-- **Web:** **Storefront** in the menu, go down to **Forms**, find **Orders**, and press **Left without ordering**. For another page of yours, choose **Fronts**, then the page, and find the same link on its order form. If you sell with a form you made under **Forms**, open that form and use the link in the note that says it sells on your page.
+- **Web:** **Storefront** in the menu, go down to **Forms**, find **Orders**, and press **Left without ordering**. For another page of yours, choose **Fronts**, then the page, and find the same link on its order form. If you sell with a form you made under **Forms**, open that form and look under **Sell with it**.
 - **Phone:** when somebody left your form today, a card in **Today** and in your chat with Taskiem says so, such as "1 person left your order form today". Tap **See who left**. There is no other way to the page in the app. The same card shows in your chat with Taskiem on the web.
 - **Chat:** type `follow ups on` or `follow ups off`. The page itself does not open in chat.
 
@@ -64,6 +64,8 @@ Only order forms have follow-ups. Forms for bookings, questions, quotes, call-ba
 3. Turn on **Follow up people who leave without ordering**. You see "Follow-ups are on".
 4. If you like, choose another time under **Wait before the message**.
 
+Where Taskiem gives you an order form's link or its code for your website, there is the same switch, called **Keep people who leave without ordering**. The link beside it, **Who left, and the wait** or **See who has not ordered**, opens the page.
+
 **On the phone**
 
 1. On the card that says people left your form today, tap **See who left**.
@@ -85,7 +87,7 @@ Type `follow ups on`. If you have more than one order form, add the name of the 
 
 1. Open **Left without ordering** from your order form.
 2. Read the three figures for this week: **Left without ordering this week**, **Followed up** and **Came back**.
-3. Below them is each person who left in the last 7 days, with the time and what became of it, such as "Followed up by text".
+3. Below them is each person who typed a number or an email in the last 7 days and has not ordered, with the time and what became of it, such as "Followed up by text".
 
 **On the phone**
 
@@ -96,7 +98,7 @@ Type `follow ups on`. If you have more than one order form, add the name of the 
 
 The list is not in chat. The card in your chat with Taskiem gives the day's numbers, such as "1 was followed up · Order now".
 
-**What happens next:** a person shows in the list once the wait has passed, not at once. You see only the end of the phone number, or only the part of the email after the @. You see the area they chose, and on a page that sells one product, how many items.
+**What happens next:** a person shows in the list soon after they type. Until the wait has passed, the web says "Has not ordered yet: they may still be filling it in" and the phone says "Not ordered yet". They count in the figures once the wait has passed. You see only the end of the phone number, or only the part of the email after the @. You see the area they chose, and on a page that sells one product, how many items.
 
 **To undo it:** nothing changes when you look.
 
@@ -214,12 +216,12 @@ If the message came on WhatsApp, reply `STOP` there.
 - **Starts as:** off. On a **One product** page's order form it starts on.
 - **When you change it:** it saves at once. Turning it off also ends a hold.
 - **Who can change it:** an owner or an admin.
-- **Where:** web: your order form, **Left without ordering**. Phone: **See who left**, under **Following up**, where it is called **Follow up people who leave**. Chat: `follow ups on` or `follow ups off`.
+- **Where:** web: your order form, **Left without ordering**, or **Keep people who leave without ordering** beside the form's link. Phone: **See who left**, under **Following up**, where it is called **Follow up people who leave**. Chat: `follow ups on` or `follow ups off`.
 
 ### Wait before the message
 
 - **What it does:** says how long after they leave the message goes.
-- **Choices:** 10, 15 or 30 minutes, or 1, 2, 4, 12 or 24 hours.
+- **Choices:** 10, 15, 20 or 30 minutes, or 1, 2, 4, 12 or 24 hours.
 - **Starts as:** 30 minutes.
 - **When you change it:** it saves at once and counts for everybody not yet messaged.
 - **Who can change it:** an owner or an admin.
@@ -252,7 +254,8 @@ The cards are not sent as texts or emails.
 | What you see | What to do |
 | --- | --- |
 | "You do not have access to this. An owner can give it to you, under Team." | Ask an owner or an admin. |
-| "Nobody has left this form without ordering in the last 7 days." | Check that follow-ups are on. If they are, nobody has left, or their wait has not passed yet. |
+| "Nobody has left this form without ordering in the last 7 days." | Check that follow-ups are on. If they are, nobody has left. |
+| "Nobody is kept while this is off." | Turn on **Follow up people who leave without ordering**. People who left before that are not shown. |
 | "Which order form: Order now? Say follow-ups on for and its name." | You have several order forms, or the name does not match. Type the name of the page after `for`. |
 | "Your page has no order form yet. Say turn on orders first." | You have no order form yet, so there is nobody to follow up. Type `turn on orders`, or set one up on the web under **Storefront**, **Forms**. Then type `follow ups on` again. |
 | "Follow-ups are on already for Order now." | Nothing to do. |

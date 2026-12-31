@@ -870,28 +870,33 @@ Making a form, sharing it, pausing it and reading what came in.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| See your forms, and how many answers each has | Screen | Forms | No | No | `building/forms.md` | To do | `route:/forms` |
+| See your forms, and how many answers each has | Screen | Forms | No | No | `building/forms.md` | To do | `route:/forms` `web:pages/Forms#Forms` |
+| Search your forms, and choose which to show | Setting | Forms, above the list | No | No | `building/forms.md` | To do | `web:pages/Forms#Forms` |
+| One form's page: its latest answers, what it asks, sharing it, when it is open | Screen | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms/:id/manage` `web:pages/FormPage#OneForm` |
+| See a form as people see it | Action | Forms, a form, See it as people do | No | No | `building/forms.md` | To do | `web:pages/FormPage#OneForm` |
+| Delete a form | Action | Forms, a form, Delete | No | No | `building/forms.md` | To do | `web:pages/FormPage#OneForm` `api:DELETE /v1/forms/{id}` |
+| Bring a deleted form back | Action | Forms, a deleted form, Bring it back | No | No | `building/forms.md` | To do | `web:pages/FormPage#OneForm` `api:POST /v1/forms/{id}/restore` |
 | New form | Action | Forms | No | No | `building/forms.md` | To do | `web:pages/Forms#NewForm` `route:/forms` |
 | What the form is called | Setting | Forms, New form | No | No | `building/forms.md` | To do | `web:pages/Forms#NewForm` |
 | When someone fills it in: tell me on WhatsApp, or by email | Setting | Forms, New form | No | No | `building/forms.md` | To do | `web:pages/Forms#NewForm` |
 | When someone fills it in: just keep the answers here | Setting | Forms, New form | No | No | `building/forms.md` | To do | `web:pages/Forms#NewForm` |
 | A form's name is at most 120 characters | Limit | Forms, New form | No | No | `building/forms.md` | To do | `web:pages/Forms#NewForm` |
 | Copy a form's link | Action | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` |
-| Put a form on your website | Action | Forms, a form, On your website | No | No | `building/forms.md` | To do | `route:/forms` |
+| Put a form on your website | Action | Forms, a form, Share it | No | No | `building/forms.md` | To do | `route:/forms` |
 | Pause a form | Action | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` `api:PATCH /v1/forms/{id}` |
 | Resume a form | Action | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` `api:PATCH /v1/forms/{id}` |
 | Close a form | Action | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` `api:PATCH /v1/forms/{id}` |
 | Reopen a form | Action | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` `api:PATCH /v1/forms/{id}` |
-| Opens at | Setting | Forms, a form, Opening times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
-| Closes at | Setting | Forms, a form, Opening times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
-| At most this many answers | Setting | Forms, a form, Opening times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
-| Closed message | Setting | Forms, a form, Opening times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
-| A closed message is at most 300 characters, with no links | Limit | Forms, a form, Opening times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
+| Opens at | Setting | Forms, a form, Change times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
+| Closes at | Setting | Forms, a form, Change times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
+| At most this many answers | Setting | Forms, a form, Change times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
+| Closed message | Setting | Forms, a form, Change times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
+| A closed message is at most 300 characters, with no links | Limit | Forms, a form, Change times and limit | No | No | `building/forms.md` | To do | `web:pages/Forms#FormSettings` `api:PATCH /v1/forms/{id}` |
 | See that Taskiem has suspended a form | Screen | Forms, a form | No | No | `building/forms.md` | To do | `route:/forms` |
-| See the answers (the last 100) | Screen | Forms, a form, See the answers | No | No | `building/forms.md` | To do | `route:/forms/:id/submissions` |
-| Open one answer, and its run | Screen | Forms, a form's answers | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionDetail` `route:/forms/:id/submissions` |
-| Reveal personal data in an answer (it is recorded) | Action | Forms, a form's answers, Reveal personal data | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionDetail` |
-| Download a file someone sent | Action | Forms, a form's answers | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionDetail` |
+| See the answers (the last 100) | Screen | Forms, a form, Latest answers, See all | No | No | `building/forms.md` | To do | `route:/forms/:id/submissions` `web:pages/Forms#FormSubmissions` |
+| Open one answer, and its run | Screen | Forms, a form's answers | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionAnswers` `route:/forms/:id/submissions` |
+| Reveal personal data in an answer (it is recorded) | Action | Forms, a form's answers, Reveal personal data | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionAnswers` |
+| Download a file someone sent | Action | Forms, a form's answers | No | No | `building/forms.md` | To do | `web:pages/Forms#SubmissionAnswers` |
 | A form is getting too many answers, so people are asked for a code: to the owners | Message | The bell | No | No | `building/forms.md` | To do | `engine/forms/delivery.go` `bell:engine/alerts/people#setupNotice` |
 | A form takes 500 answers an hour before it asks each person for a code | Limit | The form's page | The form's page, in the browser | No | `building/forms.md` | To do | `docs/forms.md` `engine/forms/delivery.go` |
 
@@ -1046,21 +1051,22 @@ Making a table, changing its columns, and deleting it.
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | See your tables | Screen | Tables | Taskiem chat, Tables | Type "tables" | `building/tables.md` | To do | `route:/tables` `phone:chat/table_tool#TablesPage` `chat:lists.all` `api/whatsapp_tables.go` |
-| New table | Action | Tables | No | Type "new table" | `building/tables.md` | To do | `route:/tables` `web:pages/Tables#NewTable` `api:POST /v1/tables` `chat:lists.new` `api/chat_tables_make.go` |
-| Name, Title and Description | Setting | Tables, New table | No | Reply with what the list is called | `building/tables.md` | To do | `web:pages/Tables#NewTable` `api:POST /v1/tables` `api/chat_tables_make.go` |
+| New table | Action | Tables, New table | No | Type "new table" | `building/tables.md` | To do | `route:/tables/new` `web:pages/NewTable#NewTable` `api:POST /v1/tables` `chat:lists.new` `api/chat_tables_make.go` |
+| Name, Title and Description | Setting | Tables, New table | No | Reply with what the list is called | `building/tables.md` | To do | `web:pages/NewTable#NewTable` `api:POST /v1/tables` `api/chat_tables_make.go` |
+| Start a new table from a ready set of columns, or Blank (Start from) | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/NewTable#NewTable` |
 | Change a table's title | Action | No | No | Type "rename", the table, "to" and the new title | `building/tables.md` | To do | `api:PATCH /v1/tables/{id}` `api/chat_tables_make.go` |
-| Choose the columns of a new table | Action | Tables, New table | No | Reply with what you write down for each one | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `api/chat_tables_make.go` |
-| Column type: text | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: whole number | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: number with decimals | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: yes or no | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: date | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: date and time | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: phone | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: email | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| Column type: structured data | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` `web/src/lib/tables.ts` |
-| A column that must be filled in | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` |
-| A column that holds personal data | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/Tables#ColumnsEditor` |
+| Choose the columns of a new table | Action | Tables, New table | No | Reply with what you write down for each one | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `api/chat_tables_make.go` |
+| Column type: text | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: whole number | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: number with decimals | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: yes or no | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: date | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: date and time | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: phone | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: email | Setting | Tables, New table | No | Say it in the column's name | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| Column type: structured data | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` `web/src/lib/tables.ts` |
+| A column that must be filled in | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` |
+| A column that holds personal data | Setting | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/NewTable#ColumnLines` |
 | Add a column to a table you have | Action | Tables, a table | No | Type "add column", its name, "to" and the table | `building/tables.md` | To do | `route:/tables/:id` `web:pages/Tables#AddColumn` `api:POST /v1/tables/{id}/columns` `api/chat_tables_make.go` |
 | Drop a column (type its name to confirm) | Action | Tables, a table | No | No | `building/tables.md` | To do | `web:pages/Tables#ConfirmDelete` `api:DELETE /v1/tables/{id}/columns/{name}` |
 | Delete a table (type its name to confirm) | Action | Tables, a table | Tables, a table, Delete table | No | `building/tables.md` | To do | `web:pages/Tables#ConfirmDelete` `api:DELETE /v1/tables/{id}` `phone:chat/table_tool#_DeleteTable` |
@@ -1071,7 +1077,7 @@ Making a table, changing its columns, and deleting it.
 | How many tables your plan allows (20 where the plan sets none) | Limit | Tables, when you make one more | No | When you make one more | `building/tables.md` | To do | `api:POST /v1/tables` `engine/runtime/limits.go` |
 | How many columns a table may have on your plan (50 where the plan sets none) | Limit | Tables, a table | No | When you add one more | `building/tables.md` | To do | `api:POST /v1/tables/{id}/columns` `engine/runtime/limits.go` |
 | A table's title is at most 120 characters, its description 2,000 | Limit | Tables, New table | No | No | `building/tables.md` | To do | `api:POST /v1/tables` `api/datatables.go` |
-| A table's or column's name is at most 63 small letters, numbers and underscores | Limit | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/Tables#NewTable` `engine/datatables/datatables.go` |
+| A table's or column's name is at most 63 small letters, numbers and underscores | Limit | Tables, New table | No | No | `building/tables.md` | To do | `web:pages/NewTable#NewTable` `engine/datatables/datatables.go` |
 
 ## Work with a table's rows
 

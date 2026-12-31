@@ -64,8 +64,9 @@ Nothing has to be turned on. WhatsApp, Telegram and Slack may not be on yet for 
 
 **On the web**
 
-1. In the menu, choose **Tasks**. Your open tasks are first, the soonest at the top.
-2. Under each one, read when it is due and who gave it.
+1. In the menu, choose **Tasks**. On a computer the tasks are in columns: **Late**, **Today**, **Later**, **Can't** and **Done**. On a small screen they are one list, the soonest at the top.
+2. On each one, read when it is due and who gave it.
+3. On a wide screen, press a task to open it beside the others. There you see everything about it, and every button.
 
 **On the phone**
 
@@ -156,7 +157,7 @@ Give the reason. It cannot be added later.
 
 **On the web**
 
-1. In the menu, choose **Tasks**. Beside the task, press **Can't**.
+1. In the menu, choose **Tasks**. Press **Can't** on the task. On a wide screen, press the task first.
 2. Type the reason under **Why**, such as "No fuel".
 3. Press **Send it back**.
 
@@ -183,8 +184,8 @@ For an owner, an admin, a shift manager and an operator.
 **On the web**
 
 1. In the menu, choose **Tasks**, then **Everyone's**.
-2. **Late**, **Done**, **Can't** and **Called off** show beside a task. The reason shows under a task sent back.
-3. If a photo was sent, press **See the photo**.
+2. **Late**, **Can't** and **Done** are columns, or words beside a task on a small screen. **Called off** shows on the task. A task sent back shows the reason.
+3. If a photo was sent, press **See the photo**. On a wide screen, press the task first.
 
 **On the phone**
 
@@ -228,7 +229,7 @@ You can do this with an open task, or one that was sent back.
 **On the web**
 
 1. In the menu, choose **Tasks**, then **Everyone's**.
-2. Beside the task, press **Give to someone else**.
+2. Press **Give to someone else** on the task. On a wide screen, press the task first.
 3. Under **Who it is for now**, choose a person or a role, and press **Give it**.
 
 **On the phone**
@@ -250,7 +251,7 @@ You cannot pass on a task in chat. Use the web or the phone.
 **On the web**
 
 1. In the menu, choose **Tasks**, then **Everyone's**.
-2. Beside the task, press **Call off**, and say yes to the question.
+2. Press **Call off** on the task, and say yes to the question. On a wide screen, press the task first.
 
 **On the phone**
 

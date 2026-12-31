@@ -35,7 +35,7 @@ On the **Labels** page you see all your labels, change a name, and join two labe
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Money**, then **Labels** in the row at the top.
+- **Web:** in the menu, under Money, choose **Money**, then **Labels** at the top, under **Set up**.
 - **Phone:** tap the **Today** tab, tap the **Money in today** amount at the top, go down to **Settings** and tap **Labels**.
 - **Chat:** there is no list of labels in chat. You can make one there by typing an expense.
 

@@ -461,6 +461,7 @@ function ThingPage({ onChanged }: { /** Beside the list, which reads again. */ o
     (await confirm({ title: `Take ${x.name} off?`, body: "It is gone from Things we have, its history too. For one you had and no longer have, choose Sold, Broken, Given away or Gone instead.", ok: "Take it off", cancel: "Keep it" })) &&
     removing.run(async () => {
       await del(`${THINGS_PATH}/${encodeURIComponent(x.id)}`).catch(plain);
+      onChanged?.();
       navigate("/money/things");
     }, `${x.name} is off Things we have`);
   const t = view.data?.thing;

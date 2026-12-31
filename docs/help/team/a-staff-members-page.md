@@ -42,7 +42,7 @@ The pay on this page is a note for you. Taskiem pays nobody because of it.
 
 ## Where to find it
 
-- **Web:** in the menu, under Team, choose **Staff**, and press the person's name.
+- **Web:** in the menu, under Team, choose **Staff**, and press the person's name. On a wide screen it opens beside the list.
 - **Phone:** tap the **Today** tab. Under **Your team**, tap **Staff**, then the person.
 - **Chat:** the page is not in chat. For your own figures, type `my week`.
 
@@ -63,7 +63,7 @@ A **staff member** cannot open this page, not even their own. They do not see th
 **On the web**
 
 1. In the menu, under Team, choose **Staff**, and press the person's name.
-2. Go down to "How Tunde is doing".
+2. Find "How Tunde is doing".
 3. Press **Today**, **This week** or **This month**. The week starts on Monday, the month on the 1st.
 
 **On the phone**

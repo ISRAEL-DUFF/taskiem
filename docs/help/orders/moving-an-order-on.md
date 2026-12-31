@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, cashier]
 who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
-sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/pages/OrderNext.tsx, web/src/lib/pageorder.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_take.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/order_queue.go, api/order_batch.go, api/order_finish.go, api/order_places.go, api/areas.go, api/auth.go, api/staff_clock.go, api/whatsapp_storefront.go, api/chat_order_steps.go, api/chat_actions.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/finish.go, engine/storefront/orders.go, engine/dispatch/dispatch.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
+sources: [web/src/pages/OrderQueue.tsx, web/src/pages/OrderBoard.tsx, web/src/lib/orderBoard.ts, web/src/lib/orderQueue.ts, web/src/pages/OrderNext.tsx, web/src/lib/pageorder.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_take.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/order_queue.go, api/order_batch.go, api/order_finish.go, api/order_places.go, api/areas.go, api/auth.go, api/staff_clock.go, api/whatsapp_storefront.go, api/chat_order_steps.go, api/chat_actions.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/finish.go, engine/storefront/orders.go, engine/dispatch/dispatch.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
 verified: 498722b4b
 ---
 
@@ -48,7 +48,7 @@ An order to be collected goes from **Ready** straight to **Done**. An order to b
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders**, then a step such as **Preparing**. You can also press an order's number and work from the order's own page.
+- **Web:** in the menu, under Selling, choose **Orders**. On the board, each step has a column. In the list, choose a step such as **Preparing**. You can also open an order and work from there: press its number, or the customer's name on the board.
 - **Phone:** tap the **Orders** tab, then a step along the top. You can also tap an order to open it.
 - **Chat:** in your chat with Taskiem, type `order`, the order number and where it is, such as `order AD-3HZ8YY ready`. Each accepted order from a customer also has a card in that chat, with a button for what it needs next.
 
@@ -68,11 +68,11 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **Preparing**.
-2. Press the order's number to open it.
+1. In the menu, choose **Orders**. Find the order under **Preparing**.
+2. Press the order's number (on the board, the customer's name) to open it.
 3. Press **I'm on it**. The page says "You are on it."
 
-You can also stay on the list: use the arrow keys to reach the order, then press **T**.
+In the list you can also do it without opening the order: use the arrow keys to reach the order, then press **T**.
 
 **On the phone**
 
@@ -94,7 +94,7 @@ You cannot do this in chat. Use the web or the phone.
 1. Open the order.
 2. Press **Let go**. The page says "You let it go; anyone may take it."
 
-On the list, you can move to the order with the arrow keys and press **T**.
+In the list, you can move to the order with the arrow keys and press **T**.
 
 **On the phone**
 
@@ -116,7 +116,7 @@ You cannot do this in chat. Use the web or the phone.
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **Preparing**.
+1. In the menu, choose **Orders**. If you see **Board** and **List** at the top, press **List**. Then choose **Preparing**.
 2. Tick the orders you want.
 3. Press **Take**. The button shows the number, such as **Take 3**. You see "You're on 3".
 
@@ -132,14 +132,14 @@ You cannot do this in chat. Use the web or the phone.
 
 **What happens next:** you are on all of them. Any that someone else is already on are left out, and you are told, for example "1 not: Sam is on it."
 
-**To undo it:** let go of them. On the web, tick them and press **T** on your keyboard. On the phone, let go of them one by one.
+**To undo it:** let go of them. On the web, tick them in the list and press **T** on your keyboard. On the phone, let go of them one by one.
 
 ### See who is on an order
 
 **On the web**
 
-1. In the menu, choose **Orders**, then a step.
-2. Look at the order's row. It shows **I'm on it**, or a name, such as "Sam is on it". For a delivery it can also show "Asked Musa", "Musa has it" or "You're delivering it".
+1. In the menu, choose **Orders**. In the list, choose a step.
+2. Look at the order's row, or its card on the board. It shows **I'm on it**, or a name, such as "Sam is on it". For a delivery it can also show "Asked Musa", "Musa has it" or "You're delivering it".
 
 **On the phone**
 
@@ -160,9 +160,9 @@ For an order the customer will collect, this tells the customer, so do it only w
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **Preparing**.
-2. Tick the order, or several.
-3. Press **Mark ready**. You see "Moved 1 to ready".
+1. In the menu, choose **Orders**.
+2. On the board, find the order under **Preparing**. In the list, choose **Preparing** and tick the order, or several.
+3. Press **Mark ready**. On the board the button is on the order's card. You see "Moved 1 to ready".
 
 If your business has a second step, the button shows that step's name first, such as **Mark packing**. Do it again for ready.
 
@@ -222,10 +222,10 @@ Use this when you, or someone from your business who is not one of your riders, 
 
 **On the web**
 
-1. In the menu, choose **Orders** and press the order's number.
+1. In the menu, choose **Orders** and press the order's number (on the board, the customer's name).
 2. Press **I'll deliver it myself**. You see "You have" the order number, and "The customer is told it's on the way".
 
-From the list, choose **Ready**, tick the order and press **On the way**. The customer is told in the same way. If your business does not use the **On the way** step, the button says **I'll deliver** and the number of orders instead.
+On the board, you can press **I'll deliver it** on the order's card. In the list, choose **Ready**, tick the order and press **On the way**. The customer is told in the same way. If your business does not use the **On the way** step, the button says **I'll deliver** and the number of orders instead.
 
 **On the phone**
 
@@ -246,8 +246,8 @@ This finishes the order and tells the customer. It cannot be undone.
 
 **On the web**
 
-1. In the menu, choose **Orders**. Choose **Ready** for an order being collected, or **On the way** for a delivery.
-2. Tick the order and press **Delivered**. You see "Delivered 1". The button is called **Delivered** for collected orders too.
+1. In the menu, choose **Orders**. Look under **Ready** for an order being collected, or **On the way** for a delivery.
+2. On the board, press **Collected** or **Delivered** on the order's card. In the list, tick the order and press **Delivered**. It is called **Delivered** there for collected orders too. You see "Delivered 1".
 
 You can also open the order and press **They've collected it** or **I've delivered it**.
 
@@ -276,7 +276,7 @@ Do this when a rider picked up the order and delivered it, but did not tell Task
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **On the way**, and press the order's number.
+1. In the menu, choose **Orders**. Under **On the way**, press the order's number (on the board, the customer's name).
 2. Press **Mark delivered for the rider**.
 3. A box asks if you are sure. Press **OK**.
 
@@ -301,7 +301,7 @@ Use this when the wrong branch got the order, or the customer will collect somew
 
 **On the web**
 
-1. In the menu, choose **Orders** and press the order's number.
+1. In the menu, choose **Orders** and press the order's number (on the board, the customer's name).
 2. Beside **Move to another place:**, choose the place.
 3. Press **Move**. You see, for example, "Moved to Lekki shop. Those who work there see it now."
 

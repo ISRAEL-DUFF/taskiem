@@ -71,7 +71,7 @@ Check the amount before you save. If you make a mistake, you can take the entry 
 3. Type the **Amount (₦)**, such as `12000`. Change the **Date** if it was not today.
 4. In **Description**, say what it was for, such as "Diesel for the generator".
 5. If you like, type a **Label**, or press one of yours under the box, and fill in **Vendor (optional)** and **Account (optional)**. Leave **Account** empty if you paid cash.
-6. Press **Add to the money log**.
+6. Press **Add to the money log**. If your screen is wide enough, your newest money stands beside the form, under **Latest movements**. **See all** there opens **Transactions**.
 
 **On the phone**
 

@@ -41,7 +41,7 @@ To change somebody's salary for good, use **Team** instead. See Payroll team (`p
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**, and press the payroll. **Leave out this month** is beside each person. **Add a bonus or deduction** is under **Bonuses and deductions**, lower down.
+- **Web:** in the menu, under Money, choose **Payroll**, and press the payroll. **Leave out this month** is beside each person. **Add a bonus or deduction** is under **Bonuses and deductions**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**, and tap the payroll. Tap a person for **Leave out this month**. **Add a bonus or deduction** is under **Bonuses and deductions**.
 - **Chat:** type it to Taskiem, such as `bonus 100k to Zainab for Q4 target`.
 

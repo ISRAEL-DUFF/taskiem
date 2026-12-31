@@ -42,7 +42,7 @@ A kind is like an empty form. Each thing you save of it is one filled form.
 
 **For the business**
 
-- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Open saved accounts**. Go down to **The business's own kinds**.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Saved accounts**. Go down to **The business's own kinds**.
 - **Phone:** tap the **Chats** tab, the three dots at the top, then **Settings**, then **Saved things**. Go down to **The business's own kinds**.
 
 **For yourself**

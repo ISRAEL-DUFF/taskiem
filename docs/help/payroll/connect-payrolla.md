@@ -41,7 +41,7 @@ You connect once. You sign in at Payrolla and allow Taskiem there, so Taskiem ne
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. When nothing is connected, press **Connect Payrolla** there. When it is connected, go to the bottom of the page and choose **Payroll settings**.
+- **Web:** in the menu, under Money, choose **Payroll**. When nothing is connected, press **Connect Payrolla** there. When it is connected, choose **Payroll settings** there.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Tap **Connect Payrolla**, or go down to **Payroll settings**.
 - **Chat:** type `payroll settings` to see how your payroll is set up, with a link to the page.
 
@@ -139,7 +139,7 @@ Do this when Taskiem says "Payrolla is no longer connected.", to stop using a ke
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**, then **Payroll settings** at the bottom. If the page says Payrolla is no longer connected, press **Reconnect Payrolla** there instead: it opens the same page.
+1. In the menu, under Money, choose **Payroll**, then **Payroll settings**. If the page says Payrolla is no longer connected, press **Reconnect Payrolla** there instead: it opens the same page.
 2. On **Payroll settings**, press **Reconnect Payrolla**.
 3. Sign in at Payrolla and allow Taskiem.
 
@@ -161,7 +161,7 @@ This stops payroll in Taskiem for everybody in the business at once. Anything yo
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**. At the bottom, choose **Payroll settings**.
+1. In the menu, under Money, choose **Payroll**, then **Payroll settings**.
 2. Press **Disconnect Payrolla** and read the warning.
 3. Press **Disconnect**, or **Keep it** to leave it as it is.
 

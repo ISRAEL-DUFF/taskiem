@@ -93,7 +93,8 @@ You need their mobile number. It cannot be changed later, so check it first.
 **On the web**
 
 1. Open **Suppliers**.
-2. Read the line under each name. It shows the phone number, how orders reach them, open orders, and what you owe.
+2. Read each row. It shows the phone number, how orders reach them, open orders, and what you owe.
+3. On a wide screen, press a supplier's name. It opens beside the list, with your latest orders to them and what you buy from them. Press an order to open it.
 
 **On the phone**
 
@@ -114,7 +115,7 @@ In chat, a supplier linked on Taskiem can show "owed ₦0" even when you have a 
 
 **On the web**
 
-1. Open **Suppliers** and press **Change** on the supplier.
+1. Open **Suppliers** and press **Change** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list.
 2. Type the new **Name**.
 3. Press **Save**.
 
@@ -138,7 +139,7 @@ You cannot change the number on the web, on the phone or in chat. Retire the sup
 
 **On the web**
 
-1. Open **Suppliers** and press **Retire** on the supplier. Press **OK**.
+1. Open **Suppliers** and press **Retire** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list. Press **OK**.
 2. Press **Add a supplier** and add them with the new number.
 
 **On the phone**
@@ -161,7 +162,7 @@ Retiring takes the supplier off your list. It does not cancel their open orders,
 
 **On the web**
 
-1. Open **Suppliers** and press **Retire** on the supplier.
+1. Open **Suppliers** and press **Retire** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list.
 2. You are asked "Their orders stay, and you can add them again." Press **OK**.
 
 **On the phone**
@@ -204,7 +205,7 @@ This sends another text message. You can do it once every 10 minutes for each su
 
 **On the web**
 
-1. Open **Suppliers** and press **Send the link again** on the supplier.
+1. Open **Suppliers** and press **Send the link again** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list.
 
 **On the phone**
 
@@ -225,7 +226,7 @@ Use this when the supplier has their own business on Taskiem and it is linked wi
 
 **On the web**
 
-1. Open **Suppliers** and press **On Taskiem** on the supplier.
+1. Open **Suppliers** and press **On Taskiem** on the supplier. On a wide screen, press the supplier's name first: the buttons are beside the list.
 2. Under **Which business is it?**, choose their business.
 3. Press **Save**.
 
@@ -251,7 +252,7 @@ For each item you order from a supplier, Taskiem remembers whether to just recor
 
 **On the web**
 
-1. Open **Suppliers** and press **What you buy** on the supplier.
+1. Open **Suppliers** and press **What you buy** on the supplier. On a wide screen, press the supplier's name instead: **What you buy** is a list beside the others.
 2. Press **Change** on the item.
 3. Choose **Just record it**, **Add to stock** or **Keep track of it**, and a **Label** if you want one.
 4. Press **Save** and the item's name.
@@ -274,7 +275,7 @@ You cannot do this by typing to Taskiem. Use the web or the phone.
 
 **On the web**
 
-1. Open **Suppliers** and press **What you buy** on the supplier.
+1. Open **Suppliers** and press **What you buy** on the supplier. On a wide screen, press the supplier's name instead: **What you buy** is a list beside the others.
 2. Press **Forget** on the item, then **OK**.
 
 **On the phone**

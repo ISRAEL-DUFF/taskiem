@@ -135,7 +135,7 @@ Do this after you change somebody's pay or your setup in Payrolla, or when Taski
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**, and open the payroll.
-2. Press **Recalculate** at the bottom.
+2. Press **Recalculate**.
 
 **On the phone**
 
@@ -158,7 +158,7 @@ You can do this while it is **Draft** or **Waiting for approval**. An approved p
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**, and open the payroll.
-2. At the bottom, press **Cancel this payroll**.
+2. Press **Cancel this payroll**.
 3. Read "No one is paid from it. You can prepare it again." Press **Cancel this payroll**, or **Keep it**.
 
 **On the phone**

@@ -92,7 +92,7 @@ This works only on a form that sells in packages, such as "1 for ₦1,000, 2 for
 
 1. On **Desk**, under **Order forms**, press **More on this form**.
 2. Tick **Ask buyers for a discount code**, and press **Save**.
-3. If you have no code yet, go down to **Discount codes** and add one.
+3. If you have no code yet, go to **Discount codes** on the same page and add one.
 
 **What happens next:** the form shows **Have a code?** Buyers may leave it empty.
 

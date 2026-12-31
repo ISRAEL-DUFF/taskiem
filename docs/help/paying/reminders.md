@@ -68,7 +68,7 @@ A reminder needs a date to read. Two sorts of saved things have one: a person ha
 
 **On the web**
 
-1. In the menu, under **Settings**, choose **Secrets & settings**, then press **Open saved accounts**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then press **Saved accounts**.
 2. For a person, press **Save something** and **Choose** beside **A person**, or press **Change** beside one you have. Fill in **Birthday** and save.
 3. For a van, a generator or a shop, press **Make a kind** first. Give it a field for the date. Then save the thing with its date.
 
@@ -137,7 +137,7 @@ The reminder follows the date on the saved thing. Change the date and the remind
 
 **On the web**
 
-1. In the menu, under **Settings**, choose **Secrets & settings**, then press **Open saved accounts**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then press **Saved accounts**.
 2. Press **Change** beside the thing, put in the new date and press **Save**.
 3. In chat, type `my reminders` and check the new day.
 

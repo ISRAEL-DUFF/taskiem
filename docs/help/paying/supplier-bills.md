@@ -54,7 +54,7 @@ This page is not about airtime, data, electricity or TV. The phone calls those "
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Bills**. Press a bill to open it.
+- **Web:** in the menu, under Money, choose **Bills**. Press a bill to open it. It opens beside the list, or on its own page on a smaller screen.
 - **Phone:** tap the **Today** tab, then the **Money in today** amount. Under **Go to**, tap **Bills**. Tap a bill to open it.
 - **In your chat with Taskiem:** open **Tools**, then **Bills**. Or type `bills`.
 - **In your chat with the supplier:** each bill is a card.
@@ -351,7 +351,7 @@ You cannot do this by typing. In your chat with Taskiem, open **Tools**, then **
 
 ## Every setting
 
-These are under **Paying bills**, on the **Bills** page. They are one set for the whole business.
+These are under **Paying bills**, on the **Bills** page. They are one set for the whole business. On the web they are beside the list while no bill is open, or above the list on a smaller screen.
 
 ### Pay bills from Taskiem
 

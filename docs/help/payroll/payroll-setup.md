@@ -38,7 +38,7 @@ The rules are kept in Payrolla, the separate company that works out and pays you
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. At the bottom, choose **Payroll settings**, and look at **How your payroll is set up**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Payroll settings**, and look at **How your payroll is set up**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Go down to **Payroll settings** and tap **How payroll is set up**.
 - **Chat:** type `payroll settings`.
 
@@ -63,7 +63,7 @@ It shows only when Payrolla is connected, and connecting may not be on yet for e
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**.
-2. At the bottom, choose **Payroll settings**.
+2. Choose **Payroll settings**.
 3. Read **How your payroll is set up**, then **Deductions in force** under it. The web also says since when they are in force.
 
 **On the phone**

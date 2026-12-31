@@ -69,7 +69,7 @@ An **owner** and an **admin** can make, change and delete roles. So can somebody
 
 **On the web**
 
-1. For a person who is already in the business: on **Members & keys**, press **Add member**. Type the email that shows under their name, untick **viewer**, tick your role, and press **Add**. They keep the roles they had.
+1. For a person who is already in the business: on **Members & keys**, press **Invite someone**. Type the email that shows under their name, untick **viewer**, tick your role, and press **Send the invitation**. They keep the roles they had.
 2. For a new person with a mobile number: in the menu, choose **Staff**, then **Add staff**, and choose your role under **What they do**.
 
 **What happens next:** they may do what the role allows, at once. If they also have another role, they may do what either allows. To hold them to the new role, take the old one away with the × beside it.

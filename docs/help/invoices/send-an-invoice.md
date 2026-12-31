@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
-sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/due.ts, web/src/lib/areas.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/CustomerCards.tsx, web/src/App.tsx, mobile/lib/main.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/customer_app.dart, api/invoices.go, api/invoice_chat.go, api/invoice_lines.go, api/chat_invoices_list.go, api/chat_actions.go, api/whatsapp_invoices.go, api/sales.go, api/link_credit.go, api/areas.go, engine/invoicing/invoicing.go, engine/invoicing/due.go, engine/invoicing/chat.go, engine/sender/sender.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json]
+sources: [web/src/pages/Invoices.tsx, web/src/pages/InvoicePreview.tsx, web/src/lib/invoices.ts, web/src/lib/due.ts, web/src/lib/areas.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/CustomerCards.tsx, web/src/App.tsx, mobile/lib/main.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/customer_app.dart, api/invoices.go, api/invoice_chat.go, api/invoice_lines.go, api/chat_invoices_list.go, api/chat_actions.go, api/whatsapp_invoices.go, api/sales.go, api/link_credit.go, api/areas.go, engine/invoicing/invoicing.go, engine/invoicing/due.go, engine/invoicing/chat.go, engine/sender/sender.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json]
 verified: 498722b4b
 ---
 
@@ -43,7 +43,7 @@ You can save an invoice as a draft first, or send it at once. The **Invoices** p
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Invoices**.
+- **Web:** in the menu, under Money, choose **Invoices**. To start a new one from any page, press **New** at the top, then **Invoice**.
 - **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices** under **Go to**.
 - **Chat:** in your chat with Taskiem, type `/invoices` to see the unpaid ones, or `invoice Ngozi 25,000 for 5 bags of rice` to make one.
 
@@ -66,10 +66,9 @@ Text messages, email, WhatsApp, Telegram and paying by card or transfer through 
 **On the web**
 
 1. In the menu, choose **Invoices**. The newest are first. The page shows the newest 50.
-2. To see one kind, choose it under **Show**: **Notebook debts**, **Draft**, **Recorded**, **Sent**, **Part-paid**, **Paid**, **Overdue** or **Void**.
-3. Press an invoice to open it. Press **Refresh** to read the list again.
-
-The web page does not add up what is still due. The phone does.
+2. Read **Owed to you** at the top. It adds up what customers owe you, with how many they are and how many are late. It shows only when somebody owes you. Press **See who owes** for each customer.
+3. To see one kind, press **Draft**, **Sent**, **Overdue** or **Paid** above the list. **Notebook debts**, **Recorded**, **Part-paid** and **Void** are in the **Other…** list. Press **All** to see everything again.
+4. Press an invoice to open it. It opens beside the list, or on its own page on a smaller screen. Press **Refresh** to read the list again.
 
 **On the phone**
 
@@ -100,7 +99,8 @@ Sending costs a text message from your plan and tells the customer. A sent invoi
 3. Fill in **Name**, then **Phone number** or **Email**, or both. For someone you saved before, press **Saved** and choose them.
 4. Under **Charge**, keep **One amount** and type the amount, or choose **A list of items**.
 5. If you want, choose a **Due date** and write a **Note for the customer**.
-6. Check the **Total**, then press **Save and send**. You see "Invoice sent".
+6. Check the **Total**. If your screen is wide enough, **What your customer sees** stands beside the form and changes as you type.
+7. Press **Save and send**. You see "Invoice sent".
 
 **On the phone**
 
@@ -401,11 +401,11 @@ You cannot change the words. To send no message, use **Save draft**.
 - "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 - "invoices are not available on this server": invoices are not set up yet for your Taskiem. Nothing you can change on this page fixes it.
 - "You cannot make invoices in" and the business's name (in chat): your role does not include it.
-- "No invoices with this status.": choose **All** under **Show**.
+- "No invoices with this status.": on the web, press **All** above the list. On the phone, choose **All** under **Show**.
 
 ### An invoice is missing from the web list
 
-The web shows only the newest 50. Choose a status under **Show** to narrow it, or use the phone, where **Show more** brings older ones.
+The web shows only the newest 50. Choose a status above the list, such as **Overdue**, to narrow it, or use the phone, where **Show more** brings older ones.
 
 ### The form will not save or send
 

@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, cashier]
 who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
-sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/audit.ts, web/src/App.tsx, web/src/pages/Audit.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/areas.go, api/order_batch.go, api/order_auto_accept.go, api/approvals.go, api/whatsapp_approvals.go, api/chat_page_order.go, api/chat_order_steps.go, api/chat_named_find.go, api/chat_alerts.go, api/link_orders.go, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/stock.go, engine/orderqueue/orderqueue.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
+sources: [web/src/pages/OrderQueue.tsx, web/src/pages/OrderBoard.tsx, web/src/lib/orderBoard.ts, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/audit.ts, web/src/App.tsx, web/src/pages/Audit.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/areas.go, api/order_batch.go, api/order_auto_accept.go, api/approvals.go, api/whatsapp_approvals.go, api/chat_page_order.go, api/chat_order_steps.go, api/chat_named_find.go, api/chat_alerts.go, api/link_orders.go, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/stock.go, engine/orderqueue/orderqueue.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
 verified: 498722b4b
 ---
 
@@ -43,7 +43,7 @@ You can answer one order at a time or many together. If nobody answers a custome
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders**, then **To accept**. The page opens on **To accept** when orders are waiting there.
+- **Web:** in the menu, under Selling, choose **Orders**. On the board, **To accept** is the first column. In the list, choose **To accept**. The list opens there when orders are waiting.
 - **Phone:** tap the **Orders** tab at the bottom, then **To accept** along the top.
 - **Chat:** in your chat with Taskiem, type `accept order` or `decline order` and the order number.
 
@@ -65,13 +65,20 @@ Accepting cannot be undone, and the customer may be told. If something goes wron
 
 **On the web**
 
-The web does not ask "are you sure?" when you accept, so check that you ticked the right order.
+The web does not ask "are you sure?" when you accept, so check that it is the right order.
 
-1. In the menu, choose **Orders**.
-2. Choose **To accept**. You see the orders waiting, with the customer, the items, the payment and the amount.
-3. To read the whole order first, press its order number. Come back to **Orders** when you have read it.
-4. Tick the box beside the order. A bar shows "1 selected" and the amount.
-5. Press **Accept 1**. You see "Accepted 1".
+If you see a board, with a column for each step:
+
+1. In the menu, choose **Orders**. Find the order under **To accept**.
+2. To read the whole order first, press the customer's name. It opens beside the board.
+3. Press **Accept** on the order. You see its number and "Accepted 1".
+
+If you see a list:
+
+1. In the menu, choose **Orders**, then **To accept**. You see the orders waiting, with the customer, the items, the payment and the amount.
+2. To read the whole order first, press its order number. Come back to **Orders** when you have read it.
+3. Tick the box beside the order. A bar shows "1 selected" and the amount.
+4. Press **Accept 1**. You see "Accepted 1".
 
 **On the phone**
 
@@ -100,7 +107,7 @@ Accepting cannot be undone, and each customer may be told.
 
 The web does not ask "are you sure?" when you accept, so check what is ticked first.
 
-1. In the menu, choose **Orders**, then **To accept**.
+1. In the menu, choose **Orders**. If you see **Board** and **List** at the top, press **List**. Then choose **To accept**.
 2. Tick each order you want. To tick every order on the screen, tick the box at the top of the list. The page shows 50 at first; press **Show more** for the rest.
 3. Check the bar. It shows how many you chose and their total. Press **Clear** to start again.
 4. Press **Accept**. The button shows the number, such as **Accept 12**. You see "Accepted 12".
@@ -127,8 +134,8 @@ Declining cannot be undone, and the customer is told. If they had already paid, 
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **To accept**.
-2. Tick the box beside the order.
+1. In the menu, choose **Orders**.
+2. On the board, press the customer's name under **To accept**, so that the order opens beside the board. In the list, choose **To accept** and tick the box beside the order.
 3. Press **Decline**. A box asks "Decline this order?"
 4. If you want, write your reason under **Why (if you want to say)**. A linked business sees it. A customer does not.
 5. Press **Decline**. You see "Declined 1". If you changed your mind, press **Cancel** instead.
@@ -155,7 +162,7 @@ Declining cannot be undone, and every customer is told.
 
 **On the web**
 
-1. In the menu, choose **Orders**, then **To accept**.
+1. In the menu, choose **Orders**. If you see **Board** and **List** at the top, press **List**. Then choose **To accept**.
 2. Tick each order, or tick the box at the top of the list for every order on the screen.
 3. Press **Decline**. A box asks, for example, "Decline these 2 orders?"
 4. If you want, write one reason under **Why (if you want to say)**. It is kept with every order you are declining. Linked businesses see it. Customers do not.
@@ -185,8 +192,8 @@ Your answer cannot be undone, and the other business is told. You can also chang
 
 The web does not ask "are you sure?" when you accept.
 
-1. In the menu, choose **Orders**, then **To accept**. To see only these orders, press **Linked businesses**.
-2. Press the order number to open it.
+1. In the menu, choose **Orders**. In the list, choose **To accept**. To see only these orders, press **Linked businesses**.
+2. Press the order number (on the board, the business's name) to open it.
 3. If you count stock, look under **Your items** and choose which of your items each line is. Accepting takes it off your stock.
 4. Press **Accept** to take it, **Change** to offer something different, or **Decline** to refuse it. The page then says **Accepted** or **Declined**.
 5. If you decline, write your reason under **Why (they are told)** if you want, then press **Decline the order**.

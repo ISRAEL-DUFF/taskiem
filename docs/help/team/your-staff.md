@@ -61,7 +61,7 @@ An owner sees whole phone numbers. An admin sees only the last 4 digits.
 **On the web**
 
 1. In the menu, under Team, choose **Staff**.
-2. Look at **Today**. Late people come first, with the time they were due. Then each shift, with the time it started and ended. If a time is wrong, press **Correct**. See Clock in and out.
+2. Look at **Today**. On a wide screen it is beside the list; if somebody's page is open there, close it with **✕**. Late people come first, with the time they were due. Then each shift, with the time it started and ended. If a time is wrong, press **Correct**. See Clock in and out.
 
 **On the phone**
 
@@ -104,8 +104,8 @@ They lose every role they have in your business at once, and cannot open it agai
 **On the web**
 
 1. In the menu, under Team, choose **Staff**.
-2. Under **Your staff**, press **Remove** beside the person.
-3. Read the question. It says what they lose, and reminds you to note the hours and pay you still need from their page. Say yes.
+2. Press the person's name, then **Remove**. On a small screen, **Remove** is beside the person in the list.
+3. Read the question. It says what they lose. Say yes.
 
 **On the phone**
 

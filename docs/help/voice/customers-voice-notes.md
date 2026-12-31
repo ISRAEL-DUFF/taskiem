@@ -46,7 +46,7 @@ Example: Tayo sends Ada's Kitchen a voice note on WhatsApp: "I want 2 jollof ric
 
 - **A customer's voice note, on the web:** choose **Chat**, then the customer, under **Customers**.
 - **A customer's voice note, on the phone:** tap **Chats**, then the customer, under **Customers**.
-- **The settings, on the web:** press the small tray beside **Say it**, then **Voice settings**. When voice is off, that tray is not there. Then, or any time, open **Settings**, then **Secrets & settings**, and press **Open voice**. Go down to **Customers' voice notes**.
+- **The settings, on the web:** press the small tray beside **Say it**, then **Voice settings**. When voice is off, that tray is not there. Then, or any time, open **Settings**, then **Secrets & settings**, and press **Voice**. Go down to **Customers' voice notes**.
 - **The settings, on the phone:** tap the round microphone in the bottom bar, then **Settings**, then **Customers' voice notes**. When there is no microphone, tap **Chats**, the three dots, **Settings**, then **Talking to Taskiem** under **Voice**.
 - **Chat with Taskiem:** type `open voice settings` and open the link it sends. You cannot play a customer's voice note there.
 - **If you are a customer:** your own chat with the business, on WhatsApp or in the Taskiem app.

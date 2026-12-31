@@ -113,7 +113,7 @@ This guide is only on the web. In the app, open Taskiem in your phone's browser.
 
 **On the web**
 
-1. On **Get started**, go down to **Get paid and see your money**.
+1. On **Get started**, find **Get paid and see your money**.
 2. Press **Make an invoice** to bill a customer, or **Open Money** to see what came in.
 3. If **Receive money from today** is there, press **Turn it on** to get an account number for your business. Only an owner can turn it on.
 4. If **Keep my stock** is there, press it to let Taskiem count what is on your shelf.
@@ -134,7 +134,7 @@ In a school only.
 
 **On the web**
 
-1. On **Get started**, go down to **Run a school?**.
+1. On **Get started**, find **Run a school?**.
 2. Press **Turn Schools on**. The page about schools opens in **Settings**. Turn it on there.
 
 If you chose **I run a school** when you signed up, it is on already. The page then shows **Your school**, with the ways to **Overview**, **Students**, **classes and terms**, **account numbers**, **debtors** and **clearance**, and ready workflows for a school.

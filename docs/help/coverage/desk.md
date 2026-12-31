@@ -12,8 +12,8 @@ What the desk is, turning it on, and how orders reach the people who call buyers
 | The Sales person role: sees only the orders given to them, and nothing else | Setting | Staff, "Add staff", "What they do", "Sales person"; or Members & keys | Today, Your team, Staff, "Add staff" | `add Bisi 0803 777 1201 as sales` | `desk/order-desk.md` | Written | `role:sales` |
 | The Desk: orders waiting for a call | Screen | Desk (menu) | The app opens on the Desk for a sales person; owners and managers have no Desk page | Orders given to you come as cards | `desk/order-desk.md` | Written | `route:/desk` `phone:app/sales_desk#SalesDeskScreen` |
 | Show orders to call, to call back, confirmed, cancelled, that could not be delivered, held, or all | Action | Desk: To call, To call back, Confirmed, Cancelled, Could not deliver, Held, All | Desk, chips: To call, Call back, Not delivered | No | `desk/order-desk.md` | Written | `web/src/lib/desk.ts` `phone:app/sales_desk#SalesDeskScreen` |
-| One order on the desk: the buyer, their number and address, and what they ordered | Screen | Desk, "Open and call" | Desk, tap an order | The order's card | `desk/order-desk.md` | Written | `web:pages/Desk#DeskOrderModal` `phone:app/sales_desk#DeskOrderPage` |
-| Call the buyer | Action | Desk, an order, the phone number | Desk, an order, "Tap to call" | The number is on the card | `desk/order-desk.md` | Written | `web:pages/Desk#DeskOrderModal` `phone:app/sales_desk#DeskOrderPage` |
+| One order on the desk: the buyer, their number and address, and what they ordered | Screen | Desk, an order | Desk, tap an order | The order's card | `desk/order-desk.md` | Written | `web:pages/Desk#DeskOrderOpen` `phone:app/sales_desk#DeskOrderPage` |
+| Call the buyer | Action | Desk, an order, the phone number | Desk, an order, "Tap to call" | The number is on the card | `desk/order-desk.md` | Written | `web:pages/Desk#DeskOrderOpen` `phone:app/sales_desk#DeskOrderPage` |
 | A sales person's own last 30 days | Screen | Desk, top of the page | No | In the morning summary | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` `api/desk_briefing.go` |
 | How many orders were confirmed in 7 days, and how fast the first call was | Screen | Desk, top of the page, for managers | No | In the morning summary | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` |
 | Link your WhatsApp or Telegram to get your orders there | Action | Desk (sales person), "Get your orders in your chat" | No | No | `desk/order-desk.md` | Written | `web/src/pages/Desk.tsx` |
@@ -36,11 +36,11 @@ The four answers a sales person gives, and what each does.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Say the buyer confirmed ("Confirmed") | Action | Desk, an order, "Confirmed" | Desk, an order, "Confirmed" | Tap "Confirmed" on the order's card | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/answer` `web:pages/Desk#DeskOrderModal` `phone:app/sales_desk#DeskOrderPage` |
+| Say the buyer confirmed ("Confirmed") | Action | Desk, an order, "Confirmed" | Desk, an order, "Confirmed" | Tap "Confirmed" on the order's card | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/answer` `web:pages/Desk#DeskOrderOpen` `phone:app/sales_desk#DeskOrderPage` |
 | Say you could not reach the buyer ("Not reached") | Action | Desk, an order, "Not reached" | Desk, an order, "Not reached" | Tap "Not reached" on the order's card | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/answer` |
 | Keep it for the day the buyer wants ("Not now") | Action | Desk, an order, "Not now", "Which day does the buyer want it?", "Keep it for that day" | Desk, an order, "Not now", then the day | Tap "More", "Not now", then Tomorrow, In 3 days or In a week | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/answer` |
 | Cancel it and say why ("Cancelled") | Action | Desk, an order, "Cancelled", "Why was it cancelled?" | Desk, an order, "Cancelled", then why | Tap "More", "Cancelled", then why | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/answer` |
-| Give an order to another sales person, or take it back | Action | Desk, an order, "Give it to" | No | No | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/give` `web:pages/Desk#DeskOrderModal` |
+| Give an order to another sales person, or take it back | Action | Desk, an order, "Give it to" | No | No | `desk/answering-orders.md` | Written | `api:POST /v1/desk/orders/{reference}/give` `web:pages/Desk#DeskOrderOpen` |
 | The buyer is told that you tried to call, after the first call that did not reach them | Message | No | No | To the buyer, by SMS or email, or in the chat they ordered from | `desk/answering-orders.md` | Written | `api/desk_work.go` |
 | The buyer is told their order is confirmed (or accepted, with a link to pay) or cancelled | Message | No | No | To the buyer, by SMS or email, or in the chat they ordered from | `desk/answering-orders.md` | Written | `api/desk_work.go` |
 | Not reached comes back after 1 hour, then 3 hours, then the next morning at 8am; the fourth time the order ends | Limit | The same | The same | The same | `desk/answering-orders.md` | Written | `engine/desk/desk.go` |
@@ -54,7 +54,7 @@ An order a rider could not deliver: sending it again or closing it.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Send it out again now ("Try again") | Action | Desk, Could not deliver, an order, "Try again" | Desk, Not delivered, an order, "Try again" | Tap "Try again" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` `web:pages/Desk#DeskOrderModal` `phone:app/sales_desk#DeskOrderPage` |
+| Send it out again now ("Try again") | Action | Desk, Could not deliver, an order, "Try again" | Desk, Not delivered, an order, "Try again" | Tap "Try again" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` `web:pages/Desk#DeskOrderOpen` `phone:app/sales_desk#DeskOrderPage` |
 | Send it out on another day ("Try on a day") | Action | Desk, an order, "Try on a day", "Send it out that day" | Desk, an order, "Try on a day", then the day | Tap "Try tomorrow" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` |
 | Close it, which cancels the order ("Close it") | Action | Desk, an order, "Close it" | Desk, an order, "Close it" | Tap "Close it" | `desk/failed-deliveries.md` | Written | `api:POST /v1/desk/orders/{reference}/delivery` |
 | A rider could not deliver your order, and why, told to its sales person | Message | Bell, but a person who is only a sales person has no bell | Bell, but a person who is only a sales person has no bell | With Try again, Try tomorrow and Close it, on WhatsApp, Telegram or Slack | `desk/failed-deliveries.md` | Written | `bell:api/desk_work#DeskCouldNot` `bell:api/desk_work#deskSend` |
@@ -71,13 +71,13 @@ Orders held or marked because of the number they came from.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Block a number from an order ("Block this number") | Action | Desk, an order, "Block this number" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/block` `web:pages/Desk#DeskOrderModal` |
+| Block a number from an order ("Block this number") | Action | Desk, an order, "Block this number" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/block` `web:pages/Desk#DeskOrderOpen` |
 | Block a number by typing it | Action | Desk, Blocked numbers, "Block a number" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/blocked` `web:pages/Desk#DeskBlockedList` |
 | Take a number off the blocked list | Action | Desk, Blocked numbers, "Take off the list" | No | No | `desk/blocked-numbers.md` | Written | `api:DELETE /v1/desk/blocked/{id}` `web:pages/Desk#DeskBlockedList` |
-| Let through an order from a blocked number | Action | Desk, Held, an order, "Let it through" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/release` `web:pages/Desk#DeskOrderModal` |
+| Let through an order from a blocked number | Action | Desk, Held, an order, "Let it through" | No | No | `desk/blocked-numbers.md` | Written | `api:POST /v1/desk/orders/{reference}/release` `web:pages/Desk#DeskOrderOpen` |
 | A mark on an order: the same order again, earlier orders not taken, or let through from a blocked number | Screen | Desk, an order | Desk, an order | On the order's card | `desk/blocked-numbers.md` | Written | `web/src/lib/desk.ts` `mobile/lib/app/sales_desk.dart` `engine/desk/desk.go` |
 | An order from a blocked number that is not let through in 3 days lapses | Limit | Desk, Held | No | No | `desk/blocked-numbers.md` | Written | `web:pages/Desk#DeskBlockedList` |
-| Held orders from blocked numbers ("Held"); nobody is told when one is held | Screen | Desk, "Held", for managers | No | No | `desk/blocked-numbers.md` | Written | `web:pages/Desk#DeskOrderModal` |
+| Held orders from blocked numbers ("Held"); nobody is told when one is held | Screen | Desk, "Held", for managers | No | No | `desk/blocked-numbers.md` | Written | `web:pages/Desk#DeskOrderOpen` |
 | Confirming one of two same orders closes the other, and the buyer is told of both | Limit | The same | The same | The same | `desk/blocked-numbers.md` | Written | `engine/desk/desk.go` |
 | The blocked list shows no numbers, and the newest 500 entries | Limit | Desk, Blocked numbers | No | No | `desk/blocked-numbers.md` | Written | `engine/desk/desk.go` |
 
@@ -315,7 +315,7 @@ For a rider: taking a delivery, each step to the door, cash, photos, and saying 
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your deliveries: held, offered and done today | Screen | Orders, "All linked orders", shown as "Deliveries" | Deliveries tab | Type `my deliveries` in the chat that brings them | `desk/for-riders.md` | Written | `phone:chat/deliveries_tab#DeliveriesTab` `web/src/pages/RiderDeliveries.tsx` `route:/trade-orders` |
+| Your deliveries: held, offered and done today | Screen | Orders, "All linked orders", shown as "Deliveries" | Deliveries tab | Type `my deliveries` in the chat that brings them | `desk/for-riders.md` | Written | `phone:chat/deliveries_tab#DeliveriesTab` `web/src/pages/RiderDeliveries.tsx` `route:/trade-orders/:id?` |
 | One delivery: pick-up, drop, cash to collect and your fee | Screen | Deliveries, a delivery | Deliveries, tap a delivery | The message you got when you accepted | `desk/for-riders.md` | Written | `phone:chat/deliveries_tab#DeliveryPage` `web/src/pages/RiderDeliveries.tsx` |
 | Accept a delivery | Action | A delivery, "Accept" | A delivery, "Accept" | Tap or type `Accept` | `desk/for-riders.md` | Written | `web/src/pages/RiderDeliveries.tsx` `phone:chat/deliveries_tab#DeliveryPage` `api:POST /v1/trade-orders/{id}/{step}` |
 | Pass on a delivery | Action | A delivery, "Can't deliver", then "Can't take it" | A delivery, "Can't take it" | Tap or type `Can't` | `desk/for-riders.md` | Written | `web/src/pages/RiderDeliveries.tsx` `phone:chat/deliveries_tab#DeliveryPage` `api/dispatch.go` |

@@ -1,6 +1,6 @@
 -- +goose Up
 -- The customer's order page says an order to collect is ready once they
--- were told so (storefront_orders.ready_told_at, 02410). Read by the
+-- were told so (storefront_orders.ready_told_at, 02415). Read by the
 -- order's reference and its status key's hash, as the rest of the page is.
 GRANT SELECT (ready_told_at, fulfilment) ON storefront_orders TO taskiem_dispatch;
 -- +goose StatementBegin

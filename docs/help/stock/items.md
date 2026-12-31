@@ -95,8 +95,8 @@ If you change the unit, the number stays the same. 50 cartons becomes 50 boxes, 
 
 **On the web**
 
-1. Open the Stock page and find the item under **What you count**.
-2. Press **Change**.
+1. Open the Stock page and press the item's name under **What you count**.
+2. Press **Change**. On a small screen, **Change** is beside the item.
 3. Change what you need and press **Save**.
 
 On the web, a box you empty for a price, **Reorder at** or **Order up to** keeps its old number. To clear the cost or those two numbers, use the phone.

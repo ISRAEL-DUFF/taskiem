@@ -37,7 +37,7 @@ It brings in bank accounts, people, places, texts and your numbers with provider
 
 ## Where to find it
 
-- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Open saved accounts**. Press **Import from a file**.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Saved accounts**. Press **Import from a file**.
 - **Phone:** tap the **Chats** tab, the three dots at the top, then **Settings**, then **Saved things**. Tap **Import a file** at the bottom.
 - **Chat:** you cannot send the file in chat. Type `saved things`, then the button that ends **for Saved things** (such as **All 7 for Saved things**), then **Import from a file**. That opens the page.
 

@@ -39,7 +39,7 @@ Linking changes nothing in Payrolla. It does not decide who is paid or how much.
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. At the bottom, choose **Staff in Payrolla**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Staff in Payrolla**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Go down to **People** and tap **Staff in Payrolla**.
 - **Chat:** staff cannot be linked by typing.
 

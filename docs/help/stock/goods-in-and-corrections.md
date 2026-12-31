@@ -39,7 +39,7 @@ Each change is kept in the item's history with its reason. A change cannot be ed
 
 ## Where to find it
 
-- **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. Press **Record stock** beside the item.
+- **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. Press the item's name, then **Record stock**. On a small screen, **Record stock** is beside the item.
 - **Web, everyone else:** open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**. An owner whose **Online shop** part is off uses this way too.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. Tap the item, then **Record stock**.
 - **Chat:** in your chat with Taskiem, type what happened, such as `add 50 cartons of Indomie at 8,500`.
@@ -58,7 +58,7 @@ If you ordered the goods from a supplier in Taskiem, record them on that order. 
 
 **On the web**
 
-1. Open the Stock page and press **Record stock** beside the item.
+1. Open the Stock page and press the item's name under **What you count**. Press **Record stock**. On a small screen, **Record stock** is beside the item.
 2. Leave **Goods came in** chosen.
 3. Type how many. Add a note if you like, such as who brought them.
 4. Check the line that says what the count goes from and to. Press **Record**.
@@ -114,7 +114,7 @@ Do not take off more than there is. The count stops at 0, and the rest may show 
 
 **On the web**
 
-1. Open the Stock page and press **Record stock** beside the item.
+1. Open the Stock page and press the item's name under **What you count**. Press **Record stock**. On a small screen, **Record stock** is beside the item.
 2. Choose **Some were spoilt, lost or found**, then **Take them off**.
 3. Type how many, and why. The reason is needed.
 4. Press **Record**.
@@ -138,7 +138,7 @@ Type `adjust rice -2 spoilt`, or `used 3 bags of flour`. Check the numbers, then
 
 **On the web**
 
-1. Open the Stock page and press **Record stock** beside the item.
+1. Open the Stock page and press the item's name under **What you count**. Press **Record stock**. On a small screen, **Record stock** is beside the item.
 2. Choose **Some were spoilt, lost or found**, then **Add them**.
 3. Type how many, and why. Press **Record**.
 
@@ -162,7 +162,7 @@ This is for one item. To count many items together, use **Count the shelf**.
 
 **On the web**
 
-1. Open the Stock page and press **Record stock** beside the item.
+1. Open the Stock page and press the item's name under **What you count**. Press **Record stock**. On a small screen, **Record stock** is beside the item.
 2. Choose **I counted what is on the shelf**.
 3. Type the number you counted. Press **Record**.
 

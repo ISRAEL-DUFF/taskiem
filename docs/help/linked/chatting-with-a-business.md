@@ -465,7 +465,7 @@ You cannot report a business from chat.
 - **Starts as:** off for a new business. A delivery business starts with it on.
 - **When you change it:** it changes at once, for everyone in your business.
 - **Who can change it:** an owner and an admin.
-- **Where:** on the web, **Settings**, under **Chat tools**. On the phone, Settings, **For everyone here**, **Chat tools**.
+- **Where:** on the web, **Settings**, **Secrets & settings**, under **Chat tools**. On the phone, Settings, **For everyone here**, **Chat tools**.
 
 ## Messages it sends
 

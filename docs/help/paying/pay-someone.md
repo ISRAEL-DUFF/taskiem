@@ -57,7 +57,7 @@ How a payment stands:
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Pay people**.
+- **Web:** in the menu, under Money, choose **Pay people**. To pay someone from any page, press **New** at the top, then **Payment**.
 - **Phone, to pay:** tap the **Wallet** tab, then **Send**. You can also open the **Chats** tab, then **Taskiem**, tap **Attach**, then **Send money**.
 - **Phone, to see your payments:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**.
 - **Chat:** type what you want to pay, such as `pay @chidi 45k for delivery`. Or type `menu`, choose **Pay**, then **Pay someone** or **Pay an account number**.
@@ -107,7 +107,7 @@ Money that has been sent cannot be called back in Taskiem. Check the name and th
 3. On the web or in the app, press **Check and pay**. On WhatsApp, Telegram or Slack, open the link.
 4. Check it, then confirm.
 
-**What happens next:** the web says **Sending**, then **Received** when the bank has it. The phone says **Transfer successful** as soon as the money is sent, even if the bank has not answered yet. A line such as "Paid Chidi Okoro ₦45,000 (delivery)" goes into your own chat with Taskiem and changes when the bank answers. The payment is counted as money out. The person paid is not told, unless they are your staff or your rider and you paid them from their own page.
+**What happens next:** the web says **Sending**, then **Paid** when the bank has it. The phone says **Transfer successful** as soon as the money is sent, even if the bank has not answered yet. A line such as "Paid Chidi Okoro ₦45,000 (delivery)" goes into your own chat with Taskiem and changes when the bank answers. The payment is counted as money out. The person paid is not told, unless they are your staff or your rider and you paid them from their own page.
 
 **To undo it:** go back before you confirm, and nothing is paid. After that, you can only ask the person to send the money back.
 
@@ -317,7 +317,7 @@ A photo with account details in a chat is on another page: Pay from a message (`
 
 1. In the menu, under Money, choose **Pay people**.
 2. To see fewer, use **Show**: **All**, **To confirm**, **Waiting for an OK**, **Paid** or **Not paid**.
-3. Press a payment to see who, how much, the fee, when it was confirmed and how it went.
+3. Press a payment to see who, how much, the fee, when it was confirmed and how it went. It opens beside the list, or on its own page on a smaller screen.
 
 **On the phone**
 
@@ -607,7 +607,7 @@ It says "Your balance is ₦343,000: ₦557,000 short of ₦900,000. Add money f
 
 **Someone from Taskiem is asking for my PIN. Should I give it?** No. Never give it to anybody.
 
-**Where are the people I saved?** On the web and the phone, in Settings, under Saved. In chat, type `menu`, choose **Pay**, then **Your payees**.
+**Where are the people I saved?** On the web, in **Settings**, **Secrets & settings**, **Saved accounts**. On the phone, in Settings, under Saved. In chat, type `menu`, choose **Pay**, then **Your payees**.
 
 ## Related
 

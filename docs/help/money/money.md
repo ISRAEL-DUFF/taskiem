@@ -48,8 +48,8 @@ This page is about a business's money. A person's own wallet, on the You side, i
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Money**. It opens on **Overview**.
-- **Phone:** tap the **Today** tab, then tap the **Money in today** amount at the top. When your business has a Taskiem wallet or a connected payments account, you can also tap the **Today** tab, then the **Money in today** amount.
+- **Web:** in the menu, under Money, choose **Money**. It opens on **Overview**. The other pages of Money are at the top, in four groups. **Your money** has **Wallet**, **Transactions** and **Paid to your bank**. **Owed and lost** has **Leaks**, **Fees** and **Debtors**. **Add by hand** has **Upload statement**, **Cash and expenses** and **Things we have**. **Set up** has **Labels** and **Settings**. You see only the ones your role may open.
+- **Phone:** tap the **Today** tab, then tap the **Money in today** amount at the top. When your business has a Taskiem wallet or a connected payments account, you can also tap the **Wallet** tab, then **Money**.
 - **Chat:** in your chat with Taskiem, type `open money` for the link to the page. To get an answer in the chat itself, type a question such as `money in this week`.
 
 ## Who can use it
@@ -147,7 +147,7 @@ Type `money in by cash`, `money in by transfer` or `money in by pos`, with a per
 
 **On the web**
 
-1. Open **Money** and go down to **To look at**.
+1. Open **Money** and find **To look at**. It is at the right, or further down on a smaller screen.
 2. Press the line you want:
    - **Counted twice?**: payouts of your sales that may have been counted as new money. Press **Answer**.
    - A line such as **2 payments not matched**: press **Match**.
@@ -304,12 +304,12 @@ All of these go to people in your business, never to customers.
 - **By terminal**: a business with connected POS terminals.
 - **Riders**: a business with riders who delivered in the period. It shows how many each delivered, cash collected, cash handed in, their fees, their rating and what each still **owes**.
 - **Paid to your bank** on the phone, and the lines "Paid to" and "Into your account" on the web: a business whose payment company sends payouts to its bank.
-- **Your account number** at the top, on the web: a business with a Taskiem wallet.
+- **Your account number**, on the web, at the right or near the top on a smaller screen: a business with a Taskiem wallet.
 - In a school: **Collected for others** is money parents paid that belongs to somebody else, such as an exam body. It is inside **Money in**. Your own part is written beside it.
 
 ## Questions people ask
 
-**Is Net my profit?** No. It is only money in less money out. Goods you bought to keep, loans and your own money can be in it. For profit, see **Spending by label** on the same page, or type `how much profit did we make this month` in your chat with Taskiem.
+**Is Net my profit?** No. It is only money in less money out. Goods you bought to keep, loans and your own money can be in it. For profit, see **Spending by label**, lower on the same page, or type `how much profit did we make this month` in your chat with Taskiem.
 
 **Can my cashier see how much we make?** Yes. A cashier can open Money and see everything on it.
 

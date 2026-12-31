@@ -10,12 +10,16 @@ The first screen of the day: money, what needs you, and what ran.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Home (Today, on the phone) | Screen | Home | Today, the second tab | No | `chat/home-and-today.md` | Written | `route:/home` `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
 | The app's tabs: Chats, Today, Wallet, and one for your work | Screen | The bar along the bottom, on a small screen | The bar along the bottom | No | `chat/home-and-today.md` | Written | `phone:main#_Home` `phone:screens/home_tabs#_Tab` |
-| Money in today, against a usual day | Screen | Home, the money card: money in, money out and to match, with no usual day | Today, Money in today | Type "how did we do today" (what was sold, not what came in) | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` `chat:sales.today` |
-| Orders today, and how many wait for you | Screen | Home, At a glance, Orders today | Today, Orders | Type "orders" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
-| Best hour today | Screen | No | Today, Best hour | No | `chat/home-and-today.md` | Written | `phone:chat/today_tab#TodayTab` |
-| Jobs done this week, and any that need a look | Screen | Home, At a glance, Jobs done this week | Today, Jobs this week | Type "status" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
-| Working for you: how many workflows are live | Screen | Home, At a glance, Working for you (for those who do not see Orders today) | Today, Working for you (for those who do not see Orders) | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
-| What would you like to do? | Action | Home, What would you like to do?, seven topics and All topics | Today, under the money: four topics and More | Type "help" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `web:pages/ChatMenu#MenuCard` `phone:chat/today_tab#TodayTab` `api:POST /v1/chat/actions/{id}/run` |
+| Money in today, against a usual day | Screen | Home, the money card | Today, Money in today | Type "how did we do today" (what was sold, not what came in) | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` `chat:sales.today` |
+| Orders today, and how many wait for you | Screen | Home, Today, Orders today | Today, Orders | Type "orders" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
+| Best hour today | Screen | Home, Today, Best hour | Today, Best hour | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
+| Open orders now, by step | Screen | Home on a computer, Orders now | No | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` |
+| Money of the last 7 days, from Home | Screen | Home on a computer, Money, last 7 days | No | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` |
+| Who owes you, from Home | Screen | Home on a computer, Owed to you | No | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` |
+| New: start an invoice, a sale, a payment or a task from any page | Action | The top of every page on a computer, but Chat and the workflow builder | No | No | `chat/home-and-today.md` | Written | `web/src/frame.tsx` |
+| Jobs done this week, and any that need a look | Screen | Home, Today, Jobs done this week | Today, Jobs this week | Type "status" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
+| Working for you: how many workflows are live | Screen | Home, Today, Working for you (for those who do not see Orders today) | Today, Working for you (for those who do not see Orders) | No | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
+| What would you like to do? | Action | Home, under the top part: seven topics and All topics | Today, under the money: four topics and More | Type "help" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `web:pages/ChatMenu#MenuCard` `phone:chat/today_tab#TodayTab` `api:POST /v1/chat/actions/{id}/run` |
 | The answer to something you pressed on Home | Screen | Home, a sheet with the answer, Taskiem chat and Done | Today, a sheet with the answer and Done | No | `chat/home-and-today.md` | Written | `web:pages/ChatMenu#ActionAnswer` `phone:chat/today_tab#TodayTab` |
 | Needs you | Screen | Home, Needs you | Today, Needs you | Type "approvals" | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` |
 | Approve from Home | Action | Home, Needs you, Approve, then Confirm | Today, Needs you, Approve | Press Approve on the message | `chat/home-and-today.md` | Written | `web:pages/Home#Home` `phone:chat/today_tab#TodayTab` `phone:chat/approve#ApproveSheet` |
@@ -42,7 +46,7 @@ Finding anything in the business, and finding words in one chat.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Search everything | Screen | Home or Chat, the magnifying glass at the top | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` `phone:main#_Home` |
+| Search everything | Screen | The top of the page on a computer, or Ctrl K; the magnifying glass in Chat and on a small screen's Home | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` `web:frame#SearchSheet` `phone:main#_Home` |
 | Search one kind: Actions, Chats, Products, Services, Invoices, Orders, Customers or Saved | Setting | Search, Kinds | Search, Kinds | No | `chat/search.md` | Written | `route:/search` `mobile/lib/chat/search_everywhere.dart` |
 | Do something from search, such as "add rider" | Action | Search, Actions | Search, Actions | No | `chat/search.md` | Written | `route:/search` `mobile/lib/chat/search_everywhere.dart` `api:POST /v1/chat/actions/{id}/run` |
 | Open a page from search: Wallet, Money or Transactions | Action | No | Search, Pages | No | `chat/search.md` | Written | `mobile/lib/chat/search_everywhere.dart` |

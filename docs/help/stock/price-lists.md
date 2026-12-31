@@ -63,6 +63,8 @@ The **Stock** part must be on for price lists. The **Linked businesses** part mu
 2. Under **Your price lists**, type a name, such as Trade prices.
 3. Press **Make a price list**.
 
+The buttons of a list are beside its name. On a wide screen, press the list's name: it opens beside the others, with its buttons, its prices and who sees it.
+
 **On the phone**
 
 1. Open **Price lists**.
@@ -81,7 +83,7 @@ You cannot make a list by typing. Use the web or the phone.
 
 **On the web**
 
-1. On the **Price lists** page, press **Items** beside the list.
+1. On the **Price lists** page, press **Items** beside the list. On a wide screen, press the list's name, then **Change its items**.
 2. Tick each product you want on it. Tick only things you sell. If you tick something you only use, such as packaging, the list is not saved.
 3. Type its **Price (₦)**. It starts at the price on your shop page.
 4. Under **At least**, type the fewest a business can order. It starts at 1.
@@ -108,7 +110,7 @@ On the web, open the **Price lists** tool in the chat with Taskiem and press the
 
 **On the web**
 
-1. On the **Price lists** page, press **Items** beside the list.
+1. On the **Price lists** page, press **Items** beside the list. On a wide screen, press the list's name, then **Change its items**.
 2. Under the product, press **+ Lower price for more**.
 3. In **From**, type how many they must buy. In **Price (₦)**, type the price of each one from that number up.
 4. Add more steps if you want, up to 5. Each step needs a bigger number and a lower price than the one before.
@@ -135,7 +137,7 @@ You must be linked with the business first, and it must buy from you.
 
 **On the web**
 
-1. On the **Price lists** page, press **Share** beside the list.
+1. On the **Price lists** page, press **Share** beside the list. On a wide screen, press the list's name first.
 2. Tick each business that should see it.
 3. Press **Save**.
 
@@ -232,8 +234,8 @@ Use the card. The steps are the same as on the web.
 
 **On the web**
 
-1. To stop one product, press **Items** beside the list. Take the tick off **Available** to show it as sold out, or take the tick off the product to remove it. Press **Save**.
-2. To delete the whole list, press **Delete** beside it and confirm.
+1. To stop one product, press **Items** beside the list. On a wide screen, press the list's name, then **Change its items**. Take the tick off **Available** to show it as sold out, or take the tick off the product to remove it. Press **Save**.
+2. To delete the whole list, press **Delete** beside it, or in the open list, and confirm.
 
 **On the phone**
 

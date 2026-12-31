@@ -262,7 +262,7 @@ You can do this only in the app and on the web.
 - **Starts as:** off for a new business. A delivery business starts with it on.
 - **When you change it:** the button shows or goes for everybody the next time they open the chat. Nothing you recorded is lost.
 - **Who can change it:** owners and admins.
-- **Where:** on the web, **Settings**, under **Chat tools**. On the phone, **Chats**, the three dots, **Settings**, **For everyone here**, **Chat tools**. Not in chat.
+- **Where:** on the web, **Settings**, **Secrets & settings**, under **Chat tools**. On the phone, **Chats**, the three dots, **Settings**, **For everyone here**, **Chat tools**. Not in chat.
 
 ## Messages it sends
 

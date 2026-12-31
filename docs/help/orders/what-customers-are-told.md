@@ -43,7 +43,7 @@ This page lists each message, word for word in English, with when it goes and ho
 
 Taskiem sends these messages by itself. There is no page where you write or change their words, and an order's page does not list the messages that were sent.
 
-- **Web:** for a customer who ordered in a chat, open **Chat** and then the customer's conversation. The messages are there. The language is in **Settings**, **Open voice**, **Languages**.
+- **Web:** for a customer who ordered in a chat, open **Chat** and then the customer's conversation. The messages are there. The language is in **Settings**, **Secrets & settings**, **Voice**, **Languages**.
 - **Phone:** for a customer who ordered in a chat, open the customer's conversation in your chats. To choose the language, tap the microphone in the middle of the bar at the bottom, then **Settings**, **Languages**. If you have no microphone there, use the web.
 - **Chat:** type `order` and the order number in your chat with Taskiem to see where the order is.
 
@@ -69,7 +69,7 @@ Your shop page, text messages, email, WhatsApp and the Taskiem app for customers
 
 **On the web**
 
-1. In the menu, choose **Orders** and press the order's number.
+1. In the menu, choose **Orders** and press the order's number (on the board, the customer's name).
 2. Look at the status at the top.
 3. Find that status in the tables under Messages it sends on this page. It gives the words the customer was sent.
 4. If the customer ordered in a chat, open their conversation in **Chat** to read the message itself.
@@ -95,7 +95,7 @@ Only an owner or an admin can do this. Languages other than English may not be o
 
 **On the web**
 
-1. Open **Settings** and press **Open voice**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Voice**.
 2. Open **Languages**. Turn on the language if it is not on.
 3. Under **I answer in**, choose the language.
 
@@ -226,7 +226,7 @@ You cannot rate by replying to the message. Open the link.
 - **Starts as:** English.
 - **When you change it:** new messages go in that language. Messages already sent stay as they were. Messages about a whole refund, and about prices that changed, stay in English.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Open voice**, **Languages**. On the phone, your **You** page, **Voice**, **Languages**.
+- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, your **You** page, **Voice**, **Languages**.
 
 ### Answer their own questions at once
 
@@ -235,7 +235,7 @@ You cannot rate by replying to the message. Open the link.
 - **Starts as:** on.
 - **When you change it:** turned off, a customer's question waits for someone at your business to answer it.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Open voice**, under **Customers’ voice notes**. On the phone, your **You** page, **Voice**, **Customers’ voice notes**.
+- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, under **Customers’ voice notes**. On the phone, your **You** page, **Voice**, **Customers’ voice notes**.
 
 There is no setting to change the words of a message, or to stop one message and keep the others.
 

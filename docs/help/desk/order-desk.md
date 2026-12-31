@@ -121,7 +121,7 @@ Type `add Bisi 0803 777 1201 as sales`, with your person's name and number. Task
 **On the web**
 
 1. In the menu, choose **Desk**. Stay on **To call**.
-2. Press **Open and call** on the order.
+2. Press the order. It opens beside the list. On a smaller screen, press **Open and call** on it, and it opens over the list.
 3. Read what they ordered, the total, and the delivery area. Under **Buyer** are the name, **Phone**, **Address** and **Email**, if they gave one.
 4. Press the number to call from a phone, or dial it yourself.
 5. Press the answer the buyer gave you.

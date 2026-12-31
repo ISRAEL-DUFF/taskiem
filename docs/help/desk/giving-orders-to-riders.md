@@ -43,7 +43,7 @@ Example: Ada accepts an order for Yaba. Taskiem offers it to Musa, who is free a
 
 ## Where to find it
 
-- **Web, one order:** in the menu, choose **Orders**, press the order's number, and go to **Delivery**.
+- **Web, one order:** in the menu, choose **Orders**, press the order, and go to **Delivery**.
 - **Web, all deliveries:** choose **Storefront**, then **Deliveries**. If you have no **Storefront**, choose **Orders**, **All customer orders**, then **Deliveries**.
 - **Phone, one order:** tap the **Orders** tab, then the order.
 - **Phone, all deliveries:** in your chat with Taskiem, tap **Deliveries** in the morning summary.

@@ -29,7 +29,7 @@ This page also explains the marks the desk puts on some orders, such as "The sam
 
 ## Words you will see
 
-- **Blocked numbers**: your list, at the bottom of the Desk.
+- **Blocked numbers**: your list, below the orders on the Desk.
 - **Held**: orders from a number on the list, waiting for a manager.
 - **Let it through**: give the held order to a sales person, as usual.
 - **Take off the list**: stop blocking a number.
@@ -99,7 +99,7 @@ The bell tells managers when an order is held. It says "Order AD-TYH47G is held"
 **On the web**
 
 1. Choose **Desk**, then press **Held**.
-2. Press **Open** on the order. You see the buyer, their number and what they want. You can call them first.
+2. Open the order. You see the buyer, their number and what they want. You can call them first.
 3. To take the order, press **Let it through**. To refuse it, leave it.
 
 **What happens next:** you read "Let through. It is given to a sales person shortly." The sales person sees "This number is on your blocked list. A manager let this order through." The number stays on the list, so the next order is held too.

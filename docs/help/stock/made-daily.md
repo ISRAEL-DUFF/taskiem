@@ -43,7 +43,7 @@ You can also say that something is finished for today, see what still has to be 
 
 For one product:
 
-- **Web:** open **Chat**, then **Taskiem**, type `/` and choose **Products**. Press the product, then **Open** beside **How it is sold**. An owner or an admin can also open **Storefront**, then **Stock**, and press **How it is sold** beside the product.
+- **Web:** open **Chat**, then **Taskiem**, type `/` and choose **Products**. Press the product, then **Open** beside **How it is sold**. An owner or an admin can also open **Storefront**, then **Stock**, press the item's name, and press **How it is sold**. On a small screen, the button is beside the item.
 - **Phone:** in your chat with Taskiem, open the **Products** tool and tap the product. Find **How it is sold**.
 
 For the day's list, once something is made daily or made to order:

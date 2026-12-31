@@ -149,7 +149,7 @@ It cannot be done in chat.
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**, and go to the bottom.
+1. In the menu, under Money, choose **Payroll**. The links are beside the payrolls, or at the bottom on a small screen.
 2. Press **Team**, **Account changes**, **My pay**, **Staff in Payrolla**, **Tax and pension** or **Payroll settings**.
 
 **On the phone**
@@ -202,7 +202,6 @@ The Payroll page sends nothing. Taskiem does send messages as a payroll moves:
 | "Payrolla didn't take that. Try again in a minute." | Payrolla had a fault | Wait a minute and try again |
 | "Payrolla no longer accepts the key…" | The key was deleted in Payrolla | An owner reconnects Payrolla |
 | "Your Payrolla key cannot read this…" | The key may not read payroll | An owner reconnects Payrolla |
-| The green panel on the web shows a cancelled payroll | On the web the panel shows the newest payroll in the list, even one that was cancelled | Use **This month**, or find the right one under **Each payroll** |
 
 If none of these help, press **Help** in Settings or on You, or type `talk to a person` in the Taskiem chat.
 

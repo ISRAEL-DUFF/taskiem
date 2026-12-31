@@ -75,7 +75,7 @@ Undo also needs a role that may record that kind of thing. For example, a viewer
 **On the web**
 
 1. Open **Voice**. You are on **Questions**.
-2. Press the question. You can press the play button to hear what you said.
+2. Press the question. It opens beside the list, or on its own page on a smaller screen. You can press the play button to hear what you said.
 3. If one of the answers shown is right, press it.
 4. If not, press **Type it**, write the answer, such as 1,500, and press **Answer**.
 5. Or press **Answer by voice**, say it, and press **Done**.

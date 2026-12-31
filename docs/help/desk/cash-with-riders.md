@@ -63,7 +63,7 @@ The **Agents** page needs the **E-commerce** part. **Pay riders** needs only the
 **On the web**
 
 1. Choose **Agents** under **E-commerce**.
-2. Read **Back today** and **Still with riders** at the top.
+2. Under **Cash with riders**, read **Back today** and **Still with riders**.
 3. Under each rider, read what they owe and for how long, such as "₦6,500 under a day · ₦13,000 for 1 to 3 days".
 
 **On the phone**

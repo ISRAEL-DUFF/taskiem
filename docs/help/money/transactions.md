@@ -71,7 +71,7 @@ A person's own wallet, on the You side, has its own list. It is explained in the
 1. In the menu, under Money, choose **Transactions**. It shows this month.
 2. If the payment may be older, open the **Other…** list and choose **Everything**. The search looks only in the period you chose.
 3. Type in the box **Who, reference or amount**. For anyone who may not see who paid, it says **Description, reference or amount**. Type the amount in full, such as `35000`, or the reference, or a word from the description.
-4. Press the payment to open it.
+4. Press the payment to open it. It opens beside the list, or on its own page on a smaller screen.
 
 **On the phone**
 

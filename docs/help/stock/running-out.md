@@ -48,7 +48,7 @@ This page says what you are told, who is told, and when. It does not order anyth
 - **Web, owner or admin:** in the menu, under Selling, choose **Storefront**, then **Stock** at the top. **Low on stock** and **How long it lasts** are on that page.
 - **Web, everyone else:** there is no Stock in your menu. Open **Chat**, then **Taskiem**, type `/`, choose **Stock**, then **Open stock**.
 - **Phone:** on the **Orders** tab, tap **+**, then **Stock in**. The Stock page opens. Low items are under **Needs a look** and **Running low**.
-- **Web, for owners:** notices about goods running out are also in the bell at the top of the menu.
+- **Web, for owners:** notices about goods running out are also in the bell at the top of the page.
 
 ## Who can use it
 
@@ -67,8 +67,8 @@ Taskiem tells you an item is low only if you gave it a low number.
 
 **On the web**
 
-1. Open the Stock page and find the item under **What you count**.
-2. Press **Change**.
+1. Open the Stock page and press the item's name under **What you count**.
+2. Press **Change**. On a small screen, **Change** is beside the item.
 3. Under **Reorder at**, type the low number, such as 5.
 4. Under **Order up to**, type how many you want to have after you buy, such as 20.
 5. Press **Save**.

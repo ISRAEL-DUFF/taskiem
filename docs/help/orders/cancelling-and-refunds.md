@@ -48,7 +48,7 @@ Cancelling never sends the money back by itself. How the money goes back depends
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders** and press the order's number. To see every order whose money is due back, press **All customer orders** and choose **Refund due** under **Show**.
+- **Web:** in the menu, under Selling, choose **Orders** and press the order's number (on the board, the customer's name). To see every order whose money is due back, press **All customer orders** and choose **Refund due** under **Show**.
 - **Phone:** tap the **Orders** tab and tap the order. To see every order whose money is due back, open your chat with Taskiem, type `menu`, tap **Orders**, then **Refund an order**.
 - **Chat:** in your chat with Taskiem, type `cancel order`, `refund` or `refunded` and the order number.
 
@@ -76,7 +76,7 @@ Cancelling cannot be undone, and the customer is told at once. You can cancel an
 
 **On the web**
 
-1. In the menu, choose **Orders** and press the order's number.
+1. In the menu, choose **Orders** and press the order's number (on the board, the customer's name).
 2. If a rider has the order, press **Take it back** first. **Cancel order** does not show while a rider has it.
 3. Press **Cancel order**. A box asks you to be sure.
 4. Press **OK**. You see "Cancelled. The customer is told." If you changed your mind, press **Cancel** in the box.

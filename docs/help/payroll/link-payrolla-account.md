@@ -50,7 +50,7 @@ What stands beside each person:
 
 ## Where to find it
 
-- **Web:** in the menu, under Money, choose **Payroll**. At the bottom, choose **Payroll settings**, and go down to **Who can approve in Payrolla**.
+- **Web:** in the menu, under Money, choose **Payroll**, then **Payroll settings**, and find **Who can approve in Payrolla**.
 - **Phone:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Payroll**. Go down and tap **Payroll settings**.
 - **Chat:** it cannot be done by typing. If you try to approve a payroll in a chat before you are linked, Taskiem sends you to **Payroll settings**.
 
@@ -77,7 +77,7 @@ Never give the code to anybody, Taskiem's staff included.
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**, then **Payroll settings** at the bottom.
+1. In the menu, under Money, choose **Payroll**, then **Payroll settings**.
 2. Under **Who can approve in Payrolla**, find your own name. If Taskiem knows your email there, it says "Looks like you (same email)".
 3. Press **Link my Payrolla account** beside your name, not beside anybody else's.
 4. Press **Send me a code**. Taskiem says where the code went, or "Open your authenticator app for the code."

@@ -244,7 +244,7 @@ Nothing is sent to customers.
 
 **I found the missing goods. What do I do?** Count the item again. Then an owner, an admin, a shift manager or an operator opens the leak under **Money**, **Leaks**, and closes it as **Not a leak**. It does not close by itself. The steps are in Leaks (`money/leaks`).
 
-**Goods got spoilt. Must I count to take them off?** No. Use **Record stock** beside the item, or type `2 plates of jollof rice spoilt`. That is not a count, so it does not become a leak.
+**Goods got spoilt. Must I count to take them off?** No. Open the item and use **Record stock**, or type `2 plates of jollof rice spoilt`. That is not a count, so it does not become a leak.
 
 ## Related
 

@@ -44,7 +44,7 @@ Every change is saved at once. There is no Save button for the whole page.
 
 ## Where to find it
 
-- **Web:** in the menu, under Selling, choose **Orders**, then **Settings** at the top of the page.
+- **Web:** in the menu, under Selling, choose **Orders**, then **Settings**, beside **All customer orders** near the top of the page.
 - **Phone:** tap the **Orders** tab, then the gear at the top.
 - **Chat:** Orders settings is not in chat. Typing `orders settings` does not open it. Use the web or the phone.
 

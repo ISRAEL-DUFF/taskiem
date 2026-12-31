@@ -90,7 +90,7 @@ You cannot do this by typing to Taskiem. Use the web.
 2. Type your **Business name**. Your **Page address** fills in from it. Change it if you want.
 3. Fill in what you want under **Business card**: **Tagline**, **About**, **Area**, **Address**, **Phone** and **WhatsApp number**. **Preview** at the side shows roughly how it looks.
 4. Under **Opening hours**, tick each day you open and set the times.
-5. Press **Save draft**.
+5. Press **Save draft**. It is above the preview, or at the top of the page on a smaller screen.
 6. Under **Catalogue**, press **Make my catalogue** and add what you sell.
 
 **On the phone**
@@ -133,8 +133,6 @@ Type `publish` to Taskiem, then reply `yes`.
 **To undo it:** you cannot unpublish. Close the page for now instead.
 
 ### Change what the page says
-
-**Be careful if your products have sizes, colours or extras.** Today, saving this page on the web, even for one word, takes them off every product in the shop. If you sell that way, do not save here until Taskiem has put this right. Opening hours can be changed safely by typing in chat.
 
 **On the web**
 

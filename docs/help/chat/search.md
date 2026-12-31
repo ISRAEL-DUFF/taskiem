@@ -20,7 +20,7 @@ There are three places to search, and each finds different things.
 
 | Search | What it finds |
 | --- | --- |
-| **Search everything** (the magnifying glass) | Things to do, chats, products, services, invoices and bills, orders, customers, and saved things. Not the words inside messages. |
+| **Search everything** (at the top of the page, or a magnifying glass) | Things to do, chats, products, services, invoices and bills, orders, customers, and saved things. Not the words inside messages. |
 | The box in the list of chats | Chats, words inside messages, and businesses on Taskiem to link with. |
 | The magnifying glass inside a chat with a linked business | Words inside that one chat, or the messages of a day. |
 
@@ -44,7 +44,7 @@ There are three places to search, and each finds different things.
 
 **Search everything**
 
-- **Web:** press the magnifying glass at the top of **Home**, or at the top of the list in **Chat**.
+- **Web:** on a computer, press **Search everything** at the top of the page, or hold **Ctrl** and press **K** (**Command** and **K** on a Mac). It is on every page but **Chat** and the workflow builder. In **Chat**, press the magnifying glass at the top of the list. On a small screen, there is also one at the top of **Home**.
 - **Phone:** tap the magnifying glass at the top of the **Chats** tab or the **Today** tab.
 
 **The box in the list of chats**
@@ -81,9 +81,9 @@ A customer's name is hidden in the results for invoices and orders, as "L••�
 
 **On the web**
 
-1. Press the magnifying glass at the top of **Home** or of **Chat**.
+1. Press **Search everything** at the top of the page. In **Chat**, or on a small screen's **Home**, press the magnifying glass.
 2. Type a name, a number or a state, such as `INV-0002`, `rice` or `overdue`.
-3. Press what you want.
+3. Press what you want. In the search at the top of the page, **Enter** opens the first one, and the down key goes through the others.
 
 **On the phone**
 
@@ -99,7 +99,7 @@ A customer's name is hidden in the results for invoices and orders, as "L••�
 
 **On the web**
 
-1. Press the magnifying glass at the top of **Home** or of **Chat**.
+1. Press **Search everything** at the top of the page. In **Chat**, or on a small screen's **Home**, press the magnifying glass.
 2. Under the box, press a kind, such as **Orders**.
 3. Type your words.
 
@@ -117,7 +117,7 @@ A customer's name is hidden in the results for invoices and orders, as "L••�
 
 **On the web**
 
-1. Press the magnifying glass at the top of **Home** or of **Chat**.
+1. Press **Search everything** at the top of the page. In **Chat**, or on a small screen's **Home**, press the magnifying glass.
 2. Type what you want to do, such as `add rider` or `today`.
 3. Under **Actions**, press the line, such as **Add a rider** or **Today's sales**.
 4. If a form opens, fill it in and press its button.

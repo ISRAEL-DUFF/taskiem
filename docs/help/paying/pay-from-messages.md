@@ -337,7 +337,7 @@ Taskiem warns you when the same amount went to them in the last day. On a list, 
 
 **Can I collect people from many chats?** Yes. It is one list, from any chat.
 
-**Where are the people I paid?** In **Lists paid before**, at the bottom of **Pay people** on the web.
+**Where are the people I paid?** In **Lists paid before**, on **Pay people** on the web, below the payments.
 
 **Does the person see that I added them?** No.
 

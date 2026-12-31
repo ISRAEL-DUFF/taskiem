@@ -40,7 +40,7 @@ This page also shows how to link a staff member to their own bank account, so th
 
 ## Where to find it
 
-- **Web, the limits:** in the menu, under Money, choose **Pay people**. Go down to **What staff may pay**.
+- **Web, the limits:** in the menu, under Money, choose **Pay people** and find **What staff may pay**. It is beside the list while no payment is open, or at the bottom of the page on a smaller screen.
 - **Phone, the limits:** open the **Chats** tab, then **Taskiem**. Type `menu`, tap **Pay**, then **Your payments**. Go down to **What others may pay**.
 - **Web, a staff member's account:** in the menu, under Team, choose **Staff**, and press the person's name. Look for **Where we pay them**.
 - **Phone, a staff member's account:** tap the **Today** tab, then **Your team**, then **Staff**, and tap the person. Look for **Where we pay them**.
@@ -68,8 +68,8 @@ Do this once. The role can only be made on the web. Anybody who has it can send 
 2. Beside **Roles**, press **New role**.
 3. Under **Name**, type a short name in small letters, such as `payer`.
 4. Under **Permissions**, tick **money.pay**. Press **Save**.
-5. Press **Add member**. Under **Email**, type the email that shows under their name on this page.
-6. Under **Roles**, tick your new role. Untick **viewer** if they do not need it. Press **Add**. They keep the roles they had.
+5. Press **Invite someone**. Under **Email**, type the email that shows under their name on this page.
+6. Under **Roles**, tick your new role. Untick **viewer** if they do not need it. Press **Send the invitation**. No email goes, because they are in already. They keep the roles they had.
 7. Set the role's limit. Until you do, every payment waits for you.
 
 **On the phone**
@@ -88,7 +88,7 @@ You cannot do this by typing.
 
 **On the web**
 
-1. In the menu, under Money, choose **Pay people**. Go down to **What staff may pay**.
+1. In the menu, under Money, choose **Pay people**. Find **What staff may pay** beside the list, or at the bottom of the page on a smaller screen. If a payment is open beside the list, close it first.
 2. Press **Change** beside the role.
 3. Type **One payment, at most**, such as 30,000 or 30k.
 4. Type **A day's total, at most**, such as 50,000. It cannot be less than one payment.
@@ -257,7 +257,7 @@ Messages on WhatsApp, Telegram and Slack, and phone notifications, may not be on
 
 ### I can't see What staff may pay
 
-Only an owner sees it. If you are an owner and the web says "Only owners may pay. To let a role pay, allow it to pay people under Members, then set its limit here.", no role may pay yet.
+Only an owner sees it. On the web, if a payment is open beside the list, close it: **What staff may pay** then stands in its place. If you are an owner and the web says "Only owners may pay. To let a role pay, allow it to pay people under Members, then set its limit here.", no role may pay yet.
 
 ### Every payment by my staff waits for me
 

@@ -62,7 +62,7 @@ The **Stock** part of Taskiem must be on. WhatsApp and Telegram may not be on ye
 
 **On the web**
 
-1. Open the Stock page and press **Record a sale**.
+1. Open the Stock page and press **Record a sale**. Or, on a computer, press **New** at the top of any page but **Chat**, then **Sale**.
 2. Under **What was sold**, choose the item. The number beside it is how many you have left.
 3. Under **How many**, type how many. It starts at 1.
 4. For a special price, type it under **Price for one (₦)**. Leave it empty for the usual price.
@@ -203,7 +203,7 @@ You cannot ask for a receipt by typing. Use the button on the card.
 
 ### Undo a wrong sale
 
-Use this for a sale recorded by mistake. It cannot be reversed, but you can record the right sale after. An owner, an admin, a shift manager, a cashier or a builder can do it. A sale on credit needs an owner, an admin or a shift manager.
+Use this for a sale recorded by mistake. You cannot take the undo back, but you can record the right sale after. An owner, an admin, a shift manager, a cashier or a builder can do it. A sale on credit needs an owner, an admin or a shift manager.
 
 **On the web**
 

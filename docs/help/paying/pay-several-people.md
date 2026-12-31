@@ -48,7 +48,7 @@ To pay only one person, use Pay someone (`paying/pay-someone`).
 - **Phone:** tap the **Wallet** tab, tap **Send**, then **Several people**.
 - **Chat:** type `pay these` to Taskiem, with the list under it.
 
-Your old lists are at the bottom of **Pay people** on the web. On the phone, type `payments` in your chat with Taskiem, tap **Your payments**, and look under **Paid together**.
+Your old lists are on **Pay people** on the web, below the payments, under **Lists paid before**. On the phone, type `payments` in your chat with Taskiem, tap **Your payments**, and look under **Paid together**.
 
 ## Who can use it
 

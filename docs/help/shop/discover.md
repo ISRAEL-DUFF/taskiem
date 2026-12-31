@@ -40,7 +40,7 @@ Example: Chinedu lives in Yaba and wants jollof rice. He opens **Discover**, typ
 
 ## Where to find it
 
-- **Web:** **Settings** in the menu, go down to **Discover**, then press **Open Discover**.
+- **Web:** in the menu, under **Settings**, choose **Secrets & settings**, then **Discover**.
 - **Phone:** **Settings**, then under **Customers**, tap **Discover**.
 - **Chat:** not in chat. If you type `turn off discover`, Taskiem does not understand it.
 - **To look for a business, web:** open the list of your businesses at the top, choose **You**, then **Discover** in the menu.
@@ -60,7 +60,7 @@ A business can be in Discover without a shop page. Its listing then has no **The
 
 **On the web**
 
-1. In **Settings**, under **Discover**, press **Open Discover**.
+1. In the menu, under **Settings**, choose **Secrets & settings**, then **Discover**.
 2. Turn **Found by the public in the Taskiem app** on or off.
 
 **On the phone**
@@ -187,7 +187,7 @@ Open the business in **Discover**, tap **Report** with its name, choose what is 
 - **Starts as:** on when your shop page is published or other businesses can find you in Explore. Otherwise off.
 - **When you change it:** it saves at once. Your choice stays, even if you later publish your page or take it down.
 - **Who can change it:** an owner or an admin.
-- **Where:** web: **Settings**, **Open Discover**. Phone: **Settings**, **Discover**.
+- **Where:** web: **Settings**, **Secrets & settings**, **Discover**. Phone: **Settings**, **Discover**.
 
 ### Category
 

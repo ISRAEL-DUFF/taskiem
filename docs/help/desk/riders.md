@@ -118,7 +118,7 @@ Do this when the page still says **By SMS until they tap the link**.
 
 **On the web**
 
-1. Find the rider and press **Send the link again**. The rider gets another text message.
+1. Find the rider and press **Send the link again**. On a wide screen, press their name first. The rider gets another text message.
 
 **On the phone**
 
@@ -156,7 +156,7 @@ Chat does not show the link. Use the web or the phone.
 
 **On the web**
 
-1. Find the rider and press **Change**.
+1. Find the rider and press **Change**. On a wide screen, press their name first.
 2. Change the name, the areas, the fee or **On leave**.
 3. Press **Save**.
 
@@ -179,7 +179,7 @@ To use another phone number, retire the rider and add the new number.
 
 **On the web**
 
-1. Press **Change** beside the rider.
+1. Find the rider and press **Change**. On a wide screen, press their name first.
 2. Tick **On leave: keep them, but offer them nothing**, then press **Save**.
 
 **On the phone**
@@ -201,7 +201,7 @@ Do this when somebody no longer delivers for you. Taskiem does not check whether
 
 **On the web**
 
-1. Press **Retire** beside the rider.
+1. Find the rider and press **Retire**. On a wide screen, press their name first.
 2. Taskiem asks "Retire Musa? They are offered no more deliveries, and keep the ones they made." Agree.
 
 **On the phone**

@@ -39,6 +39,7 @@ A booking keeps its time from the moment the customer books, before you accept i
 - **No-show**: the customer did not come.
 - **Reference**: the booking's own number, such as AD-7QX4KD.
 - **Upcoming bookings**: the list of bookings from today on.
+- **Week**: on a wide screen on the web, seven days beside each other with the bookings in them.
 - **Move**: give the booking another day or time.
 
 ## Where to find it
@@ -68,8 +69,8 @@ Pages open to the public, WhatsApp, Telegram, text messages and email may not be
 **On the web**
 
 1. In the menu, under Selling, choose **Storefront**, then **Bookings** at the top.
-2. Under **Show**, choose **This week** or **Next 30 days**. It starts on **Next 30 days**.
-3. Each booking shows its time, the service, its state, part of the customer's name and phone number, and its reference.
+2. On a wide screen, choose **Week** or **List**. **Week** shows seven days beside each other, each booking at its time. The arrows go to the week before or after, and **This week** comes back. A smaller screen shows only the list.
+3. In the list, under **Show**, choose **This week** or **Next 30 days**. It starts on **Next 30 days**. Each booking shows its time, the service, its state, part of the customer's name and phone number, and its reference.
 4. For the full name and number, press the booking to open it, then **Show customer's details**. Taskiem keeps a record that you looked.
 
 **On the phone**
@@ -124,7 +125,7 @@ The customer is told the new time. You can choose a time outside your booking ho
 **On the web**
 
 1. In the menu, under Selling, choose **Storefront**, then **Bookings**.
-2. Press **Move** beside the booking.
+2. Press **Move** beside the booking in the list. In the week, press the booking first.
 3. Choose the **New date** and the **New time**.
 4. Press **Move**.
 
@@ -151,7 +152,7 @@ The customer is told and the time is free for others at once. You cannot bring t
 **On the web**
 
 1. In the menu, under Selling, choose **Storefront**, then **Bookings**.
-2. Press **Cancel** beside the booking.
+2. Press **Cancel** beside the booking in the list. In the week, press the booking first.
 3. Press **Cancel the booking**. **Keep it** leaves it as it was.
 
 You cannot give a reason on the web. If you want to, do it on the phone.
@@ -347,7 +348,7 @@ A reminder is not sent when its time had already passed when the booking was mad
 - It does not send money back when you cancel.
 - It has no calendar for each member of staff. All your services share one calendar.
 - It does not let you change the reminder times or the words of the messages.
-- The **Bookings** page goes no further than the next 30 days. In chat, type `bookings` and the date for a later day.
+- The list on the **Bookings** page goes no further than the next 30 days. For a later day, use **Week** on a wide screen and press the arrow. In chat, type `bookings` and the date for a later day.
 
 ## Questions people ask
 

@@ -74,7 +74,7 @@ The page needs Paystack, Flutterwave, Moniepoint or OPay to be connected. Taking
 1. In the menu, under Money, choose **Money**, then **Paid to your bank**.
 2. Under **Not paid out yet**, see what each company still holds.
 3. Under **Payouts**, see each payout, its day and how it stands. **Show older** shows more.
-4. Press a payout to open it. You see what **Customers paid**, the company's charges, what else was taken off such as refunds, and the **Payout number**.
+4. Press a payout to open it. It opens beside the list, or on its own page on a smaller screen. You see what **Customers paid**, the company's charges, what else was taken off such as refunds, and the **Payout number**.
 5. Under **Sales in it**, press a sale to open its transaction.
 
 **On the phone**

@@ -36,7 +36,7 @@ This page also explains the card and the bar in your chat with Taskiem that coun
 - **Every order**: one message for each order.
 - **Summaries when busy**: one message for each order on a quiet day, and one message for many when it is busy.
 - **Only what needs me**: no message for each new order that someone else is told of, no summaries, and no message at the end of the day.
-- **The bell**: the list of notifications in Taskiem on the web, at the top of the menu. It has a number when something is new.
+- **The bell**: the list of notifications in Taskiem on the web, at the top of the page. It has a number when something is new.
 - **Need you**: orders waiting to be accepted.
 - **Today's orders**: a card in your chat with Taskiem that counts the day's orders.
 - **Accepted by themselves**: orders that auto-accept took. Nobody pressed Accept.
@@ -133,7 +133,7 @@ The card and the bar are only in the Taskiem app. In WhatsApp, Telegram or Slack
 
 **On the web**
 
-1. Press the bell at the top of the menu.
+1. Press the bell at the top of the page.
 2. Find the message with the day's name, such as "Monday: 188 orders". Under it is, for example, "₦1,021,500 · 182 done · 4 cancelled".
 
 **On the phone**

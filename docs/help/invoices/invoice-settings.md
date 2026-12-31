@@ -185,7 +185,7 @@ This is for debts you write down in chat. The due date of an invoice you send is
 
 **On the web**
 
-1. In the menu, choose **Invoices**, then **Settings**. Go down to **Credit terms**.
+1. In the menu, choose **Invoices**, then **Settings**. Find **Credit terms**.
 2. Under **Customers have**, choose **Same day**, **7 days**, **14 days**, **30 days**, **No fixed time** or **Other**. For **Other**, type the days.
 3. Under **Due by**, choose **End of the day** or **A time**.
 4. To move debts you already wrote down, tick **Change open debts too**.

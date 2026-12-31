@@ -91,8 +91,8 @@ Taking an order a linked business sends you, from accepting it to agreeing what 
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Orders from linked businesses | Screen | Orders, "All linked orders" | Orders tab, "From linked businesses" | No | `linked/orders-from-linked-businesses.md` | Written | `route:/trade-orders` `phone:chat/trade_orders_page#TradeOrdersPage` |
-| One order from a linked business | Screen | Orders from linked businesses, an order | Orders from linked businesses, an order | The order's card | `linked/orders-from-linked-businesses.md` | Written | `route:/trade-orders/:id` `phone:chat/trade_orders_page#TradeOrderPage` `phone:chat/order_view#_TradeOrderView` |
+| Orders from linked businesses | Screen | Orders, "All linked orders" | Orders tab, "From linked businesses" | No | `linked/orders-from-linked-businesses.md` | Written | `route:/trade-orders/:id?` `phone:chat/trade_orders_page#TradeOrdersPage` |
+| One order from a linked business | Screen | Orders from linked businesses, an order | Orders from linked businesses, an order | The order's card | `linked/orders-from-linked-businesses.md` | Written | `route:/trade-orders/:id?` `phone:chat/trade_orders_page#TradeOrderPage` `phone:chat/order_view#_TradeOrderView` |
 | Accept a linked business's order | Action | The order, "Accept" | The order, "Accept" | Tap "Accept" | `linked/orders-from-linked-businesses.md` | Written | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/order_view#_TradeOrderView` |
 | Change how many you can supply, or your prices | Action | The order, "Change" | The order, "Change" | No | `linked/orders-from-linked-businesses.md` | Written | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/trade_orders_page#_ChangeSheet` |
 | Decline the order and say why | Action | The order, "Decline" | The order, "Decline" | Tap "Decline" | `linked/orders-from-linked-businesses.md` | Written | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/trade_orders_page#_DeclineSheet` |

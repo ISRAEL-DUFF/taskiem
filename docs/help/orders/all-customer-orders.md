@@ -116,7 +116,7 @@ The **Orders** part of Taskiem must be on for your business. An owner turns it o
 1. In the menu, choose **Orders**, then **All customer orders**.
 2. Beside **Show**, choose **All**, or the status you think it has, such as **Completed**.
 3. Look for the reference, the items, or the end of the phone number.
-4. Press the order to open it.
+4. Press the order to open it. It opens beside the list, or on its own page on a smaller screen.
 
 **On the phone**
 

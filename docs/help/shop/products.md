@@ -286,7 +286,7 @@ If your products are already in a table on Taskiem, your page can read them from
 2. Open **Use a table you already have**. Once you have a catalogue, it is called **Catalogue settings**.
 3. Choose the table under **Catalogue table**.
 4. Say which column holds the name. The other columns are optional.
-5. Press **Save draft** at the top, then **Publish**.
+5. Press **Save draft**, then **Publish**.
 
 **On the phone**
 

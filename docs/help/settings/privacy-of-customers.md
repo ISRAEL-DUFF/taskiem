@@ -79,7 +79,7 @@ Each of these is for good. Check that you do not still need it, for an order tha
 
 **On the web**
 
-1. **Saved things:** choose **Settings**, **Secrets & settings**. Under **Saved**, press **Open saved accounts**. Find the person, press **Remove**, then **Remove** again.
+1. **Saved things:** choose **Settings**, **Secrets & settings**. Press **Saved accounts**. Find the person, press **Remove**, then **Remove** again.
 2. **People you message:** choose **Settings**, **Secrets & settings**, and go down to **People you message**. Press **Remove** beside the person.
 3. **Voice notes:** in **Chat**, open the customer's chat. Press the arrow on a voice note, then **Delete the recording**.
 

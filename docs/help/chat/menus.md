@@ -40,7 +40,7 @@ The menu shows only what your role allows, and only the parts of Taskiem your bu
 
 ## Where to find it
 
-- **Web:** in the menu at the side, choose **Chat**, then **Taskiem**. Type `menu`. Or press the four small squares beside the message box (**Open tools**), then **What would you like to do?**. **Home** also shows topics under **What would you like to do?**.
+- **Web:** in the menu at the side, choose **Chat**, then **Taskiem**. Type `menu`. Or press the four small squares beside the message box (**Open tools**), then **What would you like to do?**. **Home** also shows topics, under its top part.
 - **Phone:** tap the **Chats** tab, then **Taskiem**. Type `menu`. Or tap the four small squares beside the message box, then **Ask Taskiem**. **Today** also shows a few topics, with **More** for the rest.
 - **Chat:** on WhatsApp, Telegram or Slack, send `menu`.
 

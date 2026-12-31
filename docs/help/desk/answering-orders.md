@@ -43,7 +43,7 @@ A manager can also give an order to another sales person.
 
 ## Where to find it
 
-- **Web:** in the menu, under **E-commerce**, choose **Desk**, then press **Open and call** on an order. A sales person sees the Desk as soon as they sign in.
+- **Web:** in the menu, under **E-commerce**, choose **Desk**, then press an order. On a smaller screen, press **Open and call** on it. A sales person sees the Desk as soon as they sign in.
 - **Phone:** a sales person's app opens on **Desk**. Tap an order. Owners and managers have no Desk page on the phone.
 - **Chat:** on the card of the order, in WhatsApp, Telegram or Slack, if you linked it.
 

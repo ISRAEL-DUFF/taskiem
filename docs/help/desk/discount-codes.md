@@ -66,7 +66,7 @@ A code does nothing until one of your order forms asks for it. That is the secon
 5. Type the **Percent off**, or the **Amount off (₦)**.
 6. If you want, fill in **Last day it works (optional)** and **How many orders may use it (optional)**.
 7. Press **Add**. You see "Added. Turn on codes for a form under More on this form."
-8. Go up to **Order forms**. Beside your form, press **More on this form**.
+8. Find **Order forms** on the same page. Beside your form, press **More on this form**.
 9. Tick **Ask buyers for a discount code** and press **Save**. The form changes for buyers at once.
 
 You do steps 8 and 9 once for each form. After that the form says **Takes codes**, and every code you add works on it.

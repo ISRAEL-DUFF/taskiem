@@ -39,7 +39,7 @@ The buttons, menus and pages of the web and the phone app are in English only. S
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Chat**, then **Taskiem**, and type `language`. For the whole business: open **Settings**, then **Secrets & settings**, press **Open voice**, then choose **Languages**.
+- **Web:** in the menu, choose **Chat**, then **Taskiem**, and type `language`. For the whole business: open **Settings**, then **Secrets & settings**, press **Voice**, then choose **Languages**.
 - **Phone:** tap the **Chats** tab, then **Taskiem**, and type `language`. For the whole business: open the microphone's menu, **Settings**, then **Languages**. If your app has no microphone at the bottom, use the web.
 - **Chat:** write `language` to Taskiem on WhatsApp, Telegram or Slack. Or type `account` and choose **Language**, which shows only when more than one language is on.
 
@@ -125,7 +125,7 @@ Only an owner or an admin can. The same choice is used for the messages your cus
 
 **On the web**
 
-1. In the menu, open **Settings**, then **Secrets & settings**. Under **Voice**, press **Open voice**.
+1. In the menu, open **Settings**, then **Secrets & settings**. Press **Voice**.
 2. Under **Hearing**, choose **Languages**.
 3. Tick a language to turn it on. One that says **Always on** is on already and cannot be turned off.
 4. Under **I answer in**, choose the language.
@@ -162,7 +162,7 @@ You cannot do it in chat. The word `language` changes only your own.
 - **Starts as:** English only, unless a language says **Always on**.
 - **When you change it:** it works at once. If you turn a language off, the people who chose it get the business's language, and get theirs back if you turn it on again.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Secrets & settings**, **Open voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
+- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
 
 ### I answer in
 
@@ -171,7 +171,7 @@ You cannot do it in chat. The word `language` changes only your own.
 - **Starts as:** English.
 - **When you change it:** from the next message. Nobody is told.
 - **Who can change it:** an owner or an admin.
-- **Where:** on the web, **Settings**, **Secrets & settings**, **Open voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
+- **Where:** on the web, **Settings**, **Secrets & settings**, **Voice**, **Languages**. On the phone, the microphone's menu, **Settings**, **Languages**.
 
 ## Messages it sends
 
