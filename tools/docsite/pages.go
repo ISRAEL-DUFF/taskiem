@@ -85,6 +85,7 @@ var internal = []struct{ pattern, why string }{
 	{"help/settings/*", "the help manual's pages, published on a help site of their own, not here"},
 	{"help/paying/*", "the help manual's pages, published on a help site of their own, not here"},
 	{"help/team/*", "the help manual's pages, published on a help site of their own, not here"},
+	{"help/payroll/*", "the help manual's pages, published on a help site of their own, not here"},
 	{"help/desk/*", "the help manual's pages, published on a help site of their own, not here"},
 	{"help/coverage/*", "the help manual's lists of what exists and which page explains it, for the team"},
 }

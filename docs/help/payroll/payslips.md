@@ -56,7 +56,7 @@ You may also see a bonus, a loan or another deduction, as Payrolla has it.
 
 **Other staff** see other people's only with a role you made that has **payroll.read**. Preparing or approving payroll is not enough by itself. The ready-made roles, such as Admin and Shift manager, do not have it. Making your own roles may need a plan that has it.
 
-**Staff whose only role is Sales person, or the gate role at a school,** cannot open their payslip in Taskiem. Give them the PDF or a link.
+**Staff with only the gate role at a school** cannot open their payslip in Taskiem, because many people share the gate's phone. Give them the PDF or a link. Staff whose only role is Sales person open theirs from **My pay** on the desk.
 
 ## How to
 

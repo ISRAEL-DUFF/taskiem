@@ -30,7 +30,7 @@ A payroll is the pay of all your staff for one month or other pay period. Payrol
 ## Words you will see
 
 - **This month**: whether this month's payroll is prepared, and how far it has gone.
-- **Last paid** (web): the newest payroll, when everybody in it was paid. **Latest payroll** (web): the newest one, at any other step.
+- **Last paid** (web): the newest payroll, when everybody in it was paid. **Latest payroll** (web): the newest one that is not cancelled, at any other step.
 - **Before deductions**: the pay before tax, pension and other amounts are taken off. The big amount is what people take home, all together.
 - **Pay day**: the day Payrolla pays.
 - **Each payroll** (web) or **Runs** (phone): all your payrolls, newest first. A run is one payroll.
@@ -64,7 +64,7 @@ Payroll is the owner's alone, unless the business has a role of its own with one
 - "Prepare payroll"
 - "Approve and pay the payroll"
 
-Any of the three opens the page on the web. On the phone, **Payroll** shows only to somebody who has "See the payroll". An admin, a shift manager or a cashier does not see payroll without such a role. Roles of your own come only with some plans. See Members and roles (`team/members-and-roles`).
+Any of the three opens the page. On the phone, somebody with only "Prepare payroll" or "Approve and pay the payroll" finds **Payroll** on **You**. An admin, a shift manager or a cashier does not see payroll without such a role. Roles of your own come only with some plans. See Members and roles (`team/members-and-roles`).
 
 Somebody without it sees **My pay** in the menu on the web, for their own pay only. If they open the **Payroll** page they read "You do not have access to this. An owner can give it to you, under Team." In chat, `open payroll` answers "You can't open Payroll" with your business's name, and `payroll` is not understood.
 
@@ -96,7 +96,7 @@ Check the month on it. When this month's payroll is not prepared, the panel show
 2. Read the card: the amount, how many people, the pay day and the step.
 3. Choose **Open** to see each person. On WhatsApp, open the link.
 
-The chat always shows your newest payroll that is not cancelled, even if you type another month. For an older one, use the page.
+It shows your newest payroll that is not cancelled. For another month, name it: `payroll for november`.
 
 **What happens next:** nothing changes and nobody is told. You are only looking.
 
@@ -118,7 +118,7 @@ The chat always shows your newest payroll that is not cancelled, even if you typ
 
 **In chat**
 
-It cannot be done in chat. Use the page.
+Type the month: `payroll for november`, or `november 2026 payroll`. If there is none, you read "There's no payroll for November 2026."
 
 **What happens next:** the payroll opens, with each person's pay and whether they were paid.
 
@@ -192,7 +192,8 @@ The Payroll page sends nothing. Taskiem does send messages as a payroll moves:
 | **Payroll** is not in the menu (web), or is missing on the phone | Your role may not see payroll. On the phone it needs "See the payroll" | Ask the owner. If you may prepare or approve, open it on the web |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role has none of the payroll rights | Ask the owner. Your own pay is under **My pay** |
 | "Your payroll is worked out, approved and paid in Payrolla. Connect your business's Payrolla here…" (web) or "Pay everyone from here" (phone) | Payrolla is not connected | An owner connects it. See Connect Payrolla (`payroll/connect-payrolla`) |
-| "Payrolla is no longer connected." | The connection ended. In chat you can also read this when Payrolla was never connected | An owner opens **Payroll** and presses **Reconnect Payrolla**, or **Connect Payrolla** |
+| "Payrolla is no longer connected." | The connection ended | An owner opens **Payroll** and presses **Reconnect Payrolla** |
+| "Payrolla isn't connected yet. Connect it on the Payroll page." or "Ask the owner to connect it on the Payroll page." | Payrolla was never connected | An owner opens **Payroll** and presses **Connect Payrolla** |
 | "Payroll isn't connected right now. The owner has been told." | The connection ended, and you are not an owner | Tell the owner yourself too |
 | "Connect again in one step so you can run payroll here." | Payrolla was joined with a key. You can look, but not prepare or approve | An owner presses **Reconnect Payrolla** |
 | "No payroll in Payrolla yet. When one is worked out there, it shows here." (web) or "No payroll runs yet" (phone) | There is no payroll | Somebody who may prepare it presses **Prepare** and the month |

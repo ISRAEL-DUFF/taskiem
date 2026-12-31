@@ -48,7 +48,7 @@ Your photo, number, email and appearance on You, and signing out.
 | Get the code by SMS when WhatsApp does not bring it | Action | Change number, "Send it by SMS instead" | Change number, "Send by SMS instead" | No | `you/your-account.md` | To do | `web:pages/ChangeNumber#ChangeNumber` `phone:screens/you#ChangeNumberScreen` `api:POST /v1/me/phone/start` |
 | Your email, and whether it is confirmed | Screen | Settings, Your account, Email | No | No | `you/your-account.md` | To do | `route:/you/settings` |
 | Appearance: light, dark or as your device | Setting | Settings, Appearance | No on You (it is in a business's Settings and holds for the whole app) | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/signed_in#_AppearanceSheet` |
-| My pay, for staff paid by a business | Screen | No on You | Settings, Your account, My pay | No | `payroll/my-pay.md` | To do | `phone:screens/you#YouSettingsScreen` |
+| My pay, for staff paid by a business | Screen | No on You | Settings, Your account, My pay | No | `payroll/my-pay.md` | Written | `phone:screens/you#YouSettingsScreen` |
 | Voice: typing by voice and speaking, on You | Setting | No on You | Settings, Businesses, Voice | No | `you/your-account.md` | To do | `phone:screens/you#YouSettingsScreen` |
 | Sign out | Action | Settings, Sign out | Settings, Sign out | No | `settings/signing-in.md` | Written | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
 

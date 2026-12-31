@@ -77,33 +77,31 @@ Type `payroll team`. The chat gives names only, never the pay.
 
 ### Change somebody's pay
 
-On the web and on the phone, saving a new monthly pay does two more things. If the pay was split into basic, housing and transport, the split is removed. If no pension was taken from this person's pay, it is taken from now on. Both can change what they receive. To keep them as they are, change the pay in chat.
+If the pay is split into basic, housing and transport, the form shows the three parts. Change them too when you change the pay. Together they cannot be more than the monthly pay. **Pension is taken from this pay** stays as it was, unless you change it.
 
 **On the web**
 
 1. On **Team**, press **Change** on their line.
-2. Type the new **Monthly pay**.
+2. Type the new **Monthly pay**. To give or change the parts, use **Basic**, **Housing** and **Transport**, under **Split into basic, housing and transport**.
 3. Under **New pay starts**, choose the day.
 4. Press **Save**.
 
 **On the phone**
 
 1. On **Team**, tap the person, then **Change details or pay**.
-2. Type the new **Monthly pay**.
+2. Type the new **Monthly pay**, and the parts if you want them.
 3. Tap **New pay starts** and choose the day.
 4. Tap **Save**.
 
 **In chat**
 
-1. Type the person's name with 's, and the new amount: `raise Zainab's pay to 250k from january`. You can also say `reduce`, `change` or `set`. With no month, it starts today.
+1. Type the person's name with 's, and the new amount: `raise Zainab's pay to 250k from january`. You can also say `cut`, `reduce`, `change` or `set`, or only `Zainab's pay to 250k`. With no month, it starts today.
 2. Read the question. It shows the old pay, the new pay and the day.
 3. Press **Yes**.
 
-If the chat asks to record money spent, press **No**. Then write the message again, with the name, 's and the word pay.
-
 **What happens next:** you see "Their new pay starts 1 January 2027." Payrolla uses it when a payroll is worked out from that day. A payroll already locked does not change. Taskiem does not tell the person.
 
-**To undo it:** change it again to the old amount and day. If you need the split back, or no pension taken, change that in Payrolla.
+**To undo it:** change it again to the old amount, parts and day.
 
 ### Change a name, an email or a department
 
@@ -180,7 +178,7 @@ Type `end Musa's employment` or `remove Musa from payroll`, then press **Yes**.
 ## Messages it sends
 
 - **To the person, when you change their pay, name or department, or end their employment:** Taskiem sends nothing. Tell them yourself.
-- **To the owners, when somebody linked to Payrolla is removed from your staff in Taskiem:** "Still in Payrolla", asking if you want to end their employment there too. It comes in the bell on the web, and on their linked WhatsApp or Telegram, or else by email. The chat and the email can be turned off under **Setup problems**, on the web in **Settings**, **Notifications**. It ends nothing by itself: open **Team** and press **End employment**.
+- **To the owners, when somebody linked to Payrolla is removed from your staff in Taskiem:** "Still in Payrolla", asking if you want to end their employment there too. It comes in the bell on the web, and on their linked WhatsApp or Telegram, or else by email. The chat and the email can be turned off under **Setup problems**, on the web in **Settings**, **Notifications**. It ends nothing by itself. Its link opens **End employment** for that person.
 
 WhatsApp, Telegram and email may not be on yet for every business.
 
@@ -193,13 +191,13 @@ WhatsApp, Telegram and email may not be on yet for every business.
 | "Say when the new pay starts, like: from january, or from 1 january." | Use a month or a day with its month |
 | "There's no one called Ngozi in Payrolla." | Type `payroll team` and use the name you see |
 | "Musa Ali has left already." | Their employment ended. Bring them back in Payrolla |
-| A chat answer that basic, housing and transport add up to more than the new pay | Open the link and change the pay in the form. The split is then removed, and pension is taken |
+| A chat answer that basic, housing and transport add up to more than the new pay | Open the link and change the pay in the form, with smaller parts |
 | "That phone number doesn't look right." or "That email doesn't look right." | Check it and type it again |
 | "Payrolla has no such person or account change. It may have been removed." | Open the page again |
 | "You can't do that to the payroll here. Ask the owner." | Your role may not prepare the payroll |
 | "You do not have access to this. An owner can give it to you, under Team." | You need a role with **payroll.read** or **payroll.prepare** |
 | "Payrolla is no longer connected. Reconnect Payrolla." | The owner connects it again |
-| "Something went wrong on our side. Try again in a minute." | On the web, close the form, open it again and type it once more |
+| "Something went wrong on our side. Try again in a minute." | Wait a minute and press the button again |
 | "Payrolla did not answer just now; try again in a minute." | Wait a minute and try again |
 
 ### Save stays grey

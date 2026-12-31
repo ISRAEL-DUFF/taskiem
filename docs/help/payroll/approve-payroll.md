@@ -57,9 +57,9 @@ You need all three of these:
 
 An Approver in Payrolla can approve, reject and lock. Only an Owner there can pay before pay day, or send failed payments again.
 
-Somebody who may only see or prepare payroll sees no **Approve** button. They may see **Review and approve in Payrolla**, which works for them only if they have the right in Payrolla. In chat they read "You can't do that to the payroll here. Ask the owner."
+Somebody who may only see or prepare payroll sees no **Approve** button. While it waits they read "Waiting for approval. Those who approve payroll have been told." In chat they read "You can't do that to the payroll here. Ask the owner."
 
-On the phone, the Payroll page needs "See the payroll" too. Give both to somebody who approves on a phone.
+On the phone, somebody with only "Approve and pay the payroll" opens it from **You**, then **Payroll**.
 
 Connecting to Payrolla may not be on yet for every business. Neither may WhatsApp, Telegram or Slack.
 
@@ -69,7 +69,7 @@ Connecting to Payrolla may not be on yet for every business. Neither may WhatsAp
 
 Check the figures first: the total, the number of people, **Since** and the month, the bonuses, and each person's pay. After you approve, nobody can change the payroll or leave somebody out in Taskiem.
 
-Check **Team** too. Somebody with **No account yet** stops the payroll at the next step, when it is too late to leave them out.
+If it says "No account to be paid into:" with names, have it put right first. Those people stop the payroll at the next step, when it is too late to leave them out.
 
 **On the web**
 
@@ -152,9 +152,13 @@ This sends it back to be corrected. It needs no code, but your Payrolla account 
 
 **In chat**
 
-Type `reject payroll`, a comma, and why, all in one message: `reject payroll, Musa's bonus is wrong`. On WhatsApp, Telegram and Slack, pressing **Reject** only reminds you of these words. The reason alone is not understood.
+1. Type `reject payroll`, or press **Reject** on the card.
+2. Taskiem asks why. Type what needs fixing, such as `Musa's bonus is wrong`, or `stop` to leave it.
+3. Read the question and say `yes`.
 
-**What happens next:** you read "Sent back. Whoever prepared it is told, with your note." The payroll becomes **Draft** and nobody is paid. When it is corrected and worked out again, it waits for approval once more. Taskiem does not send you a second message then, so ask them to tell you.
+You can also write it all in one message: `reject payroll, Musa's bonus is wrong`.
+
+**What happens next:** you read "Sent back. Whoever prepared it is told, with your note." The payroll becomes **Draft**, nobody is paid, and its page says who sent it back and why. When it is corrected and worked out again, it waits for approval once more, and everybody who may approve gets its card again.
 
 **To undo it:** whoever may prepare payroll presses **Recalculate**. It waits for approval again.
 
@@ -214,7 +218,7 @@ Taskiem sends these to the Taskiem chat, and to one chat app the person linked: 
 
 | Message | Who gets it | When |
 | --- | --- | --- |
-| The payroll's card, with "Waiting for approval" | Everybody who may approve payroll | It is worked out for the first time |
+| The payroll's card, with "Waiting for approval" | Everybody who may approve payroll | It is worked out for the first time, and again each time it is corrected after somebody sent it back |
 | Such as "Sam Okafor sent back December 2026 payroll: Zainab was on leave" | Whoever prepared it | Somebody rejects it |
 | Such as "December 2026 payroll was approved by Sam Okafor in Payrolla." | Everybody who may approve. Whoever prepared it too, if it was sent back | Somebody approves it, sends it back or locks it in Payrolla itself |
 | Such as "December 2026 payroll is locked. Payrolla pays 3 people ₦307,050 on 31 Dec." | Everybody who may approve, and whoever prepared it | It is locked |
@@ -230,6 +234,7 @@ The code comes from Payrolla, not from Taskiem. Your staff are told nothing at t
 | "In Payrolla you can't approve payroll. Ask the owner to make you an Approver in Payrolla." | You are not an Owner or Approver there | The owner changes it in Payrolla |
 | "Payrolla has nowhere to send you a code yet. Ask the owner to add your phone in Payrolla." | Payrolla has no phone, email or authenticator app for you | The owner adds it in Payrolla |
 | "Some people have no account to be paid into: Chinedu Okoro. Add their account, or leave them out this month." | Somebody has no bank account in Payrolla. It shows when you lock | The payroll is approved, so nobody can be left out any more. Add the account on **Team**, have it approved, then lock. See Account changes (`payroll/account-changes`) |
+| "No account to be paid into: Chinedu Okoro." and what to do | Somebody has no bank account in Payrolla | Before you approve, add their account on **Team**, or have them left out this month |
 | "That code isn't right. Check it and type it again." | A digit is wrong, or it is an older code | Type the newest code |
 | "That code has expired. Send a new code." | More than 5 minutes passed | Press **Send a new code** |
 | "Too many wrong tries for that code. Send a new code." | It was typed wrong too many times | Press **Send a new code** |

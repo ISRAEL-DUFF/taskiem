@@ -311,8 +311,10 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
   final _amount = TextEditingController();
   final _reason = TextEditingController();
   final _key = SaveKey();
-  late String _who = widget.lines.firstOrNull?.employeeId ?? '';
-  String _type = 'bonus';
+  // Nobody and neither chosen: the first person, or a bonus, is never saved
+  // because the sheet began with it.
+  String _who = '';
+  String? _type;
 
   @override
   void dispose() {
@@ -333,18 +335,23 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
       searchHint: widget.lines.length > 5 ? 'Find a name' : null,
       choices: [for (final l in widget.lines) (l.employeeId, l.name, naira(l.netKobo))],
     );
-    if (id != null && mounted) setState(() => _who = id);
+    if (id != null && mounted) setState(() => (_who = id, error = null));
   }
 
   Future<void> _save() async {
     final kobo = payrollKobo(_amount.text);
     final reason = _reason.text.trim();
-    if (kobo == null || reason.isEmpty || _who.isEmpty) {
+    final type = _type;
+    if (_who.isEmpty || type == null) {
+      setState(() => error = _who.isEmpty ? 'Say who it is for.' : 'Say if it is a bonus or a deduction.');
+      return;
+    }
+    if (kobo == null || reason.isEmpty) {
       setState(() => error = 'Say how much, and why.');
       return;
     }
     await sending(() async {
-      return widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key.of([_who, _type, kobo, reason])));
+      return widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: type, amountKobo: kobo, reason: reason, key: _key.of([_who, type, kobo, reason])));
     });
   }
 
@@ -355,7 +362,7 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
       fit: true,
       title: 'A bonus or deduction',
       wrong: error,
-      action: busy ? 'Adding…' : (bonus ? 'Add the bonus' : 'Add the deduction'),
+      action: busy ? 'Adding…' : (bonus ? 'Add the bonus' : _type == null ? 'Add it' : 'Add the deduction'),
       onAction: busy ? null : () => unawaited(_save()),
       second: 'Cancel',
       secondUnder: true,
@@ -371,11 +378,11 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
                 child: TkPickBox(label: 'Who it is for', shown: _whoName.isEmpty ? 'Choose…' : _whoName, empty: _whoName.isEmpty, face: _whoName, onTap: () => unawaited(_pick())),
               ),
               const SizedBox(height: 20),
-              TkChoiceChips<String>(label: 'Which', chips: const [('bonus', 'A bonus'), ('deduction', 'A deduction')], on: _type, onPick: (v) => setState(() => _type = v)),
+              TkChoiceChips<String?>(label: 'Which', chips: const [('bonus', 'A bonus'), ('deduction', 'A deduction')], on: _type, onPick: (v) => setState(() => (_type = v, error = null))),
               const SizedBox(height: 18),
               TkKitField(
                 label: 'How much?',
-                hint: 'Before tax: tax and pension apply as usual.',
+                hint: bonus ? 'Before tax: tax and pension apply as usual.' : (_type == null ? null : 'Taken from what they are paid this month.'),
                 child: TkTextBox(key: const ValueKey('payroll-adjust-amount'), controller: _amount, money: true, prefix: '₦', figure: 31),
               ),
               const SizedBox(height: 17),
@@ -756,7 +763,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
     final changes = got?.changes;
     final changed = changes == null ? const <Widget>[] : _changes(changes);
     final pay = got?.payment;
-    final short = pay == null ? got?.funding : null;
+    final short = pay == null || pay.status == 'SCHEDULED' ? got?.funding : null;
     final adjustments = got?.adjustments ?? const [];
     final out = got?.exclusions ?? const [];
     return TkPageScreen(
@@ -782,7 +789,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
         if (got?.notWorkedOut != null)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
-            title: 'Not worked out yet',
+            title: got?.sentBack ?? false ? 'Sent back' : 'Not worked out yet',
             sub: got!.notWorkedOut,
             subLines: 6,
             color: look.orange,
@@ -790,6 +797,15 @@ class _PayrollRunPageState extends State<_RunOpen> {
             // The green has it while nothing else is to be done there.
             button: (may?.prepare ?? false) && !(r?.status == 'DRAFT' && next == null) ? 'Recalculate' : null,
             onPressed: _compute,
+          ),
+        if (got?.noAccount != null)
+          TkCallout(
+            key: const ValueKey('payroll-no-account'),
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'No account to be paid into',
+            sub: got!.noAccount!.words,
+            subLines: 8,
+            color: look.orange,
           ),
         if (short != null && short.shortByKobo > 0)
           TkCallout(
@@ -1104,7 +1120,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
     final said = [
       if (pay != null && pay.status != 'NOT_SCHEDULED' && pay.status != 'SCHEDULED')
         TkSlipSmall(pay.words, key: const ValueKey('payroll-card-payment'), size: 14, ink: pay.tone == 'ok' ? paper.good : paper.warn),
-      if (pay == null && (got?.funding?.shortByKobo ?? 0) > 0) TkSlipSmall('Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', size: 14, ink: paper.warn),
+      if ((pay == null || pay.status == 'SCHEDULED') && (got?.funding?.shortByKobo ?? 0) > 0) TkSlipSmall('Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', size: 14, ink: paper.warn),
       if (_said != null) Semantics(liveRegion: true, child: TkSlipSmall(_said!, size: 14)),
     ];
     void open() => unawaited(_push(context, PayrollRunPage(auth: widget.auth, run: r.runId, summary: r, backLabel: 'Back to the chat')));

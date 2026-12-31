@@ -24223,7 +24223,7 @@ class GetPayrollResponseThisMonth {
 }
 
 class GetPayrollRunResponse {
-  const GetPayrollRunResponse({this.adjustments, this.approvalUrl, this.changes, required this.connection, required this.counts, this.exclusions, this.funding, required this.lines, this.may, this.notWorkedOut, this.payment, this.paysOn, required this.run});
+  const GetPayrollRunResponse({this.adjustments, this.approvalUrl, this.changes, required this.connection, required this.counts, this.exclusions, this.funding, required this.lines, this.may, this.noAccount, this.notWorkedOut, this.payment, this.paysOn, required this.run, this.sentBack});
 
   final List<GetPayrollRunResponseAdjustmentsItem>? adjustments;
   final String? approvalUrl;
@@ -24234,7 +24234,11 @@ class GetPayrollRunResponse {
   final GetPayrollRunResponseFunding? funding;
   final List<GetPayrollRunResponseLinesItem> lines;
   final GetPayrollRunResponseMay? may;
-  /// A DRAFT run: Payrolla couldn't work it out, in words, with Recalculate
+  /// A run not yet locked: the people with no account to be paid into, and what
+  /// to do about it
+  final GetPayrollRunResponseNoAccount? noAccount;
+  /// A DRAFT run: Payrolla couldn't work it out, or who sent it back and why
+  /// (sent_back), in words, with Recalculate
   final String? notWorkedOut;
   /// After locking (P4b-4): what is happening to the payment, in words ("Pays
   /// on 28 Nov", "Waiting for money: short by ₦120,000", "Paying", "Paid",
@@ -24242,6 +24246,8 @@ class GetPayrollRunResponse {
   final GetPayrollRunResponsePayment? payment;
   final String? paysOn;
   final GetPayrollRunResponseRun run;
+  /// not_worked_out says who sent the payroll back and why
+  final bool? sentBack;
 
   factory GetPayrollRunResponse.fromJson(Map<String, dynamic> j) => GetPayrollRunResponse(
         adjustments: j['adjustments'] == null ? null : (j['adjustments'] as List).map((e) => GetPayrollRunResponseAdjustmentsItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -24253,10 +24259,12 @@ class GetPayrollRunResponse {
         funding: j['funding'] == null ? null : GetPayrollRunResponseFunding.fromJson(j['funding'] as Map<String, dynamic>),
         lines: (j['lines'] as List).map((e) => GetPayrollRunResponseLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         may: j['may'] == null ? null : GetPayrollRunResponseMay.fromJson(j['may'] as Map<String, dynamic>),
+        noAccount: j['no_account'] == null ? null : GetPayrollRunResponseNoAccount.fromJson(j['no_account'] as Map<String, dynamic>),
         notWorkedOut: j['not_worked_out'] == null ? null : j['not_worked_out'] as String,
         payment: j['payment'] == null ? null : GetPayrollRunResponsePayment.fromJson(j['payment'] as Map<String, dynamic>),
         paysOn: j['pays_on'] == null ? null : j['pays_on'] as String,
         run: GetPayrollRunResponseRun.fromJson(j['run'] as Map<String, dynamic>),
+        sentBack: j['sent_back'] == null ? null : j['sent_back'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -24269,10 +24277,12 @@ class GetPayrollRunResponse {
         'funding': ?funding?.toJson(),
         'lines': lines.map((e) => e.toJson()).toList(),
         'may': ?may?.toJson(),
+        'no_account': ?noAccount?.toJson(),
         'not_worked_out': ?notWorkedOut,
         'payment': ?payment?.toJson(),
         'pays_on': ?paysOn,
         'run': run.toJson(),
+        'sent_back': ?sentBack,
       };
 }
 
@@ -24520,6 +24530,25 @@ class GetPayrollRunResponseMay {
         'linked': linked,
         'prepare': prepare,
         'reconnect': reconnect,
+      };
+}
+
+/// A run not yet locked: the people with no account to be paid into, and what
+/// to do about it
+class GetPayrollRunResponseNoAccount {
+  const GetPayrollRunResponseNoAccount({required this.people, required this.words});
+
+  final List<String> people;
+  final String words;
+
+  factory GetPayrollRunResponseNoAccount.fromJson(Map<String, dynamic> j) => GetPayrollRunResponseNoAccount(
+        people: (j['people'] as List).map((e) => e as String).toList(),
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'people': people.map((e) => e).toList(),
+        'words': words,
       };
 }
 

@@ -44,8 +44,9 @@ String _str(Object? v) => v is String ? v : '';
 
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
 
-/// Whether [auth] is shown payroll: it says what people earn.
-bool maySeePayroll(Auth auth) => auth.me?.personal != true && auth.can('payroll.read');
+/// Whether [auth] is shown payroll: each payroll right comes with seeing it
+/// (api/auth.go PermPayrollSee).
+bool maySeePayroll(Auth auth) => auth.me?.personal != true && auth.can('payroll.read|payroll.prepare|payroll.approve');
 
 /// Opens Payroll.
 Future<void> openPayroll(BuildContext context, Auth auth, {String backLabel = 'Back', ChatLive? live}) =>
@@ -272,7 +273,8 @@ class _PayrollPageState extends State<_PayrollOpen> {
     if (month != null && month.run == null && (got.mayPrepare ?? false)) {
       return PayrollPrepare(auth: _auth, month: month, company: company, onChanged: () => unawaited(_load()));
     }
-    final r = month?.run ?? _runs.firstOrNull;
+    // This month's, or the latest that was not cancelled.
+    final r = month?.run ?? _runs.where((r) => r.status != 'CANCELLED').firstOrNull;
     return r == null ? null : _green(r, company);
   }
 
@@ -350,7 +352,7 @@ class _PayrollPageState extends State<_PayrollOpen> {
             children: [
               TkListRow(title: 'Team', sub: 'Everyone, their pay and account', icon: 'b-person', trailing: const TkGoes(), onTap: () => unawaited(openPayrollTeam(context, _auth))),
               TkListRow(title: 'Account changes', sub: 'New accounts waiting for approval', icon: 'b-bank', trailing: const TkGoes(), onTap: () => unawaited(openPayrollChanges(context, _auth, live: _page.live))),
-              TkListRow(
+              if (_auth.can('payroll.read')) TkListRow(
                 title: 'Staff in Payrolla',
                 sub: 'Who each of your staff is there',
                 icon: 'b-swap',

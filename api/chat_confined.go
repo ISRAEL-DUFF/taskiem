@@ -22,6 +22,9 @@ var confinedWords = []string{"cancel", "stop", "start", "unlink", "sign in", "si
 	"password", "set password", "set a password", "choose password", "choose a password", "change password", "new password",
 	"sign out everywhere", "log out everywhere", "sign out all", "sign out of the web", "pin", "chat pin", "set pin", "set my pin", "change pin"}
 
+// ownPayWords open My pay, as chat_office_find.go has them.
+var ownPayWords = []string{"my pay", "payslip", "payslips", "salary account"}
+
 // waConfined answers a person whose role works one screen when what they
 // wrote is for more than that; false for what is theirs.
 func (s *Server) waConfined(ctx context.Context, c *chat, text string) (bool, error) {
@@ -34,6 +37,8 @@ func (s *Server) waConfined(ctx context.Context, c *chat, text string) (bool, er
 		return false, nil
 	case c.data.Task != nil && c.state != stateIdle:
 		return false, nil
+	case payslipWords.MatchString(text), slices.Contains(ownPayWords, cmd) && access.SalesOnly(c.p.Permissions):
+		return false, nil // their own payslips and salary account
 	case slices.Contains(clockInWords, cmd), slices.Contains(clockOutWords, cmd), slices.Contains(confinedWords, cmd):
 		return false, nil
 	}
@@ -50,5 +55,5 @@ func (s *Server) waConfined(ctx context.Context, c *chat, text string) (bool, er
 		screen, rest = "the order desk", " An order from the desk comes here with its buttons."
 	}
 	return true, c.say(ctx, s, "Your role in "+c.tenant.Name+" works on "+screen+" in Taskiem on the web or the phone."+rest+
-		" Here you can send *in* when you start and *out* when you finish, *my tasks* for what you were asked to do, and *DONE* when a task is finished.")
+		" Here you can send *in* when you start and *out* when you finish, *my tasks* for what you were asked to do, *DONE* when a task is finished, and *my payslips* for your pay.")
 }

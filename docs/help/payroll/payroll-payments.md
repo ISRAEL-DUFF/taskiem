@@ -102,20 +102,18 @@ Do this before pay day. If the money is short, nobody is paid until it is in.
 **On the web**
 
 1. In the menu, under Money, choose **Payroll**, and press the payroll.
-2. Before the payroll is locked, it says what the wallet has, what the payroll needs and how much is short.
+2. If the money is not enough, it says what the wallet has, what the payroll needs and how much is short. It says so before the payroll is locked, and after.
 3. Add the money in Payrolla. Taskiem cannot do it.
-
-Do this check before you lock. Once the payroll is locked, the page does not say that the wallet is short until Payrolla has tried to pay.
 
 **On the phone**
 
 1. Open **Payroll** and tap the payroll.
-2. Before the payroll is locked, look for **Short by** and the amount. While a locked payroll waits for money, the green panel also shows what is in the wallet.
+2. Look for **Short by** and the amount. While a locked payroll waits for money, the green panel also shows what is in the wallet.
 3. Add the money in Payrolla.
 
 **In chat**
 
-Type `payroll`. If the wallet is short, the card says so. On WhatsApp, Telegram and Slack it says so after the payroll is locked too. Add the money in Payrolla.
+Type `payroll`. If the wallet is short, the card says so, after the payroll is locked too. Add the money in Payrolla.
 
 **What happens next:** if a locked payroll says **Waiting for money**, Payrolla pays as soon as the money is in. You do not press anything.
 

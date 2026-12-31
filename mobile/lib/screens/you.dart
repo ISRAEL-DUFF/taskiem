@@ -25,6 +25,7 @@ import '../chat/approve.dart' show TkTextBox;
 import '../app/notify.dart' show PhoneNotifications, PushNote, youChatOf;
 import '../app/presence.dart';
 import '../chat/people_cards.dart' show PayoutAccountPage;
+import '../chat/payroll_page.dart' show maySeePayroll, openPayroll;
 import '../chat/payroll_team.dart' show openMyPay;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
@@ -956,6 +957,14 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 // My pay (P4b-2): a staff member's own salary account in
                 // Payrolla; those who see payroll find it on Payroll.
+                if (maySeePayroll(auth) && !auth.can('payroll.read'))
+                  TkListRow(
+                    title: 'Payroll',
+                    sub: 'Preparing or approving salaries',
+                    icon: 'b-calendar',
+                    square: look.lime,
+                    onTap: () => unawaited(openPayroll(context, auth, backLabel: 'Back to You')),
+                  ),
                 if (auth.me != null && auth.me!.personal != true && !auth.can('payroll.read'))
                   TkListRow(
                     title: 'My pay',

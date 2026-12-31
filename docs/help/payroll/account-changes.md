@@ -186,7 +186,7 @@ WhatsApp, Telegram, Slack and email messages may not be on yet for every busines
 | "You're already paid into that account." | It is the account they have now. Nothing to change |
 | "This person has left, so their account can't be changed." | Their employment ended in Payrolla |
 | "Say in a few words why (300 characters at most)." | Type a reason, or a shorter one |
-| "Something went wrong on our side. Try again in a minute." | On the web, close the form, open it again and type it once more |
+| "Something went wrong on our side. Try again in a minute." | Wait a minute and press the button again |
 | "Payrolla did not answer just now; try again in a minute." | Wait a minute and try again |
 
 ### There is no Approve button

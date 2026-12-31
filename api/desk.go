@@ -46,8 +46,16 @@ var salesRoutes = map[string]bool{"GET /v1/me": true, "POST /v1/auth/logout": tr
 // deskPrefix is the desk's routes; each still asks for its own permission.
 const deskPrefix = "/v1/desk/"
 
+// ownPayAllowed is one's own pay: a sales person is paid here too (My pay:
+// their salary account and payslips, each only the asker's own;
+// payroll_team.go, payroll_payment.go). The gate has none: its phone is
+// shared by whoever is at the gate.
+func ownPayAllowed(method, path string) bool {
+	return path == "/v1/payroll/me" || strings.HasPrefix(path, "/v1/payroll/me/") || method == http.MethodGet && path == "/v1/payroll/banks"
+}
+
 func salesAllowed(method, path string) bool {
-	return salesRoutes[method+" "+strings.TrimSuffix(path, "/")] || strings.HasPrefix(path, deskPrefix)
+	return salesRoutes[method+" "+strings.TrimSuffix(path, "/")] || strings.HasPrefix(path, deskPrefix) || ownPayAllowed(method, path)
 }
 
 // confined are the sessions that hold one screen and nothing else: the

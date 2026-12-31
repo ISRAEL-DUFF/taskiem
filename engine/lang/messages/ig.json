@@ -10877,6 +10877,66 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): a button after an expired code (20 characters at most)"
     },
+    "payroll.sent_back": {
+      "text": "{by} zighachiri ụgwọ ọnwa a: {note}. Dozie ya, mee Recalculate, ọ ga-agakwa ka a kwado ya ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver: who and why, on its page and card"
+    },
+    "payroll.sent_back_no_note": {
+      "text": "{by} zighachiri ụgwọ ọnwa a. Dozie ya, mee Recalculate, ọ ga-agakwa ka a kwado ya ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver with no note heard"
+    },
+    "payroll.no_account_open": {
+      "text": "Enweghị akaụntụ a ga-akwụnye ha ụgwọ: {who}. Tinye akaụntụ ha na Team na ibe Payroll, ma ọ bụ hapụ ha, tupu a kwado ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll not yet approved with people who have no bank account"
+    },
+    "payroll.no_account_approved": {
+      "text": "Enweghị akaụntụ a ga-akwụnye ha ụgwọ: {who}. Tinye akaụntụ ha na Team na ibe Payroll: enweghị ike ịkpọchi ụgwọ ọnwa a ma ọ bụrụ na ọ nọghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): an approved payroll with people who have no bank account"
+    },
+    "payroll.refused.deduction_big": {
+      "text": "Nke a karịrị ego {name} ga-enweta n'ọnwa a: {net}. Belata ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a deduction bigger than the person's pay"
+    },
+    "payroll.prepare.far": {
+      "text": "Nke ahụ bụ {period}. Iji kwadebe ya, sị: prepare {say} payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): prepare october payroll said two or more months away: asked for with its year"
+    },
+    "payroll.none_for": {
+      "text": "Enweghị ụgwọ ọnwa maka {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): payroll for march with none for that month, before the latest one is shown"
+    },
+    "payroll.reject.why": {
+      "text": "Gịnị mere i ji ezighachi ụgwọ ọnwa {period}? Dee ihe a ga-edozi, dịka: Musa's bonus is wrong. Ma ọ bụ sị stop.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): after Reject: the next message is the reason"
+    },
+    "payroll.reject.ask": {
+      "text": "Zighachi ụgwọ ọnwa {period}, sị: {reason}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): the reason said: yes sends the payroll back"
+    },
+    "payroll.disconnected.title": {
+      "text": "E wepụrụ njikọ Payrolla",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.disconnected.body": {
+      "text": "{by} wepụrụ Payrolla na Taskiem, ya mere a gaghị ahụ ma ọ bụ mee ụgwọ ọnwa ebe a ruo mgbe ejikọrọ ya ọzọ. Ụgwọ ọnwa unu ka dị na Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.words.own_pay": {
+      "text": "Onye na-akwadebe ụgwọ ọnwa ebe a na-agbanwe ụgwọ gị: jụọ ya, ma ọ bụ onye nwe ya. Iji hụ ihe a na-akwụ gị, zipu *my payslips*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: raise my pay to 900k: nobody changes their own from the chat (api/payroll_chat_words.go)"
+    },
     "payroll.reject.how": {
       "text": "Iji zighachi ya, dee: reject payroll, ya na ihe kpatara ya. Dị ka: reject payroll, Musa's bonus is wrong",
       "reviewed": false,

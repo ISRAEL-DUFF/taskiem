@@ -68,8 +68,10 @@ var (
 	payrollAddWords = regexp.MustCompile(`(?i)^\s*(?:please\s+)?add\s+` + pyName + `\s+(?:to|on|onto|into)\s+(?:the\s+)?payroll\s*[.!]?\s*$`)
 	payrollEndWords = regexp.MustCompile(`(?i)^\s*(?:end\s+` + pyName + `(?:'s|’s)?\s+employment|remove\s+` + pyName + `\s+from\s+(?:the\s+)?payroll|take\s+` + pyName +
 		`\s+off\s+(?:the\s+)?payroll)\s*[.!]?\s*$`)
-	payrollPayWords = regexp.MustCompile(`(?i)^\s*(?:raise|increase|change|reduce|cut|set|make)\s+` + pyName + `(?:'s|’s)\s+(?:monthly\s+)?(?:pay|salary)\s+to\s+` + pyAmount +
+	payrollPayWords = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:(?:raise|increase|change|reduce|cut|set|make)\s+)?` + pyName + `(?:'s|’s)\s+(?:monthly\s+)?(?:pay|salary|wages?)\s+to\s+` + pyAmount +
 		`(?:\s*(?:a|per)\s+month)?(?:\s+(?:from|starting(?:\s+from)?|effective)\s+(.+?))?\s*[.!]?\s*$`)
+	// Their own: whoever prepares payroll changes it.
+	payrollOwnPay    = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:(?:raise|increase|change|reduce|cut|set|make)\s+)?my\s+(?:monthly\s+)?(?:pay|salary|wages?)\s+to\s+` + pyAmount + `\b`)
 	payrollMoveWords = regexp.MustCompile(`(?i)^\s*move\s+` + pyName + `\s+to\s+(?:the\s+)?(.+?)(?:\s+department)?\s*[.!]?\s*$`)
 	payrollBankWords = regexp.MustCompile(`(?i)^\s*change\s+` + pyName + `(?:'s|’s)\s+(?:salary|bank|pay)\s+account\s*[.!]?\s*$`)
 	payrollMineWords = regexp.MustCompile(`(?i)^\s*(?:change|update)\s+my\s+(?:salary|bank|pay)\s+account\s*[.!]?\s*$`)
@@ -269,6 +271,22 @@ func (s *Server) waPayrollWords(ctx context.Context, c *chat, text, cmd string) 
 		// Anything but an answer lets the change go and is read anew.
 		if done, err := s.payrollWaitingReply(ctx, c, text, cmd); done || err != nil {
 			return done, err
+		}
+	}
+	// Someone's pay is never money spent ("cut zainab's salary to 90k"),
+	// whatever was asked before and whoever says it.
+	if c.in.Reply == "" && (payrollPayWords.MatchString(text) || payrollOwnPay.MatchString(text)) {
+		if c.state != stateIdle {
+			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+				return false, err
+			}
+			c.state, c.data = stateIdle, chatData{}
+		}
+		if payrollOwnPay.MatchString(text) {
+			return true, c.say(ctx, s, c.t("payroll.words.own_pay"))
+		}
+		if !c.p.Can(PermPayrollSee) {
+			return true, c.say(ctx, s, c.t("payroll.not_allowed"))
 		}
 	}
 	if c.state != stateIdle || c.in.Reply != "" {

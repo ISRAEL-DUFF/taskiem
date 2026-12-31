@@ -547,6 +547,9 @@ export function DeskHome() {
           <h1>
             {me?.tenant_name || "The business"} <span className="gate-dot">·</span> Desk
           </h1>
+          <Link className="button small quiet gate-signout" to="/payroll/me" data-testid="own-pay-link">
+            My pay
+          </Link>
           <button type="button" className="secondary gate-signout" onClick={() => void logout()}>
             Sign out
           </button>

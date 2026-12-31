@@ -296,6 +296,16 @@ void main() {
     // A bonus, before tax.
     await t.tap(find.text('Add a bonus or deduction'));
     await settle(t);
+    // Nobody and neither chosen to begin with, and nothing is sent so.
+    await t.tap(find.text('Add it'));
+    await settle(t);
+    expect(find.text('Say who it is for.'), findsOneWidget);
+    await t.tap(find.text('Choose…'));
+    await settle(t);
+    await t.tap(find.text('Zainab Bello').last);
+    await settle(t);
+    await t.tap(find.text('A bonus'));
+    await settle(t);
     expect(find.text('Before tax: tax and pension apply as usual.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');
@@ -450,6 +460,12 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
     await settle(t);
     await t.tap(find.text('Add a bonus or deduction'));
+    await settle(t);
+    await t.tap(find.text('Choose…'));
+    await settle(t);
+    await t.tap(find.text('Zainab Bello').last);
+    await settle(t);
+    await t.tap(find.text('A bonus'));
     await settle(t);
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');

@@ -21,8 +21,7 @@ When one is fixed, take it off this list and correct the help page it touches.
 | A brother or sister of a student cannot be added by hand: the page it points to cannot do it, and the same guardian's phone is refused. Only a file works | `web/src/pages/Schools.tsx:309`; `engine/schools/families.go:142` | Yes |
 | "Add a phone" for a family that could not be reached opens a page with nowhere to add one | `web/src/pages/SchoolResultsFamilies.tsx:78`; `mobile/lib/school/results_check.dart:1431` | Yes |
 | Issuing one student's account number through Flutterwave fails on the phone, which never asks for the parent's BVN or NIN | `engine/schools/accounts.go:944`; `mobile/lib/school/students_page.dart:893` | Yes |
-| The voice bell's link always opens Questions, and "Still in Payrolla?" does not open the person | `web/src/pages/Voice.tsx`; `web/src/pages/PayrollTeam.tsx:483` | No |
-| People who may only prepare or approve payroll cannot open it on the phone | `mobile/lib/chat/payroll_page.dart:48`; `api/auth.go:77` | No |
+| The voice bell's link always opens Questions | `web/src/pages/Voice.tsx` | No |
 | In the Bold and Editorial page designs, a school family's page has plain, unstyled boxes and links for the children, and in Bold the invoice's Part-paid label sits at the top corner of the page (seen on the page itself) | `engine/publicweb/static/theme-bold.css:77`; `engine/publicweb/static/theme-editorial.css`; `engine/publicweb/family.go:449` | Yes |
 
 ## Found while writing the Orders pages
@@ -836,6 +835,63 @@ On 30 and 31 December 2026 the web and chat steps on the 15 Desk pages were trie
 | After a file is refused, the red message stays on the page when the next file is brought in well: "3 orders brought in" shows together with "the file is not a CSV…" | `web/src/pages/DeskMore.tsx` (DeskInbound) | Yes |
 | Orders with no name for their source show the plain words `file`, `plain` and `woocommerce` to the owner ("From plain"), in place of the name the owner gave the link ("My website form") | `api/desk_inbound.go:44-45`; `web/src/lib/desk.ts:193` | Yes |
 | The card of a delivery in a rider's conversation shows **Delivered** at the door of an order that is not paid, and pressing it is refused with "take the payment first". The delivery's own page has **Cash received** | `mobile/lib/chat/order_view.dart`; `web/src/components/ChatToolForms.tsx` | Read only |
+
+## Found while writing the Payroll pages
+
+On 31 December 2026 the web and chat steps on the 15 Payroll pages were tried in demo businesses, joined to a stand-in for Payrolla. Phone steps, Telegram, Slack and the morning warnings were read in the code. 32 faults were fixed and are not here: among them a payroll that nobody was asked to approve again after it was sent back, a pay change that wiped the split and turned pension on, a wrong year prepared at once, a bonus given to the first person by mistake, an admin who could disconnect Payrolla with nobody told, and a sales person who could not see their own pay.
+
+### Money can go wrong
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A payment the bank returned can't be sent again anywhere in Taskiem, and nothing on the page says what to do next. The person's line says only "Returned by the bank", and the payroll stays **Partly paid** for ever. The message about it also comes as "1 not paid", with nothing to press. | `api/payroll_payment.go`, `web/src/pages/PayrollRun.tsx`, `mobile/lib/chat/payroll_run.dart` | Yes |
+| A deduction is taken off before tax, so an advance of ₦20,000 paid back takes less than ₦20,000 from the person's pay (₦18,600 with the stand-in Payrolla). The sheet does not say so | `web/src/pages/PayrollRun.tsx`, `mobile/lib/chat/payroll_run.dart` | Yes |
+| The wallet warning on a payroll counts only that payroll. With others approved or locked and still to be paid from the same Payrolla wallet, each page can say there is enough. The morning warning adds them together. | `api/payroll_runs.go:424` | Read only |
+| The chat promises "The bank's name for the account shows before you save" (and the card says "checked with the bank before you save"). When Taskiem can't look names up itself (no Taskiem wallet), the form shows the name only after the person is already added, and a first account is not held for approval. So a wrong account is seen only once it is live | `engine/lang/messages/en.json` payroll.staff.add_form; `web/src/pages/PayrollTeam.tsx` AddSheet | Yes |
+| A business with more than 500 employees in Payrolla cannot link the rest: only the first 500 are read, and nothing on **Staff in Payrolla** says so | `api/payroll.go:336` (payrollaEmployees) | Read only |
+| **Staff not in Payrolla** lists everybody not linked, also those who are already on the payroll. **Add to payroll** beside them invites a second entry, and is stopped only by the same phone number | `api/payroll_team.go` staff list; `web/src/pages/PayrollTeam.tsx:558` | Yes (Tunde, Sade, Dayo listed); double entry read only |
+
+### Someone who should be told is not
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| Nobody is told when a payroll is approved in Taskiem, only when it is approved in Payrolla. Where one person approves and another is to lock it, the second hears nothing, and an approved payroll that is not locked pays nobody. No warning is sent as pay day comes near for a payroll that is still waiting for approval or not locked. | `api/payroll_runs_chat.go` (`payrollaRunHeard`), `api/payroll_payment_chat.go` (`payrollFundsFor`) | Yes (no message on approving); Read only (pay day) |
+| When every payment of a payroll fails (**Failed**), nobody seems to be told: the messages after paying are only for "paid" and "partly paid". (**Pay the failed ones again** is offered now) | `api/payroll_payment_chat.go` | Read only |
+| The reason typed when a new salary account is rejected is not shown to the employee, or to whoever asked in Taskiem. The employee is told "Ask your employer why." | `api/payroll_team_heard.go` | Read only |
+| When none of the approvers has linked their Payrolla account in Taskiem, nobody is told in Taskiem that an account change waits | `api/payroll_team_heard.go:134` | Read only |
+| When an approver is unlinked by the owner, that person is not told. They find out when they next try to approve | `api/payroll_connect.go` (payrollApproverUnlink) | Yes |
+| **Disconnect** on Payroll settings always forces it, so automations of the business that use Payrolla stop with no warning, where **Connections** warns | `web/src/pages/PayrollSettings.tsx:177` (`?force=true`) | Read only |
+
+### A page or an answer says something wrong, or leaves you stuck
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **Link my Payrolla account** is offered beside every free person in Payrolla's list, not only the one who looks like you. One who cannot approve (an Admin) can be linked: it works, says nothing, and then the person can approve nothing in Taskiem and must unlink to put it right | `web/src/pages/PayrollSettings.tsx:300` (mayLink); `api/payroll_connect.go:473` | Yes |
+| Somebody whose role has only "Prepare payroll" is shown **Payroll settings** at the bottom of Payroll on the web, but it answers "You do not have access to this." They can still get the setup by typing `payroll settings` | `api/server.go:1091`; `web/src/pages/Payroll.tsx` (the rows); `web/src/pages/PayrollSettings.tsx` | Yes |
+| Tax and pension says "Payroll isn't connected right now. The owner has been told." to staff of a business that never connected Payrolla: nobody was told anything | `web/src/pages/PayrollSchedules.tsx:38`; `api/payroll_reports.go` | Yes (state made by SQL) |
+| Payrolla's first refusal, for a business connected in one step, says "Payrolla no longer accepts the key: make a new one in Payrolla, Settings → Connected apps, and reconnect it in Taskiem." There is no key to make. Opened again, the page says it is not connected | `api/payroll.go` (the refused-key words) | Yes |
+| On the phone, Payrolla cannot be disconnected at all, and nothing says it is done on the web | `mobile/lib/chat/payroll_settings.dart` | Read only |
+| Payroll settings has no **Disconnect Payrolla** when Payrolla was connected with a key, or when the connection has ended: only **Reconnect Payrolla**. The owner must know to go to Build, Connections | `web/src/pages/PayrollSettings.tsx:112` (ConnectionSection) | Yes |
+| Somebody with no passkey who presses **Show PINs** reads "you have no passkey; add one under Account", with no button to it | `web/src/pages/PayrollSchedules.tsx`; `web/src/lib/` (stepUpAssert) | Yes |
+| Somebody who may see payroll but is not the owner gets a **Connect Payrolla** button on the Payroll page (web and phone), which leads only to "Ask the owner to connect Payrolla." | `web/src/pages/Payroll.tsx:84`; `mobile/lib/chat/payroll_page.dart:267` | Read only |
+| After connecting, or after saying no in Payrolla, the notice stays on Payroll settings each time the page is reloaded, because the address keeps it | `web/src/pages/PayrollSettings.tsx` (`linked`, `error` in the address) | Read only |
+| Payroll settings does not say **Test** for a practice Payrolla that was connected with a key; only the Payroll page does | `web/src/pages/PayrollSettings.tsx:140` (state key) | Read only |
+| Somebody with no payroll right who types `payroll settings` in the Taskiem chat reads "Sorry, I did not understand that." instead of being told it is not theirs to see | `api/payroll_reports_chat.go` | Yes |
+| When only the setup fails to load, Payroll settings says "Payrolla didn't take that. Try again in a minute.", words for something the person sent, though they only opened a page | `api/payroll_connect.go` (payrollaSays) | Yes |
+| On the web, **Staff in Payrolla** never says that employees in Payrolla are linked to nobody, or how many staff are linked; the phone does | `web/src/pages/Payroll.tsx` (staff page) | Yes |
+| `pension schedule for blah` in chat answers "Say which month, for example: prepare december payroll", the words of another task. `tax and pension`, the page's own name, is not understood at all | `api/payroll_reports_chat.go` | Yes |
+| **Show PINs** is offered, and asks for a passkey, when nobody in the pension schedule has a PIN on file. After it the page looks the same | `web/src/pages/PayrollSchedules.tsx` (reveal) | Yes |
+| The web's **Tax and pension** never adds up what is still to pay; the phone does | `web/src/pages/PayrollSchedules.tsx` | Yes |
+| **Reject** opens its sheet and takes the whole note before saying "Link your Payrolla account first". | `web/src/pages/PayrollRun.tsx` | Yes |
+| Once an owner takes payroll away from somebody, the web tells them "An owner can give it to you, under Team". The menu has **Members & keys** and **Staff** under Team, and neither is named. | `web/src/pages/Payroll.tsx` | Yes |
+| Whoever asked for a new salary account with only payroll.prepare cannot take it back, and an employee cannot withdraw their own from My pay | `api/payroll_team.go` (reject needs payroll.approve); `web/src/pages/PayrollTeam.tsx` | Yes (no button for either) |
+| A role with only payroll.approve is shown **Team** at the bottom of Payroll on the web, but the page says "You do not have access to this". In chat the same person gets everybody's names from "payroll team", with a link that does not open | `web/src/pages/Payroll.tsx`; `api/chat_office_find.go:70`, `:1189`; `api/payroll_team.go` | Yes |
+| A monthly pay over ₦100,000,000 is refused with "Give their monthly pay.", as if nothing was typed | `api/payroll_team.go` teamPayIn.clean | Yes |
+| Monthly pay on the payroll forms does not take "80k" ("Give their monthly pay."), though Pay people and the chat do | `web/src/lib/payrollteam.ts` addBody | Yes |
+| A first or last name can be changed on the web but not on the phone, and the phone does not say so | `mobile/lib/chat/payroll_team.dart` PayrollChangeSheet | Read only |
+| The phone's staff page has no **Add to payroll**; the web's has | `mobile/lib/chat/team_pages.dart:923` | Read only |
+| WhatsApp and web chat do not understand "my pay" alone, though the menu item is called My pay; only "open my pay" works | `api/chat_office_find.go:71` | Yes |
+| Somebody whose only role is the gate role cannot see My pay anywhere: the gate's phone is shared by whoever is at the gate, so their pay is kept off it on purpose. They need another way to see it. **The user must decide** | `api/desk.go` (ownPayAllowed), `api/schools.go` (gateAllowed) | Yes |
 
 ## Nowhere to do it
 

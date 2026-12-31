@@ -78,9 +78,8 @@ You need your sign-in for Payrolla.
 
 1. On WhatsApp, type `connect payrolla` to Taskiem.
 2. Open the link that comes back. It works once, for 15 minutes, and only for you.
-3. Press **Continue to Payrolla**, sign in there and allow Taskiem.
-
-Use this only if Payrolla was never connected. To connect it again, use **Reconnect Payrolla** on **Payroll settings**. In Taskiem's chat on the web, use **Payroll settings** too.
+3. If it asks **Which kind?**, choose **Live (real money)**, or **Test (practice)** to try it.
+4. Press **Continue to Payrolla**, sign in there and allow Taskiem.
 
 **What happens next:** you come back to Taskiem and read "Payrolla is connected." Your company's name, how your payroll is set up and who can approve it now show on **Payroll settings**. If you started from WhatsApp, the page says Payrolla is connected to your business, and Taskiem tells you in the chat too. Nobody is paid and your staff are told nothing.
 
@@ -93,7 +92,7 @@ Use this only if Payrolla was never connected. To connect it again, use **Reconn
 1. In the menu, under Money, choose **Payroll**, then press **Connect Payrolla**.
 2. Press **I'm not on Payrolla yet**.
 3. Type your **RC number (if you have one)**, or leave it empty.
-4. Press **Sign up and connect**. Payrolla opens with your business's name and your email filled in.
+4. Press **Sign up and connect**. Payrolla opens with your business's name filled in, and your email if Taskiem has it.
 5. Check them, finish signing up there, and allow Taskiem.
 
 **On the phone**
@@ -136,7 +135,7 @@ It is done on the web. Do not send a key in a chat.
 
 ### Reconnect Payrolla
 
-Do this when Taskiem says "Payrolla is no longer connected.", or to stop using a key.
+Do this when Taskiem says "Payrolla is no longer connected.", to stop using a key, or to allow something Payrolla would not let Taskiem do. Your payroll and the linked people stay.
 
 **On the web**
 
@@ -150,7 +149,7 @@ Open **Payroll** and tap **Reconnect Payrolla**, then **Reconnect Payrolla** on 
 
 **In chat**
 
-Use the web or the phone. Typing `connect payrolla` makes a second connection instead of mending the first.
+Type `connect payrolla` and open the link. It mends the connection you have.
 
 **What happens next:** you read "Payrolla is connected." and your payroll shows again. If you had used a key, Taskiem tells the owners to delete it, because it still works in Payrolla until you do: in Payrolla, Settings, Connected apps.
 
@@ -202,7 +201,8 @@ It cannot be done in chat. Use the web.
 
 | Message | Who gets it | When |
 | --- | --- | --- |
-| "Payrolla is no longer connected" | Every owner, by email and in **Notifications** | Somebody removed Taskiem in Payrolla |
+| "Payrolla is no longer connected" | Every owner, by email and in **Notifications** | Payrolla ended the connection, or somebody removed Taskiem there |
+| "Payrolla was disconnected", with who did it | Every other owner, in **Notifications** and by email | An owner disconnected it in Taskiem |
 | "Delete Taskiem's old Payrolla key" | Every owner, by email and in **Notifications** | You reconnected by signing in, after using a key |
 | "Payrolla is connected to" your business | You, on WhatsApp | You connected from a link in that chat |
 
@@ -219,11 +219,11 @@ An owner whose WhatsApp or Telegram is linked can get the first two there as wel
 | "Payroll isn't connected right now. The owner has been told." | You are not the owner, and the connection ended | Tell the owner yourself too. Only an owner can reconnect it |
 | "Ask the owner to connect Payrolla." | Payrolla was never connected, and you are not the owner | Ask the owner |
 | "Only the owner can connect Payrolla." | You are not an owner | Ask the owner |
-| "Only someone who manages connections in" your business "can connect services. Ask the owner." | You typed `connect payrolla` and may not connect things | Ask the owner |
+| "Payrolla isn't connected yet." and what to do | Payrolla was never connected | An owner presses **Connect Payrolla** on the **Payroll** page |
 | "Connect again in one step so you can run payroll here." | You connected with a key | Press **Reconnect Payrolla** |
 | "Payrolla no longer accepts the key" | The key was deleted, or Payrolla ended the connection | Open **Payroll settings**. Press **Reconnect Payrolla** if it shows |
 | "Payrolla did not accept these details. Check you copied the whole value from the right page, then try again" | The key is wrong or cut short, or Live and Test were mixed | Copy the whole key again and check **Which kind?** |
-| "Payrolla hasn't allowed Taskiem to do this. Reconnect Payrolla and allow Approve and pay." | When you connected, not everything was allowed | On **Payroll settings**, press **Disconnect Payrolla**, connect again, and allow everything Payrolla asks |
+| "Payrolla hasn't allowed Taskiem to do this. Reconnect Payrolla and allow Approve and pay." | When you connected, not everything was allowed | On **Payroll settings**, press **Reconnect Payrolla**, and allow everything Payrolla asks |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Wait a minute and open the page again |
 | "Connecting in one step is not set up on this Taskiem yet." | Signing in to connect is not on yet | Use a key, or ask a person at Taskiem |
 | "the company's name, RC number or email is too long" | One of them is longer than Payrolla's form takes | Shorten the RC number |
@@ -242,7 +242,7 @@ If none of these help, press **Help** in Settings or on You, or type `talk to a 
 
 **Is Payrolla the same company as Taskiem?** No. Payrolla works out and pays your payroll. Taskiem shows it and lets you prepare and approve it.
 
-**Can my manager connect it for me?** No, not on Payroll settings. An owner does it.
+**Can my manager connect or disconnect it for me?** No. Only an owner can, on any page and in chat.
 
 **Do I need an RC number?** Taskiem lets you leave it empty. What Payrolla needs after that is Payrolla's own rule.
 

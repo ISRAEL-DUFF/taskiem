@@ -13419,6 +13419,11 @@
       "reviewed": true,
       "context": "This month's changes by chat (api/payroll_chat_words.go): asks yes before putting someone left out back"
     },
+    "payroll.words.own_pay": {
+      "text": "Your pay is changed by whoever prepares payroll here: ask them, or the owner. To see what you are paid, send *my payslips*.",
+      "reviewed": true,
+      "context": "raise my pay to 900k: nobody changes their own from the chat (api/payroll_chat_words.go)"
+    },
     "payroll.words.done": {
       "text": "Done.",
       "reviewed": true,

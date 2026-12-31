@@ -10879,6 +10879,66 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): a button after an expired code (20 characters at most)"
     },
+    "payroll.sent_back": {
+      "text": "{by} dá owó oṣù yìí padà: {note}. Ẹ tún un ṣe, kí ẹ sì tẹ Recalculate, yóò tún lọ fún ìfọwọ́sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver: who and why, on its page and card"
+    },
+    "payroll.sent_back_no_note": {
+      "text": "{by} dá owó oṣù yìí padà. Ẹ tún un ṣe, kí ẹ sì tẹ Recalculate, yóò tún lọ fún ìfọwọ́sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver with no note heard"
+    },
+    "payroll.no_account_open": {
+      "text": "Kò sí àkáǹtì tí a ó san owó wọn sí: {who}. Ẹ fi àkáǹtì wọn sí Team lójú ìwé Payroll, tàbí kí ẹ yọ wọ́n kúrò, kí a tó fọwọ́ sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll not yet approved with people who have no bank account"
+    },
+    "payroll.no_account_approved": {
+      "text": "Kò sí àkáǹtì tí a ó san owó wọn sí: {who}. Ẹ fi àkáǹtì wọn sí Team lójú ìwé Payroll: a kò lè ti owó oṣù yìí láìsí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): an approved payroll with people who have no bank account"
+    },
+    "payroll.refused.deduction_big": {
+      "text": "Èyí ju owó tí {name} yóò gbà lóṣù yìí lọ: {net}. Ẹ dín in kù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a deduction bigger than the person's pay"
+    },
+    "payroll.prepare.far": {
+      "text": "{period} nìyẹn. Láti pèsè rẹ̀, ẹ sọ pé: prepare {say} payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): prepare october payroll said two or more months away: asked for with its year"
+    },
+    "payroll.none_for": {
+      "text": "Kò sí owó oṣù fún {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): payroll for march with none for that month, before the latest one is shown"
+    },
+    "payroll.reject.why": {
+      "text": "Kí ló dé tí ẹ fi ń dá owó oṣù {period} padà? Ẹ kọ ohun tó yẹ kí a tún ṣe, bí àpẹẹrẹ: Musa's bonus is wrong. Tàbí ẹ sọ pé stop.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): after Reject: the next message is the reason"
+    },
+    "payroll.reject.ask": {
+      "text": "Ṣé kí a dá owó oṣù {period} padà, kí a sọ pé: {reason}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): the reason said: yes sends the payroll back"
+    },
+    "payroll.disconnected.title": {
+      "text": "A ti yọ Payrolla kúrò",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.disconnected.body": {
+      "text": "{by} yọ Payrolla kúrò ní Taskiem, nítorí náà a kò lè rí owó oṣù tàbí ṣe é níbí títí a ó fi tún so ó pọ̀. Owó oṣù yín ṣì wà ní Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.words.own_pay": {
+      "text": "Ẹni tó ń pèsè owó oṣù níbí ló ń yí owó oṣù yín padà: ẹ béèrè lọ́wọ́ rẹ̀, tàbí lọ́wọ́ olówó. Láti rí owó tí a ń san fún yín, ẹ fi *my payslips* ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: raise my pay to 900k: nobody changes their own from the chat (api/payroll_chat_words.go)"
+    },
     "payroll.reject.how": {
       "text": "Láti dá a padà, kọ: reject payroll, pẹ̀lú ìdí rẹ̀. Fún àpẹẹrẹ: reject payroll, Musa's bonus is wrong",
       "reviewed": false,

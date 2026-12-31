@@ -101,7 +101,8 @@ You can unlink yourself. The owner can unlink anybody.
 **On the web**
 
 1. Open **Payroll settings** and go to **Who can approve in Payrolla**.
-2. Press **Unlink** beside the name. It happens at once: Taskiem does not ask if you are sure.
+2. Press **Unlink** beside the name.
+3. Read what it stops. Press **Unlink**, or **Keep it linked**.
 
 **On the phone**
 
@@ -143,7 +144,7 @@ Taskiem sends nobody a message when an account is linked or unlinked.
 | "In Payrolla you can't approve payroll. Ask the owner to make you an Approver in Payrolla." | You are linked, but Payrolla does not let you approve | Have it changed in Payrolla |
 | "In Payrolla you can't send payments. Ask the owner." | You may approve there, but not pay | Have it changed in Payrolla |
 | "Only the owner can unlink someone else." | You are not the owner | Ask the owner |
-| "Payrolla hasn't allowed Taskiem to do this. Reconnect Payrolla and allow Approve and pay." | It was not allowed when Payrolla was connected | The owner presses **Disconnect Payrolla** on **Payroll settings** on the web, connects again, and allows everything |
+| "Payrolla hasn't allowed Taskiem to do this. Reconnect Payrolla and allow Approve and pay." | It was not allowed when Payrolla was connected | The owner presses **Reconnect Payrolla** on **Payroll settings** on the web, and allows everything |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Wait a minute and try again |
 
 If none of these help, press **Help** in Settings or on You, or type `talk to a person` in the Taskiem chat.

@@ -223,6 +223,7 @@ import {
   MyPayPage,
   PayrollChangesPage,
   PayrollTeamPage,
+  OwnPayAlone,
 } from "./pages/PayrollTeam";
 import { brandFile } from "./brand";
 import { ChatLiveProvider, NotifyBanner, useChatLive } from "./pages/ChatLive";
@@ -453,7 +454,7 @@ function Shell() {
   // The gate role: one screen, whatever the address; the server refuses every other route.
   if (me.gate_only) return <GateHome />;
   // A sales person: the order desk and nothing else, as the gate.
-  if (me.sales_only) return <DeskHome />;
+  if (me.sales_only) return loc.pathname.startsWith("/payroll/me") ? <OwnPayAlone /> : <DeskHome />;
   // New to the apps with no way to prove a new phone is theirs: one first,
   // before the business opens (taskiem-for-everyone §5.4).
   if (me.user?.sign_in_way_step) return alone(<SignInWayStep />);

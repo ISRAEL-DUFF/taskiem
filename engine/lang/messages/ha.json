@@ -10878,6 +10878,66 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): a button after an expired code (20 characters at most)"
     },
+    "payroll.sent_back": {
+      "text": "{by} ya mayar da wannan albashin: {note}. A gyara shi, sannan Recalculate, zai sake zuwa a amince da shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver: who and why, on its page and card"
+    },
+    "payroll.sent_back_no_note": {
+      "text": "{by} ya mayar da wannan albashin. A gyara shi, sannan Recalculate, zai sake zuwa a amince da shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver with no note heard"
+    },
+    "payroll.no_account_open": {
+      "text": "Babu asusun da za a biya su: {who}. A saka asusunsu a Team a shafin Payroll, ko a bar su, kafin a amince.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll not yet approved with people who have no bank account"
+    },
+    "payroll.no_account_approved": {
+      "text": "Babu asusun da za a biya su: {who}. A saka asusunsu a Team a shafin Payroll: ba za a iya kulle wannan albashin ba sai da shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): an approved payroll with people who have no bank account"
+    },
+    "payroll.refused.deduction_big": {
+      "text": "Hakan ya fi abin da ake biyan {name} a wannan watan: {net}. A rage.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a deduction bigger than the person's pay"
+    },
+    "payroll.prepare.far": {
+      "text": "Wannan {period} ne. Don shirya shi, ka ce: prepare {say} payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): prepare october payroll said two or more months away: asked for with its year"
+    },
+    "payroll.none_for": {
+      "text": "Babu albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): payroll for march with none for that month, before the latest one is shown"
+    },
+    "payroll.reject.why": {
+      "text": "Me ya sa kake mayar da albashin {period}? Rubuta abin da za a gyara, misali: Musa's bonus is wrong. Ko ka ce stop.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): after Reject: the next message is the reason"
+    },
+    "payroll.reject.ask": {
+      "text": "A mayar da albashin {period}, a ce: {reason}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): the reason said: yes sends the payroll back"
+    },
+    "payroll.disconnected.title": {
+      "text": "An cire haɗin Payrolla",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.disconnected.body": {
+      "text": "{by} ya cire Payrolla daga Taskiem, don haka ba za a iya gani ko gudanar da albashi a nan ba sai an sake haɗawa. Albashinku yana nan a Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.words.own_pay": {
+      "text": "Mai shirya albashi a nan ne yake canza albashinka: ka tambaye shi, ko mai kasuwancin. Don ganin abin da ake biyanka, aika *my payslips*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: raise my pay to 900k: nobody changes their own from the chat (api/payroll_chat_words.go)"
+    },
     "payroll.reject.how": {
       "text": "Don mayar da shi, rubuta: reject payroll, tare da dalili. Misali: reject payroll, Musa's bonus is wrong",
       "reviewed": false,

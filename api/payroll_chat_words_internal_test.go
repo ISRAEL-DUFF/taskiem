@@ -117,6 +117,21 @@ func TestPayrollChatPhrases(t *testing.T) {
 	if _, _, ok := removeWords("remove musa's bonus from payroll"); !ok {
 		t.Error("removal from payroll not read")
 	}
+	for _, yes := range []string{"zainab's pay to 500k", "please cut musa’s wages to 90,000", "zainab's monthly salary to 200k from january"} {
+		if !payrollPayWords.MatchString(yes) || payrollOwnPay.MatchString(yes) {
+			t.Errorf("%q not read as a change of pay", yes)
+		}
+	}
+	for _, own := range []string{"raise my pay to 900k", "my salary to 200,000"} {
+		if !payrollOwnPay.MatchString(own) {
+			t.Errorf("%q not read as their own pay", own)
+		}
+	}
+	for _, not := range []string{"paid my salary 200k", "pay to musa 5k", "spent 5k on pay to win"} {
+		if payrollPayWords.MatchString(not) || payrollOwnPay.MatchString(not) {
+			t.Errorf("%q read as a change of pay", not)
+		}
+	}
 	for _, not := range []string{"approve payroll", "reject payroll, wrong", "payroll", "add to customers", "leave it", "bonus"} {
 		for _, re := range []interface{ MatchString(string) bool }{payrollAddWords, payrollApproveCh, payrollRejectCh, payrollBonusWords, payrollLeaveWords} {
 			if re.MatchString(not) {

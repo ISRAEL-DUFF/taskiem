@@ -63,8 +63,8 @@ Connecting to Payrolla may not be on yet for every business.
 
 1. In the menu, under Money, choose **Payroll**, and press the payroll.
 2. Under **Bonuses and deductions**, press **Add a bonus or deduction**.
-3. Under **Who**, choose the person. The first person is already chosen, so check the name.
-4. Under **Which**, choose **A bonus** or **A deduction (an advance repaid is one)**. A bonus is already chosen.
+3. Under **Who**, choose the person.
+4. Under **Which**, choose **A bonus** or **A deduction (an advance repaid is one)**.
 5. Type **How much**, such as `100,000` or `100k`.
 6. Type **Why**, such as "Q4 target". The person can read it on their payslip.
 7. Press **Add the bonus** or **Add the deduction**. It is added at once, with no second question.
@@ -73,7 +73,7 @@ Connecting to Payrolla may not be on yet for every business.
 
 1. Open **Payroll** (**Chats**, **Taskiem**, type `menu`, **Pay**, **Payroll**) and tap the payroll.
 2. Under **Bonuses and deductions**, tap **Add a bonus or deduction**.
-3. Tap **Who** and choose the person. The first person is already chosen, so check the name.
+3. Tap **Who** and choose the person.
 4. Tap **A bonus** or **A deduction**.
 5. Type **How much?** in figures, such as 100,000.
 6. Type **Why**. The person can read it on their payslip.
@@ -186,7 +186,8 @@ Nothing is sent when you add, remove, leave out or put back. The person is not t
 | You see | Why | What to do |
 | --- | --- | --- |
 | No **Add a bonus or deduction** | The payroll is approved already, or your role may not prepare payroll | Before locking, an approved payroll can be cancelled in Payrolla. Or add it next month. If it is your role, ask the owner |
-| The button to add or leave out stays grey (web) | The amount or the reason is missing | Fill both |
+| The button to add or leave out stays grey (web) | Something is missing: the person, bonus or deduction, the amount or the reason | Fill them all |
+| "Say who it is for." or "Say if it is a bonus or a deduction." (phone) | You did not choose one | Choose it, then save |
 | "Say how much, and why." (phone) | The amount or the reason is missing | Fill both. Type the amount in figures |
 | "That amount doesn't look right. Say it like: 100k, or ₦100,000." (chat) | The amount is 0, over ₦100,000,000 or not clear | Type it again |
 | "There's no one called Bisi in December 2026 payroll." | The name is spelt another way in Payrolla, or they are left out | Look at the names on the payroll |
@@ -195,8 +196,8 @@ Nothing is sent when you add, remove, leave out or put back. The person is not t
 | "There's no payroll open for changes. Say: prepare december payroll." | There is no payroll that can still be changed | Prepare one, if the month has none |
 | "This payroll has moved on: it's now approved." | Somebody approved it while you were changing it | It can't be changed here any more |
 | "You can't do that to the payroll here. Ask the owner." | Your role may not prepare payroll | Ask the owner |
-| The net pay has a minus, or is far too low | The deduction is more than the person earns this month | Remove it, and add a smaller one |
-| The bonus is on the wrong person | The first name in the list was left as it was | Press **Remove**, and add it again for the right person |
+| "That is more than Musa Bello is paid this month: ₦81,600. Take less." | The deduction is more than the person takes home this month | Type a smaller amount. Take the rest next month |
+| The bonus is on the wrong person | Another name was chosen | Press **Remove**, and add it again for the right person |
 | "Payrolla did not answer just now; try again in a minute." | Payrolla is not answering | Look at the payroll first, in case it was added. Then try again |
 
 If none of these help, press **Help** in Settings or on You, or type `talk to a person` in the Taskiem chat.

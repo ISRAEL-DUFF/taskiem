@@ -11199,6 +11199,66 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): a button after an expired code (20 characters at most)"
     },
+    "payroll.sent_back": {
+      "text": "{by} don send dis payroll back: {note}. Correct am, then Recalculate, and e go go for approval again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver: who and why, on its page and card"
+    },
+    "payroll.sent_back_no_note": {
+      "text": "{by} don send dis payroll back. Correct am, then Recalculate, and e go go for approval again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll sent back by an approver with no note heard"
+    },
+    "payroll.no_account_open": {
+      "text": "No account to pay dem into: {who}. Add their account for Team for the Payroll page, or leave dem out, before dem approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a payroll not yet approved with people who have no bank account"
+    },
+    "payroll.no_account_approved": {
+      "text": "No account to pay dem into: {who}. Add their account for Team for the Payroll page: dis payroll no fit lock without am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): an approved payroll with people who have no bank account"
+    },
+    "payroll.refused.deduction_big": {
+      "text": "Dat one pass wetin {name} go collect dis month: {net}. Remove small.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): a deduction bigger than the person's pay"
+    },
+    "payroll.prepare.far": {
+      "text": "Dat na {period}. To prepare am, talk: prepare {say} payroll",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): prepare october payroll said two or more months away: asked for with its year"
+    },
+    "payroll.none_for": {
+      "text": "No payroll dey for {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs.go): payroll for march with none for that month, before the latest one is shown"
+    },
+    "payroll.reject.why": {
+      "text": "Why you dey send {period} payroll back? Type wetin need correction, like: Musa's bonus is wrong. Or talk stop.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): after Reject: the next message is the reason"
+    },
+    "payroll.reject.ask": {
+      "text": "Send {period} payroll back, say: {reason}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): the reason said: yes sends the payroll back"
+    },
+    "payroll.disconnected.title": {
+      "text": "Dem don disconnect Payrolla",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.disconnected.body": {
+      "text": "{by} don disconnect Payrolla from Taskiem, so nobody fit see or run payroll here until una connect am again. Una payroll still dey Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.words.own_pay": {
+      "text": "Na who dey prepare payroll here dey change your pay: ask dem, or the owner. To see wetin dem pay you, send *my payslips*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: raise my pay to 900k: nobody changes their own from the chat (api/payroll_chat_words.go)"
+    },
     "payroll.reject.how": {
       "text": "To send am back, type: reject payroll, plus why. Like: reject payroll, Musa's bonus is wrong",
       "reviewed": false,

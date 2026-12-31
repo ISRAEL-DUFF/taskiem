@@ -128,6 +128,7 @@ function RunHero({
 
 /** /payroll: the company in Payrolla and its payrolls, newest first. */
 export function PayrollPage() {
+  const { can } = useAuth();
   const list = useLoad(() => get<PayrollList>("/v1/payroll"), []);
   const [more, setMore] = useState<{ runs: PayrollRun[]; next?: string }>();
   const load = useAction();
@@ -251,13 +252,15 @@ export function PayrollPage() {
             <Item to="/payroll/team" icon="members" title="Team" sub="Everyone in Payrolla, their pay and their account" testid="payroll-team-link" />
             <Item to="/payroll/account-changes" icon="billing" title="Account changes" sub="New salary accounts waiting for an approver" testid="payroll-changes-link" />
             <Item to="/payroll/me" icon="billing" title="My pay" sub="Your own salary account" testid="payroll-me-link" />
-            <Item
-              to="/payroll/staff"
-              icon="members"
-              title="Staff in Payrolla"
-              sub="Who each of your staff is in Payrolla"
-              testid="payroll-staff-link"
-            />
+            {can("payroll.read") && (
+              <Item
+                to="/payroll/staff"
+                icon="members"
+                title="Staff in Payrolla"
+                sub="Who each of your staff is in Payrolla"
+                testid="payroll-staff-link"
+              />
+            )}
             <Item
               to="/payroll/schedules"
               icon="reports"

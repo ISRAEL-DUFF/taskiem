@@ -50,7 +50,7 @@ An owner can prepare, recalculate and cancel a payroll. So can somebody with a r
 
 Somebody who may only see or approve payroll can open it and read every person's pay. They see no **Prepare**, **Recalculate** or **Cancel this payroll**. In chat they read "You can't do that to the payroll here. Ask the owner."
 
-On the phone, the Payroll page needs "See the payroll" too. Give both to somebody who prepares payroll on a phone.
+On the phone, somebody with only "Prepare payroll" opens it from **You**, then **Payroll**.
 
 Payrolla must be connected by signing in. With a key, Taskiem only shows payroll. Connecting to Payrolla may not be on yet for every business.
 
@@ -100,7 +100,7 @@ It cannot be done on the Payroll page. Type it in your chat with Taskiem.
 1. Type `prepare`, the month, the year and `payroll`: `prepare january 2027 payroll`.
 2. Read the month in the answer. Check that it is the month and year you want.
 
-Always write the year. Without it, Taskiem may take a month that has passed to mean the same month next year: in December, `prepare october payroll` prepares October of next year.
+Without a year, Taskiem takes the nearest month of that name: in January, `prepare december payroll` means the December that just ended. If that month is two or more months away, it prepares nothing. It tells you which month it is and the words to send, such as "That is October 2026. To prepare it, say: prepare october 2026 payroll".
 
 **What happens next:** the payroll is made and waits for approval, and those who may approve are told.
 
@@ -183,9 +183,9 @@ There are no settings here. Pay days, tax and pension come from Payrolla: see Ho
 
 | Message | Who gets it | When |
 | --- | --- | --- |
-| A card such as "December 2026 payroll", with the people, the total, the pay day and "Waiting for approval" | Everybody who may approve payroll, owners too, in the Taskiem chat and in one chat app they linked: WhatsApp, or else Telegram, or else Slack | When the payroll is worked out for the first time |
+| A card such as "December 2026 payroll", with the people, the total, the pay day and "Waiting for approval" | Everybody who may approve payroll, owners too, in the Taskiem chat and in one chat app they linked: WhatsApp, or else Telegram, or else Slack | When the payroll is worked out for the first time, and again after it was sent back and corrected |
 
-It is sent once for a payroll. If you correct the payroll later, tell the approver yourself that it is ready again. Your staff are told nothing when a payroll is prepared or cancelled.
+It comes again when an approver sent the payroll back and you worked it out again. If you change a payroll that nobody sent back, no new card goes out, so tell the approver yourself. Your staff are told nothing when a payroll is prepared or cancelled.
 
 WhatsApp, Telegram and Slack may not be on yet for every business. This message has no switch of its own.
 
@@ -197,7 +197,9 @@ WhatsApp, Telegram and Slack may not be on yet for every business. This message 
 | No **Prepare** button, but a payroll under **This month** | It is prepared already | Open it |
 | "There is already a payroll for December 2026." | Somebody prepared it | Open that one. To start again, cancel it first |
 | "Payrolla couldn't work out this payroll: …" with a reason | Something is missing in your Payrolla setup | Correct it in Payrolla, then press **Recalculate** |
-| "Payrolla couldn't work out this payroll yet. Fix it in Payrolla's settings, then Recalculate." or "Not worked out yet" | The payroll is a draft. You also read this when an approver sent it back, and then nothing is wrong in Payrolla | Look in your chat with Taskiem for a note from the approver. Correct what it says, then press **Recalculate** |
+| "Payrolla couldn't work out this payroll yet. Fix it in Payrolla's settings, then Recalculate." or "Not worked out yet" | The payroll is a draft, because something is missing in Payrolla | Correct it in Payrolla, then press **Recalculate** |
+| "Sam Okafor sent this payroll back: Zainab was on leave. Put it right, then Recalculate, and it goes to be approved again." | An approver sent it back | Correct what the note says, then press **Recalculate** |
+| "No account to be paid into: Chinedu Okoro." and what to do | Somebody has no bank account in Payrolla | Add their account on **Team**, or leave them out this month, before it is approved |
 | "This payroll has moved on: it's now approved." | Somebody approved it while you were changing it | It can't be changed here any more. See Approve a payroll (`payroll/approve-payroll`) |
 | "An approved payroll can only be cancelled in Payrolla, by a person." | You tried to cancel it in chat after it was approved | Cancel it in Payrolla |
 | "There's no payroll open for changes. Say: prepare december payroll." | No payroll is **Draft** or **Waiting for approval** | Prepare one, if the month has none |

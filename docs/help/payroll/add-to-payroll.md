@@ -84,7 +84,7 @@ Type `add Musa to payroll`. The pay and the account number go in a form, never i
 - **On Telegram:** a button opens the form inside Telegram. Finish it within one hour of opening it.
 - **On Slack:** you get a link.
 
-**What happens next:** the person is in Payrolla, and in the next payroll that is worked out. If you added them from your staff, they are linked at once: they see their payslips on **My pay**, unless their only role is Sales person or the gate role at a school. In chat, the card says who was added, with the bank and the last 4 digits. Taskiem does not tell the person.
+**What happens next:** the person is in Payrolla, and in the next payroll that is worked out. If you added them from your staff, they are linked at once: they see their payslips on **My pay**, unless their only role is the gate role at a school. In chat, the card says who was added, with the bank and the last 4 digits. Taskiem does not tell the person.
 
 **To undo it:** on **Team**, press **End employment**. If only the account is wrong, ask for a new account there. An approver must approve that one, and it must be done before the pay goes out.
 
@@ -171,7 +171,7 @@ WhatsApp, Telegram and Slack may not be on yet for every business.
 
 ### It says "Something went wrong on our side"
 
-On the web, after one refusal the same form may keep saying this, even when you have put it right. Close the form, open it again and fill it in once more. Look at **Team** first, to be sure the person is not there.
+Wait a minute and press **Add to payroll** again. If you close the form first, look at **Team**, to be sure the person is not there already. When Payrolla refuses something in the form, such as a phone number, correct it and press **Add to payroll** again. You do not start over.
 
 ### I saved the wrong bank account
 

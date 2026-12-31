@@ -227,6 +227,10 @@ for (const width of [390, 360]) {
     // A bonus, before tax.
     await page.getByTestId("payroll-adjust").click();
     const adj = page.getByRole("dialog", { name: "Add a bonus or deduction" });
+    // Nobody and neither chosen to begin with.
+    await expect(adj.getByTestId("payroll-adjust-who")).toHaveValue("");
+    await adj.getByTestId("payroll-adjust-who").selectOption(E_Z);
+    await adj.getByTestId("payroll-adjust-bonus").check();
     await expect(adj).toContainText("Before tax: tax and pension apply as usual.");
     await adj.getByTestId("payroll-adjust-amount").fill("100k");
     await adj.getByTestId("payroll-adjust-reason").fill("Q4 target");

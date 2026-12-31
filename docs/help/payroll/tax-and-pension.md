@@ -159,7 +159,7 @@ None. Taskiem does not remind you when a date is near, so note the dates yoursel
 | --- | --- | --- |
 | "No tax or pension to pay yet. It's worked out when a payroll is locked." (on the phone, "Nothing to pay yet") | No payroll is locked | Approve and lock the payroll first |
 | "There's no pension schedule for" a month "yet. Schedules are ready once that month's payroll is locked." | That month is not locked, or that kind is not taken | Lock that month's payroll, or look at **Deductions in force** in **Payroll settings** |
-| "Payrolla hasn't allowed Taskiem to read your tax and pension schedules. Reconnect Payrolla and allow Read statutory reports." | It was not allowed when Payrolla was connected | The owner opens **Payroll settings** on the web, presses **Disconnect Payrolla**, connects again, and allows everything Payrolla asks |
+| "Payrolla hasn't allowed Taskiem to read your tax and pension schedules. Reconnect Payrolla and allow Read statutory reports." | It was not allowed when Payrolla was connected | The owner opens **Payroll settings** on the web, presses **Reconnect Payrolla**, and allows everything Payrolla asks |
 | "Ask the owner to allow Read statutory reports in Payrolla." | The same, and you are not the owner | Ask the owner |
 | "you have no passkey; add one under Account" | Pension PINs need a passkey | Press your name at the foot of the menu and add a passkey, then try again |
 | "That passkey did not confirm this. Try again." | The passkey was stopped or did not match | Press the button again |

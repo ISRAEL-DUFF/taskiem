@@ -166,6 +166,12 @@ func TestOrderDesk(t *testing.T) {
 			t.Fatalf("%s: %d %v", path, code, e)
 		}
 	}
+	// Their own pay is theirs, whatever screen they work (never refused as
+	// another screen); the payroll itself is not.
+	if st, e := holder.do("GET", "/v1/payroll/me", nil); st == 403 {
+		t.Fatalf("their own pay: %d %v", st, e)
+	}
+	holder.must(403, "GET", "/v1/payroll", nil)
 	if e := holder.must(403, "GET", "/v1/storefront/orders", nil); e["sales_only"] != true {
 		t.Fatalf("refusal: %v", e)
 	}

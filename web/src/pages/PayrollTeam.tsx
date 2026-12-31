@@ -5,12 +5,12 @@
 // once and is kept nowhere.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Route, Routes, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { codeDigits, newKey, saveKey } from "../lib/payroll";
-import { MyPayslips } from "./Payslip";
+import { MyPayslipPage, MyPayslips } from "./Payslip";
 import { useChatLive } from "./ChatLive";
 import {
   NEW_CODE,
@@ -895,6 +895,24 @@ function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (wor
         </>
       )}
     </Modal>
+  );
+}
+
+/** My pay for a sales person, whose role works the order desk alone: their
+ * own pay and nothing else, with the way back to the desk. */
+export function OwnPayAlone() {
+  return (
+    <main className="desk-main" id="main">
+      <div className="desk-alone">
+        <p className="crumbs">
+          <Link to="/">Back to the desk</Link>
+        </p>
+        <Routes>
+          <Route path="/payroll/me/payslips/:id" element={<MyPayslipPage />} />
+          <Route path="*" element={<MyPayPage />} />
+        </Routes>
+      </div>
+    </main>
   );
 }
 

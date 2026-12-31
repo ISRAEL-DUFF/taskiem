@@ -49,7 +49,9 @@ Only your own pay is there. Your workmates cannot open it.
 
 **Everybody on the team** has My pay, for themselves. You need no special role. It is empty until your employer pays you through Payrolla and links you.
 
-**Staff whose only role is Sales person, or the gate role at a school,** cannot open it. Those roles open one screen and nothing else, on the web and on the phone, and the chat does not show payslips to them. Ask your employer for your payslip as a PDF or a link.
+**Staff whose only role is Sales person** open it from the desk: press **My pay**, beside **Sign out**, on the web or the phone. In chat, `my payslips` works for them too.
+
+**Staff with only the gate role at a school** cannot open it, because many people share the gate's phone. Ask your employer for your payslip as a PDF or a link.
 
 **Your employer:** the owner, and anybody the owner lets see the payroll, can see your pay and your payslips too.
 
@@ -184,7 +186,7 @@ Open the newest payslip and read the word at the top.
 | "Payrolla has no phone number for you, so it can't send you a code. Ask your employer to change your account." | Your employer asks for the new account from **Team** in Payroll |
 | "This person has left, so their account can't be changed." | Your employment has ended in Payrolla. Ask your employer |
 
-If you press **Send a new code** on the web and no text comes, you may have asked for too many. Wait 30 minutes, open the form again and press **Continue**.
+If you press **Send a new code** and no text comes, look at the number under **Your phone in Payrolla**. It is the one the code goes to.
 
 If the bank's name for the account is not yours, do not type the code.
 

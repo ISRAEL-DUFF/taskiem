@@ -4,10 +4,13 @@
 // given to them, to call now or put aside to call back; an order's page
 // with the buyer, a call, and the four answers (docs/spec/ecommerce.md §5).
 
+import 'dart:async';
+
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 
 import '../chat/groups.dart' show askSure;
+import '../chat/payroll_team.dart' show openMyPay;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
@@ -176,6 +179,7 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
     );
     final acts = [
       TkInWords(label: 'Refresh', size: 15.5, room: const EdgeInsets.symmetric(vertical: 13), onTap: _load),
+      TkInWords(label: 'My pay', size: 15.5, room: const EdgeInsets.symmetric(vertical: 13), onTap: () => unawaited(openMyPay(context, widget.auth, backLabel: 'Back to the desk'))),
       TkInWords(label: 'Sign out', size: 15.5, quiet: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: widget.onSignOut),
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(

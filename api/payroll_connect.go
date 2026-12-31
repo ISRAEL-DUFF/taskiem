@@ -368,7 +368,9 @@ func (s *Server) connectPayroll(w http.ResponseWriter, r *http.Request) {
 			if req.CompanyName == "" {
 				req.CompanyName = tenantName
 			}
-			if req.Email == "" {
+			// Never a made-up address (someone who signed up on a chat): Payrolla
+			// asks for theirs there.
+			if req.Email == "" && !emailPlaceholder(email) {
 				req.Email = email
 			}
 		}

@@ -920,7 +920,7 @@ class _StaffPersonPageState extends State<_PersonOpen> {
             alsoTaps: owner && !_busy ? () => _link(name, null) : null,
             trailing: owner ? TkInWords(label: 'Link', size: 15, semantics: 'Link an account for $name', onTap: _busy ? null : () => _link(name, null)) : null,
           ),
-        if (maySeePayroll(widget.page.auth))
+        if (maySeePayroll(widget.page.auth) && widget.page.auth.can('payroll.read'))
           () {
             final pr = p['payrolla'] is Map ? _map(p['payrolla']) : null;
             final who = pr == null ? '' : _str(pr['name']);

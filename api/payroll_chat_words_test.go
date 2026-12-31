@@ -242,6 +242,11 @@ func TestPayrollChatStaff(t *testing.T) {
 	if s := said(t, w, num, "change zainab's salary to 300k"); !strings.HasPrefix(s, "Zainab Bello's basic, housing and transport add up to more than ₦300,000.") {
 		t.Fatalf("parts: %q", s)
 	}
+	// Said after a menu: pay, never money spent.
+	said(t, w, num, "pay")
+	if s := said(t, w, num, "cut zainab's salary to 440k"); !strings.HasPrefix(s, "Change Zainab Bello's monthly pay from ₦500,000 to ₦440,000") {
+		t.Fatalf("a cut after the menu: %q", s)
+	}
 	if s := said(t, w, num, "raise zainab's pay to 500k from someday"); !strings.HasPrefix(s, "Say when the new pay starts") {
 		t.Fatalf("a date not read: %q", s)
 	}
