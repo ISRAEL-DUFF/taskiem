@@ -462,7 +462,7 @@ void main() {
       },
     );
     auth.me = Me.fromJson({
-      ...f.json('/v1/me') as Map<String, dynamic>,
+      ...f.json('/v1/me'),
       'permissions': ['order.handle', 'table.read'],
     });
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TodayTab(auth: auth, now: () => _now)));
