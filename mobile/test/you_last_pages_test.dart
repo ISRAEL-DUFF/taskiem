@@ -20,7 +20,6 @@ import 'package:taskiem/chat/people_contacts.dart';
 import 'package:taskiem/chat/people_find.dart';
 import 'package:taskiem/chat/people_settings.dart';
 import 'package:taskiem/chat/people_standing.dart';
-import 'package:taskiem/app/route.dart' show youRouteOf;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you_account.dart';
 import 'package:taskiem/screens/you_links.dart' show openYouPage;
