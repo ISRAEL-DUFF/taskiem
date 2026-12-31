@@ -112,11 +112,33 @@ Answer `200` with one of these, or `204` when there is nothing to say, within **
 | `home` | `title`, `tiles` (`label`, `value`, `sub`) | 4 tiles |
 
 - Any answer may have up to 4 `buttons`. Each does one thing: `command` with `input` (one of your own commands), `call` (a phone number), `link` (an `https` page on a website you proved), or `share` ([a card for their chats](#a-card-to-share)).
+- Any answer may have a [`photo`](#a-photo), and a command that only reads may have a [longer answer](#opened-full).
 - `state.tone` is `good`, `warn` or `bad`.
 - Write a figure as it should be read (`"₦45,000"`). A `value` has at most 40 letters and is never cut: a longer one is refused.
 - Titles and labels that are too long are cut with "…". Control characters and `https://` are taken out of words.
 - An account number written beside a bank's name or the word account is shown with its last four digits only.
 - An answer that asks a person to type a PIN (use [`pin`](#your-pin)), a code, a password, a BVN or a card is refused.
+
+### A photo
+
+`"photo": {"link": "https://www.gorro.example/classes/spin.jpg", "words": "A spin class"}` goes over the answer. The `link` is on a website you proved, or at the address your system answers at, and `words` say what it shows, for someone who cannot see it. A JPEG, PNG or WebP, at most 2 MB; a wide one looks best (800 by 400).
+
+Taskiem fetches it when the person looks, makes it anew and shows it itself, so you do not learn who looked or from where. The request is a plain `GET` with no signature: a photo only one person may see needs an address nobody can guess. One that cannot be fetched is left out. It is shown for 7 days.
+
+### Opened full
+
+Put `"open": true` on the answer of a command that is `answers_at_once`, and the person sees **Open** under it. Pressed, the same command comes again with the same `input` and `"full": true`. Answer with up to 10 sections, each written as an answer is, whose `title` may be left out:
+
+```json
+{"full": {"title": "Your savings", "sub": "Since March",
+          "sections": [
+            {"type": "home", "tiles": [{"label": "Saved", "value": "₦45,000"}, {"label": "Loan left", "value": "₦21,000"}]},
+            {"type": "progress", "title": "Rent", "progress": {"value": "₦35,000", "target": "₦100,000", "percent": 35}},
+            {"type": "list", "title": "This month", "rows": [{"title": "Saved", "sub": "Monday", "value": "₦5,000"}]}],
+          "buttons": [{"label": "Save", "command": "save"}]}}
+```
+
+It is a page of its own, and is not kept in the chat. Answer `answer` instead and it is shown alone.
 
 ### Terms
 

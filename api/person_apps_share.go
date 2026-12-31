@@ -196,7 +196,7 @@ func (s *Server) appButtonOf(ctx context.Context, person uuid.UUID, token string
 			return err
 		}
 		if got := s.openAppReply(ctx, tx, a.Tenant, env); got != nil {
-			if bs := appButtons(got.Answer, got.Sorry); at >= 0 && at < len(bs) && (bs[at].Command != "" || bs[at].Share != nil) {
+			if bs := got.Buttons(); at >= 0 && at < len(bs) && (bs[at].Command != "" || bs[at].Share != nil) {
 				b = bs[at]
 			}
 		}

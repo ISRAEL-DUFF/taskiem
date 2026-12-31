@@ -78,6 +78,7 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(publish, s.tenantWide).Post("/app/rollout", s.rollOutBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/back", s.backBusinessApp)
 	r.With(publish, s.tenantWide).Put("/app/closing", s.setBusinessAppClosing)
+	r.With(edit, s.tenantWide).Get("/app/qr", s.businessAppQR)
 	r.With(publish, s.tenantWide).Put("/app/chats", s.setBusinessAppInChats)
 }
 
@@ -1123,6 +1124,7 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 		Command string         `json:"command"`
 		Input   map[string]any `json:"input"`
 		Preview bool           `json:"preview"`
+		Full    bool           `json:"full"`
 		Name    string         `json:"name"`
 		Phone   string         `json:"phone"`
 	}
@@ -1196,7 +1198,7 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 		who.Phone = cmp.Or(strings.TrimSpace(req.Phone), "+2348000000000")
 	}
 	q := bizapps.Call{Tenant: p.TenantID, URL: address, Keys: keys, ID: bizapps.RequestID(id, preview), Doc: d, Links: hosts, Timeout: bizapps.CommandTimeout,
-		Request: bizapps.Request{Kind: bizapps.KindCommand, Command: c.Name, Input: req.Input, Preview: preview, Customer: who, Channel: "app", Mode: bizapps.ModeTest}}
+		Request: bizapps.Request{Kind: bizapps.KindCommand, Command: c.Name, Input: req.Input, Preview: preview, Full: req.Full && c.AnswersAtOnce, Customer: who, Channel: "app", Mode: bizapps.ModeTest}}
 	res, err := s.appCaller().Do(ctx, q)
 	var t *bizapps.Trouble
 	if err != nil && !errors.As(err, &t) {
@@ -1213,6 +1215,8 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 	case res.Reply.Sorry != nil:
 		state = "sorry"
 		out["sorry"] = res.Reply.Sorry
+	case res.Reply.Full != nil:
+		out["full"] = res.Reply.Full
 	case res.Reply.Answer != nil && res.Reply.Ends():
 		out["answer"] = res.Reply.Answer
 	case !res.Reply.Ends():

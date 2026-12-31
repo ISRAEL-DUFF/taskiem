@@ -131,6 +131,7 @@ func init() {
 	} {
 		alwaysOn[r] = "a person's own link (people.go, people-chatting §5.2), not a business's links"
 	}
+	alwaysOn["GET /v1/app-links/{handle}"] = "what a business's app is, at its link, for anyone (business_app_links.go), not business links"
 	for _, r := range []string{
 		"GET /v1/me/groups/{id}/link", "POST /v1/me/groups/{id}/link", "DELETE /v1/me/groups/{id}/link", "GET /v1/me/groups/{id}/link/qr",
 		"GET /v1/group-links/{code}", "GET /v1/group-links/{code}/photo", "POST /v1/me/group-links/{code}/join",

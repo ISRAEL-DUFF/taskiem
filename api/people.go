@@ -53,10 +53,12 @@ func (s *Server) peopleRoutes(r chi.Router) {
 	r.Get("/people/{id}/photo", s.personPhoto)
 }
 
-// peoplePublicRoutes are for anyone: a person's card at their link.
+// peoplePublicRoutes are for anyone: a person's card at their link, and an
+// app's at its own (business_app_links.go).
 func (s *Server) peoplePublicRoutes(r chi.Router) {
 	r.Get("/person-links/{code}", s.getPersonLinkCard)
 	r.Get("/person-links/{code}/photo", s.personLinkPhoto)
+	r.Get("/app-links/{handle}", s.getAppLinkCard)
 }
 
 // people is the server's engine/people; without one configured, one with

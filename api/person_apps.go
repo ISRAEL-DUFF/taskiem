@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -45,7 +47,7 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel|answer|pin|code|say)$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-photos/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
 	maxPersonApps = 50
@@ -77,6 +79,8 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Get("/me/apps/{handle}/sent", y(s.sentToMyApp))
 	r.Post("/me/apps/{handle}/commands/{command}", y(s.askMyApp))
 	r.Post("/me/app-requests/{id}/confirm", y(s.confirmAppRequest))
+	r.Post("/me/app-requests/{id}/open", y(s.openAppRequest))
+	r.Get("/me/app-photos/{token}", y(s.appPhoto))
 	r.Post("/me/app-requests/{id}/cancel", y(s.cancelAppRequest))
 	r.Post("/me/app-requests/{id}/answer", y(s.answerAppRequest))
 	r.Post("/me/app-requests/{id}/pin", y(s.pinAppRequest))
@@ -420,6 +424,7 @@ type appJob struct {
 	input  map[string]any
 	reads  bool
 	home   bool
+	full   bool // its longer answer
 	unsure bool // nobody knew whether it happened, before this
 	cust   bizapps.Customer
 	tool   *appToolJob // a workflow answers it
@@ -530,9 +535,43 @@ func (s *Server) askApp(ctx context.Context, who appWho, a *personApp, command s
 	return s.askAppAs(ctx, who, a, command, input, nil)
 }
 
+// openAppFull asks the longer answer of a command the person was answered,
+// with the values it was asked with: read only, and kept in no chat.
+func (s *Server) openAppFull(ctx context.Context, who appWho, id string) (appCard, error) {
+	req, a, err := s.myAppRequest(ctx, who.person, id)
+	if err != nil {
+		return appCard{}, err
+	}
+	var command string
+	var input map[string]any
+	if err := s.appDoorTx(ctx, who.person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
+		var in, ans map[string]any
+		if err := tx.QueryRow(ctx, `SELECT command, input, answer FROM app_requests WHERE id = $1 AND person_id = $2 AND kind = 'command' AND reads`, req, who.person).Scan(&command, &in, &ans); err != nil {
+			return err
+		}
+		input, _ = s.openAppBody(ctx, tx, a.Tenant, in).(map[string]any)
+		if got := s.openAppReply(ctx, tx, a.Tenant, ans); input == nil || got == nil || got.Answer == nil || !got.Answer.Open {
+			return pgx.ErrNoRows
+		}
+		return nil
+	}); errors.Is(err, pgx.ErrNoRows) {
+		return appCard{}, errAppRequestGone
+	} else if err != nil {
+		return appCard{}, err
+	}
+	if c, ok := a.Doc.Command(command); ok && (c.Workflow != "" || !c.AnswersAtOnce) {
+		return appCard{}, errAppRequestGone // it changed since
+	}
+	return s.askAppHow(ctx, who, a, command, input, nil, true)
+}
+
 // askAppAs is askApp with the words of what was chosen from the company's
 // own lists.
 func (s *Server) askAppAs(ctx context.Context, who appWho, a *personApp, command string, input map[string]any, labels map[string]string) (appCard, error) {
+	return s.askAppHow(ctx, who, a, command, input, labels, false)
+}
+
+func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, command string, input map[string]any, labels map[string]string, full bool) (appCard, error) {
 	card := newAppCard(a)
 	if a.Status != "live" {
 		return card.off(a), nil
@@ -548,7 +587,7 @@ func (s *Server) askAppAs(ctx context.Context, who appWho, a *personApp, command
 		return card, errAppBusy
 	}
 	card.Command, card.Title, card.Values = c.Name, c.Label(), input
-	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), home: a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
+	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), full: full, home: !full && a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
 		return card, err
@@ -704,7 +743,7 @@ func (s *Server) callApp(ctx context.Context, a *personApp, j *appJob, preview b
 	if j.home {
 		timeout = bizapps.HomeTimeout
 	}
-	q := bizapps.Request{Kind: bizapps.KindCommand, Command: j.cmd.Name, Input: j.said(), Preview: preview, Customer: j.cust, Channel: "app", Mode: bizapps.ModeLive, Pin: j.pin}
+	q := bizapps.Request{Kind: bizapps.KindCommand, Command: j.cmd.Name, Input: j.said(), Preview: preview, Customer: j.cust, Channel: "app", Mode: bizapps.ModeLive, Pin: j.pin, Full: j.full}
 	if j.turn > 1 {
 		q.Turn, q.First = j.turn, bizapps.RequestID(j.id, preview)
 	}
@@ -803,13 +842,13 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	var body map[string]any
 	var err error
 	switch {
-	case reply.Answer == nil && reply.Sorry == nil && len(j.got) > 0:
+	case reply.Answer == nil && reply.Sorry == nil && reply.Full == nil && len(j.got) > 0:
 		// Not one that can be shown: kept as it came, for the company to
 		// see what was wrong with it.
 		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, map[string]any{"not_shown": cutRunes(strings.ToValidUTF8(string(j.got), "?"), 4000), "status": j.status}); err != nil {
 			return err
 		}
-	case reply.Answer != nil || reply.Sorry != nil:
+	case reply.Answer != nil || reply.Sorry != nil || reply.Full != nil:
 		if body, err = s.sealAppBody(ctx, tx, tenant, j.cust.ID, reply); err != nil {
 			return err
 		}
@@ -1599,6 +1638,7 @@ func (s *Server) homeOfMyApp(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	card.shown()
 	writeJSON(w, http.StatusOK, map[string]any{"card": card})
 }
 
@@ -1810,4 +1850,82 @@ func (s *Server) appToolButtons(ctx context.Context, tenant uuid.UUID, customer 
 		}
 		return &bizapps.Button{Label: b.Label, Command: c, Input: b.Inputs}
 	}, err
+}
+
+// openAppRequest is POST /v1/me/app-requests/{id}/open: the longer answer
+// of one that has it, or what went wrong; a card that is not kept.
+func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
+	card, err := s.openAppFull(r.Context(), s.appWhoOf(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	card.shown()
+	card.Words = card.inWords()
+	writeJSON(w, http.StatusOK, map[string]any{"card": card})
+}
+
+// appPhoto is GET /v1/me/app-photos/{token}: a photo of an answer the
+// person was given, fetched from the company's website by Taskiem, checked
+// and made anew, so nothing hidden in it reaches the person. 404 once the
+// answer is let go (7 days), or the company has it no more.
+func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
+	ctx, person := r.Context(), principalFrom(r.Context()).UserID
+	id, n, _ := strings.Cut(chi.URLParam(r, "token"), ".")
+	at, err := strconv.Atoi(n)
+	if err != nil {
+		s.personFail(w, r, errAppRequestGone)
+		return
+	}
+	if !s.limiter("app-photo:"+person.String(), 500*time.Millisecond, 40).Allow() {
+		s.personFail(w, r, errAppBusy)
+		return
+	}
+	req, a, err := s.myAppRequest(ctx, person, id)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	link := ""
+	if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
+		var env map[string]any
+		if err := tx.QueryRow(ctx, `SELECT answer FROM app_requests WHERE id = $1 AND person_id = $2`, req, person).Scan(&env); err != nil {
+			return err
+		}
+		got := s.openAppReply(ctx, tx, a.Tenant, env)
+		if got == nil {
+			return nil
+		}
+		hosts, err := provedHosts(ctx, tx, a.Tenant)
+		if ps := got.Photos(); err == nil && at >= 0 && at < len(ps) {
+			if u, bad := url.Parse(ps[at].Link); bad == nil && bizapps.OnHosts(u.Hostname(), hosts) {
+				link = ps[at].Link
+			}
+		}
+		return err
+	}); err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if link == "" {
+		s.personFail(w, r, errAppRequestGone)
+		return
+	}
+	raw, err := s.appCaller().Photo(ctx, a.Tenant, link)
+	var img media.LinkImage
+	if err == nil {
+		img, err = media.CleanLinkImage(raw)
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			s.Logger.Info("apps: a photo is not shown", "tenant", a.Tenant, "err", err)
+		}
+		writeErr(w, http.StatusNotFound, "The photo could not be shown.")
+		return
+	}
+	w.Header().Set("Content-Type", img.Type)
+	w.Header().Set("Content-Length", strconv.Itoa(len(img.Big)))
+	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(img.Big)
 }

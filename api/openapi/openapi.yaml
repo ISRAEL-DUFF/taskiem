@@ -32734,6 +32734,55 @@ paths:
                     type: boolean
         default:
           $ref: '#/components/responses/Error'
+  /v1/app-links/{handle}:
+    get:
+      operationId: getAppLinkCard
+      tags:
+      - Tools
+      summary: 'A business’s app, by its link'
+      description: 'For anyone, signed in or not: what the app of a word is and who runs it, for the page its link opens. 404 for a word no app answers to now. Sixty a minute per address.'
+      security: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  handle:
+                    type: string
+                  name:
+                    type: string
+                  about:
+                    type: string
+                  colour:
+                    type: string
+                  business:
+                    type: string
+                  checked_as:
+                    type:
+                    - string
+                    - 'null'
+                  app:
+                    type: string
+                    description: 'Where to get the Taskiem app, where it is listed.'
+                additionalProperties: false
+                required:
+                - handle
+                - name
+                - about
+                - colour
+                - business
+                - checked_as
+        default:
+          $ref: '#/components/responses/Error'
   /v1/person-links/{code}/photo:
     get:
       operationId: personLinkPhoto
@@ -60924,6 +60973,9 @@ paths:
                 input:
                   type: object
                   additionalProperties: true
+                full:
+                  description: 'Ask for the longer answer, of a command that only reads'
+                  type: boolean
                 preview:
                   type: boolean
                 name:
@@ -61761,6 +61813,41 @@ paths:
                 - problems
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/qr:
+    get:
+      operationId: getBusinessAppQR
+      tags:
+      - Tools
+      summary: 'Your app’s link as a QR code'
+      description: 'To print or share. 409 until the app is live.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - svg
+          - png
+          default: svg
+      responses:
+        '200':
+          description: 'The QR code'
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/versions:
     get:
       operationId: getBusinessAppVersions
@@ -62491,6 +62578,73 @@ paths:
                       $ref: '#/components/schemas/TaskiemMessage'
                   add:
                     $ref: '#/components/schemas/PersonApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/open:
+    post:
+      operationId: openMyAppRequest
+      tags:
+      - Tools
+      summary: 'Open the longer answer'
+      description: 'For an answer whose card says open: the same command asked again for its longer answer, up to ten sections. It is not kept in the chat; what went wrong is a card too.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    type: object
+                    description: 'A card as one kept in the chat is (view full: its longer answer under full)'
+                    additionalProperties: true
+                additionalProperties: false
+                required:
+                - card
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-photos/{token}:
+    get:
+      operationId: getMyAppPhoto
+      tags:
+      - Tools
+      summary: 'A photo of an app’s answer'
+      description: 'Fetched from the company’s website by Taskiem, checked and made anew. The token is the one on the card’s photo. 404 once the answer is let go (7 days) or the photo cannot be shown.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The photo'
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/me/app-requests/{id}/confirm:
@@ -80499,6 +80653,20 @@ components:
           type: string
         saved:
           $ref: '#/components/schemas/SavedCard'
+        type: object
+        description: 'One conversation only: the business’s app, offered to someone who has not added it (docs/spec/business-apps.md §7.2)'
+        additionalProperties: false
+        required:
+        - handle
+        - name
+        - about
+        properties:
+          handle:
+            type: string
+          name:
+            type: string
+          about:
+            type: string
         app:
           $ref: '#/components/schemas/AppShareCard'
         business_id:

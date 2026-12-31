@@ -162,6 +162,16 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 	default:
 		res.Reply, err = ReadReply(res.Got, q.Doc, q.Links)
 	}
+	if f := res.Reply; err == nil && q.Request.Full {
+		switch {
+		case f.Answer != nil && f.Pay == nil:
+			res.Reply = Reply{Full: asFull(f.Answer)}
+		case f.Full == nil && f.Sorry == nil:
+			return res, &Trouble{Kind: Nonsense, Why: "a request with full is answered with full, answer or sorry"}
+		}
+	} else if err == nil && f.Full != nil {
+		return res, &Trouble{Kind: Nonsense, Why: "it answered full to a request that did not ask for it (full: true)", Maybe: true}
+	}
 	if err == nil && q.Request.Preview && (res.Reply.Pin != nil || res.Reply.Wait != nil) {
 		// Before the yes there is nothing to be sure of, and nothing to
 		// wait for.

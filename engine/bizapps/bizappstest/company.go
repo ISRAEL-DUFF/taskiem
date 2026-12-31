@@ -11,6 +11,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -106,6 +108,15 @@ func (c *Company) Seen() ([]bizapps.Request, []string) {
 func (c *Company) Forget() { c.mu.Lock(); c.seen, c.ids = nil, nil; c.mu.Unlock() }
 
 func (c *Company) serve(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/class.png":
+		img := image.NewRGBA(image.Rect(0, 0, 1200, 600))
+		_ = png.Encode(w, img)
+		return
+	case "/not-one.png":
+		_, _ = io.WriteString(w, "<svg onload=alert(1)>")
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	c.mu.Lock()
 	keys, bad := c.keys, c.bad
@@ -179,6 +190,16 @@ func (c *Company) answer(id string, q bizapps.Request) any {
 			"buttons": []any{map[string]any{"label": "Statement", "command": "statement"}}}}
 	case "statement":
 		return map[string]any{"answer": map[string]any{"type": "list", "title": "Statement", "rows": []any{map[string]any{"title": "Saved", "sub": "12 Dec", "value": naira(have)}}}}
+	case "classes":
+		at := "https://" + net.JoinHostPort(Host, c.port())
+		if q.Full {
+			return map[string]any{"full": map[string]any{"title": "Classes", "sub": "This week", "sections": []any{
+				map[string]any{"type": "home", "tiles": []any{map[string]any{"label": "Left on your plan", "value": "4 classes"}}},
+				map[string]any{"type": "card", "title": "Sunset spin", "photo": map[string]any{"link": at + "/not-one.png", "words": "A spin class"}},
+				map[string]any{"type": "list", "title": "Later", "rows": []any{map[string]any{"title": "Yoga", "sub": "Friday", "button": map[string]any{"label": "Statement", "command": "statement"}}}}}}}
+		}
+		return map[string]any{"answer": map[string]any{"type": "card", "title": "Sunset spin", "sub": "Tomorrow, 6:30 pm", "open": true,
+			"photo": map[string]any{"link": at + "/class.png", "words": "A spin class"}}}
 	case "journey":
 		return map[string]any{"answer": map[string]any{"type": "steps", "title": "Your card is on its way", "steps": []any{
 			map[string]any{"title": "Printed", "state": "done"}, map[string]any{"title": "With the rider", "state": "now"}, map[string]any{"title": "Yours", "state": "next"}}}}
@@ -205,6 +226,7 @@ func (c *Company) Document() map[string]any {
 			map[string]any{"name": "home", "about": "What you have", "answers_at_once": true},
 			map[string]any{"name": "balance", "about": "What you have saved", "says": []any{"how much have I saved"}, "answers_at_once": true},
 			map[string]any{"name": "statement", "about": "What went in and out", "answers_at_once": true},
+			map[string]any{"name": "classes", "about": "What is on", "answers_at_once": true},
 			map[string]any{"name": "journey", "about": "Where your card is", "answers_at_once": true},
 			map[string]any{"name": "move", "title": "Move money", "about": "Move savings to a goal", "input": map[string]any{
 				"required": []any{"amount", "to"}, "properties": map[string]any{

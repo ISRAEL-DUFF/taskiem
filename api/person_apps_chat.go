@@ -51,8 +51,10 @@ type appCard struct {
 	// Request is the request's number, for yes, no and asking again.
 	Request *uuid.UUID `json:"request,omitempty"`
 	// Reads: it changes nothing, so it may be asked again as it was.
-	Reads   bool             `json:"reads,omitempty"`
-	Answer  *bizapps.Answer  `json:"answer,omitempty"`
+	Reads  bool            `json:"reads,omitempty"`
+	Answer *bizapps.Answer `json:"answer,omitempty"`
+	// Full is the longer answer, of view full: never kept in the chat.
+	Full    *bizapps.Full    `json:"full,omitempty"`
 	Sorry   string           `json:"sorry,omitempty"`
 	Buttons []bizapps.Button `json:"buttons,omitempty"`
 	Form    map[string]any   `json:"form,omitempty"`
@@ -130,26 +132,39 @@ func (c appCard) pick(a *personApp, values map[string]any) appCard {
 	return c
 }
 
-// appButtons are every button of an answer, in the order their tokens
-// count: the rows', then its own.
-func appButtons(a *bizapps.Answer, sorry *bizapps.Sorry) []*bizapps.Button {
-	var out []*bizapps.Button
-	if a != nil {
-		for i := range a.Rows {
-			if a.Rows[i].Button != nil {
-				out = append(out, a.Rows[i].Button)
+// shown is an answer with nothing on it that only Taskiem is to know: a
+// photo is found by a token, and Open is offered where there is one.
+func (c *appCard) shown() {
+	id := ""
+	if c.Request != nil {
+		id = c.Request.String()
+	}
+	hide := func(r *bizapps.Reply) {
+		for i, p := range r.Photos() {
+			if p.Link != "" {
+				p.Link, p.Token = "", id+"."+strconv.Itoa(i)
 			}
 		}
-		for i := range a.Buttons {
-			out = append(out, &a.Buttons[i])
-		}
 	}
-	if sorry != nil {
-		for i := range sorry.Buttons {
-			out = append(out, &sorry.Buttons[i])
+	if c.Answer != nil && (c.Answer.Photo != nil || c.Answer.Open) {
+		a := *c.Answer
+		a.Open = a.Open && c.View == "answer" && c.Reads && id != ""
+		if a.Photo != nil {
+			p := *a.Photo
+			if a.Photo = &p; id == "" {
+				a.Photo = nil
+			}
 		}
+		c.Answer = &a
+		hide(&bizapps.Reply{Answer: &a})
 	}
-	return out
+	if c.Full != nil {
+		hide(&bizapps.Reply{Full: c.Full})
+	}
+	if c.Last != nil {
+		l := *c.Last
+		l.Photo, l.Open, c.Last = nil, false, &l
+	}
 }
 
 // reply puts what the company said on the card. A button's values stay
@@ -159,7 +174,7 @@ func (c *appCard) reply(r bizapps.Reply) {
 	raw, _ := json.Marshal(r)
 	var own bizapps.Reply
 	_ = json.Unmarshal(raw, &own)
-	for i, b := range appButtons(own.Answer, own.Sorry) {
+	for i, b := range own.Buttons() {
 		if b.Command != "" && c.Request != nil {
 			b.Token = c.Request.String() + "." + strconv.Itoa(i)
 		}
@@ -171,6 +186,10 @@ func (c *appCard) reply(r bizapps.Reply) {
 	c.View = "answer"
 	if own.Sorry != nil {
 		c.View, c.Sorry, c.Buttons = "sorry", own.Sorry.Text, own.Sorry.Buttons
+		return
+	}
+	if own.Full != nil {
+		c.View, c.Full = "full", own.Full
 		return
 	}
 	c.Answer = own.Answer
@@ -200,6 +219,11 @@ func (c *appCard) inWords() string {
 		out = append(out, c.Answer.Words())
 		if c.Tell.Yes != "" {
 			out = append(out, "Update Taskiem to answer "+c.Tell.Yes+" or "+c.Tell.No+".")
+		}
+	case "full":
+		out = append(out, c.Full.Title)
+		for i := range c.Full.Sections {
+			out = append(out, c.Full.Sections[i].Words())
 		}
 	case "sorry":
 		out = append(out, c.Sorry)
@@ -247,6 +271,7 @@ func (c *appCard) inWords() string {
 // keepAppCard keeps a card in the person's Taskiem chat, and gives it as
 // the message it is.
 func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (TaskiemMessage, error) {
+	card.shown()
 	card.Words = card.inWords()
 	raw, err := json.Marshal(card)
 	if err != nil {

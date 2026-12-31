@@ -64,6 +64,9 @@ type Answer struct {
 	Progress *Progress `json:"progress,omitempty"`
 	Terms    *Terms    `json:"terms,omitempty"`
 	Buttons  []Button  `json:"buttons,omitempty"`
+	Photo    *Photo    `json:"photo,omitempty"`
+	// Open: the command has a longer answer, on a screen of its own (full.go).
+	Open bool `json:"open,omitempty"`
 }
 
 // State is a word about the whole, with its tone: good, warn, bad or none.
@@ -133,6 +136,8 @@ type Reply struct {
 	Linked *LinkReply `json:"linked,omitempty"`
 	// Listed answers a request of kind choices.
 	Listed *Choices `json:"listed,omitempty"`
+	// Full answers a command asked for its longer answer.
+	Full *Full `json:"full,omitempty"`
 }
 
 // Empty reports whether there was nothing to say.
@@ -198,6 +203,16 @@ func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
 			return wrong("%s", r.wrong)
 		}
 		return Reply{Answer: &out, Pay: pay}, nil
+	}
+	if a, ok := top["full"]; ok {
+		var out Full
+		if err := json.Unmarshal(a, &out); err != nil {
+			return wrong("full is not of the contract's shape: %s", plainJSON(err))
+		}
+		if r.full(&out); r.wrong != "" {
+			return wrong("%s", r.wrong)
+		}
+		return Reply{Full: &out}, nil
 	}
 	if a, ok := top["sorry"]; ok {
 		var out Sorry
@@ -271,6 +286,8 @@ type reader struct {
 	doc   *Document
 	links []string
 	wrong string
+	// section: a part of a longer answer, which may have no title.
+	section bool
 }
 
 func (r *reader) fail(format string, args ...any) {
@@ -330,7 +347,8 @@ func (r *reader) state(at string, s *State) *State {
 }
 
 func (r *reader) answer(a *Answer) {
-	a.Title = r.text("answer.title", a.Title, maxTitle, a.Type != TypeText)
+	a.Title = r.text("answer.title", a.Title, maxTitle, a.Type != TypeText && !r.section)
+	a.Photo = r.photo(a.Photo)
 	a.Sub = r.text("answer.sub", a.Sub, maxLine, false)
 	a.State = r.state("answer.state.text", a.State)
 	a.Buttons = r.buttons("answer.buttons", a.Buttons)

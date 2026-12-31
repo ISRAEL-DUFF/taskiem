@@ -66,7 +66,9 @@ type Request struct {
 	Input   map[string]any `json:"input"`
 	// Preview: say what would happen, and change nothing. The person has
 	// not said yes.
-	Preview  bool     `json:"preview"`
+	Preview bool `json:"preview"`
+	// Full: the person opened the command's longer answer.
+	Full     bool     `json:"full,omitempty"`
 	Customer Customer `json:"customer"`
 	Channel  string   `json:"channel"`
 	Mode     string   `json:"mode"`

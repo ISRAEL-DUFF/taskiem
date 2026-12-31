@@ -39,8 +39,8 @@ func TestContractPage(t *testing.T) {
 			t.Errorf("the page's document and the schema: %v", p)
 		}
 	}
-	if doc == nil || len(answers) != 14 {
-		t.Fatalf("the page has a document: %v, and %d answers, want 14", doc != nil, len(answers))
+	if doc == nil || len(answers) != 15 {
+		t.Fatalf("the page has a document: %v, and %d answers, want 15", doc != nil, len(answers))
 	}
 	for _, a := range answers {
 		_, err := bizapps.ReadReply(a, doc, nil)
