@@ -83,6 +83,7 @@ The conversation between two linked businesses: messages, files, and what each m
 | Search in one conversation | Action | The chat, "Search this conversation" | The chat, "Search this conversation", or "Go to a day" | No | `linked/chatting-with-a-business.md` | Written | `web/src/pages/Conversation.tsx` `mobile/lib/chat/search.dart` |
 | The tools button in a chat, only while Chat tools is on | Screen | The chat, the button beside the box | The chat, the button beside the box | No | `linked/chatting-with-a-business.md` | Written | `web/src/pages/ChatTools.tsx` `web/src/lib/useChatTools.ts` |
 | Name other linked businesses with "@" in a chat, and each gets the message (chat tools on) | Action | The chat, type "@" and the name | The chat, type "@" and the name | Type `@Dangote` and your message | `linked/chatting-with-a-business.md` | Written | `web/src/pages/Conversation.tsx` `api/chat_direct.go` |
+| Report a linked business to Taskiem, with the last 20 messages | Action | The chat, Contact info, Report | The chat, Contact info, Report | No | `linked/chatting-with-a-business.md` | Written | `web:pages/ReportSheet#ReportSheet` `api:POST /v1/link-chats/{link}/report` |
 
 ## Orders from linked businesses
 
@@ -203,4 +204,3 @@ Parts of chatting with a person or a group that belong to the people pages.
 | Send where you are now to a person or group, with a name for it if you like | Action | A chat, "Share a card", "A place" | A chat, "Send", "A place" | No | `people/share-in-a-chat.md` | To do | `phone:chat/people_place#_PlaceSheet` `web:pages/PeopleChat#PlaceSheet` |
 | Turn a group's invite link on, replace it or turn it off | Action | Group info, "Invite link" | Group info, "Invite link" | No | `people/run-a-group.md` | To do | `api:POST /v1/me/groups/{id}/link` `api:DELETE /v1/me/groups/{id}/link` `phone:chat/group_info#GroupLinkScreen` |
 | Make a new link of your own, which stops the old one | Action | Your link, "Replace link" | Your link, "Replace the link" | No | `people/your-link.md` | To do | `api:POST /v1/me/link` `web/src/pages/People.tsx` |
-| Report a linked business to Taskiem, with the last 20 messages | Action | The chat's menu, Report | The chat's menu, Report | No | `linked/chatting-with-a-business.md` | To do | `web:pages/ReportSheet#ReportSheet` `api:POST /v1/link-chats/{link}/report` |

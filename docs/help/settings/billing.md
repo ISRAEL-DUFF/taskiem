@@ -2,14 +2,14 @@
 id: settings/billing
 title: Your plan and paying for Taskiem
 area: settings
-also_called: [pay for Taskiem, billing, my subscription, free trial, trial ended, renew my plan, change plan, upgrade, downgrade, cancel subscription, stop paying Taskiem, my saved card, bill from Taskiem, overdue payment, new runs are refused, subscription is unpaid, Taskiem has not been paid]
+also_called: [pay for Taskiem, billing, my subscription, free trial, trial ended, renew my plan, change plan, upgrade, downgrade, cancel subscription, stop paying Taskiem, my saved card, bill from Taskiem, overdue payment, plan is unpaid, plan has ended, reports and automations are paused, shop stopped taking orders]
 for: [owner, staff]
 who_can_see: [owner]
 who_can_change: [owner]
 needs: []
 on: [web, chat]
-sources: [web/src/pages/Billing.tsx, web/src/lib/billing.ts, web/src/App.tsx, api/billing.go, api/chat_doors.go, api/payments.go, api/receive_money.go, api/bills_buy.go, api/bills.go, api/riders_pay.go, api/order_batch.go, engine/billing/change.go, engine/billing/job.go, engine/billing/service.go, engine/billing/subscription.go, engine/billing/plans.go, engine/runtime/store.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, deploy/plans.yaml]
-verified: 5f690ee3e
+sources: [web/src/pages/Billing.tsx, web/src/lib/billing.ts, web/src/App.tsx, api/billing.go, api/chat_doors.go, api/payments.go, api/receive_money.go, api/bills_buy.go, api/bills.go, api/riders_pay.go, api/order_batch.go, engine/billing/change.go, engine/billing/job.go, engine/billing/service.go, engine/billing/subscription.go, engine/billing/plans.go, engine/runtime/store.go, engine/runtime/unpaid.go, api/trust.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, deploy/plans.yaml]
+verified: 5feccd753
 ---
 
 # Your plan and paying for Taskiem
@@ -18,7 +18,7 @@ verified: 5f690ee3e
 
 This is where an owner sees the business's plan, pays Taskiem for it, changes it or stops it.
 
-A new business is free for 14 days, with everything in the Growing Business plan. After that Taskiem makes a bill. If the bill is not paid within 7 days, some work stops until it is. Nothing you have is deleted.
+A new business is free for 14 days, with everything in the Growing Business plan. After that Taskiem makes a bill. If the bill is not paid within 7 days, paying people, reports and automatic work stop until it is. After 30 days your shop stops taking orders too. Your own money can always go to your bank, and nothing you have is deleted.
 
 ## When to use it
 
@@ -46,7 +46,7 @@ The word beside **Status** says where you are:
 | **Trial** | The free days. Everything works. |
 | **Active** | Paid. Everything works. |
 | **Past due** | A bill was not paid. Everything still works, for 7 days. |
-| **Unpaid: some work has stopped** | More than 7 days passed. Some work has stopped. |
+| **Unpaid: automations paused** | More than 7 days passed. Some work has stopped. |
 | **Cancelled** | The plan ended because somebody cancelled it. The same work has stopped. |
 | **Granted by your operator** | Taskiem gave you the plan. You pay nothing, and cannot change it here. |
 
@@ -126,7 +126,7 @@ To pay for another plan, go down to **Plans** and press **Pay for** the plan's n
 
 Type `pay`, open the link and pay. You can also type `plan` and press **Pay**.
 
-**What happens next:** work that was paused can start again at once. Owners get the email "Payment received: everything works again". Shop orders that came in while you were paused do not start by themselves: an owner, an admin, a shift manager or a cashier accepts each one by hand on **Orders**.
+**What happens next:** work that was paused can start again at once. Owners get the email "Payment received: everything works again". If your shop had stopped taking orders, it takes them again within minutes. Work that was refused while you were paused is not done later: do it again.
 
 The month counts from the day the bill was made, not the day you pay it. So days when work was paused are part of it. If that whole month has already passed, a new one starts on the day you pay.
 
@@ -234,8 +234,12 @@ You cannot see bills in chat.
 | --- | --- |
 | The free days or the period end | Taskiem makes the bill. It charges the saved card, if there is one. Paid: nothing else happens. Not paid: status **Past due**, an email, and the bar on the web. **Everything still works.** |
 | 3 days later, and 5 days later | The card is tried again, and another email goes. |
-| 7 days later | Status **Unpaid: some work has stopped**, an email, and a red bar. Some work stops. |
+| 7 days later | Status **Unpaid: automations paused**, an email, and a red bar. Some work stops. Shop orders go on. |
+| 23 days later | An email: new orders stop in 7 days. |
+| 30 days later | Your shop page stops taking orders and bookings. Owners are told. |
 | When you pay | Everything can start again at once. |
+
+All the days count from the day the free days or the paid period ended.
 
 After the 7 days, or when a cancelled plan has ended:
 
@@ -245,11 +249,11 @@ After the 7 days, or when a cancelled plan has ended:
 | Paying suppliers' bills, riders, airtime and data from Taskiem | Taking money out of the business's Taskiem wallet to its own bank account |
 | | Making and sending invoices, and customers paying into your account |
 | | Expenses, stock, money records and reports |
-| The steps Taskiem does by itself on a new shop order, such as telling you about it | New shop orders still come in, and you can accept them by hand |
-| Your own workflows and tools, and work set for a time | Work already started, and approvals already waiting |
+| Reports, your own workflows and tools, and work set for a time | New shop orders and bookings, for 30 days, with everything Taskiem does on them |
+| After 30 days: new orders and bookings from your page, other tools and linked businesses | Work already started, and approvals already waiting |
 | | Chat with customers, staff and linked businesses |
 
-**Look at Orders yourself while you are paused.** A customer who orders reads "We have your order", but nobody in your business gets a message about it. Work that was set for a time in those days is not done later.
+After the 30 days your page stays open, but its forms say you are not taking orders online right now. Money customers pay into your account is always recorded. Work that was set for a time while you were paused is not done later.
 
 A person's own wallet, on the You side, is not touched by a business's bill.
 
@@ -259,8 +263,9 @@ Emails go to every owner. If somebody typed another email with `pay` in chat, th
 
 | Subject | When | How to stop it |
 | --- | --- | --- |
-| "Please pay your Taskiem bill" and its number | A bill was not paid: on the day, 3 days later and 5 days later | Pay the bill |
-| "Your Taskiem bill is unpaid: some work has stopped" | 7 days later, if it is still not paid | Pay the bill |
+| "Taskiem: payment due for invoice" and its number | A bill was not paid: on the day, 3 days later and 5 days later | Pay the bill |
+| "Taskiem: your plan is unpaid" | 7 days later, if it is still not paid | Pay the bill |
+| "Taskiem: new orders stop on" and a date | 7 days before your shop stops taking orders | Pay the bill, or choose a plan |
 | "Payment received: everything works again" | You paid a late bill | |
 | "Your Taskiem subscription has ended" | The day a cancelled plan ends | |
 
@@ -269,10 +274,13 @@ Emails go to every owner. If somebody typed another email with `pay` in chat, th
 | The bar | When |
 | --- | --- |
 | "Your trial ends on 14 Jan 2027. Choose a plan to keep going." | Less than 3 free days are left |
-| "Your payment is overdue. Pay by 21 Jan 2027, or paying people and automatic work stop." | A bill was not paid |
-| "Taskiem has not been paid, so paying people and automatic work have stopped. …" | 7 days passed |
+| "Your payment is overdue. Pay by 21 Jan 2027 to keep your reports and automations running." | A bill was not paid |
+| "Your plan is unpaid, so your reports and automations are paused. Customer orders keep working until 13 Feb 2027, and withdrawals always work. …" | 7 days passed |
+| "Your plan is unpaid, so your shop has stopped taking new orders. Withdrawals still work. …" | 30 days passed |
 | "Your subscription ends on 14 Feb 2027." | Somebody pressed **Cancel subscription** |
-| "Your plan has ended, so paying people and automatic work have stopped. …" | A cancelled plan has ended |
+| "Your plan has ended, so your reports and automations are paused. …" | A cancelled plan has ended |
+
+When your shop stops taking orders, owners also get "Your shop has stopped taking orders" in their chat with Taskiem, and the same words show on the web on the shop's page.
 
 Taskiem sends nothing before the free days end, when a card is charged, or when a plan renews or changes. There is no message about bills by SMS or WhatsApp, or on the phone. Your customers, staff and linked businesses are told nothing.
 
@@ -280,7 +288,7 @@ Taskiem sends nothing before the free days end, when a card is charged, or when 
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "Taskiem has not been paid for this business, so this was not done and no money moved. …" | The bill is unpaid, or the plan has ended. | An owner opens **Settings**, then **Billing**, and presses **Pay now**, or types `pay` in chat. Then do it again. |
+| "Your Taskiem plan is unpaid, so your reports and automations are paused. …" or "Your Taskiem plan has ended, …", when you pay a person or start work | The bill is unpaid, or the plan has ended. This was not done, and no money moved. | An owner opens **Settings**, then **Billing**, and presses **Pay now**, or types `pay` in chat. Then do it again. |
 | "This plan is smaller than what you use. First:" and a list | You have more than the smaller plan allows. | Do each thing on the list, then try again. |
 | "Only someone who manages billing for" your business "can pay." | You are not an owner. | Ask an owner. |
 | "You do not have access to this. An owner can give it to you, under Team." | The same, on the web. | Ask an owner. |
@@ -289,8 +297,7 @@ Taskiem sends nothing before the free days end, when a card is charged, or when 
 | "Nothing is owed right now." | There is no bill to pay. | Nothing. |
 | "Paying could not start:" and a reason with "the subscription is active" or "comped" | You have a plan that is paid or given. There is nothing to pay. | Nothing. To change plan, use the web. |
 | "this plan was granted by the operator; ask them to change it" | Taskiem gave you this plan. | Ask the person at Taskiem who set it up. |
-| "It is still being set up. Try again in a minute.", on a shop order that came while you were paused | Two minutes have not passed since the order came. | Wait two minutes, then press **Accept** on **Orders** again. |
-| "Not started: the plan's limit billing was reached.", on an order | The order came while Taskiem was unpaid. | Pay. Then accept the order by hand on **Orders**. |
+| "Not started: your Taskiem plan is unpaid.", on an order | It came from another tool or a linked business after the 30 days. | Pay. Then accept the order by hand on **Orders**. |
 
 **I paid, but the page still says Trial or Pay now.** Wait a few minutes and open **Billing** again. Do not pay twice, and do not type `pay` or choose another plan while you wait. Keep the receipt from the payment page.
 
@@ -310,11 +317,11 @@ A card's PIN is typed only on the payment page. A PIN, a password or a code is n
 
 ## Questions people ask
 
-**What happens when my 14 days end?** Taskiem makes a bill of ₦48,375, for a month of Growing Business with VAT. Everything works for 7 more days. Then paying people and automatic work stop until you pay. For a smaller plan, press **Pay for Starter Trader instead**.
+**What happens when my 14 days end?** Taskiem makes a bill of ₦48,375, for a month of Growing Business with VAT. Everything works for 7 more days. Then paying people, reports and automatic work stop until you pay. Shop orders go on until day 30. For a smaller plan, press **Pay for Starter Trader instead**.
 
 **Will I be charged by surprise after the free days?** Not if no card is saved. If you have paid by card before, later bills are taken from that card.
 
-**Will my shop page close if I do not pay?** No. Customers can still open it and order. But the orders do not start by themselves, and nobody is told, so look at **Orders**.
+**Will my shop page close if I do not pay?** No. Customers can still open it. It takes orders for 30 days after your free days or paid period ended. After that its forms say you are not taking orders, until you pay.
 
 **Can I get my money out of the wallet if my plan is unpaid?** Yes, to the business's own bank account.
 

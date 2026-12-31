@@ -347,7 +347,7 @@ Wait 15 minutes. Taskiem closes it at its next look. Then press **Refresh**, or 
 
 ### Taskiem does not explain what you see
 
-Message Taskiem from the app: open your chat with Taskiem and type `talk to support`. Say which leak it is and what you see.
+Ask a person at Taskiem: open **Help** in the web menu or in the app's Settings, or type `talk to a person` in your chat with Taskiem. Say which leak it is and what you see.
 
 ## What it does not do
 

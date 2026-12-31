@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, cashier, builder, operator, approver,
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [links]
 on: [web, phone, chat]
-sources: [api/chat_tools_private.go, web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
-verified: 7c1926a2e
+sources: [web/src/pages/ReportSheet.tsx, api/link_report.go, api/chat_tools_private.go, web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
+verified: 5feccd753
 ---
 
 # Chatting with a linked business
@@ -423,6 +423,30 @@ You cannot do this from chat.
 
 **To undo it:** there is nothing to undo.
 
+### Report a business to Taskiem
+
+Do this when a linked business is trying to cheat you, sends messages you do not want, or is rude or threatening. An owner, an admin, a shift manager and an operator can do it.
+
+**On the web**
+
+1. Open the chat and press the business's picture, to open **Contact info**.
+2. Press **Report** and the business's name.
+3. Under **What is wrong?**, choose one. Write more under **Tell us more** if you like.
+4. Tick **Send the last 20 messages of this chat to Taskiem's moderators, so they can see what happened.** You cannot report without it.
+5. Press **Send report**.
+
+**On the phone**
+
+Open the chat, tap the business's picture, then **Report** and the business's name. Choose what is wrong, and send it.
+
+**In chat**
+
+You cannot report a business from chat.
+
+**What happens next:** you read "Thank you. Taskiem's moderators will look at this conversation. If you want no more messages from this business, end the link." The other business is not told by Taskiem that you reported it.
+
+**To undo it:** a report cannot be taken back. It does not end the link: do that yourself if you want to.
+
 ## Every setting
 
 ### Mute notifications
@@ -482,6 +506,7 @@ On the web, press **?** when you are not typing in a box to see the keyboard's s
 | "Taskiem acted on this message, so its words are kept as they were." | Send a new message. |
 | "That time was just taken. Please choose another." | Choose another time for the booking. |
 | "does not take bookings online right now. Ask them here in the chat." | Write to them. |
+| "You have sent many reports. Try again later." | Wait a few hours, then send it again. |
 | In chat: "You are not linked with" and a name | Check the name, or link with them first. |
 | In chat: "Only someone who writes to linked businesses for" your business "can send that." | Ask an owner, an admin, a shift manager or an operator. |
 

@@ -268,7 +268,7 @@ Most businesses never meet these. They matter if another computer system sends w
 | "the business's plan does not include AI, which AI steps need; change plan under Billing" | A workflow needs AI, and your plan has none. | Move to a plan that has it. |
 | a number "runs are already queued, the most this plan allows; retry once they have started" | Too much is waiting. | Finish open work, then try again. |
 | "container steps are not part of this plan (container_minutes_monthly is 0)" | Running your own programs is not in your plan. | Only Enterprise & Regulated has it. |
-| "Taskiem has not been paid for this business, so this was not done and no money moved. …" | It is not a limit. Taskiem is not paid for. | An owner opens **Settings**, then **Billing**, and pays. |
+| "Your Taskiem plan is unpaid, so your reports and automations are paused. …" | It is not a limit. Taskiem is not paid for. Nothing was done, and no money moved. | An owner opens **Settings**, then **Billing**, and pays. |
 
 **I can't see Billing in the menu.** Only an owner has it. Ask an owner, or type `plan` in chat.
 

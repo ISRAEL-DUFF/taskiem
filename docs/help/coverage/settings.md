@@ -437,7 +437,7 @@ What you pay Taskiem, how to change plan, and what happens when a bill is not pa
 | "Your Taskiem subscription has ended", by email | Message | Your email | Your email | No | `settings/billing.md` | Written | `engine/billing/job.go` |
 | A new business is free for 14 days, on Growing Business | Limit | Settings, Billing | No | Type "plan" | `settings/billing.md` | Written | `deploy/plans.yaml` `web:pages/Billing#Billing` |
 | Say how a payment went when you come back from the payment page | Message | Settings, Billing | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:POST /v1/billing/payments/{reference}/check` |
-| Paying people and automatic work stop 7 days after a bill is not paid | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` `engine/billing/job.go` |
+| Paying people, reports and automatic work stop 7 days after a bill is not paid, and new shop orders after 30 days; withdrawals never stop | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` `engine/billing/job.go` |
 | Only people who manage billing can pay or change the plan | Limit | Settings, Billing | No | Type "pay" | `settings/billing.md` | Written | `api:POST /v1/billing/plan` `api/chat_doors.go` |
 | Prices do not include VAT, at 7.5% | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` |
 | "Payment received: service restored", by email | Message | Your email | Your email | No | `settings/billing.md` | Written | `engine/billing/service.go` |

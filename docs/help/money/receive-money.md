@@ -71,7 +71,7 @@ Opening the wallet cannot be undone in Taskiem. There is no button to close it.
    - **Only my own money**: for a shop, a trader or any business selling its own things.
    - **Other people's money too, such as school fees**: for a school, or anyone who keeps money for other people.
 
-   You choose this once. To change it later you must ask Taskiem's support: open your chat with Taskiem and type `talk to support`.
+   You choose this once. To change it later you must ask a person at Taskiem: open **Help** in the web menu or in the app's Settings, or type `talk to a person` in your chat with Taskiem.
 3. Type **Your business email**.
 4. Type **The director's BVN**, 11 digits.
 5. Press **Turn it on**.
@@ -175,7 +175,7 @@ You cannot do this in chat. Use the web.
 - **What it does:** tells the partner bank how to keep your money.
 - **Choices:** **Only my own money**: it is kept with the partner bank's other money and counted as yours. **Other people's money too, such as school fees**: it is kept in an account of your own at the partner bank. Each payment shows in your balance at once, and the money itself reaches that account within minutes.
 - **Starts as:** **Only my own money**. With Schools turned on, **Other people's money too**.
-- **When you change it:** you can change it freely until you press **Turn it on**. After that you cannot. Ask Taskiem's support.
+- **When you change it:** you can change it freely until you press **Turn it on**. After that you cannot. Ask a person at Taskiem under **Help**.
 - **Who can change it:** an owner.
 - **Where:** web only, in **Payments**, before the wallet is open. The phone does not ask and uses what it starts as. Afterwards the web shows the choice beside **Held**.
 
@@ -208,7 +208,7 @@ You cannot do this in chat. Use the web.
 ### I can't find where to open the wallet
 
 - You are not an owner. Ask one.
-- "Receiving money with Taskiem is not available on this Taskiem yet.": the wallet is not on for you yet, and nothing you do on this page turns it on. Ask Taskiem's support, or connect a payment company.
+- "Receiving money with Taskiem is not available on this Taskiem yet.": the wallet is not on for you yet, and nothing you do on this page turns it on. Ask a person at Taskiem under **Help**, or connect a payment company.
 - "The" and your plan's name "plan does not include receiving money with Taskiem": choose **See plans**.
 - "You do not have access to this. An owner can give it to you, under Team.": your role cannot see the business's money. Ask an owner.
 
@@ -266,7 +266,7 @@ Your role cannot see the business's money, so Taskiem does not give you the numb
 
 **Can my manager open the wallet for me?** Only if the manager is an owner in Taskiem. An admin or a shift manager cannot.
 
-**I opened it on my phone and it never asked whose money it holds. What did I get?** Look on the web under Settings, **Payments**, beside **Held**. To change it, ask Taskiem's support.
+**I opened it on my phone and it never asked whose money it holds. What did I get?** Look on the web under Settings, **Payments**, beside **Held**. To change it, ask a person at Taskiem under **Help**.
 
 **Can I use my own bank account number instead?** You can show it on invoices, but Taskiem cannot see the money come in there.
 

@@ -253,7 +253,7 @@ Taskiem has not heard of it. Add your bank statement, or check that your payment
 
 ### Taskiem does not explain what you see
 
-Message Taskiem from the app: open your chat with Taskiem and type `talk to support`. Give the order's number and the amount.
+Ask a person at Taskiem: open **Help** in the web menu or in the app's Settings, or type `talk to a person` in your chat with Taskiem. Give the order's number and the amount.
 
 ## What it does not do
 

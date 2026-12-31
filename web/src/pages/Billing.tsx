@@ -317,8 +317,8 @@ export function Billing() {
                   if (
                     window.confirm(
                       owing
-                        ? "Stop your plan now? The unpaid bill is closed and you owe nothing for it. Paying people and automatic work stop until you choose a plan again. Everything you have is kept."
-                        : `Stop your plan on ${last}? Everything works until then. After that, paying people and automatic work stop. Everything you have is kept.`,
+                        ? "Stop your plan now? The unpaid bill is closed and you owe nothing for it. Paying people, reports and automations stop until you choose a plan again. Customer orders keep working for 30 days after your last paid day, and withdrawals always work. Everything you have is kept."
+                        : `Stop your plan on ${last}? Everything works until then. After that, paying people, reports and automations stop. Customer orders keep working for 30 more days, and withdrawals always work. Everything you have is kept.`,
                     )
                   )
                     void act.run(async () => (await post("/v1/billing/cancel", {}), reload()), owing ? "Your plan has stopped" : `Your plan stops on ${last}`);

@@ -241,9 +241,9 @@ Customers are sent nothing. You get no message when somebody looks at your listi
 | --- | --- |
 | "You do not have access to this. An owner can give it to you, under Team." | Ask an owner or an admin. |
 | "Your listing shows in Discover in a minute or so." | Wait, then open the page again. |
-| "Taskiem took your listing out of Discover", with a reason | You cannot put it back yourself. Correct what the reason says and ask Taskiem's support. Customers can still use your chat link. |
+| "Taskiem took your listing out of Discover", with a reason | You cannot put it back yourself. Correct what the reason says, then ask a person at Taskiem: open **Help** in the web menu, or type `talk to a person` in your chat with Taskiem. Customers can still use your chat link. |
 | "Your listing is hidden while Taskiem looks at reports about it." | Wait. "It comes back if they find nothing wrong." |
-| "Your listing is hidden while your shop's page is suspended." | Taskiem stopped your shop page. Ask support about the page first. |
+| "Your listing is hidden while your shop's page is suspended." | Taskiem stopped your shop page. Ask a person at Taskiem about the page first, under **Help**. |
 | "Your Orders area is off, so your listing has no Chat button." | An owner turns on orders under **Settings**, **What your business uses**. |
 | "You are not taking chats, so your listing has no Chat button." | Start taking chats: **Settings**, then **Customer chats**. On the phone it is under **Customers**. |
 | "A workflows workspace is not listed in Discover." | This is not a business account. Only a business can be listed. |

@@ -306,12 +306,14 @@ When you sign in with a code to your number on a phone or computer that is new t
 | "This sign-in is not for your email domain." | Use your work email, not your own. |
 | "Single sign-on did not complete. Try again, or ask your administrator." | Start again from **Sign in with email**. If it goes on, tell the person who looks after your company's accounts. |
 | "Owners cannot use this single sign-on until an owner approves it. Sign in with your password or passkey." | Use your password or passkey. |
-| "This account can't sign in. Contact Taskiem." | The account has been stopped. Trying again does not help. Write to Taskiem. |
+| "This account can't sign in. Contact Taskiem." | The account has been stopped. Trying again does not help. Ask somebody in your business to write to a person at Taskiem for you, under **Help** in the web menu. |
 | "You were signed out. Sign in again to carry on." | Your time ended, or you were signed out from another device. Sign in again. |
 | Your business is not there after you sign in | You may be on **You**. Press the name at the top and choose the business. If it is not in the list, you may have used another number, or you were removed. Ask the owner. |
 | The app says "You’re offline. Check your connection and try again." | Turn on your data or Wi-Fi. |
 
-If you have lost every way in (no phone number, no email, no passkey, no linked chat), nobody in your business can sign in for you or give you a code. If it is a business you work for, the owner can add your new number as a new account. Write to Taskiem about the old one.
+If you have lost every way in (no phone number, no email, no passkey, no linked chat), nobody in your business can sign in for you or give you a code. If it is a business you work for, the owner can add your new number as a new account.
+
+A person at Taskiem can give you your old account back with a new number. This is slow on purpose, to keep thieves out. You show who you are, more than once, and never with a code, a PIN or a password. Every contact the account has is told and can stop it. It opens 3 days later, once you say yes from a link on the new number. You then set your password, PIN and linked chats again. Ask somebody in your business to write for you under **Help** in the web menu, and to say how to reach you.
 
 ## What it does not do
 
