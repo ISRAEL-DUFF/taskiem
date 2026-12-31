@@ -12,11 +12,15 @@ import { axe, describe } from "./a11y";
 // server's own; the e2e server has no speech service and no customer on
 // WhatsApp, so the threads are stood in for here (the API's tests read
 // customers' words for real: api/voice_customers_test.go).
-test.use({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+// The threads' messages are minutes old. A time zone where it is between 6:00
+// and 18:00 now keeps them on one day: just after midnight the older ones were
+// "Yesterday", and the second day's line moved the note being hovered away.
+const timezoneId = new Date().getUTCHours() < 12 ? "Etc/GMT-6" : "Etc/GMT+6";
+test.use({ bypassCSP: true, viewport: { width: 390, height: 844 }, timezoneId });
 
 const H = { "X-Taskiem-Request": "1" };
 const SHOTS = process.env.V7_SHOTS;
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 /** A second of quiet, as a WAV the browser can play. */
@@ -187,8 +191,9 @@ test("the business: each voice note with Play and its words, an order in their w
 
   // A customer asks for it to be deleted: the recording goes, the words stay.
   const first = pane.getByTestId("customer-message").filter({ hasText: "Send me two jollof" });
-  await first.hover();
-  await first.locator(".bubble-chevron").click({ force: true });
+  // Its menu, whatever lies over the bubble (the passkey line makes the
+  // thread short enough for the orders and the day to cover it).
+  await first.locator(".bubble-chevron").dispatchEvent("click");
   await page.getByTestId("chat-more").getByRole("button", { name: "Delete the recording" }).click();
   await page.getByTestId("confirm-ok").click();
   await expect(notes.nth(0).getByTestId("customer-voice-sub")).toHaveText("Voice note · not kept");
@@ -320,6 +325,7 @@ test("the person's own chat: the notice once, their note with Play, answered at 
     },
     { id: "m3", mine: true, kind: "media", body: "Voice note", attachment: { kind: "voice", type: "audio/ogg", size: 9000 }, read_at: null, created_at: ago(1), voice: { seconds: 5, words: "Abeg I go pay Friday", state: "to_business", kept_until: KEPT, playable: true, answered: "", quiet: "Sent to Ada Stores: they answer this one themselves." } },
   ];
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => json(r, PERSON));
   await page.route("**/v1/me/invitations", (r) => json(r, { invitations: [] }));
   await page.route("**/v1/me/addresses", (r) => json(r, { addresses: [] }));

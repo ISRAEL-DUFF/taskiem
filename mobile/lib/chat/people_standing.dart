@@ -16,11 +16,17 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/config.dart' show taskiemUrl;
 import '../app/links.dart' show openInBrowser;
+import '../kit/forms.dart' show FormProblem;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/look.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, showTkOpenSheet;
+import '../kit/open_saved.dart' show TkShownFact;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -63,6 +69,17 @@ String appealWords(StandingAppeal a) {
   };
 }
 
+/// What became of an appeal, in a few words and a line under them (one
+/// decision's sheet).
+(String, String) appealSays(StandingAppeal a) {
+  final note = a.note is String && (a.note as String).isNotEmpty ? ' They said: ${a.note}' : '';
+  return switch (a.state) {
+    'upheld' => ('A moderator kept the decision', 'They looked at your appeal.$note'),
+    'overturned' => ('A moderator lifted the decision', 'They agreed with your appeal.$note'),
+    _ => ('You appealed', 'A moderator will read it and we will tell you what they decide.'),
+  };
+}
+
 /// The words for an appeal that did not go.
 String appealFailure(Object e) {
   if (e is ApiError) {
@@ -88,6 +105,13 @@ bool pointsToStanding(Object? e) => e is ApiError && e.status == 403 && e.messag
 String _when(Object? at, DateTime now) {
   final d = at is DateTime ? at : (at is String ? DateTime.tryParse(at) : null);
   return d == null ? '' : '${dayWords(d, now)}, ${clock(d)}';
+}
+
+/// A day a decision ends, as said: 24 Nov.
+String _dayMonth(DateTime at) {
+  final l = at.toLocal();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${l.day} ${months[l.month - 1]}';
 }
 
 /// You > Settings > Your standing (`/you/settings/standing`). Opening it
@@ -129,86 +153,77 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
   }
 
   Future<void> _appeal(PersonStandingActionsItem a) async {
-    final said = await showTkSheet<String>(context, (_) => _AppealSheet(auth: widget.auth, action: a));
+    final said = await showTkOpenSheet<String>(context, (_) => _AppealSheet(auth: widget.auth, action: a));
     if (said == null || !mounted) return;
     showTkToast(context, said);
     await _load();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final s = _s;
     final now = widget.now();
-    // A large-title page: where you stand on a top card, each decision a
-    // row with its state (its whole story a tap away), the authorities'
-    // requests a row.
+    // Where you stand first, with its mark; each decision a row with its
+    // state and why (its whole story a tap away); the authorities' requests
+    // a row.
     return TkPageScreen(
       title: 'Your standing',
-      titleSize: 30,
       backLabel: 'Back to Settings',
       onRefresh: _load,
       children: [
-        if (_error != null) TkErrorBox(_error!),
+        if (_error != null) s == null ? TkNotLoaded('Couldn’t load your standing', why: _error!, onTry: _load) : TkErrorBox(_error!),
         if (s == null && _error == null) const TkLoading(label: 'Loading your standing…'),
-        if (s != null)
-          TkTopCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('How you message people', color: s.state == 'ok' ? look.limeInk : look.redInk),
-                const SizedBox(height: 6),
-                // The headline in the page's colour; red only on the state over it
-                // (the review, 22 December 2026).
-                Semantics(header: true, child: Text(standingTitle(s.state), style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
-                const SizedBox(height: 6),
-                Text(s.words, style: tkText(size: 14, lineHeight: 1.45, color: t.text)),
-              ],
-            ),
-          ),
+        if (s != null) _Stands(state: s.state, words: s.words),
         if (s != null && s.actions.isNotEmpty) ...[
           TkSection(
             title: 'Decisions',
-            inset: 56,
+            inset: 12,
             children: [
               for (final a in s.actions)
                 TkListRow(
                   key: ValueKey('standing ${a.id}'),
                   title: actionName(a.action),
-                  sub: '${_when(a.at, now)} · ${a.reason}',
-                  subLines: 2,
-                  icon: 'b-shield',
-                  square: a.inForce ? look.red : look.teal,
+                  titleLines: 2,
+                  sub: _when(a.at, now),
+                  leading: const SizedBox(width: 0),
                   status: a.inForce ? 'In force' : 'Lifted',
                   statusTone: a.inForce ? CardTone.danger : CardTone.plain,
-                  semanticsLabel: '${actionName(a.action)}, ${_when(a.at, now)}, ${a.inForce ? 'in force' : 'lifted'}${a.canAppeal ? '. Open it to appeal' : ''}',
+                  stateUp: true,
+                  under: Text(a.reason, maxLines: 4, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
                   onTap: () => _decision(a),
                   // Appeal where it can be, in words under its decision.
-                  foot: a.canAppeal ? TkTextButton(label: 'Appeal', semantics: 'Appeal the ${actionName(a.action).toLowerCase()}', onTap: () => unawaited(_appeal(a))) : null,
+                  foot: a.canAppeal
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: TkInWords(label: 'Appeal', semantics: 'Appeal the ${actionName(a.action).toLowerCase()}', size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 8, 24, 12), onTap: () => unawaited(_appeal(a))),
+                        )
+                      : null,
                 ),
             ],
           ),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(s.appealWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+          TkQuiet(s.appealWords),
         ],
-        if (s != null)
+        if (s != null) ...[
           TkSection(
+            title: 'Requests from the authorities',
             inset: 56,
             children: [
               TkListRow(
-                title: 'Requests from the authorities',
+                title: 'How many Taskiem received',
+                titleLines: 2,
                 sub: 'Counts, published every half-year',
-                icon: 'info',
-                square: look.blue,
+                icon: 'b-shield',
+                trailing: const TkGoes(),
                 onTap: () => openTransparency(context),
               ),
             ],
           ),
-        // What the page is, quiet under it.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('What Taskiem’s moderators decided about how you message people, and how to appeal.', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-        ),
+          // What the page is, quiet under it.
+          const TkQuiet('What Taskiem’s moderators decided about how you message people, and how to appeal.'),
+        ],
       ],
     );
   }
@@ -217,32 +232,96 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
   /// Appeal while it can be.
   Future<void> _decision(PersonStandingActionsItem a) async {
     final now = widget.now();
-    final appeal = await showTkSheet<bool>(
-      context,
-      (c) => TkAppLook(
-        child: TkSheet(
-          title: actionName(a.action),
-          crumb: _when(a.at, now),
-          bareFooter: a.canAppeal,
-          footer: a.canAppeal ? TkCta(label: 'Appeal', onTap: () => Navigator.of(c).pop(true)) : null,
-          body: TkFormBody(
+    final until = a.until is String ? DateTime.tryParse(a.until as String) : null;
+    final appealed = a.appeal is Map ? StandingAppeal.fromJson((a.appeal as Map).cast<String, dynamic>()) : null;
+    final appeal = await showTkOpenSheet<bool>(context, (c) {
+      final stands = a.inForce ? (until == null ? 'In force' : 'In force until ${_dayMonth(until)}') : (a.liftedAt != null ? 'Lifted ${_when(a.liftedAt, now)}' : 'No longer in force');
+      final said = appealed == null ? null : appealSays(appealed);
+      return TkFormSheet(
+        title: actionName(a.action),
+        crumb: _when(a.at, now),
+        fit: true,
+        action: a.canAppeal ? 'Appeal' : 'Done',
+        onAction: () => Navigator.of(c).pop(a.canAppeal),
+        second: a.canAppeal ? 'Close' : null,
+        secondUnder: true,
+        onSecond: () => Navigator.of(c).pop(),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkFormGroup(
-                children: [
-                  TkLines([
-                    ('Why', a.reason),
-                    ('Now', a.inForce ? 'In force' : (a.liftedAt != null ? 'Lifted ${_when(a.liftedAt, now)}' : 'No longer in force')),
-                  ]),
-                ],
-              ),
-              if (a.inForce) Text(a.words, style: tkText(size: 14, lineHeight: 1.45, color: TkTheme.tokens(c).text)),
-              if (a.appeal is Map) Text(appealWords(StandingAppeal.fromJson((a.appeal as Map).cast<String, dynamic>())), style: tkText(size: 14, lineHeight: 1.45, color: TkTheme.tokens(c).muted)),
+              TkShownFact(label: 'Why', words: a.reason),
+              const TkOpenLine(),
+              const SizedBox(height: 5),
+              TkLines([('Now', stands)], inks: a.inForce ? {'Now': TkLook.of(c).redInk} : const {}),
             ],
           ),
-        ),
+          if (a.inForce) TkQuiet(a.words),
+          if (said != null)
+            TkCallout(
+              leading: TkSquare(appealed!.state == 'overturned' ? 'b-check-ring' : (appealed.state == 'upheld' ? 'b-shield' : 'b-clock'), color: appealed.state == 'upheld' || appealed.state == 'overturned' ? TkLook.of(c).teal : TkLook.of(c).orange),
+              title: said.$1,
+              sub: said.$2,
+              subLines: 20,
+              color: TkLook.of(c).teal,
+            ),
+        ],
+      );
+    });
+    if (appeal == true && mounted) await _appeal(a);
+  }
+}
+
+/// Where you stand, at the page's top: its mark (a green tick in good
+/// standing, amber for a warning, red once you are stopped), what it is
+/// about, the standing itself, and what it means.
+class _Stands extends StatelessWidget {
+  const _Stands({required this.state, required this.words});
+  final String state, words;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final (icon, ink, ground, bad) = switch (state) {
+      'suspended' || 'closing' => ('b-shield', look.redInk, look.red.withValues(alpha: 0.14), true),
+      'warned' || 'limited' => ('b-alert', look.orangeInk, tkAmberGround(context), false),
+      _ => ('b-check', look.accent, tkMarkGround(context), false),
+    };
+    final title = standingTitle(state);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: ground),
+                  child: TkIcon(icon, size: 28, stroke: 2.1, color: ink),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('How you message people', style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+                    const SizedBox(height: 2),
+                    Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 23, lineHeight: 1.2, color: bad ? look.redInk : t.text))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(words, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+        ],
       ),
     );
-    if (appeal == true && mounted) await _appeal(a);
   }
 }
 
@@ -256,10 +335,14 @@ class _AppealSheet extends StatefulWidget {
   State<_AppealSheet> createState() => _AppealSheetState();
 }
 
-class _AppealSheetState extends State<_AppealSheet> {
+class _AppealSheetState extends State<_AppealSheet> with TkSending {
   final _text = TextEditingController();
-  String? _error;
-  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -267,36 +350,40 @@ class _AppealSheetState extends State<_AppealSheet> {
     super.dispose();
   }
 
-  Future<void> _send() async {
+  void _send() {
     final text = _text.text.trim();
-    if (text.isEmpty) return setState(() => _error = 'Write why you think this decision is wrong.');
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.auth.api.appealMyStanding(body: AppealMyStandingRequest(actionId: widget.action.id, text: text));
-      if (mounted) Navigator.of(context).pop(r.said.isEmpty ? 'Appeal sent' : r.said);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = appealFailure(e), _busy = false));
-    }
+    if (text.isEmpty) return setState(() => error = 'Write why you think this decision is wrong.');
+    unawaited(
+      sending(() async {
+        try {
+          final r = await widget.auth.api.appealMyStanding(body: AppealMyStandingRequest(actionId: widget.action.id, text: text));
+          return r.said.isEmpty ? 'Appeal sent' : r.said;
+        } on Object catch (e) {
+          throw FormProblem(appealFailure(e));
+        }
+      }),
+    );
   }
 
-  // The app's form sheet, as a closed group's appeal.
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Appeal the ${actionName(widget.action.action).toLowerCase()}',
     crumb: 'A moderator who didn’t decide reads it',
-    action: _busy ? 'Sending…' : 'Send the appeal',
-    onAction: _busy ? null : _send,
+    fit: true,
+    action: busy ? 'Sending…' : 'Send the appeal',
+    onAction: busy ? null : _send,
+    wrong: error,
     children: [
       TkFormGroup(
         children: [
           TkKitField(
             label: 'Why you think this decision is wrong',
+            count: '${_text.text.runes.length} of 2,000',
             hint: 'You can appeal each decision once.',
-            child: TkTextBox(key: const ValueKey('appeal-text'), controller: _text, lines: 5, max: 2000),
+            child: TkTextBox(key: const ValueKey('appeal-text'), controller: _text, lines: 4, max: 2000),
           ),
         ],
       ),
-      if (_error != null) Semantics(liveRegion: true, child: TkErrorBox(_error!)),
     ],
   );
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/sales"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -51,67 +52,19 @@ func (s *Server) salesFor(p *Principal) salesFrom {
 
 func (f salesFrom) any() bool { return f.counter || f.orders || f.invoices }
 
-// salesDays are the sales of the n days up to and including last, read in
-// one go, by Lagos day:
-//   - counter sales, as stock.DayTx counts them;
-//   - orders accepted that day (decided), from the page, a customer's
-//     message or a linked business, unless declined, cancelled, lapsed or
-//     refunded;
-//   - invoices sent (or recorded) that day, but not a linked order's
-//     (counted as the order) nor a debt noted for a sale (kind credit:
-//     the counter sale counts it).
+// salesDays are the sales of the n days up to and including last, by Lagos
+// day, as sales.ByDay counts them.
 func salesDays(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, last time.Time, n int, f salesFrom) ([]daySales, error) {
 	end := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, storefront.Lagos).AddDate(0, 0, 1)
 	from := end.AddDate(0, 0, -n)
-	by := map[string]int64{}
-	if f.counter {
-		sales, err := stock.SalesTx(ctx, tx, tenant, from, end)
-		if err != nil {
-			return nil, err
-		}
-		for _, x := range sales {
-			by[x.SoldAt.In(storefront.Lagos).Format("2006-01-02")] += x.AmountKobo
-		}
-	}
-	add := func(q string) error {
-		rows, err := tx.Query(ctx, q, tenant, from, end)
-		if err != nil {
-			return err
-		}
-		type day struct {
-			d string
-			k int64
-		}
-		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (day, error) {
-			var x day
-			return x, r.Scan(&x.d, &x.k)
-		})
-		for _, x := range list {
-			by[x.d] += x.k
-		}
-		return err
-	}
-	if f.orders {
-		if err := add(`SELECT to_char(decided_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD'), sum(total_kobo)::bigint FROM storefront_orders
-			WHERE tenant_id = $1 AND kind IN ('order', 'chat', 'app', 'trade') AND decided_at >= $2 AND decided_at < $3
-			  AND status NOT IN ('declined', 'cancelled', 'expired', 'refunded', 'refund_due', 'proposed', 'changed', 'price_changed', 'received')
-			GROUP BY 1`); err != nil {
-			return nil, err
-		}
-	}
-	if f.invoices {
-		if err := add(`SELECT to_char(COALESCE(sent_at, recorded_at) AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD'), sum(total_kobo)::bigint FROM customer_invoices
-			WHERE tenant_id = $1 AND kind = 'invoice' AND status NOT IN ('draft', 'void')
-			  AND COALESCE(sent_at, recorded_at) >= $2 AND COALESCE(sent_at, recorded_at) < $3
-			  AND (created_key IS NULL OR created_key NOT LIKE 'link-order:%')
-			GROUP BY 1`); err != nil {
-			return nil, err
-		}
+	by, err := sales.ByDay(ctx, tx, tenant, from, end, sales.From{Counter: f.counter, Orders: f.orders, Invoices: f.invoices})
+	if err != nil {
+		return nil, err
 	}
 	out := make([]daySales, 0, n)
 	for d := from; d.Before(end); d = d.AddDate(0, 0, 1) {
 		k := d.Format("2006-01-02")
-		out = append(out, daySales{Day: k, Label: d.Format("Mon"), Kobo: by[k]})
+		out = append(out, daySales{Day: k, Label: d.Format("Mon"), Kobo: by[k].Kobo})
 	}
 	return out, nil
 }

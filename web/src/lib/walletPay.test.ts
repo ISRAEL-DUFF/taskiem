@@ -53,7 +53,7 @@ describe("Pay from my wallet (personal-money.md phase 5)", () => {
     const codes = ["already_paid", "being_paid", "closed", "not_payable", "amount_changed", "changed", "no_account", "no_way", "own_share", "not_a_share", "not_accepted", "blocked", "not_your_share", "not_found", "earlier", "area_off", "other_currency"];
     for (const c of codes) expect(walletPayTitle(c), c).toBeTruthy();
     // The wallet's own, and the limits, as every payment on You.
-    for (const c of ["no_wallet", "wallet_closed", "on_hold", "tier_limit", "over_daily_limit", "pin_limit", "not_enough"]) expect(refusalTitle(c), c).toBeTruthy();
+    for (const c of ["no_wallet", "wallet_closed", "on_hold", "payouts_held", "tier_limit", "over_daily_limit", "pin_limit", "not_enough"]) expect(refusalTitle(c), c).toBeTruthy();
     expect(walletPayTitle("anything else")).toBeUndefined();
     expect(walletPayTitle(undefined)).toBeUndefined();
   });

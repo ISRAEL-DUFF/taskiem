@@ -245,8 +245,8 @@ void main() {
 
   testWidgets('To match: what Taskiem recognises at the top of the card; Yes explains it, a paired payout sent', (t) async {
     final s = await open(t, (a) => InvoiceMatchPage(auth: a));
-    expect(find.text('Looks like'), findsNWidgets(2));
-    expect(find.text('Owner’s money'), findsOneWidget);
+    expect(find.textContaining('Looks like'), findsNWidgets(2));
+    expect(find.text('Looks like Owner’s money'), findsOneWidget);
     expect(find.text('From the owner’s own wallet on You'), findsOneWidget);
     expect(find.text('The same amount as the ₦25,000 sent to our own account on 9 Nov'), findsOneWidget);
     await looks(t, 'money-in-recognised');
@@ -261,7 +261,7 @@ void main() {
     final s = await open(t, (a) => InvoiceMatchPage(auth: a), answer: (_) => _refused('paired'));
     await tapLabel(t, 'No, it was not Owner’s money');
     expect(find.text('From the owner’s own wallet on You'), findsNothing);
-    expect(find.text('Looks like'), findsOneWidget);
+    expect(find.textContaining('Looks like'), findsOneWidget);
     expect(posts(s.sent), isEmpty);
     await settle(t);
     await t.pump(const Duration(seconds: 31));
@@ -379,8 +379,9 @@ void main() {
     await tapRow(t, 'Money that is not for an invoice');
     await settle(t);
     expect(find.text('Recognise my own money'), findsOneWidget);
-    expect(find.text('Moniepoint'), findsOneWidget);
-    expect(find.text('••3334 · Where you withdraw to · always ours'), findsOneWidget);
+    expect(find.text('Moniepoint ••3334'), findsOneWidget);
+    expect(find.text('Where you withdraw to'), findsOneWidget);
+    expect(find.text('Always ours'), findsOneWidget);
     expect(find.text('GTBank main'), findsOneWidget);
     expect(find.text('GTBank ••6789 · marked by Ada'), findsOneWidget);
     expect(find.text('M••• ••4445'), findsOneWidget);
@@ -419,11 +420,16 @@ void main() {
     expect(find.text('Stopped'), findsNWidgets(2));
     expect(find.textContaining('stopped by Bisi, 8 Nov 2026'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Stop treating')), findsNothing);
+    await looks(t, 'money-in-settings-stopped');
   });
 
   testWidgets('settings: refused in plain words; staff see and hide words; a reader only sees', (t) async {
     await open(t, (a) => MoneyInSettingsPage(auth: a), answer: (_) => _refused('stopped'));
-    await tapLabel(t, 'Stop treating M•••’s money this way');
+    // A finger over the word reaches it too.
+    await t.ensureVisible(find.text('Stop'));
+    await t.pump();
+    await t.tapAt(t.getRect(find.text('Stop')).topCenter - const Offset(0, 12));
+    await settle(t);
     await t.tap(find.text('Stop the rule'));
     await settle(t);
     expect(find.text('That rule was stopped already: Taskiem no longer marks this payer’s money.'), findsOneWidget);
@@ -436,6 +442,7 @@ void main() {
 
     final s = await open(t, (a) => MoneyInSettingsPage(auth: a), owner: false);
     expect(find.text('Only an owner changes what Taskiem recognises.'), findsOneWidget);
+    await looks(t, 'money-in-settings-staff');
     expect(on(t, 'Recognise my own money'), isFalse);
     expect(on(t, 'This is our account: Access savings'), isFalse);
     expect(find.bySemanticsLabel(RegExp('^Stop treating')), findsNothing);

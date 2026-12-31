@@ -129,7 +129,7 @@ func (s *Server) waBillPayPress(ctx context.Context, c *chat, reference string) 
 // buyer's people are told, with the bills to pay. It reports whether the
 // order is over; the order is nil when the check could not be made, which
 // is never a pass: the caller accepts nothing by itself.
-func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) (links.Credit, *links.Order) {
+func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) (links.Credit, *links.Order, error) {
 	var o links.Order
 	var c links.Credit
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
@@ -138,13 +138,13 @@ func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) 
 		return err
 	}); err != nil {
 		s.Logger.Warn("links: checking an order's credit", "tenant", seller, "err", err)
-		return links.Credit{}, nil
+		return links.Credit{}, nil, err
 	}
 	if !c.Changed {
-		return c, &o
+		return c, &o, nil
 	}
 	s.creditTold(ctx, seller, o, c)
-	return c, &o
+	return c, &o, nil
 }
 
 // errOverCredit is an order not accepted by itself: with what was
@@ -167,12 +167,17 @@ func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o lin
 			if cr.Over {
 				return errOverCredit
 			}
+			if w, err := links.ByItselfTx(ctx, tx, seller, o); err != nil {
+				return err
+			} else if w != nil {
+				return errWaits
+			}
 			return nil
 		})
 	if errors.Is(err, errOverCredit) {
 		// The refused check's flag rolled back with the step: set on its
 		// own now, and both sides told.
-		if _, co := s.creditCheck(ctx, seller, o.ID.String()); co == nil {
+		if _, co, _ := s.creditCheck(ctx, seller, o.ID.String()); co == nil {
 			s.creditUnchecked(ctx, seller, o)
 		}
 	}
@@ -220,6 +225,9 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}); err != nil {
 		s.Logger.Warn("links: noting an order's credit", "tenant", seller, "err", err)
 	}
+	if !c.Over && !c.Given {
+		return // no limit to be within any more: it only waits for the seller
+	}
 	key := "credit:" + o.ID.String() + ":" + map[bool]string{true: "over", false: "within"}[c.Over]
 	s.tellHoldersSent(ctx, o.Buyer, []string{PermInvoiceManage}, key, "/bills", func(l lang.Tag) (string, string) {
 		if c.Over {
@@ -240,20 +248,21 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}, nil, nil)
 }
 
-// creditAgain checks an order over the limit again (the worker, hourly):
-// within it now, the flag clears, both sides are told, and an order the
-// seller accepts by itself is accepted.
+// creditAgain checks an order over the limit again (the worker, hourly, and
+// as the seller changes what its buyer may owe): within it now, the flag
+// clears, both sides are told, and an order the seller accepts by itself is
+// accepted.
 func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
-	c, o := s.creditCheck(ctx, seller, id.String())
-	if o == nil || c.Over || !c.Changed {
+	c, o, err := s.creditCheck(ctx, seller, id.String())
+	if errors.Is(err, links.ErrNotFound) {
+		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error { return links.Undue(ctx, tx, seller, "credit", id) })
+	} else if err != nil {
+		return err // kept with what is due: staff see why (Stuck work)
+	}
+	if c.Over || !links.AsProposed(o.Lines) {
 		return nil
 	}
-	if o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) && links.AsProposed(o.Lines) {
-		if err := s.acceptWithinCredit(ctx, seller, *o); err != nil {
-			s.Logger.Warn("links: accepting an order within the limit", "tenant", seller, "err", err)
-		}
-	}
-	return nil
+	return s.acceptWaiting(ctx, seller, id)
 }
 
 // linkStatement is GET /v1/links/{id}/statement: the link's statement for
@@ -287,7 +296,7 @@ func (s *Server) billsDueDailyLine(ctx context.Context, l lang.Tag, tenant uuid.
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint,
 			count(*) FILTER (WHERE due_on + COALESCE(due_time, '24:00') <= (now() AT TIME ZONE 'Africa/Lagos'))::int
-			FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND due_on IS NOT NULL
+			FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL AND due_on IS NOT NULL
 			AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3`, tenant).Scan(&n, &kobo, &overdue)
 	})
 	if err != nil || n == 0 {

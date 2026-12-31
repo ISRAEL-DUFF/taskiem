@@ -2097,7 +2097,8 @@ cash recorded only when it matches what is due, and WhatsApp riders.
   Deliveries list and the page, even when only picked up.
 - Delivered said with the cash (step `cash`) counts as said by voice.
 - A said line shows `told`; the rider's recording is not played there.
-- The list's cash comes from `delivery.cash_kobo`.
+- The list's cash comes from `delivery.cash_kobo`, sent from the offer on:
+  a rider is told what they will collect before they accept.
 
 **Not built yet.**
 - A rider releasing a held delivery themselves: built in VF9 (§37),
@@ -2659,7 +2660,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is
 - **"I paid Dangote 200,000"** is taken off what is owed to Dangote when there is something to pay; otherwise it is money spent, as before. Cash or transfer is a tap when it was not said.
 - **"Dangote delivered 20 bags of rice"** is counted against their order on its way when there is one; otherwise it is goods bought, as before.
 - **"Pay Dangote's bill"** shows the bill, the account and the page to pay it on. No money moves. When there are two bills, voice asks which.
-- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. It must be among the suppliers first; if it is not, the chat says so. A supplier who is not linked can't be messaged here, and voice says so.
+- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. One that is no supplier yet is found by its name on Taskiem and ordered from at its shop's prices, as typed ([business links](business-links.md) §16.13). A supplier who is not linked can't be messaged here, and voice says so.
 - **Typed, a step that acts at once is asked first** when said in one's own words. The exact commands do as they did. **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
 - **The practice shop was changed** so that these sentences have something to be about: its page is now published, and Dangote has one delivered order not yet paid for (₦400,000). The sentences in `said.jsonl` were not changed.
 
@@ -2785,12 +2786,12 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not me
 
 | | Names sent as hints | Says how sure | Price published | Languages |
 | --- | --- | --- | --- | --- |
-| OpenAI `gpt-transcribe` | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
-| OpenAI `whisper-1` (today's default) | yes, as a sentence | no | $0.006 a minute | the same |
+| OpenAI `gpt-transcribe` (the default at OpenAI) | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
+| OpenAI `whisper-1` (the default until December 2026) | yes, as a sentence | no | $0.006 a minute | the same |
 | ElevenLabs `scribe_v2` | yes, one by one | yes | $0.25 an hour with names | Hausa good, Igbo and Yoruba moderate, by its own account; Pidgin not listed |
 | Intron Sahara | no | no | none found | English, Pidgin, Yoruba, Hausa, Igbo |
 
-- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** A deployment that uses OpenAI itself must set another (`gpt-transcribe`) before then, or voice stops. The server warns in its log when it starts. The default stays, since self-hosted servers use that name.
+- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** With OpenAI itself the default is `gpt-transcribe` since 27 December 2026; a deployment that set one of the three must change it before then, or voice stops (the server warns in its log when it starts). At any other base URL the default stays `whisper-1`, the name self-hosted servers use.
 - Their stated formats cover the phone's M4A, the browser's WebM and WhatsApp's Ogg. AMR, from some old phones, is not listed by any.
 - ElevenLabs keeps recordings unless the account has zero retention, which it sells to enterprises only. The terms are to be read before any business's voice is sent (needs-people L5).
 - Spitch's documentation could not be read, so it is left out.

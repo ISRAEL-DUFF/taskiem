@@ -12,7 +12,6 @@
 // [takeFormPhoto] and [codeScanner], so a test gives its own.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
@@ -21,20 +20,24 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError, Offline;
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
+import '../app/store.dart' show LocalStore;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkSection;
+import '../kit/list.dart' show TkEmpty;
+import '../kit/look.dart' show TkFace;
+import '../kit/mobile.dart' show TkFormGroup, TkSkeleton, tkInitials;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_pages.dart' show TkMadePicture, TkPhoneAsks, tkShot;
+import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
-import '../theme/look.dart';
+import '../kit/sheet.dart' show TkCta, TkKitField;
+import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'code_scanner.dart';
 import 'people_place.dart' show DevicePlaceFinder, PlaceFinder, PlaceProblem, PlaceRefused, placeProblemWords;
 import 'signature_pad.dart';
 import 'today_tab.dart' show shortWhen;
-import 'words.dart' show CardTone;
 
 /// Takes a photo with the camera for a form step (a test stands in).
 typedef FormPhotoTake = Future<({List<int> bytes, String name})?> Function();
@@ -67,49 +70,81 @@ String _label(String name, Map<String, dynamic> p) {
 
 String _now(DateTime t) => '${t.toUtc().toIso8601String().split('.').first}Z';
 
+/// The key the words of answers the server refused are kept under, until
+/// the person is told ([tellRefusedFormAnswers]).
+const refusedFormAnswersKey = 'form-answers-refused';
+
+/// What a store is sending now: Today and a form's own page both ask, and
+/// one answer must not go twice.
+final _going = Expando<Future<int>>();
+
+/// Whether the server will never take the answer (the question closed, the
+/// answers refused), rather than cannot now (busy, down, signed out).
+bool _refusedForGood(ApiError e) => const {400, 403, 404, 409, 410, 413, 415, 422}.contains(e.status);
+
 /// Sends the answers made offline, oldest first, now that there is a
-/// connection; stops at the first that cannot go yet. An answer the server
-/// will never take (the question closed, answers refused) is dropped.
-/// Answers how many went.
-Future<int> sendKeptFormAnswers(Auth auth) async {
+/// connection; stops at the first that cannot go yet, which stays with those
+/// after it. An answer the server will never take is dropped, and why is
+/// kept for the person. Answers how many went.
+Future<int> sendKeptFormAnswers(Auth auth) {
   final store = auth.local;
-  if (store == null) return 0;
-  final kept = store.read(keptFormAnswersKey);
-  if (kept is! List || kept.isEmpty) return 0;
-  final left = <Object?>[...kept];
+  if (store == null) return Future.value(0);
+  return _going[store] ??= _sendKept(auth, store).whenComplete(() => _going[store] = null);
+}
+
+Future<int> _sendKept(Auth auth, LocalStore store) async {
+  List<Object?> kept() => switch (store.read(keptFormAnswersKey)) {
+    final List<Object?> l => l,
+    _ => const [],
+  };
   var sent = 0;
-  while (left.isNotEmpty) {
-    final k = left.first;
-    if (k is! Map) {
-      left.removeAt(0);
-      continue;
-    }
-    final id = k['id'] as String? ?? '';
-    final photoKey = k['photo'] as String?;
-    final signKey = k['signature'] as String?;
-    try {
-      final files = <_Part>[];
-      if (photoKey != null) {
-        final photo = await store.media(photoKey);
-        if (photo != null && k['field'] is String) files.add(_photoPart(k['field'] as String, photo));
+  // Another business or person signed in meanwhile: theirs are not these.
+  while (identical(auth.local, store)) {
+    final k = kept().firstOrNull;
+    if (k == null && kept().isEmpty) break;
+    String? photoKey, signKey;
+    if (k is Map) {
+      final id = k['id'] as String? ?? '';
+      photoKey = k['photo'] as String?;
+      signKey = k['signature'] as String?;
+      try {
+        final files = <_Part>[];
+        if (photoKey != null) {
+          final photo = await store.media(photoKey);
+          if (photo != null && k['field'] is String) files.add(_photoPart(k['field'] as String, photo));
+        }
+        if (signKey != null) {
+          final png = await store.media(signKey);
+          if (png != null && k['signature_field'] is String) files.add(_signaturePart(k['signature_field'] as String, png));
+        }
+        await _sendAnswer(auth, id, (k['answers'] as Map).cast<String, dynamic>(), (k['device'] as Map).cast<String, dynamic>(), files);
+        sent++;
+      } on Offline {
+        break;
+      } on ApiError catch (e) {
+        if (!_refusedForGood(e) || !identical(auth.local, store)) break;
+        final title = k['title'] as String? ?? '';
+        final was = store.read(refusedFormAnswersKey);
+        store.write(refusedFormAnswersKey, [if (was is List) ...was, 'Your answer${title.isEmpty ? '' : ' to “$title”'} was not taken: ${e.message}']);
       }
-      if (signKey != null) {
-        final png = await store.media(signKey);
-        if (png != null && k['signature_field'] is String) files.add(_signaturePart(k['signature_field'] as String, png));
-      }
-      await _sendAnswer(auth, id, (k['answers'] as Map).cast<String, dynamic>(), (k['device'] as Map).cast<String, dynamic>(), files);
-    } on Offline {
-      break;
-    } on ApiError {
-      // Closed, or refused: it cannot go, now or later.
     }
-    if (photoKey != null) store.dropMedia(photoKey);
-    if (signKey != null) store.dropMedia(signKey);
-    left.removeAt(0);
-    sent++;
+    // Read again: another may have been kept while this one went.
+    final left = kept().skip(1).toList();
     store.write(keptFormAnswersKey, left.isEmpty ? null : left);
+    for (final key in [photoKey, signKey]) {
+      if (key != null && !left.any((x) => x is Map && (x['photo'] == key || x['signature'] == key))) store.dropMedia(key);
+    }
   }
   return sent;
+}
+
+/// Says, once, which kept answers were refused and why.
+void tellRefusedFormAnswers(BuildContext context, Auth auth) {
+  final store = auth.local;
+  final words = store?.read(refusedFormAnswersKey);
+  if (store == null || words is! List || words.isEmpty) return;
+  store.write(refusedFormAnswersKey, null);
+  showTkToast(context, words.join('\n'), error: true);
 }
 
 /// A file sent with an answer, as a part named by its question.
@@ -146,11 +181,16 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   ({List<int> bytes, String name})? _photo;
   String? _photoField;
 
+  /// When the photo was taken and the name signed, by their question.
+  final _madeAt = <String, String>{};
+
   /// What was signed on the pad, and its question.
   Signed? _signed;
   String? _signedField;
   String? _reading;
-  PlaceProblem? _placeProblem;
+
+  /// Why a place could not be read, by its question.
+  final _placeProblem = <String, PlaceProblem>{};
   bool _busy = false;
   String? _error;
   final _missing = <String>{};
@@ -182,6 +222,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     } on Object {
       // Tried again next time.
     }
+    if (mounted) tellRefusedFormAnswers(context, widget.auth);
     try {
       final r = await widget.auth.api.getFormRequest(id: widget.id);
       if (!mounted) return;
@@ -214,7 +255,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   Future<void> _readPlace(String field) async {
     setState(() {
       _reading = field;
-      _placeProblem = null;
+      _placeProblem.remove(field);
     });
     try {
       final at = await formPlaceFinder.here();
@@ -227,7 +268,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     } on PlaceRefused catch (e) {
       if (!mounted) return;
       setState(() {
-        _placeProblem = e.problem;
+        _placeProblem[field] = e.problem;
         _device[field] = e.problem == PlaceProblem.refused || e.problem == PlaceProblem.refusedForever
             ? {'state': 'refused', 'reason': 'the phone was not allowed to read where I am'}
             : {'state': 'unavailable', 'reason': 'the phone could not read where I am'};
@@ -245,6 +286,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     setState(() {
       _photo = p;
       _photoField = field;
+      _madeAt[field] = shortWhen(_clock().toIso8601String(), _clock());
       _device.remove(field);
       _missing.remove(field);
       if (_missing.isEmpty) _error = null;
@@ -278,6 +320,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
     setState(() {
       _signed = got;
       _signedField = field;
+      _madeAt[field] = shortWhen(_clock().toIso8601String(), _clock());
       _device.remove(field);
       _missing.remove(field);
       if (_missing.isEmpty) _error = null;
@@ -285,6 +328,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   }
 
   void _cannot(String field) => setState(() {
+    _placeProblem.remove(field);
     _device[field] = {'state': 'refused', 'reason': 'I cannot answer this here'};
     if (_photoField == field) {
       _photo = null;
@@ -363,6 +407,7 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
           if (kept is List) ...kept,
           {
             'id': r.id,
+            'title': r.title,
             'answers': answers,
             'device': {...device, 'online': false},
             'field': _photoField,
@@ -387,19 +432,16 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _screen));
+
+  Widget _screen(BuildContext context) {
     final r = _req;
     if (r == null) {
       return TkPageScreen(
         title: 'To fill in',
         titleSize: 22,
         backLabel: widget.backLabel,
-        children: [
-          if (_loadError == null) const TkLoading(rows: 3, label: 'Loading the question…'),
-          if (_loadError != null)
-            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'This could not be opened', sub: _loadError, color: look.orange, button: 'Try again', onPressed: _load),
-        ],
+        children: [if (_loadError == null) const TkSkeleton(rows: 3, label: 'Loading the question…') else TkNotLoaded('This could not be opened', why: _loadError!, onTry: _load)],
       );
     }
     final who = r.from ?? ((r.role ?? '').isNotEmpty ? 'Your ${r.role} role' : 'Your business');
@@ -410,14 +452,18 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
         titleSize: 22,
         backLabel: widget.backLabel,
         children: [
-          TkCallout(
-            leading: TkSquare(kept ? 'b-clock' : 'b-check', color: kept ? look.orange : look.teal),
-            title: kept ? 'Kept on your phone' : 'Sent',
-            sub: kept ? 'You’re offline. It goes to $who as soon as you’re back online.' : '$who has your answer. The work carries on.',
-            subLines: 3,
-            color: kept ? look.orange : look.teal,
+          Semantics(
+            liveRegion: true,
+            container: true,
+            explicitChildNodes: true,
+            child: TkEmpty(
+              mark: kept ? 'b-cloud-off' : 'b-check',
+              ring: true,
+              title: kept ? 'Kept on your phone' : 'Sent',
+              line: kept ? 'It goes to $who by itself when you’re back online.' : '$who has what you filled in.',
+              action: TkSmallButton(label: 'Done', primary: true, semantics: 'Done, ${widget.backLabel}', onPressed: () => Navigator.of(context).maybePop()),
+            ),
           ),
-          TkCta(label: widget.backLabel, onTap: () => Navigator.of(context).maybePop()),
         ],
       );
     }
@@ -431,136 +477,111 @@ class _FormRequestScreenState extends State<FormRequestScreen> {
       backLabel: widget.backLabel,
       description: r.description is String ? r.description as String : null,
       children: [
-        TkFormGroup(children: [
-          TkLines([('Asked by', who), ('Open until', shortWhen(r.expiresAt.toIso8601String(), now))]),
-        ]),
-        for (final e in props.entries)
-          if (_deviceKinds.contains(e.value['type'])) _deviceRow(context, e.key, e.value, need.contains(e.key), look),
-        if (typed.isNotEmpty)
-          TkFormGroup(children: [
-            for (final e in typed)
-              TkKitField(
-                label: '${_label(e.key, e.value)}${need.contains(e.key) ? '' : ' (optional)'}',
-                error: _missing.contains(e.key) ? 'Answer this' : null,
-                child: TkTextBox(controller: _typed[e.key]!, size: 15, height: 46),
-              ),
-          ]),
-        if (_placeProblem != null)
-          TkCallout(
-            leading: TkSquare('b-pin', color: look.orange),
-            title: 'Your location was not read',
-            sub: placeProblemWords(_placeProblem!),
-            subLines: 3,
-            color: look.orange,
-            button: _placeProblem == PlaceProblem.refusedForever || _placeProblem == PlaceProblem.off ? 'Settings' : null,
-            onPressed: () => formPlaceFinder.openSettings(_placeProblem!),
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Row(
+              children: [
+                ExcludeSemantics(child: TkFace(tkInitials(who), size: 48, name: who)),
+                const SizedBox(width: 15),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Asked by $who', style: tkText(size: 17, weight: 600, lineHeight: 1.3, color: TkTheme.tokens(context).text)),
+                      Text('Open until ${_until(r.expiresAt, now)}', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        if (_error != null) TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not sent', sub: _error, subLines: 3, color: look.red),
+        ),
+        for (final e in props.entries)
+          if (_deviceKinds.contains(e.value['type'])) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _asks(e.key, e.value, need.contains(e.key))),
+        if (typed.isNotEmpty)
+          TkFormGroup(
+            children: [
+              for (final e in typed)
+                TkKitField(
+                  label: '${_label(e.key, e.value)}${need.contains(e.key) ? '' : ' (optional)'}',
+                  error: _missing.contains(e.key) ? 'Answer this' : null,
+                  child: TkTextBox(controller: _typed[e.key]!, hint: need.contains(e.key) ? null : 'None'),
+                ),
+            ],
+          ),
+        if (_error != null) TkErrorBox(_error!),
+        const SizedBox(height: 4),
         TkCta(label: _busy ? 'Sending…' : 'Send', onTap: _busy ? null : _send),
       ],
     );
   }
 
-  Widget _deviceRow(BuildContext context, String name, Map<String, dynamic> p, bool required, TkLook look) {
+  /// "15:00 today", or the day it closes.
+  static String _until(DateTime at, DateTime now) {
+    final w = shortWhen(at.toIso8601String(), now);
+    return RegExp(r'^\d\d:\d\d$').hasMatch(w) ? '$w today' : w;
+  }
+
+  /// A question the phone answers: asked only at the tap, after its why.
+  Widget _asks(String name, Map<String, dynamic> p, bool required) {
     final kind = p['type'] as String;
     // What it is for, said plainly, never "Why: …" (the review).
     final why = p['why'] is String && (p['why'] as String).isNotEmpty ? '${(p['why'] as String)[0].toUpperCase()}${(p['why'] as String).substring(1)}' : '';
-    final label = '${_label(name, p)}${required ? '' : ' (optional)'}';
     final v = _device[name];
     final refused = v != null && v['state'] != null;
-    String? status;
-    var tone = CardTone.lime;
-    var sub = why;
-    Widget? leading;
-    String title;
-    VoidCallback? tap;
-    String icon;
-    Color square;
+    final read = v != null && !refused;
+    final trouble = _placeProblem[name];
+    var answered = '', line = '';
+    Widget? picture;
+    final String icon, act;
+    VoidCallback? go;
     switch (kind) {
       case 'location':
         icon = 'b-pin';
-        square = look.teal;
-        title = _reading == name ? 'Reading your location…' : (v != null && !refused ? 'Read it again' : 'Use my location');
-        tap = _reading == null ? () => _readPlace(name) : null;
-        if (v != null && !refused) {
-          status = 'Read';
-          sub = v['accuracy_m'] != null ? 'Read by your phone, to within ${v['accuracy_m']} m' : 'Read by your phone';
-        }
+        act = _reading == name ? 'Reading your location…' : (read ? 'Read it again' : (trouble != null ? 'Try again' : 'Use my location'));
+        go = _reading == null ? () => _readPlace(name) : null;
+        if (read) (answered, line) = ('Read by your phone', v['accuracy_m'] != null ? 'To within ${v['accuracy_m']} m' : '');
       case 'photo':
         icon = 'b-camera';
-        square = look.violet;
-        title = _photoField == name ? 'Take it again' : 'Take a photo';
-        tap = () => _takePhoto(name);
-        if (_photoField == name && _photo != null) {
-          status = 'Taken';
-          sub = 'Taken with your camera now';
-          leading = ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.memory(Uint8List.fromList(_photo!.bytes), width: 44, height: 44, fit: BoxFit.cover, semanticLabel: 'The photo you took', errorBuilder: (_, _, _) => const SizedBox(width: 44, height: 44)),
-          );
+        final taken = _photoField == name && _photo != null;
+        act = taken ? 'Take it again' : 'Take a photo';
+        go = () => _takePhoto(name);
+        if (taken) {
+          (answered, line) = ('Taken with your camera', _madeAt[name] ?? '');
+          picture = TkMadePicture(tkShot(_photo!.bytes), says: 'The photo you took');
         }
       case 'scan':
         icon = 'b-qr';
-        square = look.blue;
-        final code = v != null && !refused ? v : null;
-        title = code != null ? 'Scan it again' : 'Scan the code';
-        tap = () => _scan(name, p);
-        if (code != null) {
-          status = code['format'] == null ? 'Typed' : 'Scanned';
-          sub = '${code['text']} · ${formatWords(code['format'] as String?)}';
-        }
+        act = read ? 'Scan it again' : 'Scan the code';
+        go = () => _scan(name, p);
+        if (read) (answered, line) = ('${v['text']}', v['format'] == null ? 'Typed' : '${formatWords(v['format'] as String?)} · Scanned');
       default:
         icon = 'b-note';
-        square = look.teal;
         final signed = _signedField == name && _signed != null;
-        title = signed ? 'Sign again' : 'Sign on the screen';
-        tap = () => _sign(name, p);
+        act = signed ? 'Sign again' : 'Sign on the screen';
+        go = () => _sign(name, p);
         if (signed) {
-          status = 'Signed';
-          sub = _signed!.name != null ? 'Signed by ${_signed!.name}' : 'Signed on this phone';
-          leading = Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: const Color(0xFFFFFFFF)),
-            clipBehavior: Clip.antiAlias,
-            child: Image.memory(_signed!.png, fit: BoxFit.contain, semanticLabel: 'The signature', errorBuilder: (_, _, _) => const SizedBox(width: 44, height: 44)),
-          );
+          (answered, line) = (_signed!.name != null ? 'Signed by ${_signed!.name}' : 'Signed on this phone', _madeAt[name] ?? '');
+          picture = TkMadePicture(MemoryImage(_signed!.png), says: 'The signature', paper: true);
         }
     }
-    if (refused) {
-      status = 'Can’t';
-      tone = CardTone.warn;
-      sub = 'You said you can’t answer this';
-    }
-    if (_missing.contains(name)) {
-      status = 'Needed';
-      tone = CardTone.danger;
-    }
-    final answered = status != null && status != 'Needed';
-    return TkSection(
-      title: label,
-      inset: 56,
-      children: [
-        TkListRow(
-          title: title,
-          sub: sub,
-          subLines: 3,
-          icon: leading == null ? icon : null,
-          leading: leading,
-          square: square,
-          status: status,
-          statusTone: tone,
-          chevron: false,
-          onTap: tap,
-          semanticsLabel: '$title: $label',
-          trailing: !answered
-              ? Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: TkTextButton(label: 'Can’t', quiet: true, semantics: 'I can’t answer $label', onTap: () => _cannot(name)),
-                )
-              : null,
-        ),
-      ],
+    final settings = trouble == PlaceProblem.refusedForever || trouble == PlaceProblem.off;
+    return TkPhoneAsks(
+      label: '${_label(name, p)}${required ? '' : ' (optional)'}',
+      icon: icon,
+      act: act,
+      why: why,
+      answered: answered,
+      line: trouble != null ? placeProblemWords(trouble) : line,
+      picture: picture,
+      cant: refused && trouble == null,
+      needed: _missing.contains(name),
+      trouble: trouble == null ? '' : 'Your phone would not say where it is',
+      fix: settings ? 'Turn it on in Settings' : null,
+      onFix: settings ? () => formPlaceFinder.openSettings(trouble!) : null,
+      onAct: go,
+      onCant: () => _cannot(name),
     );
   }
 }

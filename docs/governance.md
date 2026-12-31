@@ -134,6 +134,8 @@ Runs outside `dev` use the version deployed in their environment; pinning anothe
 
 ## Suspended tenants
 
+To stop only money going out, while customers' payments are still recorded, Taskiem's staff put [payouts on hold](operator-console.md#payouts-on-hold) instead. A business that has ended is [closed](operator-console.md#close-a-business): suspended, and 30 days later removed.
+
 A tenant is suspended by its partner (a sub-tenant: `POST /v1/partner/sub-tenants/{sub}/suspend`) or by a Taskiem operator, any tenant, from the operator console (`POST /v1/ops/tenants/{id}/suspend` and `/resume`, with a reason and a passkey for that tenant, recorded in the platform's audit chain and the tenant's). The tenant records which of them suspended it (`tenants.suspended_by`: `partner` or `operator`). An operator's suspension holds against the partner: only an operator resumes it, and meanwhile the partner may read the sub-tenant and revoke its end users' tokens but not write into it (403). An operator may take over a suspension the partner made; the database refuses any other change to an operator's hold (migration 00322). While suspended it does no new work:
 
 - **Sign-in, sessions, API keys and end-user tokens** stop working (its sessions and end-user tokens are also revoked).
@@ -142,7 +144,7 @@ A tenant is suspended by its partner (a sub-tenant: `POST /v1/partner/sub-tenant
 - **Runs**: the engine refuses to start any (`runtime.ErrTenantSuspended`, 423 from the API), whatever the path: webhooks, schedules, WhatsApp, USSD, resumes. Runs it queued (behind its rate or a workflow's concurrency) are not admitted. Runs already running carry on to their end; waits and timers keep their place.
 - **Repair jobs** wait.
 
-Resuming (`…/resume`) re-enables all of it. The [look-back](schools.md#the-look-back) of payments into account numbers reads from the last time it worked, so it covers the whole suspension however long it was. Queued runs are admitted at the tenant's rate, and deliveries are taken again. **Schedules continue from the resume and do not catch up**: a fire that fell due while the tenant was suspended is skipped (logged, `taskiem_ingest_deliveries_total{kind="schedule",result="skipped_suspended"}`) and the schedule moves to its next time after now, so a long suspension never ends in a storm of missed runs. The time of each change is kept (`tenants.suspended_at`, `resumed_at`).
+Resuming (`…/resume`) re-enables all of it. The [look-back](schools.md#the-look-back) of payments into account numbers reads from the last time it worked, so it covers the whole suspension (90 days at most). Queued runs are admitted at the tenant's rate, and deliveries are taken again. **Schedules continue from the resume and do not catch up**: a fire that fell due while the tenant was suspended is skipped (logged, `taskiem_ingest_deliveries_total{kind="schedule",result="skipped_suspended"}`) and the schedule moves to its next time after now, so a long suspension never ends in a storm of missed runs. The time of each change is kept (`tenants.suspended_at`, `resumed_at`).
 
 ## One-person businesses
 

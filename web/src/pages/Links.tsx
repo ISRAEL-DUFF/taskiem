@@ -57,6 +57,8 @@ import { customerID, customerKey } from "../lib/customerchat";
 import { useConfirm } from "./ConfirmSheet";
 import { Explore, GetStarted } from "./Explore";
 import { HeadMenu } from "./ChatHead";
+import { NOT_CONNECTED, NOT_TAKING } from "../lib/meet";
+import { blockAsk } from "./Meet";
 import { useChatLive } from "./ChatLive";
 import { useDrafts } from "../lib/drafts";
 import { useTaskiemUnread } from "../lib/taskiemSeen";
@@ -215,12 +217,8 @@ function AnswerButtons({
         className="small danger"
         disabled={busy}
         onClick={async () =>
-          (await confirm({
-            title: `Block ${link.name}?`,
-            body: "Their requests will not reach you, and they are not told.",
-            ok: "Block",
-            danger: true,
-          })) && answer(link, "block", "Blocked")
+          (await confirm(await blockAsk(link.id, link.name))) &&
+          answer(link, "block", "Blocked")
         }
       >
         Block{who}
@@ -340,7 +338,8 @@ export function ChatPage() {
     "all" | "unread" | "starred" | "archived"
   >("all");
   // The messages this person starred, when that view is chosen (again: a
-  // star may have changed since).
+  // star may have changed since), and when a star is saved: the view may have
+  // been opened, and read, before that.
   const [starTick, setStarTick] = useState(0);
   const starredMsgs = useLoad(
     () =>
@@ -400,6 +399,12 @@ export function ChatPage() {
   const taskiemUnread = useTaskiemUnread();
   const openID = params.get("with");
   const open = all.find((c) => c.link === openID);
+  // A chat an order has just opened is not in the list yet: read at once.
+  const missing =
+    !!convs.data && !!openID && !open && openID !== "taskiem" && !customerID(openID);
+  useEffect(() => {
+    if (missing) reloadConvs();
+  }, [missing, openID, reloadConvs]);
   // The person's own conversation with Taskiem, pinned at the top (§5.5).
   const taskiemOpen = openID === "taskiem";
   const customerOpen = customersOn ? customerID(openID) : undefined;
@@ -543,9 +548,15 @@ export function ChatPage() {
           chatHits.some((c) => c.business === l.business),
       )
     : [];
+  // Those we trade with without a connection have a chat and no link.
+  const chatsToo = chatHits.filter(
+    (c) => c.connected === false && !chats.some((l) => l.business === c.business),
+  );
   const blind = found?.blind;
   const others = (found?.results ?? []).filter(
-    (c) => !chats.some((l) => l.business === c.business),
+    (c) =>
+      !chats.some((l) => l.business === c.business) &&
+      !chatsToo.some((x) => x.business === c.business),
   );
   return (
     <>
@@ -724,7 +735,7 @@ export function ChatPage() {
             ))}
           {searching ? (
             <section aria-label="Search results" data-testid="link-results">
-              {chats.length > 0 && (
+              {chats.length + chatsToo.length > 0 && (
                 <>
                   <h2>Chats</h2>
                   <ul
@@ -740,7 +751,11 @@ export function ChatPage() {
                           letter={conv.name}
                           logo={conv.logo ? logoSrc(conv.business) : undefined}
                           title={conv.name}
-                          preview={roleLine(l.role)}
+                          preview={
+                            conv.connected === false
+                              ? NOT_CONNECTED
+                              : roleLine(l.role)
+                          }
                           unread={conv.unread}
                           selected={openID === conv.link}
                           testid="link-chat"
@@ -756,6 +771,19 @@ export function ChatPage() {
                         />
                       );
                     })}
+                    {chatsToo.map((c) => (
+                      <ChatRow
+                        key={c.link}
+                        to={`/chat?with=${c.link}`}
+                        letter={c.name}
+                        logo={c.logo ? logoSrc(c.business) : undefined}
+                        title={c.name}
+                        preview={NOT_CONNECTED}
+                        unread={c.unread}
+                        selected={openID === c.link}
+                        testid="link-chat"
+                      />
+                    ))}
                   </ul>
                 </>
               )}
@@ -843,7 +871,8 @@ export function ChatPage() {
           ) : g.asked.length +
               g.linked.length +
               g.waiting.length +
-              g.sent.length ===
+              g.sent.length +
+              all.length ===
             0 ? (
             <GetStarted
               manage={manage}
@@ -968,6 +997,8 @@ export function ChatPage() {
                                 : /^$/,
                               "",
                             )
+                          ) : c.connected === false ? (
+                            c.state === "active" ? NOT_CONNECTED : NOT_TAKING
                           ) : c.state === "active" ? (
                             `Linked · ${roleOf(c.link)}`
                           ) : (
@@ -1080,6 +1111,8 @@ export function ChatPage() {
             )}
             onBack={() => setParams({})}
             onChanged={reloadConvs}
+            onLinks={view.reload}
+            onStarred={() => setStarTick((n) => n + 1)}
             focus={params.get("msg") ?? undefined}
             link={view.data?.links.find((l) => l.id === open.link)}
             onEndLink={

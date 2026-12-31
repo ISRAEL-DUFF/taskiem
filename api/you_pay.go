@@ -20,6 +20,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -415,6 +417,13 @@ func (s *Server) createYouBill(w http.ResponseWriter, r *http.Request) {
 	}, map[string]any{"kind": "bill", "category": in.Category, "via": "you"})
 }
 
+// youPayFailWords are why the wallet refused: its limit for today, and its
+// balance. taskiem_ops_purchases (02140) knows them too.
+var youPayFailWords = []string{
+	"Your wallet's limit for today is reached: nothing left your wallet.",
+	"Your wallet does not hold enough for it and the bank's fee: nothing left your wallet.",
+}
+
 // youPayFailedWordsTx, in a person's money space, writes why payment id
 // failed in their words when its run's payment step said (iswallet's
 // LIMIT_EXCEEDED: the wallet's limit for today; INSUFFICIENT_FUNDS); a
@@ -453,10 +462,12 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 		}
 		_ = json.Unmarshal(raw, &p)
 		switch {
+		case payouts.Of(p.Error.Message) != nil:
+			words = p.Error.Message
 		case strings.Contains(p.Error.Message, "LIMIT_EXCEEDED"):
-			words = "Your wallet's limit for today is reached: nothing left your wallet."
+			words = youPayFailWords[0]
 		case strings.Contains(p.Error.Message, "INSUFFICIENT_FUNDS"):
-			words = "Your wallet does not hold enough for it and the bank's fee: nothing left your wallet."
+			words = youPayFailWords[1]
 		}
 	}
 	if words == "" {
@@ -591,9 +602,18 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 	}
 	if to == nil {
 		// The money reached a wallet whose holder is gone (a person who
-		// deleted their account): nobody sees it in Taskiem. For operators.
+		// deleted their account): nobody sees it in Taskiem. An alarm for
+		// operators, unless it is test money.
 		if s.Logger != nil {
 			s.Logger.Error("payments: a transfer reached a Taskiem wallet no tenant holds; no line written", "payer", payer, "amount_kobo", amount)
+		}
+		if m, err := s.receiveMoneyOf(ctx, payer); err != nil {
+			return "", err
+		} else if m == nil || m.Mode == "live" {
+			if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.NoOwner, Ref: "transfer:" + id, AmountKobo: &amount,
+				Detail: map[string]string{"wallet": wallet, "from_tenant": payer.String()}}); err != nil {
+				return "", err
+			}
 		}
 		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_app_event_dropped('iswallet', 'wallet_transfer_in')`); err != nil {
 			return "", err
@@ -601,6 +621,15 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 		return "dropped", nil
 	}
 	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, account, &at)
+	// A cancelled order's money coming back from its seller.
+	var refund string
+	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+		var err error
+		refund, err = refundOfTransferTx(ctx, tx, payer, id)
+		return err
+	}); err != nil {
+		return "", err
+	}
 	// An order or invoice paid from a wallet on You: counted with its line.
 	pays, err := s.youPaysOnLine(ctx, payer, id)
 	if err != nil {
@@ -636,15 +665,34 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 			return err
 		}
 		entry, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
-		if err != nil || pays == nil {
+		if err != nil {
 			return err
 		}
-		after, counted, err = s.youPaysCountTx(ctx, tx, *to, *pays, entry)
-		return err
+		if refund != "" {
+			return refundLineTx(ctx, tx, *to, entry, name, refund)
+		}
+		if pays == nil {
+			return nil
+		}
+		if after, counted, err = s.youPaysCountTx(ctx, tx, *to, *pays, entry); err != nil {
+			return err
+		}
+		if counted == "not_counted" && bill != nil {
+			// The order it pays was cancelled meanwhile: the money goes back
+			// by itself (link_pay_now.go).
+			back, err := links.LateMoneyTx(ctx, tx, *to, bill.Invoice, entry)
+			if back {
+				counted = "going_back"
+			}
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return "", err
 	}
+	// More in the wallet: refunds waiting for it go.
+	s.retryRefunds(ctx, *to)
 	if after != nil {
 		if err := after(ctx); err != nil {
 			s.warn("you: an order or invoice paid from a wallet, after", "business", *to, "err", err)

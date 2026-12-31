@@ -1,6 +1,6 @@
 // Money in, in the Taskiem chat (api/chat_money_in_card.go; web
 // ChatMoneyInCard.tsx, lib/moneyincard.ts): the money_in card when money
-// comes in, drawn as the alert cards are; the matched message with Undo
+// comes in, a payment slip joined to its invoice (kit/slip.dart); the matched message with Undo
 // after a match made from a card; and the top options "May be for" on the
 // unmatched payment's alert card.
 
@@ -15,14 +15,12 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/mobile.dart' show TkRoute;
 import '../kit/notice.dart' show showTkToast;
-import '../kit/tap_area.dart';
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
-import 'alerts.dart' show AlertPill, alertCardLook, alertTile;
 import 'expense_card.dart' show expenseWhen;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
-import 'thread.dart' show BubbleFrame;
-import 'words.dart' show CardTone, clock, naira;
-import '../kit/list.dart' show TkPill;
+import 'words.dart' show clock, naira;
 
 const moneyMatchPath = '/v1/taskiem-chat/money-match';
 String moneyInAnswerPath(String id) => '/v1/taskiem-chat/money-in/${Uri.encodeComponent(id)}/answer';
@@ -131,10 +129,13 @@ class MoneyInData {
 
 /// A matched message as the chat keeps it.
 class MatchedData {
-  const MatchedData({required this.amountKobo, required this.kind, required this.number, required this.words, required this.state, this.text = ''});
+  const MatchedData({this.entryId = '', required this.amountKobo, required this.kind, required this.number, required this.words, required this.state, this.text = ''});
 
   /// The text it was read from (as MoneyInData.text).
   final String text;
+
+  /// The payment, as its money-in card names it.
+  final String entryId;
   final int amountKobo;
   final String kind;
   final String number;
@@ -149,6 +150,7 @@ class MatchedData {
       final j = (jsonDecode(text) as Map).cast<String, dynamic>();
       if (j['words'] is! String || j['payment_id'] is! String || j['state'] is! String) return null;
       return MatchedData(
+        entryId: _str(j['entry_id']) ?? '',
         amountKobo: _int(j['amount_kobo']),
         kind: _str(j['kind']) ?? 'invoice',
         number: _str(j['number']) ?? '',
@@ -281,106 +283,200 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final c = _now;
     final may = widget.auth.can('invoice.manage');
     final s = c.suggestion;
     final ask = may && c.state == 'ask' && s != null;
-    final none = may && c.state == 'none';
     final title = moneyInTitle(c);
     final off = _busy;
-    Widget buttons(List<Widget> both) => Padding(
-      padding: const EdgeInsets.only(top: 12),
-      // As the alert cards: green words at the card's end.
-      child: Wrap(alignment: WrapAlignment.end, spacing: 18, children: both),
-    );
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 480),
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Semantics(
-          container: true,
-          label: title,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            decoration: alertCardLook(t, dark),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+    final now = widget.now?.call() ?? DateTime.now();
+    final when = expenseWhen(c.at, now).replaceFirst(RegExp('^Today, '), '');
+    if (c.state == 'more') {
+      // Many at once: a pile. To match holds them, each to answer there.
+      return TkSlipFrame(
+        label: title,
+        child: TkSlip(
+          pile: true,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    alertTile(context, 'money_in'),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
-                          const SizedBox(height: 2),
-                          Text(moneyInLine(c, widget.now?.call() ?? DateTime.now()), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-                        ],
-                      ),
-                    ),
+                    Text('${c.more} more came in', style: tkText(size: 16, weight: 620, lineHeight: 1.3, color: t.text)),
+                    const SizedBox(height: 1),
+                    TkSlipSmall(moneyInLine(c, now).replaceFirst(' · the', '\nThe')),
                   ],
                 ),
-                if (ask) Padding(padding: const EdgeInsets.only(top: 10), child: Text(moneyInQuestion(s), style: tkText(size: 15, lineHeight: 1.35, color: t.text))),
-                if (c.done != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(c.done!, style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: t.text))),
-                if (ask)
-                  buttons([
-                    TapArea(
-                      child: AlertPill(label: 'No', said: 'No, not for ${suggestionName(s.kind, s.number)}', named: title, kind: 'soft', height: 44, onTap: off ? null : () => _run(moneyInAnswerPath(widget.id), {'answer': 'no'})),
-                    ),
-                    TapArea(
-                      child: AlertPill(
-                        label: 'Yes, ${s.number}',
-                        said: 'Yes, it is for ${suggestionName(s.kind, s.number)}',
-                        named: title,
-                        height: 44,
-                        onTap: off ? null : () => _run(moneyMatchPath, {'entry': c.entryId, 'suggestion': s.id}),
-                      ),
-                    ),
-                  ]),
-                if (none)
-                  buttons([
-                    TapArea(
-                      child: AlertPill(label: 'Later', named: title, kind: 'soft', height: 44, onTap: off ? null : () => _run(moneyInAnswerPath(widget.id), {'answer': 'later'})),
-                    ),
-                    TapArea(
-                      child: AlertPill(
-                        label: 'Which is it for?',
-                        named: title,
-                        height: 44,
-                        onTap: off
-                            ? null
-                            : () => unawaited(
-                                showMatchSheet(context, auth: widget.auth, entry: c.entryId, amount: c.amountKobo, line: title, onMatched: (out) {
-                                  if (mounted) _took(out);
-                                }),
-                              ),
-                      ),
-                    ),
-                  ]),
-                // Many at once: To match holds them, each to answer there.
-                if (may && c.state == 'more')
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: TapArea(
-                      child: AlertPill(
-                        label: 'See them in To match',
-                        named: title,
-                        height: 44,
-                        onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => InvoiceMatchPage(auth: widget.auth))),
-                      ),
-                    ),
-                    ),
-                  ),
+              ),
+              if (may) ...[
+                const SizedBox(width: 12),
+                TkSlipWord(
+                  slipAnswer('See them', () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => InvoiceMatchPage(auth: widget.auth))), said: 'See them in To match'),
+                  named: title,
+                ),
               ],
-            ),
+            ],
           ),
+        ),
+      );
+    }
+    final joined = c.state == 'auto' || c.state == 'matched';
+    final payment = TkSlipHead(
+      label: when.isEmpty ? 'Came in' : 'Came in ${_midLine(when)}',
+      figure: naira(c.amountKobo),
+      line: [if (c.from.isNotEmpty) 'From ${c.from}', if (c.into.isNotEmpty) c.from.isEmpty ? 'Into ${c.into}' : 'into ${c.into}'].join(' · '),
+    );
+    if (ask || joined) {
+      return TkSlipFrame(
+        label: title,
+        child: TkSlip(
+          joined: joined,
+          under: TkSlipGrow(
+            child: ask
+                ? _InvoiceAsked(
+                    s: s,
+                    answers: TkSlipAnswers([
+                      slipAnswer('No', off ? null : () => _run(moneyInAnswerPath(widget.id), {'answer': 'no'}), said: 'No, not for ${suggestionName(s.kind, s.number)}', quiet: true),
+                      slipAnswer('Yes, ${s.number}', off ? null : () => _run(moneyMatchPath, {'entry': c.entryId, 'suggestion': s.id}), said: 'Yes, it is for ${suggestionName(s.kind, s.number)}'),
+                    ], named: title),
+                  )
+                : _JoinedTo(number: c.number ?? '', words: c.done ?? ''),
+          ),
+          child: payment,
+        ),
+      );
+    }
+    // No invoice (yet): its place is empty, and says what is known.
+    final none = c.state == 'none';
+    final words = c.done ?? (none ? 'It fits no invoice' : '');
+    return TkSlipFrame(
+      label: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkSlip(holes: words.isNotEmpty, child: payment),
+          if (words.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            TkSlipGrow(
+              child: TkSlipPlace(
+                answers: none && may,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(words, style: tkText(size: 14.5, lineHeight: 1.38, color: t.text)),
+                    if (none && may)
+                      TkSlipAnswers([
+                        slipAnswer('Later', off ? null : () => _run(moneyInAnswerPath(widget.id), {'answer': 'later'}), quiet: true),
+                        slipAnswer(
+                          'Which is it for?',
+                          off
+                              ? null
+                              : () => unawaited(
+                                  showMatchSheet(context, auth: widget.auth, entry: c.entryId, amount: c.amountKobo, line: title, onMatched: (out) {
+                                    if (mounted) _took(out);
+                                  }),
+                                ),
+                        ),
+                      ], named: title),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Yesterday, 16:10" after other words: "yesterday, 16:10".
+String _midLine(String when) => when.startsWith('Yesterday') ? 'y${when.substring(1)}' : (RegExp(r'^\d\d:').hasMatch(when) ? 'at $when' : when);
+
+/// The invoice asked about, under the seam: its number, whose it is, what
+/// is due, and the answers.
+class _InvoiceAsked extends StatelessWidget {
+  const _InvoiceAsked({required this.s, required this.answers});
+  final MoneyInSuggestion s;
+  final Widget answers;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          label: moneyInQuestion(s),
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Is it for this?', style: quiet),
+              const SizedBox(height: 1),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Text('${s.kind == 'order' ? 'Order ' : ''}${s.number}', style: tkText(size: 16, weight: 620, lineHeight: 1.35, color: t.text))),
+                  const SizedBox(width: 10),
+                  Text(naira(s.dueKobo), style: tkText(size: 16, weight: 620, lineHeight: 1.35, color: t.text)),
+                ],
+              ),
+              Text(s.customer.isEmpty ? 'Due' : 'Due from ${s.customer}', style: quiet),
+            ],
+          ),
+        ),
+        answers,
+      ],
+    );
+  }
+}
+
+/// What the payment is joined to: the invoice's number, and how ("matched
+/// by itself", "It is now paid.") with Undo when there is one.
+class _JoinedTo extends StatelessWidget {
+  const _JoinedTo({required this.number, required this.words, this.undo, this.plain = false});
+
+  /// On a slip of its own, which leaves its own room at the foot.
+  final bool plain;
+  final String number, words;
+  final Widget? undo;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final name = number.isEmpty ? '' : number[0].toUpperCase() + number.substring(1);
+    // The number is said once, large: "Matched to INV-0001. It is now
+    // paid." is "It is now paid" beside it.
+    var how = words;
+    if (number.isNotEmpty) {
+      how = how.replaceFirst(RegExp('^Matched to ${RegExp.escape(number)}\\.\\s*'), '').replaceFirst(RegExp(' to ${RegExp.escape(number)}(?=\\.?\$)'), '');
+      if (how.isEmpty) how = 'Matched';
+      how = how.replaceFirst(RegExp(r'\.$'), '');
+    }
+    return Semantics(
+      label: words,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: undo == null && !plain ? 12 : 0),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          children: [
+            ExcludeSemantics(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (name.isNotEmpty) TextSpan(text: '$name  ', style: tkText(size: 15.5, weight: 620, lineHeight: 1.4, color: t.text)),
+                    TextSpan(text: how, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
+                  ],
+                ),
+              ),
+            ),
+            ?undo,
+          ],
         ),
       ),
     );
@@ -391,9 +487,13 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
 /// bubble; undone, it says so and the payment is to match again. The undo
 /// has no time limit, as the Match page's.
 class MatchedMessage extends StatefulWidget {
-  const MatchedMessage({super.key, required this.auth, required this.m, required this.card, this.first = true, this.onSaid});
+  const MatchedMessage({super.key, required this.auth, required this.m, required this.card, this.first = true, this.under = false, this.onSaid});
   final Auth auth;
   final TaskiemMessage m;
+
+  /// Right under its payment's own card, which shows the two joined: only
+  /// what the match did, and Undo.
+  final bool under;
   final MatchedData card;
   final bool first;
   final ValueChanged<List<TaskiemMessage>>? onSaid;
@@ -436,31 +536,48 @@ class _MatchedMessageState extends State<MatchedMessage> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final may = widget.auth.can('invoice.manage') && _now.state == 'matched';
+    final c = _now;
+    final matched = c.state == 'matched';
+    final may = widget.auth.can('invoice.manage') && matched;
+    final name = suggestionName(c.kind, c.number);
+    final undo = may ? TkSlipWord(slipAnswer('Undo', _busy ? null : _undo, said: 'Undo the match to $name')) : null;
+    final head = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: TkSlipSmall('Payment, ${clock(widget.m.createdAt)}')),
+        const SizedBox(width: 10),
+        Text(naira(c.amountKobo), style: tkText(size: 15.5, weight: 640, lineHeight: 1.25, color: matched ? t.text : t.muted)),
+      ],
+    );
     return Padding(
-      padding: EdgeInsets.only(top: widget.first ? 6 : 0),
-      child: Semantics(
-        container: true,
+      padding: EdgeInsets.only(top: widget.first ? 2 : 0),
+      child: TkSlipFrame(
         label: 'Message from Taskiem',
-        child: BubbleFrame(
-          mine: false,
-          first: widget.first,
-          inline: !may,
-          stamp: Text(clock(widget.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: t.muted)),
-          children: [
-            Padding(
-              padding: EdgeInsets.only(right: may ? 0 : 44),
-              child: Text(_now.words, style: tkText(size: 15, lineHeight: 1.38, color: t.text)),
-            ),
-            if (may)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkTextButton(label: 'Undo', semantics: 'Undo the match to ${suggestionName(_now.kind, _now.number)}', align: TextAlign.start, onTap: _busy ? null : _undo),
+        child: TkSlipGrow(
+          child: widget.under
+              ? TkSlip(
+                  answers: may,
+                  top: may ? 2 : 13,
+                  child: _JoinedTo(number: matched ? name : '', words: c.words, undo: undo, plain: true),
+                )
+              : matched
+              ? TkSlip(
+                  joined: true,
+                  under: _JoinedTo(
+                    number: name,
+                    words: c.words,
+                    undo: undo,
+                  ),
+                  child: head,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TkSlip(holes: true, child: head),
+                    const SizedBox(height: 9),
+                    TkSlipPlace(child: Text(c.words, style: tkText(size: 14.5, lineHeight: 1.38, color: t.text))),
+                  ],
                 ),
-              ),
-          ],
         ),
       ),
     );
@@ -502,57 +619,75 @@ class _MayBeForState extends State<MayBeFor> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     if (widget.options.isEmpty) return const SizedBox.shrink();
+    final all = [for (final x in widget.options) _ticket(context, x)];
+    // Side by side; one under the other for large text.
+    final side = MediaQuery.textScalerOf(context).scale(100) <= 130 && all.length == 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text('May be for', style: tkText(size: 13, color: t.muted)),
-        ),
-        for (final (i, x) in widget.options.indexed)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              border: i == widget.options.length - 1 ? null : Border(bottom: BorderSide(color: t.border, width: 0.5)),
-            ),
+        const TkSlipSmall('May be for one of these. Tap to match'),
+        const SizedBox(height: 8),
+        if (side)
+          IntrinsicHeight(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Expanded(child: all[0]), const SizedBox(width: 8), Expanded(child: all[1])],
+            ),
+          )
+        else
+          for (final (i, x) in all.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: x),
+      ],
+    );
+  }
+
+  /// An invoice as a small ticket: pressed, the payment is matched to it.
+  Widget _ticket(BuildContext context, Map<String, dynamic> x) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    final number = _str(x['number']) ?? '';
+    final customer = _str(x['customer']) ?? '';
+    final due = _int(x['due_kobo']);
+    final same = widget.amountKobo != null && due == widget.amountKobo;
+    final on = _busyOn == number;
+    final name = '${x['kind'] == 'order' ? 'Order ' : ''}$number';
+    final go = _busyOn != null ? null : () => unawaited(_match(x));
+    final quiet = tkText(size: 13, lineHeight: 1.38, color: t.muted);
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: go != null,
+      label: 'Match to ${suggestionName(_str(x['kind']) ?? 'invoice', number)}: ${widget.title}. ${[if (customer.isNotEmpty) customer, '${naira(due)} to pay', if (same) 'Same amount'].join(', ')}',
+      onTap: go,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.97,
+        onTap: go,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: _busyOn == null || on ? 1 : 0.5,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
+            decoration: BoxDecoration(
+              color: look.paper,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: same ? look.good.withValues(alpha: 0.75) : look.rule, width: same ? 1.6 : 1),
+              boxShadow: dark ? null : [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 2)],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // The number with "Same amount" beside it, so the
-                      // line under it has the width.
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 2,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text('${x['kind'] == 'order' ? 'Order ' : ''}${_str(x['number']) ?? ''}', style: tkText(size: 15, weight: 700, color: t.text)),
-                          if (widget.amountKobo != null && _int(x['due_kobo']) == widget.amountKobo) const TkPill('Same amount', tone: CardTone.lime, small: true),
-                        ],
-                      ),
-                      Text('${_str(x['customer']) ?? ''} · ${naira(_int(x['due_kobo']))} to pay', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TapArea(
-                  child: AlertPill(
-                    label: _busyOn == _str(x['number']) ? 'Matching…' : 'Match',
-                    said: 'Match to ${suggestionName(_str(x['kind']) ?? 'invoice', _str(x['number']) ?? '')}',
-                    named: widget.title,
-                    kind: i == 0 ? 'go' : 'soft',
-                    height: 36,
-                    onTap: _busyOn != null ? null : () => _match(x),
-                  ),
-                ),
+                Text(name, style: tkText(size: 15, weight: 630, lineHeight: 1.35, color: t.text)),
+                if (customer.isNotEmpty) Text(customer, style: quiet),
+                Text('${naira(due)} to pay', style: quiet),
+                if (on || same) Text(on ? 'Matching…' : 'Same amount', style: tkText(size: 13, weight: 600, lineHeight: 1.38, color: look.good)),
               ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

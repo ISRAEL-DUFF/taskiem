@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -99,6 +100,8 @@ const (
 	IntentConnect Intent = "connect"
 	IntentInvite  Intent = "invite"
 	IntentPlan    Intent = "plan"
+	// Someone at Taskiem to talk to (api/chat_support.go).
+	IntentPerson Intent = "person"
 )
 
 // Intents are every intent, in a fixed order.
@@ -106,7 +109,7 @@ var Intents = []Intent{IntentHelp, IntentStatus, IntentApprovals, IntentCancel, 
 	IntentTables, IntentAdd, IntentFind, IntentPublish, IntentMakePage, IntentMyPage, IntentOrders, IntentOpenShop, IntentCloseShop, IntentQR, IntentReady, IntentDelivered,
 	IntentFronts, IntentAddFront, IntentFrontOn, IntentFrontOff, IntentSellOnPage,
 	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff,
-	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
+	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentPerson, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
 
 // Word lists live in intents/<tag>.json: whole messages that mean an
 // intent (phrases), words that start one and are followed by what it is
@@ -203,95 +206,99 @@ var prefixIntents = []Intent{IntentSwitch, IntentRun, IntentBuild, IntentLanguag
 
 var (
 	wordsOnce sync.Once
-	words     map[Tag]*Words
+	words     atomic.Pointer[map[Tag]*Words]
 	wordsErr  error
 )
 
-// LoadWords parses the embedded word lists.
+// LoadWords is the embedded word lists, with the lists native speakers
+// reviewed in their place (Use).
 func LoadWords() (map[Tag]*Words, error) {
 	wordsOnce.Do(func() {
-		words = map[Tag]*Words{}
-		ents, err := intentFiles.ReadDir("intents")
-		if err != nil {
-			wordsErr = err
-			return
-		}
-		for _, e := range ents {
-			raw, err := intentFiles.ReadFile(path.Join("intents", e.Name()))
-			if err != nil {
-				wordsErr = err
-				return
-			}
-			var w Words
-			if err := json.Unmarshal(raw, &w); err != nil {
-				wordsErr = fmt.Errorf("lang: intents/%s: %w", e.Name(), err)
-				return
-			}
-			if string(w.Language)+".json" != e.Name() || !Valid(w.Language) {
-				wordsErr = fmt.Errorf("lang: intents/%s declares language %q", e.Name(), w.Language)
-				return
-			}
-			for i, ps := range w.Phrases {
-				if !slices.Contains(Intents, i) {
-					wordsErr = fmt.Errorf("lang: intents/%s: unknown intent %q", e.Name(), i)
-					return
-				}
-				w.Phrases[i] = foldAll(ps)
-			}
-			for i, ps := range w.Prefixes {
-				if !slices.Contains(prefixIntents, i) {
-					wordsErr = fmt.Errorf("lang: intents/%s: %s takes phrases, not prefixes", e.Name(), i)
-					return
-				}
-				w.Prefixes[i] = foldAll(ps)
-			}
-			for i, ps := range w.You {
-				if !slices.Contains(YouIntents, i) {
-					wordsErr = fmt.Errorf("lang: intents/%s: unknown You intent %q", e.Name(), i)
-					return
-				}
-				w.You[i] = foldAll(ps)
-			}
-			for i, ps := range w.YouPay {
-				if !slices.Contains(YouPayIntents, i) {
-					wordsErr = fmt.Errorf("lang: intents/%s: unknown You pay intent %q", e.Name(), i)
-					return
-				}
-				w.YouPay[i] = foldAll(ps)
-				// The longest first: "pay my share to" before "pay my share".
-				slices.SortStableFunc(w.YouPay[i], func(a, b string) int { return len(b) - len(a) })
-			}
-			for a, ps := range w.Treat {
-				if !slices.Contains(TreatAnswers, a) {
-					wordsErr = fmt.Errorf("lang: intents/%s: unknown treat answer %q", e.Name(), a)
-					return
-				}
-				w.Treat[a] = foldAll(ps)
-			}
-			for a, ps := range w.MoneyIn {
-				if !slices.Contains(MoneyInAnswers, a) {
-					wordsErr = fmt.Errorf("lang: intents/%s: unknown money in answer %q", e.Name(), a)
-					return
-				}
-				w.MoneyIn[a] = foldAll(ps)
-			}
-			w.MoneyInLead = foldAll(w.MoneyInLead)
-			w.OrderYes = foldAll(w.OrderYes)
-			w.OrderYesAlso = foldAll(w.OrderYesAlso)
-			w.MyOrders = foldAll(w.MyOrders)
-			for t, ps := range w.Topics {
-				w.Topics[t] = foldAll(ps)
-			}
-			w.Markers = foldAll(w.Markers)
-			w.Fillers = foldAll(w.Fillers)
-			w.ForWords = foldAll(w.ForWords)
-			words[w.Language] = &w
-		}
-		if words[EN] == nil {
-			wordsErr = fmt.Errorf("lang: no English word lists")
-		}
+		out, err := readWords(nil)
+		wordsErr = err
+		words.Store(&out)
 	})
-	return words, wordsErr
+	return *words.Load(), wordsErr
+}
+
+// readWords parses the embedded word lists, each changed by change first.
+func readWords(change func(name string, raw []byte) ([]byte, error)) (map[Tag]*Words, error) {
+	words := map[Tag]*Words{}
+	ents, err := intentFiles.ReadDir("intents")
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range ents {
+		raw, err := intentFiles.ReadFile(path.Join("intents", e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if change != nil {
+			if raw, err = change(e.Name(), raw); err != nil {
+				return nil, err
+			}
+		}
+		var w Words
+		if err := json.Unmarshal(raw, &w); err != nil {
+			return nil, fmt.Errorf("lang: intents/%s: %w", e.Name(), err)
+		}
+		if string(w.Language)+".json" != e.Name() || !Valid(w.Language) {
+			return nil, fmt.Errorf("lang: intents/%s declares language %q", e.Name(), w.Language)
+		}
+		for i, ps := range w.Phrases {
+			if !slices.Contains(Intents, i) {
+				return nil, fmt.Errorf("lang: intents/%s: unknown intent %q", e.Name(), i)
+			}
+			w.Phrases[i] = foldAll(ps)
+		}
+		for i, ps := range w.Prefixes {
+			if !slices.Contains(prefixIntents, i) {
+				return nil, fmt.Errorf("lang: intents/%s: %s takes phrases, not prefixes", e.Name(), i)
+			}
+			w.Prefixes[i] = foldAll(ps)
+		}
+		for i, ps := range w.You {
+			if !slices.Contains(YouIntents, i) {
+				return nil, fmt.Errorf("lang: intents/%s: unknown You intent %q", e.Name(), i)
+			}
+			w.You[i] = foldAll(ps)
+		}
+		for i, ps := range w.YouPay {
+			if !slices.Contains(YouPayIntents, i) {
+				return nil, fmt.Errorf("lang: intents/%s: unknown You pay intent %q", e.Name(), i)
+			}
+			w.YouPay[i] = foldAll(ps)
+			// The longest first: "pay my share to" before "pay my share".
+			slices.SortStableFunc(w.YouPay[i], func(a, b string) int { return len(b) - len(a) })
+		}
+		for a, ps := range w.Treat {
+			if !slices.Contains(TreatAnswers, a) {
+				return nil, fmt.Errorf("lang: intents/%s: unknown treat answer %q", e.Name(), a)
+			}
+			w.Treat[a] = foldAll(ps)
+		}
+		for a, ps := range w.MoneyIn {
+			if !slices.Contains(MoneyInAnswers, a) {
+				return nil, fmt.Errorf("lang: intents/%s: unknown money in answer %q", e.Name(), a)
+			}
+			w.MoneyIn[a] = foldAll(ps)
+		}
+		w.MoneyInLead = foldAll(w.MoneyInLead)
+		w.OrderYes = foldAll(w.OrderYes)
+		w.OrderYesAlso = foldAll(w.OrderYesAlso)
+		w.MyOrders = foldAll(w.MyOrders)
+		for t, ps := range w.Topics {
+			w.Topics[t] = foldAll(ps)
+		}
+		w.Markers = foldAll(w.Markers)
+		w.Fillers = foldAll(w.Fillers)
+		w.ForWords = foldAll(w.ForWords)
+		words[w.Language] = &w
+	}
+	if words[EN] == nil {
+		return nil, fmt.Errorf("lang: no English word lists")
+	}
+	return words, nil
 }
 
 func foldAll(ps []string) []string {

@@ -329,7 +329,8 @@ void main() {
       api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1')};
       await card(t, api, 'b1');
       expect(find.text('Ready to buy'), findsOneWidget);
-      expect(find.text('₦500 MTN airtime'), findsOneWidget);
+      expect(find.text('₦500'), findsOneWidget);
+      expect(find.text('MTN airtime'), findsOneWidget);
       expect(find.text('MTN ••4567'), findsOneWidget);
       // Airtime is face value: no fee.
       expect(find.text('No fee'), findsOneWidget);
@@ -338,23 +339,76 @@ void main() {
       expect(find.textContaining('Change'), findsNothing);
     });
 
+    testWidgets('cancelled on its page, or paid and left with the phone’s Back: the card says so', (t) async {
+      phone(t);
+      final api = _Api();
+      var status = 'prepared';
+      api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1', status: status)};
+      api.routes['POST /v1/payments/b1/cancel'] = (_) {
+        status = 'cancelled';
+        return {'payment': airtime('b1', status: status)};
+      };
+      await card(t, api, 'b1');
+      await t.tap(find.text('Check and pay'));
+      await settle(t);
+      await t.tap(find.text('Cancel this purchase'));
+      await settle(t);
+      expect(find.text('Check and pay'), findsNothing);
+      expect(find.text('Cancelled'), findsWidgets);
+      await t.pump(const Duration(seconds: 5));
+
+      status = 'prepared';
+      await t.pumpWidget(const SizedBox());
+      await card(t, api, 'b1');
+      status = 'paid';
+      await t.tap(find.text('Check and pay'));
+      await settle(t);
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.text('Check and pay'), findsNothing);
+      expect(find.text('Bought'), findsOneWidget);
+    });
+
+    testWidgets('on its way: said in words, and read again until it is paid', (t) async {
+      phone(t);
+      final api = _Api();
+      var status = 'waiting_ok';
+      api.routes['GET /v1/payments/b1'] = (_) => {'payment': airtime('b1', status: status)};
+      await card(t, api, 'b1', status: 'waiting_ok');
+      expect(find.textContaining('Waiting for the owner’s OK'), findsOneWidget);
+      expect(find.textContaining('waiting_ok'), findsNothing);
+      status = 'unknown';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Sent: waiting for the bank'), findsOneWidget);
+      status = 'rejected';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Refused: nothing was paid'), findsOneWidget);
+      // Ended: not asked again.
+      status = 'paid';
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(find.textContaining('Refused: nothing was paid'), findsOneWidget);
+    });
+
     testWidgets('data: the plan', (t) async {
       phone(t);
       final api = _Api();
       api.routes['GET /v1/payments/b2'] = (_) => {'payment': data('b2')};
       await card(t, api, 'b2');
-      expect(find.text('1GB data, 7 days'), findsOneWidget);
+      expect(find.text('MTN 1GB data, 7 days'), findsOneWidget);
       expect(find.text('MTN ••4567'), findsOneWidget);
     });
 
-    testWidgets('electricity: the name on the meter large, its address', (t) async {
+    testWidgets('electricity: the name on the meter, its address', (t) async {
       phone(t);
       final api = _Api();
       api.routes['GET /v1/payments/b3'] = (_) => {'payment': light('b3')};
       await card(t, api, 'b3');
-      expect(find.text('₦10,000 Ikeja Electric prepaid'), findsOneWidget);
+      expect(find.text('₦10,000'), findsOneWidget);
       expect(find.text('ADEYEMI STORES'), findsOneWidget);
-      expect(find.text('Meter ••5678 · 12 Allen Avenue, Ikeja'), findsOneWidget);
+      expect(find.text('Ikeja Electric prepaid\nMeter ••5678 · 12 Allen Avenue, Ikeja'), findsOneWidget);
       expect(find.text("₦10,000 + ₦100 provider's fee"), findsOneWidget);
       await snap(t, 'bill-card');
       await looks(t, 'bill-card');
@@ -377,9 +431,8 @@ void main() {
       final api = _Api();
       api.routes['GET /v1/payments/b4'] = (_) => {'payment': tv('b4')};
       await card(t, api, 'b4');
-      expect(find.text('DStv Compact'), findsOneWidget);
       expect(find.text('ADA OBI'), findsOneWidget);
-      expect(find.text('Smartcard ••3456'), findsOneWidget);
+      expect(find.text('DStv Compact\nSmartcard ••3456'), findsOneWidget);
     });
   });
 
@@ -398,6 +451,9 @@ void main() {
     expect(find.text('Token for the meter'), findsOneWidget);
     expect(find.textContaining('kWh'), findsNothing);
     expect(find.text('Fee ₦100'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Check and pay'), findsNothing);
+    await looks(t, 'bill-card-paid');
     await press(t, find.bySemanticsLabel('Copy the token'));
     expect(copied, '12345678901234567890');
     await t.pump(const Duration(seconds: 4));
@@ -449,7 +505,7 @@ void main() {
       await t.enterText(boxes().at(0), '0803');
       await settle(t);
       expect(markOn(t), 'MTN');
-      expect(find.text('From the number'), findsOneWidget);
+      expect(find.text('Network · from the number'), findsOneWidget);
       await t.enterText(boxes().at(0), '0803 123 4567');
       await settle(t);
       expect(markOn(t), 'MTN');
@@ -484,7 +540,7 @@ void main() {
       expect(markOn(t), 'MTN');
       await press(t, mark('Airtel'));
       expect(markOn(t), 'Airtel');
-      expect(find.text('From the number'), findsNothing);
+      expect(find.text('Network · from the number'), findsNothing);
       // Typing on keeps the network tapped.
       await t.enterText(boxes().at(0), '0803 123 4567');
       await t.enterText(boxes().at(1), '1k');
@@ -506,7 +562,7 @@ void main() {
       await press(t, find.text('Chidi Obi'));
       expect(find.text('08055551234'), findsOneWidget);
       expect(markOn(t), 'Glo');
-      expect(find.text('From the number'), findsOneWidget);
+      expect(find.text('Network · from the number'), findsOneWidget);
       // The person's own phone, from who is signed in.
       await press(t, find.bySemanticsLabel('Use my number, 08031230000'));
       expect(find.text('08031230000'), findsOneWidget);

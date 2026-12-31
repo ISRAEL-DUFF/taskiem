@@ -15,7 +15,8 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'mobile.dart' show TkListRow, TkPanel;
+import 'open.dart';
+import 'mobile.dart' show TkListRow, TkPanel, tkAmountFits, tkWordsWide;
 import 'tap_area.dart';
 
 bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -80,6 +81,8 @@ class TkPineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     const white = Color(0xFFFFFFFF);
+    // The open look: no card; the page's green is under it already (TkPine).
+    if (TkOpen.on(context)) return _pressable(onTap: onTap, label: semanticsLabel, scale: 1, child: child);
     return _pressable(
       onTap: onTap,
       label: semanticsLabel,
@@ -294,7 +297,7 @@ class TkTrend extends StatelessWidget {
       false => look.orangeInk,
       null => t.muted,
     };
-    final style = tkText(size: 12.5, weight: 700, lineHeight: 1.35, color: ink);
+    final style = !pill && TkOpen.on(context) ? tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: ink) : tkText(size: 12.5, weight: 700, lineHeight: 1.35, color: ink);
     final text = Text.rich(
       TextSpan(
         children: [
@@ -331,7 +334,11 @@ class TkTrend extends StatelessWidget {
 /// fraction); [usual] the same for a whole usual day (25 points), or null
 /// when there is no history yet.
 class TkDayLine extends StatelessWidget {
-  const TkDayLine({super.key, required this.today, required this.nowHour, this.usual, required this.semanticsLabel});
+  const TkDayLine({super.key, required this.today, required this.nowHour, this.usual, required this.semanticsLabel, this.bleed = false});
+
+  /// Edge to edge on the page's green (the open look): taller, no line
+  /// under it, its hours in from the sides.
+  final bool bleed;
   final List<double> today;
   final double nowHour;
   final List<double>? usual;
@@ -366,7 +373,7 @@ class TkDayLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 112,
+            height: bleed ? 150 : 112,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: _still(context) ? 1 : 0, end: 1),
               duration: _still(context) ? Duration.zero : const Duration(milliseconds: 900),
@@ -381,16 +388,20 @@ class TkDayLine extends StatelessWidget {
                   grow: grow,
                   line: look.lime,
                   usualColour: t.muted.withValues(alpha: 0.6),
-                  base: t.border,
-                  card: t.panel,
+                  base: bleed ? null : t.border,
+                  card: bleed ? TkPine.white : t.panel,
+                  bleed: bleed,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [for (final m in marks) Text(h(m), style: tkText(size: 11, lineHeight: 1.2, color: t.muted))],
+          SizedBox(height: bleed ? 10 : 6),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: bleed ? 20 : 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [for (final m in marks) Text(h(m), style: tkText(size: bleed ? 12.5 : 11, lineHeight: 1.2, color: t.muted))],
+            ),
           ),
         ],
       ),
@@ -410,22 +421,25 @@ class _DayLinePainter extends CustomPainter {
     required this.usualColour,
     required this.base,
     required this.card,
+    this.bleed = false,
   });
   final List<double> today;
   final List<double>? usual;
   final double nowHour, from, to, grow;
-  final Color line, usualColour, base, card;
+  final Color line, usualColour, card;
+  final Color? base;
+  final bool bleed;
 
   @override
   void paint(Canvas canvas, Size size) {
     final top = [...today, ...?usual].fold<double>(0, math.max);
     final max = top <= 0 ? 1.0 : top * 1.12;
-    const pad = 6.0;
+    final pad = bleed ? 18.0 : 6.0;
     Offset at(double hour, double v) => Offset(
       (hour - from) / (to - from) * size.width,
       size.height - pad - (v / max) * (size.height - 2 * pad),
     );
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = base);
+    if (base case final b?) canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = b);
 
     // A usual day: dashed, the whole window.
     final u = usual;
@@ -468,7 +482,7 @@ class _DayLinePainter extends CustomPainter {
       Paint()
         ..color = line
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8
+        ..strokeWidth = bleed ? 3.5 : 2.8
         ..strokeCap = StrokeCap.round,
     );
     final last = points.last;
@@ -478,8 +492,13 @@ class _DayLinePainter extends CustomPainter {
     for (var y = last.dy + 6; y < size.height; y += 5) {
       canvas.drawLine(Offset(last.dx, y), Offset(last.dx, math.min(y + 2, size.height)), guide);
     }
-    canvas.drawCircle(last, 6.5, Paint()..color = card);
-    canvas.drawCircle(last, 4.5, Paint()..color = line);
+    if (bleed) {
+      canvas.drawCircle(last, 14, Paint()..color = line.withValues(alpha: 0.22));
+      canvas.drawCircle(last, 7, Paint()..color = card);
+    } else {
+      canvas.drawCircle(last, 6.5, Paint()..color = card);
+      canvas.drawCircle(last, 4.5, Paint()..color = line);
+    }
   }
 
   /// A line through the points, eased between them (a monotone curve, so
@@ -534,70 +553,16 @@ class TkChartKey extends StatelessWidget {
   }
 }
 
-/// A stage orders move through: its word, how many are in it, its colour.
-typedef TkStage = ({String label, int count, Color ink, Color dot});
-
-/// The stages side by side, an arrow between each, the count large in the
-/// stage's colour and a dot for each order (up to six).
-class TkFlow extends StatelessWidget {
-  const TkFlow({super.key, required this.stages});
-  final List<TkStage> stages;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: stages.map((s) => '${s.label}: ${s.count}').join(', '),
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < stages.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: TkIcon('chevron', size: 14, color: t.muted.withValues(alpha: 0.6)),
-              ),
-            Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('${stages[i].count}', maxLines: 1, style: tkFigure(context, size: 30, color: stages[i].count == 0 ? t.muted : stages[i].ink)),
-                  ),
-                  // One word is never broken ("Confirme-d"): it is made a little smaller.
-                  if (!stages[i].label.contains(' '))
-                    FittedBox(fit: BoxFit.scaleDown, child: Text(stages[i].label, maxLines: 1, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.muted)))
-                  else
-                    Text(stages[i].label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.muted)),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 7,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var d = 0; d < math.min(stages[i].count, 6); d++) ...[
-                          if (d > 0) const SizedBox(width: 3),
-                          Container(width: 7, height: 7, decoration: BoxDecoration(color: stages[i].dot, shape: BoxShape.circle)),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// A whole cut into shares: one bar, a gap between each share, and the key
 /// under it.
 class TkSplitBar extends StatelessWidget {
-  const TkSplitBar({super.key, required this.parts, this.percent = true});
+  const TkSplitBar({super.key, required this.parts, this.percent = true, this.legend = true, this.height = 12});
+
+  /// The bar's own (8 on a page's green).
+  final double height;
+
+  /// False where the rows under the bar are its key.
+  final bool legend;
   final List<({String label, int share, Color color})> parts;
 
   /// Each share's percent after its label in the key (false: the label
@@ -613,7 +578,7 @@ class TkSplitBar extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: SizedBox(
-            height: 12,
+            height: height,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -628,8 +593,8 @@ class TkSplitBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Wrap(
+        if (legend) const SizedBox(height: 10),
+        if (legend) Wrap(
           spacing: 12,
           runSpacing: 4,
           children: [
@@ -653,8 +618,12 @@ class TkSplitBar extends StatelessWidget {
 
 /// Initials on a warm gradient, as the head shows the person.
 class TkFace extends StatelessWidget {
-  const TkFace(this.initials, {super.key, this.size = 40, this.colors});
+  const TkFace(this.initials, {super.key, this.size = 40, this.colors, this.name});
   final String initials;
+
+  /// Whose face, for its colour to be the one their row's letters have
+  /// ([TkListRow.letters]); else the letters choose it.
+  final String? name;
   final double size;
 
   /// Kept for the callers that pass a name's gradient ([tkFaceFor]); the
@@ -668,8 +637,8 @@ class TkFace extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceTint(context, initials).$1),
-      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: tkFaceTint(context, initials).$2)),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceTint(context, name ?? initials).$1),
+      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: tkFaceTint(context, name ?? initials).$2)),
     ),
   );
 }
@@ -761,7 +730,11 @@ class TkMiniBars extends StatelessWidget {
 /// next (payments to match, the order that has waited longest, the next
 /// bill), a leading tile, two lines, and its button.
 class TkCallout extends StatelessWidget {
-  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2, this.foot});
+  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2, this.foot, this.under = false});
+
+  /// The open look: [button] under the words, not beside them (a note whose
+  /// words want the whole line).
+  final bool under;
 
   /// A line under the words, inside the note, lined up with them (a
   /// payment's account taken, with Change).
@@ -781,41 +754,48 @@ class TkCallout extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final large = _large(context);
+    // The open look: on the page itself, no box; what went wrong in red.
+    final open = TkOpen.on(context);
     // Calm: a note's action in green words; the page keeps its one filled button.
     final press = button != null && onPressed != null ? TkTextButton(label: button!, semantics: semantics, onTap: onPressed) : null;
+    final beneath = open && under;
     final words = Row(
+      crossAxisAlignment: open ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
         leading,
-        const SizedBox(width: 10),
+        SizedBox(width: open ? 16 : 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: large ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text)),
+              // None: only its quiet words (how it is approved).
+              if (title.isNotEmpty) Text(title, maxLines: large || open ? 4 : 2, overflow: TextOverflow.ellipsis, style: open ? tkText(size: 16, weight: 550, lineHeight: 1.35, color: _isRed(context, color) ? TkLook.of(context).redInk : t.text) : tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text)),
               if (sub != null && sub!.isNotEmpty)
-                Text(sub!, maxLines: large ? subLines * 3 : subLines, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted)),
+                Text(sub!, maxLines: large ? subLines * 3 : subLines + (open ? 1 : 0), overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 12.5, lineHeight: open ? 1.42 : 1.3, color: t.muted)),
             ],
           ),
         ),
-        if (press != null && !large) ...[const SizedBox(width: 8), press],
+        if (press != null && !large && !beneath) ...[const SizedBox(width: 8), press],
       ],
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      padding: open ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2) : const EdgeInsets.fromLTRB(10, 8, 8, 8),
       // Calm: a quiet grey note; only a red one (a leak, a failure) keeps
       // its colour.
-      decoration: BoxDecoration(
+      decoration: open ? null : BoxDecoration(
         color: _isRed(context, color) ? color.withValues(alpha: 0.1) : TkLook.of(context).soft,
         borderRadius: BorderRadius.circular(14),
       ),
       // With large text, the button under the words.
-      child: press != null && large || foot != null
+      child: press != null && (large || beneath) || foot != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 words,
                 if (foot != null) Padding(padding: const EdgeInsets.only(left: 44), child: foot),
-                if (press != null && large) ...[const SizedBox(height: 8), press],
+                if (press != null && beneath)
+                  Padding(padding: const EdgeInsets.only(left: 44), child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: button!, semantics: semantics, size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 9, 14, 12), onTap: onPressed)))
+                else if (press != null && large) ...[const SizedBox(height: 8), press],
               ],
             )
           : words,
@@ -840,7 +820,8 @@ class TkSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
+    // The open look: as a row's icon, amber too for what wants a look.
+    child: TkOpen.on(context) ? SizedBox(width: 28, height: 24, child: Center(child: TkIcon(icon, size: 24, stroke: 1.8, duo: true, color: _isRed(context, color) ? TkLook.of(context).redInk : (color == TkLook.of(context).orange ? TkLook.of(context).orangeInk : TkLook.of(context).icon)))) : SizedBox(
       width: size,
       height: size,
       child: Center(
@@ -894,6 +875,21 @@ class TkSteps extends StatelessWidget {
   const TkSteps({super.key, required this.steps});
   final List<({String label, String when, bool done})> steps;
 
+  /// Whether every word fits its part of the bar whole ("Delivered" on a
+  /// narrow phone with larger text does not).
+  bool _wordsFit(BuildContext context) {
+    final part = (MediaQuery.sizeOf(context).width - 40 - 5 * (steps.length - 1)) / steps.length;
+    final p = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context));
+    final fits = steps.every((s) {
+      p
+        ..text = TextSpan(text: s.label, style: tkText(size: 13, weight: 700))
+        ..layout();
+      return p.minIntrinsicWidth <= part;
+    });
+    p.dispose();
+    return fits;
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -904,8 +900,37 @@ class TkSteps extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: done ? look.lime : look.card, border: done ? null : Border.all(color: t.muted, width: 2)),
     );
     final label = steps.map((s) => '${s.label}${s.done ? (s.when.isEmpty ? ', done' : ', ${s.when}') : ', not yet'}').join('; ');
+    // The open look: a bar in as many parts, filled as far as it has gone,
+    // each part's word under it, the one it is at bold.
+    if (TkOpen.on(context) && !_large(context) && _wordsFit(context)) {
+      final at = steps.lastIndexWhere((s) => s.done);
+      return Semantics(
+        container: true,
+        label: label,
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, s) in steps.indexed) ...[
+              if (i > 0) const SizedBox(width: 5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(height: 7, decoration: BoxDecoration(color: s.done ? look.on : look.line, borderRadius: BorderRadius.circular(4))),
+                    const SizedBox(height: 9),
+                    Text(s.label, maxLines: 2, style: tkText(size: 13, weight: i == at ? 700 : (s.done ? 550 : 400), lineHeight: 1.35, color: s.done ? t.text : t.muted)),
+                    if (s.when.isNotEmpty) Text(s.when, maxLines: 2, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     // With large text, the steps down the card: across, their words break.
-    if (_large(context)) {
+    if (_large(context) || TkOpen.on(context)) {
       return Semantics(
         container: true,
         label: label,
@@ -920,8 +945,8 @@ class TkSteps extends StatelessWidget {
                   children: [
                     dot(s.done),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(s.label, style: tkText(size: 11.5, weight: 600, lineHeight: 1.25, color: t.text))),
-                    if (s.when.isNotEmpty) Text(s.when, style: tkText(size: 10.5, lineHeight: 1.25, color: t.muted)),
+                    Expanded(child: Text(s.label, style: tkText(size: TkOpen.on(context) ? 14 : 11.5, weight: 600, lineHeight: 1.25, color: t.text))),
+                    if (s.when.isNotEmpty) Text(s.when, style: tkText(size: TkOpen.on(context) ? 14 : 10.5, lineHeight: 1.25, color: t.muted)),
                   ],
                 ),
               ),
@@ -1071,13 +1096,85 @@ typedef TkBillLine = ({String name, String sub, Widget? under, String amount});
 /// What was ordered on a card: each line with its amount, a hairline, the
 /// total large.
 class TkBill extends StatelessWidget {
-  const TkBill({super.key, required this.lines, this.totalLabel = 'Total', required this.total});
+  const TkBill({super.key, required this.lines, this.totalLabel = 'Total', required this.total, this.art});
+
+  /// The open look: each line's picture before its name.
+  final Widget Function(int i)? art;
   final List<TkBillLine> lines;
   final String totalLabel;
   final String total;
 
+  /// The open look: on the page itself, its lines and money as an order's.
+  Widget _open(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final style = tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text);
+    final money = tkOpenAmount(color: t.text);
+    // Beside a long amount a name would break: every amount goes under its
+    // name then, so they read alike.
+    final room = MediaQuery.sizeOf(context).width - 40 - 12 - (art == null ? 0 : 62);
+    final below = lines.any((l) => !tkAmountFits(context, l.amount, money) || tkWordsWide(context, l.name, style, word: true) + tkWordsWide(context, l.amount, money) > room);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, l) in lines.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+            child: Row(
+              children: [
+                if (art != null) ...[ExcludeSemantics(child: art!(i)), const SizedBox(width: 16)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // How many, quiet after the name.
+                            if (RegExp(r'^(.+)( × [\d.,]+)$').firstMatch(l.name) case final m?)
+                              Text.rich(TextSpan(text: m[1], children: [TextSpan(text: m[2], style: TextStyle(color: t.muted, fontWeight: FontWeight.w400))]), style: style)
+                            else
+                              Text(l.name, style: style),
+                            if (l.sub.isNotEmpty) Text(l.sub, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                          ],
+                        ),
+                      ),
+                      ?l.under,
+                      if (below) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.amount, maxLines: 1, softWrap: false, style: money)),
+                    ],
+                  ),
+                ),
+                if (!below) ...[const SizedBox(width: 12), Text(l.amount, style: money)],
+              ],
+            ),
+          ),
+        const SizedBox(height: 7),
+        const TkOpenLine(),
+        const SizedBox(height: 13),
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Text(totalLabel, style: tkText(size: 16, color: t.muted)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(total, maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text))),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (TkOpen.on(context)) return _open(context);
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     return Container(
@@ -1160,7 +1257,10 @@ class TkMiniTile extends StatelessWidget {
 
 /// The buttons of a top card, side by side, sharing its width.
 class TkButtonRow extends StatelessWidget {
-  const TkButtonRow(this.buttons, {super.key});
+  const TkButtonRow(this.buttons, {super.key, this.gap = 8});
+
+  /// Between them (22 between two fields of the open look, each on a line).
+  final double gap;
   final List<Widget> buttons;
 
   @override
@@ -1169,12 +1269,12 @@ class TkButtonRow extends StatelessWidget {
       ? Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(height: 8), buttons[i]],
+            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) SizedBox(height: gap), buttons[i]],
           ],
         )
       : Row(
           children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: buttons[i])],
+            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) SizedBox(width: gap), Expanded(child: buttons[i])],
           ],
         );
 }
@@ -1310,7 +1410,11 @@ typedef TkStat = ({String label, Color ink, String value, String line});
 /// cut: too wide for its tile, it shrinks. At the largest text, one
 /// across.
 class TkStatTiles extends StatelessWidget {
-  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics, this.warn = const {}});
+  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics, this.warn = const {}, this.tints});
+
+  /// Each tile's own ground and label ink, by its place (last week's In and
+  /// Out in the light); the page's soft grey where there is none.
+  final List<(Color?, Color?)>? tints;
 
   /// The tiles, by their place, whose figure is amber: owed, not failed (a
   /// sales list's Still owed while anything is).
@@ -1333,10 +1437,12 @@ class TkStatTiles extends StatelessWidget {
     final look = TkLook.of(context);
     final n = _large(context) ? 1 : (across ?? (stats.length == 3 ? 3 : 2));
     final narrow = n >= 3;
+    final open = TkOpen.on(context);
     Widget tile(TkStat s) {
       final i = stats.indexOf(s);
       final tap = onTaps != null && i < onTaps!.length ? onTaps![i] : null;
       final said = semantics != null && i < semantics!.length ? semantics![i] : null;
+      final (ground, ink) = tints != null && i < tints!.length ? tints![i] : (null, null);
       final box = Semantics(
       container: true,
       button: tap != null,
@@ -1344,13 +1450,13 @@ class TkStatTiles extends StatelessWidget {
       onTap: tap,
       excludeSemantics: true,
       child: Container(
-        padding: EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
-        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+        padding: open ? EdgeInsets.zero : EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
+        decoration: open ? null : BoxDecoration(color: ground ?? look.soft, borderRadius: BorderRadius.circular(16)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.muted)),
-            const SizedBox(height: 6),
+            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, weight: open ? 400 : 500, color: open ? t.muted : ink ?? t.muted)),
+            SizedBox(height: open ? 2 : 6),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -1358,12 +1464,15 @@ class TkStatTiles extends StatelessWidget {
                 s.value,
                 maxLines: 1,
                 softWrap: false,
-                style: tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text)).copyWith(fontFeatures: tkTabular),
+                style: () {
+                  final ink = _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text);
+                  return tkText(size: open ? 26 : (narrow ? 18 : 20), weight: 700, lineHeight: open ? 1.3 : 1.15, color: ink).copyWith(fontFeatures: tkTabular);
+                }(),
               ),
             ),
             if (s.line.isNotEmpty) ...[
               const SizedBox(height: 3),
-              Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
+              Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, lineHeight: open ? 1.4 : 1.55, color: t.muted)),
             ],
           ],
         ),
@@ -1371,6 +1480,8 @@ class TkStatTiles extends StatelessWidget {
     );
       return tap == null ? box : TapArea(child: TkPress(onTap: tap, scale: 0.97, child: box));
     }
+    // The open look: on the page, a thin cross between them, no tiles.
+    if (open) return TkFigureCross(across: _large(context) ? 1 : 2, cells: [for (final s in stats) tile(s)]);
     final rows = <List<TkStat>>[for (var i = 0; i < stats.length; i += n) stats.sublist(i, math.min(i + n, stats.length))];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

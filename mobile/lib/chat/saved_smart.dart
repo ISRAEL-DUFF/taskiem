@@ -13,17 +13,23 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
-import '../kit/kit.dart' show TkAppLook, TkTextButton, tkHint;
+import '../kit/forms.dart' show FormProblem;
+import '../kit/kit.dart' show TkAppLook;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, TkSending, showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkActs, TkSoftRound;
+import '../kit/open_settings.dart' show TkEndWords;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'groups.dart' show askSure, pickAction, pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedAccountSheet, SavedApi, SavedThingSheet, cleanSavedName, savedKinds, savedNameProblem;
+import 'saved_one.dart' show pickSavedThing, savedIcon, SavedRow;
 import 'smarto_sheets.dart' show addToSmarto;
 
 /// What one is called in the product (§15.1).
@@ -90,7 +96,7 @@ Future<SavedObjectResult> saveOrGroup(BuildContext context, SavedApi api, SavedO
 /// The group offer's sheet; the grouped thing as saved, or null when
 /// another name is chosen.
 Future<SavedObjectResult?> offerGroup(BuildContext context, SavedApi api, SavedObjectIn body, SavedGroupOffer offer) async {
-  final r = await showTkSheet<SavedObjectResult>(context, (_) => GroupOfferSheet(api: api, body: body, offer: offer));
+  final r = await showTkOpenSheet<SavedObjectResult>(context, (_) => GroupOfferSheet(api: api, body: body, offer: offer));
   if (r != null && context.mounted) {
     final names = [for (final p in r.saved.parts ?? const <SavedPart>[]) '@${p.name}'];
     showTkToast(context, names.isEmpty ? 'Grouped under @${offer.name}' : '@${offer.name} now holds ${_and(names)}');
@@ -113,94 +119,50 @@ class GroupOfferSheet extends StatefulWidget {
   State<GroupOfferSheet> createState() => _GroupOfferSheetState();
 }
 
-class _GroupOfferSheetState extends State<GroupOfferSheet> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _group() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.api.group(widget.offer.name, widget.body);
-      if (!mounted) return;
-      // The new thing, as the forms take a save; its Smarto's parts named.
-      Navigator.of(context).pop(SavedObjectResult(saved: SavedObject.fromJson({...r.added.toJson(), 'parts': r.saved.toJson()['parts']}), checkProblem: r.checkProblem));
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
-  }
+class _GroupOfferSheetState extends State<GroupOfferSheet> with TkSending {
+  Future<void> _group() => sending(() async {
+    final r = await widget.api.group(widget.offer.name, widget.body);
+    // The new thing, as the forms take a save; its Smarto's parts named.
+    return SavedObjectResult(saved: SavedObject.fromJson({...r.added.toJson(), 'parts': r.saved.toJson()['parts']}), checkProblem: r.checkProblem);
+  });
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final o = widget.offer;
     final h = o.holder;
     final smart = h.kind == 'smart';
     final title = (widget.body.title ?? '').trim();
-    final children = <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            smart
-                ? '@${o.name} is taken by ${h.title}, a $smartoOne of ${o.parts?.length ?? 0} things. Add this to it?'
-                : '@${o.name} is taken by ${h.title}${h.hint.isEmpty ? '' : ' (${h.hint})'}. Group them under @${o.name}?',
-            style: tkText(size: 15, lineHeight: 1.45, color: t.text),
-          ),
-        ),
+    return TkFormSheet(
+      title: 'Group under @${o.name}?',
+      fit: true,
+      crumb: '@${o.name} is taken',
+      sub: smart
+          ? '@${o.name} is taken by ${h.title}, a $smartoOne of ${o.parts?.length ?? 0} things. Add this to it?'
+          : '@${o.name} is taken by ${h.title}${h.hint.isEmpty ? '' : ' (${h.hint})'}. Group them under @${o.name}?',
+      action: busy ? 'Grouping…' : 'Group them',
+      onAction: busy ? null : _group,
+      // One filled button; going back is words under it.
+      second: 'Choose another name',
+      secondUnder: true,
+      onSecond: busy ? null : () => Navigator.of(context).pop(),
+      wrong: error,
+      children: [
         TkSection(
           title: 'Each keeps its own name',
-          inset: 56,
           children: [
             if (smart)
-              for (final p in o.parts ?? const <SavedPart>[])
-                TkListRow(title: p.title, sub: _line(p.name, p.hint.isEmpty ? p.label : p.hint), icon: savedKinds[p.kind]?.icon ?? 'b-box', chevron: false)
+              for (final p in o.parts ?? const <SavedPart>[]) SavedRow(kind: p.kind, title: p.title, name: p.name, hint: p.hint.isEmpty ? p.label : p.hint)
             else
-              TkListRow(title: h.title, sub: _line(o.holderName ?? h.name, h.hint), icon: savedKinds[h.kind]?.icon ?? 'b-box', chevron: false),
-            TkListRow(
-              title: title.isEmpty ? 'This one' : title,
-              sub: _line(o.newName, o.newLabel),
-              icon: savedKinds[widget.body.kind]?.icon ?? 'b-box',
-              chevron: false,
-              status: 'New',
-            ),
+              SavedRow(kind: h.kind, title: h.title, name: o.holderName ?? h.name, hint: h.hint, provider: h.details.type, fileType: h.details.fileType),
+            SavedRow(kind: widget.body.kind ?? 'text', title: title.isEmpty ? 'This one' : title, name: o.newName, hint: o.newLabel, end: TkEndWords('New', ink: look.accent)),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('@${o.name} then gives each request the one it needs.', style: tkHint(t)),
-        ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
-    ];
-    return TkAppLook(
-      child: TkSheet(
-        title: 'Group under @${o.name}?',
-        crumb: '@${o.name} is taken',
-        body: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
-          ],
-        ),
-        bareFooter: true,
-        // One filled button; going back is words under it (a long one
-        // beside it would wrap).
-        footer: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkCta(label: _busy ? 'Grouping…' : 'Group them', onTap: _busy ? null : _group),
-            const SizedBox(height: 6),
-            Center(child: TkTextButton(label: 'Choose another name', onTap: _busy ? null : () => Navigator.of(context).pop())),
-          ],
-        ),
-      ),
+        TkQuiet('@${o.name} then gives each request the one it needs.'),
+      ],
     );
   }
 }
-
-/// "@adeyemi-gtb · GTBank ••6789", kept on one line where it can be.
-String _line(String name, String hint) => hint.isEmpty ? '@$name' : '@$name · ${hint.replaceAll(' ', ' ')}';
 
 /// Only one part is left in a Smarto: offers that part the Smarto's name
 /// back ("Only @adeyemi-gtb is left in @adeyemi"); Yes ungroups it with
@@ -210,8 +172,9 @@ Future<bool> offerNameBack(BuildContext context, SavedApi api, {required String 
     context,
     title: 'Only @$partName is left in @$name',
     body: 'Give it the name @$name back? @$name then stops being a $smartoOne.',
-    ok: 'Yes',
+    ok: 'Yes, give it back',
     cancel: 'Not now',
+    icon: 'b-tag',
   );
   if (!yes || !context.mounted) return false;
   try {
@@ -230,7 +193,11 @@ Future<bool> offerNameBack(BuildContext context, SavedApi api, {required String 
 /// the owner's saved things a part may be added from. Pops true when
 /// anything changed.
 class SmartoSheet extends StatefulWidget {
-  const SmartoSheet({super.key, required this.api, required this.smarto, required this.others, this.manage = true});
+  const SmartoSheet({super.key, required this.api, required this.smarto, required this.others, this.manage = true, this.onChanged});
+
+  /// Told at each change, so a sheet put away with its cross is known to
+  /// have changed something.
+  final VoidCallback? onChanged;
   final SavedApi api;
   final SavedObject smarto;
   final List<SavedObject> others;
@@ -264,6 +231,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
       final r = await widget.api.setParts(_x.id, parts);
       if (!mounted) return;
       _changed = true;
+      widget.onChanged?.call();
       if (r.removed) {
         showTkToast(context, '@${_x.name} had nothing left in it, so it is removed');
         return _close();
@@ -307,12 +275,13 @@ class _SmartoSheetState extends State<SmartoSheet> {
       final got = await widget.api.list();
       final x = got.saved.where((x) => x.id == p.id).firstOrNull;
       if (!mounted || x == null) return;
-      final r = await showTkSheet<Object>(
+      final r = await showTkOpenSheet<Object>(
         context,
         (_) => x.kind == 'bank_account' ? SavedAccountSheet(api: widget.api, thing: x, checks: got.canCheck) : SavedThingSheet(api: widget.api, kind: x.kind, thing: x),
       );
       if (r == null || r == false || !mounted) return;
       _changed = true;
+      widget.onChanged?.call();
       await _reload();
       if (mounted) showTkToast(context, '${p.label} changed');
     } on Object catch (e) {
@@ -324,19 +293,22 @@ class _SmartoSheetState extends State<SmartoSheet> {
     final added = await addToSmarto(context, widget.api.auth, owner: widget.api.mine ? 'mine' : 'business', id: _x.id, name: _x.name, title: _x.title, smart: false);
     if (!added || !mounted) return;
     _changed = true;
+    widget.onChanged?.call();
     await _reload().catchError((Object _) {});
   }
 
   Future<void> _part(SavedPart p) async {
-    final pick = await pickAction(
+    final pick = await showTkActs(
       context,
       title: p.label,
-      note: '${p.title} · ${_line(p.name, p.hint)}',
-      actions: [
-        if (!p.main) ('main', 'Make main', 'b-check', false),
-        if (_changes.contains(p.kind)) ('change', 'Change the details', 'b-note', false),
-        ('label', 'Rename label', 'b-tag', false),
-        ('remove', 'Remove from @${_x.name}', 'b-x', true),
+      at: '@${p.name}',
+      sub: [if (p.title != _x.title) p.title, if (p.hint.isNotEmpty) p.hint].join(' · '),
+      lead: TkSoftRound(savedIcon(p.kind), size: 56),
+      rows: [
+        if (!p.main) (key: 'main', words: 'Make main', sub: 'Used when no other ${_kindWord(p.kind)} is said', icon: 'b-check-ring', danger: false),
+        if (_changes.contains(p.kind)) (key: 'change', words: 'Change the details', sub: '', icon: 'b-note', danger: false),
+        (key: 'label', words: 'Rename label', sub: '', icon: 'b-tag', danger: false),
+        (key: 'remove', words: 'Remove from @${_x.name}', sub: 'Still saved on its own', icon: 'b-x', danger: true),
       ],
     );
     if (!mounted) return;
@@ -346,7 +318,7 @@ class _SmartoSheetState extends State<SmartoSheet> {
       case 'change':
         await _change(p);
       case 'label':
-        final label = await showTkSheet<String>(context, (_) => _LabelSheet(part: p, smart: _x.name));
+        final label = await showTkOpenSheet<String>(context, (_) => _LabelSheet(part: p, smart: _x.name));
         if (label == null || label == p.label || !mounted) return;
         await _set([for (final q in _parts) q.id == p.id ? _in(q, label: label) : _in(q)], 'Called $label now');
       case 'remove':
@@ -361,23 +333,17 @@ class _SmartoSheetState extends State<SmartoSheet> {
       showTkToast(context, 'Everything you saved is in it already');
       return;
     }
-    final id = await pickOneOf(
-      context,
-      title: 'Add to @${_x.name}',
-      choices: [for (final o in can) (o.id, o.title, _line(o.name, o.hint))],
-      searchHint: can.length > 8 ? 'Find a saved thing' : null,
-      icon: 'b-plus',
-    );
-    if (id == null || !mounted) return;
-    final o = can.firstWhere((o) => o.id == id);
+    final o = await pickSavedThing(context, title: 'Add to @${_x.name}', things: can);
+    if (o == null || !mounted) return;
     await _set([for (final q in _parts) _in(q), SavedPartIn(id: o.id)], 'Added ${o.title} to @${_x.name}');
   }
 
   /// Its title, and the @name it is called up by.
   Future<void> _rename() async {
-    final x = await showTkSheet<SavedObject>(context, (_) => _SmartoNameSheet(api: widget.api, smarto: _x));
+    final x = await showTkOpenSheet<SavedObject>(context, (_) => _SmartoNameSheet(api: widget.api, smarto: _x));
     if (x == null || !mounted) return;
     _changed = true;
+    widget.onChanged?.call();
     setState(() => _x = x);
     showTkToast(context, 'It is @${x.name} now');
   }
@@ -389,12 +355,15 @@ class _SmartoSheetState extends State<SmartoSheet> {
       body: 'Its ${_parts.length} things stay saved under their own names, and @${_x.name} is free again.',
       ok: 'Ungroup',
       danger: true,
+      icon: 'split',
+      cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     try {
       await widget.api.ungroup(_x.id);
       if (!mounted) return;
       _changed = true;
+      widget.onChanged?.call();
       showTkToast(context, '@${_x.name} ungrouped');
       _close();
     } on Object catch (e) {
@@ -404,64 +373,72 @@ class _SmartoSheetState extends State<SmartoSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     // Its parts by kind, in the order the first of each comes.
     final kinds = <String>{for (final p in _parts) p.kind}.toList();
     final manage = widget.manage && _x.toChange;
     return TkAppLook(
       child: TkSheet(
         title: _x.title,
-        crumb: smartoOne,
-        sub: '@${_x.name}',
-        onBack: null,
+        at: '@${_x.name}',
+        sub: smartoOne,
+        lead: TkFace(tkInitials(_x.title), size: 56, name: _x.title),
+        fit: true,
         body: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
           children: [
-            for (final k in kinds) ...[
-              if (k != kinds.first) const SizedBox(height: 10),
+            for (final k in kinds)
               TkSection(
                 title: savedKinds[k]?.many ?? 'Others',
+                count: _parts.where((p) => p.kind == k).length,
                 inset: 56,
                 children: [
                   for (final p in _parts.where((p) => p.kind == k))
                     TkListRow(
                       key: ValueKey('part ${p.id}'),
                       title: p.label,
+                      subStart: '@${p.name}',
+                      subStartColor: TkLook.of(context).accent,
                       // Its own title only when it is not the Smarto's.
-                      sub: p.title == _x.title ? _line(p.name, p.hint) : '${p.title} · ${_line(p.name, p.hint)}',
-                      icon: savedKinds[p.kind]?.icon ?? 'b-box',
-                      square: look.teal,
-                      status: p.main ? 'Main' : null,
+                      sub: [if (p.title != _x.title) p.title, if (p.hint.isNotEmpty) p.hint.replaceAll(' ••', '\u00a0••')].map((w) => '· $w').join(' '),
+                      icon: savedIcon(p.kind),
+                      trailing: p.main ? TkEndWords('Main', ink: TkTheme.tokens(context).text) : null,
                       semanticsLabel: '${p.label}${p.main ? ', main' : ''}: ${p.title}, @${p.name}, ${p.hint}',
                       onTap: manage && !_busy ? () => _part(p) : null,
                     ),
                 ],
               ),
-            ],
             if (manage) ...[
               const SizedBox(height: 10),
-              TkSection(
+              const TkOpenLine(),
+              TkPanel(
                 inset: 56,
                 children: [
-                  TkListRow(title: 'Add something new', sub: 'An account, phone, email or address', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _addNew),
-                  TkListRow(title: 'Add a part', sub: 'From what you saved already', icon: 'b-bookmark', square: look.teal, onTap: _busy ? null : _add),
-                  TkListRow(title: 'Change the name', sub: 'And what you call it up by', icon: 'b-note', square: look.teal, onTap: _busy ? null : _rename),
-                  TkListRow(title: 'Ungroup', sub: 'Its parts stay saved', icon: 'b-x', square: look.red, danger: true, onTap: _busy ? null : _ungroup),
+                  TkListRow(title: 'Add something new', sub: 'An account, phone, email or address', icon: 'b-plus', accent: true, onTap: _busy ? null : _addNew),
+                  TkListRow(title: 'Add a part', sub: 'From what you saved already', icon: 'b-bookmark', onTap: _busy ? null : _add),
+                  TkListRow(title: 'Change the name', sub: 'And what you call it up by', icon: 'b-note', onTap: _busy ? null : _rename),
+                  TkListRow(title: 'Ungroup', sub: 'Its parts stay saved', icon: 'b-x', danger: true, onTap: _busy ? null : _ungroup),
                 ],
               ),
             ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-              child: Text('Each request takes the part it needs: the main one of its kind unless another is said.', style: tkHint(t)),
-            ),
+            const SizedBox(height: 8),
+            const TkQuiet('Each request takes the part it needs: the main one of its kind unless another is said.'),
           ],
         ),
       ),
     );
   }
 }
+
+/// What one of a kind is called in a line: "no other account is said".
+String _kindWord(String kind) => switch (kind) {
+  'bank_account' => 'account',
+  'person' => 'person',
+  'place' => 'place',
+  'text' => 'text',
+  'file' => 'file',
+  _ => 'one',
+};
 
 /// What a Smarto is called: pops it as it is after.
 class _SmartoNameSheet extends StatefulWidget {
@@ -473,11 +450,9 @@ class _SmartoNameSheet extends StatefulWidget {
   State<_SmartoNameSheet> createState() => _SmartoNameSheetState();
 }
 
-class _SmartoNameSheetState extends State<_SmartoNameSheet> {
+class _SmartoNameSheetState extends State<_SmartoNameSheet> with TkSending {
   late final _title = TextEditingController(text: widget.smarto.title);
   late final _name = TextEditingController(text: widget.smarto.name);
-  bool _busy = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -489,24 +464,27 @@ class _SmartoNameSheetState extends State<_SmartoNameSheet> {
   Future<void> _save() async {
     final title = _title.text.trim();
     final problem = (title.isEmpty ? 'Give it a title, like Mum or Bola Stores.' : null) ?? savedNameProblem(_name.text);
-    if (problem != null) return setState(() => _error = problem);
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.api.change(widget.smarto.id, SavedObjectIn(title: title, name: cleanSavedName(_name.text)));
-      if (mounted) Navigator.of(context).pop(r.saved);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = e is ApiError && e.has('name_taken') ? 'That name is taken: choose another.' : sayFailure(e)));
-    }
+    if (problem != null) return setState(() => error = problem);
+    final body = SavedObjectIn(title: title, name: cleanSavedName(_name.text));
+    await sending(() async {
+      try {
+        return (await widget.api.change(widget.smarto.id, body)).saved;
+      } on ApiError catch (e) {
+        if (e.has('name_taken')) throw FormProblem('That name is taken: choose another.');
+        rethrow;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     return TkFormSheet(
       title: 'Change the name',
+      fit: true,
       crumb: '@${widget.smarto.name}',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : _save,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : _save,
+      wrong: error,
       children: [
         TkFormGroup(
           children: [
@@ -514,7 +492,6 @@ class _SmartoNameSheetState extends State<_SmartoNameSheet> {
             TkKitField(label: 'Name to call it up by', hint: 'What it holds keeps its own names', child: TkTextBox(controller: _name, plain: true, max: 33)),
           ],
         ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }
@@ -548,19 +525,15 @@ class _LabelSheetState extends State<_LabelSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     return TkFormSheet(
       title: 'Rename label',
+      fit: true,
       crumb: '@${widget.smart}',
       action: 'Save',
       onAction: _save,
+      wrong: _error,
       children: [
-        TkFormGroup(
-          children: [
-            TkKitField(label: 'Label', hint: 'What @${widget.part.name} is called in @${widget.smart}, such as GTB or home', child: TkTextBox(controller: _label, max: 20)),
-          ],
-        ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
+        TkFormGroup(children: [TkKitField(label: 'Label', hint: 'What @${widget.part.name} is called in @${widget.smart}, such as GTB or home', child: TkTextBox(controller: _label, max: 20, title: 25))]),
       ],
     );
   }
@@ -581,7 +554,8 @@ Future<SavedPart?> pickSmartAccount(BuildContext context, {required String name,
     title: 'Which account for @$name?',
     choices: [for (final p in parts) (p.id, p.label.isEmpty ? p.title : p.label, p.hint.isEmpty ? '@${p.name}' : p.hint)],
     value: taken,
-    icon: taken == null ? 'b-bank' : null,
+    faces: true,
+    open: true,
     status: {for (final p in parts) if (p.main) p.id: 'Main'},
   );
   return parts.where((p) => p.id == id).firstOrNull;

@@ -28,6 +28,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -191,10 +192,13 @@ func (a *Alerter) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 30 * time.Second
 	}
+	jobwatch.Began(ctx, a.Pool, a.log(), jobwatch.Alerts)
 	for {
-		if err := a.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := a.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			a.log().Error("alerts", "err", err)
 		}
+		jobwatch.Beat(ctx, a.Pool, a.log(), jobwatch.Alerts, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -213,11 +217,11 @@ func (a *Alerter) Tick(ctx context.Context) error {
 	a.expireNotices(ctx)
 	rows, err := a.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_alert_tenants()`)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have alerts: %w", errors.Join(append(errs, err)...)) // the round's own failure, not a tenant's
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have alerts: %w", errors.Join(append(errs, err)...))
 	}
 	errs = append(errs, EachTenant(ctx, tenants, func(ctx context.Context, t uuid.UUID) error {
 		var errs []error
@@ -288,7 +292,9 @@ type rule struct {
 // delivery to each of the rule's channels.
 func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 	now := a.now()
-	return db.InTenantTx(ctx, a.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	var errs []error
+	err := db.InTenantTx(ctx, a.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		errs = nil
 		rows, err := tx.Query(ctx, `SELECT id, name, kind, config, channel_ids, checked_until FROM alert_rules WHERE enabled ORDER BY created_at FOR UPDATE SKIP LOCKED`)
 		if err != nil {
 			return err
@@ -309,21 +315,26 @@ func (a *Alerter) Evaluate(ctx context.Context, tenant uuid.UUID) error {
 			return err
 		}
 		for _, r := range rules {
-			found, err := a.find(ctx, tx, r, now)
-			if err != nil {
-				return fmt.Errorf("rule %s: %w", r.name, err)
-			}
-			for _, al := range found {
-				if err := a.record(ctx, tx, tenant, &r, al); err != nil {
+			// Each apart: a rule that cannot be looked at leaves the others.
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				found, err := a.find(ctx, tx, r, now)
+				if err != nil {
 					return err
 				}
-			}
-			if _, err := tx.Exec(ctx, `UPDATE alert_rules SET checked_until = $2 WHERE id = $1`, r.id, now); err != nil {
+				for _, al := range found {
+					if err := a.record(ctx, tx, tenant, &r, al); err != nil {
+						return err
+					}
+				}
+				_, err = tx.Exec(ctx, `UPDATE alert_rules SET checked_until = $2 WHERE id = $1`, r.id, now)
 				return err
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("rule %s: %w", r.name, err))
 			}
 		}
 		return nil
 	})
+	return errors.Join(append(errs, err)...)
 }
 
 // record stores an alert once per rule and dedup key, queueing deliveries.

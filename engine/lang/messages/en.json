@@ -484,6 +484,161 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "account.locked": {
+      "text": "Your Taskiem account is locked to keep it safe: someone may be using it who should not. Nobody can sign in, and payments out are paused. Money still comes in.",
+      "reviewed": true,
+      "context": "Answer to someone whose account Taskiem's staff locked, when they sign in or write in a chat"
+    },
+    "account.locked.write": {
+      "text": "To get it back, write to {email}.",
+      "reviewed": true,
+      "context": "After account.locked: {email} is Taskiem's support address"
+    },
+    "ops.account.frozen.title": {
+      "text": "A bank account is frozen",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to a person: Taskiem's staff froze the bank account their money goes to"
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem has frozen the bank account ending {last4} and pays nothing to it. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.account.frozen.title; last4 is the account's last four digits"
+    },
+    "ops.account.unfrozen.title": {
+      "text": "A bank account works again",
+      "reviewed": true,
+      "context": "Notice to the same people once the account can be paid again"
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem can pay the bank account ending {last4} again. Send again any payment that was refused.",
+      "reviewed": true,
+      "context": "Under ops.account.unfrozen.title; last4 is the account's last four digits"
+    },
+    "ops.payouts.held.title": {
+      "text": "Payments out are paused",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to the person whose wallet it is: Taskiem's staff stopped payments out"
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem has paused payments from the Taskiem wallet. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: only payments from a Taskiem wallet"
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem has paused all payments out. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: every payment out, whichever payment company it goes through"
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Payments out are back on",
+      "reviewed": true,
+      "context": "Notice to the same people once payments out work again"
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Payments from the Taskiem wallet work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: those from a Taskiem wallet"
+    },
+    "ops.payouts.lifted.all": {
+      "text": "All payments out work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: every payment out"
+    },
+    "ops.settled.title": {
+      "text": "A payment being checked is settled",
+      "reviewed": true,
+      "context": "Notice to a business's owners: Taskiem's staff found out how a payment of theirs that was stuck ended"
+    },
+    "ops.settled.paid": {
+      "text": "{amount} to {to} was paid. Taskiem checked with {provider}.",
+      "reviewed": true,
+      "context": "{amount} is a sum, or ops.settled.some; {to} a bank and its last digits; {provider} the payment company"
+    },
+    "ops.settled.not_paid": {
+      "text": "{amount} to {to} was not paid: {provider} has the money, or it came back. Check before you pay again.",
+      "reviewed": true,
+      "context": "As ops.settled.paid, when it was not paid"
+    },
+    "ops.settled.some": {
+      "text": "A payment",
+      "reviewed": true,
+      "context": "Stands for the amount in ops.settled.paid and ops.settled.not_paid when it is not known"
+    },
+    "bill.token_again.title": {
+      "text": "Your prepaid electricity, sent again",
+      "reviewed": true,
+      "context": "Notice to who bought prepaid electricity: Taskiem's staff sent its token again"
+    },
+    "bill.token_again.body": {
+      "text": "Taskiem support sent you the numbers for your meter again. Open the purchase to see them.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
+    "riders.remind.title": {
+      "text": "Your riders wait for you",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it of riders' pay or cash that stands still"
+    },
+    "riders.remind.pay": {
+      "text": "Payouts that stopped before the bank said how they went: {count}, {amount} in all. Check your bank, then mark those that did not arrive as not paid.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} payouts, {amount} their sum. 'not paid' is the button on Riders' pay"
+    },
+    "riders.remind.cash": {
+      "text": "Riders holding your cash past your limit: {count}, {amount} in all. Ask for it, and record it when it comes.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} riders, {amount} the cash they collected at the door"
+    },
+    "order.refund_remind.title": {
+      "text": "Send customers their {paid} back",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it that customers wait for refunds; {paid} is the sum"
+    },
+    "order.refund_remind.body": {
+      "text": "Refunds waiting: {count}. Taskiem support asks you to send them, then mark each order refunded.",
+      "reviewed": true,
+      "context": "Notice body; {count} is how many refunds wait"
+    },
+    "approval.remind.title": {
+      "text": "Something waits for your yes",
+      "reviewed": true,
+      "context": "Notice to people in a business who may approve something"
+    },
+    "approval.remind.body": {
+      "text": "A workflow has stopped until someone approves it. Taskiem support asks you to look: say yes or no in Approvals.",
+      "reviewed": true,
+      "context": "Notice body: Taskiem's staff reminded them"
+    },
+    "connection.remind.title": {
+      "text": "Connect {service} again",
+      "reviewed": true,
+      "context": "Notice to a business: a connection may need connecting again; {service} is the service"
+    },
+    "connection.remind.body": {
+      "text": "Work that uses {service} may be stopping, because it no longer lets Taskiem in. Taskiem support asks you to connect it again. We never ask for your password.",
+      "reviewed": true,
+      "context": "Notice body; {service} is the service"
+    },
+    "domain.released.title": {
+      "text": "{domain} no longer shows your page",
+      "reviewed": true,
+      "context": "Notice title; {domain} is the domain"
+    },
+    "domain.released.body": {
+      "text": "The record that shows the domain is yours is no longer there, so Taskiem support took it off your page. If it is still yours, put the record back and press Check now. Your page still works at its Taskiem address.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
+    "address.released.title": {
+      "text": "Your page has a new address",
+      "reviewed": true,
+      "context": "Notice title"
+    },
+    "address.released.body": {
+      "text": "Your page was never published and nobody changed it for 90 days, so Taskiem support gave its address, {address}, back for others to use. Everything on it is kept. Choose another address when you publish.",
+      "reviewed": true,
+      "context": "Notice body; {address} is the page's old address"
+    },
     "order.late_share.body": {
       "text": "A share of {paid} was paid after {reference} closed, so it could not count. Send it back to whoever paid it; the money log has the payment.",
       "reviewed": true,
@@ -1355,7 +1510,7 @@
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
     "menu.owe.list": {
-      "text": "Who owes you",
+      "text": "Debtors",
       "reviewed": true,
       "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
     },
@@ -1975,7 +2130,7 @@
       "context": "A topic of the chat's menus (api/chat_actions.go)"
     },
     "menu.topic.owe": {
-      "text": "Who owes you",
+      "text": "Debtors",
       "reviewed": true,
       "context": "A topic of the chat's menus (api/chat_actions.go)"
     },
@@ -3349,6 +3504,271 @@
       "reviewed": true,
       "context": "An approval request's last line; {time} is Lagos time (12 Dec 19:59)"
     },
+    "time.today": {
+      "text": "{time} today",
+      "reviewed": true,
+      "context": "A clock time later today, inside a sentence: Pay by 13:24 today."
+    },
+    "time.tomorrow": {
+      "text": "{time} tomorrow",
+      "reviewed": true,
+      "context": "A clock time tomorrow, inside a sentence: Pay by 13:24 tomorrow."
+    },
+    "wa.reorder.title": {
+      "text": "*Approve these orders?* {total}",
+      "reviewed": true,
+      "context": "An approval request on WhatsApp or Telegram for orders a workflow is about to send to suppliers; {total} is what they come to."
+    },
+    "wa.reorder.later": {
+      "text": "Pay later: {terms}",
+      "reviewed": true,
+      "context": "How one of the orders is paid: on credit. {terms} is like: 14 days, ₦620,000 left."
+    },
+    "wa.reorder.now": {
+      "text": "You pay once they accept",
+      "reviewed": true,
+      "context": "How one of the orders is paid: as soon as the supplier accepts it."
+    },
+    "wa.reorder.none": {
+      "text": "No supplier for {items}.",
+      "reviewed": true,
+      "context": "Things that are low which no supplier on Taskiem sells to the business."
+    },
+    "wa.reorder.expires": {
+      "text": "Expires {time}.",
+      "reviewed": true,
+      "context": "When the approval request ends; {time} is like: 08:00 tomorrow."
+    },
+    "button.send_order": {
+      "text": "Send order",
+      "reviewed": true,
+      "context": "A button that sends an order to the business it is for. At most 20 characters."
+    },
+    "button.send_both": {
+      "text": "Send both",
+      "reviewed": true,
+      "context": "A button that sends two orders, one to each business. At most 20 characters."
+    },
+    "button.send_all": {
+      "text": "Send all",
+      "reviewed": true,
+      "context": "A button that sends several orders, one to each business. At most 20 characters."
+    },
+    "button.pay_now": {
+      "text": "Pay now",
+      "reviewed": true,
+      "context": "A button: pay for the order as soon as the seller accepts it. At most 20 characters."
+    },
+    "button.pay_later": {
+      "text": "Pay later",
+      "reviewed": true,
+      "context": "A button: pay for the order later, on credit the seller gives. At most 20 characters."
+    },
+    "button.pay_wallet": {
+      "text": "Pay from wallet",
+      "reviewed": true,
+      "context": "A button: pay from the Taskiem wallet. At most 20 characters."
+    },
+    "button.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": true,
+      "context": "A button that opens Taskiem. At most 20 characters."
+    },
+    "wa.order.ask": {
+      "text": "Order {reference} from *{supplier}*: {items}, {total}.",
+      "reviewed": true,
+      "context": "An order just written in chat, before it is sent; what follows says how it is paid."
+    },
+    "wa.order.ask_about": {
+      "text": "Order {reference} from *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": true,
+      "context": "The same, from a business not connected yet; {about} is what it sells and where: Food and drinks, Yaba, Lagos."
+    },
+    "wa.order.ask_now": {
+      "text": "You pay once they accept. Send it to them?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when it is paid as soon as the seller accepts it."
+    },
+    "wa.order.ask_choice": {
+      "text": "*Pay now*: once they accept.\n*Pay later*: {terms}\n\nHow will you pay?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when the seller lets the business pay later; {terms} is like: in 14 days. You have ₦620,000 left to use."
+    },
+    "wa.order.ask_later": {
+      "text": "You pay later: {terms} Send it to them?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when it can only be paid later; {terms} is like: in 14 days. You have ₦620,000 left to use."
+    },
+    "wa.order.later_in": {
+      "text": "in {days}.",
+      "reviewed": true,
+      "context": "How long the business has to pay; {days} is like: 14 days."
+    },
+    "wa.order.later_left": {
+      "text": "You have {left} left to use.",
+      "reviewed": true,
+      "context": "What is left of the credit the seller gives the business."
+    },
+    "wa.order.later_bill": {
+      "text": "the bill comes with the order.",
+      "reviewed": true,
+      "context": "Paying later, when the seller set no days and no limit."
+    },
+    "wa.order.later_over": {
+      "text": "you have {left} left and this order is over that, so it waits for {supplier}.",
+      "reviewed": true,
+      "context": "Paying later, when the order is more than what is left of the credit the seller gives."
+    },
+    "wa.order.ask_new": {
+      "text": "You are not connected yet, so it is at shop prices, paid once they accept. They see your business's name and this order. Send it to them?",
+      "reviewed": true,
+      "context": "Asked before the first order goes to a business on Taskiem this one is not connected with."
+    },
+    "wa.order.sent_now": {
+      "text": "Sent {reference} to {supplier}. You are told when they accept.",
+      "reviewed": true,
+      "context": "An order sent to a business on Taskiem."
+    },
+    "wa.order.sent_later": {
+      "text": "Sent {reference} to {supplier}, {when}. You are told when they accept.",
+      "reviewed": true,
+      "context": "An order sent to a business on Taskiem; {when} is like: to pay in 14 days."
+    },
+    "wa.order.when_days": {
+      "text": "to pay in {days}",
+      "reviewed": true,
+      "context": "Inside a sentence about an order sent; {days} is like: 14 days."
+    },
+    "wa.order.when_later": {
+      "text": "to pay later",
+      "reviewed": true,
+      "context": "Inside a sentence about an order sent on credit."
+    },
+    "wa.order.which_shop": {
+      "text": "Which {name}?",
+      "reviewed": true,
+      "context": "Several businesses on Taskiem have a name like the one typed; they are listed below."
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* is not taking orders right now.",
+      "reviewed": true,
+      "context": "A business found by name on Taskiem that takes no orders now."
+    },
+    "wa.mention.list": {
+      "text": "{count} orders, one for each business:\n{orders}",
+      "reviewed": true,
+      "context": "Several orders just written, before they are sent; what follows says how they are paid."
+    },
+    "wa.mention.all_now": {
+      "text": "You pay for each once they accept. Send them?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent, all paid as soon as each seller accepts."
+    },
+    "wa.mention.can_later": {
+      "text": "You can pay {name} later: {terms}.",
+      "reviewed": true,
+      "context": "Of several orders, one whose seller gives credit; {terms} is like: 14 days, ₦620,000 left."
+    },
+    "wa.mention.is_now": {
+      "text": "{name} is paid once they accept.",
+      "reviewed": true,
+      "context": "Of several orders, one paid as soon as its seller accepts."
+    },
+    "wa.mention.is_later": {
+      "text": "{name} is paid later: {terms}.",
+      "reviewed": true,
+      "context": "Of several orders, one that can only be paid later."
+    },
+    "wa.mention.how_pay": {
+      "text": "How will you pay {names}?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent; {names} are the sellers that give credit."
+    },
+    "wa.mention.send_them": {
+      "text": "Send them?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent."
+    },
+    "wa.order.choose_reminder": {
+      "text": "Reply *pay now*, *pay later* or *cancel*.",
+      "reviewed": true,
+      "context": "Said when the answer to how an order is paid was not understood; keep the three words as a person may type them."
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} does not let you pay later.",
+      "reviewed": true,
+      "context": "Pay later typed for an order whose seller gives no credit."
+    },
+    "wa.order.no_now": {
+      "text": "Turn on Money in Taskiem to pay for an order now.",
+      "reviewed": true,
+      "context": "Pay now typed by a business that does not use the Money part of Taskiem."
+    },
+    "wa.mention.is_new": {
+      "text": "You are not connected with {name} yet: shop prices, paid once they accept. They see your business's name and this order.",
+      "reviewed": true,
+      "context": "Of several orders, one to a business this one is not connected with yet."
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} to *{supplier}*, {when}",
+      "reviewed": true,
+      "context": "One of several orders sent; {when} is like: to pay in 14 days."
+    },
+    "wa.order.wallet": {
+      "text": "{amount} to *{supplier}*, from your wallet. Open Taskiem to put in your PIN. Never send your PIN here.",
+      "reviewed": true,
+      "context": "Pay from wallet pressed on WhatsApp or Telegram: the PIN is only ever typed in Taskiem."
+    },
+    "wa.order.pay_asked": {
+      "text": "{names} is asked to pay for this order.",
+      "reviewed": true,
+      "context": "Said to someone who may not pay for the business; {names} are who can."
+    },
+    "wa.order.pay_over": {
+      "text": "Order {reference} is not waiting to be paid any more.",
+      "reviewed": true,
+      "context": "Pay pressed on an order paid already, or cancelled."
+    },
+    "wa.order.pay_soon": {
+      "text": "The bill for {reference} is on its way. Try again in a minute.",
+      "reviewed": true,
+      "context": "Pay pressed a moment before the bill of an accepted order arrives."
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* accepted your order {reference}. {names} is asked to pay {amount}, by {by}.",
+      "reviewed": true,
+      "context": "To someone who ordered but may not pay; {names} are who can."
+    },
+    "bill.transfer.order": {
+      "text": "Send *{amount}* to:\n\n*{number}*\n{bank}\n{name}\n\nIt is for this order only.{good} You are told when it lands.",
+      "reviewed": true,
+      "context": "An account number made for paying one order; {good} is empty, or a sentence starting with a space: It works for 30 minutes."
+    },
+    "bill.transfer.title": {
+      "text": "Pay {reference} by transfer",
+      "reviewed": true,
+      "context": "The title of the message with the account number to pay a bill or an order into."
+    },
+    "wa.pay.day": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "How long the business has to pay: one day."
+    },
+    "wa.pay.days": {
+      "text": "{days} days",
+      "reviewed": true,
+      "context": "How long the business has to pay."
+    },
+    "wa.pay.left": {
+      "text": "{left} left",
+      "reviewed": true,
+      "context": "What is left of the credit limit a supplier gives the business."
+    },
+    "wa.pay.no_limit": {
+      "text": "no limit",
+      "reviewed": true,
+      "context": "The supplier set no credit limit for the business."
+    },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
       "reviewed": true,
@@ -3658,6 +4078,11 @@
       "text": "OK, nothing was saved.",
       "reviewed": true,
       "context": "no to saving"
+    },
+    "ai.paused": {
+      "text": "Taskiem has paused AI for everyone for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff switched AI off for everyone; asked to build something by chat"
     },
     "wa.build.off": {
       "text": "Building with AI is not set up on this Taskiem. You can build workflows in the web app.",
@@ -4263,6 +4688,11 @@
       "text": "Try again",
       "reviewed": true,
       "context": "Button: try making the table again"
+    },
+    "wa.build.template_down": {
+      "text": "Taskiem has taken “{name}” down for now, to put it right, so nothing was saved. Try again later.",
+      "reviewed": true,
+      "context": "The ready workflow a draft was started from, {name}, was taken down by Taskiem before it was saved"
     },
     "wa.build.too_long": {
       "text": "That is too long for me; describe it in under {max} characters.",
@@ -7815,7 +8245,7 @@
       "context": "no one owes anything"
     },
     "wa.debt.who_head": {
-      "text": "Who owes you: {total} in all, from {count}.",
+      "text": "Debtors: {total} in all, from {count}.",
       "reviewed": true,
       "context": "who owes me: first line"
     },
@@ -8294,6 +8724,16 @@
       "reviewed": true,
       "context": "Daily limit of businesses per number; {count} is the limit"
     },
+    "signup.paused": {
+      "text": "New accounts can't be made this way for now. Please try again later, or sign up on the website.",
+      "reviewed": true,
+      "context": "Staff paused making accounts by this chat app"
+    },
+    "signup.paused_all": {
+      "text": "New accounts can't be made for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff paused making accounts, by every way"
+    },
     "signup.busy": {
       "text": "We are busy signing people up right now. Please try again in an hour.",
       "reviewed": true,
@@ -8573,6 +9013,11 @@
       "text": "I agree",
       "reviewed": true,
       "context": "Button, at most 20 characters: agree to the terms"
+    },
+    "terms.changed": {
+      "text": "The terms or the privacy notice changed since then, so your answer was not recorded.",
+      "reviewed": true,
+      "context": "Said before asking again: the person agreed to a version of the terms that is no longer in force. What is in force follows, with its button"
     },
     "terms.thanks": {
       "text": "Thank you: your agreement is recorded.",
@@ -9454,6 +9899,11 @@
       "reviewed": true,
       "context": "The person may not ask or answer for links"
     },
+    "link.stopped": {
+      "text": "You can't ask new businesses to link for now, because many said no. The ones you are linked to stay. To talk about it, write to Taskiem's support.",
+      "reviewed": true,
+      "context": "Asking another business to link, when many said no to this one's requests, or Taskiem's staff stopped them"
+    },
     "link.too_many": {
       "text": "That is enough link requests for today. Try again tomorrow.",
       "reviewed": true,
@@ -9543,6 +9993,16 @@
       "text": "*{supplier}* sent invoice {reference}: {amount} to pay. It is under Bills.",
       "reviewed": true,
       "context": "A bill arrived; {amount} is what is left to pay"
+    },
+    "bill.pay_by": {
+      "text": "Pay by {by}, or the order cancels itself.",
+      "reviewed": true,
+      "context": "After a bill of an order to be paid now: until when it can be paid"
+    },
+    "bill.to_pay_title": {
+      "text": "Orders waiting for you to pay:",
+      "reviewed": true,
+      "context": "Above the bills of orders to be paid now, which are not counted as owed"
     },
     "bill.due_on": {
       "text": "Due {date}.",
@@ -9954,6 +10414,206 @@
       "reviewed": true,
       "context": "The linked seller agreed the buyer's count of a short delivery"
     },
+    "order.link.to_pay_title": {
+      "text": "{from} accepted {reference}: pay for it now",
+      "reviewed": true,
+      "context": "The linked seller accepted an order the buyer pays for now"
+    },
+    "order.link.to_pay": {
+      "text": "*{from}* accepted your order {reference}. Pay {amount} by {by}, or the order cancels itself.",
+      "reviewed": true,
+      "context": "The linked seller accepted the order; the buyer pays before a time, else the order cancels itself"
+    },
+    "order.link.pays_now_note": {
+      "text": "They pay once you accept.",
+      "reviewed": true,
+      "context": "Added to a new order's message to the seller: the buyer chose to pay now"
+    },
+    "order.link.auto_accepted_to_pay_title": {
+      "text": "{reference} from {from} was accepted: they pay next",
+      "reviewed": true,
+      "context": "An order accepted by itself, waiting for the buyer's payment"
+    },
+    "order.link.auto_accepted_to_pay": {
+      "text": "Order {reference} from *{from}* was accepted by itself: {note}. Prepare it once they pay. They have until {by}.",
+      "reviewed": true,
+      "context": "An order accepted by itself; the seller prepares it only once it is paid"
+    },
+    "order.link.paid_title": {
+      "text": "{from} is preparing {reference}",
+      "reviewed": true,
+      "context": "The buyer's payment for its order arrived; the seller prepares it"
+    },
+    "order.link.paid": {
+      "text": "Paid. *{from}* has your {amount} and is preparing order {reference}.",
+      "reviewed": true,
+      "context": "The buyer's payment arrived and the seller prepares the order"
+    },
+    "order.link.paid_seller_title": {
+      "text": "{from} paid for {reference}",
+      "reviewed": true,
+      "context": "The linked buyer paid for its order: the seller can prepare it"
+    },
+    "order.link.paid_seller": {
+      "text": "*{from}* paid {amount} for order {reference}. You can prepare it now.",
+      "reviewed": true,
+      "context": "The linked buyer paid for its order: the seller can prepare it"
+    },
+    "order.link.unpaid_title": {
+      "text": "{reference} from {from} was not paid in time",
+      "reviewed": true,
+      "context": "To the seller: the buyer did not pay for its order within a day"
+    },
+    "order.link.unpaid": {
+      "text": "Order {reference} from *{from}* was not paid in time, so it was cancelled. What you kept for it is back in your stock.",
+      "reviewed": true,
+      "context": "To the seller: an order not paid in a day cancelled itself"
+    },
+    "order.link.unpaid_buyer_title": {
+      "text": "{reference} was not paid in time",
+      "reviewed": true,
+      "context": "To the buyer: its order was not paid within a day"
+    },
+    "order.link.unpaid_buyer": {
+      "text": "Your order {reference} to *{from}* was not paid in time, so it was cancelled. Nobody owes anything.",
+      "reviewed": true,
+      "context": "To the buyer: its order, not paid in a day, cancelled itself; from is the seller"
+    },
+    "order.link.cancelled_to_pay_title": {
+      "text": "{from} cancelled {reference}",
+      "reviewed": true,
+      "context": "A linked buyer cancelled an accepted order before paying for it"
+    },
+    "order.link.cancelled_to_pay": {
+      "text": "*{from}* cancelled order {reference} before paying for it. What you kept for it is back in your stock.",
+      "reviewed": true,
+      "context": "A linked buyer cancelled an accepted order before paying for it"
+    },
+    "order.link.cancel_agreed_paid": {
+      "text": "*{from}* agreed to cancel your order {reference}. {amount} is coming back to you.",
+      "reviewed": true,
+      "context": "The seller agreed to cancel a paid order: the money comes back"
+    },
+    "order.link.cancel_paid": {
+      "text": "*{from}* cancelled your order {reference}. {amount} is coming back to you. {note}",
+      "reviewed": true,
+      "context": "The seller cancelled a paid order: the money comes back; note is its reason"
+    },
+    "order.link.refund_due_title": {
+      "text": "Your money for {reference} is coming back",
+      "reviewed": true,
+      "context": "Money paid for an order cancelled already goes back to the buyer"
+    },
+    "order.link.refund_due": {
+      "text": "You paid {amount} to *{from}* for order {reference} after it was cancelled. The money is coming back to you.",
+      "reviewed": true,
+      "context": "The buyer's payment came after its order was cancelled"
+    },
+    "order.link.refund_due_seller_title": {
+      "text": "{from} paid for {reference} after it was cancelled",
+      "reviewed": true,
+      "context": "To the seller: money came for an order cancelled already"
+    },
+    "order.link.refund_due_seller": {
+      "text": "*{from}* paid {amount} for order {reference} after it was cancelled. The money is going back to them.",
+      "reviewed": true,
+      "context": "To the seller: money came for an order cancelled already, and goes back"
+    },
+    "order.link.refund_by_hand_title": {
+      "text": "{from} will send back your money for {reference}",
+      "reviewed": true,
+      "context": "The seller sends the refund itself, not through Taskiem wallets"
+    },
+    "order.link.refund_by_hand": {
+      "text": "*{from}* will send back the {amount} you paid for order {reference}. Give them an account to send it to.",
+      "reviewed": true,
+      "context": "The seller sends the refund itself, as one of the two has no Taskiem wallet it can go by"
+    },
+    "order.link.refunded_title": {
+      "text": "{amount} is back in your wallet",
+      "reviewed": true,
+      "context": "The buyer's money for a cancelled order is back in its Taskiem wallet"
+    },
+    "order.link.refunded": {
+      "text": "*{from}* sent back the {amount} you paid for order {reference}, which was cancelled. It is in your Taskiem wallet.",
+      "reviewed": true,
+      "context": "The buyer's money for a cancelled order is back in its Taskiem wallet"
+    },
+    "order.link.refunded_by_hand_title": {
+      "text": "{from} sent back your money for {reference}",
+      "reviewed": true,
+      "context": "The seller says it sent the refund itself"
+    },
+    "order.link.refunded_by_hand": {
+      "text": "*{from}* says they sent back the {amount} you paid for order {reference}. Tell them if it has not come.",
+      "reviewed": true,
+      "context": "The seller says it sent the refund itself, by bank or cash"
+    },
+    "order.link.refunded_seller_title": {
+      "text": "{amount} went back to {from}",
+      "reviewed": true,
+      "context": "To the seller: the refund of a cancelled order went from its wallet"
+    },
+    "order.link.refunded_seller": {
+      "text": "The {amount} *{from}* paid for order {reference} went back to them from your wallet.",
+      "reviewed": true,
+      "context": "To the seller: the refund of a cancelled order went from its wallet"
+    },
+    "order.link.refund_short_title": {
+      "text": "Add {short} to refund {to}",
+      "reviewed": true,
+      "context": "The seller's wallet has too little to refund a cancelled order"
+    },
+    "order.link.refund_short": {
+      "text": "Order {reference} was cancelled, and {amount} goes back to *{to}*. Add {short} to your wallet and the refund goes by itself.",
+      "reviewed": true,
+      "context": "The seller's wallet has too little to refund a cancelled order; it goes by itself once money is added"
+    },
+    "order.link.refund_to_send_title": {
+      "text": "Send {amount} back to {to}",
+      "reviewed": true,
+      "context": "The seller sends the refund itself: one of the two has no Taskiem wallet it can go by"
+    },
+    "order.link.refund_to_send": {
+      "text": "Order {reference} was cancelled, and *{to}* paid {amount} for it. Taskiem can't send it from your wallet to theirs, so send it back yourself, then mark the order refunded.",
+      "reviewed": true,
+      "context": "The seller sends the refund itself, then says so on the order"
+    },
+    "order.link.refunded_missing": {
+      "text": "*{from}* sent back {amount} for what did not come of order {reference}. It is in your Taskiem wallet.",
+      "reviewed": true,
+      "context": "The linked seller's refund of what did not come of a paid order is in the buyer's wallet"
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* says they sent back {amount} for what did not come of order {reference}. Tell them if it has not come.",
+      "reviewed": true,
+      "context": "The linked seller says it sent back the money for what did not come of a paid order, itself"
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* will send back {amount} for what did not come of order {reference}. Give them an account to send it to.",
+      "reviewed": true,
+      "context": "The linked seller sends the money for what did not come of a paid order back itself"
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} for what did not come of order {reference} went back to *{from}* from your wallet.",
+      "reviewed": true,
+      "context": "The refund of what did not come of a paid order went from the seller's wallet to the linked buyer's"
+    },
+    "order.link.refund_short_missing": {
+      "text": "Not all of order {reference} came, and {amount} goes back to *{to}*. Add {short} to your wallet and the refund goes by itself.",
+      "reviewed": true,
+      "context": "The seller's wallet has too little for the refund of what did not come"
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Not all of order {reference} came, and *{to}* paid for it. Taskiem can't send {amount} from your wallet to theirs, so send it back yourself, then mark the order refunded.",
+      "reviewed": true,
+      "context": "The seller sends the refund of what did not come itself"
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} for what did not come is coming back to you.",
+      "reviewed": true,
+      "context": "Added to the buyer's message when a paid order was delivered with fewer, or its count agreed: that money is on its way back"
+    },
     "order.link.button_accept": {
       "text": "Accept",
       "reviewed": true,
@@ -10028,6 +10688,16 @@
       "text": "*{from}* confirmed order {reference}, which you drafted for them. It is accepted.",
       "reviewed": true,
       "context": "A linked buyer confirmed an order the seller drafted for it"
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} confirmed {reference}: they pay next",
+      "reviewed": true,
+      "context": "Notification title: a linked buyer confirmed an order the seller drafted for it, and pays for it now"
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* confirmed order {reference}, which you drafted for them. Prepare it once they pay. They have until {by}.",
+      "reviewed": true,
+      "context": "A linked buyer confirmed an order the seller drafted for it; the seller prepares it only once it is paid"
     },
     "order.link.message_title": {
       "text": "{from} about {reference}",
@@ -10238,6 +10908,21 @@
       "text": "{reference} was not paid: {reason}",
       "reviewed": true,
       "context": "Pay pressed on a bill in chat, refused; {reason} is the plain reason (not set up, already under way, no account number)"
+    },
+    "order.link.one_switch_title": {
+      "text": "One switch for every order",
+      "reviewed": true,
+      "context": "A seller who accepts some businesses' orders by themselves is told one switch will do it for every business; the title"
+    },
+    "order.link.one_switch": {
+      "text": "You accept orders from *{who}* by themselves today. From {day}, one switch in Orders settings does it for every business. Turn it on to keep it that way.",
+      "reviewed": true,
+      "context": "A seller whose own setting accepts {who}'s orders by themselves is told that from {day} the one switch in Orders settings does it for every business"
+    },
+    "order.link.one_switch_limit": {
+      "text": "Set a limit for *{who}* too, or choose No limit, or their orders wait for you.",
+      "reviewed": true,
+      "context": "Added to order.link.one_switch: {who} pays later with no limit chosen"
     },
     "order.link.over_limit_note": {
       "text": "Waiting: this order takes you past the {limit} credit {business} gives you (you owe {owed}). Pay your bills, or ask them to accept it.",
@@ -11335,7 +12020,7 @@
       "context": "A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "Paid {to} {amount}. Received by the bank.",
+      "text": "Paid {to} {amount}. Received.",
       "reviewed": true,
       "context": "A payment prepared from the chat was paid: who and how much"
     },
@@ -15339,11 +16024,6 @@
       "reviewed": true,
       "context": "Asked to write to all customers at once, which is not done here"
     },
-    "wa.office.no_human": {
-      "text": "I can't pass you to a person from here. Tell me what you need, or say “what can you do?” for examples.",
-      "reviewed": true,
-      "context": "Asked to speak to a person. The quoted words are said in English"
-    },
     "wa.office.task_alone": {
       "text": "No one called {name} is on your team yet, so I can't give out: {what}. Invite them first: say “add {name} as cashier” with their phone number.",
       "reviewed": true,
@@ -15703,6 +16383,146 @@
       "text": "The Smarto @{name} is removed. Still saved: {parts}.",
       "reviewed": true,
       "context": "A Smarto removed; its parts named"
+    },
+    "button.talk_person": {
+      "text": "Talk to a person",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: ask a person at Taskiem for help"
+    },
+    "button.support_add": {
+      "text": "Add to it",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: write more on the question already with Taskiem"
+    },
+    "button.support_new": {
+      "text": "Something else",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: ask Taskiem's staff a new question"
+    },
+    "support.ask": {
+      "text": "I will pass it to a person at Taskiem. Say what happened, in one message: what you did, what you saw, and the order number if there is one. Never send a password, a PIN or a code. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "Asked to talk to a person at Taskiem; their next message is sent to one. Keep *cancel* in English"
+    },
+    "support.ask_more": {
+      "text": "Write your message, and I add it to question {number}. Never send a password, a PIN or a code. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "Writing more on a question already with Taskiem's staff. Keep *cancel* in English"
+    },
+    "support.open_one": {
+      "text": "You have question {number} with us: “{subject}”. Is this about it, or something else?",
+      "reviewed": true,
+      "context": "Asked to talk to a person, with a question open already; two buttons follow"
+    },
+    "support.sent": {
+      "text": "Sent to a person at Taskiem. It is question {number}, and you have an answer by {when} (Lagos time), here in your chats, in the app or by email. Read it or add to it:",
+      "reviewed": true,
+      "context": "A question went to Taskiem's staff; a link to it follows on its own line"
+    },
+    "support.added": {
+      "text": "Added to question {number}, and sent to a person at Taskiem. Read it here:",
+      "reviewed": true,
+      "context": "More was added to a question with Taskiem's staff; a link to it follows on its own line"
+    },
+    "support.too_many": {
+      "text": "You have 5 questions open with us already. Say *talk to a person* and add to one of them.",
+      "reviewed": true,
+      "context": "At most 5 open questions with Taskiem's staff. Keep *talk to a person* in English"
+    },
+    "support.too_fast": {
+      "text": "You wrote many messages in an hour, so this one was not sent. We have the others, and will answer. Write again later.",
+      "reviewed": true,
+      "context": "After 20 messages in an hour in one question with Taskiem's staff"
+    },
+    "support.too_long": {
+      "text": "That is too long to send. Say it in fewer words, or send it in Help on the web.",
+      "reviewed": true,
+      "context": "A message for Taskiem's staff over the most letters; Help is the page's name"
+    },
+    "menu.account.person": {
+      "text": "Talk to a person",
+      "reviewed": true,
+      "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.account.person.line": {
+      "text": "Someone at Taskiem answers you",
+      "reviewed": true,
+      "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "support.on_web": {
+      "text": "To talk to a person at Taskiem, open Help and write to us: {link}",
+      "reviewed": true,
+      "context": "Asked to talk to a person where the chat cannot take it; Help is the page's name"
+    },
+    "support.no_sign_in": {
+      "text": "If you can't sign in, write to {email}.",
+      "reviewed": true,
+      "context": "Follows support.on_web"
+    },
+    "support.voice": {
+      "text": "Write to a person at Taskiem in Help. Say it there in your own words, and they answer you.",
+      "reviewed": true,
+      "context": "Said aloud when asked to talk to a person; the Help page is shown to open"
+    },
+    "support.words_only": {
+      "text": "Please type what happened, in words. To stop, say *cancel*.",
+      "reviewed": true,
+      "context": "A photo, file or voice note came while waiting for a question to Taskiem's staff. Keep *cancel* in English"
+    },
+    "button.access_yes": {
+      "text": "Allow for 24 hours",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: an owner lets Taskiem staff look at one part of their business for 24 hours"
+    },
+    "access.title": {
+      "text": "Taskiem support asks to look inside {business}",
+      "reviewed": true,
+      "context": "Heading of a message to a business owner"
+    },
+    "access.ask": {
+      "text": "{name} at Taskiem support would like to look at {part}, to help you. Why: {reason}\n\nThey can only look, for 24 hours. They change nothing, and never see passwords, PINs or full account numbers. You can see what they opened, and stop it at any time.",
+      "reviewed": true,
+      "context": "{part} is one of the access.part texts, {reason} what staff wrote"
+    },
+    "access.part.orders": {
+      "text": "your orders, with your customers’ names and addresses",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.messages": {
+      "text": "your chats with your customers",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.money": {
+      "text": "your invoices and what was paid on them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.workflows": {
+      "text": "your workflows’ runs and what was in them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.allowed": {
+      "text": "Done. {name} can look until {until}. See what they open, or stop it: {link}",
+      "reviewed": true,
+      "context": "The owner said yes"
+    },
+    "access.refused": {
+      "text": "OK, they cannot look. Taskiem support has been told.",
+      "reviewed": true,
+      "context": "The owner said no"
+    },
+    "access.over": {
+      "text": "This was answered already, or its time has passed.",
+      "reviewed": true,
+      "context": "The owner pressed a button that no longer works"
+    },
+    "access.on_web": {
+      "text": "Please answer this in Taskiem: {link}",
+      "reviewed": true,
+      "context": "Pressed where an answer cannot be taken"
     }
   }
 }

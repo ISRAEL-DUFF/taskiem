@@ -440,3 +440,25 @@ func TestStandInSMS(t *testing.T) {
 		t.Fatalf("for no email: %+v", r)
 	}
 }
+
+// A message that cannot be opened is tried again as one that cannot be sent
+// is, and the business's others go: it used to hold them all back for ever.
+func TestOneThatCannotBeOpenedHoldsNoOthers(t *testing.T) {
+	e := setup(t)
+	for _, k := range []string{"order:1", "order:2"} {
+		if _, err := e.enqueue(t, e.t1, sms(k, "08031234567")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag, err := e.d.Admin.Exec(context.Background(), `UPDATE platform_messages SET recipient = regexp_replace(recipient::text, '"([A-Za-z0-9+/]{4})([A-Za-z0-9+/=]{12,})"', '"AAAA\2"', 'g')::jsonb WHERE dedup_key = 'order:1'`)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal(tag, err)
+	}
+	e.tick(t)
+	if r := e.row(t, e.t1, "order:2"); r.status != "sent" {
+		t.Fatalf("the other: %+v", r)
+	}
+	if r := e.row(t, e.t1, "order:1"); r.status != "pending" || r.attempts != 1 || !strings.HasPrefix(r.lastErr, "it could not be opened") || !r.sealed || !r.due.After(time.Now()) {
+		t.Fatalf("the one that cannot be opened: %+v", r)
+	}
+}

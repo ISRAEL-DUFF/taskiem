@@ -2,8 +2,8 @@
 // photos of account details. Bisi holds the first, taps More, then Save the
 // account: the phone reads the words in the photo (the photo is not sent), and
 // the sheet opens filled in. She names it and saves. The second photo is
-// handwriting the phone cannot read: Save the account offers Read it with AI,
-// she taps it, and the sheet fills in the same way. Real route: chat › hold a
+// handwriting the phone cannot read: Save the account has it read with AI,
+// and the sheet fills in the same way. Real route: chat › hold a
 // photo › More › Save the account (lib/chat/people_chat.dart,
 // save_as.dart photoAccountItems).
 // Set-up: film_saved_world.dart, film_saved_world_a.dart (a stand-in reader
@@ -104,9 +104,8 @@ void main() {
     await film.tap(find.text('Save the account').last, then: 0.6);
     await film.settle();
     await film.settle();
-    film.say('The phone found no number, so Taskiem offers to read it.');
+    film.say('The phone found no number, so Taskiem reads it.');
     await film.hold(3.4);
-    await film.tap(find.text('Read it with AI'), then: 0.6);
     for (var i = 0; i < 6; i++) {
       await film.settle();
     }

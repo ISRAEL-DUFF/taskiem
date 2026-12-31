@@ -69,10 +69,11 @@ func TestPriceLists(t *testing.T) {
 	}
 	// This buyer's own price for rice.
 	lp := seller.must(200, "PUT", "/v1/link-prices/"+sellerLink, map[string]any{"prices": map[string]any{sRice: 4000000}})
-	if it := lp["items"].([]any)[0].(map[string]any); it["price_kobo"] != float64(4000000) || it["overridden"] != true {
+	if it := lp["items"].([]any)[0].(map[string]any); it["price_kobo"] != float64(4000000) || it["overridden"] != true || it["list_price_kobo"] != float64(4200000) {
 		t.Fatalf("overridden: %v", lp)
 	}
-	if p := prices(); p[sRice]["price_kobo"] != float64(4000000) {
+	// The list's price is the seller's to see, not this buyer's.
+	if p := prices(); p[sRice]["price_kobo"] != float64(4000000) || p[sRice]["list_price_kobo"] != nil {
 		t.Fatalf("the buyer's own price: %v", p)
 	}
 

@@ -1,4 +1,4 @@
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3;
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3;
 // api/debtors.go): what a customer owes said as the founder's drawings say
 // it, the same words as the phone app's owing.dart.
 
@@ -76,6 +76,8 @@ export interface DebtPaidCard {
   parts: { invoice_id: string; number: string; amount_kobo: number; paid: boolean }[];
   owed_kobo: number;
   credit_kobo: number;
+  /** Taken back since, as the chat was read. */
+  undone?: boolean;
 }
 
 export function parseDebtors(text: string): DebtorsCard | null {
@@ -174,21 +176,21 @@ export const pickedNames = new Map<string, string>();
 export const shownValue = (f: { picker?: string }, v: string) => (f.picker === "customer" ? (pickedNames.get(v) ?? v) : v);
 
 /** Told when a sheet recorded a payment, merged or reminded: the Taskiem
- * chat reads itself again, a Who owes you card its list. */
+ * chat reads itself again, a Debtors card its list. */
 export const OWING_CHANGED = "taskiem:owing-changed";
 export const owingChanged = () => window.dispatchEvent(new Event(OWING_CHANGED));
 
-/** Under the Who owes you total: "48 customers · 12 late". */
+/** Under the Debtors total: "48 customers · 12 late". */
 export function owedSub(count: number, late: number): string {
   return [count === 1 ? "1 customer" : `${count} customers`, late > 0 ? `${late} late` : ""].filter(Boolean).join(" · ");
 }
 
-/** The Who owes you card folded: "Who owes you · ₦1,284,500 · 48 customers". */
+/** The Debtors card folded: "Debtors · ₦1,284,500 · 48 customers". */
 export function foldedLine(total_kobo: number, count: number): string {
-  return `Who owes you · ${naira(total_kobo)} · ${count === 1 ? "1 customer" : `${count} customers`}`;
+  return `Debtors · ${naira(total_kobo)} · ${count === 1 ? "1 customer" : `${count} customers`}`;
 }
 
-/** The Who owes you page's chips. */
+/** The Debtors page's chips. */
 export type OwedChip = "all" | "late" | "soon" | "big";
 
 /** Who a search and a chip leave, in the order shown: the server's (late
@@ -219,7 +221,7 @@ function foldedIds(): string[] {
   }
 }
 
-/** Whether the Who owes you card in a message is folded, as kept in this
+/** Whether the Debtors card in a message is folded, as kept in this
  * browser. Without storage, every card is open. */
 export const isFolded = (id: string): boolean => foldedIds().includes(id);
 

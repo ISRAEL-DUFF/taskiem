@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // PaymentTTL is how long an order paid at once waits for its payment
@@ -110,6 +111,14 @@ type Orders struct {
 	// the kind trade, a message meant for its customer (business links
 	// §7): in its own Taskiem, not by SMS.
 	TradeNotify func(ctx context.Context, tenant uuid.UUID, ord Order, text string) error
+	// ToPayCancelled hears, in the transaction that cancels it, of a linked
+	// business's order cancelled before it was paid, by whichever path: its
+	// invoice goes with it (api.WirePayNow). An error undoes the cancel.
+	ToPayCancelled func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error
+	// HandRefunded records, in MarkRefunded's transaction, the money of a
+	// cancelled linked order the seller sent back itself: off its invoice
+	// and out of its money (api.WirePayNow).
+	HandRefunded func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error
 	// ChatNotify tells the customer of an order of the kind chat a message
 	// meant for them, in their WhatsApp thread with the business (chat-
 	// five-more-flows.md, phase 2), not by SMS; "{link}" is already the
@@ -253,6 +262,9 @@ type Order struct {
 	// PartRefundedKobo is what was given back (or is owed back) for items
 	// taken off the order once paid (RemoveItem, "We're out for today").
 	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
+	// TradePay is where the payment of a linked business's order to be paid
+	// now stands, its refund included (trade_pay.go); "" for any other.
+	TradePay string `json:"trade_pay,omitempty"`
 	// OnIt is who is on it now, filled by the order's own page.
 	OnIt        any `json:"taken,omitempty"`
 	subject     string
@@ -282,7 +294,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
 	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, ''), storefront_orders.commitment_kobo,
 	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
-	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo, ` + tradePaySQL
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -291,7 +303,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
 		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode, &x.CommitmentKobo,
-		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo, &x.TradePay)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -501,6 +513,7 @@ func (o *Orders) process(ctx context.Context, x inboxRow) error {
 	sub, err := OpenSubmission(o.InboxKey, x.storefront, x.reference, x.payload)
 	if err != nil {
 		o.log().Error("storefront: an inbox payload that does not open; dropped", "reference", x.reference, "err", err)
+		stuckwatch.Dropped(ctx, o.Pool, o.log(), stuckwatch.Orders, x.tenant)
 		return nil
 	}
 	var ord Order
@@ -1266,6 +1279,19 @@ func (x Order) PaymentState() string {
 	return "paid"
 }
 
+// whenUnpaid is what the order's run does on an unpaid plan. One the
+// business's own page took always starts: the page stops taking them
+// itself (orders_paused, PausedUnpaid), and a customer whose order was
+// taken is never left waiting. One from another tool or a linked business
+// comes without asking the page, so it starts only if it came in before
+// orders stopped.
+func whenUnpaid(ord Order, outside bool) runtime.WhenUnpaid {
+	if ord.Kind == "trade" || outside {
+		return runtime.UnpaidUntilOrdersStop
+	}
+	return runtime.UnpaidAlways
+}
+
 // startRun starts the run of the workflow deployed for the order's form,
 // in prod. An order with no such workflow stays received, with a note.
 func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference string) error {
@@ -1273,11 +1299,15 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	var wf uuid.UUID
 	var version int
 	var slug, name string
-	var found, autoConfirm bool
+	var found, autoConfirm, outside bool
 	var rec submissionRecord
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
 		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
+			return err
+		}
+		// Not ord.Source: a page's order has one too, from its link.
+		if err := tx.QueryRow(ctx, `SELECT outside_source IS NOT NULL FROM storefront_orders WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID).Scan(&outside); err != nil {
 			return err
 		}
 		// A linked business's order (kind trade, business links §7) names
@@ -1402,10 +1432,11 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	st, err := o.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: version, Environment: "prod",
 		Trigger: map[string]any{"type": "storefront", "body": trig, "storefront": map[string]any{"slug": slug, "name": name},
 			"submission": apart["submission"], "answers": apart["answers"]},
-		StartedBy: "storefront:" + ord.Reference, TriggerID: "storefront/" + runKind, DedupKey: dedup})
+		StartedBy: "storefront:" + ord.Reference, TriggerID: "storefront/" + runKind, DedupKey: dedup,
+		WhenUnpaid: whenUnpaid(ord, outside), TakenAt: ord.CreatedAt})
 	note := ""
 	if le, ok := runtime.IsLimit(err); ok {
-		note, err = "Not started: the plan's limit "+le.Limit+" was reached.", nil
+		note, err = le.NotStarted(), nil
 	}
 	if err != nil {
 		return err
@@ -1480,7 +1511,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.commitment_kobo, o.deposit_kobo, o.total_kobo) END,
 				CASE WHEN o.pay_to_kobo IS NULL THEN o.expires_at END, o.status, o.kind, o.run_id
 			FROM storefront_orders o LEFT JOIN storefront_actions a ON a.id = o.action_id
-			WHERE o.tenant_id = $1 AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
+			WHERE o.tenant_id = $1 AND o.kind <> 'trade' AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
 			ORDER BY o.created_at LIMIT 100`, tenant)
 		if err != nil {
 			return err
@@ -1754,6 +1785,16 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				if ord.PaidAt != nil || ord.PaidKobo > 0 {
 					next = "refund_due"
 				}
+			case "paid":
+				// A linked business's order, paid now and called off: its
+				// money goes back below.
+				if ord.Kind == "trade" {
+					next = "cancelled"
+				}
+			case "refund_due", "refunded":
+				if ord.Kind == "trade" {
+					next = ord.Status
+				}
 			}
 		default:
 			return fmt.Errorf("%w: decision %q is accept, decline, complete, cancel or no_show", ErrDecision, decision)
@@ -1773,6 +1814,21 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			if unpriced {
 				return fmt.Errorf("%w: %s has an item with no price; change the order to give it yours", ErrDecision, reference)
 			}
+			// To be paid now, it waits for its payment first (trade_pay.go).
+			if next, err = AcceptTradeTx(ctx, tx, tenant, ord.ID); err != nil {
+				return err
+			}
+		}
+		refunds := false
+		if ord.Kind == "trade" && next != ord.Status && (next == "declined" || next == "cancelled" || next == "refund_due") {
+			// The money a linked business paid for it goes back
+			// (trade_pay.go).
+			if refunds, err = TradeRefundsTx(ctx, tx, tenant, ord.ID); err != nil {
+				return err
+			}
+			if refunds {
+				next = "refund_due"
+			}
 		}
 		if next != ord.Status {
 			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $3, note = COALESCE(NULLIF($4, ''), note), decided_by = COALESCE(decided_by, $5),
@@ -1782,9 +1838,14 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			if err := audit(ctx, tx, tenant, "storefront.order_"+next, reference, map[string]any{"by": actor}); err != nil {
 				return err
 			}
+			if ord.Kind == "trade" && ord.Status == "awaiting_payment" && (next == "cancelled" || next == "refund_due") && o.ToPayCancelled != nil {
+				if err := o.ToPayCancelled(ctx, tx, tenant, ord.ID, actor); err != nil {
+					return err
+				}
+			}
 			// Part paid only (shares of an order placed together, a part
 			// matched to it): the business is told what to send back.
-			if next == "refund_due" && ord.PaidAt == nil {
+			if next == "refund_due" && ord.PaidAt == nil && !refunds {
 				if err := o.refundDueTx(ctx, tx, tenant, ord.ID, reference, decision); err != nil {
 					return err
 				}

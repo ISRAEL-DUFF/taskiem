@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, InheritedCupertinoTheme;
+import 'package:flutter/material.dart' show MaterialApp, TextSelectionTheme, TextSelectionThemeData;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -11,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'api/transport.dart';
 import 'app/auth.dart';
 import 'app/openers.dart';
+import 'app/phone.dart' show sentence;
 import 'app/config.dart';
 import 'kit/keyboard.dart';
 import 'app/lock.dart';
@@ -41,9 +44,11 @@ import 'chat/payroll_page.dart' show PayrollPage, PayrollRunPage;
 import 'chat/payroll_links.dart' show payrollPageOf;
 import 'chat/pages_page.dart' show PageScreen, PagesPage;
 import 'chat/purchases_page.dart' show openPurchase;
+import 'chat/support_access.dart' show SupportAccessScreen;
 import 'chat/storefront_orders_page.dart' show StorefrontOrdersPage, openStorefrontOrder;
 import 'chat/trade_orders_page.dart' show openTradeOrder;
 import 'chat/order_sheet.dart' show showOrderSheet;
+import 'chat/orders_settings.dart' show OrdersSettingsPage;
 import 'chat/orders_tab.dart' show OrdersTab;
 import 'chat/search_everywhere.dart' show openSearchEverywhere;
 import 'chat/today_tab.dart' show TodayTab;
@@ -57,6 +62,7 @@ import 'chat/profile_screen.dart';
 import 'chat/live.dart';
 import 'chat/taskiem.dart';
 import 'chat/scan_start.dart' show scanFromHome;
+import 'screens/announcement.dart';
 import 'screens/sign_in_way.dart' show SignInWayScreen;
 import 'screens/chat_link.dart';
 import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
@@ -72,18 +78,23 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/outdated.dart' show OutdatedScreen;
+import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
 import 'screens/forgot_password.dart';
 import 'screens/sign_in.dart';
 import 'screens/switcher.dart' show showSwitcher;
 import 'screens/sign_up.dart';
+import 'screens/terms.dart' show TermsLine;
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
-import 'kit/modal.dart' show showTkConfirm, showTkToast;
+import 'kit/modal.dart' show showTkToast;
+import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
 SharedFile? _sharedWaiting;
@@ -237,19 +248,26 @@ class _Root extends StatefulWidget {
   State<_Root> createState() => _RootState();
 }
 
-class _RootState extends State<_Root> {
+class _RootState extends State<_Root> with WidgetsBindingObserver {
   late int _session;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.auth.session;
     widget.auth.addListener(_changed);
     widget.prefs?.addListener(_prefs);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.auth.again());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.auth.removeListener(_changed);
     widget.prefs?.removeListener(_prefs);
     super.dispose();
@@ -284,7 +302,7 @@ class _RootState extends State<_Root> {
     return switch (auth.state) {
       AuthState.checking => const _Opening(),
       AuthState.signedOut => _SignedOut(auth: auth, links: widget.links),
-      AuthState.outdated => const _Outdated(),
+      AuthState.outdated => OutdatedScreen(auth: auth),
       // A personal session: the person's own side (taskiem-for-everyone §7).
       // Just made an account: Set your PIN, or Not now (when it has none).
       AuthState.signedIn when auth.offerPin => PinStepScreen(key: ValueKey('pin ${auth.session}'), auth: auth, onDone: () => setState(() => auth.offerPin = false)),
@@ -324,6 +342,14 @@ class _SignedOutState extends State<_SignedOut> {
 
   void _linked() {
     if (!mounted) return;
+    // The email's link while a long unused number is being proved: used
+    // here, for nobody is signed in yet.
+    final page = widget.links?.peek;
+    if (widget.auth.holding && page != null && page.startsWith('/second-proof')) {
+      widget.links!.take();
+      unawaited(_prove(Uri.parse(page).queryParameters['token'] ?? ''));
+      return;
+    }
     final token = widget.links?.takeReset();
     setState(() {
       if (token != null) {
@@ -331,6 +357,14 @@ class _SignedOutState extends State<_SignedOut> {
         _at = 'reset';
       }
     });
+  }
+
+  Future<void> _prove(String token) async {
+    try {
+      await widget.auth.proveHeldByLink(token);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError ? sentence(e.message) : 'Something went wrong. Try again.', error: true);
+    }
   }
 
   @override
@@ -398,7 +432,7 @@ class _Themed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = prefs;
-    if (p == null) return TkTheme(mode: fallback, child: child);
+    if (p == null) return TkTheme(mode: fallback, child: _TypingInks(child: child));
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
@@ -407,39 +441,31 @@ class _Themed extends StatelessWidget {
           ThemeChoice.dark => true,
           ThemeChoice.system => MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
-        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: child);
+        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: _TypingInks(child: child));
       },
     );
   }
 }
 
-/// This app is older than the server serves: the brand on pine, and why.
-class _Outdated extends StatelessWidget {
-  const _Outdated();
+/// The handle under what is typed and the words chosen, in the app's green:
+/// Android's own is purple, an iPhone's blue.
+class _TypingInks extends StatelessWidget {
+  const _TypingInks({required this.child});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    const white = Color(0xFFFFFFFF);
-    return ColoredBox(
-      color: TkTheme.tokens(context).brand,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Update Taskiem', textAlign: TextAlign.center, style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: white)),
-              const SizedBox(height: 12),
-              Text(
-                'This version of the app is older than Taskiem works with. Update it from the Play Store or the App Store, then open it again.',
-                textAlign: TextAlign.center,
-                style: tkText(size: 14, color: white),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final green = TkLook.of(context).accent;
+    final typing = TextSelectionTheme(
+      data: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
+      child: child,
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return typing;
+    // An iPhone's handle takes its colour from here. There alone: every list
+    // measures itself again when this changes, with the light or dark.
+    return InheritedCupertinoTheme(
+      theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
+      child: typing,
     );
   }
 }
@@ -515,6 +541,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     _live.start();
     _chats.follow(true);
+    unawaited(_told.load());
     // Voice: the microphone's settings read, and what waits on the phone
     // sent (docs/spec/voice.md §13).
     _voice.start();
@@ -535,6 +562,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     Openers.orderFrom = (context, link, business) =>
         showOrderSheet(context, chats: _chats, link: link, business: business, browse: !_chats.auth.can('table.edit'));
   }
+
+  /// What Taskiem tells everyone.
+  late final _told = Announcements(widget.auth);
 
   bool _authWaited = false;
 
@@ -560,6 +590,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       _live.start();
       _chats.follow(true);
       _chats.load();
+      _told.again();
       _voice.foreground(true);
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _live.stop();
@@ -588,7 +619,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       nav.push(TkRoute<void>(pageBuilder: (_, _, _) => ResetPasswordScreen(auth: widget.auth, token: reset, onDone: nav.pop)));
     }
     final page = widget.links?.take();
-    if (page != null) _openPath(page);
+    if (page == null) return;
+    // The email's link that confirms this phone opens no page: what is open
+    // stays.
+    if (page.startsWith('/second-proof')) {
+      unawaited(openSecondProofLink(context, widget.auth, page));
+      return;
+    }
+    _openPath(page);
   }
 
   /// A file shared to Taskiem: a results sheet opens its page, for whoever
@@ -692,12 +730,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   Future<void> _askOnce(PhoneNotifications notify) async {
     _asking = true;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Get a notification when a business or customer writes?',
       body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
       ok: 'Yes',
       cancel: 'Not now',
+      icon: 'b-bell',
     );
     if (yes) {
       await notify.turnOn();
@@ -776,11 +815,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       case RouteScreen.bill:
         openBill(context, auth, id);
       case RouteScreen.purchase:
-        openPurchase(context, auth, id);
+        final p = purchaseRouteOf(id);
+        openPurchase(context, auth, p.id, pay: p.pay);
       case RouteScreen.tradeOrder:
         openTradeOrder(context, auth, id);
       case RouteScreen.storefrontOrder:
         openStorefrontOrder(context, auth, id);
+      case RouteScreen.ordersSettings:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersSettingsPage(auth: auth)));
       case RouteScreen.payments:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SentPaymentsPage(auth: auth, open: id.isEmpty ? null : id)));
       case RouteScreen.paymentBatch:
@@ -789,6 +831,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => id.isEmpty ? PayrollPage(auth: auth, live: _live) : PayrollRunPage(auth: auth, run: id)));
       case RouteScreen.payrollPage:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => payrollPageOf(auth, id, live: _live) ?? PayrollPage(auth: auth, live: _live)));
+      case RouteScreen.supportAccess:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SupportAccessScreen(auth: auth)));
       case RouteScreen.pages:
         // A page, with the filters its link set (a Tell me message's button).
         final pg = pageRouteOf(id, pageFiltersOf);
@@ -841,8 +885,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Nothing more sent for this session (the next has its own queue).
     _voice.stop();
     VoiceTyping.detach(this);
-    final chats = _chats, live = _live, voice = _voice;
+    final chats = _chats, live = _live, voice = _voice, told = _told;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      told.dispose();
       chats.dispose();
       live.dispose();
       voice.dispose();
@@ -883,6 +928,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
+      news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

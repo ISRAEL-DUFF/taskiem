@@ -15,28 +15,31 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../kit/kit.dart';
-import '../kit/list.dart' show TkSearchBox;
-import '../kit/mobile.dart' show TkChips, TkListRow, TkSection;
+import '../kit/list.dart' show TkEmpty, TkSearchBox;
+import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute, TkSection;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
+import '../kit/open_pages.dart' show TkShowMore;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show showTkSheet;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills_page.dart' show openBill;
 import 'bookings_page.dart' show BookingsPage;
 import 'chats.dart';
 import 'invoices_page.dart' show openInvoice;
-import 'menu_card.dart' show ActionFormSheet, catalogueOf, menuIcon, runActionHere, topicColor;
+import 'menu_card.dart' show ActionFormSheet, catalogueOf, menuIcon, runActionHere;
 import 'purchases_page.dart' show openPurchase;
 import 'saved_accounts.dart' show SavedAccountsPage, savedKinds;
 import 'stock_page.dart' show StockPage;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'tags.dart';
+import 'tools.dart' show tileLetters;
+import 'words.dart' show naira;
 import 'transactions_page.dart' show MoneyTransactionsPage;
 import 'money_page.dart' show MoneyPage;
 import 'wallet_page.dart' show WalletPage;
 import 'ref_card.dart' show refStatusWords, shortDate;
-import '../kit/mobile.dart' show TkRoute;
 import 'products_page.dart' show openActionInApp;
 import 'owing.dart' show shownValue;
 
@@ -244,7 +247,7 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     final fields = a.fields ?? const [];
     if (openActionInApp(context, auth, a, backLabel: 'Back to Search')) return;
     if (fields.isEmpty) return runActionHere(context, auth, a.id, a.title, null);
-    final values = await showTkSheet<Map<String, String>>(context, (_) => ActionFormSheet(auth: auth, action: a, initial: const {}));
+    final values = await showTkOpenSheet<Map<String, String>>(context, (_) => ActionFormSheet(auth: auth, action: a, initial: const {}));
     if (values == null || !mounted) return;
     final shown = [for (final f in fields) shownValue(f, values[f.key] ?? '')].where((v) => v.isNotEmpty).toList();
     await runActionHere(context, auth, a.id, shown.isEmpty ? a.title : '${a.title}: ${shown.join(', ')}', values);
@@ -276,7 +279,7 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
 
   // --- drawing ---
 
-  Widget _group(String key, String title, List<Widget> rows) {
+  Widget _group(String key, String title, List<Widget> rows, {bool faces = false}) {
     if (rows.isEmpty) return const SizedBox.shrink();
     final n = _shown[key] ?? (_kind == 'all' ? 3 : 8);
     final serverMore = _kind != 'all' && _serverKinds.containsKey(key) && (_found?.cursor.isNotEmpty ?? false);
@@ -285,44 +288,64 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
       key: ValueKey('search-$key'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TkSection(title: title, inset: 56, children: rows.take(n).toList()),
+        // One kind alone: its name is the one chosen over it.
+        TkSection(title: _kind == 'all' || key == 'page' ? title : null, inset: faces ? 66 : 56, children: rows.take(n).toList()),
         if (more)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Center(
-              child: TkSmallButton(
-                label: 'Show more',
-                semantics: 'Show more $title',
-                onPressed: () {
-                  if (_kind == 'all') {
-                    _pick(key);
-                  } else {
-                    unawaited(_more(key));
-                  }
-                },
-              ),
-            ),
+          TkShowMore(
+            semantics: 'Show more $title',
+            inset: faces ? 62 : 44,
+            onTap: () {
+              if (_kind == 'all') {
+                _pick(key);
+              } else {
+                unawaited(_more(key));
+              }
+            },
           ),
       ],
     );
   }
 
-  TkListRow _row(TagSuggestion s, String icon, Color square) => TkListRow(
+  /// A record's state at its row's end: red for what is late, green for what
+  /// is done or ready.
+  Color? _stateInk(String? state) {
+    final s = (state ?? '').toLowerCase();
+    if (s.contains('overdue')) return TkTheme.tokens(context).danger;
+    if (const {'paid', 'ready', 'delivered', 'completed', 'received'}.contains(s)) return TkLook.of(context).accent;
+    return null;
+  }
+
+  Widget _row(TagSuggestion s, {String? icon}) => TkListRow(
     title: s.name,
     sub: s.sub ?? '',
-    subLines: 1,
-    titleLines: 1,
     amount: s.amount,
     amountSub: s.state,
+    amountSubColor: _stateInk(s.state),
     icon: icon,
-    square: square,
+    letters: icon == null ? s.name : null,
     onTap: () => _open(s),
   );
 
+  /// A product: its picture, how many are left, its price.
+  Widget _product(TagSuggestion s) {
+    final it = _stock.where((x) => 'own:${x.id}' == s.id).firstOrNull;
+    final n = it?.stock is num ? it!.stock! as num : null;
+    final low = it?.low == true;
+    return TkListRow(
+      title: s.name,
+      face: TkGoodsArt(s.name, letters: tileLetters(s.name), side: 46),
+      sub: n == null ? ((it?.unit ?? '').isEmpty ? '' : 'A ${it!.unit}') : (n <= 0 ? 'None left' : '${quantity(n, it!.unit)} left'),
+      subColor: n == null ? null : (n <= 0 ? TkTheme.tokens(context).danger : (low ? TkLook.of(context).orangeInk : null)),
+      amount: it?.priceKobo == null ? 'No price' : naira(it!.priceKobo!),
+      amountColor: it?.priceKobo == null ? TkTheme.tokens(context).muted : null,
+      onTap: () => _open(s),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final words = _words;
     bool on(String k) => _kind == 'all' || _kind == k;
     final groups = words.isEmpty
@@ -334,10 +357,8 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
                   TkListRow(
                     title: s.name,
                     sub: s.sub ?? '',
-                    subLines: 1,
-                    titleLines: 1,
                     icon: icon,
-                    square: look.lime,
+                    trailing: const TkGoes(),
                     onTap: () => unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page()))),
                   ),
               ]),
@@ -346,29 +367,28 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
                 for (final (s, a, tp) in _actions())
                   TkListRow(
                     title: s.name,
+                    titleLines: 2,
                     sub: '${tp.name} · ${s.sub}',
-                    subLines: 1,
-                    titleLines: 1,
                     icon: menuIcon(a.icon),
-                    square: topicColor(look, tp.color),
                     onTap: () => unawaited(_openAction(a)),
                   ),
               ]),
-            if (on('chat')) _group('chat', 'Chats', [for (final s in _chats()) _row(s, 'b-chat', look.teal)]),
-            if (on('product')) _group('product', 'Products', [for (final s in _products()) _row(s, 'b-box', look.lime)]),
-            if (on('service')) _group('service', 'Services', [for (final s in _others('service')) _row(s, 'b-clock', look.teal)]),
-            if (on('invoice')) _group('invoice', 'Invoices and bills', [for (final s in _refs({'invoice', 'bill'})) _row(s, 'b-receipt', look.blue)]),
-            if (on('order')) _group('order', 'Orders', [for (final s in _refs({'order', 'purchase'})) _row(s, 'b-box', look.orange)]),
-            if (on('customer')) _group('customer', 'Customers', [for (final s in _refs({'customer'})) _row(s, 'b-person', look.violet)]),
+            if (on('chat')) _group('chat', 'Chats', [for (final s in _chats()) _row(s)], faces: true),
+            if (on('product')) _group('product', 'Products', [for (final s in _products()) _product(s)], faces: true),
+            if (on('service')) _group('service', 'Services', [for (final s in _others('service')) _row(s, icon: 'b-clock')]),
+            if (on('invoice')) _group('invoice', 'Invoices and bills', [for (final s in _refs({'invoice', 'bill'})) _row(s, icon: 'b-receipt')]),
+            if (on('order')) _group('order', 'Orders', [for (final s in _refs({'order', 'purchase'})) _row(s, icon: 'b-box')]),
+            if (on('customer')) _group('customer', 'Customers', [for (final s in _refs({'customer'})) _row(s)], faces: true),
             if (on('saved'))
               _group('saved', 'Saved', [
-                for (final s in _others('saved')) _row(s, s.savedKind == 'custom' ? 'b-box' : savedKinds[s.savedKind]?.icon ?? 'b-note', look.orange),
+                for (final s in _others('saved')) _row(s, icon: s.savedKind == 'custom' ? 'b-box' : savedKinds[s.savedKind]?.icon ?? 'b-note'),
               ]),
           ];
-    final nothing = words.isNotEmpty && groups.every((g) => g is SizedBox) && _found != null;
+    final none = groups.every((g) => g is SizedBox);
+    final asked = _kind == 'all' || _serverKinds.containsKey(_kind);
+    final nothing = words.isNotEmpty && none && !_offline && (!asked || _found != null);
     return TkPageScreen(
       title: 'Search',
-      titleSize: 30,
       backLabel: 'Back',
       under: Column(
         mainAxisSize: MainAxisSize.min,
@@ -379,7 +399,7 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
             hint: 'Actions, products, invoices, chats…',
             label: 'Search everything',
             onChanged: _typed,
-            margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           ),
           TkChips<String>(
             label: 'Kinds',
@@ -390,25 +410,16 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
         ],
       ),
       children: [
+        if (_offline && words.isNotEmpty) const TkQuiet('Invoices, orders, customers, services and saved things could not be searched. Check your connection.'),
         if (words.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-            child: Text(
-              'Search what Taskiem can do ("add rider", "sell"), your products, services, invoices, orders, customers, chats and saved things.',
-              style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
-            ),
-          ),
-        if (_offline)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Text('Invoices, orders, customers, services and saved things could not be searched. Check your connection.', style: tkText(size: 13, color: t.muted)),
+          const TkEmpty(
+            mark: 'search',
+            ring: true,
+            title: 'Find anything',
+            line: 'Search what Taskiem can do ("add rider", "sell"), your products, services, invoices, orders, customers, chats and saved things.',
           ),
         ...groups.where((g) => g is! SizedBox),
-        if (nothing)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-            child: Text('Nothing found for "$words".', style: tkText(size: 14, color: t.muted)),
-          ),
+        if (nothing) TkEmpty(mark: 'search', ring: true, title: 'Nothing found for "$words"', line: 'Try fewer letters, or another word.'),
       ],
     );
   }

@@ -65,7 +65,7 @@ Do these with real, small amounts. Give each one a minute or two.
 | --- | --- |
 | Sell ₦100 by **card** | One new sale of ₦100 under **Money > Transactions** |
 | Sell ₦150 by **transfer** to the terminal | One new sale of ₦150 |
-| Open **Money > Paid to your bank**, then today under **Into your OPay account** | Both sales, OPay's charge, and what reached your account. It should match your OPay app |
+| Open **Money > Paid to your bank**, then today under **Into your OPay account** (**OPay terminals** in the phone app) | Both sales, OPay's charge, and what reached your account. It should match your OPay app |
 | **Cancel or reverse** a sale, if your terminal lets you | That sale leaves the total |
 | Do a small **cash withdrawal**, if you offer them | See the [note on withdrawals](#not-confirmed-yet) |
 

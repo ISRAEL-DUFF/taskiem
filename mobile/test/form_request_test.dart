@@ -3,6 +3,7 @@
 // never the gallery; a refusal is an answer; an answer made offline kept
 // and sent later with online: false.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -77,7 +78,7 @@ void main() {
   });
 
   /// The screen, its request answered; what it sent, and the auth.
-  Future<({List<String> sent, Auth auth})> open(WidgetTester t, {bool Function()? online, Size size = const Size(390, 1400)}) async {
+  Future<({List<String> sent, Auth auth})> open(WidgetTester t, {Map<String, dynamic>? request, bool Function()? online, Size size = const Size(390, 1400)}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
@@ -89,7 +90,7 @@ void main() {
       also: (req) async {
         if (online != null && !online()) throw http.ClientException('no connection');
         final p = req.url.path;
-        if (req.method == 'GET' && p == '/v1/form-requests/$_rid') return ok(_request);
+        if (req.method == 'GET' && p == '/v1/form-requests/$_rid') return ok(request ?? _request);
         if (req.method == 'POST' && p == '/v1/form-requests/$_rid/answers') {
           sent.add('${req.headers['content-type']} ${latin1.decode(req.bodyBytes)}');
           return ok({
@@ -121,11 +122,11 @@ void main() {
     await t.tap(find.text('Use my location'));
     await settle(t);
     expect(places.asked, 1);
-    expect(find.text('Read by your phone, to within 12 m'), findsOneWidget);
+    expect(find.text('To within 12 m'), findsOneWidget);
     await t.tap(find.text('Take a photo'));
     await settle(t);
     expect(photos, 1);
-    expect(find.text('Taken with your camera now'), findsOneWidget);
+    expect(find.text('Taken with your camera'), findsOneWidget);
     await looks(t, 'form-request');
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
@@ -146,8 +147,8 @@ void main() {
     final o = await open(t);
     await t.tap(find.text('Use my location'));
     await settle(t);
-    expect(find.text('Your location was not read'), findsOneWidget);
-    await t.tap(find.text('Settings'));
+    expect(find.text('Your phone would not say where it is'), findsOneWidget);
+    await t.tap(find.text('Turn it on in Settings'));
     await settle(t);
     expect(places.settings, [PlaceProblem.refusedForever]);
     await t.tap(find.bySemanticsLabel('I can’t answer Proof'));
@@ -159,6 +160,21 @@ void main() {
     expect(body, contains('"where":{"state":"refused"'));
     expect(body, contains('"proof":{"state":"refused"'));
     expect(photos, 0);
+  });
+
+  testWidgets('two places asked: one refused says so of itself only', (t) async {
+    final two = jsonDecode(jsonEncode(_request)) as Map<String, dynamic>;
+    final schema = two['schema'] as Map<String, dynamic>;
+    (schema['properties'] as Map<String, dynamic>)['shop'] = {'type': 'location', 'title': 'The shop', 'why': 'so it is found again'};
+    await open(t, request: two);
+    await t.tap(find.text('Use my location').first);
+    await settle(t);
+    expect(find.text('Read it again'), findsOneWidget);
+    places.problem = PlaceProblem.refused;
+    await t.tap(find.text('Use my location'));
+    await settle(t);
+    expect(find.text('Your phone would not say where it is'), findsOneWidget);
+    expect(find.text('Read it again'), findsOneWidget);
   });
 
   testWidgets('made with no connection: kept on the phone, sent when back with online false', (t) async {
@@ -198,5 +214,108 @@ void main() {
     expect(o.sent.single, contains('"online":false'));
     expect(o.sent.single, contains('name="proof"'));
     expect(store.read(keptFormAnswersKey), isNull);
+  });
+
+  group('answers kept with no connection', () {
+    late Directory tmp;
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('forms');
+      LocalStore.enabled = true;
+      LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
+      LocalStore.mediaRoot = () async => Directory('${tmp.path}/media');
+      addTearDown(() {
+        LocalStore.current?.close();
+        LocalStore.current = null;
+        LocalStore.enabled = false;
+        tmp.deleteSync(recursive: true);
+      });
+    });
+
+    Map<String, Object?> kept(String id) => {
+      'id': id,
+      'title': 'Delivered',
+      'answers': {'note': id},
+      'device': {'app': 'app', 'version': '1', 'online': false, 'at': '2026-11-12T12:00:00Z'},
+      'field': 'proof',
+      'photo': 'form-photo:$id',
+    };
+
+    /// An auth with [ids] kept, each answer given [answer]; the ids asked.
+    Future<({Auth auth, LocalStore store, List<String> asked})> waiting(List<String> ids, Future<http.Response> Function(String id) answer) async {
+      final asked = <String>[];
+      final auth = Fixture('chats').auth(
+        also: (req) async {
+          final m = RegExp(r'^/v1/form-requests/(.+)/answers$').firstMatch(req.url.path);
+          if (m == null) return null;
+          asked.add(m[1]!);
+          return answer(m[1]!);
+        },
+      );
+      final store = await LocalStore.open('t_u', MemoryKeyStore());
+      auth.local = store;
+      for (final id in ids) {
+        await store.keepMedia('form-photo:$id', _png);
+      }
+      store.write(keptFormAnswersKey, [for (final id in ids) kept(id)]);
+      return (auth: auth, store: store, asked: asked);
+    }
+
+    http.Response said(int status, [String? error]) => http.Response(jsonEncode({'error': ?error}), status, headers: {'content-type': 'application/json'});
+
+    http.Response took() => http.Response(
+      jsonEncode({
+        'submission': {'id': 's1', 'reference': 'F-1', 'status': 'answered', 'channel': 'app', 'answers': {}, 'respondent': {'kind': 'linked'}, 'created_at': '2026-11-12T12:00:00Z'},
+      }),
+      201,
+      headers: {'content-type': 'application/json'},
+    );
+
+    for (final status in [429, 500, 503]) {
+      test('the server cannot take it now ($status): it stays, with its photo, and goes later', () async {
+        var up = false;
+        final w = await waiting(['a', 'b'], (_) async => up ? took() : said(status, 'Not now'));
+        expect(await sendKeptFormAnswers(w.auth), 0);
+        expect(w.store.read(keptFormAnswersKey), hasLength(2));
+        expect(await w.store.media('form-photo:a'), _png);
+        up = true;
+        expect(await sendKeptFormAnswers(w.auth), 2);
+        expect(w.store.read(keptFormAnswersKey), isNull);
+        expect(w.store.read(refusedFormAnswersKey), isNull);
+      });
+    }
+
+    test('Today and the form both sending: each answer goes once, and one kept meanwhile stays', () async {
+      final gate = Completer<void>();
+      final w = await waiting(['a'], (_) async {
+        await gate.future;
+        return took();
+      });
+      final one = sendKeptFormAnswers(w.auth), two = sendKeptFormAnswers(w.auth);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      w.store.write(keptFormAnswersKey, [...w.store.read(keptFormAnswersKey)! as List, kept('c')]);
+      gate.complete();
+      expect(await one, 2);
+      expect(await two, 2);
+      expect(w.asked, ['a', 'c']);
+      expect(w.store.read(keptFormAnswersKey), isNull);
+    });
+
+    testWidgets('refused for good: dropped, the next goes, and the person is told once', (t) async {
+      final w = (await t.runAsync(() => waiting(['a', 'b'], (id) async => id == 'a' ? said(409, 'this request is no longer waiting for an answer') : took())))!;
+      expect(await t.runAsync(() => sendKeptFormAnswers(w.auth)), 1);
+      expect(w.asked, ['a', 'b']);
+      expect(w.store.read(keptFormAnswersKey), isNull);
+      late BuildContext page;
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (c) {
+        page = c;
+        return const SizedBox();
+      })));
+      tellRefusedFormAnswers(page, w.auth);
+      await t.pump();
+      expect(find.text('Your answer to “Delivered” was not taken: this request is no longer waiting for an answer'), findsOneWidget);
+      expect(w.store.read(refusedFormAnswersKey), isNull);
+      await t.pump(const Duration(seconds: 10));
+      await t.pump(const Duration(seconds: 1));
+    });
   });
 }

@@ -49,6 +49,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -128,12 +129,15 @@ func (d *Digester) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 5 * time.Minute
 	}
+	jobwatch.Began(ctx, d.Pool, d.log(), jobwatch.MoneyDigest)
 	for {
-		if r, err := d.Tick(ctx); err != nil && ctx.Err() == nil {
+		r, err := d.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			d.log().Error("money digests", "err", err)
 		} else if r.Daily+r.Monthly > 0 {
 			d.log().Info("money digests sent", "daily", r.Daily, "monthly", r.Monthly)
 		}
+		jobwatch.Beat(ctx, d.Pool, d.log(), jobwatch.MoneyDigest, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -234,7 +238,7 @@ func Ecommerce(ctx context.Context, pool *pgxpool.Pool) (map[uuid.UUID]bool, err
 // summary says even on a day nothing else happened.
 func BillsDue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 	var due bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL
 		AND due_on IS NOT NULL AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3)`, tenant).Scan(&due)
 	return due, err
 }

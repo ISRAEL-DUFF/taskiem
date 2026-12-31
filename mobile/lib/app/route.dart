@@ -3,10 +3,10 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -79,6 +79,12 @@ YouRoute? _youRouteOf(String path) {
     case 'settings':
       if (parts.length == 3 && parts[2] == 'standing') return r(YouPage.standing);
       return r(YouPage.chats);
+    // Help from a person at Taskiem, and one question (a push of kind you,
+    // tag support-{id}, and the link the chat answers with).
+    case 'help':
+      if (parts.length == 2) return r(YouPage.help);
+      if (parts.length != 3) return null;
+      return r(YouPage.help, int.tryParse(parts[2]) == null ? '' : parts[2]);
     // The person's own wallet (personal-money.md: money in, a withdrawal
     // or a payment ended is pushed with /you/wallet).
     case 'wallet':
@@ -104,6 +110,9 @@ YouRoute? _youRouteOf(String path) {
   if (uri == null) return (name: id, filters: null);
   return (name: uri.path, filters: filtersOf(uri.queryParameters['filters']));
 }
+
+/// A purchase route's id as the order's and the way to pay it opens with.
+({String id, String? pay}) purchaseRouteOf(String id) => id.endsWith('?pay=wallet') ? (id: id.substring(0, id.length - '?pay=wallet'.length), pay: 'wallet') : (id: id, pay: null);
 
 /// The tabs: Chats, Today, Wallet, Orders.
 const tabChats = 0, tabToday = 1, tabWallet = 2, tabOrders = 3;
@@ -134,6 +143,8 @@ AppRoute routeOf(String path) {
     if (with_.startsWith('c-')) return (tab: tabChats, screen: RouteScreen.customer, id: with_.substring(2));
     return (tab: tabChats, screen: RouteScreen.conversation, id: with_);
   }
+  // Someone at Taskiem asks to look inside the business.
+  if (p == '/support-access') return (tab: tabToday, screen: RouteScreen.supportAccess, id: '');
   if (p == '/approvals' || p.startsWith('/approvals/')) return (tab: tabChats, screen: RouteScreen.taskiem, id: '');
   // A batch to check and pay (the link Taskiem sends in the chat for a
   // list pasted there): Payments over Money, the batch over it.
@@ -198,8 +209,14 @@ AppRoute routeOf(String path) {
       'trade-orders' => RouteScreen.tradeOrder,
       _ => RouteScreen.storefrontOrder,
     };
+    // Pay from wallet, pressed on WhatsApp or Telegram: the order opens with
+    // the wallet's sheet (purchaseRouteOf reads it back).
+    if (screen == RouteScreen.purchase && uri.queryParameters['pay'] == 'wallet') return (tab: tab, screen: screen, id: '$id?pay=wallet');
     return (tab: tab, screen: screen, id: id);
   }
+  // Orders settings (the notice that one switch does it for every business,
+  // business-links §16.11), over Orders; one business's terms open there too.
+  if (p == '/orders/settings' || p.startsWith('/orders/settings/')) return (tab: tabOrders, screen: RouteScreen.ordersSettings, id: '');
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }

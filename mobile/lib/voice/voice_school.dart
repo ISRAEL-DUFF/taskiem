@@ -10,7 +10,11 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/open_voice.dart' show TkToldWords;
+import '../kit/open_stock.dart';
 import '../kit/page.dart';
 import '../school/results_pages.dart' show ClassResultsPage, ResultsPage;
 import '../school/school_chasing.dart' show DebtorsPage;
@@ -19,7 +23,6 @@ import '../school/school_money.dart' show PaymentsPage;
 import '../school/school_words.dart';
 import '../school/students_page.dart' show StudentPage, StudentsPage;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage;
 import 'voice_queue.dart';
 
@@ -84,58 +87,58 @@ String voiceChildrenWords(int n) => n == 1 ? '1 child' : '$n children';
 /// The held reminder's own rows (drawing 4): to whom, the children and
 /// what they owe, and the message as it will go.
 class VoiceReminderBody extends StatelessWidget {
-  const VoiceReminderBody({super.key, required this.command});
+  const VoiceReminderBody({super.key, required this.command, this.onChange});
   final VoiceCommand command;
+
+  /// Change it, at the message's heading.
+  final VoidCallback? onChange;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final r = voiceReminderOf(command);
     final kids = r.children;
     final many = r.families > 1;
     // A whole class's or school's: the first few, and how many more.
-    final named = [for (final k in kids.take(6)) [k.name.split(' ').first, k.klass].where((x) => x.isNotEmpty).join(' '), if (kids.length > 6) 'and ${kids.length - 6} more'];
+    final named = [for (final k in kids.take(6)) [k.name.split(' ').first, k.klass].where((x) => x.isNotEmpty).join(', '), if (kids.length > 6) 'and ${kids.length - 6} more'];
+    final who = r.guardian.isNotEmpty ? r.guardian : (r.to.isEmpty ? '' : '${r.to[0].toUpperCase()}${r.to.substring(1)}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (r.guardian.isNotEmpty || kids.isNotEmpty)
-          TkSection(
-            title: r.to.isEmpty ? 'To' : 'To ${r.to}',
-            inset: 56,
-            children: [
-              if (many)
-                TkListRow(title: '${r.families} families', sub: 'Each gets its own message', icon: 'b-person', square: look.violet, chevron: false)
-              else if (r.guardian.isNotEmpty)
-                TkListRow(
-                  title: r.guardian,
-                  sub: [if (r.via.isNotEmpty) 'by ${r.via}', 'the family’s guardian'].join(' · '),
-                  icon: 'b-person',
-                  square: look.violet,
-                  chevron: false,
-                ),
-              if (kids.isNotEmpty)
-                TkListRow(
-                  title: kids.length == 1 ? kids.first.name : voiceChildrenWords(kids.length),
-                  sub: kids.length == 1 ? kids.first.klass : named.join(' · '),
-                  subLines: 3,
-                  icon: 'b-school',
-                  square: look.blue,
-                  chevron: false,
-                  amountKobo: r.owedKobo > 0 ? r.owedKobo : null,
-                ),
+        if (many)
+          TkListRow(
+            title: '${r.families} families',
+            sub: [if (r.to.isNotEmpty) 'To ${r.to}', 'each gets its own message'].join(' · '),
+            subLines: 3,
+            icon: 'b-people',
+          )
+        else if (who.isNotEmpty)
+          TkThingHead(
+            art: TkFace(tkInitials(who), size: 56, name: who),
+            title: who,
+            lines: [
+              if (r.guardian.isNotEmpty) [if (r.via.isNotEmpty) 'By ${r.via}', 'the family’s guardian'].join(' · '),
+              if (r.guardian.isNotEmpty && r.to.isNotEmpty) 'To ${r.to}',
             ],
           ),
-        if (r.message.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: Text(many && r.guardian.isNotEmpty ? 'The message to ${r.guardian}' : 'The message', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
+        if (kids.isNotEmpty)
+          TkListRow(
+            title: kids.length == 1 ? kids.first.name : voiceChildrenWords(kids.length),
+            sub: kids.length == 1 ? kids.first.klass : named.join(' · '),
+            subLines: 4,
+            icon: many ? 'b-school' : 'b-people',
+            amountKobo: r.owedKobo > 0 ? r.owedKobo : null,
           ),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-            child: Text(r.message, style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
+        if (r.message.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          TkSection(
+            title: many && r.guardian.isNotEmpty ? 'What it says to ${r.guardian}' : 'What it says',
+            trailing: TkInWords(label: 'Change it', semantics: 'Change the message', size: 15, onTap: onChange),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                child: TkToldWords(r.message),
+              ),
+            ],
           ),
         ],
       ],
@@ -151,7 +154,7 @@ class VoiceRemindersPage extends StatelessWidget {
   final List<VoiceCommand> held;
 
   @override
-  Widget build(BuildContext context) => TkPageScreen(
+  Widget build(BuildContext context) => TkOpen(child: TkPageScreen(
     title: 'Reminders not sent',
     backLabel: 'Back to School',
     children: [
@@ -172,5 +175,5 @@ class VoiceRemindersPage extends StatelessWidget {
         ],
       ),
     ],
-  );
+  ));
 }

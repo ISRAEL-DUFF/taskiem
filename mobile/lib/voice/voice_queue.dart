@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/transport.dart' show ApiError, Offline, Transport;
 import '../app/auth.dart';
-import '../app/store.dart' show VoiceWaiting;
+import '../app/store.dart' show LocalStore, VoiceWaiting;
 
 /// How long after it was said a payment may open its sheet by itself.
 const voiceJustSaid = Duration(seconds: 30);
@@ -375,7 +375,9 @@ class VoiceQueue extends ChangeNotifier {
   /// read, the store still the one before): nothing is recorded then, so
   /// no recording is kept in one business's store for no business and
   /// sent for that one later (VF3 vf-phone-tenant).
-  bool get noBusiness => tenant == null && auth.local != null;
+  /// Where the app keeps stores, none is open until the business is known:
+  /// the same.
+  bool get noBusiness => tenant == null && (auth.local != null || LocalStore.enabled);
 
   /// How many the server is still reading.
   int get readingCount => _reading.length;

@@ -75,7 +75,7 @@ func TestMentionsOrderFromTwo(t *testing.T) {
 		t.Fatalf("the next: %q", r)
 	}
 	r = w.say(t, buyerOn, "add to stock, blocks, stock bought")
-	if !strings.Contains(r, "*Blocks*: Add to stock (Blocks) · Stock bought.") || !strings.Contains(r, "2 orders, one per business") || !strings.Contains(r, "*Dangote Stores*") || !strings.Contains(r, "₦3,800,000") ||
+	if !strings.Contains(r, "*Blocks*: Add to stock (Blocks) · Stock bought.") || !strings.Contains(r, "2 orders, one for each business") || !strings.Contains(r, "*Dangote Stores*") || !strings.Contains(r, "₦3,800,000") ||
 		!strings.Contains(r, "*Cherry Blocks*") || !strings.Contains(r, "₦9,000") {
 		t.Fatalf("read back: %q", r)
 	}

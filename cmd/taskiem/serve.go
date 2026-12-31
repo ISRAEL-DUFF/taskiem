@@ -44,8 +44,11 @@ import (
 	"github.com/israel-duff/taskiem/engine/byok"
 	"github.com/israel-duff/taskiem/engine/canary"
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/content"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
@@ -54,14 +57,18 @@ import (
 	"github.com/israel-duff/taskiem/engine/embed"
 	"github.com/israel-duff/taskiem/engine/embedsites"
 	"github.com/israel-duff/taskiem/engine/forms"
+	"github.com/israel-duff/taskiem/engine/holidays"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -75,12 +82,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
-	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/status"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
+	"github.com/israel-duff/taskiem/engine/totals"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 	"github.com/israel-duff/taskiem/engine/webauthn"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -791,12 +800,19 @@ type engine struct {
 	stock *stock.Stock
 	// purchases is the shops' suppliers and purchase orders (stock K3).
 	purchases *stock.Purchases
-	cfg       config
-	log       *slog.Logger
-	pool      *pgxpool.Pool
-	store     *runtime.Store
-	vault     *secrets.Vault
-	registry  *connector.Registry
+	// channels writes down how WhatsApp, texts, email and the others are.
+	channels *channelwatch.Recorder
+	// calls counts how the connected services answer.
+	calls    *stuckwatch.Recorder
+	costs    *costs.Recorder
+	switches *switches.Watch
+	content  *content.Watch
+	cfg      config
+	log      *slog.Logger
+	pool     *pgxpool.Pool
+	store    *runtime.Store
+	vault    *secrets.Vault
+	registry *connector.Registry
 	// connectors loads tenants' own WebAssembly connectors.
 	connectors *wasmconn.Source
 	// wa is the platform WhatsApp number, when configured.
@@ -895,7 +911,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
-	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	off := &switches.Watch{Pool: pool, Log: log}
+	egress.SetStops(off.Purpose)
+	e := &engine{switches: off, content: &content.Watch{Pool: pool, Log: log}, channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log, Off: off.AI}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -938,9 +956,11 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		// (docs/whatsapp.md#templates).
 		cfg.WhatsApp.Hosts = whatsappHosts(cfg)
 		e.wa = whatsapp.New(pool, *cfg.WhatsApp, &egress.Guard{Logger: log}, log)
+		e.wa.Client.Refused = func(ctx context.Context, err error) { e.channels.Sent(ctx, channelwatch.WhatsApp, err) }
 		// Tenants' own numbers (credentials in their vaults) and template
 		// cost accounting against their plans (spec 11.4, 16).
 		e.wa.Secrets = vault
+		e.wa.Costs = e.costs
 		e.wa.Meter = &whatsapp.UsageMeter{Pool: pool, Allowance: func(ctx context.Context, t uuid.UUID) (int64, error) {
 			l, err := e.store.LimitsFor(ctx, t)
 			return l.WhatsAppTemplatesMonthly, err
@@ -955,6 +975,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	}
 	if cfg.Telegram != nil {
 		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
+		e.tg.Client.Went = func(ctx context.Context, err error) { e.channels.Sent(ctx, channelwatch.Telegram, err) }
 	}
 	// Tell me: on the chat channels this deployment runs, else by email.
 	// Saved files a message sends get a short link, made when it sends.
@@ -1020,6 +1041,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// payments@1 prepare (P1), with the accounts people are paid from.
 	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault, e.orders))
 	wireOrderTransfers(e.invoices, e.orders)
+	// An order from a linked business to be paid now moves with its
+	// invoice's payment (business links).
+	api.WirePayNow(e.invoices, e.orders, vault)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).
@@ -1193,18 +1217,20 @@ func (e *engine) remote() *remote.Reconciler {
 // aiSettings is AI building's model and limits (TASKIEM_AI_*), or nil when
 // no model is configured. Tenants' monthly AI budgets apply wherever it is
 // used (docs/ai.md).
-func aiSettings(c ai.Config) (*api.AISettings, error) {
+func aiSettings(c ai.Config, used *costs.Recorder) (*api.AISettings, error) {
 	prov, err := ai.New(c)
 	if err != nil || prov == nil {
 		return nil, err
 	}
-	out := &api.AISettings{Provider: prov, Effort: c.Effort, MaxTokens: c.MaxTokens, Config: c}
+	out := &api.AISettings{Provider: costs.WatchAI(prov, used), Effort: c.Effort, MaxTokens: c.MaxTokens, Config: c}
 	if c.ModerationModel != "" && c.ModerationModel != c.Model {
 		m := c
 		m.Model = c.ModerationModel
-		if out.Moderation, err = ai.New(m); err != nil {
+		second, err := ai.New(m)
+		if err != nil {
 			return nil, err
 		}
+		out.Moderation = costs.WatchAI(second, used)
 	}
 	return out, nil
 }
@@ -1217,10 +1243,10 @@ func edgeServer(e *engine, cfg config, log *slog.Logger) (*api.Server, error) {
 		Invoices: e.invoices} // invoices from chat, and their customers' buttons
 	e.chat(srv)
 	var err error
-	if srv.AI, err = aiSettings(cfg.AI); err != nil {
+	if srv.AI, err = aiSettings(cfg.AI, e.costs); err != nil {
 		return nil, err
 	}
-	if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, log); err != nil {
+	if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, e.costs, log); err != nil {
 		return nil, err
 	}
 	return srv, nil
@@ -1273,6 +1299,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer e.pool.Close()
 	defer e.connectors.Pool.Close()
+	defer e.costs.Flush()
 	for _, w := range dsnWarnings("TASKIEM_DATABASE_URL", cfg.DSN) {
 		log.Warn(w)
 	}
@@ -1298,7 +1325,16 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
-	var tasks []func(context.Context) error
+	off, err := holidays.Parse(env("TASKIEM_PUBLIC_HOLIDAYS", ""))
+	if err != nil {
+		return fmt.Errorf("TASKIEM_PUBLIC_HOLIDAYS: %w", err)
+	}
+	holidays.SetServer(off)
+	// What staff set for everyone, before anything is said or offered.
+	if err := e.content.Look(ctx); err != nil {
+		log.Warn("reading what staff set for everyone; it is tried again", "err", err)
+	}
+	tasks := []func(context.Context) error{e.content.Run}
 	if is("api") && cfg.Cloud.ReadDSN != "" {
 		// Run lists and dashboards read from the replica while it keeps
 		// up (decision 0024).
@@ -1316,9 +1352,6 @@ func serve(ctx context.Context, args []string) error {
 		srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log,
 			AllowSignup: cfg.Signup, AppMinVersion: cfg.AppMinVersion, SupportEmail: cfg.SupportEmail, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
 			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}, ReceivePayoutFeeKobo: cfg.ISWallet.PayoutFeeKobo}
-		if srv.Payouts, err = settlements.ParseCalendar(env("TASKIEM_PUBLIC_HOLIDAYS", "")); err != nil {
-			return fmt.Errorf("TASKIEM_PUBLIC_HOLIDAYS: %w", err)
-		}
 		if signer, _ := cfg.anchorSigner(); signer != nil {
 			srv.AnchorKey = signer.PublicKey()
 		}
@@ -1348,7 +1381,7 @@ func serve(ctx context.Context, args []string) error {
 		if len(cfg.ChatSignup.Channels) > 0 {
 			log.Info("sign-up from chat on", "channels", strings.Join(cfg.ChatSignup.Channels, ","), "terms", cfg.Terms.Version, "privacy", cfg.Terms.PrivacyVersion)
 		}
-		if srv.AI, err = aiSettings(cfg.AI); err != nil {
+		if srv.AI, err = aiSettings(cfg.AI, e.costs); err != nil {
 			return err
 		} else if srv.AI != nil {
 			log.Info("AI building on", "provider", srv.AI.Provider.Name(), "model", srv.AI.Provider.Model())
@@ -1382,11 +1415,17 @@ func serve(ctx context.Context, args []string) error {
 			tasks = append(tasks, func(ctx context.Context) error { setTelegramWebhook(ctx, e.tg, cfg.PublicURL, log); return nil })
 		}
 		tasks = append(tasks, e.reachTargets)
-		if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, log); err != nil {
+		if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, e.costs, log); err != nil {
 			return err
 		}
 		srv.Billing = bill
 		srv.Tables = e.tables()
+		// When the speech model ends, for staff (Connected services).
+		if v := srv.Voice; v == nil {
+			stuckwatch.Gone(ctx, e.pool, log, stuckwatch.SpeechModel)
+		} else {
+			stuckwatch.Checked(ctx, e.pool, log, stuckwatch.SpeechModel, nil, v.Ends, strings.TrimSpace(v.Provider.Name()+" "+v.Model))
+		}
 		srv.PublicHosts = cfg.Public.Domains
 		srv.OwnSites = cfg.Public.OwnSites
 		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
@@ -1437,11 +1476,17 @@ func serve(ctx context.Context, args []string) error {
 		}
 		srv.SiteProver = &embedsites.Prover{LookupTXT: api.LookupTXT, Guard: &egress.Guard{Logger: log}}
 		e.linkOps.Set(srv)
-		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms, srv.RunInvoices, srv.RunCustomerChats, srv.RunDiscover, srv.RunSafety)
+		tasks = append(tasks, httpTask("api", cfg.Listen, srv.Handler(), log), srv.RunGitSyncs, srv.RunWhatsApp, srv.RunUSSD, srv.RunStorefronts, srv.RunStorefrontOrders, srv.RunForms, srv.RunInvoices, srv.RunCustomerChats, srv.RunDiscover, srv.RunSafety, srv.RunStaffRequests)
 		if e.wa != nil {
 			// Template statuses from Meta, at start and hourly (docs/whatsapp.md#templates).
 			tasks = append(tasks, func(ctx context.Context) error { e.wa.RunTemplatePolls(ctx, time.Hour); return nil })
 		}
+		// Whether WhatsApp, texts, email and the others answer (channels.go).
+		checks, err := e.channelChecks(log)
+		if err != nil {
+			return fmt.Errorf("serve: %w", err)
+		}
+		tasks = append(tasks, func(ctx context.Context) error { e.channels.Run(ctx, checks); return nil })
 		// SMS and email to people outside a tenant (messages.go).
 		if w := cfg.senderWorker(e, alerter.Mailer, log); w != nil {
 			tasks = append(tasks, w.Run)
@@ -1533,7 +1578,7 @@ func serve(ctx context.Context, args []string) error {
 		// they expire (docs/data-tables.md#token-renewal).
 		// Connector events without a webhook: Taskiem asks the provider
 		// (Paystack) itself for businesses that never set one up.
-		poller := &ingest.Poller{Store: e.store, Registry: e.registry, Connections: e.vault, Hooks: e.hooks(), MoneyLog: true, Egress: &egress.Guard{Logger: log}, Logger: log}
+		poller := &ingest.Poller{Store: e.store, Registry: e.registry, Connections: e.vault, Hooks: e.hooks(), MoneyLog: true, Egress: &egress.Guard{Logger: log}, Logger: log, Calls: e.calls, Switches: e.switches}
 		// Pages closed for the day open again the next morning.
 		reopener := &storefront.Reopener{Pool: e.pool, Logger: log}
 		// The money log, copied to each business's kept money_log table.
@@ -1562,14 +1607,24 @@ func serve(ctx context.Context, args []string) error {
 		evening := &stock.Evening{Pool: e.pool, Channels: money.Channels, Logger: log.With("component", "stock")}
 		// Items low a week with nothing ordered, orders late (stock K4).
 		watch := &stock.Watch{Stock: e.stock, Pool: e.pool, Logger: log.With("component", "stock")}
-		tasks = append(tasks, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run, stockSweep.Run, evening.Run, watch.Run)
+		// Taskiem's own totals, a row a day (docs/operator-console.md#totals).
+		counter := &totals.Counter{Pool: e.pool, Logger: log.With("component", "totals")}
+		// Limits staff raised until a date go back on it.
+		raises := &runtime.RaiseEnder{Store: e.store, Logger: log.With("component", "limits")}
+		tasks = append(tasks, counter.Run, raises.Run, s.Run, cron.Run, alerter.Run, digests.Run, hooks.Run, bill.Run, domains.Run, sites.Run, sfDomains.Run, e.remote().Run, keys.Run, e.tables().RunRenewals, poller.Run, reopener.Run, mirror.Run, schoolCopies.Run, money.Run, stockSweep.Run, evening.Run, watch.Run)
 		if cfg.Canary.On() {
 			// The synthetic end-to-end probe (docs/reliability.md).
 			p := cfg.Canary.prober(log)
 			p.Record = func(ctx context.Context, r canary.Result) error {
-				return status.RecordProbe(ctx, e.pool, r.OK, r.Accept, r.Complete, r.Code())
+				// Whether the try went well is the status page's: here, that it runs.
+				err := status.RecordProbe(ctx, e.pool, r.OK, r.Accept, r.Complete, r.Code())
+				jobwatch.Beat(ctx, e.pool, log, jobwatch.Canary, err)
+				return err
 			}
-			tasks = append(tasks, func(ctx context.Context) error { return p.Run(ctx, cfg.Canary.Interval) })
+			tasks = append(tasks, func(ctx context.Context) error {
+				jobwatch.Began(ctx, e.pool, log, jobwatch.Canary)
+				return p.Run(ctx, cfg.Canary.Interval)
+			})
 			log.Info("canary on", "interval", cfg.Canary.Interval.String())
 		}
 		if signer, _ := cfg.anchorSigner(); signer != nil && cfg.AnchorDir != "" {
@@ -1600,8 +1655,8 @@ func serve(ctx context.Context, args []string) error {
 		for _, q := range cfg.Queues {
 			w := &runtime.Worker{Store: e.store, Registry: e.registry, Secrets: e.vault, Connections: e.vault,
 				Egress: &egress.Guard{Logger: log, Loopback: loopback}, ID: prefix + strings.TrimSpace(q) + "/" + strconv.Itoa(os.Getpid()),
-				Queue: strings.TrimSpace(q), Pool: cfg.Cloud.WorkerPool, Logger: log,
-				Drain: cfg.Shutdown.WorkerDrain}
+				Queue: strings.TrimSpace(q), Pool: cfg.Cloud.WorkerPool, Logger: log, Accounts: payouts.Accounts{Key: cfg.Messages.HashKey},
+				Drain: cfg.Shutdown.WorkerDrain, Calls: e.calls, Switches: e.switches}
 			if w.Queue == "container" {
 				// Container steps (spec 7.5): the sandbox runner and egress proxy.
 				more, err := containerSetup(ctx, w, log)
@@ -1614,7 +1669,7 @@ func serve(ctx context.Context, args []string) error {
 				// AI steps (decision 0050): the deployment's model, the
 				// models steps may name, whether the plan has AI, and its
 				// AI overage.
-				w.AI = &runtime.AISteps{Config: cfg.AI}
+				w.AI = &runtime.AISteps{Config: cfg.AI, Costs: e.costs}
 				if cfg.Billing.On {
 					bill, err := e.billingService(ctx, nil)
 					if err != nil {
@@ -1636,6 +1691,52 @@ func serve(ctx context.Context, args []string) error {
 	_ = prometheus.Register(telemetry.QueueCollector{Pool: e.pool}) // already registered when serve runs twice in one process (tests)
 	_ = prometheus.Register(telemetry.PoolCollector{Pool: e.pool})
 	_ = prometheus.Register(telemetry.PeopleStorageCollector{Pool: e.pool})
+	_ = prometheus.Register(telemetry.MoneyCollector{Read: func(ctx context.Context) (map[string]int, error) { return moneywatch.Read(ctx, e.pool) }})
+	_ = prometheus.Register(telemetry.JobCollector{Read: func(ctx context.Context) ([]telemetry.JobStopped, error) {
+		states, err := jobwatch.States(ctx, e.pool)
+		out := make([]telemetry.JobStopped, 0, len(states))
+		for _, j := range states {
+			if j.Off == nil {
+				out = append(out, telemetry.JobStopped{Name: j.Name, Money: j.Money, Stopped: j.Stopped})
+			}
+		}
+		return out, err
+	}})
+	_ = prometheus.Register(telemetry.ChannelCollector{Read: func(ctx context.Context) ([]telemetry.ChannelDown, error) {
+		states, err := channelwatch.States(ctx, e.pool)
+		out := make([]telemetry.ChannelDown, 0, len(states))
+		for _, c := range states {
+			if c.State != channelwatch.Off {
+				out = append(out, telemetry.ChannelDown{Name: c.Name, Main: c.Main, Down: c.Bad(), Warns: c.Warns()})
+			}
+		}
+		return out, err
+	}})
+	_ = prometheus.Register(telemetry.StuckCollector{
+		Work: func(ctx context.Context) ([]telemetry.StuckWork, error) {
+			counts, err := stuckwatch.Counts(ctx, e.pool)
+			out := make([]telemetry.StuckWork, 0, len(counts))
+			for _, c := range counts {
+				out = append(out, telemetry.StuckWork{Kind: c.Name, Alarm: c.Alarm, N: c.N})
+			}
+			return out, err
+		},
+		Services: func(ctx context.Context) (map[string]bool, error) {
+			list, err := stuckwatch.Services(ctx, e.pool)
+			out := map[string]bool{}
+			for _, x := range list {
+				out[x.Connector] = x.Failing()
+			}
+			return out, err
+		},
+		Keys: func(ctx context.Context) ([]telemetry.KeyTrouble, error) {
+			list, err := stuckwatch.Keys(ctx, e.pool)
+			out := make([]telemetry.KeyTrouble, 0, len(list))
+			for _, k := range list {
+				out = append(out, telemetry.KeyTrouble{Name: k.Name, Bad: k.Bad, Warns: k.Warns})
+			}
+			return out, err
+		}})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.
 	metrics := http.NewServeMux()
@@ -1814,7 +1915,7 @@ func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
 		if c.AlertFrom == "" {
 			return nil, errors.New("TASKIEM_SMTP_URL is set but TASKIEM_ALERT_FROM is not")
 		}
-		a.Mailer = m
+		a.Mailer = sender.WatchMail(m, e.channels)
 	}
 	return a, nil
 }
@@ -1893,6 +1994,10 @@ func (c config) relyingParty() (webauthn.Config, error) {
 // that signs approval buttons when WhatsApp is off.
 func (e *engine) chat(srv *api.Server) {
 	srv.Telegram = e.tg
+	srv.Channels = e.channels
+	srv.Costs = e.costs
+	srv.Switches = e.switches
+	srv.Content = e.content
 	srv.Push = e.push
 	if e.cfg.SlackSigningSecret != "" {
 		srv.Slack = &api.SlackApp{SigningSecret: e.cfg.SlackSigningSecret}
@@ -1908,6 +2013,7 @@ func (e *engine) chat(srv *api.Server) {
 	if len(e.cfg.Messages.HashKey) == 32 {
 		srv.ChatLinks = &chatlinks.Links{Pool: e.pool, Key: e.cfg.Messages.HashKey, Base: e.cfg.PublicURL}
 		srv.PhoneIndex = newPhoneIndex(e.cfg, e)
+		srv.PayAccounts = payouts.Accounts{Key: e.cfg.Messages.HashKey}
 		// A business message on You: pushed to the person's own devices,
 		// else (a person's reply only) the SMS.
 		srv.Answered = &chatlinks.Tell{Pool: e.pool, Links: srv.ChatLinks, Messages: e.messages, Push: srv.PersonPusher()}
@@ -1926,7 +2032,7 @@ func (e *engine) chat(srv *api.Server) {
 	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
 	// A person's own sign-in code by SMS, through the same providers: no
 	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).
-	if sms := e.cfg.Messages.smsProviders(e.log); len(sms) > 0 {
+	if sms := e.watchedSMS(e.log); len(sms) > 0 {
 		srv.CodeSMS = &sender.CodeSender{Providers: sms, Countries: e.cfg.Messages.Countries}
 	}
 	if e.cfg.Messages.PhoneCodesToChat {

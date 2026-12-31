@@ -87,6 +87,9 @@ class YouTransport extends Transport {
   @override
   set token(String? t) => inner.token = t;
 
+  @override
+  Transport signedWith(String token) => inner.signedWith(token);
+
   String _to(String path, {Object? body}) => youPath(path, body: body) ?? (throw notOnYou());
 
   @override

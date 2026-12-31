@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
+import 'package:taskiem/api/transport.dart' show Offline;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/ref_card.dart';
@@ -275,8 +276,11 @@ void main() {
     await t.tap(kola);
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, 'Ask @ko', reason: 'the words stay as typed');
+    expect(find.text('Not linked with you'), findsOneWidget);
     await t.tap(find.bySemanticsLabel("Connect with Kola's Bakery"));
     await settle(t);
+    await t.pumpAndSettle();
+    expect(find.text('Waiting for their answer'), findsOneWidget, reason: 'the slip says so in place');
     expect(asked.where((a) => a.$1 == 'POST' && a.$2 == '/v1/links').single.$3, {'business': 'kola-1', 'role': 'both'});
     expect(find.text("Asked Kola's Bakery to link"), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
@@ -330,9 +334,54 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(asked, contains('GET /v1/chat-card?kind=invoice&id=inv-1'));
-    expect(find.byType(RefCard), findsNWidgets(2), reason: 'the invoice and the customer, once each');
+    // Under the message on one slip, a row each; no card in the bubble.
+    expect(find.byType(RefCard), findsNothing);
+    final named = find.descendant(of: find.byType(RefSlips), matching: find.bySemanticsLabel(RegExp('^(Invoice|Customer) ')));
+    expect(named, findsNWidgets(2), reason: 'the invoice and the customer, once each');
+    // One pressed opens in place with what can be done; pressed again, a row.
+    final invoice = find.descendant(of: find.byType(RefSlips), matching: find.bySemanticsLabel(RegExp('^Invoice INV-'))).first;
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsNothing);
+    await t.tap(invoice);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsOneWidget);
+    await Scrollable.ensureVisible(t.element(invoice), alignment: 0.4);
+    await t.pumpAndSettle();
+    await t.tap(invoice);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Open Invoice INV-')), findsNothing);
     await t.tapOnText(find.textRange.ofSubstring('#Bisi Okafor'));
     await t.pump();
     expect(opened, ['c1']);
+  });
+
+  testWidgets('a tagged thing not read offline shows once it can be', (t) async {
+    phone(t);
+    Object? wrong = Offline();
+    var reads = 0;
+    final auth = Fixture('chat-tunde').auth();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: RefSlips(
+          auth: auth,
+          now: DateTime.utc(2026, 11, 30),
+          refs: const [(kind: 'invoice', id: 'inv-1', name: 'INV-0001')],
+          load: (_) async {
+            reads++;
+            if (wrong != null) throw wrong;
+            return ChatCard.fromJson(_invoiceCard);
+          },
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('INV-0001'), findsNothing);
+    wrong = null;
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('INV-0001'), findsOneWidget);
+    expect(reads, 2);
+    await t.pump(const Duration(seconds: 16));
+    expect(reads, 2, reason: 'read: not asked again');
   });
 }

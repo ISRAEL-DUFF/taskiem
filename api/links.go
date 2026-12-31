@@ -40,6 +40,7 @@ func (s *Server) linkRoutes(r chi.Router) {
 	r.Get("/links/search", s.searchLinks)
 	r.With(manage, s.tenantWide).Post("/links", s.requestLink)
 	r.With(manage, s.tenantWide).Post("/links/{id}/{answer}", s.answerLink)
+	r.Get("/links/{id}/about", s.linkAbout)
 	r.With(manage, s.tenantWide).Delete("/links/sent/{id}", s.cancelBlindLink)
 	r.Get("/links/code/{code}", s.linkByCode)
 	r.Get("/links/{business}/logo", s.linkLogo)
@@ -52,8 +53,12 @@ func linkErr(err error) error {
 	switch {
 	case errors.Is(err, links.ErrInvalid):
 		return fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "links: invalid: "))
+	case errors.Is(err, links.ErrClosed):
+		return fmt.Errorf("%w: %s", errConflict, links.NotTaken)
 	case errors.Is(err, links.ErrState):
 		return fmt.Errorf("%w: the link cannot be answered that way now", errConflict)
+	case errors.Is(err, links.ErrStopped):
+		return fmt.Errorf("%w: %s", errConflict, linksStopped)
 	case errors.Is(err, links.ErrNotFound):
 		return pgx.ErrNoRows
 	case errors.Is(err, links.ErrTooMany):
@@ -72,6 +77,7 @@ func (s *Server) listLinks(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		out.Links, out.Sent, err = links.ListTx(r.Context(), tx)
+		out.Links = links.Connections(out.Links)
 		return err
 	}); err != nil {
 		s.fail(w, r, linkErr(err))
@@ -206,6 +212,7 @@ func (s *Server) requestLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		list = links.Connections(list)
 		if i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == target }); i >= 0 {
 			out.Link = &list[i]
 		}
@@ -257,17 +264,23 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 	answer := chi.URLParam(r, "answer")
 	p := principalFrom(r.Context())
 	var l links.Link
+	var before links.Link
 	var other uuid.UUID
 	var name string
-	shown := true
+	shown, stopped := true, false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		// Its name before the answer, for the diary line (a declined or
 		// cancelled one is no longer to be read after).
-		if before, err := links.GetTx(r.Context(), tx, id); err == nil {
+		if before, err = links.GetTx(r.Context(), tx, id); err == nil {
 			name = before.Name
 		}
 		if other, err = links.AnswerTx(r.Context(), tx, id, answer, links.Actor{Type: p.ActorType(), ID: p.Actor()}); err != nil {
 			return err
+		}
+		if answer == links.Decline || answer == links.Block {
+			if stopped, err = links.UnwantedTx(r.Context(), tx, id); err != nil {
+				return err
+			}
 		}
 		if answer == links.End {
 			// Both sides are told which orders and invoices were still open
@@ -290,14 +303,34 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tellLinkAnswered(r.Context(), other, id, answer)
+	if stopped {
+		s.tellLinksStopped(r.Context(), other)
+	}
 	s.claimLinkedRiders(r.Context(), other, answer)
+	if answer == links.Block && before.State == links.Active {
+		// What was open between them is settled now; what is not (a payment
+		// on its way) the worker settles.
+		if err := s.settleBlocked(context.WithoutCancel(r.Context()), p.TenantID, id); err != nil {
+			s.Logger.Warn("links: the orders of a business blocked (the worker tries again)", "tenant", p.TenantID, "link", id, "err", err)
+		}
+	}
 	if answer == links.Accept {
+		if before.Begun && !before.Connected {
+			s.connectedSaid(r.Context(), id, p.TenantID, other)
+		}
 		s.shopsDue(r.Context(), id, p.TenantID, other)
 	}
-	if name != "" {
-		s.diaryChange(r.Context(), p, linkWords(answer, name))
+	if words := linkWords(answer, name); name != "" {
+		if before.State == links.Active && !before.Connected {
+			words = connectWords(answer, name)
+		}
+		s.diaryChange(r.Context(), p, words)
 	}
 	if !shown {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if l = l.AsAsk(); l.State == links.None {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -565,7 +598,7 @@ func (s *Server) tellLinkAsked(ctx context.Context, tenant, by uuid.UUID) {
 		return
 	}
 	s.background(ctx, "link asked", func(ctx context.Context) {
-		s.tellLink(ctx, tenant, func(l links.Link) bool { return l.Business == by && l.State == links.AskedUs }, func(l lang.Tag, link links.Link, org string) (string, string) {
+		s.tellLink(ctx, tenant, func(l links.Link) bool { return l.Business == by && l.AsAsk().State == links.AskedUs }, func(l lang.Tag, link links.Link, org string) (string, string) {
 			return tr(l, "link.asked_title", "name", link.Name), tr(l, "link.asked_body", "name", link.Name, "org", org, "role", linkRole(l, link.Role))
 		}, s.linkAnswerButtonsTx)
 	})

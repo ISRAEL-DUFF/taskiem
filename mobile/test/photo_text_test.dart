@@ -261,7 +261,7 @@ void main() {
     // the photo's name in amber against the bank's.
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
-    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
+    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(api.sent('POST', '/v1/payments/name-check').last, {'account_number': '0123456789', 'bank_codes': ['058']});
     expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
@@ -313,6 +313,7 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
     // A photo with no words at all is not sent.
     reader.words = '  ';
+    await t.pump(const Duration(seconds: 8)); // the notice goes
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
@@ -439,9 +440,9 @@ void main() {
     await settle(t);
     expect(picked, [ImageSource.camera]);
     expect(api.sent('POST', '/v1/payment-batches/read').single, {'text': 'Bayo 0123456789 45k\nNgozi 12k', 'from': 'photo'});
-    expect(find.text('@bayo'), findsOneWidget);
+    // One is added; the other stays in the paste step's box to fix.
+    expect(find.textContaining('1 added to the list'), findsOneWidget);
     expect(find.text('Line 2: Ngozi 12k'), findsOneWidget);
-    // The paste box: under the people once there are some (the review).
     final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     expect(t.widget<EditableText>(box.first).controller.text, 'Ngozi 12k');
     await snap(t, 'photo-pay-many');

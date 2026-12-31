@@ -23,9 +23,8 @@ import '../api/api.g.dart' show AIPhotoReading;
 import '../api/transport.dart' show ApiError, Offline;
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
-import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
-import '../theme/look.dart' show TkLook;
+import '../kit/slip.dart' show TkSlipWaits;
 import 'groups.dart' show pickAction;
 
 /// Reads the words in a photo on the phone.
@@ -334,6 +333,6 @@ class PhotoReadingLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: TkCallout(leading: TkSquare('b-camera', color: TkLook.of(context).violet), title: readingPhotoWords, color: TkLook.of(context).violet),
+    child: const Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6), child: TkSlipWaits(readingPhotoWords)),
   );
 }

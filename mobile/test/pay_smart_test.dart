@@ -223,9 +223,10 @@ void main() {
     // The card follows the new payment: its account, and Check and pay opens it.
     expect(find.text('@adeyemi · Opay ••5485'), findsOneWidget);
     expect(find.text('@adeyemi · GTB ••6789'), findsNothing);
-    // In the server's words (not written again here in English), without
-    // the account the line under them says.
-    expect(find.textContaining('Ó ti ṣetán láti san ₦20,000 fún Adeyemi (ADEYEMI BOLA), Opay ••5485, fún other.'), findsOneWidget);
+    // Who, how much and where the slip shows itself; what else the server
+    // says stays in its own words (not written again here in English).
+    expect(find.text('Opay ••5485'), findsOneWidget);
+    expect(find.text('Owó ìsanwó yóò hàn lẹ́yìn ìsanwó.'), findsOneWidget);
     expect(find.textContaining('Ready to pay ₦20,000'), findsNothing);
     expect(find.textContaining('· @adeyemi Opay'), findsNothing);
     await snap(t, 'card-changed');
@@ -243,7 +244,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayReadyCard(auth: api.auth(), text: 'Ready to pay ₦20,000 to Adeyemi (ADEYEMI BOLA) · @adeyemi GTB, Guaranty Trust Bank ••6789, for other.', payment: 'p1', status: 'prepared')));
     await settle(t);
     expect(find.text('@adeyemi · Opay ••5485'), findsOneWidget);
-    expect(find.textContaining('fún Adeyemi (ADEYEMI BOLA), Opay ••5485'), findsOneWidget);
+    expect(find.text('Owó ìsanwó yóò hàn lẹ́yìn ìsanwó.'), findsOneWidget);
     expect(find.textContaining('••6789'), findsNothing);
     await drain(t);
   });

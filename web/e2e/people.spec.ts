@@ -43,7 +43,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve) => graph.close(() => resolve()));
 });
 
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 function sql(text: string): string {
   const base = process.env.TASKIEM_TEST_DATABASE_URL;
@@ -257,7 +257,8 @@ test("two people find each other by number, a request is accepted, and they chat
   await ada.page.getByLabel("Message Bola (school)").press("Enter");
   await bola.page.goto(`/you`);
   const row = bola.page.getByTestId("people-chat").filter({ hasText: "Ada Obi" });
-  await expect(row).toContainText("Are you coming on Saturday?");
+  // "typing…" stands in the message's place until its few seconds are over.
+  await expect(row).toContainText("Are you coming on Saturday?", { timeout: 20_000 });
   await row.click();
   await expect(bola.page.getByTestId("people-message").filter({ hasText: "Are you coming" })).toBeVisible();
   await ada.page.waitForTimeout(5000);

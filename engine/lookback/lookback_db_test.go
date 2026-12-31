@@ -25,13 +25,16 @@ var (
 		Caps: map[string]connector.CapabilityMap{"list_credits": {Unsupported: []string{"account"}}}}
 	iswallet = invoicing.Rail{Connector: "iswallet", Connection: "main", Name: "iswallet", Events: map[string]bool{},
 		Caps: map[string]connector.CapabilityMap{"list_credits": {Requires: []string{"account"}}}}
+	ours = invoicing.Rail{Connector: "iswallet", Connection: "taskiem", Name: "iswallet", Events: map[string]bool{"virtual_account.credited": true},
+		Caps: map[string]connector.CapabilityMap{"list_credits": {Requires: []string{"account"}}}}
 )
 
 // fakeRails lists the credits it is given, for any window.
 type fakeRails struct {
-	credits   []any
-	err       error
-	truncated bool
+	invoicing.CapabilityRails // what the tests do not ask of it
+	credits                   []any
+	err                       error
+	truncated                 bool
 	// stillTruncated: the quarters do not fit either.
 	stillTruncated bool
 	calls          []map[string]any
@@ -42,7 +45,7 @@ func (f *fakeRails) Capable(context.Context, uuid.UUID, string) ([]invoicing.Rai
 }
 
 func (f *fakeRails) ResolveChannel(_ context.Context, _ uuid.UUID, channel, _ string) (invoicing.Rail, error) {
-	for _, r := range []invoicing.Rail{paystack, iswallet} {
+	for _, r := range []invoicing.Rail{paystack, iswallet, ours} {
 		if r.Channel() == channel {
 			return r, nil
 		}
@@ -260,6 +263,106 @@ func TestLookBackFailures(t *testing.T) {
 	}
 }
 
+// After a time in which nothing was read back (a business suspended, a
+// rail down), the whole of it is, and its webhook is not blamed.
+func TestLookBackCoversTheWholeGap(t *testing.T) {
+	w := newWorld(t)
+	tg := w.target("paystack/main", "")
+	if _, err := w.l.Look(ctx, tg); err != nil {
+		t.Fatal(err)
+	}
+	last := w.now
+	w.now = w.now.Add(10 * 24 * time.Hour)
+	w.rails.calls = nil
+	w.rails.credits = []any{credit("OLD", 9*24*time.Hour, w.now)}
+	res, err := w.l.Look(ctx, tg)
+	if err != nil || res.Found != 1 {
+		t.Fatalf("after the gap %+v %v", res, err)
+	}
+	if since, _ := time.Parse(time.RFC3339, w.rails.calls[0]["since"].(string)); since.After(last) {
+		t.Errorf("read from %s, last good round %s", since, last)
+	}
+	if n := w.count(`SELECT count(*) FROM alerts WHERE tenant_id = $1`, w.env.Tenant); n != 0 {
+		t.Errorf("%d alerts", n)
+	}
+	// And the usual window again after it.
+	w.now, w.rails.calls = w.now.Add(lookback.Every), nil
+	if _, err := w.l.Look(ctx, tg); err != nil {
+		t.Fatal(err)
+	}
+	if since, _ := time.Parse(time.RFC3339, w.rails.calls[0]["since"].(string)); !since.Equal(w.now.Add(-lookback.Window)) {
+		t.Errorf("then read from %s", since)
+	}
+}
+
+// Staff read back as far as they say, whenever they say; a failure is not
+// counted against the connection.
+func TestReadBackWhenAsked(t *testing.T) {
+	w := newWorld(t)
+	tg := w.target("paystack/main", "")
+	if _, err := w.l.Look(ctx, tg); err != nil {
+		t.Fatal(err)
+	}
+	w.rails.credits = []any{credit("OLD", 20*24*time.Hour, w.now)}
+	for i, want := range []int{1, 0} {
+		if res, err := w.l.ReadBack(ctx, tg, w.now.Add(-30*24*time.Hour)); err != nil || res.Read != 1 || res.Found != want {
+			t.Fatalf("time %d: %+v %v", i, res, err)
+		}
+	}
+	w.rails.err = errors.New("down")
+	if _, err := w.l.ReadBack(ctx, tg, w.now.Add(-time.Hour)); err == nil {
+		t.Error("a failure was not told")
+	}
+	if n := w.count(`SELECT failures FROM money_lookbacks WHERE tenant_id = $1`, w.env.Tenant); n != 0 {
+		t.Errorf("counted: %d", n)
+	}
+}
+
+// A Taskiem wallet's rail is Taskiem's to put right: its owner is told
+// nothing they could not act on.
+func TestAWalletsOwnerIsNotToldOfTaskiemsRail(t *testing.T) {
+	w := newWorld(t)
+	tg := w.target(moneylog.WalletChannel, "wal_1")
+	w.rails.credits = []any{credit("T1", 3*time.Hour, w.now)}
+	if res, err := w.l.Look(ctx, tg); err != nil || res.Missed != 1 {
+		t.Fatalf("look %+v %v", res, err)
+	}
+	w.rails.err = errors.New("down")
+	for range lookback.Failing {
+		w.now = w.now.Add(lookback.Every)
+		if _, err := w.l.Look(ctx, tg); err == nil {
+			t.Fatal("did not fail")
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM alerts WHERE tenant_id = $1`, w.env.Tenant); n != 0 {
+		t.Errorf("%d alerts", n)
+	}
+	if n := w.count(`SELECT count(*) FROM money_lookbacks WHERE tenant_id = $1 AND missed_on IS NOT NULL AND failures = $2`, w.env.Tenant, lookback.Failing); n != 1 {
+		t.Error("not kept for staff to see")
+	}
+}
+
+// A rail that always has more than it lists is not read further and further
+// back: what it did list is recorded.
+func TestMoreThanItListsKeepsTheWindow(t *testing.T) {
+	w := newWorld(t)
+	tg := w.target("paystack/main", "")
+	if _, err := w.l.Look(ctx, tg); err != nil {
+		t.Fatal(err)
+	}
+	w.rails.credits = []any{credit("ONE", time.Hour, w.now)}
+	w.rails.truncated, w.rails.stillTruncated = true, true
+	for range 4 {
+		w.now, w.rails.calls = w.now.Add(24*time.Hour), nil
+		if _, err := w.l.Look(ctx, tg); !errors.Is(err, lookback.ErrMore) {
+			t.Fatal(err)
+		}
+	}
+	if since, _ := time.Parse(time.RFC3339, w.rails.calls[0]["since"].(string)); w.now.Sub(since) > 3*24*time.Hour {
+		t.Errorf("read from %s, now %s", since, w.now)
+	}
+}
+
 // windowRails answers only the credits inside the window asked for, as a
 // rail does.
 type windowRails struct{ *fakeRails }
@@ -283,7 +386,7 @@ func (f windowRails) Call(ctx context.Context, tenant uuid.UUID, r invoicing.Rai
 
 // Money that arrived while a business was suspended for days is found when
 // it is resumed: the look-back reads from the last time it worked, not only
-// the last 48 hours, in spans of at most 48 hours.
+// the last 48 hours.
 func TestLookBackCoversASuspension(t *testing.T) {
 	w := newWorld(t)
 	w.l.Rails = windowRails{w.rails}
@@ -317,13 +420,6 @@ func TestLookBackCoversASuspension(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND source = 'lookup'`, w.env.Tenant); n != 3 {
 		t.Errorf("%d of the 3 payments of the suspension are in the money log", n)
-	}
-	for _, c := range w.rails.calls {
-		since, _ := time.Parse(time.RFC3339, c["since"].(string))
-		until, _ := time.Parse(time.RFC3339, c["until"].(string))
-		if until.Sub(since) > lookback.Window {
-			t.Errorf("read %v at once", until.Sub(since))
-		}
 	}
 	// Caught up: the next one reads the last 48 hours only.
 	w.rails.calls, w.now = nil, w.now.Add(lookback.Every)

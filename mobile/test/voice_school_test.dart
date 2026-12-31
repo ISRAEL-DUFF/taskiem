@@ -359,7 +359,7 @@ void main() {
     // The subject's page (drawing 5): Scores in, Read CA2 aloud, the sheet's links.
     expect(find.text('Scores in'), findsOneWidget);
     expect(find.text('4 of 4 · from a sheet, 1 Dec'), findsOneWidget);
-    expect(find.text('none yet'), findsNWidgets(3));
+    expect(find.text('None yet'), findsNWidgets(3));
     expect(find.text('Read CA2 aloud'), findsOneWidget, reason: 'the first with none yet');
     expect(find.text('Upload a sheet'), findsOneWidget);
     expect(find.text('Download template'), findsOneWidget);
@@ -370,7 +370,7 @@ void main() {
     expect(find.text('Read CA3 aloud'), findsOneWidget);
     await t.tap(find.text('CA2'));
     await t.pump();
-    await t.tap(find.text('Read the scores'));
+    await t.tap(find.textContaining(RegExp(r'^Read .* aloud$')));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/c7/readings')).single.body, {'subject_id': 'm', 'assessment': 'CA2'});
     expect(find.text('CA2 · Mathematics'), findsOneWidget);
@@ -382,9 +382,9 @@ void main() {
     expect(mics, hasLength(2), reason: 'recording goes on in a new part');
     expect(mics.first.stopped, isTrue);
     expect(s.seqs, [1]);
-    expect(find.text('heard “eight”'), findsOneWidget, reason: 'the register fills from the answer');
-    expect(find.text('heard “twelve”'), findsOneWidget);
-    expect(find.text('next'), findsOneWidget);
+    expect(find.text('Heard “eight”'), findsOneWidget, reason: 'the register fills from the answer');
+    expect(find.text('Heard “twelve”'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
     expect(find.text('2 of 4'), findsOneWidget);
     await _speak(t, mics.last, seconds: 0.5);
     await looks(t, 'voice-school-reading');
@@ -415,7 +415,7 @@ void main() {
     expect(find.text('CA2 in: 4 scores, read aloud'), findsOneWidget);
     expect(find.text('4 of 4 · read aloud, today 10:44'), findsOneWidget);
     expect(find.text('CA2, read aloud'), findsOneWidget);
-    expect(find.text('Mr Okon · today 10:44 · 0:38 · Play'), findsOneWidget);
+    expect(find.text('Mr Okon · today 10:44 · 0:38'), findsOneWidget);
     await looks(t, 'voice-school-subject-after');
     await t.tap(find.text('Undo'));
     await _go(t);
@@ -430,8 +430,8 @@ void main() {
     final heard = <List<int>>[];
     readingSound = () => _Sound(heard);
     addTearDown(() => readingSound = was);
-    expect(find.text('none yet · your draft read aloud'), findsOneWidget, reason: 'the open draft on Scores in');
-    await t.tap(find.text('Read the scores'));
+    expect(find.text('None yet · your draft read aloud'), findsOneWidget, reason: 'the open draft on Scores in');
+    await t.tap(find.textContaining(RegExp(r'^Read .* aloud$')));
     await _go(t, 10);
     expect(find.text('Look at these'), findsOneWidget, reason: 'the open draft, not a new recording');
     expect(mics, isEmpty);
@@ -449,7 +449,7 @@ void main() {
     await t.tap(find.text('Mark absent'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/rows/a')).last.body, {'absent': true});
-    expect(find.text('ABS'), findsOneWidget);
+    expect(find.text('Absent'), findsOneWidget);
     // Type it, for a score over the top mark.
     await t.tap(find.text('Type it'));
     await _go(t);
@@ -458,6 +458,10 @@ void main() {
     expect(find.text('A number from 0 to 10'), findsOneWidget);
     await t.enterText(find.byType(EditableText).first, '1.5');
     await t.pump();
+    expect(find.text('Heard “twelve”'), findsWidgets);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    await looks(t, 'voice-school-score');
     await t.tap(find.text('Save'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/doubts/max-b')).single.body, {'value': '1.5'});
@@ -482,7 +486,7 @@ void main() {
     await _go(t);
     expect(find.text('Discard the draft?'), findsOneWidget);
     expect(s.sent.where((x) => x.method == 'DELETE'), isEmpty);
-    await t.tap(find.text('Discard').last);
+    await t.tap(find.text('Discard draft'));
     await _go(t);
     expect(s.sent.where((x) => x.method == 'DELETE' && x.path.endsWith('/readings/r1')), hasLength(1));
     expect(find.text('Scores in'), findsOneWidget, reason: 'back on the subject');
@@ -494,7 +498,7 @@ void main() {
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     final (s, mics) = await openSubject(t, width: 360);
     await expectPressable(t);
-    await t.tap(find.text('Read the scores'));
+    await t.tap(find.textContaining(RegExp(r'^Read .* aloud$')));
     await _go(t);
     await _speak(t, mics.last, seconds: 9, quiet: 1);
     await _go(t);
@@ -521,13 +525,13 @@ void main() {
   // V4 gap 8: Undo on the row while the server says it may be undone.
   testWidgets('a reading’s upload row: Undo while can_undo, asked first, long after Submit', (t) async {
     final (s, _) = await openSubject(t, before: (s) => (s.submitted = true, s.state = 'submitted', s.canUndo = true));
-    expect(find.text('Mr Okon · today 10:44 · 0:38 · Play'), findsOneWidget);
+    expect(find.text('Mr Okon · today 10:44 · 0:38'), findsOneWidget);
     await looks(t, 'voice-school-subject-undo');
     await t.tap(find.bySemanticsLabel('Undo CA2, read aloud'));
     await _go(t);
     expect(find.text('Undo CA2?'), findsOneWidget);
     expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), isEmpty, reason: 'asked first');
-    await t.tap(find.text('Undo').last);
+    await t.tap(find.text('Undo scores'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), hasLength(1));
     expect(find.bySemanticsLabel('Undo CA2, read aloud'), findsNothing, reason: 'undone: the row reads again');
@@ -636,15 +640,15 @@ void main() {
   testWidgets('a reminder said by voice is held as drawn: to the guardian, the children, the message, Send', (t) async {
     final sent = await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(reminder), now: () => _now), commands: [reminder]);
     expect(find.text('Reminder'), findsOneWidget);
-    expect(find.text('From your voice note · 10:12'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^.+, \d\d:12')), findsOneWidget, reason: 'when it was said');
     expect(find.text('To the Okafors'), findsOneWidget);
     expect(find.text('Mrs Okafor'), findsOneWidget);
-    expect(find.text('by WhatsApp · the family’s guardian'), findsOneWidget);
+    expect(find.text('By WhatsApp · the family’s guardian'), findsOneWidget);
     expect(find.text('2 children'), findsOneWidget);
-    expect(find.text('Tolu JSS 2A · Dayo JSS 2B'), findsOneWidget);
+    expect(find.text('Tolu, JSS 2A · Dayo, JSS 2B'), findsOneWidget);
     expect(find.text('₦184,500'), findsOneWidget);
     expect(find.textContaining('Good morning. This is Bright Future School.'), findsOneWidget);
-    expect(find.text("Don't send"), findsOneWidget);
+    expect(find.text('Don’t send'), findsOneWidget);
     expect(find.text('Change it'), findsOneWidget);
     await looks(t, 'voice-school-reminder');
     await expectPressable(t);
@@ -661,11 +665,10 @@ void main() {
       'students': [for (var i = 1; i <= 8; i++) {'name': 'Student$i Obi', 'class': 'JSS 2A'}], 'message': 'Good morning.',
     };
     await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(many), now: () => _now), commands: [many]);
-    expect(find.text('To the whole school'), findsOneWidget);
     expect(find.text('3 families'), findsOneWidget);
-    expect(find.text('Each gets its own message'), findsOneWidget);
-    expect(find.text('by WhatsApp · the family’s guardian'), findsNothing);
-    expect(find.text('The message to Mrs Okafor'), findsOneWidget);
+    expect(find.text('To the whole school · each gets its own message'), findsOneWidget);
+    expect(find.textContaining('the family’s guardian'), findsNothing);
+    expect(find.text('What it says to Mrs Okafor'), findsOneWidget);
     expect(find.text('8 children'), findsOneWidget);
     expect(find.textContaining('and 2 more'), findsOneWidget);
     expect(find.textContaining('Student7'), findsNothing);
@@ -676,14 +679,26 @@ void main() {
     await openVoice(t, (a) => SchoolTab(auth: a), commands: [reminder]);
     expect(find.text('Needs you'), findsOneWidget);
     expect(find.text('1 cash payment waiting'), findsOneWidget);
-    expect(find.text('Ada Obi, ₦120,000'), findsOneWidget);
-    expect(find.text('Mrs Bello approves'), findsOneWidget);
+    expect(find.text('Ada Obi, ₦120,000 · Mrs Bello approves'), findsOneWidget);
     expect(find.text('1 reminder not sent'), findsOneWidget);
     expect(find.text('The Okafors · 2 children'), findsOneWidget);
     await snap(t, 'school-needs-you');
     await t.tap(find.text('1 reminder not sent'));
     await _go(t);
     expect(find.text('To the Okafors'), findsOneWidget, reason: 'opens to Send');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('several reminders not sent: a list, each opening to Send', (t) async {
+    final two = {...reminder, 'id': 'v3'};
+    await openVoice(t, (a) => SchoolTab(auth: a), commands: [reminder, two]);
+    await t.tap(find.text('2 reminders not sent'));
+    await _go(t);
+    expect(find.text('Reminders not sent'), findsOneWidget);
+    await looks(t, 'voice-school-reminders');
+    await t.tap(find.text('To the Okafors').first);
+    await _go(t);
+    expect(find.text('Send'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });
 
@@ -698,7 +713,7 @@ void main() {
       },
     );
     expect(find.text('School words'), findsOneWidget);
-    expect(find.text('Sent with each voice note'), findsOneWidget);
+    expect(find.text('Sent with each voice note.'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
     expect(find.text('Students’ and families’ names'), findsOneWidget);

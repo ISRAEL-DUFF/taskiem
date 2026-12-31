@@ -250,12 +250,15 @@ export function ProofStep({
   onClose,
   onProved,
   dest,
+  why,
 }: {
   business?: Business;
   ways: ProofWays;
   onClose: () => void;
   onProved?: () => void | Promise<void>;
   dest?: string;
+  /** Why it is asked, when not for a new device. */
+  why?: string;
 }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [password, setPassword] = useState("");
@@ -303,8 +306,8 @@ export function ProofStep({
       <NoVoice />
       <div data-testid="second-proof">
         <p>
-          This is a new device for your account. {what}, prove it's you another way. This keeps your businesses safe if your number ever
-          goes to someone else.
+          {why ??
+            `This is a new device for your account. ${what}, prove it's you another way. This keeps your businesses safe if your number ever goes to someone else.`}
         </p>
         {none && (
           <p data-testid="no-way-here">

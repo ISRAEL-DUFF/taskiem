@@ -18,12 +18,14 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -136,6 +138,8 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		route.StepUp = []string{}
 		if mayPayBillNow(p, st) {
 			route.StepUp = billStepUps(b.DueKobo)
+		} else {
+			route.Approvers = s.billApprovers(r.Context(), p.TenantID, st)
 		}
 		b.PayNow = &route
 	}
@@ -186,29 +190,40 @@ func (s *Server) runLinkMirrors(ctx context.Context) {
 	defer tick.Stop()
 	defer payments.Stop()
 	defer hourly.Stop()
+	for _, job := range []string{jobwatch.BillPayments, jobwatch.LinkedBills, jobwatch.LinkedBillsHourly} {
+		s.jobBegan(ctx, job)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-payments.C:
-			if _, err := s.BillPaymentsTick(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.BillPaymentsTick(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: settling bill payments", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.BillPayments, err)
 		case <-tick.C:
-			if _, err := s.LinkMirrorTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: mirroring bills", "err", err)
+			_, bills := s.LinkMirrorTick(ctx)
+			if bills != nil && ctx.Err() == nil {
+				s.Logger.Error("links: mirroring bills", "err", bills)
 			}
-			if _, err := s.LinkOrdersTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: linked orders", "err", err)
+			_, orders := s.LinkOrdersTick(ctx)
+			if orders != nil && ctx.Err() == nil {
+				s.Logger.Error("links: linked orders", "err", orders)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBills, bills, orders)
 		case <-hourly.C:
-			if _, err := s.LinkReconcile(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.LinkReconcile(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: reconciling bills", "err", err)
 			}
 			// The link trigger's starts past their retention (link_connector.go).
-			if err := s.purgeLinkStarts(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: purging queued starts", "err", err)
+			purged := s.purgeLinkStarts(ctx)
+			if purged != nil && ctx.Err() == nil {
+				s.Logger.Error("links: purging queued starts", "err", purged)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBillsHourly, err, purged)
 		}
 	}
 }
@@ -381,6 +396,7 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		done, err := s.mirrorInvoice(ctx, d.seller, d.invoice)
 		if err != nil {
 			s.Logger.Warn("links: mirroring an invoice", "tenant", d.seller, "invoice", d.invoice, "err", err)
+			s.copyFailed(ctx, d.seller, `UPDATE link_mirrors_due SET last_error = $1, failing_since = `+failingSince+` WHERE tenant_id = $2 AND invoice_id = $3`, err, d.seller, d.invoice)
 			continue
 		}
 		if done {
@@ -388,6 +404,21 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// failingSince is when a copy began to fail: one put back to be made again
+// begins anew.
+const failingSince = `CASE WHEN tries <= 1 THEN now() ELSE COALESCE(failing_since, now()) END`
+
+// copyFailed keeps why a copy between businesses could not be made, on what
+// is still due: staff see its kind (Stuck work).
+func (s *Server) copyFailed(ctx context.Context, tenant uuid.UUID, sql string, cause error, args ...any) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, sql, append([]any{stuckwatch.Words(cause)}, args...)...)
+		return err
+	}); err != nil && ctx.Err() == nil {
+		s.Logger.Warn("links: writing down why a copy failed", "tenant", tenant, "err", err)
+	}
 }
 
 // mirrorInvoice writes one invoice's bill: in the seller's scope it reads
@@ -420,7 +451,9 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && l.State == links.Active })
+		// (Of two of whom one blocked the other, the invoice of an order that
+		// was between them is still kept in step.)
+		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && links.Reaches(l) })
 		if i < 0 {
 			return clear()
 		}
@@ -434,7 +467,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			return err
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
-			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, PayBy: x.PayBy, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
 		// The buyer's purchase order it was raised for, when it was (sales).
 		var purchase uuid.UUID
 		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
@@ -442,6 +475,16 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		case err == nil:
 			bill.Purchase = &purchase
 		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		case list[i].State != links.Active:
+			return clear()
+		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint, max(r.sent_at), COALESCE(bool_or(r.payout_ref IS NULL), false) FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo, &bill.BackAt, &bill.BackByHand); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(missing_off_kobo), 0)::bigint, max(missing_off_at) FROM link_orders WHERE tenant_id = $1 AND invoice_id = $2`,
+			seller, x.ID).Scan(&bill.OffKobo, &bill.OffAt); err != nil {
 			return err
 		}
 		// The way to pay: the account number issued to this buyer (the
@@ -531,7 +574,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			s.billCards(ctx, link, seller, buyer, bill.Reference, transferTold, false, &paid, "")
 		})
 	}
-	if created {
+	if created && bill.PayBy == nil {
 		s.background(ctx, "bill arrived", func(ctx context.Context) {
 			amount := bill.AmountKobo
 			card := s.billCards(ctx, link, seller, buyer, bill.Reference, "bill", true, &amount, "")
@@ -774,11 +817,24 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 	}
 	lines := []string{c.t("bill.list_title")}
 	var total int64
+	var toPay []string
 	for _, b := range list {
-		lines = append(lines, c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo))+billDue(c.lang.Tag, b))
+		line := c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo)) + billDue(c.lang.Tag, b)
+		if b.PayBy != nil {
+			toPay = append(toPay, line) // an order to be paid now: not owed
+			continue
+		}
+		lines = append(lines, line)
 		total += b.DueKobo
 	}
-	lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	if total > 0 {
+		lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	} else {
+		lines = nil
+	}
+	if len(toPay) > 0 {
+		lines = append(append(lines, c.t("bill.to_pay_title")), toPay...)
+	}
 	return true, c.say(ctx, s, strings.Join(lines, "\n"))
 }
 
@@ -787,6 +843,9 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 var billNumberRe = regexp.MustCompile(`^[A-Za-z]{1,6}-?[0-9]{1,12}$`)
 
 func billDue(l lang.Tag, b links.Bill) string {
+	if b.PayBy != nil && b.DueKobo > 0 && b.Status != "void" {
+		return " " + tr(l, "bill.pay_by", "by", soonWords(l, *b.PayBy))
+	}
 	if b.DueOn == "" {
 		return ""
 	}
@@ -1079,7 +1138,7 @@ func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill str
 	}
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: *st.WorkflowID, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": body},
-		StartedBy: startedBy, TriggerID: "bills/pay", DedupKey: "bill-payment:" + pay.ID.String()})
+		StartedBy: startedBy, TriggerID: "bills/pay", Pays: true, DedupKey: "bill-payment:" + pay.ID.String()})
 	if err != nil {
 		// Nothing will pay it: the bill is not left paying.
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {

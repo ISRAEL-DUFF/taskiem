@@ -36,7 +36,7 @@ Future<http.Response?> schoolServer(http.Request req) async {
         {'index': 1, 'existing': false, 'guardians': [{'name': 'Shola Adewale', 'phone': '0805'}], 'students': ['Tobi']},
       ]});
   }
-  if (m != 'GET') return _j({});
+  if (m != 'GET' && p != '/v1/settings/schools') return _j({});
   if (p == '/v1/schools/accounts/jobs') return _j({'jobs': []});
   if (p.endsWith('/promotion')) {
     return _j({'session': '2026/2027', 'done': false, 'promoted_at': null,
@@ -76,8 +76,8 @@ Future<http.Response?> schoolServer(http.Request req) async {
     return _j({'postings': [
       {'id': 'P1', 'kind': 'cash_posting', 'status': 'pending', 'name': 'Amaka Obi', 'class': 'JSS 1A', 'invoice_number': 'INV-0412', 'amount_kobo': 5000000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-17T14:40:00Z', 'admission_number': 'JSS1A/014', 'student_id': 'S1'},
       {'id': 'P2', 'kind': 'discount', 'status': 'pending', 'name': 'Tolu Adeyemi', 'class': 'JSS 2A', 'amount_kobo': 3000000, 'details': {'kind': 'hardship', 'reason': 'hardship'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z'},
-      {'id': 'P3', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Efe Martins', 'class': 'JSS 2A', 'invoice_number': 'R-00431', 'amount_kobo': 2000000, 'details': {'how': 'cash'}, 'requested_email': 'you@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z', 'decided_email': 'Ada'},
-      {'id': 'P4', 'kind': 'cash_posting', 'status': 'declined', 'name': 'Dami Ogun', 'class': 'Primary 4', 'amount_kobo': 1500000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-13T10:00:00Z', 'decision_reason': 'no slip'},
+      {'id': 'P3', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Efe Martins', 'class': 'JSS 2A', 'invoice_number': 'INV-0399', 'student_id': 'S1', 'result': {'parts': [{'number': 'INV-0399', 'amount_kobo': 2000000, 'receipt_number': 'R-00431'}]}, 'amount_kobo': 2000000, 'details': {'how': 'cash'}, 'requested_email': 'you@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z', 'decided_email': 'Ada', 'decided_at': '2026-11-16T10:20:00Z'},
+      {'id': 'P4', 'kind': 'cash_posting', 'status': 'declined', 'name': 'Dami Ogun', 'class': 'Primary 4', 'amount_kobo': 1500000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-13T10:00:00Z', 'decided_email': 'Mrs Bello', 'decided_at': '2026-11-13T15:05:00Z', 'decision_reason': 'no slip'},
     ]});
   }
   if (p == '/v1/schools/classes') return _j({'classes': schoolClasses});
@@ -133,11 +133,12 @@ Future<http.Response?> schoolServer(http.Request req) async {
     return _j({'sessions': [{'id': 'SE', 'label': '2026/2027', 'terms': [
       {'id': 'T1', 'name': 'First term', 'starts_on': '2026-09-07', 'ends_on': '2026-12-18', 'fees_due_on': '2026-09-21', 'state': 'current', 'enrolled': 418},
       {'id': 'T2', 'name': 'Second term', 'starts_on': '2027-01-11', 'ends_on': '2027-04-09', 'fees_due_on': '2027-01-25', 'state': 'planned', 'enrolled': 0},
+      {'id': 'T3', 'name': 'Third term', 'starts_on': '2027-04-27', 'ends_on': '2027-07-24', 'fees_due_on': '2027-05-11', 'state': 'planned', 'enrolled': 0, 'last_of_session': true},
     ]}]});
   }
   if (p == '/v1/settings/schools') {
     return _j({'enabled': true, 'cash_threshold_naira': 20000, 'discount_threshold_naira': 10000, 'family_link_days': 7, 'plan_grace_days': 3,
-      'issuing': {'connection': 'iswallet (main)', 'siblings_share_credit': false}, 'reminder_wording': {'2': 'Yours'}, 'reminder_defaults': {}});
+      'issuing': {'connection': 'iswallet (main)', 'siblings_share_credit': false}, 'reminder_wording': {'2': 'The balance of {balance} for {child} is now past its day. Please pay it, or tell us the day you will. {link}'}, 'reminder_defaults': {'1': 'A friendly reminder: {balance} is outstanding on {child}’s school fees, due {due_date}.', '3': 'Final notice: {balance} is still outstanding on {child}’s school fees.'}});
   }
   if (p.startsWith('/v1/schools/closes/')) {
     return _j({'close': {'day': '2026-11-16', 'ran_at': '2026-11-16T23:04:00Z', 'ran_by': 'platform', 'reconciles': false, 'problems': 2,

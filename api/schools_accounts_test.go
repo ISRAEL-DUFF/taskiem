@@ -23,10 +23,11 @@ import (
 // accountRails stands for a business's iswallet connection: it opens one
 // account per key, as iswallet does per reference.
 type accountRails struct {
-	mu     sync.Mutex
-	opened map[string]string
-	asked  int
-	fail   map[string]error
+	invoicing.CapabilityRails // what the tests do not ask of it
+	mu                        sync.Mutex
+	opened                    map[string]string
+	asked                     int
+	fail                      map[string]error
 }
 
 var walletRail = invoicing.Rail{Connector: "iswallet", Connection: "main", Name: "iswallet", Events: map[string]bool{},

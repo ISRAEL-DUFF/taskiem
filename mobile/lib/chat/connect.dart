@@ -16,13 +16,16 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
-import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
+import '../kit/open.dart' show TkInWords, TkOpenLine;
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, showTkOpenSheet, tkOnLine;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'linkify.dart' show findLinks;
@@ -175,7 +178,7 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
     if (!await openInBrowser(u)) say('That page could not be opened.');
     return;
   }
-  final made = await showTkSheet<bool>(context, (_) => ConnectSheet(auth: auth, token: token, view: view));
+  final made = await showTkOpenSheet<bool>(context, (_) => ConnectSheet(auth: auth, token: token, view: view));
   if (made == true) onDone?.call();
 }
 
@@ -244,7 +247,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
     final t = TkTheme.tokens(context);
     final c = _c;
     final done = _done;
-    if (done != null) return _connected(t, done);
+    if (done != null) return _connected(done);
     final modes = modesOf(c.auth);
     final chosen = _chosen;
     final (:main, :more) = splitFields(c.auth);
@@ -264,7 +267,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
             label: '${f['label']}${f['required'] == false ? ' (optional)' : ''}',
             hint: help.isEmpty || opens ? null : help,
             error: problem.isEmpty ? null : '${problem[0].toUpperCase()}${problem.substring(1)}.',
-            child: TkTextBox(controller: _box(key), lines: f['multiline'] == true ? 5 : 1, secret: f['secret'] == true, secretWhat: '${f['label']}'.toLowerCase().contains('password') ? 'password' : 'key', plain: true, size: 15, height: 46),
+            child: TkTextBox(controller: _box(key), lines: f['multiline'] == true ? 5 : 1, secret: f['secret'] == true, secretWhat: '${f['label']}'.toLowerCase().contains('password') ? 'password' : 'key', plain: true, grip: false),
           ),
           // As drawn: where to find it, then Open it on the same line.
           if (opens)
@@ -289,113 +292,98 @@ class _ConnectSheetState extends State<ConnectSheet> {
     }
 
     final open = [for (final m in modes) if (m.available) m];
-    // In the app's own look, as drawn: the kind as a switch (Live, Test),
-    // the values on a card, More options as a row.
-    return TkAppLook(child: TkSheet(
-      title: 'Connect ${c.name} to ${widget.view.business}',
-      body: TkFormBody(
-        children: [
-          Text(
-            'Copy each value from ${c.name} and paste it here. Taskiem checks it with ${c.name} before saving it, and it never appears in your chat.',
-            style: tkFormNow(t),
-          ),
-          if (open.length > 1)
-            TkChips<String>(
+    // The open look (docs/spec/mobile-app-look.md, "The last pages").
+    return TkFormSheet(
+      title: 'Connect ${c.name}',
+      crumb: widget.view.business,
+      fit: true,
+      action: _busy ? 'Checking…' : 'Connect ${c.name}',
+      onAction: _busy || blocked ? null : _connect,
+      wrong: _error,
+      children: [
+        TkSheetWords('Copy each value from ${c.name} and paste it here. Taskiem checks it with ${c.name} before saving it, and it never appears in your chat.'),
+        if (open.length > 1)
+          tkOnLine(
+            TkKitField(
               label: 'Which kind?',
-              padding: EdgeInsets.zero,
-              chips: [for (final m in open) (m.mode, m.label.split(' (').first)],
-              on: chosen,
-              onPick: (v) => setState(() => _mode = v),
-            ),
-          if (main.isNotEmpty) TkFormGroup(children: [...main.map(field)]),
-          if (more.isNotEmpty) ...[
-            Semantics(
-              expanded: _more,
-              child: TkSection(
-                inset: 56,
-                children: [
-                  TkListRow(
-                    title: _more ? 'Fewer options' : 'More options',
-                    semanticsLabel: 'More options',
-                    icon: 'b-key',
-                    square: TkLook.of(context).violet,
-                    onTap: () => setState(() => _more = !_more),
-                  ),
-                ],
+              field: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TkChoiceChips<String>(label: 'Which kind?', chips: [for (final m in open) (m.mode, m.label.split(' (').first)], on: chosen, onPick: (v) => setState(() => _mode = v)),
               ),
             ),
-            if (_more) TkFormGroup(children: [...more.map(field)]),
-          ],
-          if (_error != null) TkErrorBox(_error!),
-          Text('This link works once, until ${clock(widget.view.expiresAt)}.', style: tkHint(t)),
+          ),
+        if (main.isNotEmpty) TkFormGroup(children: [...main.map(field)]),
+        if (more.isNotEmpty) ...[
+          if (_more) TkFormGroup(children: [...more.map(field)]),
+          tkOnLine(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                expanded: _more,
+                child: TkInWords(label: _more ? 'Fewer options' : 'More options', semantics: 'More options', size: 16, flush: true, caret: !_more, onTap: () => setState(() => _more = !_more)),
+              ),
+            ),
+          ),
         ],
-      ),
-      footer: TkCta(label: _busy ? 'Checking…' : 'Connect ${c.name}', onTap: _busy || blocked ? null : _connect),
-    ));
+        TkQuiet('This link works once, until ${clock(widget.view.expiresAt)}.'),
+      ],
+    );
+  }
+
+  Future<void> _copy(ConnectionWebhook h) async {
+    await Clipboard.setData(ClipboardData(text: h.url));
+    if (mounted) setState(() => _copied.add(h.trigger));
   }
 
   /// Connect.tsx Connected, with MadeWebhooks.
-  Widget _connected(TkTokens t, ConnectWithKeyResponse done) {
+  Widget _connected(ConnectWithKeyResponse done) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final hooks = done.webhooks ?? const <ConnectionWebhook>[];
     final service = done.connected;
     final one = hooks.length == 1;
-    final look = TkLook.of(context);
-    return TkAppLook(child: TkSheet(
+    return TkMiddleSheet(
+      icon: 'b-check',
       title: '$service is connected',
-      body: TkFormBody(
-        children: [
-          Semantics(
-            liveRegion: true,
-            child: Text('$service is connected to ${done.business}. Taskiem has told your chat, and carries on there.', style: tkFormNow(t)),
+      line: '$service is connected to ${done.business}. Taskiem has told your chat, and carries on there.',
+      footer: TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).pop(true)),
+      children: [
+        if (hooks.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          // What to do now as a warning, each address under it.
+          TkCallout(
+            leading: TkSquare('b-copy', color: look.orange),
+            title: 'Copy ${one ? 'this address' : 'these addresses'} now',
+            sub: 'Paste ${one ? 'it' : 'each'} into $service. ${one ? 'It is' : 'They are'} shown only once.',
+            color: look.orange,
           ),
-          if (hooks.isNotEmpty) ...[
-            // As drawn: what to do now as a warning, each address on a card.
-            TkCallout(
-              leading: TkSquare('copy', color: look.orange),
-              title: 'Copy ${one ? 'this address' : 'these addresses'} now',
-              sub: 'Paste ${one ? 'it' : 'each'} into $service. ${one ? 'It is' : 'They are'} shown only once.',
-              color: look.orange,
-            ),
-            for (final h in hooks)
-              TkFormGroup(
+          for (final h in hooks) ...[
+            const SizedBox(height: 14),
+            tkOnLine(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${h.title}: ${h.where}', style: tkText(size: 13, color: t.muted)),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(12)),
-                    child: SelectableText(h.url, style: tkText(size: 13, lineHeight: 1.4, color: t.text).copyWith(fontFamily: 'monospace', fontFamilyFallback: const ['Menlo', 'Courier', 'Roboto Mono'])),
-                  ),
-                  // As drawn: plain bold words.
-                  Center(
-                    child: TapArea(
-                      child: Semantics(
-                        button: true,
-                        label: _copied.contains(h.trigger) ? 'Copied' : 'Copy the address',
-                        excludeSemantics: true,
-                        onTap: () async {
-                          await Clipboard.setData(ClipboardData(text: h.url));
-                          if (mounted) setState(() => _copied.add(h.trigger));
-                        },
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () async {
-                            await Clipboard.setData(ClipboardData(text: h.url));
-                            if (mounted) setState(() => _copied.add(h.trigger));
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                            child: Text(_copied.contains(h.trigger) ? 'Copied' : 'Copy the address', style: tkText(size: 14, weight: 700, color: t.text)),
-                          ),
-                        ),
-                      ),
-                    ),
+                  Text('${h.title}: ${h.where}', style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+                  const SizedBox(height: 5),
+                  SelectableText(h.url, style: tkText(size: 16.5, weight: 600, lineHeight: 1.4, color: t.text)),
+                  const SizedBox(height: 10),
+                  const TkOpenLine(),
+                  TkInWords(
+                    label: _copied.contains(h.trigger) ? 'Copied' : 'Copy the address',
+                    icon: _copied.contains(h.trigger) ? 'b-check' : 'b-copy',
+                    worded: true,
+                    size: 16,
+                    flush: true,
+                    room: const EdgeInsets.symmetric(vertical: 11),
+                    onTap: () => _copy(h),
                   ),
                 ],
               ),
+            ),
           ],
         ],
-      ),
-      footer: TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(true)),
-    ));
+      ],
+    );
   }
 }

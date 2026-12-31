@@ -20,7 +20,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/customer.dart';
 import 'package:taskiem/chat/door.dart';
 import 'package:taskiem/chat/market.dart' show marketNow;
-import 'package:taskiem/kit/timeline.dart' show TkStageBar;
+import 'package:taskiem/kit/slip.dart' show TkSlipSteps, stampWords;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -77,9 +77,9 @@ Api orderApi(List<Map<String, dynamic>> cards) {
 
 /// The card's bar, as a screen reader hears it.
 String? barLabel(WidgetTester t) {
-  final bars = find.byType(TkStageBar);
+  final bars = find.byType(TkSlipSteps);
   if (bars.evaluate().isEmpty) return null;
-  return t.widget<TkStageBar>(bars.first).label;
+  return t.widget<TkSlipSteps>(bars.first).label;
 }
 
 void main() {
@@ -105,6 +105,7 @@ void main() {
     expect(find.text('Order P-NT5A5Y'), findsNothing, reason: 'not again as a title');
     expect(find.text('₦9,500'), findsOneWidget);
     expect(find.text('2 × Parfait, 1 × Jollof'), findsOneWidget, reason: 'nothing paid yet');
+    expect(find.text('Waiting'), findsOneWidget, reason: 'the stamp, short');
     expect(find.text('Waiting for them to accept'), findsOneWidget);
     expect(barLabel(t), 'Waiting for them to accept. Accepted, Preparing, Ready, On the way, Delivered');
     expect(find.text('Usually ready in about 40 minutes'), findsOneWidget);
@@ -120,9 +121,9 @@ void main() {
     expect(find.text('Preparing'), findsNWidgets(2), reason: 'the pill and its step under the bar');
     expect(find.text('2 × Parfait, 1 × Jollof · paid'), findsOneWidget);
     expect(barLabel(t), 'Preparing: step 2 of 5. Accepted, Preparing, Ready, On the way, Delivered');
-    final bar = t.widget<TkStageBar>(find.byType(TkStageBar));
-    expect([for (final s in bar.stages) s.fill], [1, 1, 0, 0, 0]);
-    expect(bar.now, 1);
+    final bar = t.widget<TkSlipSteps>(find.byType(TkSlipSteps));
+    expect(bar.steps, hasLength(5));
+    expect(bar.at, 1);
     expect(find.text('Usually ready in about 40 minutes'), findsOneWidget);
     expect(find.bySemanticsLabel('View order P-NT5A5Y'), findsOneWidget, reason: 'its foot kept');
     await looks(t, 'order-card-preparing');
@@ -139,8 +140,8 @@ void main() {
     expect(find.text('Ready for pickup'), findsOneWidget);
     expect(find.text('On the way with Bayo'), findsOneWidget);
     expect(find.text('Collected'), findsOneWidget, reason: 'a pickup’s last step');
-    final bars = t.widgetList<TkStageBar>(find.byType(TkStageBar)).toList();
-    expect(bars.map((b) => b.now), unorderedEquals([2, 3]));
+    final bars = t.widgetList<TkSlipSteps>(find.byType(TkSlipSteps)).toList();
+    expect(bars.map((b) => b.at), unorderedEquals([2, 3]));
     expect(find.text('Usually ready in about 40 minutes'), findsNothing, reason: 'only while it is being made');
     await looks(t, 'order-card-ready-on-the-way');
     await drain(t);
@@ -160,7 +161,7 @@ void main() {
         orderCard('P-K3M8Q1', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'rider_phone': '+2348031234567', 'steps': steps(3)}),
       ]), mode: mode);
       expect(find.text('On the way with Bayo'), findsOneWidget, reason: 'once, with Call at its end');
-      expect(find.text('Call'), findsOneWidget);
+      expect(find.text('Call Bayo'), findsOneWidget);
       await snap(t, 'order-card-rider-call-${mode.name}');
       await t.tap(find.bySemanticsLabel('Call Bayo, your rider, on +2348031234567'));
       await t.pump();
@@ -175,7 +176,7 @@ void main() {
       orderCard('P-K3M8Q1', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'steps': steps(3)}),
     ]));
     expect(find.text('On the way with Bayo'), findsOneWidget);
-    expect(find.text('Call'), findsNothing);
+    expect(find.textContaining('Call '), findsNothing);
     await drain(t);
   });
 
@@ -242,8 +243,8 @@ void main() {
       orderCard('P-K3M8Q1', {'stage': 'cancelled', 'name': 'Cancelled and refunded'}, status: 'refunded'),
     ]));
     expect(find.text('Declined'), findsOneWidget);
-    expect(find.text('Cancelled and refunded'), findsOneWidget);
-    expect(find.byType(TkStageBar), findsNothing);
+    expect(find.text(stampWords('Cancelled and refunded')), findsOneWidget);
+    expect(find.byType(TkSlipSteps), findsNothing);
     expect(find.text('2 × Parfait, 1 × Jollof · paid'), findsNothing, reason: 'paid is not said of an order that did not go ahead');
     await looks(t, 'order-card-cancelled');
     await drain(t);
@@ -280,10 +281,10 @@ void main() {
     expect(find.text('On the way with Bayo'), findsOneWidget);
     expect(find.text('Order · P-NT5A5Y'), findsOneWidget);
     expect(find.text('Delivered'), findsWidgets);
-    expect(find.byType(TkStageBar), findsNWidgets(2));
+    expect(find.byType(TkSlipSteps), findsNWidgets(2));
     expect(find.text('Rate your order'), findsNothing);
     expect(find.byType(DoorCard), findsNWidgets(2));
-    expect(find.text('Call'), findsNothing, reason: 'the rider is called from the order’s page there');
+    expect(find.textContaining('Call '), findsNothing, reason: 'the rider is called from the order’s page there');
     await drain(t);
   });
 }

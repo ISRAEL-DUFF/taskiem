@@ -224,14 +224,15 @@ func (s *Server) tellGroupAdmins(r *http.Request, group uuid.UUID, title, body s
 	}
 }
 
-// tellYou is a push of kind you to a person's own devices, with a link.
-func (s *Server) tellYou(ctx context.Context, person uuid.UUID, title, body, link, tag string) {
+// tellYou is a push of kind you to a person's own devices, with a link. It
+// answers whether they have one it can reach.
+func (s *Server) tellYou(ctx context.Context, person uuid.UUID, title, body, link, tag string) (live bool) {
 	if s.Push == nil || !s.Push.Enabled() {
-		return
+		return false
 	}
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		live, err := push.LiveYouTx(ctx, tx, person, s.Push.WebPushOn(), s.Push.FCMOn())
-		if err != nil || !live {
+		var err error
+		if live, err = push.LiveYouTx(ctx, tx, person, s.Push.WebPushOn(), s.Push.FCMOn()); err != nil || !live {
 			return err
 		}
 		if len([]rune(body)) > 160 {
@@ -241,7 +242,9 @@ func (s *Server) tellYou(ctx context.Context, person uuid.UUID, title, body, lin
 	})
 	if err != nil {
 		s.Logger.Warn("people safety: push", "err", err)
+		return false
 	}
+	return live
 }
 
 // closeGroupsDue carries out the group closures whose day came with no

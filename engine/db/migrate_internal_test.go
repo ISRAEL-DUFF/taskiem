@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgproto3"
 )
 
 // emptyDatabase creates a database with nothing in it, dropped when the
@@ -246,5 +249,79 @@ func TestConcurrentIndexMigrationsAreRecognised(t *testing.T) {
 	}
 	if _, _, ok := concurrentMigration("-- +goose NO TRANSACTION\n-- +goose Up\nCREATE INDEX CONCURRENTLY a ON b (c);\nALTER TABLE b ADD COLUMN d int;\n"); ok {
 		t.Error("a migration with an ALTER TABLE counted as a concurrent index migration")
+	}
+}
+
+// busy are tables that are large, or written to all day.
+var busy = regexp.MustCompile(`(?im)^\s*(CREATE\s+(UNIQUE\s+)?INDEX\s+\w[^;]*?\sON|ALTER\s+TABLE)\s+(audit_log|phone_codes|email_verifications|member_mfa|storefront_orders|order_part_refunds|customer_messages|runs|run_events|payments|bill_payments|money_entries|wallet_transfers_in|receive_money|rider_payouts|storefront_media|ai_interactions|platform_messages|api_keys|workflow_versions|users|sessions)\s[^;]*;`)
+
+// TestBusyTablesAreNotLocked: since 01900 no migration holds up a busy
+// table while it builds an index or copies rows: an index on one is built
+// CONCURRENTLY, and its row security stays as it is.
+func TestBusyTablesAreNotLocked(t *testing.T) {
+	sub := mustSub(migrations, "migrations")
+	paths, err := fs.Glob(sub, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if p < "01900" {
+			continue
+		}
+		b, err := fs.ReadFile(sub, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, _ := strings.Cut(string(b), "-- +goose Down")
+		for _, m := range busy.FindAllString(up, -1) {
+			if !strings.Contains(m, "INDEX CONCURRENTLY") && (strings.Contains(m, "INDEX") || force.MatchString(m)) {
+				t.Errorf("%s: %s", p, strings.TrimSpace(m))
+			}
+		}
+	}
+}
+
+// TestMigrateThroughPgBouncer: PgBouncer refuses a connection whose startup
+// message has a parameter it does not track, so migrating through one (a
+// Xenibase project's session pooler) may send only those it does.
+func TestMigrateThroughPgBouncer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	sent := make(chan map[string]string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		be := pgproto3.NewBackend(c, c)
+		m, err := be.ReceiveStartupMessage()
+		if err != nil {
+			return
+		}
+		if s, ok := m.(*pgproto3.StartupMessage); ok {
+			sent <- s.Parameters
+		}
+		be.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "08P01", Message: "that is all this test needs"})
+		_ = be.Flush()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := migrate(ctx, "postgres://owner:pw@"+ln.Addr().String()+"/x?sslmode=disable", DefaultLockTimeout, testMigrations); err == nil {
+		t.Fatal("migrated through a server that refuses everyone")
+	}
+	tracked := map[string]bool{"user": true, "database": true, "application_name": true, "client_encoding": true, "datestyle": true, "timezone": true, "standard_conforming_strings": true}
+	select {
+	case params := <-sent:
+		for k := range params {
+			if !tracked[strings.ToLower(k)] {
+				t.Errorf("startup parameter %s: PgBouncer refuses the connection", k)
+			}
+		}
+	default:
+		t.Fatal("no startup message")
 	}
 }

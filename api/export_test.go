@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,6 +11,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 
+	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -146,3 +148,6 @@ func (s *Server) DeskBriefing(ctx context.Context, l lang.Tag, tenant, user uuid
 	})
 	return out, err
 }
+
+// OpsPermissions is a copy of what each console route needs, for tests.
+func OpsPermissions() map[string]ops.Permission { return maps.Clone(opsPermissions) }

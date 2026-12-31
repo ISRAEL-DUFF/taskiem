@@ -22,6 +22,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/oidc"
 	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/saml"
@@ -898,6 +899,8 @@ func (s *Server) ssoFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errNoMembership), errors.Is(err, errNotMember), errors.Is(err, errSSONotMember):
 		msg = "You are not a member of this organisation in Taskiem. Ask your administrator."
+	case isAccountLocked(err):
+		msg = s.lockedWords(lang.EN)
 	case errors.Is(err, errSSODomain):
 		msg = "This sign-in is not for your email domain."
 	case errors.Is(err, errSSOOwnerUnapproved):

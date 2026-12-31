@@ -1190,7 +1190,13 @@ func TestAgentsRemittance(t *testing.T) {
 	if again := ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 300000, "how": "cash"}, "Idempotency-Key", "cash-1"); again["owed_kobo"] != float64(350000) {
 		t.Fatalf("cash sent twice: %v", again)
 	}
-	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 350000, "how": "cash"}, "Idempotency-Key", "cash-2")
+	// The same from the Pay riders page.
+	for range 2 {
+		if left := ada.must(200, "POST", "/v1/riders/"+rider+"/remit", map[string]any{"amount_kobo": 100000, "how": "cash"}, "Idempotency-Key", "page-1"); left["owed_kobo"] != float64(250000) {
+			t.Fatalf("cash sent twice from Pay riders: %v", left)
+		}
+	}
+	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 250000, "how": "cash"}, "Idempotency-Key", "cash-2")
 	ada.must(400, "PATCH", "/v1/desk/agents/"+rider, map[string]any{})
 	ada.must(404, "PATCH", "/v1/desk/agents/"+uuid.NewString(), map[string]any{"keeps_fee": true})
 	ada.must(200, "PATCH", "/v1/desk/agents/"+rider, map[string]any{"keeps_fee": true})

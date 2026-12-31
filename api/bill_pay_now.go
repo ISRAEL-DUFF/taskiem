@@ -543,27 +543,11 @@ const payNowVoteTries = 5
 
 // billApprovers are the first names of those who approve paying bills.
 func (s *Server) billApprovers(ctx context.Context, tenant uuid.UUID, st billPaySettings) []string {
-	role := st.ApproverRole
-	if role == "" {
-		role = "owner"
-	}
 	var out []string
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM memberships WHERE tenant_id = $1 AND (role = $2 OR role = 'owner')`, tenant, role)
-		if err != nil {
-			return err
-		}
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			var name string
-			if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, id).Scan(&name); err == nil && firstWord(name) != "" {
-				out = append(out, firstWord(name))
-			}
-		}
-		return nil
+		var err error
+		out, err = billApproverNamesTx(ctx, tx, tenant, st)
+		return err
 	}); err != nil {
 		s.Logger.Warn("bills: who approves", "err", err)
 	}

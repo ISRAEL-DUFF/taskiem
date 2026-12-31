@@ -2,11 +2,13 @@ package billing
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/connector"
 )
@@ -38,13 +40,15 @@ func (p *Paystack) auth() map[string]string {
 }
 
 type paystackTxn struct {
-	ID            int64  `json:"id"`
-	Status        string `json:"status"`
-	Reference     string `json:"reference"`
-	Amount        int64  `json:"amount"`
-	Currency      string `json:"currency"`
-	Channel       string `json:"channel"`
-	GatewayMsg    string `json:"gateway_response"`
+	ID            int64      `json:"id"`
+	Status        string     `json:"status"`
+	Reference     string     `json:"reference"`
+	Amount        int64      `json:"amount"`
+	Currency      string     `json:"currency"`
+	Channel       string     `json:"channel"`
+	GatewayMsg    string     `json:"gateway_response"`
+	PaidAt        *time.Time `json:"paid_at"`
+	CreatedAt     *time.Time `json:"created_at"`
 	Authorization *struct {
 		Code     string `json:"authorization_code"`
 		Brand    string `json:"brand"`
@@ -60,6 +64,11 @@ type paystackTxn struct {
 func (t paystackTxn) transaction() Transaction {
 	out := Transaction{Reference: t.Reference, AmountKobo: t.Amount, Currency: t.Currency, Channel: t.Channel,
 		ProviderID: strconv.FormatInt(t.ID, 10), Message: t.GatewayMsg}
+	if t.PaidAt != nil {
+		out.At = *t.PaidAt
+	} else if t.CreatedAt != nil {
+		out.At = *t.CreatedAt
+	}
 	switch t.Status {
 	case "success":
 		out.Status = TxSuccess
@@ -164,4 +173,117 @@ func (p *Paystack) ParseWebhook(h http.Header, body []byte) (WebhookEvent, error
 	}
 	return WebhookEvent{Type: ev.Event, Reference: ev.Data.Reference, Payment: ev.Event == "charge.success",
 		DedupKey: ev.Event + ":" + ev.Data.Reference}, nil
+}
+
+type paystackRefund struct {
+	ID          int64  `json:"id"`
+	Status      string `json:"status"`
+	Amount      int64  `json:"amount"`
+	Reference   string `json:"refund_reference"`
+	MerchantMsg string `json:"merchant_note"`
+}
+
+func (r paystackRefund) state() RefundState {
+	out := RefundState{ID: strconv.FormatInt(r.ID, 10), Says: r.Status, State: RefundSent}
+	switch r.Status {
+	case "processed":
+		out.State = RefundDone
+	case "failed", "reversed":
+		out.State = RefundFailed
+	}
+	return out
+}
+
+// Refund sends a payment back (POST /refund). Its key goes as the refund's
+// reference, which Paystack takes once, and in the note staff see there.
+func (p *Paystack) Refund(ctx context.Context, r Refund) (RefundState, error) {
+	body := map[string]any{"transaction": r.Reference, "amount": r.AmountKobo, "currency": "NGN", "reference": r.Key, "merchant_note": r.Key,
+		"customer_note": "Refund from Taskiem"}
+	var env struct {
+		Status  bool           `json:"status"`
+		Message string         `json:"message"`
+		Data    paystackRefund `json:"data"`
+	}
+	st, err := callJSON(ctx, http.MethodPost, p.base()+"/refund", p.auth(), body, &env)
+	if err != nil {
+		return RefundState{}, fmt.Errorf("paystack: %w", refused(st, err))
+	}
+	if !env.Status || env.Data.ID == 0 {
+		return RefundState{}, fmt.Errorf("paystack: its answer to a refund says neither yes nor no: %s", env.Message)
+	}
+	return env.Data.state(), nil
+}
+
+// FindRefund looks for it among those of its payment (GET /refund), by the
+// note it was asked with, or by Paystack's id.
+func (p *Paystack) FindRefund(ctx context.Context, r Refund) (RefundState, error) {
+	if r.ID != "" {
+		var env struct {
+			Data paystackRefund `json:"data"`
+		}
+		if _, err := callJSON(ctx, http.MethodGet, p.base()+"/refund/"+url.PathEscape(r.ID), p.auth(), nil, &env); err != nil {
+			return RefundState{}, fmt.Errorf("paystack: %w", err)
+		}
+		if env.Data.ID == 0 {
+			return RefundState{}, errors.New("paystack: its answer about a refund has none")
+		}
+		return env.Data.state(), nil
+	}
+	q := url.Values{"perPage": {"100"}, "from": {r.At.Add(-time.Hour).UTC().Format(time.RFC3339)}}
+	for page := 1; page <= maxListPages; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var env struct {
+			Status bool             `json:"status"`
+			Data   []paystackRefund `json:"data"`
+		}
+		if _, err := callJSON(ctx, http.MethodGet, p.base()+"/refund?"+q.Encode(), p.auth(), nil, &env); err != nil {
+			return RefundState{}, fmt.Errorf("paystack: %w", err)
+		}
+		if !env.Status {
+			return RefundState{}, errors.New("paystack: it did not list its refunds")
+		}
+		for _, x := range env.Data {
+			if x.MerchantMsg == r.Key || x.Reference == r.Key {
+				return x.state(), nil
+			}
+		}
+		if len(env.Data) < 100 {
+			return RefundState{}, fmt.Errorf("refund %s: %w", r.Key, ErrNotFound)
+		}
+	}
+	return RefundState{}, errors.New("paystack: more refunds than can be listed at once")
+}
+
+// maxListPages bounds one listing: 10,000 payments of plans in three days.
+const maxListPages = 100
+
+// List is every payment that went through between two times (GET
+// /transaction), a hundred a page.
+func (p *Paystack) List(ctx context.Context, from, to time.Time) ([]Transaction, error) {
+	out := []Transaction{}
+	q := url.Values{"status": {"success"}, "from": {from.UTC().Format(time.RFC3339)}, "to": {to.UTC().Format(time.RFC3339)}, "perPage": {"100"}}
+	for page := 1; page <= maxListPages; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var env struct {
+			Status  bool          `json:"status"`
+			Message string        `json:"message"`
+			Data    []paystackTxn `json:"data"`
+			Meta    struct {
+				PageCount int `json:"pageCount"`
+			} `json:"meta"`
+		}
+		if _, err := callJSON(ctx, http.MethodGet, p.base()+"/transaction?"+q.Encode(), p.auth(), nil, &env); err != nil {
+			return nil, fmt.Errorf("paystack: %w", err)
+		}
+		if !env.Status {
+			return nil, fmt.Errorf("paystack: listing payments: %s", env.Message)
+		}
+		for _, t := range env.Data {
+			out = append(out, t.transaction())
+		}
+		if len(env.Data) == 0 || env.Meta.PageCount > 0 && page >= env.Meta.PageCount || env.Meta.PageCount == 0 && len(env.Data) < 100 {
+			return out, nil
+		}
+	}
+	return nil, errors.New("paystack: more payments than can be listed at once")
 }

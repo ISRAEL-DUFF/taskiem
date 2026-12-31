@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // EventDomainUnverified is sent to the app that owned a custom domain when
@@ -83,10 +84,13 @@ func (c *DomainChecker) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 10 * time.Minute
 	}
+	jobwatch.Began(ctx, c.Pool, c.log(), jobwatch.PartnerSites)
 	for {
-		if err := c.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := c.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			c.log().Error("custom domain checks", "err", err)
 		}
+		jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.PartnerSites, err)
 		select {
 		case <-ctx.Done():
 			return nil

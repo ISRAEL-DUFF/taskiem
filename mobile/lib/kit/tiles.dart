@@ -2,7 +2,7 @@
 // and the New Smarto sheet, docs/spec/saved-smart-objects.md §16): an
 // account sand, a phone green, an email blue, an address amber, each with
 // its icon, what it is and how many; one not known yet a dashed "Add". And
-// the filled buttons under them, each with its word below.
+// what can be done with them, a green icon over each word, nothing filled.
 
 import 'dart:ui' show PathMetric;
 
@@ -12,6 +12,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart' show TkPress;
+import 'motion.dart';
 import 'tap_area.dart';
 
 /// One tile. [title] null: not known yet, drawn dashed with "Add".
@@ -45,8 +46,11 @@ class TkFactTile extends StatelessWidget {
         onTap: onTap,
         child: CustomPaint(
           foregroundPainter: add ? _Dashes(t.muted.withValues(alpha: 0.55)) : null,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 98),
+          // One just added fills with its colour.
+          child: AnimatedContainer(
+            duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 260),
+            curve: Tk.ease,
+            constraints: const BoxConstraints(minHeight: 92),
             padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
             decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(16)),
             child: Column(
@@ -117,48 +121,51 @@ class TkTileGrid extends StatelessWidget {
   }
 }
 
-/// Up to four filled buttons in one row, each an icon with its word under
-/// it: what can be done with what the card shows.
+/// Up to four things to do in one row, each a green icon over its word: what
+/// can be done with what the card shows. Two and two at a large text size.
 class TkDoRow extends StatelessWidget {
   const TkDoRow(this.items, {super.key});
   final List<({String label, String icon, String said, VoidCallback onTap})> items;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final across = MediaQuery.textScalerOf(context).scale(10) > 13 ? 2 : 4;
+    return Column(
       children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: TapArea(
-              child: Semantics(
-                button: true,
-                label: items[i].said,
-                onTap: items[i].onTap,
-                excludeSemantics: true,
-                child: TkPress(
-                  onTap: items[i].onTap,
-                  child: Column(
-                    children: [
-                      Container(
-                        height: 42,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, borderRadius: BorderRadius.circular(14)),
-                        child: TkIcon(items[i].icon, size: 21, stroke: 2, color: dark ? t.brandDarkText : t.brandDark),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(items[i].label, textAlign: TextAlign.center, style: tkText(size: 12.5, weight: 600, lineHeight: 1.25, color: t.text)),
-                    ],
-                  ),
-                ),
-              ),
+        for (var i = 0; i < items.length; i += across)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [for (var j = i; j < i + across && j < items.length; j++) Expanded(child: _one(context, items[j]))],
+          ),
+      ],
+    );
+  }
+
+  Widget _one(BuildContext context, ({String label, String icon, String said, VoidCallback onTap}) x) {
+    final ink = TkLook.of(context).accent;
+    return TapArea(
+      child: Semantics(
+        button: true,
+        label: x.said,
+        onTap: x.onTap,
+        excludeSemantics: true,
+        child: TkPress(
+          scale: 0.94,
+          onTap: x.onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TkIcon(x.icon, size: 22, stroke: 1.9, color: ink),
+                const SizedBox(height: 4),
+                Text(x.label, textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 600, lineHeight: 1.25, color: ink)),
+              ],
             ),
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }

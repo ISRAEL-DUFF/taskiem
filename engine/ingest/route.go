@@ -111,7 +111,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		}
 		out["signalled"], out["duplicate"] = len(woke), !fresh
 	}
-	n, started, ok := h.deliverNormalised(ctx, w, r, t, ev)
+	normal, n, started, ok := h.deliverNormalised(ctx, w, r, t, ev)
 	if !ok {
 		return nil, false
 	}
@@ -142,7 +142,7 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: runTrig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup,
-			Throttled: t.throttled, TriggerPII: triggerPII(ev),
+			Throttled: t.throttled, TriggerPII: triggerPII(ev), WhenUnpaid: eventUnpaid(normal),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)
@@ -299,6 +299,17 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return !g.soft.Allow(), true, true
 }
 
+// eventUnpaid is what a run the normalised event starts does on an unpaid
+// plan: a customer's payment is still acted on until orders stop.
+func eventUnpaid(event string) runtime.WhenUnpaid {
+	switch event {
+	case "payment.received", "virtual_account.credited", "pos.sale":
+		// Paid online, into an account number, or on the card machine.
+		return runtime.UnpaidUntilOrdersStop
+	}
+	return runtime.UnpaidRefused
+}
+
 // normalEvent is a rail's normalised event read out of a delivery.
 type normalEvent struct {
 	name   string
@@ -386,18 +397,19 @@ func (h *Handler) refuseSuspended(ctx context.Context, w http.ResponseWriter, r 
 // await_settlement waits on paystack@1:payout.settled correlated on the
 // payout_id, whichever rail it is), and as a new run of every workflow
 // whose capability_event trigger lists it. It reports the runs it woke and
-// started; on failure it has answered the delivery.
-func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (int, []uuid.UUID, bool) {
+// started; on failure it has answered the delivery. The name is the
+// normalised event's, "" for none.
+func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, r *http.Request, t target, ev eventItem) (string, int, []uuid.UUID, bool) {
 	n, err := h.normalised(ctx, t, ev)
 	if err == nil && n != nil {
 		err = h.recordMoney(ctx, t, ev, n)
 	}
 	if err != nil {
 		h.unavailable(w, r, err)
-		return 0, nil, false
+		return "", 0, nil, false
 	}
 	if n == nil {
-		return 0, nil, true // the trigger's own signal went out
+		return "", 0, nil, true // the trigger's own signal went out
 	}
 	name, spec, fields, body := n.name, n.spec, n.fields, n.body
 	woken := 0
@@ -407,7 +419,7 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 			map[string]any{"event": name, "fields": fields})
 		if err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		woken = len(woke)
 	}
@@ -423,15 +435,15 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		run, _, err := h.Store.StartRun(ctx, runtime.StartRequest{
 			TenantID: t.tenant, WorkflowID: s.workflow, Version: s.version, Environment: ev.env,
 			Trigger: trig, StartedBy: "connector:" + ev.ref, TriggerID: "event/" + s.workflow.String() + "/" + ev.env, DedupKey: ev.dedup + ":" + name,
-			Throttled: t.throttled,
+			Throttled: t.throttled, WhenUnpaid: eventUnpaid(name),
 		})
 		if le, ok := runtime.IsLimit(err); ok {
 			limited(w, le)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		if errors.Is(err, runtime.ErrTenantSuspended) {
 			h.suspended(w, r, t.tenant)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
 			h.Logger.Warn("event not started: capability", "tenant", t.tenant, "workflow", s.workflow, "env", ev.env, "err", ce.Error())
@@ -439,11 +451,11 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		}
 		if err != nil {
 			h.unavailable(w, r, err)
-			return 0, nil, false
+			return "", 0, nil, false
 		}
 		runs = append(runs, run.ID)
 	}
-	return woken, runs, true
+	return name, woken, runs, true
 }
 
 func asList(v any) []string {

@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/payouts"
 )
 
 // Taking an item off an order (a busy day of orders, phase 5: "We're out
@@ -193,13 +194,25 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 	}
 	if out.RefundHow == "card" {
 		name, _ := paystackConnection(connection)
-		_, rerr := o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, out.RefundKobo, out.Name+" taken off "+reference)
+		rerr := o.payoutsHeld(ctx, tenant)
+		var held *payouts.Held
+		switch {
+		case errors.As(rerr, &held):
+		case rerr != nil:
+			// Not known, and nothing was sent.
+			rerr = fmt.Errorf("%w: %w", effects.ErrFatal, rerr)
+		default:
+			_, rerr = o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, out.RefundKobo, out.Name+" taken off "+reference)
+		}
 		status, note := "refunded", ""
 		switch {
 		case rerr == nil:
 		case errors.Is(rerr, effects.ErrFatal):
 			// Refused: no money moved. The owner sends it.
 			status, note = "failed", "Paystack did not make the refund ("+rerr.Error()+"). Send it back by hand and mark it sent."
+			if held != nil {
+				note = held.Error() + " Once payments are back on, send the refund from your Paystack dashboard and mark it sent."
+			}
 		default:
 			// No answer: it may have been made. Never tried again here (a
 			// second try could pay twice): the owner looks before sending.

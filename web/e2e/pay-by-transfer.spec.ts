@@ -9,7 +9,7 @@ import { axe, describe } from "./a11y";
 test.use({ bypassCSP: true, viewport: { width: 390, height: 844 } });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 async function signUp(page: Page, tenant: string) {
@@ -226,6 +226,7 @@ test("a customer pays an invoice by transfer from their chat with a business", a
     businesses: [],
   };
   const chat = { id: "c1", business: "b1", name: "Bola Stores", last: "Invoice", last_mine: false, last_at: now, unread: 0, muted: false, archived: false, blocked: false, blocked_you: false, offers: "no", ask_offers: false, hours: { open: true, line: "Open now" }, lines: ["app"] };
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
   await page.route(/\/v1\/me\/chats(\?|$)/, (r) => r.fulfill(json({ chats: [chat], unread: 0 })));

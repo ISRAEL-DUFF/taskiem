@@ -139,11 +139,12 @@ void main() {
   testWidgets('The card: how paid, the total, what was sold, the low item; pictured', (t) async {
     final a = api();
     await pump(t, a.auth);
-    expect(find.text('Sale · S-7QX4KD'), findsOneWidget);
+    expect(find.text('Sale S-7QX4KD'), findsOneWidget);
     expect(find.text('Cash'), findsOneWidget);
     expect(find.text('₦144,000'), findsOneWidget);
-    expect(find.text('3 Rice, 25kg bag at ₦48,000'), findsOneWidget);
-    expect(find.text('Rice, 25kg bag: 3 left · you reorder at 5'), findsOneWidget);
+    expect(find.text('3 Rice, 25kg bag', findRichText: true), findsOneWidget);
+    expect(find.text('at ₦48,000', findRichText: true), findsOneWidget);
+    expect(find.text('Rice, 25kg bag: 3 left. You reorder at 5', findRichText: true), findsOneWidget);
     expect(find.textContaining('Garri'), findsNothing);
     expect(find.text('See the sale'), findsOneWidget);
     expect(find.text('Send receipt'), findsOneWidget);
@@ -155,7 +156,7 @@ void main() {
     final a = api();
     await pump(t, a.auth, card: {..._card, 'paid_how': 'pos', 'left': <Object>[]});
     expect(find.text('POS'), findsOneWidget);
-    expect(find.textContaining('you reorder at'), findsNothing);
+    expect(find.textContaining('ou reorder at', findRichText: true), findsNothing);
   });
 
   testWidgets('See the sale opens its page, read from the sale', (t) async {

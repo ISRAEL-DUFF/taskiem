@@ -522,11 +522,11 @@ func (o *Orders) CheckBookings(ctx context.Context) error {
 	errs := []error{o.ProcessChanges(ctx)}
 	rows, err := o.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_storefront_booking_tenants()`)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have bookings: %w", errors.Join(append(errs, err)...)) // the round's own failure, not a tenant's
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have bookings: %w", errors.Join(append(errs, err)...))
 	}
 	for _, t := range tenants {
 		if err := o.sweepTenant(ctx, t); err != nil {

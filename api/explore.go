@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/discover"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -31,6 +32,7 @@ func (s *Server) exploreRoutes(r chi.Router) {
 	r.Get("/explore", s.explore)
 	r.Get("/explore/areas", s.exploreAreas)
 	r.Get("/explore/{business}", s.exploreProfile)
+	r.With(s.need(PermTableEdit)).Post("/explore/{business}/shop", s.openShop)
 	r.Get("/explore/{business}/logo", s.exploreLogo)
 	r.Get("/explore/{business}/photos/{photo}", s.explorePhoto)
 }
@@ -430,10 +432,13 @@ func (s *Server) RescoreExplore(ctx context.Context) (int, error) {
 func (s *Server) runExploreScores(ctx context.Context) {
 	tick := time.NewTicker(exploreScoresEvery)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.ExploreScores)
 	for {
-		if _, err := s.RescoreExplore(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.RescoreExplore(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("explore: scores", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.ExploreScores, err)
 		select {
 		case <-ctx.Done():
 			return

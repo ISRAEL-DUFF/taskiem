@@ -22,6 +22,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/chat/tools_tray.dart' show ToolsTray;
 
 /// Films run only when VIDEO_DIR is set.
 final bool filming = (Platform.environment['VIDEO_DIR'] ?? '').isNotEmpty;
@@ -112,6 +113,12 @@ class Film {
   Future<void> tap(Finder target, {double then = 0.0}) async {
     // A tap on another field keeps the keyboard up; any other tap drops it first.
     if (_kbUp && _kbTyped && !_isField(target)) await _slideKeyboard(false);
+    // A tool on the tray's next page: swiped to, as a person does.
+    final tray = find.byType(ToolsTray);
+    for (var i = 0; i < 3 && target.evaluate().isEmpty && tray.evaluate().isNotEmpty; i++) {
+      await drag(tray, const Offset(-260, 0), seconds: 0.35);
+      await play(0.7);
+    }
     final at = t.getCenter(target.first);
     _cues.add({'kind': 'tap', 't': now, 'x': at.dx, 'y': at.dy});
     await play(0.2);

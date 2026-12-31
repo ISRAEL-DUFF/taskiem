@@ -14,6 +14,8 @@ import 'package:taskiem/chat/stock_items.dart' show CountedBySheet;
 import 'package:taskiem/api/transport.dart' show ApiError, Offline;
 import 'package:taskiem/chat/attachments.dart' show PickedFile;
 import 'package:taskiem/kit/forms.dart';
+import 'package:taskiem/kit/mobile.dart' show TkFormSheet;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -109,7 +111,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkSheet(title: 'Product', body: form(chats, said))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: TkSheet(title: 'Product', body: form(chats, said)))));
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
@@ -168,20 +170,33 @@ void main() {
       ],
     };
     final r = await open(t, (chats, said) => ProductForm(auth: chats.auth, item: cake, onSaved: said.add, onCancel: () {}));
-    expect(find.text('Up to a number, or none'), findsOneWidget);
+    expect(find.text('Choose up to 1 · Candles ₦500, Gift wrap'), findsOneWidget);
     await looks(t, 'product-choices');
-    await t.tap(find.text('Add another group of choices'));
-    await t.pump();
+    // A group on its sheet: how many, each choice with what it adds.
+    await t.tap(find.bySemanticsLabel('Change Extras'));
+    await t.pumpAndSettle();
+    expect(find.text('Up to a number, or none'), findsOneWidget);
+    await looks(t, 'product-choices-sheet');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Add another group'));
+    await t.tap(find.text('Add another group'));
+    await t.pumpAndSettle();
+    // The new group: its name, then two choices (name, adds) each.
+    final boxes = find.descendant(of: find.byType(TkFormSheet), matching: find.byType(EditableText));
+    await t.enterText(boxes.at(1), 'Small');
+    await t.enterText(boxes.at(3), 'Large');
+    await t.enterText(boxes.at(4), '1,000');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
     // A group with no name: not sent, said why.
     expect(find.text('Give each group of choices a name, such as Size or Extras.'), findsOneWidget);
-    final boxes = find.byType(EditableText);
-    final n = boxes.evaluate().length;
-    // The new group: its name, then two choices (name, adds) each.
-    await t.enterText(boxes.at(n - 5), 'Size');
-    await t.enterText(boxes.at(n - 4), 'Small');
-    await t.enterText(boxes.at(n - 2), 'Large');
-    await t.enterText(boxes.at(n - 1), '1,000');
-    await t.pump();
+    await t.ensureVisible(find.bySemanticsLabel('Change group 2'));
+    await t.tap(find.bySemanticsLabel('Change group 2'));
+    await t.pumpAndSettle();
+    await t.enterText(boxes.at(0), 'Size');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Save changes'));
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -196,11 +211,12 @@ void main() {
   testWidgets('add product: its category from the ones used; the line it posts', (t) async {
     final r = await open(t, (chats, said) => ProductAdd(auth: chats.auth, onSaved: said.add));
     expect(find.bySemanticsLabel('Add product'), findsOneWidget);
+    await looks(t, 'product-add');
     await t.enterText(find.byType(EditableText).first, 'Garri');
     await t.tap(find.bySemanticsLabel('Grains · 2'));
     await t.pump();
     await t.enterText(find.bySemanticsLabel(RegExp('^Price in naira')), '32,000');
-    await t.enterText(find.byType(EditableText).at(3), 'bag');
+    await t.enterText(find.byType(EditableText).at(2), 'bag');
     await t.tap(find.bySemanticsLabel('One more'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Add product'));
@@ -218,7 +234,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Grains · 2'));
     await t.pump();
     await t.enterText(find.bySemanticsLabel(RegExp('^Price in naira')), '32,000');
-    await t.enterText(find.byType(EditableText).at(3), 'bag');
+    await t.enterText(find.byType(EditableText).at(2), 'bag');
     final count = find.descendant(of: find.byType(TkStepper), matching: find.byType(EditableText));
     await t.enterText(count, '3');
     await t.pump();
@@ -284,9 +300,9 @@ void main() {
     await t.pumpAndSettle();
     await expectPressable(t);
     final sheet = find.byType(CountedBySheet);
-    final pick = find.descendant(of: sheet, matching: find.byType(TkPickBox));
-    expect(find.descendant(of: pick, matching: find.text('Rice')), findsOneWidget, reason: 'the one counting it now');
-    await t.tap(pick);
+    expect(find.descendant(of: sheet, matching: find.text('20 bags now')), findsOneWidget, reason: 'the one counting it now');
+    await looks(t, 'counted-by');
+    await t.tap(find.descendant(of: sheet, matching: find.text('Change')));
     await t.pumpAndSettle();
     // The choices: not a size's stock item.
     expect(find.text('Ankara shirt (L)'), findsNothing);

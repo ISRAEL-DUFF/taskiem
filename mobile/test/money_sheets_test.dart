@@ -10,10 +10,13 @@ import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/money_sheets.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'guidelines.dart';
 import 'support.dart';
 
@@ -91,11 +94,11 @@ void main() {
     http.Response ok(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
     final chats = ChatsData(
       f.auth(also: (req) async {
-        final own = await also?.call(req);
         if (req.method != 'GET') {
           sent.add('${req.method} ${req.url.path} ${req.body}');
           keys.add(req.headers['Idempotency-Key'] ?? '');
         }
+        final own = await also?.call(req);
         if (own != null) return own;
         if (req.method == 'GET' && req.url.path == '/v1/bills/pay') return ok({'workflow_id': 'W1', 'connection': 'paystack', 'approver_role': 'owner'});
         if (req.method == 'GET' && req.url.path == '/v1/invoices') return ok({'invoices': [_invoice, {..._invoice, 'id': 'I2', 'number': 'INV-0043', 'status': 'paid', 'due_kobo': 0}]});
@@ -106,7 +109,7 @@ void main() {
       }),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkSheet(title: 'Sheet', body: body(chats, lines.add))));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: TkSheet(title: 'Sheet', body: body(chats, lines.add))))));
     await settle(t);
     return (sent: sent, keys: keys, lines: lines);
   }
@@ -116,10 +119,11 @@ void main() {
     expect(find.text('₦35,000'), findsOneWidget);
     expect(find.text('To pay · due 20 Nov 2026'), findsOneWidget);
     expect(find.textContaining('₦10,000 of ₦45,000 paid'), findsOneWidget);
+    await looks(t, 'tool-invoice');
     await t.tap(find.bySemanticsLabel('Record a payment'));
     await t.pump();
     expect(find.text('35000'), findsOneWidget, reason: 'what is due, already in');
-    await t.tap(find.bySemanticsLabel('How: In cash'));
+    await t.tap(find.bySemanticsLabel('In cash'));
     await t.pumpAndSettle();
     await t.tap(find.text('By transfer'));
     await t.pumpAndSettle();
@@ -140,7 +144,7 @@ void main() {
     expect(r.sent.single, 'POST /v1/invoices/I1/send {}');
     expect(r.lines.single, 'Sent a reminder for INV-0042');
     r = await open(t, (c, saved) => InvoiceView(auth: c.auth, invoice: _invoice, onSaved: saved));
-    await t.tap(find.bySemanticsLabel('Cancel invoice'));
+    await t.tap(find.bySemanticsLabel('Cancel the invoice'));
     await t.pump();
     await t.enterText(find.byType(EditableText), 'Made by mistake');
     await t.pump();
@@ -185,6 +189,7 @@ void main() {
     expect(r.sent.single, 'POST /v1/bills/B1/pay {}');
     expect(r.lines.single, 'Paying INV-0104 from Taskiem');
     r = await open(t, (c, saved) => BillView(auth: c.auth, bill: _bill, onSaved: saved));
+    await looks(t, 'tool-bill');
     await t.tap(find.bySemanticsLabel('Question it'));
     await t.pump();
     await t.enterText(find.byType(EditableText), 'Ten bags were torn');
@@ -231,9 +236,10 @@ void main() {
     );
     expect(find.text('+₦35,000'), findsOneWidget);
     expect(find.text('TRF123'), findsOneWidget);
+    await looks(t, 'tool-money');
     await t.tap(find.bySemanticsLabel('Match to an invoice'));
     await settle(t);
-    await t.tap(find.bySemanticsLabel('The invoice it pays: Choose an invoice'));
+    await t.tap(find.byType(TkPickBox));
     await t.pumpAndSettle();
     expect(find.textContaining('INV-0043'), findsNothing, reason: 'paid: not offered');
     await t.tap(find.text('INV-0042 · Bisi Okafor · ₦35,000 to pay'));
@@ -273,6 +279,8 @@ void main() {
     await t.enterText(boxes.at(1), 'Diesel for the generator');
     await t.enterText(boxes.at(2), 'Total');
     await t.pump();
+    await looks(t, 'tool-money-add');
+    await t.pump();
     await t.tap(find.bySemanticsLabel('Add it'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/money/entries {"kind":"expense","amount_kobo":1200000,"description":"Diesel for the generator","occurred_at":"2026-11-12","vendor":"Total"}');
@@ -291,8 +299,29 @@ void main() {
       InvoiceAdd(auth: chats.auth, onSaved: (_) {}),
       MoneyAdd(auth: chats.auth, onSaved: (_) {}),
     ]) {
-      await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: TkSheet(title: 'Sheet', body: w)), drive: settle);
+      await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: TkAppLook(child: TkOpen(child: TkSheet(title: 'Sheet', body: w)))), drive: settle);
     }
+  });
+
+  testWidgets('a payment recorded after a dropped answer: the same key; the amount corrected, another', (t) async {
+    final r = await open(
+      t,
+      (c, saved) => InvoiceView(auth: c.auth, invoice: _invoice, onSaved: saved),
+      also: (req) async => req.method == 'POST' ? throw http.ClientException('connection reset') : null,
+    );
+    await t.tap(find.bySemanticsLabel('Record a payment'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record ₦35,000'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Record ₦35,000'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '20000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record ₦20,000'));
+    await settle(t);
+    expect(r.keys.length, 3);
+    expect(r.keys[1], r.keys[0]);
+    expect(r.keys[2], isNot(r.keys[0]), reason: 'with the old key the old amount would stand');
   });
 }
 

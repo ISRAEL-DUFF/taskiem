@@ -187,7 +187,7 @@ describe("statuses and outcomes", () => {
     expect(needsOkWords("")).toBe("It waits for the owner's OK in Approvals.");
   });
   it("says how it ended", () => {
-    expect(outcomeWords({ ...base, status: "paid", fee_kobo: 2500 })).toBe("Received by the bank. The fee was ₦25.");
+    expect(outcomeWords({ ...base, status: "paid", fee_kobo: 2500 })).toBe("Received. The fee was ₦25.");
     expect(outcomeWords({ ...base, status: "failed", reason: "account closed" })).toBe("Not paid: account closed. Any money taken is returned to your balance.");
     expect(outcomeWords({ ...base, status: "cancelled" })).toBe("Cancelled before it was sent. Nothing was paid.");
   });

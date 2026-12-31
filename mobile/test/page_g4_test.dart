@@ -206,9 +206,10 @@ void main() {
     ];
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'desk', backLabel: 'Back to Pages')));
     await settle(t);
-    expect(find.text('Open'), findsOneWidget);
-    expect(find.text('Doing'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    // Each column twice: counted on the green, and heading its cards.
+    expect(find.text('Open'), findsNWidgets(2));
+    expect(find.text('Doing'), findsNWidgets(2));
+    expect(find.text('Done'), findsNWidgets(2));
     expect(find.text('Printer jam'), findsOneWidget);
     expect(find.text('Nothing here'), findsOneWidget, reason: 'Doing has no card');
     expect(find.text('Tap a card to move it to another column.'), findsNothing, reason: 'under ⋯, About this page');
@@ -228,11 +229,12 @@ void main() {
     await t.tap(find.text('Printer jam'));
     await settle(t);
     expect(find.text('Open it'), findsOneWidget);
-    expect(find.text('Move to Doing'), findsOneWidget);
-    expect(find.text('Move to Done'), findsOneWidget);
-    expect(find.text('Move to Open'), findsNothing);
+    expect(find.text('Move to'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Move to Doing')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Move to Done')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Move to Open')), findsNothing);
     await looks(t, 'page-board-menu');
-    await t.tap(find.text('Move to Doing'));
+    await t.tap(find.bySemanticsLabel(RegExp('Move to Doing')));
     await settle(t);
     expect(acts.single, {'block': 'board', 'row': '1', 'action': 0, 'to': 'doing'});
     // The move tool's form, filled in from the card and the column.
@@ -291,8 +293,12 @@ void main() {
     expect(find.text('Tap a card to move it to another column.'), findsNothing);
     await t.tap(find.text('Printer jam'));
     await settle(t);
-    // Its card opens straight away: nothing else to do with it.
-    expect(find.text('Move to Doing'), findsNothing);
+    // No column to move it to, and why.
+    expect(find.text('Move to'), findsNothing);
+    expect(find.text('Only managers can use Move ticket.'), findsNWidgets(2));
+    await looks(t, 'page-board-locked');
+    await t.tap(find.text('Open it'));
+    await settle(t);
     expect(find.text('Customer'), findsOneWidget);
   });
 
@@ -309,13 +315,15 @@ void main() {
     expect(find.text('Spent by week'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Spent by week\. Highest ₦4,500 \(Week of 17 November\)')), findsWidgets);
     // The latest first: the week now.
-    expect(find.text('Week of 24 November  ₦1,200', findRichText: true), findsOneWidget);
+    expect(find.text('Week of 24 November'), findsOneWidget);
+    expect(find.text('₦1,200'), findsOneWidget);
     for (final l in ['3 Nov', '10 Nov', '17 Nov', '24 Nov']) {
       expect(find.text(l), findsOneWidget);
     }
     await t.tap(find.bySemanticsLabel('Week of 17 November: ₦4,500'));
     await settle(t);
-    expect(find.text('Week of 17 November  ₦4,500', findRichText: true), findsOneWidget);
+    expect(find.text('Week of 17 November'), findsOneWidget);
+    expect(find.text('₦4,500'), findsOneWidget);
     await looks(t, 'page-chart');
     await snap(t, 'page-chart');
     await t.tap(find.text('See the figures'));

@@ -9,7 +9,8 @@ import 'package:flutter/widgets.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkCta, TkSheet, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkCta, TkSheet;
 import '../kit/time_wheel.dart';
 import '../theme/theme.dart';
 
@@ -106,13 +107,13 @@ DateTime _lagosDay(DateTime now) {
 
 /// "When is it due?": the day, and a time of it if wanted. Null when
 /// closed; `on: ''` when the due date was taken off.
-Future<DuePick?> pickDue(BuildContext context, {String on = '', String at = '', DateTime? now}) => showTkSheet<DuePick>(
+Future<DuePick?> pickDue(BuildContext context, {String on = '', String at = '', DateTime? now}) => showTkOpenSheet<DuePick>(
   context,
-  (_) => TkAppLook(child: _DueSheet(on: on, at: at, now: now ?? DateTime.now())),
+  (_) => _DueSheet(on: on, at: at, now: now ?? DateTime.now()),
 );
 
 /// A time of day alone, on its wheel; null when closed.
-Future<String?> pickClock(BuildContext context, String at) => showTkSheet<String>(context, (_) => TkAppLook(child: _ClockSheet(at: at.isEmpty ? dueTimeFirst : at)));
+Future<String?> pickClock(BuildContext context, String at) => showTkOpenSheet<String>(context, (_) => _ClockSheet(at: at.isEmpty ? dueTimeFirst : at));
 
 Widget _fitted(String title, List<Widget> children, Widget foot) => TkSheet(
   title: title,
@@ -176,10 +177,18 @@ class _DueSheetState extends State<_DueSheet> {
     [
       DueRow(icon: 'b-calendar', title: dueLong(_on), what: 'the date', onChange: _change),
       const SizedBox(height: 14),
-      dueLabel(context, 'Due by'),
-      const SizedBox(height: 8),
-      DueByChips(timed: _timed, onPick: (v) => setState(() => _timed = v)),
-      if (_timed) ...[const SizedBox(height: 12), TkTimeWheel(value: _at, onChanged: (v) => _at = v)],
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            dueLabel(context, 'Due by'),
+            const SizedBox(height: 8),
+            DueByChips(timed: _timed, onPick: (v) => setState(() => _timed = v)),
+            if (_timed) ...[const SizedBox(height: 12), TkTimeWheel(value: _at, onChanged: (v) => _at = v)],
+          ],
+        ),
+      ),
       if (widget.on.isNotEmpty) ...[
         const SizedBox(height: 6),
         TkTextButton(label: 'No due date', quiet: true, onTap: () => Navigator.of(context).pop((on: '', at: ''))),

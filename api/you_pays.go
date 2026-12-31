@@ -745,7 +745,7 @@ func youPaysTheirs(err error) bool {
 		return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 	}
 	switch pr.code {
-	case "no_wallet", "wallet_closed", "on_hold", "no_provider", "tier_limit", "over_daily_limit", "short", "amount", "purpose", "note", "from", "key_reused":
+	case "no_wallet", "wallet_closed", "on_hold", "payouts_held", "no_provider", "tier_limit", "over_daily_limit", "short", "amount", "purpose", "note", "from", "key_reused":
 		return false
 	}
 	return true

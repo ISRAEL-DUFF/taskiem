@@ -13,6 +13,9 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart' show ApiError, Offline;
 import 'boxes.dart' show TkBoxes, TkWaitingBox;
 import 'kit.dart';
+import 'open.dart';
+import 'open_money.dart' show TkWordsFoot;
+import 'icon.dart' show TkIcon;
 import 'sheet.dart';
 import 'tap_area.dart';
 import '../theme/look.dart';
@@ -59,7 +62,12 @@ class TkToolForm extends StatefulWidget {
     this.ready = true,
     this.canEdit = true,
     this.onCancel,
+    this.under = false,
   });
+
+  /// The open look: Cancel under Save, in a sheet of its own; else beside it,
+  /// at the foot of a whole page.
+  final bool under;
   final List<Widget> children;
   final Saver save;
   final void Function(String? line) onSaved;
@@ -94,7 +102,7 @@ class _TkToolFormState extends State<TkToolForm> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final go = _busy || !widget.ready ? null : _submit;
-    final words = _busy ? 'Saving…' : (widget.onCancel != null && widget.saveWords == 'Save' ? 'Save changes' : widget.saveWords);
+    final words = _busy ? 'Saving…' : (widget.onCancel != null && !widget.under && widget.saveWords == 'Save' ? 'Save changes' : widget.saveWords);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -109,12 +117,21 @@ class _TkToolFormState extends State<TkToolForm> {
           ),
         ),
         TkSheetFoot(
+          line: TkOpen.on(context) && widget.onCancel != null && !widget.under,
           child: !widget.canEdit
               ? Text(
                   'You can see this. Changing it needs someone who may edit it.',
                   textAlign: TextAlign.center,
                   style: tkText(size: 14, color: t.muted),
                 )
+              : widget.onCancel != null && TkOpen.on(context)
+              ? widget.under
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [TkCta(label: words, onTap: go), const SizedBox(height: 6), TkGhostButton(label: 'Cancel', onTap: widget.onCancel)],
+                      )
+                    : TkWordsFoot(label: 'Cancel', onTap: widget.onCancel, cta: TkCta(label: words, onTap: go))
               : widget.onCancel != null
               // `.tk-form-foot-two`: Cancel as wide as its words, Save the rest.
               ? Row(
@@ -193,21 +210,24 @@ class TkFormRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Row(
+    final open = TkOpen.on(context);
+    final row = Row(
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: tkText(size: 15, weight: 600, color: t.text)),
-              if (sub != null) Text(sub!, style: tkText(size: 13, color: t.muted)),
+              Text(title, style: open ? tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text) : tkText(size: 15, weight: 600, color: t.text)),
+              if (sub != null) Text(sub!, style: open ? tkText(size: 14, lineHeight: 1.42, color: t.muted) : tkText(size: 13, color: t.muted)),
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: open ? 16 : 12),
         trailing,
       ],
     );
+    // The open look: a row of the page, as the others (a [TkSection]'s).
+    return open ? Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 15), child: row) : row;
   }
 }
 
@@ -220,10 +240,16 @@ class TkSwitchRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => TkFormRow(
-    title: label,
-    sub: hint,
-    trailing: TkSwitch(label: label, on: on, onChanged: onChanged),
+  Widget build(BuildContext context) => GestureDetector(
+    // A finger on its words turns it too; a screen reader has the switch.
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: onChanged == null ? null : () => onChanged!(!on),
+    child: TkFormRow(
+      title: label,
+      sub: hint,
+      trailing: TkSwitch(label: label, on: on, onChanged: onChanged),
+    ),
   );
 }
 
@@ -233,8 +259,17 @@ class TkSwitchRow extends StatelessWidget {
 /// yet typed: nothing changes, and the number comes back when the box is
 /// left empty.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under, this.onCleared, this.mayBlank = false, this.blank = false});
   final String label;
+
+  /// It may be left with no number at all (days present, not known):
+  /// [blank] while it is, and [onCleared] told so.
+  final bool mayBlank, blank;
+
+  /// The open look: the one figure a sheet is about, large between its − and
+  /// +, [under] it what it comes to ("2 fewer than now").
+  final bool big;
+  final Widget? under;
 
   /// What is counted, for the − and +'s words ("One more Eggs"); "One
   /// fewer" and "One more" alone when null.
@@ -245,6 +280,11 @@ class TkStepper extends StatefulWidget {
   /// The most it goes to (what is left of a thing); none when null.
   final int? max;
 
+  /// Told true when its box is emptied and false once a number is in it
+  /// again, for a save that must not take the number it keeps as the answer
+  /// (how many came).
+  final ValueChanged<bool>? onCleared;
+
   @override
   State<TkStepper> createState() => _TkStepperState();
 }
@@ -253,7 +293,7 @@ class TkStepper extends StatefulWidget {
 /// and still being typed in, the page's Save first puts the number it keeps
 /// back in the box, so what is saved is what is shown.
 class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
-  late final _text = TextEditingController(text: '${widget.value}');
+  late final _text = TextEditingController(text: widget.blank ? '' : '${widget.value}');
   final _focus = FocusNode();
   TkBoxes? _boxes;
 
@@ -262,7 +302,9 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     super.initState();
     // Left empty: the number as it is comes back.
     _focus.addListener(() {
-      if (!_focus.hasFocus && _text.text.isEmpty) _text.text = '${widget.value}';
+      if (_focus.hasFocus || _text.text.isNotEmpty || widget.mayBlank) return;
+      _text.text = '${widget.value}';
+      _clear(false);
     });
   }
 
@@ -281,12 +323,15 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
 
   /// Emptied while being typed in: the number it keeps is not shown.
   @override
-  bool get busy => _text.text.isEmpty;
+  bool get busy => _text.text.isEmpty && !widget.mayBlank;
 
   /// The number it keeps, shown again before the page saves it.
   @override
   Future<void> settle() async {
-    if (_text.text.isEmpty) _text.text = '${widget.value}';
+    if (busy) {
+      _text.text = '${widget.value}';
+      _clear(false);
+    }
     _focus.unfocus();
   }
 
@@ -294,7 +339,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   void didUpdateWidget(TkStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
     final typed = int.tryParse(_text.text);
-    if ((typed != null && widget.value != typed) || (_text.text.isEmpty && !_focus.hasFocus)) _text.text = '${widget.value}';
+    if ((typed != null && widget.value != typed) || (_text.text.isEmpty && !_focus.hasFocus && !widget.mayBlank)) _text.text = '${widget.value}';
   }
 
   @override
@@ -311,10 +356,27 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     return n < 0 ? 0 : n;
   }
 
+  late bool _cleared = widget.blank;
+
+  void _clear(bool on) {
+    if (on == _cleared) return;
+    _cleared = on;
+    widget.onCleared?.call(on);
+  }
+
+  /// − or +: from the number it keeps, shown again.
+  void _step(int to) {
+    final n = _within(to);
+    if (_text.text.isEmpty) _text.text = '$n';
+    _clear(false);
+    widget.onChanged(n);
+  }
+
   void _typed(String v) {
     final n = int.tryParse(v);
     // Empty: not yet typed; nothing changes.
-    if (n == null) return;
+    if (n == null) return _clear(true);
+    _clear(false);
     final kept = _within(n);
     if (kept != n) {
       _text.value = TextEditingValue(text: '$kept', selection: TextSelection.collapsed(offset: '$kept'.length));
@@ -326,16 +388,17 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final most = widget.max;
+    if (TkOpen.on(context)) return _open(context, t);
     Widget step(String sign, String label, int to, {bool on = true}) => TapArea(
       child: Semantics(
         button: true,
         enabled: on,
         label: label,
-        onTap: on ? () => widget.onChanged(_within(to)) : null,
+        onTap: on ? () => _step(to) : null,
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: on ? () => widget.onChanged(_within(to)) : null,
+          onTap: on ? () => _step(to) : null,
           child: SizedBox(
             width: 44,
             height: 44,
@@ -376,6 +439,80 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
       ),
     );
   }
+
+  /// The open look: a ring for each of − and +, the number between them;
+  /// [TkStepper.big], as wide as the sheet, the number its one large figure.
+  Widget _open(BuildContext context, TkTokens t) {
+    final most = widget.max;
+    final big = widget.big;
+    final what = widget.what == null ? '' : ' ${widget.what}';
+    Widget ring(String icon, String label, int to, bool on) => TapArea(
+      child: Semantics(
+        button: true,
+        enabled: on,
+        label: label,
+        onTap: on ? () => _step(to) : null,
+        excludeSemantics: true,
+        child: TkPress(
+          onTap: on ? () => _step(to) : null,
+          child: Container(
+            width: big ? 54 : 40,
+            height: big ? 54 : 40,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tkOpenEdge(context), width: 1.5)),
+            alignment: Alignment.center,
+            child: Opacity(opacity: on ? 1 : 0.35, child: TkIcon(icon, size: big ? 24 : 19, stroke: 1.9, color: TkLook.of(context).accent)),
+          ),
+        ),
+      ),
+    );
+    final box = Semantics(
+      label: widget.label,
+      textField: true,
+      child: EditableText(
+        controller: _text,
+        focusNode: _focus,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+        style: big ? tkDisplay(size: 46, weight: 700, lineHeight: 1.1, color: t.text) : tkText(size: 18, weight: 700, color: t.text),
+        cursorColor: t.text,
+        backgroundCursorColor: t.muted,
+        showCursor: !TkField.debugHideCaret,
+        onChanged: _typed,
+      ),
+    );
+    final less = ring('b-minus', 'One fewer$what', widget.value - 1, widget.value > 0);
+    final more = ring('b-plus', 'One more$what', widget.value + 1, most == null || widget.value < most);
+    if (!big) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          less,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 40), child: IntrinsicWidth(child: box)),
+          ),
+          more,
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              less,
+              // Seven figures at the largest text still have their room.
+              Expanded(child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: box)),
+              more,
+            ],
+          ),
+          if (widget.under != null) Padding(padding: const EdgeInsets.only(top: 2), child: widget.under),
+        ],
+      ),
+    );
+  }
 }
 
 /// ChatToolForms.tsx Money (`.tk-money`): ₦ and the amount, 20 px bold, in
@@ -404,20 +541,23 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final style = tkText(size: 20, weight: 700, color: t.text);
+    // The open look: a line under it for a box, what it is empty of in it.
+    final open = TkOpen.on(context);
+    final style = tkText(size: 20, weight: open ? 600 : 700, color: t.text);
     return TkKitField(
       label: widget.label,
-      hint: widget.hint,
+      hint: open ? null : widget.hint,
       error: widget.error,
       child: TapField(
         child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: tkFieldBox(context),
+          constraints: BoxConstraints(minHeight: open ? 48 : 54),
+          // The open look: its words on the line of a box beside it.
+          padding: open ? const EdgeInsets.only(bottom: 7) : const EdgeInsets.symmetric(horizontal: 16),
+          decoration: open ? BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))) : tkFieldBox(context),
           child: Row(
             children: [
-              ExcludeSemantics(child: Text('₦', style: style)),
-              const SizedBox(width: 6),
+              ExcludeSemantics(child: Text('₦', style: open ? style.copyWith(color: TkLook.of(context).accent) : style)),
+              SizedBox(width: open ? 0 : 6),
               Expanded(
                 child: Semantics(
                   label: '${widget.label} in naira',
@@ -429,8 +569,10 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       cursorColor: t.text,
                       showCursor: !TkField.debugHideCaret,
+                      // Grouped as it is typed, as the open look's other money.
+                      inputFormatters: open ? [NairaGroups()] : null,
                       style: style,
-                      decoration: const InputDecoration.collapsed(hintText: null),
+                      decoration: InputDecoration.collapsed(hintText: open ? widget.hint : null, hintStyle: tkText(size: 18, color: t.muted)),
                     ),
                   ),
                 ),
@@ -470,6 +612,7 @@ class TkSwitch extends StatelessWidget {
         label: label,
         enabled: onChanged != null,
         excludeSemantics: true,
+        onTap: onChanged == null ? null : () => onChanged!(!on),
         child: GestureDetector(
           onTap: onChanged == null ? null : () => onChanged!(!on),
           child: Opacity(
@@ -500,6 +643,33 @@ class TkSwitch extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Naira typed with its thousands apart: "45000" as "45,000". Words that say
+/// it another way ("45k") are left as typed.
+String groupNaira(String s) {
+  final m = RegExp(r'^([\d,]+)(\.\d*)?$').firstMatch(s);
+  if (m == null) return s;
+  final d = m[1]!.replaceAll(',', '');
+  return '${d.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')}${m[2] ?? ''}';
+}
+
+/// [groupNaira] as it is typed, the caret kept after the same digits.
+class NairaGroups extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final to = groupNaira(newValue.text);
+    if (to == newValue.text) return newValue;
+    if (!newValue.selection.isValid) return TextEditingValue(text: to, selection: TextSelection.collapsed(offset: to.length));
+    // As many characters that are not commas before the caret as there were.
+    var left = newValue.text.substring(0, newValue.selection.end).replaceAll(',', '').length;
+    var at = 0;
+    while (left > 0 && at < to.length) {
+      if (to[at] != ',') left--;
+      at++;
+    }
+    return TextEditingValue(text: to, selection: TextSelection.collapsed(offset: at));
   }
 }
 

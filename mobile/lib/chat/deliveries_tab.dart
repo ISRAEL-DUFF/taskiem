@@ -20,7 +20,8 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show openOrSay, showTkConfirm, showTkToast;
+import '../kit/modal.dart' show openOrSay, showTkToast;
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
@@ -32,6 +33,7 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'book_sheet.dart' show lagosDay, lagosTime;
 import 'composer.dart' show Pickers;
 import 'customer.dart' show phoneWords;
+import 'order_decide.dart' show askDelivery;
 import 'order_view.dart' show deliveryLine, sendDeliveryStep;
 import 'pick_problem.dart' show sayPickProblem;
 import 'tools.dart' show availabilityWord;
@@ -444,6 +446,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (mounted) await _load();
   }
 
+  /// Taking a delivery asks first, as an order does: only the business can
+  /// take it back afterwards.
+  Future<void> _accept() async {
+    final o = _o;
+    if (o == null || !await askDelivery(context, o) || !mounted) return;
+    await _step('accept');
+  }
+
   /// Delivered: with the photo first when the business asks for one
   /// (drawing 3); Not yet leaves it at the door.
   Future<void> _delivered() async {
@@ -467,12 +477,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (o == null) return;
     final c = _map(_map(o['delivery'])['customer']);
     final who = _str(c['name']).isEmpty ? 'The customer' : _str(c['name']);
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: 'Customer not home?',
       body: '$who is sent: “Your rider is at your door and could not reach you.” ${_str(o['buyer_name'])} is told. The delivery stays at the door.',
       ok: 'Tell them',
       cancel: 'Not now',
+      face: _str(c['name']),
+      icon: 'b-home',
     )) {
       return;
     }
@@ -483,13 +495,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     final o = _o;
     if (o == null) return;
     final offered = o['status'] == 'received';
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: offered ? 'Pass on ${deliveryRef(o)}?' : 'Can’t deliver ${deliveryRef(o)}?',
       body: offered ? 'It goes to another rider.' : '${_str(o['buyer_name'])} is told, and takes it back.',
       ok: offered ? 'Can’t take it' : 'Can’t deliver',
       cancel: 'Keep it',
       danger: true,
+      icon: 'b-bike',
     )) {
       return;
     }
@@ -691,7 +704,11 @@ class _DeliveryPageState extends State<DeliveryPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(next.$1 == 'delivered' ? _delivered() : _step(next.$1))),
+              TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
+                'delivered' => _delivered(),
+                'accept' => _accept(),
+                _ => _step(next.$1),
+              })),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 24,

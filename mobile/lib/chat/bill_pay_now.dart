@@ -27,7 +27,8 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/modal.dart' show showTkToast;
+import '../kit/modal.dart' show showTkToast, showTkToastOn;
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -102,12 +103,12 @@ class BillPayHead extends StatelessWidget {
       child: TkCallout(leading: TkSquare(icon, color: color), title: title, sub: words, subLines: 6, color: color),
     );
     Widget row(String label, int kobo) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: MergeSemantics(
         child: Row(
           children: [
-            Expanded(child: Text(label, style: tkText(size: 14, color: t.muted))),
-            Text(naira(kobo), style: tkText(size: 14, weight: 600, color: t.text)),
+            Expanded(child: Text(label, style: tkText(size: 15, lineHeight: 1.35, color: t.muted))),
+            Text(naira(kobo), style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
           ],
         ),
       ),
@@ -127,9 +128,10 @@ class BillPayHead extends StatelessWidget {
             excludeSemantics: true,
             child: Row(
               children: [
-                TkIcon('b-check', size: 16, stroke: 2.2, color: look.accent),
-                const SizedBox(width: 6),
-                Expanded(child: Text(walletToWallet, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: look.accent))),
+                const SizedBox(width: 4),
+                TkIcon('b-check', size: 18, stroke: 2.2, color: look.accent),
+                const SizedBox(width: 8),
+                Expanded(child: Text(walletToWallet, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: look.accent))),
               ],
             ),
           )
@@ -183,6 +185,10 @@ class BillProofSheet extends StatelessWidget {
   );
 }
 
+/// Said when a bill's payment got no answer: it may have been paid, and
+/// asked again the server answers with the one it has.
+const billNotKnown = 'Not known yet: it may have been paid. See the bill before you pay again; it is never paid twice.';
+
 /// How the sheet asks for the proof (tests answer it themselves).
 typedef BillPinPad = Future<PinOutcome> Function(BuildContext context, PinAsk ask);
 
@@ -207,6 +213,13 @@ Future<PayBillNowResponse?> payBillFromWallet(
     return null;
   }
   if (!context.mounted) return null;
+  // What came of it is said even if the chat is left while it is sent.
+  final over = Overlay.of(context, rootOverlay: true);
+  void settings() {
+    if (context.mounted) openBills(context, auth);
+  }
+
+  String wrong(Object e) => e is Offline || (e is ApiError && e.status >= 500) ? billNotKnown : errorWords(e);
   final requestKey = key ?? RequestKey(prefix: 'bill');
   var route = b.payNow;
   if (route == null || b.dueKobo <= 0) {
@@ -238,10 +251,10 @@ Future<PayBillNowResponse?> payBillFromWallet(
   if (approval || route.stepUp.isEmpty) {
     try {
       final r = await send();
-      if (context.mounted) _said(context, r, b, auth);
+      _said(over, r, b, settings);
       return r;
     } on Object catch (e) {
-      if (context.mounted) showTkToast(context, errorWords(e), error: true);
+      showTkToastOn(over, approval ? errorWords(e) : wrong(e), error: true);
       return null;
     }
   }
@@ -263,7 +276,7 @@ Future<PayBillNowResponse?> payBillFromWallet(
         again = true;
         return const PinStop();
       }
-      failure = e.message;
+      failure = e.status >= 500 ? billNotKnown : e.message;
       return const PinStop();
     }
 
@@ -276,18 +289,17 @@ Future<PayBillNowResponse?> payBillFromWallet(
         title: title,
         line: line,
         head: head,
-        note: 'Enter your PIN',
         fingerprint: fingerprint,
         passkey: passkey,
-        passkeyWords: 'Use passkey',
         submit: (digits) async {
           try {
             answer = await send(pin: digits);
             return const PinOk();
           } on ApiError catch (e) {
             return refused(e);
-          } on Object catch (e) {
-            failure = errorWords(e);
+          } on Object {
+            // No answer: it may have been paid, so never "not paid".
+            failure = billNotKnown;
             return const PinStop();
           }
         },
@@ -296,11 +308,12 @@ Future<PayBillNowResponse?> payBillFromWallet(
     } else {
       outcome = await showTkSheet<PinOutcome>(
             context,
-            (_) => TkAppLook(child: BillProofSheet(title: title, line: line, head: head, passkey: passkey, fingerprint: fingerprint)),
+            (_) => TkAppLook(child: TkOpen(child: BillProofSheet(title: title, line: line, head: head, passkey: passkey, fingerprint: fingerprint))),
           ) ??
           PinOutcome.cancelled;
     }
-    if (!context.mounted) return null;
+    final answered = outcome == PinOutcome.done || outcome == PinOutcome.cancelled;
+    if (!context.mounted && !answered) return null;
     try {
       switch (outcome) {
         case PinOutcome.fingerprint:
@@ -308,7 +321,7 @@ Future<PayBillNowResponse?> payBillFromWallet(
         case PinOutcome.passkey:
           answer = await send(passkey: await passkeyProof(auth, 'money.pay', 'bill:${b.id}'));
         case PinOutcome.forgot:
-          openPinSettings(context, auth);
+          if (context.mounted) openPinSettings(context, auth);
           return null;
         case PinOutcome.done:
         case PinOutcome.cancelled:
@@ -321,19 +334,18 @@ Future<PayBillNowResponse?> payBillFromWallet(
     } on FingerprintCancelled {
       return null;
     } on Object catch (e) {
-      failure = errorWords(e);
+      failure = wrong(e);
     }
-    if (!context.mounted) return null;
     if (answer != null) {
       requestKey.done();
-      _said(context, answer!, b, auth);
+      _said(over, answer!, b, settings);
       return answer;
     }
     if (again) {
       changed = true;
       continue;
     }
-    if (failure != null) showTkToast(context, failure!, error: true);
+    if (failure != null) showTkToastOn(over, failure!, error: true);
     return null;
   }
   return null;
@@ -341,20 +353,20 @@ Future<PayBillNowResponse?> payBillFromWallet(
 
 /// The toast after the server answered. The first payment, that turned
 /// paying bills from the wallet on, says so, and where to change it.
-void _said(BuildContext context, PayBillNowResponse r, Bill b, Auth auth) {
-  void on(String words) => showTkToast(context, '$words $turnedOnWords', action: turnedOnAction, onAction: () => openBills(context, auth));
+void _said(OverlayState over, PayBillNowResponse r, Bill b, VoidCallback settings) {
+  void on(String words) => showTkToastOn(over, '$words $turnedOnWords', action: turnedOnAction, onAction: settings);
   final first = r.turnedOn == true;
   switch (r.state) {
     case 'paid':
-      first ? on('Paid.') : showTkToast(context, 'Paid ${naira(r.payment?.amountKobo ?? b.dueKobo)} to ${b.supplierName}');
+      first ? on('Paid.') : showTkToastOn(over, 'Paid ${naira(r.payment?.amountKobo ?? b.dueKobo)} to ${b.supplierName}');
     case 'paying':
-      first ? on('Paying ${b.supplierName}.') : showTkToast(context, 'Paying ${b.supplierName}. The bill turns Paid when it lands.');
+      first ? on('Paying ${b.supplierName}.') : showTkToastOn(over, 'Paying ${b.supplierName}. The bill turns Paid when it lands.');
     case 'failed':
-      showTkToast(context, r.reason ?? r.payment?.reason ?? 'Not paid. Nothing left your wallet.', error: true);
+      showTkToastOn(over, r.reason ?? r.payment?.reason ?? 'Not paid. Nothing left your wallet.', error: true);
     case 'approval':
-      first ? on('${sentToApprove(r.approvers ?? const [])}.') : showTkToast(context, sentToApprove(r.approvers ?? const []));
+      first ? on('${sentToApprove(r.approvers ?? const [])}.') : showTkToastOn(over, sentToApprove(r.approvers ?? const []));
     case 'setup_approval':
-      showTkToast(context, waitingToTurnOn(r.approvers ?? const []));
+      showTkToastOn(over, waitingToTurnOn(r.approvers ?? const []));
   }
 }
 

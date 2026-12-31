@@ -5,6 +5,7 @@
 // per row, the owner's OK for all, the failed ones again, the same as last
 // time from Payments, and Pay all riders. Pictured light and dark.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -23,7 +24,7 @@ import 'package:taskiem/chat/pay_many.dart';
 import 'package:taskiem/chat/payments_page.dart';
 import 'package:taskiem/chat/riders_page.dart' show RidersPage;
 import 'package:taskiem/kit/kit.dart' show TkField;
-import 'package:taskiem/kit/sheet.dart';
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -53,7 +54,7 @@ class _Api {
           calls.add(req);
           final f = routes['${req.method} ${req.url.path}'];
           if (f == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
-          final out = f(req);
+          final out = await (f(req) as dynamic);
           if (out is http.Response) return out;
           return http.Response(jsonEncode(out ?? {}), 200, headers: _json);
         }),
@@ -222,6 +223,7 @@ void main() {
     await settle(t);
     expect(find.text('Pay several people'), findsWidgets);
     expect(find.text('Add the people to pay'), findsOneWidget);
+    await looks(t, 'pay-many-start');
 
     await t.tap(find.bySemanticsLabel('Paste a list'));
     await settle(t);
@@ -233,23 +235,25 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches/read').single['text'], contains('Ngozi'));
     // Two rows; the line not read is kept in the box, with why.
-    expect(find.text('@bayo'), findsOneWidget);
-    expect(find.text('Chidi Okeke'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Line 3: Ngozi 12k'), 200, scrollable: find.descendant(of: find.byType(PayManySheet), matching: find.byType(Scrollable)).first);
+    expect(find.text('2 added to the list. One is still to fix.'), findsOneWidget);
     expect(find.text('Line 3: Ngozi 12k'), findsOneWidget);
     expect((t.widget<EditableText>(box.first)).controller.text, 'Ngozi 12k');
+    await looks(t, 'pay-many-paste');
     // Fixed in the box: read again.
     await t.enterText(box.first, 'Tolu 9998887776 Opay 5k');
     await settle(t);
     await t.tap(find.text('Read the list'));
     await settle(t);
+    expect(find.text('@bayo'), findsOneWidget);
+    expect(find.text('Chidi Okeke'), findsOneWidget);
     expect(find.text('Tolu'), findsOneWidget);
     expect(find.text('Line 3: Ngozi 12k'), findsNothing);
     // What for, for all of them.
-    await t.ensureVisible(find.text('wages').first);
-    await t.tap(find.text('wages').first);
+    await t.ensureVisible(find.text('Wages'));
+    await t.tap(find.text('Wages'));
     await settle(t);
-    expect(find.text('3 people · ₦70,000'), findsOneWidget);
+    expect(find.text('3 people'), findsOneWidget);
+    expect(find.text('₦70,000'), findsOneWidget);
     await t.drag(find.byType(ListView).last, const Offset(0, 2000));
     await settle(t);
     await looks(t, 'pay-many');
@@ -266,14 +270,16 @@ void main() {
     ]);
     // The batch: two to pay; Tolu's held out in amber with why.
     expect(find.text('Check before you pay'), findsOneWidget);
-    expect(find.text('Held out: Tolu'), findsOneWidget);
+    expect(find.text('Held out'), findsOneWidget);
+    expect(find.text('Tolu'), findsOneWidget);
     expect(find.text('The bank has no account 9998887776 at Opay.'), findsOneWidget);
-    expect(find.text('2 people to pay · ₦65,000 · 1 held out'), findsOneWidget);
+    expect(find.text('Paying 2 people'), findsOneWidget);
+    expect(find.text('₦65,000'), findsOneWidget);
     expect(find.text('Pay 2 people'), findsOneWidget);
     await looks(t, 'pay-many-check');
     await t.tap(find.bySemanticsLabel('Remove Tolu'));
     await settle(t);
-    expect(find.text('Held out: Tolu'), findsNothing);
+    expect(find.text('Held out'), findsNothing);
 
     await t.tap(find.text('Pay 2 people'));
     await settle(t);
@@ -345,7 +351,7 @@ void main() {
       TaskiemApp(
         mode: TkMode.light,
         home: _Host(
-          (c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B2', [bayo, chidi])), follow: false)),
+          (c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B2', [bayo, chidi])), follow: false)),
         ),
       ),
     );
@@ -421,7 +427,7 @@ void main() {
       TaskiemApp(
         mode: TkMode.light,
         home: _Host(
-          (c) => showTkSheet<PaymentBatch>(
+          (c) => showTkOpenSheet<PaymentBatch>(
             c,
             (_) => BatchSheet(
               auth: api.auth(),
@@ -435,7 +441,9 @@ void main() {
     await settle(t);
     expect(find.text('Week 46'), findsWidgets);
     expect(find.text('Give the OK for all'), findsOneWidget);
-    expect(find.text('2 waiting for your OK · ₦192,500'), findsOneWidget);
+    expect(find.text('2 wait for an OK'), findsOneWidget);
+    expect(find.text('₦192,500'), findsOneWidget);
+    expect(find.text('Of ₦242,500 for 4 people · ₦45,000 paid · 1 not paid'), findsOneWidget);
     expect(find.text('The bank refused the account.'), findsOneWidget);
     await looks(t, 'pay-batch');
 
@@ -448,8 +456,8 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await settle(t);
     // Their own is left for another owner: the failed one is next.
-    expect(find.text('Pay the failed ones again'), findsOneWidget);
-    await t.tap(find.text('Pay the failed ones again'));
+    expect(find.text('Pay the failed one again'), findsOneWidget);
+    await t.tap(find.text('Pay the failed one again'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches/B3/again'), hasLength(1));
     expect(find.text('Check before you pay'), findsOneWidget);
@@ -472,7 +480,7 @@ void main() {
       await t.pumpWidget(
         TaskiemApp(
           mode: mode,
-          home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B9', [bayo, chidi])), follow: false))),
+          home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B9', [bayo, chidi])), follow: false))),
         ),
       );
       await settle(t);
@@ -493,7 +501,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B10', [bayo, chidi])), follow: false))),
+        home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B10', [bayo, chidi])), follow: false))),
       ),
     );
     await settle(t);
@@ -518,7 +526,7 @@ void main() {
       TaskiemApp(
         mode: TkMode.light,
         home: _Host(
-          (c) => showTkSheet<PaymentBatch>(
+          (c) => showTkOpenSheet<PaymentBatch>(
             c,
             (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B7', [stuck], status: 'prepared')), follow: false),
           ),
@@ -706,7 +714,8 @@ void main() {
     expect(find.text('Tolu'), findsOneWidget);
     expect(find.text('Kemi'), findsNothing);
     expect(find.text('1 rider is due pay with no bank account: add one in Pay riders.'), findsOneWidget);
-    expect(find.text('2 people · ₦5,000'), findsOneWidget);
+    expect(find.text('2 people'), findsOneWidget);
+    expect(find.text('₦5,000'), findsOneWidget);
     await t.tap(find.text('Check'));
     await settle(t);
     final body = api.sent('POST', '/v1/payment-batches').single;
@@ -806,7 +815,10 @@ void main() {
     api.routes['POST /v1/payment-batches/B8/cancel'] = (_) => {'batch': batch('B8', const [], status: 'cancelled')};
     await t.tap(find.text('Back').last);
     await settle(t);
-    await t.tap(find.bySemanticsLabel('Add staff, to the account linked to each'));
+    await t.tap(find.text('Add more'));
+    await settle(t);
+    await looks(t, 'pay-many-more');
+    await t.tap(find.text('Staff'));
     await settle(t);
     expect(find.text('Kemi Ade'), findsOneWidget);
     expect(find.text('Staff · Moniepoint ••4821'), findsOneWidget, reason: 'on its row in the list, not offered again');
@@ -842,7 +854,7 @@ void main() {
       TaskiemApp(
         mode: TkMode.dark,
         home: _Host(
-          (c) => showTkSheet<PaymentBatch>(
+          (c) => showTkOpenSheet<PaymentBatch>(
             c,
             (_) => BatchSheet(
               auth: auth,
@@ -860,7 +872,7 @@ void main() {
       TaskiemApp(
         mode: TkMode.light,
         home: _Host(
-          (c) => showTkSheet<PaymentBatch>(
+          (c) => showTkOpenSheet<PaymentBatch>(
             c,
             (_) => BatchSheet(
               auth: auth,
@@ -883,6 +895,56 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('a list none of whose payments could go: not paid, each with why, and never "Sent"', (t) async {
+    phone(t, 1000);
+    fakeKeys();
+    final api = _Api();
+    final p1 = payment('w1', payee: 'Ngozi', name: 'Ngozi Eze', kobo: 18000000);
+    api.routes['POST /v1/me/step-up/options'] = (_) => {'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/payment-batches/B3/confirm'] = (r) => (jsonDecode(r.body) as Map).containsKey('passkey')
+        ? {'batch': batch('B3', [{...p1, 'status': 'cancelled'}], status: 'sent', results: [{'payment': 'w1', 'code': 'account_changed', 'problem': 'The account changed since.'}])}
+        : _stepUp();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B3', [p1])), fresh: true, follow: false)))));
+    await settle(t);
+    await t.tap(find.text('Pay 1 person'));
+    await settle(t);
+    await t.pump(const Duration(seconds: 4));
+    await settle(t);
+    expect(find.text('Sent'), findsNothing);
+    expect(find.text('None of them were paid: see each one.'), findsOneWidget);
+    expect(find.textContaining('Ngozi Eze'), findsWidgets);
+    expect(find.textContaining('The account changed since.'), findsOneWidget);
+  });
+
+  test('a list in a word: refused ones are not paid', () {
+    PaymentBatch of(List<String> statuses) => PaymentBatch.fromJson(batch('B', [for (final (i, s) in statuses.indexed) {...bayo, 'id': 'p$i', 'status': s}], status: 'sent'));
+    expect(batchStatus(of(['rejected'])).words, 'Not paid');
+    expect(batchStatus(of(['paid', 'rejected'])).words, '1 not paid');
+    expect(batchStatus(of(['paid', 'paid'])).words, 'Paid');
+  });
+
+  testWidgets('a list put away while it is sent: its end is still said', (t) async {
+    phone(t, 1000);
+    fakeKeys();
+    final api = _Api();
+    final hold = Completer<Object>();
+    api.routes['POST /v1/me/step-up/options'] = (_) => {'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.test'}};
+    api.routes['POST /v1/payment-batches/B3/confirm'] = (r) => (jsonDecode(r.body) as Map).containsKey('passkey') ? hold.future : _stepUp();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(batch('B3', [bayo])), fresh: true, follow: false)))));
+    await settle(t);
+    await t.tap(find.text('Pay 1 person'));
+    await settle(t);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    hold.completeError(http.ClientException('connection reset'));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('they may have gone'), findsOneWidget);
+    expect(api.sent('POST', '/v1/payment-batches/B3/confirm').where((b) => b.containsKey('passkey')).length, 1);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpWidget(const SizedBox());
   });
 }
 

@@ -1,5 +1,6 @@
 import type { ToolKey } from "../lib/tools";
 import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
+import { ReportSheet } from "./ReportSheet";
 import { useSavedPicks } from "./SavedPicks";
 import { shareQuestion } from "../lib/saved";
 import { SavedCardView } from "./SavedCard";
@@ -7,6 +8,10 @@ import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
 import { BillCardPay } from "./BillPayNow";
+import { AskHowSheet, OrderPayButtons, OrderPaySheet, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
+import { cancelAndRefund, isMissingNews, laterIn, orderToBePaid, payBody, payChoice, refundOf, toPay, type PayHow } from "../lib/orderpay";
+import { naira } from "../lib/invoices";
+import { toast } from "../toast";
 import { BillTransferLive } from "./PayByTransfer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
@@ -33,6 +38,7 @@ import {
   merge,
   paperPDF,
   previewLine,
+  quoteLine,
   receiptFacts,
   REACTIONS,
   reactionWords,
@@ -47,6 +53,8 @@ import {
 } from "../lib/linkchat";
 import { Icon, TaskiemMark } from "../icons";
 import { MentionText } from "./Mentions";
+import { meetPlaces, NOT_CONNECTED, NOT_TAKING, type Meet } from "../lib/meet";
+import { MeetSlip, readFacts, useMeet, type MeetAct } from "./Meet";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";
 import { useConfirm } from "./ConfirmSheet";
@@ -64,6 +72,8 @@ import {
 import { LiveCard, liveMention, type Live } from "./ChatLiveCard";
 import { formatPrice, thumb, type Catalogue } from "../lib/storefront";
 import type { StockItem, StockView } from "../lib/stock";
+import type { Purchase } from "../lib/purchases";
+import type { TradeOrder } from "../lib/tradeorders";
 import type { Service } from "../lib/bookings";
 import {
   BUSINESS_FILES,
@@ -195,12 +205,20 @@ function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; o
  * query, pay a bill (§5.5). */
 function CardActions({
   card,
+  other,
   onDone,
   onOpenDoc,
+  onAgain,
+  onPay,
 }: {
   card: DocCard;
+  other: string;
   onDone: () => void;
   onOpenDoc?: (card: DocCard, from: DOMRect) => void;
+  /** Order again: what an order not paid in time asked for, in a new one. */
+  onAgain?: (card: DocCard) => Promise<void>;
+  /** An order just confirmed, to pay: the conversation's sheet. */
+  onPay?: (order: OrderToPay) => void;
 }) {
   const { can } = useAuth();
   const act = useAction();
@@ -365,6 +383,12 @@ function CardActions({
           </button>
         );
       break;
+    // An order they wrote for us (lib/orderpay.ts): confirmed, and paid, or
+    // cancelled.
+    case "purchase:proposed":
+      if (can("storefront.manage"))
+        buttons = <WroteButtons card={card} other={other} onDone={onDone} onPay={onPay} />;
+      break;
     case "purchase:delivered":
       if (can("table.edit"))
         buttons = (
@@ -382,6 +406,79 @@ function CardActions({
             All came{who}
           </button>
         );
+      break;
+    // An order to be paid now (lib/orderpay.ts): the buyer pays once it is
+    // accepted; the seller answers a cancel, and sees its refund through.
+    case "purchase:accept":
+    case "purchase:auto_accepted":
+    case "purchase:change_accepted":
+    case "purchase:confirmed":
+      if (toPay(card.pay) && can("invoice.manage"))
+        buttons = (
+          <OrderPayButtons order={orderToPay(card, other)} onPaid={onDone} />
+        );
+      break;
+    case "purchase:unpaid":
+      if (onAgain && can("storefront.manage"))
+        buttons = (
+          <button
+            type="button"
+            className="small"
+            disabled={act.busy}
+            onClick={() => void act.run(() => onAgain(card), false)}
+          >
+            Order again{who}
+          </button>
+        );
+      break;
+    case "order:cancel_asked":
+      if (card.pay?.paid_at && can("storefront.manage"))
+        buttons = (
+          <>
+            <button
+              type="button"
+              className="small primary"
+              disabled={act.busy}
+              onClick={async () =>
+                (await confirm(
+                  cancelAndRefund(
+                    card.reference,
+                    other,
+                    card.amount_kobo ?? 0,
+                  ),
+                )) &&
+                go(
+                  `/v1/trade-orders/${id}/cancel`,
+                  `${card.reference} cancelled`,
+                )
+              }
+            >
+              Cancel and refund{who}
+            </button>
+            <button
+              type="button"
+              className="small"
+              disabled={act.busy}
+              onClick={() =>
+                go(`/v1/trade-orders/${id}/keep`, "Kept, and they are told")
+              }
+            >
+              Keep the order{who}
+            </button>
+          </>
+        );
+      break;
+    case "order:refund_short":
+      if (can("storefront.manage"))
+        buttons = (
+          <Link className="button small primary" to="/money/wallet?add=1">
+            Add money{who}
+          </Link>
+        );
+      break;
+    case "order:refund_to_send":
+      if (can("storefront.manage"))
+        buttons = <RefundSentButton order={card.id ?? card.reference} reference={card.reference} buyer={other} onDone={onDone} />;
       break;
     case "invoice:queried":
       if (can("invoice.manage"))
@@ -730,6 +827,8 @@ function Bubble({
   cheer = false,
   live,
   onOpenDoc,
+  onAgain,
+  onPay,
   refs,
 }: {
   m: LinkMessage;
@@ -774,6 +873,9 @@ function Bubble({
   live?: Live;
   /** Chat tools: a card of our order or bill opens it in a sheet. */
   onOpenDoc?: (card: DocCard, from: DOMRect) => void;
+  /** Order again, on an order not paid in time. */
+  onAgain?: (card: DocCard) => Promise<void>;
+  onPay?: (order: OrderToPay) => void;
   /** An invoice, bill or order the message names shows as a card, read
    * as this side has it (the conversation's link). */
   refs?: {
@@ -1003,7 +1105,7 @@ function Bubble({
         >
           <span className="quote-who">{m.reply.mine ? "You" : other}</span>
           <span className="quote-text">
-            {previewLine({ ...m.reply, mine: m.reply.mine }, other)}
+            {quoteLine(m.reply, other)}
           </span>
         </button>
       )}
@@ -1011,7 +1113,7 @@ function Bubble({
         <span className="quote" data-testid="chat-quote">
           <span className="quote-who">{m.reply.mine ? "You" : other}</span>
           <span className="quote-text">
-            {previewLine({ ...m.reply, mine: m.reply.mine }, other)}
+            {quoteLine(m.reply, other)}
           </span>
         </span>
       )}
@@ -1021,6 +1123,7 @@ function Bubble({
           card={card}
           now={current}
           title={what}
+          other={other}
         >
           {card.doc === "receipt" || card.doc === "credit" ? (
             <PaperLinks card={card} mine={m.mine} chat={m.link} />
@@ -1038,7 +1141,11 @@ function Bubble({
                 )
               }
             >
-              {card.doc === "purchase" ? "View order" : "View invoice"}
+              {card.doc !== "purchase"
+                ? "View invoice"
+                : card.event === "refunded"
+                  ? "View refund"
+                  : "View order"}
               <span className="sr-only"> {card.reference}</span>
             </button>
           ) : (
@@ -1046,7 +1153,9 @@ function Bubble({
               {card.doc === "delivery" || card.doc === "dispatch"
                 ? "View delivery"
                 : card.doc === "order" || card.doc === "purchase"
-                  ? "View order"
+                  ? card.event === "refunded"
+                    ? "View refund"
+                    : "View order"
                   : "View invoice"}
               <span className="sr-only"> {card.reference}</span>
             </Link>
@@ -1055,8 +1164,20 @@ function Bubble({
             !m.mine && <ClaimActions card={card} other={other} onDone={onDone} />
           ) : (
             latest &&
-            (!m.mine || card.doc === "delivery" || card.doc === "dispatch") && (
-              <CardActions card={card} onDone={onDone} onOpenDoc={onOpenDoc} />
+            (!m.mine ||
+              card.doc === "delivery" ||
+              card.doc === "dispatch" ||
+              card.event === "refund_short" ||
+              card.event === "refund_to_send" ||
+              (card.doc === "purchase" && (card.event === "change_accepted" || card.event === "confirmed"))) && (
+              <CardActions
+                card={card}
+                other={other}
+                onDone={onDone}
+                onOpenDoc={onOpenDoc}
+                onAgain={onAgain}
+                onPay={onPay}
+              />
             )
           )}
         </CardFrame>
@@ -1110,6 +1231,137 @@ function Bubble({
   );
 }
 
+/** A refund the seller sends itself (no wallet to wallet way): said sent. */
+function RefundSentButton({
+  order,
+  reference,
+  buyer,
+  onDone,
+}: {
+  order: string;
+  reference: string;
+  buyer: string;
+  onDone: () => void;
+}) {
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  return (
+    <>
+      <button
+        type="button"
+        className="small primary"
+        disabled={act.busy}
+        onClick={async () =>
+          (await confirm({
+            title: `Is ${buyer}'s money sent?`,
+            body: `They are told the money for ${reference} is on its way to them.`,
+            ok: "Yes, it is sent",
+          })) &&
+          void act.run(async () => {
+            const o = await get<{ order: TradeOrder }>(
+              `/v1/trade-orders/${encodeURIComponent(order)}`,
+            );
+            await post(
+              `/v1/storefront/orders/${encodeURIComponent(o.order.order_reference)}/refunded`,
+              {},
+            );
+            onDone();
+          }, `${buyer} is told`)
+        }
+      >
+        Mark it sent<span className="sr-only"> {reference}</span>
+      </button>
+      {!!act.error && <ErrorBox error={act.error} />}
+      {node}
+    </>
+  );
+}
+
+/** What the pay sheet pays, from the accepted order's card. */
+const orderToPay = (card: DocCard, seller: string): OrderToPay => ({
+  id: card.id ?? card.reference,
+  reference: card.reference,
+  seller,
+  amount_kobo: card.amount_kobo ?? 0,
+  by: card.pay?.by,
+  bill: card.pay?.bill,
+});
+
+/** What an order the seller wrote for us is answered with, on its card:
+ * Cancel, or Confirm and pay, each line kept as it was the last time (or as
+ * suggested; its page changes that). */
+function WroteButtons({ card, other, onDone, onPay }: { card: DocCard; other: string; onDone: () => void; onPay?: (order: OrderToPay) => void }) {
+  const { can } = useAuth();
+  const mayPay = can("invoice.manage");
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  const [ask, setAsk] = useState<Purchase>();
+  const path = `/v1/stock/purchases/${encodeURIComponent(card.id ?? card.reference)}`;
+  const later = card.later && !card.later.not_given;
+  const send = (p: Purchase, how: PayHow) =>
+    act.run(async () => {
+      const { purchase: now } = await post<{ purchase: Purchase }>(`${path}/confirm-proposed`, payBody(p.pay_ways, how));
+      // The sheet is the conversation's: this card is an older one now.
+      if (orderToBePaid(now) && mayPay && onPay) onPay(confirmedOrder(now));
+      else toast(confirmedWords(now, mayPay));
+      onDone();
+    }, false);
+  const start = () =>
+    act.run(async () => {
+      const { purchase: p } = await get<{ purchase: Purchase }>(path);
+      if (p.status !== "drafted" || p.seller_status !== "proposed") {
+        toast(`${p.reference} is answered already.`);
+        return onDone();
+      }
+      if (payChoice(p.pay_ways)) return setAsk(p);
+      const w = p.pay_ways;
+      // Paying asks for itself; with nothing to pay here, this does.
+      if (!paysOnConfirm(w, "now", mayPay)) {
+        const how = w?.now
+          ? "Someone who can pay is asked to. An order not paid in a day cancels itself."
+          : w?.later
+            ? `You pay ${laterIn(w.later.terms_days)}.`
+            : `${p.supplier} is told.`;
+        if (!(await confirm({ title: `Confirm ${p.reference}?`, body: `${naira(p.total_kobo)} to ${p.supplier}. ${how}`, ok: "Confirm", cancel: "Not now" }))) return;
+      }
+      await send(p, "now");
+    }, false);
+  const who = <span className="sr-only"> {card.reference}</span>;
+  return (
+    <>
+      <button
+        type="button"
+        className="small"
+        disabled={act.busy}
+        onClick={async () =>
+          (await confirm({ title: `Cancel ${card.reference}?`, body: `${other} is told.`, ok: "Cancel the order", cancel: "Keep it", danger: true })) &&
+          void act.run(async () => (await post(`${path}/cancel`), onDone()), `${card.reference} cancelled`)
+        }
+      >
+        Cancel{who}
+      </button>
+      <button type="button" className="small primary" disabled={act.busy} onClick={() => void start()} data-testid="card-confirm">
+        {card.pay && !later && mayPay ? "Confirm and pay" : "Confirm"}
+        {who}
+      </button>
+      {node}
+      {ask && (
+        <AskHowSheet
+          title={`Confirm ${ask.reference}`}
+          ok="Confirm"
+          purchase={ask}
+          confirming
+          onClose={() => setAsk(undefined)}
+          onPick={(how) => {
+            setAsk(undefined);
+            void send(ask, how);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
  * what it was for and how it was paid, its check page, and its PDF: the
  * seller's own, or the buyer's copy through the link. */
@@ -1147,16 +1399,23 @@ function CardFrame({
   card,
   now,
   title,
+  other,
   children,
 }: {
   card: DocCard;
   /** The document's newest card, when this one is older: its status shows. */
   now?: DocCard;
   title: string;
+  other: string;
   children: ReactNode;
 }) {
   const st = cardStatus(now ?? card);
-  const steps = stepsFor(card);
+  const steps = st.steps ?? stepsFor(card);
+  const sub = cardSub(card, undefined, other, now);
+  // Where an order's money is belongs to the card that tells of it: the
+  // cards before it say only that it is cancelled or refunded.
+  const going =
+    st.step !== undefined && !(now && refundOf(now) && !refundOf(now)?.missing && !refundOf(card));
   return (
     <article className="tk-chatcard" aria-label={cardKicker(card)}>
       <span className="tk-chatcard-top">
@@ -1164,11 +1423,9 @@ function CardFrame({
         <span className={`tk-pill ${st.tone}`}>{st.word}</span>
       </span>
       <span className="card-title">{title}</span>
-      {cardSub(card) && (
-        <span className="tk-chatcard-sub">{cardSub(card)}</span>
-      )}
+      {sub && <span className="tk-chatcard-sub">{sub}</span>}
       {card.deal && <DealHistory card={card} />}
-      {st.step !== undefined && (
+      {going && st.step !== undefined && (
         <span className="tk-progress">
           <span
             className="tk-progress-bar"
@@ -1252,8 +1509,11 @@ function DiaryRun({
         {m.card ? (
           <>
             {cardLine(m.card, true, other)}
-            {cardSub(m.card) && (
-              <span className="tk-diary-sub"> {cardSub(m.card)}</span>
+            {cardSub(m.card, undefined, other) && (
+              <span className="tk-diary-sub">
+                {" "}
+                {cardSub(m.card, undefined, other)}
+              </span>
             )}
           </>
         ) : m.payment || m.batch ? (
@@ -1297,6 +1557,8 @@ export function ConversationPane({
   conv,
   onBack,
   onChanged,
+  onLinks,
+  onStarred,
   others = [],
   roles = {},
   link,
@@ -1306,6 +1568,10 @@ export function ConversationPane({
   conv: Conversation;
   onBack: () => void;
   onChanged: () => void;
+  /** The links themselves changed (an ask to connect made or answered). */
+  onLinks?: () => void;
+  /** A star was put on or taken off, and the server has saved it. */
+  onStarred?: () => void;
   /** How we trade with each linked business, by link (the picker's lines). */
   roles?: Record<string, LinkRole>;
   /** The link with this business, for the contact panel. */
@@ -1319,6 +1585,8 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  const [reporting, setReporting] = useState(false);
+  const unconnected = conv.connected === false;
   // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
   const salesOn = useMaySeeSales("link");
   const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
@@ -1390,7 +1658,8 @@ export function ConversationPane({
       get<{ items: PriceItem[]; whose?: "ours" | "theirs" }>(
         `/v1/link-chats/${conv.link}/items`,
       ).catch(() => ({ items: [] as PriceItem[], whose: undefined })),
-    [conv.link],
+    // Connected, their own prices take the place of the shop's.
+    [conv.link, conv.connected],
   );
   const items = { data: priced.data?.items };
   // What "/invoice" and "/order" offer: what is between us and them only.
@@ -1467,6 +1736,14 @@ export function ConversationPane({
     c.openTool(card.doc === "purchase" ? "purchases" : "bills", from, {
       rowId: card.id,
     });
+  const orderAgain = async (card: DocCard) =>
+    openOrder.current({
+      last: (
+        await get<{ purchase: Purchase }>(
+          `/v1/stock/purchases/${encodeURIComponent(card.id ?? card.reference)}`,
+        )
+      ).purchase,
+    });
   const priceItems = (items.data ?? [])
     .filter((it) => it.available)
     .map((it) => ({
@@ -1485,7 +1762,7 @@ export function ConversationPane({
   // offer on their items. The rest of ours is in the Taskiem chat.
   const businessTiles: ExtraTile[] = chatTools
     ? [
-        ...(supplies
+        ...(supplies && !unconnected
           ? [
               {
                 key: "offer",
@@ -1507,7 +1784,7 @@ export function ConversationPane({
               },
             ]
           : []),
-        ...(can("invoice.read")
+        ...(can("invoice.read") && !unconnected
           ? [
               {
                 key: "statement",
@@ -1544,7 +1821,11 @@ export function ConversationPane({
           kind: "business" as const,
           id: o.link,
           name: o.name,
-          sub: chatTools ? linkedLine(roles[o.link]) : undefined,
+          sub: chatTools
+            ? o.connected === false
+              ? NOT_CONNECTED
+              : linkedLine(roles[o.link])
+            : undefined,
         })),
       // Our own services are not offered in a business's conversation
       // with chat tools: what we offer them goes by Share my prices and
@@ -1942,6 +2223,7 @@ export function ConversationPane({
         if (starring.current.get(m.id)?.on === on)
           starring.current.set(m.id, { on, savedAt: Date.now() });
         mark(on);
+        onStarred?.();
       },
       (e: unknown) => {
         starring.current.delete(m.id);
@@ -1956,6 +2238,20 @@ export function ConversationPane({
     done: string,
   ) => void act.run(async () => (await put(path, body), onChanged()), done);
   const { confirm, node: confirmNode } = useConfirm();
+  const endLink =
+    link && link.state === "active" && onEndLink
+      ? async () => {
+          if (
+            await confirm({
+              title: `End the link with ${link.name}?`,
+              body: "What passed between you stays on both sides.",
+              ok: "End link",
+              danger: true,
+            })
+          )
+            onEndLink(link);
+        }
+      : undefined;
   // Save as… on a message (saved objects S1, part 4): the business's for
   // whoever may manage them, else one's own.
   const saveAs = useSaveAs({ business: true, onSaved: () => savedTexts.reload() });
@@ -1975,6 +2271,69 @@ export function ConversationPane({
       onChanged();
     }, "Deleted for you");
   };
+  // Trading without a connection (business-links.md §16.12): who they are,
+  // or that we are not connected, at the start of the thread, and an ask to
+  // connect where it was made. Not messages: they are drawn beside them.
+  const facts = useLoad(
+    () =>
+      unconnected
+        ? readFacts(conv.link).catch(() => undefined)
+        : Promise.resolve(undefined),
+    [conv.link, unconnected, conv.connect],
+  );
+  const about = facts.data;
+  const meet = useMeet({
+    link: conv.link,
+    business: conv.business,
+    name: conv.name,
+    buying: about?.first?.bought ?? priced.data?.whose === "theirs",
+  });
+  const mayLink = can("link.manage");
+  const onMeet = async (what: MeetAct) => {
+    if (!(await meet.act(what))) return;
+    onChanged();
+    onLinks?.();
+    // Blocked: the chat is over for us.
+    if (what === "Block") onBack();
+    // The line both sides have once connected.
+    else if (what === "Accept") pull(last).catch(setError);
+  };
+  const slips = useMemo(
+    () =>
+      meetPlaces({
+        conv,
+        facts: about,
+        messages: threadItems ?? [],
+        hasOlder,
+        detached,
+        askedAt: link?.state === "requested" || link?.state === "asked_us" ? link.requested_at : undefined,
+      }),
+    [conv, about, threadItems, hasOlder, detached, link],
+  );
+  // What stood when the chat was opened just shows; an ask made since comes in.
+  const [stood] = useState(conv.connect);
+  const slip = (what: Meet) => (
+    <MeetSlip
+      key={`meet-${what}`}
+      what={what}
+      name={conv.name}
+      logo={logo}
+      facts={about}
+      asked={!!conv.connect}
+      arrive={(what === "asked" || what === "asks") && conv.connect !== stood}
+      busy={meet.busy}
+      onAct={mayLink ? (a) => void onMeet(a) : undefined}
+    />
+  );
+  // An ask that comes under the newest message is brought into view, for a
+  // reader who is there.
+  const under = slips.end.join();
+  const { away, toBottom } = thread;
+  const wasUnder = useRef(under);
+  useEffect(() => {
+    if (under && under !== wasUnder.current && conv.connect !== stood && !away) toBottom();
+    wasUnder.current = under;
+  }, [under, conv.connect, stood, away, toBottom]);
   const shown = threadItems;
   // What arrives while the conversation is open lands with its motion;
   // what was there already, or loads from further back, just shows.
@@ -1990,6 +2349,7 @@ export function ConversationPane({
     if (chatTools && soundOn()) primeSound();
   }, [chatTools]);
   const [cheer, setCheer] = useState<string>();
+  const [toPayNow, setToPayNow] = useState<OrderToPay>();
   useEffect(() => {
     if (!chatTools || !shown) return;
     const today = new Date().toDateString();
@@ -2004,6 +2364,23 @@ export function ConversationPane({
     for (const m of shown) {
       if (!m.card || !fresh(m) || told.current.has(m.id)) continue;
       told.current.add(m.id);
+      // Our order just accepted, to be paid now: the ways to pay come up,
+      // unless we are writing or something else is open (the card stays).
+      if (
+        m.card.doc === "purchase" &&
+        ["accept", "auto_accepted", "change_accepted"].includes(m.card.event) &&
+        toPay(m.card.pay) &&
+        can("invoice.manage") &&
+        !shown.some(
+          (x) =>
+            x.card?.doc === "purchase" &&
+            x.card.reference === m.card?.reference &&
+            x.created_at > m.created_at,
+        ) &&
+        c.text.trim() === "" &&
+        !document.querySelector('[role="dialog"]')
+      )
+        setToPayNow(orderToPay(m.card, conv.name));
       if (isNews(m.card, m.mine) && soundOn()) chime();
       if (isGoodMoment(m.card, m.mine, firstOrder)) {
         setCheer(m.id);
@@ -2048,6 +2425,7 @@ export function ConversationPane({
   // says it was paid into (in full or in part).
   const paidLater = new Map<string, DocCard>();
   const settled = new Map<string, DocCard>();
+  const behind = new Set<string>();
   for (const m of [...(messages ?? [])].reverse()) {
     if (m.kind !== "card" || !m.card) continue;
     const key = `${m.card.doc}:${m.card.reference}`;
@@ -2055,9 +2433,16 @@ export function ConversationPane({
       paidLater.set(key, m.card);
     const paid = paidLater.get(key);
     if (m.card.event === "transfer" && paid) settled.set(m.id, paid);
+    // Money back for what did not come is news of its own: the delivery
+    // before it still asks whether all of it came.
+    if (behind.has(key) && !isMissingNews(m.card)) {
+      behind.delete(key);
+      if (m.card.event === "delivered") newest.add(m.id);
+    }
     if (now.has(key)) continue;
     now.set(key, m.card);
     newest.add(m.id);
+    if (isMissingNews(m.card)) behind.add(key);
   }
   return (
     <PayFromMessages chat={{ kind: "link", id: conv.link, name: conv.name }}>
@@ -2091,6 +2476,8 @@ export function ConversationPane({
             <span className="typing" data-testid="chat-typing">
               typing…
             </span>
+          ) : unconnected ? (
+            NOT_CONNECTED
           ) : link ? (
             headLine(link.role)
           ) : undefined
@@ -2185,7 +2572,7 @@ export function ConversationPane({
           </>
         )}
       />
-      <ErrorBox error={error ?? act.error ?? c.fileError} />
+      <ErrorBox error={error ?? act.error ?? meet.error ?? c.fileError} />
       <ChatStream
         items={shown}
         thread={thread}
@@ -2195,8 +2582,11 @@ export function ConversationPane({
         startsRun={startsRun}
         unread={unread}
         empty={`No messages yet. Say hello to ${conv.name}.`}
-        render={(m, { first }) =>
-          runs.member.has(m.id) ? null : m.kind === "taskiem" ? (
+        tail={slips.end.map(slip)}
+        render={(m, { first }) => (
+          <>
+          {slips.before.get(m.id)?.map(slip)}
+          {runs.member.has(m.id) ? null : m.kind === "taskiem" ? (
             <TaskiemNote m={m} />
           ) : runs.lead.has(m.id) ? (
             <DiaryRun
@@ -2235,10 +2625,13 @@ export function ConversationPane({
               cheer={cheer === m.id}
               live={chatTools ? liveNow : undefined}
               onOpenDoc={chatTools ? openDoc : undefined}
+              onAgain={supplies ? orderAgain : undefined}
+              onPay={setToPayNow}
               refs={{ link: conv.link, openTool: chatTools ? c.openTool : undefined }}
             />
-          )
-        }
+          )}
+          </>
+        )}
         overlay={
           thread.away || detached ? (
             <ThreadJump
@@ -2273,6 +2666,11 @@ export function ConversationPane({
           logo={logo}
           supplies={!!supplies}
           startItem={shopAt.item}
+          connect={conv.connect}
+          onAsked={() => {
+            onChanged();
+            onLinks?.();
+          }}
           onClose={() => setShopAt(undefined)}
           onAsk={(words) => {
             setShopAt(undefined);
@@ -2289,6 +2687,13 @@ export function ConversationPane({
           onClose={() => setSharing(undefined)}
         />
       )}
+      {toPayNow && (
+        <OrderPaySheet
+          order={toPayNow}
+          onClose={() => setToPayNow(undefined)}
+          onPaid={() => void pull(last).catch(setError)}
+        />
+      )}
       <PayListBar />
       {write ? (
         <ComposerView
@@ -2302,7 +2707,9 @@ export function ConversationPane({
         <p className="hint" style={{ padding: "10px 14px" }}>
           {conv.state === "active"
             ? "You can read this conversation. Someone who writes to linked businesses for your business can reply."
-            : "This link has ended. The conversation stays."}
+            : unconnected
+              ? `${NOT_TAKING}. The conversation stays.`
+              : "This link has ended. The conversation stays."}
         </p>
       )}
       {info && (
@@ -2332,6 +2739,24 @@ export function ConversationPane({
           onDate={jumpToDay}
         />
       )}
+      {reporting && (
+        <ReportSheet
+          path={`/v1/link-chats/${encodeURIComponent(conv.link)}/report`}
+          business={conv.name}
+          onClose={() => setReporting(false)}
+          next={
+            endLink && can("link.manage")
+              ? {
+                  words: `End link with ${conv.name}`,
+                  go: () => {
+                    setReporting(false);
+                    void endLink();
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
       {infoOpen && (
         <ContactInfo
           conv={conv}
@@ -2339,22 +2764,18 @@ export function ConversationPane({
           link={link}
           card={card}
           canManage={can("chat.trade")}
-          busy={act.busy}
+          facts={about}
+          onMeet={mayLink ? (a) => void onMeet(a) : undefined}
+          busy={act.busy || meet.busy}
           media={<MediaAndFiles messages={messages ?? []} other={conv.name} />}
           onClose={() => setInfoOpen(false)}
           onSetting={settings}
-          onEndLink={
-            link && link.state === "active" && onEndLink
-              ? async () => {
-                  if (
-                    await confirm({
-                      title: `End the link with ${link.name}?`,
-                      body: "What passed between you stays on both sides.",
-                      ok: "End link",
-                      danger: true,
-                    })
-                  )
-                    onEndLink(link);
+          onEndLink={endLink}
+          onReport={
+            can("chat.trade")
+              ? () => {
+                  setInfoOpen(false);
+                  setReporting(true);
                 }
               : undefined
           }
@@ -2365,6 +2786,7 @@ export function ConversationPane({
         />
       )}
       {confirmNode}
+      {meet.node}
       {saveAs.node}
     </section>
     </PayFromMessages>

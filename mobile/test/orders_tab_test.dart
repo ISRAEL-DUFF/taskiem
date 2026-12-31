@@ -14,12 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/order_decide.dart' show decideLines;
 import 'package:taskiem/chat/order_take.dart' show OrderTakeRow;
 import 'package:taskiem/chat/orders_tab.dart';
 import 'package:taskiem/chat/purchases_page.dart' show PurchasePage;
 import 'package:taskiem/chat/storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'package:taskiem/chat/trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage;
-import 'package:taskiem/kit/sheet.dart' show TkCta;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -289,7 +289,7 @@ void main() {
     final s = _Server();
     await show(t, auth(s));
     expect(find.textContaining('Place:'), findsNothing);
-    expect(find.textContaining('AK-1 · 2 × Parfait, 1 × Jollof rice', findRichText: true), findsOneWidget);
+    expect(find.text('2 × Parfait, 1 × Jollof rice'), findsOneWidget);
     expect(find.textContaining('Ikeja kitchen', findRichText: true), findsNothing);
     expect(s.queues.every((q) => !q.containsKey('place')), isTrue);
   });
@@ -299,8 +299,8 @@ void main() {
     final s = _Server(places: true);
     await show(t, auth(s), height: 900, mode: mode);
     expect(find.text('Place: All places'), findsOneWidget);
-    expect(find.textContaining('Ikeja kitchen · AK-1 · 2 × Parfait, 1 × Jollof rice', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Lekki shop · AK-2', findRichText: true), findsOneWidget);
+    expect(find.textContaining(RegExp('AK-1 · .* · Ikeja kitchen'), findRichText: true), findsOneWidget);
+    expect(find.textContaining(RegExp('AK-2 · .* · Lekki shop'), findRichText: true), findsOneWidget);
     await snap(t, 'orders-places-${mode.name}');
     await tap(t, find.bySemanticsLabel('Place: All places. Change the place'));
     expect(find.text('3 to accept'), findsOneWidget);
@@ -311,9 +311,9 @@ void main() {
     expect(find.text('Place: Lekki shop'), findsOneWidget);
     expect(s.queues.last['place'], _Server.lekki);
     expect(s.todays.last['place'], _Server.lekki);
-    expect(find.textContaining('AK-2 · 1 × Jollof rice', findRichText: true), findsOneWidget);
+    expect(find.textContaining('AK-2 · ', findRichText: true), findsOneWidget);
     expect(find.textContaining('AK-1', findRichText: true), findsNothing);
-    expect(find.textContaining('Lekki shop · AK-2', findRichText: true), findsNothing, reason: 'one place: rows do not name it');
+    expect(find.textContaining(RegExp('AK-2 · .* · Lekki shop'), findRichText: true), findsNothing, reason: 'one place: rows do not name it');
     await snap(t, 'orders-places-one-${mode.name}');
   });
   }
@@ -321,7 +321,7 @@ void main() {
   testWidgets('two places: a swipe left’s Move to another place posts the place picked; All places then names the new place', (t) async {
     final s = _Server(places: true);
     await show(t, auth(s), height: 900);
-    expect(find.textContaining('Ikeja kitchen · AK-1', findRichText: true), findsOneWidget);
+    expect(find.textContaining(RegExp('AK-1 · .* · Ikeja kitchen'), findRichText: true), findsOneWidget);
     await t.drag(find.text('Ngozi Okafor'), const Offset(-200, 0));
     await settle(t);
     await tap(t, find.text('Move to another place'));
@@ -329,7 +329,7 @@ void main() {
     await tap(t, find.text('Lekki shop'));
     expect(s.sent.last, 'POST /v1/orders/AK-1/place {"place_id":"${_Server.lekki}"}');
     expect(find.text('Moved AK-1 to Lekki shop'), findsOneWidget);
-    expect(find.textContaining('Lekki shop · AK-1', findRichText: true), findsOneWidget, reason: 'read again: at its new place');
+    expect(find.textContaining(RegExp('AK-1 · .* · Lekki shop'), findRichText: true), findsOneWidget, reason: 'read again: at its new place');
   });
 
   testWidgets('one place: no Move to another place among a row’s actions', (t) async {
@@ -356,14 +356,13 @@ void main() {
     // Each row: who; its mark, reference and items; the total whole; how
     // long it has waited.
     expect(find.text('Ngozi Okafor'), findsOneWidget);
-    expect(find.textContaining('AK-1 · 2 × Parfait, 1 × Jollof rice', findRichText: true), findsOneWidget);
-    expect(find.text('Paid ·'), findsOneWidget);
-    expect(find.text('Cas is on it ·'), findsOneWidget);
-    expect(find.text('Note ·'), findsNothing, reason: 'one mark: credit before the note');
-    expect(find.text('Credit ·'), findsOneWidget);
+    expect(find.text('2 × Parfait, 1 × Jollof rice'), findsOneWidget);
+    expect(find.textContaining('Paid · AK-1 · 1 hour', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Cas is on it · AK-2', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Note ·', findRichText: true), findsNothing, reason: 'one mark: credit before the note');
+    expect(find.textContaining('Credit · PO-9 · 12 min', findRichText: true), findsOneWidget);
     expect(find.text('₦15,000'), findsNWidgets(3));
-    expect(find.text('1 hour'), findsOneWidget);
-    expect(find.text('12 min'), findsOneWidget);
+    expect(find.text('Accept'), findsNWidgets(3), reason: 'what a swipe does, to be seen');
     // Oldest first, as the server sends them.
     expect(t.getTopLeft(find.text('Ngozi Okafor')).dy, lessThan(t.getTopLeft(find.text('Tunde Bello')).dy));
     // Under the queue: suppliers, then the full histories; the old top
@@ -395,11 +394,11 @@ void main() {
     final s = _Server(toAccept: false)..page = 5;
     await show(t, auth(s));
     expect(s.queues.map((q) => q['stage']), ['to_accept', 'working']);
-    expect(find.text('Preparing'), findsOneWidget, reason: 'the section is the stage');
+    expect(find.text('Preparing'), findsNWidgets(2), reason: 'the stage’s tab, and the section named as it');
     expect(find.text('Preparing person 1'), findsOneWidget);
-    expect(find.text('I’m on it ·'), findsOneWidget);
-    expect(find.text('Accepted by itself ·'), findsOneWidget);
-    expect(find.text('Pay on delivery ·'), findsOneWidget);
+    expect(find.textContaining('I’m on it · ', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Accepted by itself · ', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Pay on delivery · ', findRichText: true), findsOneWidget);
     expect(find.text('Preparing person 6'), findsNothing);
     await tap(t, find.bySemanticsLabel('Show more orders'));
     expect(s.queues.last['cursor'], '5');
@@ -408,12 +407,22 @@ void main() {
     await tap(t, find.bySemanticsLabel('Show more orders'));
     await t.ensureVisible(find.text('Preparing person 12'));
     expect(find.bySemanticsLabel('Show more orders'), findsNothing, reason: 'no more');
+    await tap(t, find.bySemanticsLabel('Filter the orders'));
+    final tall = t.view.physicalSize;
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'orders-filter');
+    t.view.physicalSize = tall;
+    await t.pumpAndSettle();
     await tap(t, find.bySemanticsLabel('Pay on delivery'));
+    await tap(t, find.text('Show orders'));
     expect(s.queues.last, containsPair('payment', 'on_delivery'));
     expect(s.queues.last['cursor'], isNull);
     expect(find.text('Preparing person 1'), findsNothing);
     expect(find.text('Preparing person 3'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Filter the orders: Pay on delivery'));
     await tap(t, find.bySemanticsLabel('Linked businesses'));
+    await tap(t, find.text('Show orders'));
     expect(s.queues.last, containsPair('kind', 'linked'));
     expect(s.queues.last, containsPair('payment', 'on_delivery'));
     expect(find.text('None like this here now'), findsOneWidget);
@@ -423,7 +432,7 @@ void main() {
 
   testWidgets('held, then Select all: Accept 3 sends one batch, and says what did not move', (t) async {
     final s = _Server()..refuse = {'AK-2': 'Cas is on it.'};
-    await show(t, auth(s));
+    await show(t, auth(s), height: 844);
     await t.longPress(find.text('Ngozi Okafor'));
     await settle(t);
     expect(find.text('1 selected · ₦15,000'), findsOneWidget);
@@ -435,6 +444,11 @@ void main() {
     await settle(t);
     expect(find.text('3 selected · ₦45,000'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Accept 3'));
+    expect(find.text('Accept 3 orders?'), findsOneWidget);
+    await looks(t, 'orders-accept-several');
+    expect(find.text('₦45,000'), findsOneWidget);
+    expect(s.batches, isEmpty, reason: 'asked first');
+    await tap(t, find.text('Accept 3 orders'));
     expect(s.batches.single['action'], 'accept');
     expect(s.batches.single['references'], ['AK-1', 'AK-2', 'PO-9']);
     expect((s.batches.single['key'] as String).length, greaterThanOrEqualTo(8));
@@ -442,7 +456,47 @@ void main() {
     expect(find.textContaining('selected ·'), findsNothing, reason: 'done: the selection put away');
   });
 
-  testWidgets('Decline asks first; Cancel sends nothing', (t) async {
+  test('the receipt’s lines: cut before a count, a name’s own comma kept', () {
+    expect(decideLines('2 × Parfait, 1 × Jollof rice, large'), [(count: '2', name: 'Parfait'), (count: '1', name: 'Jollof rice, large')]);
+    expect(decideLines('A cake'), [(count: '', name: 'A cake')]);
+    expect(decideLines(''), isEmpty);
+  });
+
+  testWidgets('Accept on a row asks first: Not now sends nothing, Accept sends that one order', (t) async {
+    final s = _Server();
+    await show(t, auth(s), height: 844);
+    final row = find.descendant(of: find.byKey(const ValueKey('row AK-1')), matching: find.text('Accept'));
+    await tap(t, row);
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(find.text('Parfait'), findsOneWidget);
+    expect(find.text('× 2'), findsOneWidget);
+    expect(find.text('You can’t undo this.'), findsOneWidget);
+    await looks(t, 'orders-accept-sure');
+    await tap(t, find.text('Not now'));
+    expect(s.batches, isEmpty);
+    await tap(t, row);
+    await tap(t, find.text('Accept order'));
+    expect(s.batches.single['action'], 'accept');
+    expect(s.batches.single['references'], ['AK-1']);
+    expect(find.text('Accepted AK-1'), findsOneWidget);
+  });
+
+  testWidgets('the sheet that asks, at 360 px with text twice its size: it scrolls to its buttons', (t) async {
+    final s = _Server();
+    await show(t, auth(s), height: 740);
+    t.view.physicalSize = const Size(360, 740);
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await settle(t);
+    await tap(t, find.descendant(of: find.byKey(const ValueKey('row AK-1')), matching: find.text('Accept')));
+    await snap(t, 'orders-accept-large');
+    await tap(t, find.text('Not now'));
+    expect(find.text('Accept this order?'), findsNothing);
+    expect(s.batches, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Decline asks first; Not now sends nothing', (t) async {
     final s = _Server();
     await show(t, auth(s));
     await tap(t, find.bySemanticsLabel('Select orders'));
@@ -451,10 +505,11 @@ void main() {
     expect(find.text('2 selected · ₦30,000'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Decline 2'));
     expect(find.text('Decline 2 orders?'), findsOneWidget);
-    await tap(t, find.text('Cancel'));
+    await snap(t, 'orders-decline');
+    await tap(t, find.text('Not now'));
     expect(s.batches, isEmpty);
     await tap(t, find.bySemanticsLabel('Decline 2'));
-    await tap(t, find.descendant(of: find.byType(TkCta), matching: find.text('Decline 2')));
+    await tap(t, find.text('Decline 2 orders'));
     expect(s.batches.single, containsPair('action', 'decline'));
     expect(s.batches.single['references'], ['AK-1', 'AK-2']);
     expect(find.text('Declined 2'), findsOneWidget);
@@ -465,9 +520,12 @@ void main() {
     await show(t, auth(s));
     await t.drag(find.text('Ngozi Okafor'), const Offset(200, 0));
     await settle(t);
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(s.batches, isEmpty, reason: 'asked first');
+    await tap(t, find.text('Accept order'));
     expect(s.batches.last, containsPair('action', 'accept'));
     expect(s.batches.last['references'], ['AK-1']);
-    expect(find.text('Accepted AK-1. Accepting can’t be undone'), findsOneWidget);
+    expect(find.text('Accepted AK-1'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
     await tap(t, find.bySemanticsLabel('Preparing 12'));
     await t.drag(find.text('Preparing person 2'), const Offset(200, 0));

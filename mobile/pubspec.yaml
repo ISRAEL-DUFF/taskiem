@@ -96,6 +96,8 @@ flutter:
     - assets/brand/
     # The chat's wallpaper (tools/chatwallpaper).
     - assets/chat/
+    # The shop's drawings for food with no photo yet (lib/kit/shop_art.dart).
+    - assets/shop/
   # The web's Inter, unpacked from its own files (tool/fonts.py): one family
   # per alphabet, the rest as fallbacks, as the browser picks by unicode-range.
   fonts:
@@ -123,3 +125,12 @@ flutter:
     - family: InterArrows
       fonts:
         - asset: assets/fonts/Inter-arrows.ttf
+    # DM Sans, the open look's titles and counts (docs/spec/mobile-app-look.md,
+    # "The open look"): unpacked as Inter's (tool/fonts.py). It has no ₦: a
+    # title's comes from Inter.
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans-latin.ttf
+    - family: DMSansLatinExt
+      fonts:
+        - asset: assets/fonts/DMSans-latin-ext.ttf

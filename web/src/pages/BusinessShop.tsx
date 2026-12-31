@@ -12,6 +12,9 @@
 // - the bag checks out in the Order sheet's review (which supplier they are,
 //   how each line is treated, a note, Make an offer, Place order or Ask for a
 //   quote): a purchase order, its card in the conversation;
+// - a business we are not connected with sells at its shop's prices, paid once
+//   it accepts; Connect for special prices is asked from the head (docs/spec/
+//   business-links.md §16.12);
 // - only those who may order (the sheet's browse otherwise) have a bag;
 // - the hearts and what was looked at are kept in this browser by the
 //   business we act for and the supplier (lib/shopkept.ts), and forgotten on
@@ -20,12 +23,14 @@
 import { useMemo, useRef, useState } from "react";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import { NOT_TAKING, type Connect } from "../lib/meet";
 import { bagOf, flatItems, soldInSizes, stepQty, STOREFRONT_PRICES } from "../lib/buyer";
 import { shopItemOf, shortWords, termsOf } from "../lib/businessshop";
 import type { BasketLine, TheirShop } from "../lib/personchat";
 import type { SupplierPrices } from "../lib/pricelists";
 import { useLoad } from "../ui";
 import { OrderSheet, SizesQty } from "./ChatBuyer";
+import { useMeet } from "./Meet";
 import { emptyBag, lineOf, ShopFrame, useBag, type ShopTrade } from "./Shop";
 
 /** The bag's lines as quantities by item. */
@@ -39,9 +44,13 @@ export function BusinessShop({
   supplies,
   startItem,
   onClose,
+  connect,
+  opensChat = false,
+  backLabel,
   onAsk,
   onShare,
   onPlaced,
+  onAsked,
 }: {
   link: string;
   business: string;
@@ -53,15 +62,29 @@ export function BusinessShop({
   supplies: boolean;
   startItem?: string;
   onClose: () => void;
-  /** Ask about this: the question begun in the conversation's box. */
-  onAsk: (words: string) => void;
+  /** How an ask to connect stands, when we trade without a connection. */
+  connect?: Connect;
+  /** There is no chat with them yet: the order opens it. */
+  opensChat?: boolean;
+  backLabel?: string;
+  /** Ask about this: the question begun in the conversation's box (none
+   * while there is no conversation). */
+  onAsk?: (words: string) => void;
   onShare?: (it: { id: string; name: string }) => void;
   /** Sent (an order, an offer, a quote asked), with its words. */
   onPlaced?: (words: string) => void;
+  /** We asked to connect with them from here. */
+  onAsked?: () => void;
 }) {
-  const { me } = useAuth();
-  const prices = useLoad(() => get<{ suppliers: SupplierPrices[] }>(`/v1/supplier-prices?link=${encodeURIComponent(link)}`), [link]);
+  const { me, can } = useAuth();
+  const prices = useLoad(() => get<{ suppliers: SupplierPrices[]; connected?: boolean; closed?: boolean }>(`/v1/supplier-prices?link=${encodeURIComponent(link)}`), [link]);
   const list = prices.data?.suppliers[0];
+  const connected = prices.data?.connected !== false;
+  const closed = prices.data?.closed === true;
+  const orders = supplies && !closed;
+  const meet = useMeet({ link, business: businessId, name: business, buying: true });
+  const [asked, setAsked] = useState(false);
+  const stands = asked ? "requested" : connect;
   const items = useMemo(() => list?.items ?? [], [list]);
   const flat = useMemo(() => flatItems(items), [items]);
   const storefront = list?.name === STOREFRONT_PRICES;
@@ -73,8 +96,8 @@ export function BusinessShop({
   const placed = useRef(false);
   const shop: TheirShop | undefined = prices.data && {
     items: items.map((it) => shopItemOf(it, link)),
-    open: supplies,
-    closed: supplies ? undefined : `You can look around. Placing orders with ${business} is for those on your team who may.`,
+    open: orders,
+    closed: closed ? `${NOT_TAKING}.` : supplies ? undefined : `You can look around. Placing orders with ${business} is for those on your team who may.`,
     pickup: false,
     delivery: false,
     zones: [],
@@ -123,6 +146,24 @@ export function BusinessShop({
     checkoutWords: "Review order",
     onList: () => setSheet({ review: false, qty: qtyOf(bag) }),
   };
+  const connectToo = () =>
+    void meet.act("Connect").then((done) => {
+      if (!done) return;
+      setAsked(true);
+      onAsked?.();
+    });
+  // Of not being connected, beside "Shop prices" in the head (under it where
+  // the screen is narrow).
+  const about =
+    connected || closed ? null : stands === "requested" ? (
+      "You asked to connect"
+    ) : stands === "asked_us" ? (
+      "They asked to connect"
+    ) : can("link.manage") ? (
+      <button type="button" className="shop-connect" disabled={meet.busy} onClick={connectToo}>
+        Connect for special prices
+      </button>
+    ) : null;
   return (
     <>
       <ShopFrame
@@ -132,9 +173,21 @@ export function BusinessShop({
         business={business}
         logo={logo}
         startItem={startItem}
-        sub={`${storefront ? "Their storefront prices" : "Your prices"}${today ? " · updated today" : ""}`}
-        next="Their prices for these quantities. Next, the review: how each line is treated, a note or an offer, then Place order."
-        bags={supplies}
+        sub={
+          connected ? (
+            `${storefront ? "Their storefront prices" : "Your prices"}${today ? " · updated today" : ""}`
+          ) : closed ? (
+            NOT_TAKING
+          ) : (
+            <>
+              Shop prices{about && <span className="shop-wide">. {about}</span>}
+            </>
+          )
+        }
+        under={about}
+        backLabel={backLabel}
+        next={`Their prices for these quantities. Next, the review: how each line is treated, ${connected ? "a note or an offer" : "a note"}, then Place order.`}
+        bags={orders}
         trade={trade}
         onClose={onClose}
         onAsk={onAsk}
@@ -146,7 +199,8 @@ export function BusinessShop({
           link={link}
           business={business}
           start={{ qty: sheet.qty, review: sheet.review }}
-          browse={!supplies}
+          browse={!orders}
+          opensChat={opensChat}
           onQty={sheet.review ? undefined : (qty) => putBag(linesOf(qty))}
           onPlaced={(words) => {
             placed.current = true;
@@ -163,6 +217,8 @@ export function BusinessShop({
           }}
         />
       )}
+      {/* Over the shop, which is over the page. */}
+      {meet.node && <div className="shop-over">{meet.node}</div>}
     </>
   );
 }

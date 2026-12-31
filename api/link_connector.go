@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // linkWrites are the actions that change something: made in prod only.
@@ -190,7 +191,11 @@ func containing(active []links.Link, want string) []links.Link {
 // --- bills ---
 
 func billOut(b links.Bill) map[string]any {
-	return map[string]any{"reference": b.Reference, "business": b.SupplierName, "link": b.LinkID.String(), "status": b.Status,
+	payBy := "" // of an order to be paid now: not owed, cancelled if not paid by then
+	if b.PayBy != nil {
+		payBy = b.PayBy.UTC().Format(time.RFC3339)
+	}
+	return map[string]any{"pay_by": payBy, "reference": b.Reference, "business": b.SupplierName, "link": b.LinkID.String(), "status": b.Status,
 		"amount_kobo": b.AmountKobo, "paid_kobo": b.PaidKobo, "due_kobo": b.DueKobo, "due_on": b.DueOn, "due_time": b.DueTime,
 		"payable": b.PayingKobo == 0 && !b.Disputed && b.DueKobo > 0 && b.PayAccountNumber != "" && b.Status != "void"}
 }
@@ -241,7 +246,9 @@ func (s *Server) linkListBills(ctx context.Context, p *Principal, c linkconn.Cal
 					break
 				}
 				bills = append(bills, billOut(b))
-				due += b.DueKobo
+				if b.PayBy == nil {
+					due += b.DueKobo
+				}
 			}
 			if len(all) < linkListBillsPage {
 				break
@@ -407,7 +414,7 @@ func (s *Server) linkOrderStep(ctx context.Context, p *Principal, c linkconn.Cal
 	if checked != nil {
 		// The flag was set by the refused check (its transaction rolled
 		// back with the step): set again on its own, and both sides told.
-		if cr, flagged := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over {
+		if cr, flagged, _ := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over {
 			s.creditTold(ctx, p.TenantID, *flagged, cr)
 		}
 	}
@@ -688,11 +695,54 @@ func (s *Server) linkLowOrders(ctx context.Context, p *Principal, c linkconn.Cal
 				m := l.(map[string]any)
 				total += m["quantity"].(int64) * m["price_kobo"].(int64)
 			}
-			orders = append(orders, map[string]any{"business": d.sup.list.Business, "link": d.sup.list.LinkID.String(), "items": d.lines, "total_kobo": total})
+			o := map[string]any{"business": d.sup.list.Business, "link": d.sup.list.LinkID.String(), "items": d.lines, "total_kobo": total, "total": storefront.FormatNaira(total)}
+			if err := reorderPaidTx(ctx, tx, p.TenantID, d.sup.list.LinkID, total, o); err != nil {
+				return err
+			}
+			orders = append(orders, o)
 		}
 		return nil
 	})
 	return map[string]any{"orders": orders, "count": len(orders), "not_listed": notListed}, err
+}
+
+// reorderPaidTx says on an order still to be sent how it would be paid
+// (stock.PayWays, as any order's nobody said it of): later, with the days
+// and what is left of the limit, or now, once the supplier accepts.
+func reorderPaidTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, total int64, o map[string]any) error {
+	w, err := stock.PayWaysTx(ctx, tx, buyer, link)
+	if err != nil {
+		return err
+	}
+	how := w.Unsaid(total)
+	o["pay"], o["paid"] = how, paidWords(how, w.Later)
+	if how == stock.PayLater && w.Later != nil {
+		if w.Later.TermsDays != nil {
+			o["terms_days"] = *w.Later.TermsDays
+		}
+		if w.Later.LeftKobo != nil {
+			o["left_kobo"] = *w.Later.LeftKobo
+		}
+	}
+	return nil
+}
+
+// paidWords says how an order is paid, for a workflow's own words: "to pay
+// in 14 days", "to pay once they accept"; "" when nothing is settled.
+func paidWords(how string, g *stock.GivenLater) string {
+	switch how {
+	case stock.PayNow:
+		return "to pay once they accept"
+	case stock.PayLater:
+		if g == nil || g.TermsDays == nil {
+			return "to pay later"
+		}
+		if *g.TermsDays == 1 {
+			return "to pay in 1 day"
+		}
+		return fmt.Sprintf("to pay in %d days", *g.TermsDays)
+	}
+	return ""
 }
 
 // linkPlaceOrder drafts an order to a linked supplier at its listed
@@ -790,11 +840,11 @@ func (s *Server) linkPlaceOrder(ctx context.Context, p *Principal, c linkconn.Ca
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"reference": x.Reference, "business": business, "total_kobo": x.TotalKobo, "status": "drafted"}
+	out := map[string]any{"reference": x.Reference, "business": business, "total_kobo": x.TotalKobo, "total": storefront.FormatNaira(x.TotalKobo), "pay": "", "paid": "", "status": "drafted"}
 	if drafted && x.Status != stock.Drafted {
 		// Sent (or further) by this step before: the same answer.
 		out["status"] = "sent"
-		return out, nil
+		return out, db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error { return sentPaidTx(ctx, tx, p.TenantID, x.ID, link, out) })
 	}
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		y, err := s.Purchases.SendTx(ctx, tx, p.TenantID, x.ID, p.Actor())
@@ -802,6 +852,9 @@ func (s *Server) linkPlaceOrder(ctx context.Context, p *Principal, c linkconn.Ca
 			return err
 		}
 		out["status"] = "sent"
+		if err := sentPaidTx(ctx, tx, p.TenantID, x.ID, link, out); err != nil {
+			return err
+		}
 		return wfAudit(ctx, tx, p, "purchase.send", y.Reference, map[string]any{"purchase_id": y.ID})
 	})
 	if errors.Is(err, stock.ErrSecondApproval) {
@@ -809,6 +862,17 @@ func (s *Server) linkPlaceOrder(ctx context.Context, p *Principal, c linkconn.Ca
 		return out, nil
 	}
 	return out, err
+}
+
+// sentPaidTx says on an order sent how it is paid, as it went.
+func sentPaidTx(ctx context.Context, tx pgx.Tx, buyer, order, link uuid.UUID, out map[string]any) error {
+	var how string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(pay, '') FROM purchase_orders WHERE tenant_id = $1 AND id = $2`, buyer, order).Scan(&how); err != nil || how == "" {
+		return err
+	}
+	g, err := stock.GivenLaterTx(ctx, tx, buyer, link)
+	out["pay"], out["paid"] = how, paidWords(how, g)
+	return err
 }
 
 // --- the conversation ---

@@ -507,7 +507,7 @@ void main() {
     await t.tap(find.text('Change'));
     await settle(t);
     expect(find.byType(PaySheet), findsOneWidget);
-    expect(find.text('2000'), findsOneWidget);
+    expect(find.text('2,000'), findsOneWidget);
     expect(s.payments['p1']!['status'], 'prepared');
   });
 

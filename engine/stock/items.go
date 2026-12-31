@@ -136,6 +136,8 @@ type ItemSet struct {
 	// Supplier is set by SupplierID; ClearSupplier removes it.
 	SupplierID    *uuid.UUID
 	ClearSupplier bool
+	// ClearCost, ClearLow and ClearTarget leave it with none.
+	ClearCost, ClearLow, ClearTarget bool
 	// GroupOf is the product a size's or colour's stock item belongs to.
 	GroupOf *string
 }
@@ -174,6 +176,15 @@ func SetItemTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, set ItemSet
 	}
 	if set.ClearSupplier {
 		x.SupplierID = nil
+	}
+	if set.ClearCost {
+		x.CostKobo = nil
+	}
+	if set.ClearLow {
+		x.Low = nil
+	}
+	if set.ClearTarget {
+		x.Target = nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE stock_items SET name = $3, unit = $4, category = $5, cost_kobo = $6, low_level = $7, target_level = $8, supplier_id = $9,
 		group_of = NULLIF($10, '')

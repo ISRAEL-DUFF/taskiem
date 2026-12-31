@@ -143,7 +143,15 @@ export interface YouWallet {
   opened_at: string;
   /** active, on_hold or closed. */
   status?: string;
+  /** Whose hold stops payments out of it now, when one does. */
+  payouts_held?: "one" | "everyone";
 }
+
+/** Payments out are paused (docs/operator-console.md#payouts-on-hold). */
+export const heldWords = (whose: "one" | "everyone") =>
+  whose === "everyone"
+    ? "Taskiem has paused payments out for everyone for now. Money still comes in, and nothing in the wallet is lost."
+    : "Taskiem has paused payments out of this wallet. Money still comes in. Write to Taskiem's support to know why.";
 
 export interface YouWalletView {
   available: boolean;
@@ -299,6 +307,7 @@ const TITLES: Record<string, string> = {
   no_wallet: "Open your wallet first",
   wallet_closed: "Your wallet is closed",
   on_hold: "Your wallet is on hold",
+  payouts_held: "Payments out are paused",
   key_reused: "Start a new one",
   no_bank_account: "Add your bank account first",
   bank_account_unchecked: "Check your bank account",

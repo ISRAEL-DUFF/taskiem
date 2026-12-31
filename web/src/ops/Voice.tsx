@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { ErrorBox, useLoad } from "../ui";
+import { dayWords } from "./business";
 import { opsGet } from "./client";
 
 interface Time {
@@ -45,6 +46,8 @@ export interface OpsVoice {
   total: Use;
   areas: Use[];
   languages: Use[];
+  /** What is on, on this server. */
+  now: { languages: string[]; reads: boolean; provider: string; host: string; model: string; ends_at: string | null };
 }
 
 const PLACES: Record<Place["place"], string> = {
@@ -115,6 +118,32 @@ function Uses({ rows, first, label, testid }: { rows: Use[]; first: string; labe
   );
 }
 
+const PROVIDERS: Record<string, string> = { openai: "OpenAI", elevenlabs: "ElevenLabs", intron: "Intron" };
+
+/** Languages and the model that listens, as the server is set. */
+function Now({ now }: { now: OpsVoice["now"] }) {
+  const at = now.provider === "openai" && now.host && now.host !== "api.openai.com" ? now.host : (PROVIDERS[now.provider] ?? now.provider);
+  return (
+    <dl className="kv" style={{ marginBottom: 16 }} data-testid="ops-voice-now">
+      <dt>Languages on</dt>
+      <dd>
+        {now.languages.join(", ")}
+        {now.languages.length > 1 && <div className="hint">{now.reads ? "A model reads what the word lists do not know." : "Only by word lists: no model is set to read the rest."}</div>}
+      </dd>
+      <dt>Who listens</dt>
+      <dd>
+        {now.provider ? `${at}${now.model ? `, ${now.model}` : ""}` : "Nobody: voice is off on this server"}
+        {now.ends_at && (
+          <div>
+            <span className="badge sf-status warn">Ends {dayWords(now.ends_at.slice(0, 10))}</span>
+            <div className="hint">The provider turns this model off then. Set another on the server before (TASKIEM_TRANSCRIBE_MODEL).</div>
+          </div>
+        )}
+      </dd>
+    </dl>
+  );
+}
+
 export function Voice() {
   const [days, setDays] = useState(30);
   const { data, error } = useLoad(() => opsGet<OpsVoice>(`/voice?days=${days}`), [days]);
@@ -124,6 +153,7 @@ export function Voice() {
     <>
       <h1>Voice</h1>
       <p className="hint">How voice commands do in real use, across every business. Counts and times only, never what was said.</p>
+      {data && <Now now={data.now} />}
       <div className="tabs" role="group" aria-label="Over how long">
         {[7, 30, 90].map((d) => (
           <button key={d} className={days === d ? "active" : ""} aria-pressed={days === d} onClick={() => setDays(d)}>

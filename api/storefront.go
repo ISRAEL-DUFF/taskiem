@@ -18,6 +18,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/productstock"
@@ -561,10 +562,13 @@ func (s *Server) RunStorefronts(ctx context.Context) error {
 	trust := make(chan struct{})
 	go func() {
 		defer close(trust)
+		s.jobBegan(ctx, jobwatch.ShopChecks)
 		for {
-			if terr := s.TrustTick(ctx); terr != nil && ctx.Err() == nil {
-				s.Logger.Error("storefront trust checks", "err", terr)
+			err := s.TrustTick(ctx)
+			if err != nil && ctx.Err() == nil {
+				s.Logger.Error("storefront trust checks", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.ShopChecks, err)
 			select {
 			case <-ctx.Done():
 				return
@@ -573,7 +577,9 @@ func (s *Server) RunStorefronts(ctx context.Context) error {
 		}
 	}()
 	defer func() { <-trust }()
+	s.jobBegan(ctx, jobwatch.Shops)
 	for {
+		var failed []error
 		rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_storefronts_due($1)`, time.Now().Add(-15*time.Minute))
 		if err == nil {
 			tenants, cerr := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
@@ -584,6 +590,7 @@ func (s *Server) RunStorefronts(ctx context.Context) error {
 				cancel()
 				if serr != nil && ctx.Err() == nil {
 					s.Logger.Warn("storefront catalogue refresh", "tenant", t, "err", serr)
+					failed = append(failed, fmt.Errorf("tenant %s: %w", t, serr))
 				}
 			}
 		}
@@ -592,9 +599,11 @@ func (s *Server) RunStorefronts(ctx context.Context) error {
 		}
 		// The old-columns check, once per business with a catalogue: a
 		// draft page's too, which the refresh above does not meet.
-		if cerr := s.checkOldColumnsAll(ctx); cerr != nil && ctx.Err() == nil {
+		cerr := s.checkOldColumnsAll(ctx)
+		if cerr != nil && ctx.Err() == nil {
 			s.Logger.Error("stock: checking workflows for the old columns", "err", cerr)
 		}
+		s.jobBeat(ctx, jobwatch.Shops, err, cerr, errors.Join(failed...))
 		select {
 		case <-ctx.Done():
 			return nil

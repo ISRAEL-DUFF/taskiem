@@ -289,7 +289,7 @@ func TestWithVisitsWritesOnStop(t *testing.T) {
 		v.Add(publicweb.VisitKey{Storefront: uuid.New(), Day: time.Now()})
 		<-ctx.Done()
 		return nil
-	}, v, time.Hour)
+	}, v, time.Hour, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := task(ctx); err != nil || got != 1 {

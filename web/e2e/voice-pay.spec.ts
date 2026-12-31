@@ -14,7 +14,7 @@ test.use({
 });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const json = (r: Route, status: number, body: unknown) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 const PAY = "0192e2e0-0000-7000-8000-00000000a001";
 const AGAIN = "0192e2e0-0000-7000-8000-00000000a002";
@@ -167,7 +167,7 @@ test("a payment said opens by itself, and is paid with the PIN", async ({ page }
   await box.getByLabel(/PIN/).first().fill("4829");
   await expect(box.getByTestId("voice-pay-confirm")).toHaveCount(0);
   await box.getByTestId("pay-pin-confirm").click();
-  await expect(box.getByTestId("pay-sent")).toContainText("Received by the bank");
+  await expect(box.getByTestId("pay-sent")).toContainText("Received");
   await look(page, "web-voice-pay-sent");
   expect(calls.at(-1)).toMatchObject({ path: `/v1/payments/${PAY}/confirm`, body: { pin: "4829" } });
 });

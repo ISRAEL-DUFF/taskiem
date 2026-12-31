@@ -336,6 +336,11 @@ func TestVoiceRidersApp(t *testing.T) {
 		r := w.order(t, "on_delivery")
 		ada.must(200, "POST", "/v1/storefront/orders/"+r+"/offer", map[string]any{})
 		o := riderOrderOf(t, musaBiz, r)
+		// On offer: the rider is told the cash before they accept.
+		one := musaBiz.must(200, "GET", "/v1/trade-orders/"+o, nil)["order"].(map[string]any)
+		if one["status"] != "received" || one["delivery"].(map[string]any)["cash_kobo"] != float64(650000) || one["delivery"].(map[string]any)["customer"] != nil {
+			t.Fatalf("on offer, the cash: %v", one)
+		}
 		for _, step := range []string{"accept", "picked_up", "arrived"} {
 			musaBiz.must(200, "POST", "/v1/trade-orders/"+o+"/"+step, nil)
 		}

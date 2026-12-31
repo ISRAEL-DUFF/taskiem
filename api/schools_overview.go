@@ -148,7 +148,7 @@ func (s *Server) getSchoolClose(w http.ResponseWriter, r *http.Request) {
 // runSchoolCloses closes yesterday for every school once a day has
 // turned, from the invoice tick: a day is closed once, so a look that
 // finds it closed does nothing.
-func (s *Server) runSchoolCloses(ctx context.Context) {
+func (s *Server) runSchoolCloses(ctx context.Context) error {
 	r, err := s.schoolsSvc().CloseYesterday(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled):
@@ -156,4 +156,5 @@ func (s *Server) runSchoolCloses(ctx context.Context) {
 	case r.Taken > 0:
 		s.Logger.Info("schools: daily close", "schools", r.Schools, "taken", r.Taken, "not_reconciled", r.NotReconciled, "day", s.schoolsSvc().Yesterday().Format(time.DateOnly))
 	}
+	return err
 }

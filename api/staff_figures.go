@@ -36,6 +36,7 @@ type staffFigures struct {
 	To      string   `json:"to"`     // the last day, today at most
 	Minutes int      `json:"minutes"`
 	Shifts  int      `json:"shifts"`
+	Came    []string `json:"came_days"`   // days they clocked in, late or not
 	Late    []string `json:"late_days"`   // days they clocked in late
 	Missed  []string `json:"missed_days"` // days they were due and never clocked in
 	Sales   struct {
@@ -82,7 +83,7 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 	d := now.In(storefront.Lagos)
 	end := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, storefront.Lagos).AddDate(0, 0, 1)
 	f.Period, f.From, f.To = period, from.Format("2006-01-02"), end.AddDate(0, 0, -1).Format("2006-01-02")
-	f.Late, f.Missed, f.Handovers = []string{}, []string{}, []figureHandover{}
+	f.Came, f.Late, f.Missed, f.Handovers = []string{}, []string{}, []string{}, []figureHandover{}
 	f.Sales.ByHow = map[string]int64{}
 
 	// Hours: each shift's time within the period, an open one up to now.
@@ -143,6 +144,9 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 		}
 	}
 	for day := from; day.Before(end); day = day.AddDate(0, 0, 1) {
+		if _, came := firstIn[day.Format("2006-01-02")]; came {
+			f.Came = append(f.Came, day.Format("2006-01-02"))
+		}
 		if day.Before(first) {
 			continue
 		}

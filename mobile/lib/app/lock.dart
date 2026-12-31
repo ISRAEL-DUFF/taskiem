@@ -10,10 +10,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
 
-import '../kit/kit.dart';
+import '../kit/open.dart';
+import '../kit/sheet.dart' show TkCta;
 import '../theme/theme.dart';
 
 /// The times the lock can wait, as WhatsApp's: at once, a minute, half an hour.
@@ -229,57 +229,55 @@ class AppLockState extends State<AppLock> with WidgetsBindingObserver {
   }
 }
 
-/// What the app switcher shows: the mark on pine, and nothing of the person's.
+/// What the app switcher shows: the mark on the page's green, and nothing of
+/// the person's.
 class _AwayCover extends StatelessWidget {
   const _AwayCover();
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return ColoredBox(
-      color: t.brand,
-      child: Center(child: SvgPicture.asset('assets/brand/mark.svg', width: 64, height: 64)),
-    );
-  }
+  Widget build(BuildContext context) => const TkOpen(child: TkPine(child: Center(child: TkPineMark(size: 150))));
 }
 
-/// The brand on pine, the mark, and Unlock in lime (lime belongs on pine).
+/// The page's green from edge to edge, the mark, and Unlock in lime at the
+/// thumb.
 class _LockScreen extends StatelessWidget {
   const _LockScreen({required this.onUnlock});
   final VoidCallback onUnlock;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    const words = 'Taskiem is locked';
+    final pad = MediaQuery.paddingOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: ColoredBox(
-        color: t.brand,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(child: SvgPicture.asset('assets/brand/mark.svg', width: 64, height: 64)),
-                const SizedBox(height: 20),
-                Text('Taskiem is locked', textAlign: TextAlign.center, style: tkText(size: 18, weight: 600, lineHeight: 1.35, color: const Color(0xFFFFFFFF))),
-                const SizedBox(height: 24),
-                Semantics(
-                  button: true,
-                  child: TkPress(
-                    onTap: onUnlock,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: t.brandDark, borderRadius: BorderRadius.circular(Tk.radiusSm)),
-                      child: Text('Unlock', style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: t.brandDarkText)),
+      child: TkOpen(
+        child: TkPine(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const Positioned(right: -190, top: -40, child: Opacity(opacity: 0.6, child: TkPineMark(size: 500, faint: true))),
+              Padding(
+                padding: EdgeInsets.fromLTRB(28, pad.top, 28, pad.bottom + 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              const TkPineMark(size: 150),
+                              Text(words, textAlign: TextAlign.center, style: tkOpenType(words, size: 29, color: TkPine.white)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    Builder(builder: (context) => TkCta(label: 'Unlock', icon: 'fingerprint', waits: false, onTap: onUnlock)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

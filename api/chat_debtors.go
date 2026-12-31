@@ -1050,7 +1050,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	return nil
 }
 
-// debtCardKind reports whether a kept message is a Who owes you card:
+// debtCardKind reports whether a kept message is a Debtors card:
 // Taskiem's own JSON (amounts, ids), kept as it is.
 func debtCardKind(kind string) bool { return kind == "debtors" || kind == "debt_paid" }
 
@@ -1073,6 +1073,45 @@ type debtPaidCard struct {
 	Parts      []paidPart `json:"parts"`
 	OwedKobo   int64      `json:"owed_kobo"`
 	CreditKobo int64      `json:"credit_kobo"`
+	// Undone is filled in as the chat is read (attachDebtUndone), never kept.
+	Undone bool `json:"undone,omitempty"`
+}
+
+// attachDebtUndone marks each payment recorded card whose payment was taken
+// back since, so it does not say Paid when the chat is read again.
+func attachDebtUndone(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
+	cards := map[int]debtPaidCard{}
+	var ids []uuid.UUID
+	for i, m := range msgs {
+		if m.Kind != "debt_paid" {
+			continue
+		}
+		var c debtPaidCard
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.EntryID == uuid.Nil {
+			continue
+		}
+		cards[i] = c
+		ids = append(ids, c.EntryID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT corrects FROM money_entries WHERE tenant_id = $1 AND corrects = ANY ($2)`, p.TenantID, ids)
+	if err != nil {
+		return err
+	}
+	undone, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for i, c := range cards {
+		if slices.Contains(undone, c.EntryID) {
+			c.Undone = true
+			b, _ := json.Marshal(c)
+			msgs[i].Text = string(b)
+		}
+	}
+	return nil
 }
 
 func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how string) debtPaidCard {
@@ -1089,7 +1128,7 @@ func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how stri
 	return card
 }
 
-// keepDebtCard keeps a Who owes you card in the person's Taskiem
+// keepDebtCard keeps a Debtors card in the person's Taskiem
 // conversation, and, on the web, in the answer to the message.
 func (s *Server) keepDebtCard(ctx context.Context, c *chat, kind string, body any) {
 	if c.p == nil {
@@ -1381,7 +1420,7 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.debt.nobody"))
 	}
 	if c.tools || c.cards() {
-		// The Taskiem chat shows them as the Who owes you card, read live
+		// The Taskiem chat shows them as the Debtors card, read live
 		// (GET /v1/debtors): the late first, each to tap.
 		if err := c.say(ctx, s, c.t("wa.debt.who_head", "total", invoicing.Naira(total), "count", strconv.Itoa(count))); err != nil {
 			return err

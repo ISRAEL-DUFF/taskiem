@@ -73,8 +73,11 @@ button{font:inherit}
 .theme .moon{display:none}
 :root[data-theme="dark"] .theme .sun{display:none} :root[data-theme="dark"] .theme .moon{display:block}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .theme .sun{display:none} :root:not([data-theme="light"]) .theme .moon{display:block}}
-@media (max-width:1180px){.nav{display:none}.bar .btn{margin-left:auto}}
-@media (max-width:460px){.bar .btn{display:none}.bar{justify-content:space-between}}
+.login{font-weight:700;font-size:15px;color:var(--ink);padding:12px 6px;white-space:nowrap}
+.login:hover{color:var(--acc)}
+.nav-in{display:none}
+@media (max-width:1180px){.nav{display:none}.bar .login{margin-left:auto}}
+@media (max-width:460px){.bar>.login{display:none}.bar>.btn{padding-inline:16px}.bar{justify-content:space-between}}
 
 /* ---------- hero ---------- */
 .hero{margin-top:-92px;position:relative}
@@ -916,8 +919,14 @@ body{font-size:16.5px}
   .nav.open{opacity:1;transform:none;pointer-events:auto}
   .nav a{padding:14px 16px;font-size:17px}
   .nav a::after{display:none}
+  .nav-in{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
+  .nav-in a{flex:1;text-align:center}
+  .nav .nav-in .btn{color:var(--btn-ink)}
 }
 @media (max-width:460px){.bar .theme{width:44px;height:44px}}
+@media (max-width:460px){.bar{gap:8px;padding-left:14px}.bar>.btn{padding-inline:14px;font-size:15px}}
+/* The smallest phones: the menu and Start free before the theme button; the site follows the phone's own setting. */
+@media (max-width:400px){.bar .theme{display:none}}
 
 /* an inner page's hero: shorter than the home page's */
 .phero .hero-bleed{padding-block:124px clamp(56px,7vw,96px)}

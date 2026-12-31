@@ -3,6 +3,7 @@
 // MatchSheet; lib/invoices.ts): what each match, turn-down, split and
 // account number sends, and what the screen says after.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -10,7 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/invoice_match.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook, TkSmallButton;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart';
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -128,6 +132,7 @@ void main() {
     List<Map<String, dynamic>>? suggestions,
     List<Map<String, dynamic>> unmatched = const [],
     Object? answer,
+    Map<String, dynamic> Function(Map<String, String> query)? invoices,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 3200);
@@ -151,7 +156,7 @@ void main() {
                   {'number': 'AK-7QX', 'due_kobo': 500000, 'customer': 'Ngozi'},
                 ],
               }),
-              '/v1/invoices' => ok({'invoices': _invoices}),
+              '/v1/invoices' => ok(invoices?.call(req.url.queryParameters) ?? {'invoices': _invoices}),
               '/v1/invoices/I1/customer' => ok({
                 'open': [
                   {'id': 'I1', 'number': 'INV-0007', 'kind': 'invoice', 'status': 'overdue', 'due_kobo': 2200000, 'due_on': '2026-11-01'},
@@ -178,7 +183,7 @@ void main() {
             };
           }
           sent.add('${req.method} $p ${req.body}');
-          return ok(answer ?? {'ok': true});
+          return ok(await (answer as dynamic) as Object? ?? {'ok': true});
         },
       ),
       now: () => f.at,
@@ -351,10 +356,11 @@ void main() {
 
   testWidgets('the alert’s Match it: nearest the amount first; one tapped is matched', (t) async {
     var done = 0;
-    final sent = await open(t, (c) => MatchSheet(auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in', onDone: () => done++));
-    expect(find.text('₦30,000 came in. What does it pay?'), findsOneWidget);
+    final sent = await open(t, (c) => TkAppLook(child: TkOpen(child: MatchSheet(auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in', onDone: () => done++))));
+    expect(find.text('₦30,000 came in'), findsOneWidget);
+    expect(find.text('What does it pay?'), findsOneWidget);
     expect(t.getTopLeft(find.text('INV-0008')).dy, lessThan(t.getTopLeft(find.text('INV-0009')).dy));
-    expect(find.text('Same amount'), findsOneWidget);
+    expect(find.text('The same amount'), findsOneWidget);
     await t.enterText(find.byType(EditableText), 'far');
     await t.pump();
     expect(find.text('INV-0008'), findsNothing);
@@ -366,6 +372,21 @@ void main() {
     expect(sent.single, 'POST /v1/taskiem-chat/money-match {"entry":"E1","invoice":"INV-0008"}');
     expect(done, 1);
     await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('Match it as drawn: a sheet as tall as what is open', (t) async {
+    await open(
+      t,
+      (c) => TkPageScreen(
+        title: 'Taskiem',
+        children: [Builder(builder: (context) => TkSmallButton(label: 'Match it', onPressed: () => showMatchSheet(context, auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in')))],
+      ),
+    );
+    t.view.physicalSize = const Size(390, 844);
+    await t.tap(find.text('Match it'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await looks(t, 'money-match');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -415,10 +436,46 @@ void main() {
       t,
       TaskiemApp(
         mode: TkMode.light,
-        home: MatchSheet(auth: chats.auth, entry: 'E1', amount: 3000000),
+        home: TkAppLook(child: TkOpen(child: MatchSheet(auth: chats.auth, entry: 'E1', amount: 3000000))),
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('by hand: an invoice older than the newest page is there to pick', (t) async {
+    await open(
+      t,
+      (c) => InvoiceMatchPage(auth: c.auth),
+      invoices: (q) => switch ((q['status'], q['offset'])) {
+        ('overdue', null) => {'invoices': [{..._invoices.first, 'id': 'N1', 'number': 'INV-0900', 'status': 'overdue', 'due_kobo': 100000}], 'next_offset': 1},
+        ('overdue', '1') => {'invoices': [{..._invoices.first, 'id': 'O1', 'number': 'INV-0002', 'status': 'overdue', 'due_kobo': 3000000}]},
+        _ => {'invoices': <Object>[]},
+      },
+    );
+    await t.tap(find.text('Another invoice or order'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Invoice or order: none chosen'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('INV-0002'), findsWidgets);
+    expect(find.textContaining('INV-0900'), findsWidgets);
+  });
+
+  testWidgets('Match it put away while it is matched: only the sheet goes, and it is still said', (t) async {
+    final hold = Completer<Object>();
+    var done = 0;
+    await open(t, (c) => _Opens((x) => showTkOpenSheet<void>(x, (_) => MatchSheet(auth: c.auth, entry: 'E1', amount: 3000000, line: '₦30,000 came in', onDone: () => done++))), answer: hold.future);
+    await t.tap(find.text('Open it'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('INV-0008'));
+    await t.pump();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    hold.complete({'ok': true});
+    await settle(t);
+    expect(done, 1);
+    expect(find.text('Open it'), findsOneWidget, reason: 'the page under it stays');
+    expect(t.takeException(), isNull);
+    await t.pump(const Duration(seconds: 5));
   });
 }
 
@@ -428,4 +485,13 @@ Future<void> settle(WidgetTester t) async {
     await t.pump();
   }
   await t.pump(const Duration(milliseconds: 400));
+}
+
+/// A page with something to open over it.
+class _Opens extends StatelessWidget {
+  const _Opens(this.open);
+  final void Function(BuildContext context) open;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(onTap: () => open(context), child: const Center(child: Text('Open it')));
 }

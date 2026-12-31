@@ -13,7 +13,7 @@ test.use({ bypassCSP: true });
 
 const H = { "X-Taskiem-Request": "1" };
 const shots = process.env.PICKUP_SHOTS;
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
@@ -58,6 +58,7 @@ async function personChat(page: Page, place: Record<string, unknown>, delivery: 
   // Whatever else You reads is not there (never signed out by it).
   await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
   await page.route("**/v1/me/chats/c1/tools", (r) => r.fulfill(json({ tools: [] })));
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) =>
     r.fulfill(
       json({

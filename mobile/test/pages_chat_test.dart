@@ -101,7 +101,8 @@ void main() {
     await taskiem(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Your pages'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
     expect(tile('Tickets'), findsOneWidget);
     expect(tile('Leave days'), findsNothing, reason: 'only pinned ones without a word');
     await t.ensureVisible(tile('Tickets'));

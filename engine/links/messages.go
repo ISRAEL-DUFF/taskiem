@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // The conversation (L3, docs/spec/business-links.md §5.5, §8): what two
@@ -51,6 +52,15 @@ type DocCard struct {
 	// WasKobo is what a deal's prices are against: the lines at the
 	// seller's own prices (chat tools phase 7), when more than Amount.
 	WasKobo *int64 `json:"was_kobo,omitempty"`
+	// Pay is how an order's card is paid, when the buyer chose to pay now,
+	// as this side saw it then (paynow.go).
+	Pay *stock.Pay `json:"pay,omitempty"`
+	// Later is on whose terms it is paid later, for a business the seller
+	// lets pay later, as this side sees it, and its money going back.
+	Later *stock.Later `json:"later,omitempty"`
+	// Waits is why a new order's card (ordered) says it waits for the
+	// seller, on its side, where it accepts orders by themselves (accept.go).
+	Waits *Waits `json:"waits,omitempty"`
 	// Deal is the deal as it stood when the card was posted (phase 7):
 	// its steps, newest last, and when it lapses.
 	Deal *DealCard `json:"deal,omitempty"`
@@ -356,13 +366,17 @@ type Conversation struct {
 	Business uuid.UUID `json:"business"`
 	Name     string    `json:"name"`
 	// Logo: the business has a logo, at GET /v1/links/{business}/logo.
-	Logo     bool     `json:"logo"`
-	State    string   `json:"state"`
-	Last     *Message `json:"last,omitempty"`
-	Unread   int      `json:"unread"`
-	Muted    bool     `json:"muted"`
-	Archived bool     `json:"archived"`
-	Pinned   bool     `json:"pinned"`
+	Logo  bool   `json:"logo"`
+	State string `json:"state"`
+	// Connected and Connect: see Link. Two not connected trade at the shop's
+	// prices; ended between them says only that no orders are taken now.
+	Connected bool     `json:"connected"`
+	Connect   string   `json:"connect,omitempty"`
+	Last      *Message `json:"last,omitempty"`
+	Unread    int      `json:"unread"`
+	Muted     bool     `json:"muted"`
+	Archived  bool     `json:"archived"`
+	Pinned    bool     `json:"pinned"`
 	// Typing: someone on the other side is typing now.
 	Typing   bool `json:"typing"`
 	pinnedAt *time.Time
@@ -453,12 +467,14 @@ func ConversationsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Conver
 	var ids []uuid.UUID
 	var active []bool
 	for _, l := range list {
-		if l.State != Active && l.State != Ended {
+		// Two that trade without being connected are here once something
+		// passed between them (Begun).
+		if l.State != Active && l.State != Ended || l.State == Active && !l.Begun {
 			continue
 		}
 		ids = append(ids, l.ID)
 		active = append(active, l.State == Active)
-		out = append(out, Conversation{LinkID: l.ID, Business: l.Business, Name: l.Name, State: l.State})
+		out = append(out, Conversation{LinkID: l.ID, Business: l.Business, Name: l.Name, State: l.State, Connected: l.Connected, Connect: l.Connect})
 	}
 	if len(out) == 0 {
 		return out, nil

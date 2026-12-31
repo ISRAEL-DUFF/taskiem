@@ -2,10 +2,10 @@
 // the status page, tenants (read-only) and the platform audit chain.
 
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
 import { actorLabel, impacts, isClosed, statusesFor, toRFC3339, updateTarget } from "../lib/ops";
-import { Badge, ErrorBox, Field, fmtTime, Json, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type AuditEntry, type Incident, type OpsMe, type Publisher, type TenantRow } from "./client";
+import { Badge, ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
+import { useCan } from "./can";
+import { opsGet, withStepUp, type Incident, type OpsMe, type OpsStaff, type Publisher } from "./client";
 
 export function Publishers() {
   const { data, error, reload } = useLoad(() => opsGet<{ publishers: Publisher[] }>("/catalogue/publishers"), []);
@@ -85,36 +85,87 @@ export function Publishers() {
 }
 
 export function Reviewers({ me }: { me: OpsMe }) {
-  const { data, error } = useLoad(() => opsGet<{ reviewers: { email: string; added_by: string; added_at: string }[] }>("/catalogue/reviewers"), []);
+  const can = useCan();
+  const { data, error, reload } = useLoad(() => opsGet<{ reviewers: { email: string; added_by: string; added_at: string }[] }>("/catalogue/reviewers"), []);
+  const owner = can("staff");
+  const [off, setOff] = useState("");
   return (
     <>
       <h1>Reviewers</h1>
       <p className="hint">
-        Operators who may review catalogue submissions. {me.reviewer ? "You are on the list." : "You are not on the list."} The list changes from the
-        operator CLI only: <code>taskiem catalogue reviewers add|remove EMAIL</code>.
+        The staff who may review connectors sent to the catalogue. {me.reviewer ? "You are on the list." : "You are not on the list."}
+        {!owner && " An Owner changes it."}
       </p>
       <ErrorBox error={error} />
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>Reviewer</th>
-              <th>Added by</th>
-              <th>Added</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.reviewers.map((r) => (
-              <tr key={r.email}>
-                <td>{r.email}</td>
-                <td>{r.added_by}</td>
-                <td>{fmtTime(r.added_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      {data?.reviewers.length === 0 && <div className="empty">Nobody reviews connectors yet.</div>}
+      {data?.reviewers.map((r) => (
+        <article key={r.email} className="card" style={{ marginTop: 16 }} aria-label={r.email} data-testid="ops-reviewer">
+          <strong style={{ overflowWrap: "anywhere" }}>{r.email}</strong>
+          <p className="hint">
+            Added by {actorLabel(r.added_by)}, {fmtTime(r.added_at)}
+          </p>
+          {owner && off !== r.email && <button onClick={() => setOff(r.email)}>Take off the list</button>}
+          {owner && off === r.email && <ReviewerForm email={r.email} onClose={() => setOff("")} onDone={() => (setOff(""), reload())} />}
+        </article>
+      ))}
+      {owner && data && <ReviewerForm key={data.reviewers.length} on={data.reviewers.map((r) => r.email)} onDone={reload} />}
     </>
+  );
+}
+
+/** Takes email off the list, or with none given, adds one of the staff. */
+function ReviewerForm({ email, on = [], onClose, onDone }: { email?: string; on?: string[]; onClose?: () => void; onDone: () => void }) {
+  const staff = useLoad(async () => (email ? null : (await opsGet<{ staff: OpsStaff[] }>("/staff")).staff.filter((p) => p.status === "active")), []);
+  const [who, setWho] = useState(email ?? "");
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const left = (staff.data ?? []).filter((p) => !on.includes(p.email));
+  if (!email && !staff.error && left.length === 0) return null;
+  return (
+    <form
+      className={email ? undefined : "card"}
+      style={{ marginTop: 16 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act.run(
+          async () => {
+            await withStepUp(email ? "ops.reviewer.remove" : "ops.reviewer.add", who, "/catalogue/reviewers", { email: who, on: !email, reason: reason.trim() });
+            onDone();
+          },
+          email ? `${who} no longer reviews connectors.` : `${who} can review connectors now.`,
+        );
+      }}
+    >
+      {!email && (
+        <>
+          <h2 style={{ marginTop: 0 }}>Add a reviewer</h2>
+          <Field label="Who">
+            <select value={who} onChange={(e) => setWho(e.target.value)} required>
+              <option value="">Choose one of the staff</option>
+              {left.map((p) => (
+                <option key={p.id} value={p.email}>
+                  {p.name ? `${p.name}, ${p.email}` : p.email}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
+      <Field label="Why (kept in the platform audit)">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error ?? staff.error} />
+      <div className="row">
+        <button className={email ? "danger" : "primary"} disabled={act.busy || !who || !reason.trim()}>
+          {email ? "Take off with passkey" : "Add with passkey"}
+        </button>
+        {onClose && (
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
 
@@ -263,224 +314,5 @@ function IncidentCard({ incident: i, onChange }: { incident: Incident; onChange:
         </div>
       )}
     </div>
-  );
-}
-
-export function Tenants() {
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
-  const { data, error } = useLoad(() => opsGet<{ tenants: TenantRow[]; has_more: boolean }>(`/tenants?q=${encodeURIComponent(query)}`), [query]);
-  // Pages after the first, fetched by "Load more"; a new search starts over.
-  const [more, setMore] = useState<{ query: string; rows: TenantRow[]; hasMore: boolean } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [moreError, setMoreError] = useState<unknown>();
-  const extra = more && more.query === query ? more : null;
-  // A tenant registered while the list is open shifts the pages by one, so a
-  // row can arrive twice: keep the first.
-  const rows = data ? [...new Map([...data.tenants, ...(extra?.rows ?? [])].map((t) => [t.id, t])).values()] : [];
-  const hasMore = data ? (extra ? extra.hasMore : data.has_more) : false;
-  async function loadMore() {
-    setLoading(true);
-    setMoreError(undefined);
-    try {
-      const page = await opsGet<{ tenants: TenantRow[]; has_more: boolean }>(`/tenants?q=${encodeURIComponent(query)}&offset=${rows.length}`);
-      setMore({ query, rows: [...(extra?.rows ?? []), ...page.tenants], hasMore: page.has_more });
-    } catch (e) {
-      setMoreError(e);
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <>
-      <h1>Tenants</h1>
-      <p className="hint">Read-only: plan, subscription state, limits and worker pool. Changes stay in the CLI (taskiem tenants, billing, pools).</p>
-      <form
-        className="toolbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setMore(null);
-          setMoreError(undefined);
-          setQuery(q.trim());
-        }}
-      >
-        <input aria-label="Search tenants" placeholder="Name or id" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="submit">Search</button>
-      </form>
-      <ErrorBox error={error} />
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>Tenant</th>
-              <th>Status</th>
-              <th>Plan</th>
-              <th>Subscription</th>
-              <th>Pool</th>
-              <th>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.id}>
-                <td>
-                  <Link to={`/ops/tenants/${t.id}`}>{t.name}</Link>
-                  <div className="hint">
-                    {tenantKind(t.kind)} · {t.id}
-                    {t.parent_id ? ` · sub-tenant of ${t.parent_id}` : ""}
-                  </div>
-                </td>
-                <td>
-                  <Badge value={t.status} />
-                </td>
-                <td>{t.plan ?? "—"}</td>
-                <td>{t.subscription_status ?? "—"}</td>
-                <td>{t.pool}</td>
-                <td>{fmtTime(t.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <ErrorBox error={moreError} />
-      {hasMore && (
-        <p>
-          <button type="button" onClick={() => void loadMore()} disabled={loading}>
-            {loading ? "Loading…" : "Load more"}
-          </button>
-        </p>
-      )}
-    </>
-  );
-}
-
-/** What a tenant is, in an operator's words. */
-export function tenantKind(kind: string | undefined): string {
-  switch (kind) {
-    case "personal":
-      return "Personal wallet";
-    case "workflows":
-      return "Workflows";
-    default:
-      return "Business";
-  }
-}
-
-export function Tenant() {
-  const { id = "" } = useParams();
-  const { data, error } = useLoad(
-    () => opsGet<{ tenant: TenantRow; subscription: Record<string, unknown> | null; limits: { limits: Record<string, unknown>; overrides: Record<string, unknown>; usage: Record<string, unknown> }; areas?: { area: string; name: string; enabled: boolean }[] }>(`/tenants/${id}`),
-    [id],
-  );
-  if (error) return <ErrorBox error={error} />;
-  if (!data) return <div className="empty">Loading…</div>;
-  const overrides = data.limits.overrides ?? {};
-  return (
-    <>
-      <p className="hint">
-        <Link to="/ops/tenants">Tenants</Link>
-      </p>
-      <h1>{data.tenant.name}</h1>
-      <dl className="kv">
-        <dt>Id</dt>
-        <dd>
-          <code>{data.tenant.id}</code>
-        </dd>
-        <dt>Kind</dt>
-        <dd>{tenantKind(data.tenant.kind)}</dd>
-        <dt>Status</dt>
-        <dd>{data.tenant.status}</dd>
-        <dt>Worker pool</dt>
-        <dd>{data.tenant.pool}</dd>
-      </dl>
-      {data.tenant.kind === "personal" && (
-        <p className="hint">
-          A person's own wallet on You, not a business: suspending it holds their money (no withdrawals, no deposits told, their wallet pages refuse) until
-          it is resumed.
-        </p>
-      )}
-      <h2>Parts of Taskiem it uses</h2>
-      <p className="hint">Read-only. The business's owner turns these on and off (What your business uses).</p>
-      <dl className="kv">
-        {(data.areas ?? []).map((a) => (
-          <div key={a.area} style={{ display: "contents" }}>
-            <dt>{a.name}</dt>
-            <dd>{a.enabled ? "On" : "Off"}</dd>
-          </div>
-        ))}
-      </dl>
-      <h2>Subscription</h2>
-      {data.subscription ? <Json value={data.subscription} /> : <p className="hint">No subscription (billing off, or never set up).</p>}
-      <h2>Limits</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Limit</th>
-            <th>Value</th>
-            <th>From</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Object.entries(data.limits.limits).map(([k, v]) => (
-            <tr key={k}>
-              <td>{k}</td>
-              <td>{String(v)}</td>
-              <td>{k in overrides ? "tenant" : "default"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <h2>Usage</h2>
-      <Json value={data.limits.usage} />
-    </>
-  );
-}
-
-export function Audit() {
-  const { data, error } = useLoad(() => opsGet<{ entries: AuditEntry[] }>("/audit?limit=200"), []);
-  const verify = useLoad(() => opsGet<{ intact: boolean; first_broken_seq: number | null }>("/audit/verify"), []);
-  return (
-    <>
-      <h1>Platform audit</h1>
-      <p className="hint">
-        Every operator action, in the platform's hash chain: anchored and signed outside the database like every tenant's. Download it and check it
-        offline with <code>taskiem audit verify FILE</code>.
-      </p>
-      <div className="toolbar">
-        {verify.data && (verify.data.intact ? <Badge value="ok" /> : <Badge value="failed" />)}
-        <span className="hint">{verify.data ? (verify.data.intact ? "Chain intact" : `Broken at entry ${verify.data.first_broken_seq}`) : ""}</span>
-        <span className="grow" />
-        <a className="button" href="/v1/ops/audit/export">
-          Download export
-        </a>
-      </div>
-      <ErrorBox error={error ?? verify.error} />
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>When</th>
-              <th>Who</th>
-              <th>Action</th>
-              <th>Target</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.entries.map((e) => (
-              <tr key={e.seq}>
-                <td>{e.seq}</td>
-                <td>{fmtTime(e.at)}</td>
-                <td>{e.actor_id}</td>
-                <td>{e.action}</td>
-                <td>
-                  <code>{e.target}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </>
   );
 }

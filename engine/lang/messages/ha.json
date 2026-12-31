@@ -429,6 +429,130 @@
       "text": "Abokin cinikin",
       "reviewed": false
     },
+    "account.locked": {
+      "text": "An kulle asusun Taskiem ɗinka don kare shi: wani da bai kamata ba yana iya amfani da shi. Babu wanda zai iya shiga, kuma an dakatar da biyan kuɗi zuwa waje. Kuɗi na ci gaba da shigowa.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "Don karɓo shi, rubuta wa {email}.",
+      "reviewed": false
+    },
+    "ops.account.frozen.title": {
+      "text": "An daskarar da asusun banki",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem ta daskarar da asusun banki mai ƙarewa da {last4}, ba ta biyan komai zuwa gare shi. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "Asusun banki ya dawo aiki",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem na iya biya zuwa asusun banki mai ƙarewa da {last4} kuma. Sake tura duk biyan da aka ƙi.",
+      "reviewed": false
+    },
+    "ops.payouts.held.title": {
+      "text": "An dakatar da biyan kuɗi zuwa waje",
+      "reviewed": false
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem ta dakatar da biyan kuɗi daga walat ɗin Taskiem. Kuɗi na ci gaba da shigowa. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem ta dakatar da duk biyan kuɗi zuwa waje. Kuɗi na ci gaba da shigowa. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Biyan kuɗi zuwa waje ya dawo",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Biyan kuɗi daga walat ɗin Taskiem ya dawo aiki. Sake tura duk wanda aka ƙi.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.all": {
+      "text": "Duk biyan kuɗi zuwa waje ya dawo aiki. Sake tura duk wanda aka ƙi.",
+      "reviewed": false
+    },
+    "ops.settled.title": {
+      "text": "An warware biyan da ake dubawa",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "An biya {amount} zuwa {to}. Taskiem ya duba tare da {provider}.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "Ba a biya {amount} zuwa {to} ba: kuɗin yana wurin {provider}, ko ya dawo. Duba kafin ka sake biya.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "Wani biya",
+      "reviewed": false
+    },
+    "bill.token_again.title": {
+      "text": "Wutar lantarkin da ka saya, an sake aikowa",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Tallafin Taskiem ya sake aiko maka da lambobin mitarka. Buɗe sayayyar don ka gan su.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Mahayanka suna jiranka",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Biyan da ya tsaya kafin banki ya faɗi yadda ya ƙare: {count}, jimla {amount}. Duba bankinka, sannan ka yi wa waɗanda ba su isa ba alamar ba a biya ba.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Mahaya da suke riƙe da kuɗinka fiye da iyakar da ka sa: {count}, jimla {amount}. Tambaye su, ka rubuta idan ya zo.",
+      "reviewed": false
+    },
+    "order.refund_remind.title": {
+      "text": "Mayar wa abokan ciniki {paid} ɗinsu",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Kuɗin da ake jira a mayar: {count}. Tallafin Taskiem na roƙonka ka mayar da su, sannan ka yi wa kowace oda alamar an mayar.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Wani abu yana jiran amincewarka",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "Wani aiki ya tsaya har sai wani ya amince. Tallafin Taskiem na roƙonka ka duba: ka ce eh ko a'a a Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Sake haɗa {service}",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Aikin da ke amfani da {service} na iya tsayawa, domin ba ya barin Taskiem ya shiga. Tallafin Taskiem na roƙonka ka sake haɗa shi. Ba ma taɓa tambayar kalmar sirrinka.",
+      "reviewed": false
+    },
+    "domain.released.title": {
+      "text": "{domain} ba ya nuna shafinka yanzu",
+      "reviewed": false
+    },
+    "domain.released.body": {
+      "text": "Bayanin da ke nuna cewa yankin naka ne ba ya nan, don haka tallafin Taskiem ya cire shi daga shafinka. Idan har yanzu naka ne, mayar da bayanin sannan ka danna Duba yanzu. Shafinka yana aiki a adireshinsa na Taskiem.",
+      "reviewed": false
+    },
+    "address.released.title": {
+      "text": "Shafinka yana da sabon adireshi",
+      "reviewed": false
+    },
+    "address.released.body": {
+      "text": "Ba a taɓa wallafa shafinka ba kuma babu wanda ya canza shi tsawon kwana 90, don haka tallafin Taskiem ya saki adireshinsa, {address}, domin wasu su yi amfani da shi. An adana duk abin da ke ciki. Zaɓi wani adireshi idan za ka wallafa.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "An biya kaso na {paid} bayan {reference} ta rufe, don haka ba za a iya ƙirga shi ba. Mayar da shi ga wanda ya biya; littafin kuɗi yana da biyan.",
       "reviewed": false
@@ -3004,6 +3128,218 @@
       "text": "Wannan buƙatar za ta ƙare {time}.",
       "reviewed": false
     },
+    "time.today": {
+      "text": "{time} yau",
+      "reviewed": false
+    },
+    "time.tomorrow": {
+      "text": "{time} gobe",
+      "reviewed": false
+    },
+    "wa.reorder.title": {
+      "text": "*A amince da waɗannan odoji?* {total}",
+      "reviewed": false
+    },
+    "wa.reorder.later": {
+      "text": "Biya daga baya: {terms}",
+      "reviewed": false
+    },
+    "wa.reorder.now": {
+      "text": "Za ku biya da zarar sun karɓa",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "Babu mai kawo {items}.",
+      "reviewed": false
+    },
+    "wa.reorder.expires": {
+      "text": "Zai ƙare {time}.",
+      "reviewed": false
+    },
+    "button.send_order": {
+      "text": "Aika oda",
+      "reviewed": false
+    },
+    "button.send_both": {
+      "text": "Aika duka biyu",
+      "reviewed": false
+    },
+    "button.send_all": {
+      "text": "Aika duka",
+      "reviewed": false
+    },
+    "button.pay_now": {
+      "text": "Biya yanzu",
+      "reviewed": false
+    },
+    "button.pay_later": {
+      "text": "Biya daga baya",
+      "reviewed": false
+    },
+    "button.pay_wallet": {
+      "text": "Biya daga wallet",
+      "reviewed": false
+    },
+    "button.open_taskiem": {
+      "text": "Buɗe Taskiem",
+      "reviewed": false
+    },
+    "wa.order.ask": {
+      "text": "Oda {reference} daga *{supplier}*: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_about": {
+      "text": "Oda {reference} daga *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_now": {
+      "text": "Za ku biya da zarar sun karɓa. A aika musu?",
+      "reviewed": false
+    },
+    "wa.order.ask_choice": {
+      "text": "*Biya yanzu*: da zarar sun karɓa.\n*Biya daga baya*: {terms}\n\nYaya za ku biya?",
+      "reviewed": false
+    },
+    "wa.order.ask_later": {
+      "text": "Za ku biya daga baya: {terms} A aika musu?",
+      "reviewed": false
+    },
+    "wa.order.later_in": {
+      "text": "cikin {days}.",
+      "reviewed": false
+    },
+    "wa.order.later_left": {
+      "text": "Saura {left} da za ku iya amfani da shi.",
+      "reviewed": false
+    },
+    "wa.order.later_bill": {
+      "text": "bill ɗin yana zuwa tare da odar.",
+      "reviewed": false
+    },
+    "wa.order.later_over": {
+      "text": "saura {left}, kuma wannan oda ta wuce haka, don haka za ta jira {supplier}.",
+      "reviewed": false
+    },
+    "wa.order.ask_new": {
+      "text": "Ba ku haɗu ba tukuna, don haka farashin shago ne, kuma za ku biya da zarar sun karɓa. Za su ga sunan kasuwancinku da wannan oda. A aika musu?",
+      "reviewed": false
+    },
+    "wa.order.sent_now": {
+      "text": "An aika {reference} zuwa {supplier}. Za a sanar da ku idan sun karɓa.",
+      "reviewed": false
+    },
+    "wa.order.sent_later": {
+      "text": "An aika {reference} zuwa {supplier}, {when}. Za a sanar da ku idan sun karɓa.",
+      "reviewed": false
+    },
+    "wa.order.when_days": {
+      "text": "za ku biya cikin {days}",
+      "reviewed": false
+    },
+    "wa.order.when_later": {
+      "text": "za ku biya daga baya",
+      "reviewed": false
+    },
+    "wa.order.which_shop": {
+      "text": "Wanne {name}?",
+      "reviewed": false
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* ba sa karɓar oda yanzu.",
+      "reviewed": false
+    },
+    "wa.mention.list": {
+      "text": "Odoji {count}, ɗaya ga kowane kasuwanci:\n{orders}",
+      "reviewed": false
+    },
+    "wa.mention.all_now": {
+      "text": "Za ku biya kowanne da zarar sun karɓa. A aika su?",
+      "reviewed": false
+    },
+    "wa.mention.can_later": {
+      "text": "Za ku iya biyan {name} daga baya: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.is_now": {
+      "text": "Za a biya {name} da zarar sun karɓa.",
+      "reviewed": false
+    },
+    "wa.mention.is_later": {
+      "text": "Za a biya {name} daga baya: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.how_pay": {
+      "text": "Yaya za ku biya {names}?",
+      "reviewed": false
+    },
+    "wa.mention.send_them": {
+      "text": "A aika su?",
+      "reviewed": false
+    },
+    "wa.order.choose_reminder": {
+      "text": "Amsa da *biya yanzu*, *biya daga baya* ko *soke*.",
+      "reviewed": false
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} ba sa barin ku biya daga baya.",
+      "reviewed": false
+    },
+    "wa.order.no_now": {
+      "text": "Kunna Money a Taskiem don biyan oda yanzu.",
+      "reviewed": false
+    },
+    "wa.mention.is_new": {
+      "text": "Ba ku haɗu da {name} ba tukuna: farashin shago, ana biya da zarar sun karɓa. Za su ga sunan kasuwancinku da wannan oda.",
+      "reviewed": false
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} zuwa *{supplier}*, {when}",
+      "reviewed": false
+    },
+    "wa.order.wallet": {
+      "text": "{amount} zuwa *{supplier}*, daga wallet ɗinku. Buɗe Taskiem don saka PIN ɗinku. Kada ku taɓa aika PIN ɗinku a nan.",
+      "reviewed": false
+    },
+    "wa.order.pay_asked": {
+      "text": "An nemi {names} ya biya wannan oda.",
+      "reviewed": false
+    },
+    "wa.order.pay_over": {
+      "text": "Oda {reference} ba ta jiran biya kuma.",
+      "reviewed": false
+    },
+    "wa.order.pay_soon": {
+      "text": "Bill na {reference} yana zuwa. Sake gwadawa cikin minti ɗaya.",
+      "reviewed": false
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* sun karɓi odarku {reference}. An nemi {names} ya biya {amount}, kafin {by}.",
+      "reviewed": false
+    },
+    "bill.transfer.order": {
+      "text": "Aika *{amount}* zuwa:\n\n*{number}*\n{bank}\n{name}\n\nNa wannan oda ne kawai.{good} Za a sanar da ku idan ya iso.",
+      "reviewed": false
+    },
+    "bill.transfer.title": {
+      "text": "Biya {reference} ta hanyar tura kuɗi",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "kwana 1",
+      "reviewed": false
+    },
+    "wa.pay.days": {
+      "text": "kwanaki {days}",
+      "reviewed": false
+    },
+    "wa.pay.left": {
+      "text": "saura {left}",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "babu iyaka",
+      "reviewed": false
+    },
     "wa.approval.level": {
       "text": "{env}, mataki {level} cikin {levels}",
       "reviewed": false
@@ -3251,6 +3587,10 @@
     },
     "wa.build.not_saved": {
       "text": "To, ba a adana komai ba.",
+      "reviewed": false
+    },
+    "ai.paused": {
+      "text": "Taskiem ya dakatar da AI ga kowa a yanzu. Don Allah sake gwadawa daga baya.",
       "reviewed": false
     },
     "wa.build.off": {
@@ -3745,6 +4085,10 @@
     },
     "button.try_again": {
       "text": "Sake gwadawa",
+      "reviewed": false
+    },
+    "wa.build.template_down": {
+      "text": "Taskiem ya sauke “{name}” na ɗan lokaci don a gyara shi, saboda haka ba a adana komai ba. Sake gwadawa daga baya.",
       "reviewed": false
     },
     "wa.build.too_long": {
@@ -7094,6 +7438,14 @@
       "text": "Wannan lambar ta yi kasuwanci {count} a yau, mafi yawa na rana ɗaya. Sake gwadawa gobe.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "Ba za a iya buɗe sabon asusu ta wannan hanyar ba a yanzu. Don Allah sake gwadawa daga baya, ko ka yi rajista a shafin yanar gizo.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "Ba za a iya buɗe sabon asusu ba a yanzu. Don Allah sake gwadawa daga baya.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "Muna cikin aiki da yin rajistar mutane yanzu. Don Allah sake gwadawa bayan awa ɗaya.",
       "reviewed": false
@@ -7320,6 +7672,10 @@
     },
     "terms.button": {
       "text": "Na amince",
+      "reviewed": false
+    },
+    "terms.changed": {
+      "text": "Sharuɗɗan ko sanarwar sirri sun canza tun lokacin, don haka ba a rubuta amsarka ba.",
       "reviewed": false
     },
     "terms.thanks": {
@@ -8065,6 +8421,10 @@
       "text": "Mai {org} ko mai gudanarwa ne kawai zai iya haɗawa da wasu kasuwanci.",
       "reviewed": false
     },
+    "link.stopped": {
+      "text": "Ba za ka iya neman haɗawa da sababbin kasuwanci ba a yanzu, saboda da yawa sun ce a'a. Waɗanda kuke haɗe da su suna nan. Don yin magana a kai, rubuta wa tallafin Taskiem.",
+      "reviewed": false
+    },
     "link.too_many": {
       "text": "Buƙatun haɗawa sun isa na yau. Sake gwadawa gobe.",
       "reviewed": false
@@ -8135,6 +8495,14 @@
     },
     "bill.arrived_body": {
       "text": "*{supplier}* ya aiko takardar kuɗi {reference}: {amount} da za a biya. Yana ƙarƙashin Bills.",
+      "reviewed": false
+    },
+    "bill.pay_by": {
+      "text": "Ku biya kafin {by}, ko odar ta soke kanta.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Odar da ke jiran ku biya:",
       "reviewed": false
     },
     "bill.due_on": {
@@ -8258,7 +8626,7 @@
       "reviewed": false
     },
     "bill.button_confirm_pair": {
-      "text": "Na wannan lissafin ne",
+      "text": "Na wannan lissafi ne",
       "reviewed": false
     },
     "bill.pair_gone": {
@@ -8465,6 +8833,166 @@
       "text": "*{from}* ya amince da ƙidayarku ta abin da ya iso na oda {reference}.",
       "reviewed": false
     },
+    "order.link.to_pay_title": {
+      "text": "{from} sun karɓi {reference}: biya yanzu",
+      "reviewed": false
+    },
+    "order.link.to_pay": {
+      "text": "*{from}* sun karɓi odarku {reference}. Ku biya {amount} kafin {by}, ko odar ta soke kanta.",
+      "reviewed": false
+    },
+    "order.link.pays_now_note": {
+      "text": "Za su biya da kun karɓa.",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay_title": {
+      "text": "An karɓi {reference} daga {from}: za su biya yanzu",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay": {
+      "text": "An karɓi odar {reference} daga *{from}* da kanta: {note}. Ku shirya ta idan sun biya. Suna da lokaci har {by}.",
+      "reviewed": false
+    },
+    "order.link.paid_title": {
+      "text": "{from} na shirya {reference}",
+      "reviewed": false
+    },
+    "order.link.paid": {
+      "text": "*{from}* sun samu biyan ku na {amount} don odar {reference}, kuma suna shirya ta.",
+      "reviewed": false
+    },
+    "order.link.paid_seller_title": {
+      "text": "{from} sun biya {reference}",
+      "reviewed": false
+    },
+    "order.link.paid_seller": {
+      "text": "*{from}* sun biya {amount} don odar {reference}. Za ku iya shirya ta yanzu.",
+      "reviewed": false
+    },
+    "order.link.unpaid_title": {
+      "text": "{from} ba su biya {reference} kan lokaci ba",
+      "reviewed": false
+    },
+    "order.link.unpaid": {
+      "text": "*{from}* ba su biya odar {reference} kan lokaci ba, don haka an soke ta. Abin da kuka ajiye mata ya koma cikin kayanku.",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer_title": {
+      "text": "Ba a biya {reference} kan lokaci ba",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer": {
+      "text": "Ba a biya odarku {reference} zuwa *{from}* kan lokaci ba, don haka an soke ta. Babu wanda ake bi bashi.",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay_title": {
+      "text": "{from} sun soke {reference}",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay": {
+      "text": "*{from}* sun soke odar {reference} kafin su biya. Abin da kuka ajiye mata ya koma cikin kayanku.",
+      "reviewed": false
+    },
+    "order.link.cancel_agreed_paid": {
+      "text": "*{from}* sun yarda a soke odarku {reference}. {amount} na dawowa gare ku.",
+      "reviewed": false
+    },
+    "order.link.cancel_paid": {
+      "text": "*{from}* sun soke odarku {reference}. {amount} na dawowa gare ku. {note}",
+      "reviewed": false
+    },
+    "order.link.refund_due_title": {
+      "text": "Kuɗinku na {reference} na dawowa",
+      "reviewed": false
+    },
+    "order.link.refund_due": {
+      "text": "Kun biya *{from}* {amount} don odar {reference} bayan an soke ta. Kuɗin na dawowa gare ku.",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller_title": {
+      "text": "{from} sun biya {reference} bayan an soke ta",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller": {
+      "text": "*{from}* sun biya {amount} don odar {reference} bayan an soke ta. Kuɗin na komawa gare su.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_title": {
+      "text": "{from} za su mayar muku da kuɗin {reference}",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand": {
+      "text": "*{from}* za su mayar da {amount} da kuka biya don odar {reference}. Ku ba su asusun da za su tura.",
+      "reviewed": false
+    },
+    "order.link.refunded_title": {
+      "text": "{amount} ya dawo cikin wallet ɗinku",
+      "reviewed": false
+    },
+    "order.link.refunded": {
+      "text": "*{from}* sun mayar da {amount} da kuka biya na odar {reference}, wadda aka soke. Yana cikin wallet ɗinku na Taskiem.",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand_title": {
+      "text": "{from} sun mayar da kuɗinku na {reference}",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand": {
+      "text": "*{from}* sun ce sun mayar da {amount} da kuka biya don odar {reference}. Ku gaya musu idan bai zo ba.",
+      "reviewed": false
+    },
+    "order.link.refunded_seller_title": {
+      "text": "{amount} ya koma ga {from}",
+      "reviewed": false
+    },
+    "order.link.refunded_seller": {
+      "text": "{amount} da *{from}* suka biya don odar {reference} ya koma gare su daga wallet ɗinku.",
+      "reviewed": false
+    },
+    "order.link.refund_short_title": {
+      "text": "Ku ƙara {short} don mayar wa {to} kuɗinsu",
+      "reviewed": false
+    },
+    "order.link.refund_short": {
+      "text": "An soke odar {reference}, kuma {amount} zai koma ga *{to}*. Ku ƙara {short} a wallet ɗinku, mayarwar za ta tafi da kanta.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_title": {
+      "text": "Ku mayar da {amount} ga {to}",
+      "reviewed": false
+    },
+    "order.link.refund_to_send": {
+      "text": "An soke odar {reference}, kuma *{to}* sun biya {amount}. Taskiem ba zai iya tura shi daga wallet ɗinku zuwa nasu ba, don haka ku mayar da shi da kanku, sannan ku nuna cewa kun mayar.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing": {
+      "text": "*{from}* sun mayar da {amount} na abin da bai zo ba na oda {reference}. Yana cikin walat ɗinku na Taskiem.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* sun ce sun mayar da {amount} na abin da bai zo ba na oda {reference}. Ku sanar da su idan bai iso ba.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* za su mayar da {amount} na abin da bai zo ba na oda {reference}. Ku ba su asusun da za su tura.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} na abin da bai zo ba na oda {reference} ya koma ga *{from}* daga walat ɗinku.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "Ba duk oda {reference} ya zo ba, kuma {amount} zai koma ga *{to}*. Ku ƙara {short} a walat ɗinku, kuɗin zai koma da kansa.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Ba duk oda {reference} ya zo ba, kuma *{to}* sun riga sun biya. Taskiem ba zai iya tura {amount} daga walat ɗinku zuwa nasu ba, don haka ku mayar da kanku, sannan ku nuna an mayar da kuɗin.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} na abin da bai zo ba yana dawowa gare ku.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Karɓa",
       "reviewed": false
@@ -8523,6 +9051,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* ya tabbatar da oda {reference} da kuka tsara musu. An karɓe ta.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} sun tabbatar da {reference}: za su biya yanzu",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* sun tabbatar da odar {reference}, wadda kuka rubuta musu. Ku shirya ta idan sun biya. Suna da lokaci har {by}.",
       "reviewed": false
     },
     "order.link.message_title": {
@@ -8691,6 +9227,18 @@
     },
     "bill.pay_refused": {
       "text": "Ba a biya {reference} ba: {reason}",
+      "reviewed": false
+    },
+    "order.link.one_switch_title": {
+      "text": "Maɓalli ɗaya don kowace oda",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "Yau kuna karɓar odar *{who}* da kansu. Daga {day}, maɓalli ɗaya a Orders settings zai yi wa kowace kasuwanci. Ku kunna shi don ya ci gaba haka.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Ku saita iyaka ga *{who}* ma, ko ku zaɓi No limit, in ba haka ba odarsu za ta jira ku.",
       "reviewed": false
     },
     "order.link.over_limit_note": {
@@ -9609,7 +10157,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "An biya {to} {amount}. Banki ya karɓa.",
+      "text": "An biya {to} {amount}. An karɓa.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },
@@ -13453,11 +14001,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
     },
-    "wa.office.no_human": {
-      "text": "Ba zan iya haɗa ka da mutum daga nan ba. Faɗa mini abin da kake bukata, ko ka ce “what can you do?” don ganin misalai.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
-    },
     "wa.office.task_alone": {
       "text": "Babu mai suna {name} a ƙungiyarka tukuna, don haka ba zan iya ba da wannan aikin ba: {what}. Fara gayyatarsa: ka ce “add {name} as cashier” tare da lambar wayarsa.",
       "reviewed": false,
@@ -13774,6 +14317,118 @@
     },
     "wa.smarto.deleted": {
       "text": "An cire Smarto @{name}. Har yanzu suna ajiye: {parts}.",
+      "reviewed": false
+    },
+    "button.talk_person": {
+      "text": "Yi magana da mutum",
+      "reviewed": false
+    },
+    "button.support_add": {
+      "text": "Ƙara a kai",
+      "reviewed": false
+    },
+    "button.support_new": {
+      "text": "Wani abu daban",
+      "reviewed": false
+    },
+    "support.ask": {
+      "text": "Zan miƙa shi ga mutum a Taskiem. Faɗi abin da ya faru, a saƙo ɗaya: abin da ka yi, abin da ka gani, da lambar oda idan akwai. Kada ka taɓa aika kalmar sirri, PIN ko lamba ta sirri. Don tsayawa, ce *cancel*.",
+      "reviewed": false
+    },
+    "support.ask_more": {
+      "text": "Rubuta saƙonka, zan ƙara shi a tambaya ta {number}. Kada ka taɓa aika kalmar sirri, PIN ko lamba ta sirri. Don tsayawa, ce *cancel*.",
+      "reviewed": false
+    },
+    "support.open_one": {
+      "text": "Kana da tambaya ta {number} a wurinmu: “{subject}”. Wannan game da ita ne, ko wani abu daban?",
+      "reviewed": false
+    },
+    "support.sent": {
+      "text": "An aika zuwa ga mutum a Taskiem. Tambaya ce ta {number}, za ka samu amsa kafin {when} (lokacin Legas), a hirarka, a manhaja ko ta imel. Karanta ko ƙara a kai:",
+      "reviewed": false
+    },
+    "support.added": {
+      "text": "An ƙara a tambaya ta {number}, an kuma aika zuwa ga mutum a Taskiem. Karanta a nan:",
+      "reviewed": false
+    },
+    "support.too_many": {
+      "text": "Kana da tambayoyi 5 a buɗe a wurinmu. Ce *talk to a person* ka ƙara a ɗaya daga cikinsu.",
+      "reviewed": false
+    },
+    "support.too_fast": {
+      "text": "Ka rubuta saƙonni da yawa cikin awa ɗaya, don haka ba a aika wannan ba. Sauran suna wurinmu, za mu amsa. Ka sake rubutawa daga baya.",
+      "reviewed": false
+    },
+    "support.too_long": {
+      "text": "Ya yi tsayi da yawa don aikawa. Faɗe shi a kalmomi kaɗan, ko aika shi ta Help a yanar gizo.",
+      "reviewed": false
+    },
+    "menu.account.person": {
+      "text": "Yi magana da mutum",
+      "reviewed": false
+    },
+    "menu.account.person.line": {
+      "text": "Wani a Taskiem zai amsa maka",
+      "reviewed": false
+    },
+    "support.on_web": {
+      "text": "Don yin magana da mutum a Taskiem, buɗe Help ka rubuto mana: {link}",
+      "reviewed": false
+    },
+    "support.no_sign_in": {
+      "text": "Idan ba ka iya shiga, rubuta zuwa {email}.",
+      "reviewed": false
+    },
+    "support.voice": {
+      "text": "Rubuta wa mutum a Taskiem a Help. Faɗe shi a can da kalmominka, za su amsa maka.",
+      "reviewed": false
+    },
+    "support.words_only": {
+      "text": "Don Allah rubuta abin da ya faru, da kalmomi. Don tsayawa, ce *cancel*.",
+      "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Yarda na awa 24",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support na neman duba cikin {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} a Taskiem support na son duba {part}, don taimaka muku. Dalili: {reason}\n\nZa su duba ne kawai, na awa 24. Ba za su canza komai ba, kuma ba za su taɓa ganin kalmar sirri, PIN ko cikakkiyar lambar asusu ba. Kuna iya ganin abin da suka buɗe, ku kuma dakatar da shi a kowane lokaci.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "odar ku, tare da sunaye da adireshin kwastomominku",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "hirarku da kwastomominku",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "takardun kuɗinku da abin da aka biya",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "ayyukan workflow ɗinku da abin da ke cikinsu",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "An gama. {name} na iya dubawa har {until}. Ku ga abin da suka buɗe, ko ku dakatar da shi: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "To, ba za su iya dubawa ba. An sanar da Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "An riga an amsa wannan, ko lokacinsa ya wuce.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Don Allah ku amsa wannan a cikin Taskiem: {link}",
       "reviewed": false
     }
   }

@@ -117,6 +117,8 @@ export function ShopFrame({
   logo,
   startItem,
   sub,
+  under,
+  backLabel = "Back to the chat",
   next,
   bags = true,
   trade,
@@ -134,14 +136,19 @@ export function ShopFrame({
   logo?: string;
   startItem?: string;
   /** The head's line (else how it takes orders). */
-  sub?: string;
+  sub?: ReactNode;
+  /** A line under the head on a narrow screen, where [sub] has no room for it. */
+  under?: ReactNode;
+  /** What the way out says (else back to the chat). */
+  backLabel?: string;
   /** The bag's line under its total (else how it is got). */
   next?: string;
   /** It has a bag (a business's: for those who may order). */
   bags?: boolean;
   trade?: ShopTrade;
   onClose: () => void;
-  onAsk: (words: string) => void;
+  /** Ask about an item, in the chat (none: there is no chat yet). */
+  onAsk?: (words: string) => void;
   onShare?: (it: { id: string; name: string }) => void;
   onCheckout: (lines: BasketLine[]) => void;
 }) {
@@ -159,7 +166,7 @@ export function ShopFrame({
   // checkout, sharing) holds the keys while it is open.
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => box.current?.focus({ preventScroll: true }), []);
-  useFocusTrap(box, true, () => (view.at === "grid" ? onClose() : setView({ at: "grid" })), () => !document.documentElement.classList.contains("tk-sheet-open"));
+  useFocusTrap(box, true, () => (view.at === "grid" ? onClose() : setView({ at: "grid" })), () => !document.documentElement.classList.contains("tk-sheet-open") && !document.querySelector(".modal"));
 
   // The bag kept while the page was open, against the shop read now: what
   // is no longer for sale leaves it, each line takes its price now, and
@@ -240,13 +247,13 @@ export function ShopFrame({
           trade={trade}
           onBack={() => setView({ at: "grid" })}
           onStep={stepLine}
-          onAsk={() => onClose()}
+          onAsk={onAsk && onClose}
           onCheckout={() => onCheckout(bag)}
         />
       ) : (
         <>
           <header className="chat-head shop-head">
-            <button type="button" className="icon-button chat-back" onClick={onClose} aria-label="Back to the chat">
+            <button type="button" className="icon-button chat-back" onClick={onClose} aria-label={backLabel}>
               <Icon name="back" />
             </button>
             <ChatAvatar name={business} logo={logo} />
@@ -271,11 +278,12 @@ export function ShopFrame({
             {bags && <BagButton n={count(bag)} onClick={() => setView({ at: "bag" })} />}
           </header>
           <div className="shop-body">
+            {s && under && <p className="shop-under">{under}</p>}
             {!s && !shop.error && <KitLoading label="Loading their shop…" />}
             <ErrorBox error={shop.error} />
             {s && s.items.length === 0 && (
               <KitEmpty icon="store" title={`${business} has nothing in their shop yet`}>
-                Ask them in the chat.
+                {onAsk ? "Ask them in the chat." : undefined}
               </KitEmpty>
             )}
             {s && s.items.length > 0 && (
@@ -519,7 +527,7 @@ function ShopItemView({
   bag: BasketLine[];
   onAdd: (line: Omit<BasketLine, "quantity">, n: number) => void;
   onSet: (line: Omit<BasketLine, "quantity">, n: number) => void;
-  onAsk: (words: string) => void;
+  onAsk?: (words: string) => void;
   onShare?: (it: { id: string; name: string }) => void;
   onBag: () => void;
   /** How many are in the bag; none where there is no bag. */
@@ -599,7 +607,7 @@ function ShopItemView({
     setN(1);
   };
   const ask = () =>
-    onAsk(`About ${[it.name, z && !grid ? sizeWords(z.variant) : "", price !== undefined ? formatPrice(price) : ""].filter(Boolean).join(", ")}: is it still available?`);
+    onAsk?.(`About ${[it.name, z && !grid ? sizeWords(z.variant) : "", price !== undefined ? formatPrice(price) : ""].filter(Boolean).join(", ")}: is it still available?`);
   const bagTotal = trade ? tradeTotal(trade, bag) : total(bag);
   return (
     <>
@@ -678,10 +686,12 @@ function ShopItemView({
               </div>
             ))}
           <div className="shop-item-actions">
-            <button type="button" className="shop-card-button" onClick={ask}>
-              <Icon name="chat" />
-              Ask about this<span className="sr-only">: {it.name}, in the chat with {business}</span>
-            </button>
+            {onAsk && (
+              <button type="button" className="shop-card-button" onClick={ask}>
+                <Icon name="chat" />
+                Ask about this<span className="sr-only">: {it.name}, in the chat with {business}</span>
+              </button>
+            )}
             {onShare && (
               <button type="button" className="shop-card-button" onClick={() => onShare({ id: it.id, name: it.name })}>
                 <Icon name="share" />
@@ -799,7 +809,7 @@ function ShopBagView({
   trade?: ShopTrade;
   onBack: () => void;
   onStep: (line: Omit<BasketLine, "quantity">, dir: 1 | -1) => void;
-  onAsk: () => void;
+  onAsk?: () => void;
   onCheckout: () => void;
 }) {
   // A line's item: itself, or the item one of whose sizes it is.
@@ -866,10 +876,12 @@ function ShopBagView({
             <p className={stops ? "shop-bag-stops" : "hint"} role={stops ? "status" : undefined}>
               {stops ?? next ?? (shop.delivery ? "How you get it, and delivery if you want it, come next." : "How you get it comes next.")}
             </p>
-            <button type="button" className="shop-card-button" onClick={onAsk}>
-              <Icon name="chat" />
-              Have a question? Ask {business} in the chat
-            </button>
+            {onAsk && (
+              <button type="button" className="shop-card-button" onClick={onAsk}>
+                <Icon name="chat" />
+                Have a question? Ask {business} in the chat
+              </button>
+            )}
           </>
         )}
       </div>

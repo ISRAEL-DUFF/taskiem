@@ -52,7 +52,9 @@ What signup refuses, all without a third-party service:
 
 When the deployment has terms (`TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION`, [below](#the-terms)), the form also asks the person to agree to them, and signup without `accept_terms: true` is `400`.
 
-Every outcome is counted in `taskiem_signups_total{source, outcome}`, with `source` `signup` for this form (as `tenant_onboarding.source` names it), `agent` for [field agents](agents.md), and `whatsapp`, `telegram` or `slack` for [signing up from chat](#signing-up-from-chat).
+Every outcome is counted in `taskiem_signups_total{source, outcome}`, with `source` `signup` for this form (as `tenant_onboarding.source` names it), `phone` for signing in with a phone number that had no account, `agent` for [field agents](agents.md), and `whatsapp`, `telegram` or `slack` for [signing up from chat](#signing-up-from-chat).
+
+What came of each sign-up, by any way in, is kept for 30 days for the staff who help someone it did not work for: the day, the way in, the outcome, and a digest of the number or email, never either itself ([sign-ups](operator-console.md#sign-ups)).
 
 ## Signing up from chat
 
@@ -102,7 +104,15 @@ With `slack` in `TASKIEM_CHAT_SIGNUP` and Taskiem's Slack app registered ([Slack
 
 ## The terms
 
-With `TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION` set, every way in records which versions a person agreed to, when and where (`terms_acceptances`: `web`, `whatsapp`, `telegram`, `slack`): the web form's checkbox, **Yes** in a chat sign-up. An account from before them is asked once: on the web, a banner with **I agree** and **Not now** (`terms` on `GET /v1/me`, answered with `POST /v1/me/terms`); in chat, one message with **I agree**. Nothing is held back meanwhile, and a new version is asked for once in whichever door the person uses next.
+An Owner publishes the terms and the privacy notice in the operator console, each with the day it starts, which is its version ([terms and privacy](operator-console.md#terms-and-privacy)). Once both are in force they are at `/terms` and `/privacy`, and are what people agree to. Until then it is what the server was set up with, below.
+
+With either, or with `TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION` set, every way in records which versions a person agreed to, when and where (`terms_acceptances`: `web`, `app`, `whatsapp`, `telegram`, `slack`): the web form's checkbox, **Yes** in a chat sign-up. An account from before them is asked once: on the web, a banner with **I agree** and **Not now** (`terms` on `GET /v1/me`, answered with `POST /v1/me/terms`); in chat, one message with **I agree**. Nothing is held back meanwhile, and a new version of either document is asked for once in whichever door the person uses next.
+
+Someone already signed in is asked by a banner on the web, and in the phone app by a line over the bottom bar ([`mobile/lib/screens/terms.dart`](../mobile/lib/screens/terms.dart)): **Read them**, **I agree** or **Not now**.
+
+**The answer is to the versions that were shown.** The web and the phone app send them back with it (`terms_version` and `privacy_version` on `POST /v1/me/terms`, `POST /v1/signup` and `POST /v1/auth/phone/create`), a chat's buttons carry them, and a sign-up in chat remembers them. If other versions are in force by then, nothing is recorded or made: the web and the app get `409` with `terms_changed` and the ones to read, and a chat says they changed and asks again. A sign-up in chat keeps its other answers; a phone's ticket stays good. **I agree** typed in chat, or tapped on a button from before it carried them, counts when the person was already asked for the versions in force.
+
+A client from before this says no versions. Its answer is taken only when the versions in force have stood long enough that nothing else can have been on its screen: an hour to sign up, a day for `POST /v1/me/terms`. In between it gets the same `409`, and trying again after a reload or later works. Versions the server was set up with (`TASKIEM_TERMS_VERSION`) have no known start, so an answer with none is always taken.
 
 ## Confirming the email
 

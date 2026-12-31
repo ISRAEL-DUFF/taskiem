@@ -64,6 +64,8 @@ type embedApp struct {
 	WebhookSecretSet   bool            `json:"webhook_secret_set"`
 	WhiteLabel         bool            `json:"white_label"`
 	Domains            []appDomain     `json:"domains"`
+	// Stopped is why Taskiem switched the app off; only Taskiem switches it on.
+	Stopped *string `json:"stopped,omitempty"`
 }
 
 const embedAppColumns = `a.id, a.name, a.allowed_origins, a.branding, a.allowed_connectors, a.allowed_templates, a.end_user_permissions, a.headless,
@@ -72,7 +74,8 @@ const embedAppColumns = `a.id, a.name, a.allowed_origins, a.branding, a.allowed_
 	a.white_label,
 	COALESCE((SELECT jsonb_agg(jsonb_build_object('domain', d.domain, 'record', '_taskiem-verify.' || d.domain, 'txt_value', d.token,
 	  'verified_at', d.verified_at, 'checked_at', d.checked_at, 'check_failures', d.check_failures, 'last_check_error', d.last_check_error,
-	  'unverified_at', d.unverified_at) ORDER BY d.domain) FROM embed_app_domains d WHERE d.app_id = a.id), '[]')`
+	  'unverified_at', d.unverified_at) ORDER BY d.domain) FROM embed_app_domains d WHERE d.app_id = a.id), '[]'),
+	a.stopped_reason`
 
 // check validates and normalises an embed app's settings.
 func (s *Server) checkEmbedApp(r *http.Request, req *embedAppReq) error {
@@ -310,7 +313,9 @@ func (s *Server) updateEmbedApp(w http.ResponseWriter, r *http.Request) {
 	var app embedApp
 	err = s.tx(r, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `UPDATE embed_apps SET name = $2, allowed_origins = $3, branding = $4, allowed_connectors = $5, allowed_templates = $6,
-			end_user_permissions = $7, headless = $8, webhook_url = NULLIF($9, ''), webhook_events = $10, status = $11, white_label = $12, updated_at = now()
+			end_user_permissions = $7, headless = $8, webhook_url = NULLIF($9, ''), webhook_events = $10, white_label = $12, updated_at = now(),
+			-- While Taskiem has it off it stays off, and this is what it goes back to.
+			status = CASE WHEN stopped_at IS NULL THEN $11 ELSE status END, stopped_was = CASE WHEN stopped_at IS NOT NULL THEN $11 END
 			WHERE id = $1`,
 			id, req.Name, req.AllowedOrigins, req.Branding, req.AllowedConnectors, req.AllowedTemplates, req.EndUserPermissions, req.Headless,
 			req.WebhookURL, req.WebhookEvents, req.Status, req.WhiteLabel)

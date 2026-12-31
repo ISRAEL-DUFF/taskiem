@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3): every
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3): every
 // customer with an open invoice, whoever they are to the invoices (a
 // customer of the book, a phone's, an email's or a key's), not only the
 // book's and the phones' that the name lookup knew. A customer whose
@@ -53,6 +53,25 @@ type Debtor struct {
 	// (link:…, chat:…, saved:…) a payment to them takes, making them a
 	// customer of the book (a linked business's record private).
 	From string `json:"from,omitempty"`
+}
+
+// Owed is what customers still owe over every open invoice, however many a
+// page of the list shows, and how much of it is overdue.
+type Owed struct {
+	Invoices    int   `json:"invoices"`
+	DueKobo     int64 `json:"due_kobo"`
+	Overdue     int   `json:"overdue"`
+	OverdueKobo int64 `json:"overdue_kobo"`
+}
+
+// Owed sums the open invoices.
+func (s *Invoices) Owed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Owed, error) {
+	var o Owed
+	err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(total_kobo - paid_kobo), 0)::bigint,
+		count(*) FILTER (WHERE status = 'overdue'), COALESCE(sum(total_kobo - paid_kobo) FILTER (WHERE status = 'overdue'), 0)::bigint
+		FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+` AND total_kobo > paid_kobo`, tenant).
+		Scan(&o.Invoices, &o.DueKobo, &o.Overdue, &o.OverdueKobo)
+	return o, err
 }
 
 // Debtors lists every customer who owes, late first (the latest first),

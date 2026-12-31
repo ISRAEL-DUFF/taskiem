@@ -23,6 +23,9 @@ import {
   priceChangeLine,
   paymentSummary,
   refundLine,
+  refundWaits,
+  tradeRefundLine,
+  waitsForOwner,
   relativeAge,
   ridersCarry,
   setupRequest,
@@ -577,5 +580,26 @@ describe("the storefront's Paystack", () => {
         card: false,
       },
     ]);
+  });
+});
+
+describe("a linked business's order it paid for", () => {
+  const o = (trade_pay?: "to_pay" | "paid" | "refund_due" | "refund_short" | "refund_by_hand") => ({ kind: "trade" as const, payment: "none" as const, status: "refund_due" as const, trade_pay });
+  it("says whether it is paid", () => {
+    expect(paymentSummary(o("to_pay"))).toBe("Pays before you prepare it · not paid");
+    expect(paymentSummary(o("paid"))).toBe("Pays before you prepare it · paid");
+    expect(paymentSummary(o())).toBe("No online payment");
+  });
+  it("waits for the owner only when the refund needs them", () => {
+    expect(refundWaits(o("refund_due"))).toBe(false);
+    expect(refundWaits(o("refund_short"))).toBe(true);
+    expect(refundWaits(o("refund_by_hand"))).toBe(true);
+    expect(refundWaits(o())).toBe(true);
+    expect(waitsForOwner({ status: "received" })).toBe(true);
+    expect(waitsForOwner({ status: "awaiting_payment", trade_pay: "to_pay" })).toBe(false);
+  });
+  it("never sends the owner to Paystack", () => {
+    for (const p of ["refund_due", "refund_short", "refund_by_hand"] as const) expect(tradeRefundLine(5_600_000, p)).not.toContain("Paystack");
+    expect(tradeRefundLine(5_600_000, "refund_due")).toBe("₦56,000 is on its way back to them from your wallet.");
   });
 });

@@ -26,7 +26,6 @@ import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/kit/kit.dart';
-import 'package:taskiem/kit/list.dart' show TkRow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -36,6 +35,7 @@ import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/deal.dart';
 import 'package:taskiem/chat/customer.dart';
 import 'package:taskiem/chat/alerts.dart';
+import 'package:taskiem/chat/products_page.dart' show ProductPhoto;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/chat/thread.dart';
 import 'package:taskiem/screens/sign_in.dart';
@@ -44,6 +44,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'made_tools_stub.dart';
 import 'support.dart';
+import 'topics_stub.dart';
 
 /// How much may differ: under 1% of the screen.
 const allowed = 0.01;
@@ -269,13 +270,45 @@ final screens = <String, Screen>{
     },
     drive: _loaded,
   ),
-  // The tools panel over Taskiem's conversation (M5), and a tool's sheet.
+  // The Tools tray under Taskiem's conversation, its topics, a topic's
+  // choices, and a tool's sheet.
   'chat-tools': (
     build: () {
       final f = Fixture('chat-tools');
       final chats = ChatsData(f.auth(), now: () => f.at)..load();
       return TaskiemScreen(data: TaskiemData(chats, follow: false));
     },
+    drive: (t) async {
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('Open tools'));
+      await _loaded(t);
+    },
+  ),
+  'chat-tools-ask': (build: _made, drive: (t) => _askOpen(t, null)),
+  'chat-tools-topic': (build: _made, drive: (t) => _askOpen(t, 'Riders')),
+  'chat-tools-find': (
+    build: _made,
+    drive: (t) async {
+      await _loaded(t);
+      await t.enterText(find.bySemanticsLabel('Message to Taskiem'), '/s');
+      await _loaded(t);
+    },
+  ),
+  // A tool in the message box (docs/spec/mobile-app-look.md): a list's, and
+  // one of the business's own.
+  'chat-tool-in-box': (
+    build: _made,
+    drive: (t) async {
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('Open tools'));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel(RegExp('^Products')));
+      await _loaded(t);
+    },
+  ),
+  'chat-own-tool-in-box': (build: _made, drive: (t) => _madeOpen(t, 'Log an expense', form: false)),
+  'chat-tools-business': (
+    build: () => _conversation('chat-bayo', 'Bayo Rice Mills'),
     drive: (t) async {
       await _loaded(t);
       await t.tap(find.bySemanticsLabel('Open tools'));
@@ -294,9 +327,11 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Products')));
       await _loaded(t);
+      await t.tap(find.bySemanticsLabel('See all products'));
+      await _loaded(t);
     },
   ),
-  // Your tools (made tools M1): their tiles after the built-in ones, a
+  // Your tools (made tools M1): the tray's tab Yours, a
   // tool's sheet and its Yes, its card and a list answered, every row.
   'made-tools': (build: _made, drive: (t) => _madeOpen(t, null)),
   'made-tool-sheet': (build: _made, drive: (t) => _madeOpen(t, 'Log an expense')),
@@ -357,7 +392,9 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Products')));
       await _loaded(t);
-      await t.tap(find.byType(TkRow).first);
+      await t.tap(find.bySemanticsLabel('See all products'));
+      await _loaded(t);
+      await t.tap(find.byType(ProductPhoto).first);
       await _loaded(t);
     },
   ),
@@ -372,6 +409,8 @@ final screens = <String, Screen>{
       await t.tap(find.bySemanticsLabel('Open tools'));
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Sell')));
+      await _loaded(t);
+      await t.tap(find.bySemanticsLabel('See all you sell'));
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^One more ')).first);
       await _loaded(t);
@@ -486,7 +525,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel('Search this conversation'));
       await t.pumpAndSettle();
-      await t.tap(find.bySemanticsLabel('Search by date'));
+      await t.tap(find.text('Go to a day'));
       await t.pumpAndSettle();
     },
   ),
@@ -534,7 +573,7 @@ final screens = <String, Screen>{
       await _toEnd(t);
       await t.tap(find.bySemanticsLabel('Counter P-9XTV54'));
       await t.pump();
-      final boxes = find.descendant(of: find.byType(DealActions), matching: find.byType(EditableText));
+      final boxes = find.descendant(of: find.byType(DealSlip), matching: find.byType(EditableText));
       await t.enterText(boxes.first, '755k');
       await t.enterText(boxes.last, 'Meet me halfway');
       FocusManager.instance.primaryFocus?.unfocus();
@@ -587,6 +626,8 @@ const appsOwnLook = {
   'chats', 'chats-customers', 'chats-search', 'chats-starred', 'customer-chidi',
   // Signing in, as drawn (docs/spec/mobile-app-look.md, "Signing in").
   'sign-in', 'sign-in-chat', 'sign-in-chat-code', 'sign-in-wrong', 'sign-up',
+  // Searching a chat, in the open look (docs/spec/mobile-app-look.md).
+  'chat-search', 'chat-calendar',
   // Find a business, as drawn (docs/spec/mobile-app-look.md).
   'explore', 'explore-search', 'explore-start',
 };
@@ -730,20 +771,48 @@ Future<void> _contact(WidgetTester t) async {
 Widget _made() {
   final f = Fixture('chat-tools');
   final server = MadeServer();
-  final chats = ChatsData(f.auth(also: server.call), now: () => f.at)..load();
+  final chats = ChatsData(
+    f.auth(
+      also: (req) async => req.url.path == '/v1/chat/actions'
+          ? http.Response(jsonEncode(topicsAnswer), 200, headers: {'content-type': 'application/json; charset=utf-8'})
+          : server.call(req),
+    ),
+    now: () => f.at,
+  )..load();
   return TaskiemScreen(data: TaskiemData(chats, follow: false));
 }
 
-/// The tools panel opened, and a tile of Your tools pressed.
-Future<void> _madeOpen(WidgetTester t, String? tool) async {
+/// The Tools tray opened at Yours, and a tile of it pressed.
+Future<void> _madeOpen(WidgetTester t, String? tool, {bool form = true}) async {
   await _loaded(t);
   await t.tap(find.bySemanticsLabel('Open tools'));
+  await _loaded(t);
+  // Their own tab of the tray.
+  await t.tap(find.bySemanticsLabel('Yours'));
   await _loaded(t);
   if (tool == null) return;
   final tile = find.bySemanticsLabel(RegExp('^$tool, '));
   await t.ensureVisible(tile);
   await t.pumpAndSettle();
   await t.tap(tile);
+  await _loaded(t);
+  if (!form) return;
+  // One that asks for nothing opens at once.
+  if (find.bySemanticsLabel('Open the form').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Open the form'));
+  await _loaded(t);
+}
+
+/// The Tools tray opened at Ask Taskiem, and a topic of it pressed.
+Future<void> _askOpen(WidgetTester t, String? topic) async {
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('Open tools'));
+  await _loaded(t);
+  await t.tap(find.bySemanticsLabel('Ask Taskiem').last);
+  await _loaded(t);
+  if (topic == null) return;
+  await t.ensureVisible(find.text(topic));
+  await t.pumpAndSettle();
+  await t.tap(find.text(topic));
   await _loaded(t);
 }
 

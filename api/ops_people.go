@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -60,7 +61,11 @@ func (s *Server) opsPeopleRoutes(r chi.Router) {
 // opsWhy is the reason an operator gives for opening something of a
 // person's: required, and recorded with the opening.
 func opsWhy(w http.ResponseWriter, r *http.Request) (string, bool) {
-	why := strings.TrimSpace(r.URL.Query().Get("why"))
+	return opsWhyOK(w, r.URL.Query().Get("why"))
+}
+
+func opsWhyOK(w http.ResponseWriter, why string) (string, bool) {
+	why = strings.TrimSpace(why)
 	if utf8.RuneCountInString(why) < 3 || utf8.RuneCountInString(why) > 500 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Say why you are opening this (why, 3 to 500 characters): it is recorded with your name.", "why": true})
 		return "", false
@@ -90,6 +95,26 @@ func statusParam(r *http.Request, def string, allowed ...string) string {
 	return def
 }
 
+// closureWait is a closure whose day came and that could not be carried
+// out, with why (migration 01910).
+type closureWait struct {
+	ActionID   uuid.UUID `json:"action_id"`
+	PersonID   uuid.UUID `json:"person_id"`
+	Name       string    `json:"name"`
+	Why        string    `json:"why"` // owns_business, in_business, failed
+	Since      time.Time `json:"since"`
+	Businesses []string  `json:"businesses"`
+}
+
+// closureWaitsTx lists one person's, or everyone's (nil).
+func closureWaitsTx(ctx context.Context, tx pgx.Tx, person *uuid.UUID) ([]closureWait, error) {
+	rows, err := tx.Query(ctx, `SELECT action_id, person_id, name, why, since, businesses FROM taskiem_ops_people_closure_waits($1)`, person)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[closureWait])
+}
+
 // --- the overview ---
 
 func (s *Server) opsPeopleOverview(w http.ResponseWriter, r *http.Request) {
@@ -97,11 +122,16 @@ func (s *Server) opsPeopleOverview(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{}
 	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
 		var reports, customer, held, appeals, lawful int64
-		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM taskiem_ops_people_reports('open')), (SELECT count(*) FROM taskiem_ops_customer_reports('open')),
-			(SELECT count(*) FROM taskiem_ops_people_held('held')), (SELECT count(*) FROM taskiem_ops_people_appeals('open')),
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM taskiem_ops_people_reports('open', NULL, NULL, 1000, 0)), (SELECT count(*) FROM taskiem_ops_customer_reports('open', NULL, NULL, 1000, 0)),
+			(SELECT count(*) FROM taskiem_ops_people_held('held', NULL, NULL, 1000, 0)), (SELECT count(*) FROM taskiem_ops_people_appeals('open', NULL, NULL, 1000, 0)),
 			(SELECT count(*) FROM taskiem_ops_lawful_requests(NULL) WHERE state IN ('recorded', 'approved'))`).Scan(&reports, &customer, &held, &appeals, &lawful); err != nil {
 			return err
 		}
+		waits, err := closureWaitsTx(ctx, tx, nil)
+		if err != nil {
+			return err
+		}
+		out["closures_waiting"] = nonNil(waits)
 		out["open"] = map[string]int64{"people_reports": reports, "customer_reports": customer, "held": held, "appeals": appeals, "lawful_requests": lawful}
 		st, err := telemetry.PeopleStorage(ctx, tx)
 		if err != nil {
@@ -152,24 +182,25 @@ type opsPeopleReportRow struct {
 	// account is deleted (reported_id null then).
 	GroupID     *uuid.UUID `json:"group_id"`
 	GroupMember bool       `json:"group_member"`
+	opsHand
 }
 
 func (s *Server) opsPeopleReports(w http.ResponseWriter, r *http.Request) {
 	status := statusParam(r, "open", "open", "reviewed", "all")
 	var out []opsPeopleReportRow
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		rows, err := tx.Query(r.Context(), `SELECT * FROM taskiem_ops_people_reports($1)`, status)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsPeopleReportRow])
+	var more bool
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		out, more, err = opsQueueTx[opsPeopleReportRow](r, tx, "person", status)
 		return err
 	})
 	if err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out)})
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].Status == "open")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reports": out, "more": more})
 }
 
 // opsPeopleReport is GET /v1/ops/people/reports/{id}?why=: the report
@@ -351,24 +382,36 @@ type opsCustomerReportRow struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	ReviewedBy *string    `json:"reviewed_by"`
 	ReviewedAt *time.Time `json:"reviewed_at"`
+	opsHand
+	// FromBusiness is the business it was made for, of one it is linked to.
+	FromBusiness *string `json:"from_business"`
+	// PageReports are open public reports of the same business's page,
+	// forms and listing.
+	PageReports int64 `json:"page_reports" db:"-"`
 }
 
 func (s *Server) opsCustomerReports(w http.ResponseWriter, r *http.Request) {
 	status := statusParam(r, "open", "open", "reviewed", "all")
 	var out []opsCustomerReportRow
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		rows, err := tx.Query(r.Context(), `SELECT * FROM taskiem_ops_customer_reports($1)`, status)
-		if err != nil {
+	var more bool
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		if out, more, err = opsQueueTx[opsCustomerReportRow](r, tx, "customer", status); err != nil {
 			return err
 		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsCustomerReportRow])
+		open, err := openReportsTx(r.Context(), tx, "taskiem_ops_page_reports_open", out, func(x opsCustomerReportRow) uuid.UUID { return x.TenantID })
+		for i := range out {
+			out[i].PageReports = open[out[i].TenantID]
+		}
 		return err
 	})
 	if err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out)})
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].Status == "open")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reports": out, "more": more})
 }
 
 // opsCustomerReport is GET /v1/ops/customer-reports/{id}?why=: a person's
@@ -397,6 +440,8 @@ func (s *Server) opsCustomerReport(w http.ResponseWriter, r *http.Request) {
 		ReviewedBy *string         `json:"reviewed_by"`
 		ReviewedAt *time.Time      `json:"reviewed_at"`
 		ReviewNote *string         `json:"review_note"`
+		// FromBusiness is the business it was made for, of one it is linked to.
+		FromBusiness *string `json:"from_business"`
 	}
 	var sealed []byte
 	var boxKey, kmsKey *string
@@ -407,6 +452,9 @@ func (s *Server) opsCustomerReport(w http.ResponseWriter, r *http.Request) {
 			return errOpsNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT from_business FROM taskiem_ops_customer_reports('all', NULL, $1, 1, 0)`, id).Scan(&rep.FromBusiness); err != nil {
 			return err
 		}
 		return ops.AuditTx(ctx, tx, o.Actor(), "ops.customer.report.open", id.String(), map[string]any{"why": why, "business": rep.TenantID})
@@ -489,24 +537,25 @@ type opsHeldRow struct {
 	DecidedAt     *time.Time `json:"decided_at"`
 	// GroupID: held in a group (one copy: no member got it).
 	GroupID *uuid.UUID `json:"group_id"`
+	opsHand
 }
 
 func (s *Server) opsPeopleHeld(w http.ResponseWriter, r *http.Request) {
 	state := statusParam(r, "held", "held", "released", "confirmed", "all")
 	var out []opsHeldRow
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		rows, err := tx.Query(r.Context(), `SELECT * FROM taskiem_ops_people_held($1)`, state)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsHeldRow])
+	var more bool
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		out, more, err = opsQueueTx[opsHeldRow](r, tx, "held", state)
 		return err
 	})
 	if err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"held": nonNil(out)})
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].State == "held")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"held": out, "more": more})
 }
 
 // heldRow is a held message as kept.
@@ -819,6 +868,8 @@ func (s *Server) opsPeoplePerson(w http.ResponseWriter, r *http.Request) {
 		RequestsRefused  int64     `json:"requests_refused"`
 	}
 	var acts []opsAction
+	var waits []closureWait
+	var inBusiness *string
 	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
 		err := tx.QueryRow(ctx, `SELECT * FROM taskiem_ops_people_person($1)`, id).Scan(&p.ID, &p.Name, &p.Active, &p.Deleted, &p.Suspended, &p.CreatedAt,
 			&p.ReportsAgainst, &p.Held, &p.VerdictsWeek, &p.DeviceAccounts, &p.RequestsWaiting, &p.RequestsAccepted, &p.RequestsRefused)
@@ -832,8 +883,13 @@ func (s *Server) opsPeoplePerson(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		acts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsAction])
-		return err
+		if acts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsAction]); err != nil {
+			return err
+		}
+		if waits, err = closureWaitsTx(ctx, tx, &id); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT taskiem_ops_people_in_business($1)`, id).Scan(&inBusiness)
 	})
 	if errors.Is(err, errOpsNotFound) {
 		writeErr(w, http.StatusNotFound, "no such person")
@@ -843,15 +899,17 @@ func (s *Server) opsPeoplePerson(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"person": p, "actions": nonNil(acts)})
+	// in_business (owns_business, in_business or null): a closure would wait
+	// until it ends; closures_waiting is the one that does.
+	writeJSON(w, http.StatusOK, map[string]any{"person": p, "actions": nonNil(acts), "in_business": inBusiness, "closures_waiting": nonNil(waits)})
 }
 
 // opsModeratePerson is POST /v1/ops/people/persons/{id}/actions {action:
-// warn|limit|suspend|close, reason, days?, report_id?, step_up}: recorded
+// warn|limit|suspend, reason, days?, report_id?, step_up}: recorded
 // with the reason, the operator and the time; the person is told in plain
 // words (a push on You, and Your standing) and may appeal. A limit is
-// for days (7 by default), a suspension for days or until lifted (0), a
-// closure 30 days after, for an appeal.
+// for days (7 by default), a suspension for days or until lifted (0).
+// Closing an account takes a second person (opsPersonClose).
 func (s *Server) opsModeratePerson(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := opsID(w, r, "id", "person")
@@ -871,9 +929,12 @@ func (s *Server) opsModeratePerson(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Reason = strings.TrimSpace(req.Reason)
 	switch req.Action {
-	case peoplesafety.ActionWarn, peoplesafety.ActionLimit, peoplesafety.ActionSuspend, peoplesafety.ActionClose:
+	case peoplesafety.ActionWarn, peoplesafety.ActionLimit, peoplesafety.ActionSuspend:
+	case peoplesafety.ActionClose:
+		writeErr(w, http.StatusUnprocessableEntity, "closing an account takes a second person: ask for it (POST /v1/ops/requests, person.close)")
+		return
 	default:
-		writeErr(w, http.StatusUnprocessableEntity, "the action is warn, limit, suspend or close")
+		writeErr(w, http.StatusUnprocessableEntity, "the action is warn, limit or suspend")
 		return
 	}
 	if req.Reason == "" || utf8.RuneCountInString(req.Reason) > 1000 {
@@ -899,9 +960,6 @@ func (s *Server) opsModeratePerson(w http.ResponseWriter, r *http.Request) {
 			u := now.Add(time.Duration(*req.Days) * 24 * time.Hour)
 			until = &u
 		}
-	case peoplesafety.ActionClose:
-		u := now.Add(peoplesafety.AppealWindow)
-		until = &u
 	}
 	op := "ops.people." + req.Action
 	if !s.checkOpsStepUp(w, r, req.StepUp, op, id.String()) {
@@ -921,10 +979,85 @@ func (s *Server) opsModeratePerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := map[string]string{peoplesafety.ActionWarn: "A warning from Taskiem", peoplesafety.ActionLimit: "Your message requests are limited",
-		peoplesafety.ActionSuspend: "Your account can't message people for now", peoplesafety.ActionClose: "Taskiem is closing your account"}[req.Action]
+		peoplesafety.ActionSuspend: "Your account can't message people for now"}[req.Action]
 	s.tellStanding(ctx, id, title, req.Reason+" "+moderationWords(req.Action, until))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": action, "action": req.Action, "until": until})
 }
+
+// personCloseAsk is what a closure is asked for with: the report it is for,
+// if any.
+type personCloseAsk struct {
+	Report *uuid.UUID `json:"report,omitempty"`
+}
+
+// opsPersonClose closes someone's account for what they did to others: they
+// stop messaging at once, and it is deleted 30 days later unless an appeal
+// or a moderator lifts it. So it can be undone (not forGood), but takes two.
+var opsPersonClose = opsRequestKind{title: "Close a person's account", ask: ops.Trust, approve: ops.Trust,
+	check: func(s *Server, r *http.Request, target string, detail json.RawMessage) (string, string, any, error) {
+		id, err := uuid.Parse(target)
+		if err != nil {
+			return "", "", nil, fmt.Errorf("%w: a person is named by their id", errBadRequest)
+		}
+		var a personCloseAsk
+		if len(detail) > 0 {
+			if err := json.Unmarshal(detail, &a); err != nil {
+				return "", "", nil, fmt.Errorf("%w: the report is named by its id", errBadRequest)
+			}
+		}
+		var name string
+		err = s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+			var deleted, closing bool
+			err := tx.QueryRow(r.Context(), `SELECT p.name, p.deleted, EXISTS (SELECT 1 FROM taskiem_ops_people_actions($1) a WHERE a.action = 'close' AND a.lifted_at IS NULL AND a.closed_at IS NULL)
+				FROM taskiem_ops_people_person($1) p`, id).Scan(&name, &deleted, &closing)
+			switch {
+			case errors.Is(err, pgx.ErrNoRows), err == nil && deleted:
+				return errOpsNotFound
+			case err != nil:
+				return err
+			case closing:
+				return refuse("this account is already being closed")
+			}
+			if a.Report != nil {
+				var of bool
+				if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM taskiem_ops_people_reports('all', NULL, $1, 1, 0) x WHERE x.reported_id = $2 OR x.group_id IS NOT NULL)`, a.Report, id).Scan(&of); err != nil {
+					return err
+				}
+				if !of {
+					return fmt.Errorf("%w: that report is not about this person", errBadRequest)
+				}
+			}
+			return nil
+		})
+		if name == "" {
+			name = "No name"
+		}
+		return id.String(), name, a, err
+	},
+	do: func(s *Server, r *http.Request, tx pgx.Tx, _ func(uuid.UUID) error, q ops.Request) (func(map[string]any), error) {
+		ctx, actor := r.Context(), operatorFrom(r.Context()).Actor()
+		id, err := uuid.Parse(q.Target)
+		if err != nil {
+			return nil, err
+		}
+		var a personCloseAsk
+		if err := json.Unmarshal(q.Detail, &a); err != nil {
+			return nil, err
+		}
+		until := time.Now().Add(peoplesafety.AppealWindow)
+		var action uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_people_moderate($1, $2, $3, $4, $5, $6)`, id, peoplesafety.ActionClose, q.Reason, actor, a.Report, until).Scan(&action); err != nil {
+			return nil, asRefusal(err)
+		}
+		if err := ops.AuditTx(ctx, tx, actor, "ops.people.close", id.String(), map[string]any{"reason": q.Reason, "until": until, "report": a.Report, "action": action,
+			"asked_by": q.AskedBy, "request": q.ID}); err != nil {
+			return nil, err
+		}
+		return func(out map[string]any) {
+			out["action"] = action
+			s.tellStanding(ctx, id, "Taskiem is closing your account", q.Reason+" "+moderationWords(peoplesafety.ActionClose, &until))
+		}, nil
+	}}
 
 // opsLiftAction is POST /v1/ops/people/actions/{id}/lift {reason?,
 // step_up}: ends a limit, suspension or closure in force.
@@ -988,21 +1121,22 @@ func (s *Server) opsPeopleAppeals(w http.ResponseWriter, r *http.Request) {
 		DecisionNote *string    `json:"decision_note"`
 		// GroupID: an appeal of an action on a group, by one of its admins.
 		GroupID *uuid.UUID `json:"group_id"`
+		opsHand
 	}
 	var out []appeal
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		rows, err := tx.Query(r.Context(), `SELECT * FROM taskiem_ops_people_appeals($1)`, state)
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[appeal])
+	var more bool
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		out, more, err = opsQueueTx[appeal](r, tx, "appeal", state)
 		return err
 	})
 	if err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"appeals": nonNil(out)})
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].State == "open")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"appeals": out, "more": more})
 }
 
 // opsDecideAppeal is POST /v1/ops/people/appeals/{id}/{uphold|overturn}
@@ -1067,7 +1201,7 @@ func (s *Server) opsDecideAppeal(w http.ResponseWriter, r *http.Request) {
 // opsStepUpPeople are the step-up operations of this file and lawful.go.
 var opsStepUpPeople = []string{
 	"ops.people.report.review", "ops.customer_report.review", "ops.people.held.release", "ops.people.held.confirm",
-	"ops.people.warn", "ops.people.limit", "ops.people.suspend", "ops.people.close", "ops.people.lift",
+	"ops.people.warn", "ops.people.limit", "ops.people.suspend", "ops.people.lift",
 	"ops.people.appeal.uphold", "ops.people.appeal.overturn", "ops.people.group.link_off", "ops.people.group.close",
 	"ops.lawful.record", "ops.lawful.approve", "ops.lawful.export", "ops.lawful.refuse", "ops.lawful.told",
 }

@@ -2,11 +2,13 @@
 // the Passkeys card, the approve sheet with the phone's passkey, and each
 // new screen at twice the text on a small phone, nothing cut off.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
@@ -14,7 +16,7 @@ import 'package:taskiem/app/notify.dart';
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/approve.dart';
-import 'package:taskiem/kit/modal.dart' show showTkConfirm;
+import 'package:taskiem/chat/groups.dart' show askSure;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/app_sign_up.dart';
 import 'package:taskiem/screens/signed_in.dart';
@@ -24,6 +26,10 @@ import 'auth_test.dart' show FakeServer;
 import 'guidelines.dart';
 import 'notify_test.dart' show PushServer, signedIn;
 import 'passkey_test.dart' show FakePasskeys;
+import 'looks.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'support.dart' show loadFonts;
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -83,14 +89,16 @@ void main() {
       return _json(list.last, 201);
     };
     final auth = _auth(server, {'totp': true, 'password': true});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [PasskeysCard(auth: auth)])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PasskeysPage(auth: auth)));
     await settle(t);
-    expect(find.text('MacBook · synced'), findsOneWidget);
+    expect(find.text('MacBook'), findsOneWidget);
+    expect(find.text('Synced across your devices'), findsOneWidget);
+    await looks(t, 'settings-passkeys');
     await t.enterText(find.byType(EditableText), '123456');
     await t.tap(find.text('Add a passkey on this phone'));
     await settle(t);
     expect(server.calls.firstWhere((c) => c.path == '/v1/me/passkeys/options').body, {'totp': '123456'});
-    expect(find.text('Ada’s Tecno · synced'), findsOneWidget);
+    expect(find.text('Ada’s Tecno'), findsOneWidget);
     expect(phone.asked, hasLength(1));
     await t.pump(const Duration(seconds: 5)); // the toast goes
   });
@@ -99,7 +107,7 @@ void main() {
     passkeys = _NoPasskeys();
     final server = FakeServer();
     server.answers['GET /v1/me/passkeys'] = () => _json({'passkeys': <Object>[]});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [PasskeysCard(auth: _auth(server, {'password': true}))])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PasskeysPage(auth: _auth(server, {'password': true}))));
     await settle(t);
     expect(find.textContaining('This phone cannot use passkeys'), findsOneWidget);
     expect(find.text('Add a passkey on this phone'), findsNothing);
@@ -115,7 +123,7 @@ void main() {
     server.answers['POST /v1/me/step-up/options'] = () => _json({'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.example', 'userVerification': 'required', 'timeout': 60000}});
     server.answers['POST /v1/approvals/r1/pay'] = () => _json({'status': 'approved'});
     final auth = _auth(server, {'passkey': true});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)))));
     await settle(t);
     // As drawn: the passkey asked for is the fingerprint on Approve.
     await t.tap(find.text('Approve').last);
@@ -129,7 +137,7 @@ void main() {
     await t.pump();
     passkeys = _NoPasskeys();
     server.calls.clear();
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ApproveSheet(key: const ValueKey('again'), a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(key: const ValueKey('again'), a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)))));
     await settle(t);
     // As drawn: the authenticator's code behind a link, until asked for.
     expect(find.text('Or a code from your authenticator app'), findsNothing);
@@ -141,6 +149,44 @@ void main() {
     expect(server.calls.where((c) => c.path == '/v1/approvals/r1/pay'), isEmpty);
   });
 
+  testWidgets('put away while it approves: the card under it is told, once it is known', (t) async {
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final gate = Completer<void>();
+    final auth = Auth(
+      transport: Transport(
+        base: 'http://localhost',
+        token: 'tok',
+        client: MockClient((r) async {
+          await gate.future;
+          return _json({'status': 'approved'});
+        }),
+      ),
+      store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Ada’s Tecno', platform: 'android')),
+    );
+    late BuildContext page;
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (c) {
+      page = c;
+      return const SizedBox();
+    })));
+    final told = <bool?>[];
+    unawaited(showTkOpenSheet<bool>(page, (_) => ApproveSheet(a: _approval(), decision: 'approved', auth: auth)).then(told.add));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Approve').last);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Approve it?'), findsNothing);
+    expect(told, isEmpty);
+    gate.complete();
+    await settle(t);
+    expect(told, [true]);
+    await t.pump(const Duration(seconds: 2));
+  });
+
   group('at twice the text on a small phone', () {
     testWidgets('Notifications on this phone, on, with its kinds', (t) async {
       late PhoneNotifications n;
@@ -150,7 +196,7 @@ void main() {
         await n.start();
         await n.turnOn();
       });
-      await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: ListView(children: [NotificationsCard(notify: n)])));
+      await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: NotificationsPage(notify: n)));
     });
 
     testWidgets('Passkeys', (t) async {
@@ -159,7 +205,7 @@ void main() {
       server.answers['GET /v1/me/passkeys'] = () => _json({'passkeys': [{'id': 'k1', 'name': 'MacBook', 'synced': true, 'created_at': '2026-11-01T10:00:00Z', 'last_used_at': null}]});
       await expectLargeText(
         t,
-        TaskiemApp(mode: TkMode.dark, home: ListView(children: [PasskeysCard(auth: _auth(server, {'totp': true}))])),
+        TaskiemApp(mode: TkMode.dark, home: PasskeysPage(auth: _auth(server, {'totp': true}))),
         drive: settle,
       );
     });
@@ -168,7 +214,7 @@ void main() {
       passkeys = FakePasskeys();
       await expectLargeText(
         t,
-        TaskiemApp(mode: TkMode.light, home: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: _auth(FakeServer(), {'passkey': true}))),
+        TaskiemApp(mode: TkMode.light, home: TkAppLook(child: TkOpen(child: ApproveSheet(a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: _auth(FakeServer(), {'passkey': true}))))),
       );
     });
 
@@ -178,12 +224,13 @@ void main() {
         TaskiemApp(
           mode: TkMode.light,
           home: Builder(
-            builder: (context) => TkAskOnce(onBuilt: () => showTkConfirm(
+            builder: (context) => TkAskOnce(onBuilt: () => askSure(
               context,
               title: 'Get a notification when a business or customer writes?',
               body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
               ok: 'Yes',
               cancel: 'Not now',
+              icon: 'b-bell',
             )),
           ),
         ),

@@ -74,6 +74,17 @@ void main() {
     expect(payoutStatus('failed').label, 'Not paid');
   });
 
+  /// A sheet over its page, as tall as a phone.
+  Future<void> sheet(WidgetTester t, String name) async {
+    t.view.physicalSize = const Size(390, 860);
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await looks(t, name);
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pump(const Duration(milliseconds: 100));
+  }
+
   Future<List<String>> open(
     WidgetTester t,
     Widget Function(ChatsData c) home, {
@@ -82,6 +93,9 @@ void main() {
     List<String> methods = const ['totp'],
     bool noBanks = false,
     SavedStub? stub,
+    Map<String, Object?> weekly = const {},
+    List<String?>? keys,
+    bool Function(http.Request req)? lost,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2600);
@@ -126,6 +140,7 @@ void main() {
                   },
                 ],
                 'workflow_id': 'W1',
+                ...weekly,
               }),
               '/v1/receive-money/banks' => ok({
                 'banks': [
@@ -136,6 +151,8 @@ void main() {
             };
           }
           sent.add('${req.method} $p ${req.body}');
+          keys?.add(req.headers['idempotency-key'] ?? req.headers['Idempotency-Key']);
+          if (lost?.call(req) == true) throw http.ClientException('lost');
           if (stepUp && p.endsWith('/bank') && !req.body.contains('totp')) {
             return ok({'error': 'Confirm it is you.', 'step_up': 'required', 'operation': 'rider.bank', 'methods': methods}, 403);
           }
@@ -157,6 +174,7 @@ void main() {
     // A rider pressed: what can be done to them.
     await t.tap(find.text('Tolu').last);
     await t.pumpAndSettle();
+    await sheet(t, 'rider-menu');
     await t.tap(find.text('Send the link again'));
     await settle(t);
     expect(sent.last, 'POST /v1/riders/R2/invite {}');
@@ -165,9 +183,10 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'Chidi  Obi');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Mobile number')), matching: find.byType(EditableText)), '0803 555 1234');
-    await t.tap(find.text('Ajah, free delivery'));
+    await t.tap(find.text('Free delivery'));
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Fee per delivery')), matching: find.byType(EditableText)), '1200');
     await t.pump();
+    await sheet(t, 'rider-add');
     await t.tap(find.bySemanticsLabel('Add the rider'));
     await settle(t);
     await t.pumpAndSettle();
@@ -189,7 +208,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Change'));
     await t.pumpAndSettle();
-    await t.tap(find.text('On leave: keep them, but offer them nothing'));
+    await sheet(t, 'rider-change');
+    await t.tap(find.text('On leave').last);
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
@@ -203,6 +223,7 @@ void main() {
     expect(find.text('₦3,000'), findsWidgets);
     await t.tap(find.bySemanticsLabel('Record cash handed in by Musa'));
     await t.pumpAndSettle();
+    await sheet(t, 'rider-cash');
     await t.tap(find.bySemanticsLabel('Record it'));
     await settle(t);
     await t.pumpAndSettle();
@@ -222,20 +243,55 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('cash handed in, the answer lost: the same again keeps its key; corrected, it is a new one', (t) async {
+    final keys = <String?>[];
+    var tries = 0;
+    final sent = await open(t, (c) => RidersPayPage(auth: c.auth), keys: keys, lost: (_) => ++tries < 3);
+    await t.tap(find.bySemanticsLabel('Record cash handed in by Musa'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).last, '3000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record it'));
+    await settle(t);
+    expect(sent, hasLength(3));
+    expect(sent.last, contains('"amount_kobo":300000'));
+    expect(keys.first, isNotNull);
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the weekly pay opens as it is set', (t) async {
+    final sent = await open(t, (c) => RidersPayPage(auth: c.auth), weekly: const {'pay_day': 1, 'pay_time': '09:30'});
+    await t.tap(find.bySemanticsLabel('Change the weekly pay'));
+    await t.pumpAndSettle();
+    expect(find.text('Monday'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent.last, 'PUT /v1/riders/pay/setup {"pay_day":1,"pay_time":"09:30"}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a bank account, confirmed with a code from the authenticator app', (t) async {
     final sent = await open(t, (c) => RidersPayPage(auth: c.auth), stepUp: true);
     await t.tap(find.bySemanticsLabel(RegExp('^Add bank account for Musa')));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Bank: none chosen'));
+    await t.tap(find.text('Choose their bank'));
     await t.pumpAndSettle();
     await t.tap(find.text('GTBank'));
     await t.pumpAndSettle();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Account number')), matching: find.byType(EditableText)), '0123456789');
     await t.pump();
+    await sheet(t, 'rider-bank');
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     await t.pumpAndSettle();
-    expect(find.text('Confirm: Musa’s bank account'), findsOneWidget);
+    expect(find.text('Confirm it is you'), findsOneWidget);
+    expect(find.text('Musa’s bank account'), findsWidgets, reason: 'what is being changed, over it');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Code from your authenticator')), matching: find.byType(EditableText)), '123456');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Confirm'));
@@ -286,7 +342,7 @@ void main() {
     await t.tap(find.text('Musa').last);
     await t.pumpAndSettle();
     expect(stub.calls, contains('POST /v1/me/saved/A1/reveal'));
-    expect(find.bySemanticsLabel('Bank: GTBank'), findsOneWidget);
+    expect(find.text('GTBank'), findsOneWidget);
     expect(find.text('0123456789'), findsOneWidget);
     // The passkey put away: the bank, and the number left to type.
     fake.cancel = true;
@@ -296,7 +352,7 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('Only the bank is filled: the number needs your passkey.'), findsOneWidget);
-    expect(find.bySemanticsLabel('Bank: GTBank'), findsOneWidget);
+    expect(find.text('GTBank'), findsOneWidget);
     expect(find.text('0123456789'), findsNothing);
     await t.pump(const Duration(seconds: 5));
   });
@@ -305,7 +361,8 @@ void main() {
     final sent = await open(t, (c) => RidersPayPage(auth: c.auth));
     await t.tap(find.bySemanticsLabel('Change the weekly pay'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Day: Friday'));
+    await sheet(t, 'riders-weekly-pay');
+    await t.tap(find.text('Friday'));
     await t.pumpAndSettle();
     await t.tap(find.text('Monday'));
     await t.pumpAndSettle();

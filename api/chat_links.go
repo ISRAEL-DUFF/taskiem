@@ -92,6 +92,7 @@ func (s *Server) waLinks(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
+	list = links.Connections(list)
 	if len(list) == 0 && len(sent) == 0 {
 		return c.say(ctx, s, c.t("link.none"))
 	}
@@ -325,6 +326,8 @@ func (s *Server) waLinkReply(ctx context.Context, c *chat, text, cmd string) err
 	switch {
 	case errors.Is(err, links.ErrTooMany):
 		return c.say(ctx, s, c.t("link.too_many"))
+	case errors.Is(err, links.ErrStopped):
+		return c.say(ctx, s, c.t("link.stopped"))
 	case errors.Is(err, links.ErrNotFound):
 		return c.say(ctx, s, c.t("link.gone"))
 	case err != nil:
@@ -393,15 +396,19 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 	}
 	var found links.Link
 	var other uuid.UUID
+	var stopped bool
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		if found, err = links.GetTx(ctx, tx, cl.Run); err != nil {
 			return err
 		}
-		if found.State != links.AskedUs {
+		if found.AsAsk().State != links.AskedUs {
 			return links.ErrState
 		}
 		other, err = links.AnswerTx(ctx, tx, cl.Run, answer, links.Actor{Type: "user", ID: p.UserID.String()})
+		if err == nil && answer != links.Accept {
+			stopped, err = links.UnwantedTx(ctx, tx, cl.Run)
+		}
 		return err
 	})
 	if errors.Is(err, links.ErrState) || errors.Is(err, links.ErrNotFound) {
@@ -411,7 +418,18 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 		return err
 	}
 	s.tellLinkAnswered(ctx, other, cl.Run, answer)
+	if stopped {
+		s.tellLinksStopped(ctx, other)
+	}
+	if answer == links.Block && found.State == links.Active {
+		if err := s.settleBlocked(ctx, tenant.ID, cl.Run); err != nil {
+			s.Logger.Warn("links: the orders of a business blocked (the worker tries again)", "tenant", tenant.ID, "link", cl.Run, "err", err)
+		}
+	}
 	if answer == links.Accept {
+		if found.Begun && !found.Connected {
+			s.connectedSaid(ctx, cl.Run, tenant.ID, other)
+		}
 		// Each side sees the other's shop from now (business-chat-tools.md §2).
 		s.shopsDue(ctx, cl.Run, tenant.ID, other)
 	}

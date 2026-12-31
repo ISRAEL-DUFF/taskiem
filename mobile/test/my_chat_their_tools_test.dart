@@ -98,18 +98,18 @@ void main() {
       'input': {'ref': 'MK-1042'},
     });
     // Yes, always: nothing has started.
-    expect(find.text('Yes, go ahead'), findsOneWidget);
+    expect(find.text('Yes, ask them'), findsOneWidget);
     expect(find.text('MK-1042'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/chats/c1/tools/order-status/confirm'), isEmpty);
     await looks(t, 'their-tool-yes');
-    await press(t, find.text('Yes, go ahead'));
+    await press(t, find.text('Yes, ask them'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/tools/order-status/confirm').single), {
       'confirm': 'k1',
       'input': {'ref': 'MK-1042'},
     });
     // The sheet closes; the answer goes into the conversation, read until
     // the run ends.
-    expect(find.text('Yes, go ahead'), findsNothing);
+    expect(find.text('Yes, ask them'), findsNothing);
     for (var i = 0; i < 5 && find.text('On its way').evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await t.pump();
@@ -141,7 +141,7 @@ void main() {
     await typeIn(t, find.ancestor(of: find.text('Order number'), matching: find.byType(TkKitField)), 'MK-1');
     await press(t, find.text('Next'));
     expect(find.text('This can’t be done from here. Ask the business in the chat.'), findsOneWidget);
-    expect(find.text('Yes, go ahead'), findsNothing);
+    expect(find.text('Yes, ask them'), findsNothing);
     await drain(t);
 
     final none = conversation(c: chat(offers: 'no', ask: false));
@@ -172,7 +172,7 @@ void main() {
     await press(t, find.text('Track an order'));
     await typeIn(t, find.ancestor(of: find.text('Order number'), matching: find.byType(TkKitField)), 'MK-9');
     await press(t, find.text('Next'));
-    await press(t, find.text('Yes, go ahead'));
+    await press(t, find.text('Yes, ask them'));
     expect(find.text('Track an order didn’t go through'), findsOneWidget);
     expect(find.textContaining('Your reference is 9F1B2C3D'), findsOneWidget);
     await looks(t, 'their-tool-failed');

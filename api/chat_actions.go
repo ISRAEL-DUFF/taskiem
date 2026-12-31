@@ -121,7 +121,7 @@ var chatTopics = []chatTopic{
 	{"buying", "Suppliers", "purchases", "orange", []string{"suppliers", "supplier", "buying"}},
 	{"money", "Money", "money", "lime", []string{"money", "expenses", "invoices"}},
 	{"pay", "Pay", "money", "teal", []string{"pay", "payments", "transfers"}},
-	{"owe", "Who owes you", "customers", "red", []string{"debts", "debtors", "credit"}},
+	{"owe", "Debtors", "customers", "red", []string{"debts", "debtors", "credit"}},
 	{"staff", "Staff and tasks", "tasks", "blue", []string{"staff", "tasks", "team"}},
 	{"lists", "Your lists", "tables", "violet", []string{"lists", "tables"}},
 	{"auto", "Automations", "workflows", "teal", []string{"automations", "automation", "workflows"}},
@@ -449,8 +449,8 @@ var chatActions = []chatAction{
 		Page: "/payroll", may: perm(PermPayrollRead)},
 	{ID: "pay.payees", Topic: "pay", Title: "Your payees", Line: "The accounts you pay, by name", Icon: "saved", Does: doesShow, Opens: opensPage,
 		Page: "/settings/saved", may: payMay},
-	// Who owes you
-	{ID: "owe.list", Topic: "owe", Title: "Who owes you", Line: "Everyone, biggest first", Icon: "customers", Does: doesShow, Opens: opensShow,
+	// Debtors
+	{ID: "owe.list", Topic: "owe", Title: "Debtors", Line: "Everyone, biggest first", Icon: "customers", Does: doesShow, Opens: opensShow,
 		Shortcut: "who owes me", may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.add", Topic: "owe", Title: "Someone owes you", Line: "Write it in the book", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "Ada owes 5,000",
@@ -565,6 +565,8 @@ var chatActions = []chatAction{
 		Shortcut: "sign in", may: func(s *Server, _ *chat, _ areas.State) bool { return s.PublicURL != "" }},
 	{ID: "account.plan", Topic: "account", Title: "Your plan", Line: "What you pay, what you get", Icon: "you", Does: doesShow, Opens: opensShow,
 		Shortcut: "plan", may: anyone},
+	{ID: "account.person", Topic: "account", Title: "Talk to a person", Line: "Someone at Taskiem answers you", Icon: "you", Does: doesAsks, Opens: opensShow,
+		Shortcut: "talk to a person", may: anyone},
 }
 
 // word is a catalogue word in a language: its message ("menu.<id>") where
@@ -1072,7 +1074,7 @@ func (s *Server) chatActionRun(w http.ResponseWriter, r *http.Request) {
 			msg.Text = title + ": " + strings.Join(shown, ", ")
 		}
 	}
-	said, err := s.taskiemRun(r.Context(), p, msg, nil)
+	said, err := s.taskiemRun(r.Context(), p, msg, nil, uuid.Nil)
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -78,6 +79,20 @@ type Guard struct {
 	// leave through; nil uses the process-wide one (SetUpstream), if any.
 	// Loopback exceptions are dialled directly.
 	Upstream *Upstream
+}
+
+// stops says what may not leave now; nil stops nothing.
+var stops atomic.Pointer[func(ctx context.Context, purpose string) error]
+
+// SetStops makes every guard of this process ask stop before it connects,
+// with the policy's purpose: its error is the connection's
+// (switches.Watch.Purpose). Nil stops nothing.
+func SetStops(stop func(ctx context.Context, purpose string) error) {
+	if stop == nil {
+		stops.Store(nil)
+		return
+	}
+	stops.Store(&stop)
 }
 
 func (g *Guard) upstream() *Upstream {
@@ -162,6 +177,11 @@ func (g *Guard) DialContext(ctx context.Context, p Policy, network, addr string)
 	}
 	if !p.Allows(host) {
 		return deny("host is not on the allow-list")
+	}
+	if stopped := stops.Load(); stopped != nil {
+		if err := (*stopped)(ctx, p.Purpose); err != nil {
+			return nil, err
+		}
 	}
 	var addrs []netip.Addr
 	if ip, err := netip.ParseAddr(host); err == nil {

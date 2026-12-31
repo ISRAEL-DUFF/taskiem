@@ -9,7 +9,8 @@ import '../app/auth.dart';
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -73,7 +74,7 @@ class TerminalsSection extends StatelessWidget {
   final VoidCallback onNamed;
 
   Future<void> _name(BuildContext context, Map<String, dynamic> x) async {
-    final done = await showTkSheet<bool>(context, (_) => _NameTerminalSheet(auth: auth, terminal: x));
+    final done = await showTkOpenSheet<bool>(context, (_) => _NameTerminalSheet(auth: auth, terminal: x));
     if (done == true) onNamed();
   }
 
@@ -150,7 +151,7 @@ class _NameTerminalSheetState extends State<_NameTerminalSheet> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name', child: TkTextBox(controller: _name, hint: 'Counter 1', max: 60, size: 15, height: 46)),
+            TkKitField(label: 'Name', child: TkTextBox(controller: _name, hint: 'Counter 1', max: 60)),
           ],
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),

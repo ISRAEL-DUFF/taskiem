@@ -47,6 +47,11 @@
       "licence": "OFL-1.1",
       "reason": "The console's typeface (Inter), bundled as font files only, unmodified; approved by the founder on 2026-10-08. The SIL Open Font License allows bundling fonts with any software, places no terms on that software, and only requires the fonts keep their licence and are not sold on their own."
     },
+    "@fontsource-variable/inter-tight": {
+      "ecosystem": "npm",
+      "licence": "OFL-1.1",
+      "reason": "The operator console's title typeface (Inter Tight, the brand's and the website's), bundled as font files only, unmodified, and loaded only by the console: decision 0100, on the same licence and basis as @fontsource-variable/inter."
+    },
     "@fontsource-variable/plus-jakarta-sans": {
       "ecosystem": "npm",
       "licence": "OFL-1.1",
@@ -115,7 +120,7 @@
     "mobile/assets/fonts": {
       "ecosystem": "vendored",
       "licence": "OFL-1.1",
-      "reason": "The phone app's typeface: Inter, the console's, unpacked unchanged from the web's own @fontsource-variable/inter files (mobile/tool/fonts.py) so the app draws the same letters (docs/spec/mobile-app.md §4.1); the same font and basis as the npm @fontsource-variable/inter exception, approved by the founder on 2026-10-08."
+      "reason": "The phone app's typeface: Inter, the console's, unpacked unchanged from the web's own @fontsource-variable/inter files (mobile/tool/fonts.py) so the app draws the same letters (docs/spec/mobile-app.md §4.1); the same font and basis as the npm @fontsource-variable/inter exception, approved by the founder on 2026-10-08. DM Sans (its titles and counts in the open look, chosen by the founder from drawings on 2026-12-29), unpacked unchanged from @fontsource-variable/dm-sans 6.0.1, OFL-1.1, its licence beside it."
     }
   },
   "vendored": {
@@ -135,7 +140,7 @@
     },
     "mobile/assets/fonts": {
       "licences": [],
-      "reason": "The phone app's Inter, from the web's @fontsource-variable/inter (mobile/tool/fonts.py), with its licence (LICENSE-OFL.txt), SIL OFL 1.1."
+      "reason": "The phone app's Inter, from the web's @fontsource-variable/inter (mobile/tool/fonts.py), with its licence (LICENSE-OFL.txt), SIL OFL 1.1; and DM Sans, from @fontsource-variable/dm-sans, with its own (LICENSE-DMSans-OFL.txt), SIL OFL 1.1."
     }
   }
 }

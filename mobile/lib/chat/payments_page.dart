@@ -15,15 +15,17 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords, nairaText;
-import '../kit/kit.dart' show TkSmallButton;
 import '../kit/list.dart' show TkEmpty;
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkGoes, TkSending, TkWrong, showTkOpenSheet;
+import '../kit/open_pages.dart' show TkShowMore;
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
-import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'give_task.dart' show roleWords;
@@ -81,8 +83,16 @@ class SentPaymentsPage extends StatefulWidget {
 class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   List<Payment>? _list;
   String _filter = '';
+  // The latest reading: one asked for before (another filter's) that
+  // answers late is not shown over it.
+  int _asked = 0;
+  // Show more: how many are wanted, whether there are more.
+  int _want = 1;
+  bool _more = false;
+  bool _paging = false;
   String? _error;
   List<PayLimit>? _limits;
+  String? _limitsError;
   List<String> _roles = const [];
   List<PaymentBatch> _batches = const [];
   bool _copying = false;
@@ -115,11 +125,23 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   Future<void> _load() async {
+    final asked = ++_asked;
     try {
-      final r = await _auth.api.listPayments(status: _filter.isEmpty ? null : _filter);
-      if (mounted) setState(() => (_list = r.payments, _error = null));
+      final status = _filter.isEmpty ? null : _filter;
+      final first = await _auth.api.listPayments(status: status);
+      final rows = [...first.payments];
+      final seen = {for (final p in rows) p.id};
+      var next = first.nextOffset;
+      while (next != null && rows.length < _want) {
+        final r = await _auth.api.listPayments(status: status, offset: '$next');
+        rows.addAll(r.payments.where((p) => seen.add(p.id)));
+        next = r.nextOffset;
+      }
+      if (!mounted || asked != _asked) return;
+      setState(() => (_list = rows, _more = next != null, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (!mounted || asked != _asked) return;
+      setState(() => _error = errorWords(e));
     }
     try {
       final r = await _auth.api.listPaymentBatches();
@@ -127,6 +149,13 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     } on Object {
       // The payments show without them.
     }
+  }
+
+  Future<void> _showMore() async {
+    if (_paging) return;
+    setState(() => (_paging = true, _want = (_list?.length ?? 0) + 1));
+    await _load();
+    if (mounted) setState(() => _paging = false);
   }
 
   Future<void> _payMany() async {
@@ -142,7 +171,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     try {
       final whole = (await _auth.api.getPaymentBatch(id: id)).batch;
       if (!mounted) return;
-      await showTkSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: whole, follow: widget.follow));
+      await showTkOpenSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: whole, follow: widget.follow));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -156,7 +185,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       final fresh = (await _auth.api.createPaymentBatch(body: CreatePaymentBatchRequest(copyOf: b.id, from: 'tools'))).batch;
       if (!mounted) return;
       final held = [for (final h in fresh.held ?? const <PaymentBatchHeldItem>[]) (who: h.payee ?? 'Someone', problem: h.problem ?? '')];
-      await showTkSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: fresh, fresh: true, held: held, follow: widget.follow));
+      await showTkOpenSheet<PaymentBatch>(context, (_) => BatchSheet(auth: _auth, batch: fresh, fresh: true, held: held, follow: widget.follow));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
@@ -168,18 +197,20 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   Widget _batchRow(PaymentBatch b) {
     final s = batchStatus(b);
     final when = shortDay(b.createdAt.toUtc().add(const Duration(hours: 1)).toIso8601String());
-    final name = b.title.isEmpty ? peopleWords(b.count) : b.title;
+    // Its people, those refused too; how much, only when some of it went.
+    final people = peopleWords(b.count + batchRefused(b));
+    final name = b.title.isEmpty ? people : b.title;
     return TkListRow(
       title: name,
       icon: 'b-people',
-      sub: '${peopleWords(b.count)} · $when',
+      sub: '$people · $when',
       subLines: 1,
       titleLines: 2,
-      amountKobo: b.totalKobo,
+      amountKobo: b.count == 0 ? null : b.totalKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: b.status == 'prepared' || b.waiting > 0,
-      semanticsLabel: '$name: ${peopleWords(b.count)}, ${naira(b.totalKobo)}, ${s.words}. Open',
+      semanticsLabel: '$name: $people, ${b.count == 0 ? '' : '${naira(b.totalKobo)}, '}${s.words}. Open',
       onTap: () => unawaited(_openBatch(b)),
     );
   }
@@ -187,9 +218,10 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   Future<void> _loadLimits() async {
     try {
       final r = await _auth.api.getPayLimits();
-      if (mounted) setState(() => _limits = r.limits);
-    } on Object {
-      if (mounted) setState(() => _limits = const []);
+      if (mounted) setState(() => (_limits = r.limits, _limitsError = null));
+    } on Object catch (e) {
+      // Not read is not "nothing without your OK".
+      if (mounted) setState(() => _limitsError = errorWords(e));
     }
     try {
       final r = await _auth.transport.send('GET', '/v1/roles');
@@ -211,7 +243,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   void _pick(String f) {
-    setState(() => (_filter = f, _list = null));
+    setState(() => (_filter = f, _list = null, _error = null, _want = 1, _more = false));
     unawaited(_load());
   }
 
@@ -222,7 +254,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
 
   Future<void> _editLimit(String role) async {
     final had = (_limits ?? const <PayLimit>[]).where((l) => l.role == role).firstOrNull;
-    final saved = await showTkSheet<PayLimit>(context, (_) => PayLimitSheet(auth: _auth, role: role, limit: had));
+    final saved = await showTkOpenSheet<PayLimit>(context, (_) => PayLimitSheet(auth: _auth, role: role, limit: had));
     if (saved == null || !mounted) return;
     showTkToast(context, 'Saved: ${roleWords(role)} may pay ${payLimitWords(saved).toLowerCase()}');
     unawaited(_loadLimits());
@@ -250,12 +282,13 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final list = _list;
     final toConfirm = (list ?? const <Payment>[]).where((p) => p.status == 'prepared').toList();
     final rest = (list ?? const <Payment>[]).where((p) => p.status != 'prepared').toList();
-    final last = _batches.where((b) => b.status == 'sent').firstOrNull;
+    final last = _batches.where((b) => b.status == 'sent' && b.count > 0).firstOrNull;
     return TkPageScreen(
       title: 'Payments',
       titleSize: 30,
@@ -265,33 +298,12 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       onRefresh: _load,
       under: TkChips<String>(chips: [for (final f in paymentFilters) (f.$1, f.$2)], on: _filter, onPick: _pick),
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Payments did not load', sub: _error, color: look.red),
+        if (_error != null) list == null ? TkNotLoaded('Payments did not load', why: _error!, onTry: _load) : TkWrong('Payments did not load: ${_error!}'),
         if (list == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payments…'),
-        TkSection(
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'Pay several people',
-              sub: 'Pick or paste a list; one passkey',
-              subLines: 1,
-              icon: 'b-people',
-              square: look.teal,
-              onTap: () => unawaited(_payMany()),
-            ),
-            if (maySeePayroll(_auth))
-              TkListRow(
-                title: 'Payroll',
-                sub: 'Salaries, paid through Payrolla',
-                subLines: 1,
-                icon: 'b-calendar',
-                square: look.orange,
-                onTap: () => unawaited(openPayroll(context, _auth, backLabel: 'Back to Payments')),
-              ),
-          ],
-        ),
         if (list != null && list.isEmpty)
           TkEmpty(
-            icon: 'money',
+            mark: 'b-cash',
+            ring: true,
             title: _filter.isEmpty ? 'No payments yet' : 'None here',
             line: _filter.isEmpty ? 'Pay someone from the chat: say “pay”, or open Pay in Tools.' : 'Payments that are ${paymentFilters.firstWhere((f) => f.$1 == _filter).$2.toLowerCase()} show here.',
           ),
@@ -301,26 +313,53 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
             title: 'Paid together',
             trailing: last == null
                 ? null
-                : TkSmallButton(
+                : TkInWords(
                     label: _copying ? 'Preparing…' : 'Same as last time',
+                    size: 15,
                     semantics: 'Same as last time: ${last.title.isEmpty ? peopleWords(last.count) : last.title}, ${naira(last.totalKobo)}',
-                    onPressed: _copying ? null : () => unawaited(_same(last)),
+                    onTap: _copying ? null : () => unawaited(_same(last)),
                   ),
             children: [for (final b in _batches) _batchRow(b)],
           ),
-        if (rest.isNotEmpty) TkSection(title: toConfirm.isEmpty ? null : 'Sent', children: [for (final p in rest) _row(p)]),
-        if (_owner && _limits != null)
+        // Sent, only when they were: some may wait for an OK, or not have gone.
+        if (rest.isNotEmpty)
+          TkSection(
+            title: _filter.isNotEmpty
+                ? paymentFilters.firstWhere((f) => f.$1 == _filter).$2
+                : rest.any((p) => const {'waiting_ok', 'failed', 'rejected', 'cancelled'}.contains(p.status))
+                ? (toConfirm.isEmpty && _batches.isEmpty ? null : 'Other payments')
+                : 'Sent', children: [for (final p in rest) _row(p)]),
+        if (list != null && _more) TkShowMore(label: _paging ? 'Loading…' : 'Show more', semantics: 'Show more payments', onTap: _paging ? null : _showMore),
+        // Once the list is known, so nothing under a finger moves; not under
+        // a list narrowed to one kind, which is looked at for itself.
+        if (_filter.isEmpty && (list != null || _error != null))
+          TkSection(
+            title: 'Pay together',
+            children: [
+              TkListRow(title: 'Pay several people', sub: 'Pick or paste a list; one passkey', subLines: 2, icon: 'b-people', trailing: const TkGoes(), onTap: () => unawaited(_payMany())),
+              if (maySeePayroll(_auth))
+                TkListRow(
+                  title: 'Payroll',
+                  sub: 'Salaries, paid through Payrolla',
+                  subLines: 2,
+                  icon: 'b-calendar',
+                  trailing: const TkGoes(),
+                  onTap: () => unawaited(openPayroll(context, _auth, backLabel: 'Back to Payments')),
+                ),
+            ],
+          ),
+        if (_owner && _limits == null && _limitsError != null && _filter.isEmpty) TkNotLoaded('What others may pay did not load', why: _limitsError!, onTry: _loadLimits),
+        if (_owner && _limits != null && _filter.isEmpty)
           TkSection(
             title: 'What others may pay',
-            inset: 56,
             children: [
               for (final role in _limitRoles)
                 TkListRow(
                   title: roleWords(role),
                   sub: payLimitWords((_limits ?? const <PayLimit>[]).where((l) => l.role == role).firstOrNull),
-                  subLines: 1,
+                  subLines: 2,
                   icon: 'b-lock',
-                  square: look.teal,
+                  trailing: const TkGoes(),
                   semanticsLabel: '${roleWords(role)}: ${payLimitWords((_limits ?? const <PayLimit>[]).where((l) => l.role == role).firstOrNull)}. Change',
                   onTap: () => unawaited(_editLimit(role)),
                 ),
@@ -343,11 +382,9 @@ class PayLimitSheet extends StatefulWidget {
   State<PayLimitSheet> createState() => _PayLimitSheetState();
 }
 
-class _PayLimitSheetState extends State<PayLimitSheet> {
+class _PayLimitSheetState extends State<PayLimitSheet> with TkSending {
   late final _one = TextEditingController(text: nairaText(widget.limit?.oneKobo ?? 0));
   late final _day = TextEditingController(text: nairaText(widget.limit?.dayKobo ?? 0));
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -373,38 +410,32 @@ class _PayLimitSheetState extends State<PayLimitSheet> {
     return null;
   }
 
-  Future<void> _save() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      final saved = await widget.auth.api.putPayLimit(role: widget.role, body: PayLimit(oneKobo: _kobo(_one), dayKobo: _kobo(_day)));
-      if (mounted) Navigator.of(context).pop(saved);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  Future<void> _save() => sending(() => widget.auth.api.putPayLimit(role: widget.role, body: PayLimit(oneKobo: _kobo(_one), dayKobo: _kobo(_day))));
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
-      title: '${roleWords(widget.role)}: what they may pay',
-      crumb: 'Payments',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || problem != null ? null : _save,
+      title: 'What they may pay',
+      crumb: roleWords(widget.role),
+      fit: true,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || problem != null ? null : _save,
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
+      wrong: error,
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'One payment, at most', child: TkTextBox(controller: _one, money: true, prefix: '₦', size: 15, height: 46)),
-            TkKitField(label: 'A day’s total, at most', hint: 'Over either, a payment waits for your OK. ₦0: nothing goes without it.', child: TkTextBox(controller: _day, money: true, prefix: '₦', size: 15, height: 46)),
+            TkTwoFields(
+              TkKitField(label: 'One payment, at most', child: TkTextBox(controller: _one, money: true, prefix: '₦')),
+              TkKitField(label: 'A day’s total, at most', child: TkTextBox(controller: _day, money: true, prefix: '₦')),
+            ),
+            const TkFieldNote('Over either, a payment waits for your OK. ₦0: nothing goes without it.'),
           ],
         ),
-        if (problem != null) TkCallout(leading: TkSquare('b-alert', color: look.orange), title: problem, color: look.orange),
-        if (_error != null) TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not saved', sub: _error, color: look.red),
+        if (problem != null) TkWrong(problem),
       ],
     );
   }

@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart' show DiscoverSettings;
@@ -23,6 +24,7 @@ import 'package:taskiem/chat/your_orders.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBag;
@@ -316,7 +318,8 @@ void main() {
       await settle(t);
       expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), hasLength(2));
       expect(find.text('Pay ₦4,500'), findsNothing);
-      expect(find.text('₦4,500 paid · Made ${listTime(DateTime.parse('2026-11-15T10:00:00Z'), at)}'), findsOneWidget);
+      expect(find.text('Paid'), findsNWidgets(2), reason: 'where it stands, and under its total');
+      expect(find.text(madeWords(DateTime.parse('2026-11-15T10:00:00Z'), at)), findsOneWidget);
       await drain(t);
     });
 
@@ -335,6 +338,29 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('money that went back is not said as paid; a state is said whole in the list', (t) async {
+      phone(t);
+      final api = you();
+      var state = 'received';
+      api.routes['GET /v1/me/orders'] = (_) => {'orders': [order(state: state)], 'next': null, 'waiting_count': 0};
+      api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => {...order(state: state), 'lines': <Object>[], 'paid_kobo': 450000};
+      await openYou(t, api);
+      await press(t, find.text('Orders').first);
+      final said = t.renderObject<RenderParagraph>(find.descendant(of: find.text('Waiting for them to accept'), matching: find.byType(RichText)));
+      expect(said.didExceedMaxLines, isFalse);
+      expect(said.size.height, greaterThan(30), reason: 'on a second line, not cut');
+      await press(t, find.text('Mama’s Kitchen'));
+      expect(find.text('Paid'), findsOneWidget);
+      await drain(t);
+      state = 'refunded';
+      await openYou(t, api);
+      await press(t, find.text('Orders').first);
+      await press(t, find.text('Mama’s Kitchen'));
+      expect(find.text('Paid'), findsNothing);
+      expect(find.text('Refunded'), findsWidgets);
+      await drain(t);
+    });
+
     testWidgets('an earlier order: a short row, only Chat about this, nothing more read', (t) async {
       phone(t);
       final api = you();
@@ -350,8 +376,9 @@ void main() {
       await openYou(t, api);
       await press(t, find.text('Orders').first);
       final when = listTime(DateTime.parse('2026-11-15T10:00:00Z'), at);
-      expect(find.text('Made before this number was yours · $when'), findsOneWidget);
-      expect(find.text('Hire · 2 × Canopy, 3 days · $when'), findsOneWidget);
+      expect(find.text('Made before this number was yours'), findsOneWidget);
+      expect(find.text('Hire · 2 × Canopy, 3 days'), findsOneWidget);
+      expect(find.text(when), findsNWidgets(2));
       await press(t, find.text('Ada Foods'));
       expect(find.text('Order OLD-1'), findsOneWidget);
       expect(find.textContaining('so only this much of it shows'), findsOneWidget);
@@ -502,7 +529,7 @@ void main() {
           builder: (context) => GestureDetector(
             onTap: () async => got = await Navigator.of(context).push<Map<String, dynamic>>(
               PageRouteBuilder(
-                pageBuilder: (_, _, _) => const DiscoverHoursSheet(hours: {
+                pageBuilder: (_, _, _) => const TkOpen(child: DiscoverHoursSheet(hours: {
                   'days': [
                     [
                       {'open': '08:00', 'close': '12:00'},
@@ -513,7 +540,7 @@ void main() {
                     ],
                     [], [], [], [], [],
                   ],
-                }),
+                })),
               ),
             ),
             child: const Text('open'),
@@ -522,10 +549,14 @@ void main() {
       ));
       await press(t, find.text('open'));
       expect(find.text('14:00'), findsOneWidget, reason: 'the second opening shows');
-      expect(find.text('Opens again'), findsOneWidget);
-      await press(t, find.text('Add an opening on Tuesday'));
-      await typeIn(t, field('Closes').at(3), '20:00');
-      await typeIn(t, field('Opens again').at(1), '18:00');
+      expect(find.bySemanticsLabel(RegExp('^Monday opens again')), findsOneWidget);
+      Finder box(String value) => find.byWidgetPredicate((w) => w is EditableText && w.controller.text == value);
+      await press(t, find.bySemanticsLabel('Add an opening on Tuesday'));
+      // It starts where the last one shut, and shuts when it is said.
+      expect(box('17:00'), findsNWidgets(2));
+      await t.enterText(box(''), '20:00');
+      await t.enterText(box('17:00').last, '18:00');
+      await t.pump();
       await press(t, find.bySemanticsLabel('Take away Monday’s opening 1'));
       await press(t, find.text('Save'));
       expect((got!['days'] as List)[0], [

@@ -22,9 +22,13 @@ import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/open.dart';
+import '../kit/kit.dart' show TkSmallButton;
+import '../kit/open_money.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -198,34 +202,18 @@ class RecognisedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final r = recognised;
-    return TkSection(
-      title: 'Looks like',
-      inset: 56,
-      children: [
-        TkListRow(
-          key: const ValueKey('recognised'),
-          title: r.whatItWas,
-          titleLines: 2,
-          sub: r.why,
-          subLines: 3,
-          icon: reasonIcon(r.reason),
-          square: look.teal,
-          chevron: false,
-          semanticsLabel: 'Looks like ${r.whatItWas}: ${r.why}',
-        ),
-        if (manage)
-          Padding(
-            padding: const EdgeInsets.only(left: 50),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                TkTextButton(label: 'Yes', semantics: 'Yes, it was ${r.whatItWas}', onTap: busy ? null : onYes),
-                TkTextButton(label: 'No', semantics: 'No, it was not ${r.whatItWas}', onTap: busy ? null : onNo),
-              ],
-            ),
-          ),
+    return TkMaybe(
+      key: const ValueKey('recognised'),
+      lead: 'Looks like',
+      what: r.whatItWas,
+      line: r.why,
+      semantics: 'Looks like ${r.whatItWas}: ${r.why}',
+      actions: [
+        if (manage) ...[
+          TkSmallButton(label: 'Yes', primary: true, roomy: true, semantics: 'Yes, it was ${r.whatItWas}', onPressed: busy ? null : onYes),
+          TkInWords(label: 'No', size: 15, semantics: 'No, it was not ${r.whatItWas}', onTap: busy ? null : onNo),
+        ],
       ],
     );
   }
@@ -350,7 +338,8 @@ class ExplainFields extends StatelessWidget {
           square: look.teal,
           chevron: false,
           semanticsLabel: sub.isEmpty ? title : '$title. $sub',
-          trailing: TkTick(on),
+          // A leak's sheet has a ring on every choice of it.
+          trailing: unknown && TkOpen.on(context) ? TkTaskRing(done: on) : TkTick(on),
           onTap: onTap,
         ),
       );
@@ -441,7 +430,7 @@ Widget _refused(BuildContext context, String words) {
 /// [payer]: the payment names who paid it, so an owner may say to always
 /// treat their money this way.
 Future<String?> showExplainSheet(BuildContext context, Auth auth, {required String entry, required int? left, String what = '', bool payer = true}) =>
-    showTkSheet<String>(context, (_) => ExplainSheet(auth: auth, entry: entry, left: left, what: what, payer: payer));
+    showTkOpenSheet<String>(context, (_) => ExplainSheet(auth: auth, entry: entry, left: left, what: what, payer: payer));
 
 /// Not for an invoice…: what money in was.
 class ExplainSheet extends StatefulWidget {
@@ -543,6 +532,7 @@ class _ExplainSheetState extends State<ExplainSheet> {
     final id = await pickOneOf(
       context,
       title: 'What was sold',
+      open: true,
       searchHint: items.length > 8 ? 'Search your stock' : null,
       choices: [
         for (final it in items)
@@ -844,7 +834,7 @@ String offeredSaleLine(Map<String, dynamic> sale) {
 /// Money to send back, sent back: by the payout Taskiem found, or from the
 /// bank (a note). Answers the line to show, or null.
 Future<String?> showSentBackSheet(BuildContext context, Auth auth, Map<String, dynamic> x) =>
-    showTkSheet<String>(context, (_) => SentBackSheet(auth: auth, explanation: x));
+    showTkOpenSheet<String>(context, (_) => SentBackSheet(auth: auth, explanation: x));
 
 class SentBackSheet extends StatefulWidget {
   const SentBackSheet({super.key, required this.auth, required this.explanation});
@@ -930,6 +920,8 @@ Future<bool> undoExplanation(BuildContext context, Auth auth, String id, {MoneyE
       title: 'Undo sale ${sale.reference}?',
       body: 'The money goes back to To match, and what was sold (${sale.items}) comes back into your stock.',
       ok: 'Undo the sale',
+      icon: 'undo',
+      cancel: 'Keep it',
     );
     if (!yes || !context.mounted) return false;
   }
@@ -955,6 +947,7 @@ Future<bool> offerStopRule(BuildContext context, Auth auth, MoneyExplanation x) 
     ok: 'Stop the rule',
     cancel: 'Keep it',
     danger: true,
+    icon: 'b-money-in',
   );
   if (!yes || !context.mounted) return false;
   return stopInRule(context, auth, rule);
@@ -1049,7 +1042,8 @@ class WhatItWasSection extends StatelessWidget {
               ),
               if ((manage && x.undoneAt == null && x.sentBack == null) || ((x.pairedPayout ?? '').isNotEmpty && onPayout != null))
                 Padding(
-                  padding: const EdgeInsets.only(left: 50),
+                  // Under the row's own words.
+                  padding: EdgeInsets.only(left: TkOpen.on(context) ? 42 : 50),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Wrap(

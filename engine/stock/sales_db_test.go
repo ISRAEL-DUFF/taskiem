@@ -179,4 +179,22 @@ func TestTransferAndPOSSalesMatch(t *testing.T) {
 		len(d.Top) != 1 || d.Top[0].Quantity != 5 || len(d.Unsold) != 0 {
 		t.Fatalf("day: %+v", d)
 	}
+
+	// A busy day: the list stops at 500, the totals do not.
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO stock_sales (id, tenant_id, reference, lines, amount_kobo, paid_how, status, actor, key, sold_at)
+			SELECT gen_random_uuid(), $1, 'S-' || (900000 + n), '[{"item_id": "busy", "item": "Sachet water", "quantity": 1, "line_kobo": 100}]', 100, 'transfer', 'waiting', 'x', 'busy-' || n, $2 FROM generate_series(1, 600) n`,
+			w.env.Tenant, now)
+		if err != nil {
+			return err
+		}
+		busy, err := stock.DayTx(ctx, tx, w.env.Tenant, now.In(storefront.Lagos))
+		if err != nil {
+			return err
+		}
+		if len(busy.Sales) != 500 || busy.Count != d.Count+600 || busy.Waiting != 600 || busy.TotalKobo != d.TotalKobo+600_00 || len(busy.Top) != 2 || busy.Top[1].Quantity != 600 {
+			t.Errorf("busy day: %d listed, %d sold, %d waiting, %d kobo, %+v", len(busy.Sales), busy.Count, busy.Waiting, busy.TotalKobo, busy.Top)
+		}
+		return nil
+	})
 }

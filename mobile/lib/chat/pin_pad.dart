@@ -17,6 +17,8 @@ import 'package:flutter/widgets.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart' show TkRoute;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../app/auth.dart';
@@ -49,8 +51,9 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey instead'});
-  final String title;
+  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.tight = false, this.passkeyWords = 'Use passkey'});
+  /// What the sheet is titled, over [line]; [line] itself when null.
+  final String? title;
 
   /// Over the dots: what else the sheet says before the PIN (a bill paid
   /// from the wallet: how it goes, the balance, a warning). The sheet's
@@ -63,7 +66,7 @@ class PinAsk {
   /// The passkey's words on the sheet.
   final String passkeyWords;
 
-  /// What it confirms: "₦45,000 to CHIDI OKEKE".
+  /// What it confirms: "Pay ₦45,000 to Chidi Okeke".
   final String line;
 
   /// Under the pad: the PIN's limit now.
@@ -79,13 +82,35 @@ class PinAsk {
 /// the phone, a passkey or an authenticator).
 void openPinSettings(BuildContext context, Auth auth) => unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PinScreen(auth: auth, backLabel: 'Back'))));
 
-/// Slides the PIN sheet in over [context]; how it closed.
-Future<PinOutcome> askPin(BuildContext context, PinAsk ask) async =>
-    await showTkSheet<PinOutcome>(context, (_) => PinPadSheet(ask: ask)) ?? PinOutcome.cancelled;
+/// Slides the PIN sheet in over [context]; how it closed. Put away (its ×,
+/// back, the veil, a swipe) while a PIN is being checked, the money may be
+/// going: the answer is waited for, and is what this answers.
+Future<PinOutcome> askPin(BuildContext context, PinAsk ask) async {
+  final sent = PinSent();
+  final how = await showTkSheet<PinOutcome>(context, (_) => TkAppLook(child: TkOpen(child: PinPadSheet(ask: ask, sent: sent))));
+  final going = sent.answer;
+  if (going == null) return how ?? PinOutcome.cancelled;
+  switch (await going) {
+    case PinOk():
+      return PinOutcome.done;
+    case PinWrong(:final words):
+      // The sheet that would say so is gone.
+      if (context.mounted) showTkToast(context, words, error: true);
+      return PinOutcome.cancelled;
+    case PinStop():
+      return PinOutcome.cancelled;
+  }
+}
+
+/// A PIN sent and not answered on the sheet yet.
+class PinSent {
+  Future<PinAnswer>? answer;
+}
 
 class PinPadSheet extends StatefulWidget {
-  const PinPadSheet({super.key, required this.ask});
+  const PinPadSheet({super.key, required this.ask, this.sent});
   final PinAsk ask;
+  final PinSent? sent;
 
   @override
   State<PinPadSheet> createState() => _PinPadSheetState();
@@ -104,7 +129,14 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
   }
 
   void _close(PinOutcome o) {
-    if (mounted) Navigator.of(context).pop(o);
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || route.isCurrent) {
+      Navigator.of(context).pop(o);
+    } else if (route.isActive) {
+      // Something opened over it meanwhile: this sheet goes, that stays.
+      Navigator.of(context).removeRoute(route, o);
+    }
   }
 
   Future<void> _key(String k) async {
@@ -120,8 +152,13 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     });
     if (_typed.length < pinDigits) return;
     setState(() => _busy = true);
-    final answer = await widget.ask.submit(_typed);
-    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    final going = widget.ask.submit(_typed);
+    widget.sent?.answer = going;
+    final answer = await going;
+    // Put away meanwhile (still sliding down, or gone): [askPin] says it.
+    if (!mounted || !(route?.isActive ?? true)) return;
+    widget.sent?.answer = null;
     switch (answer) {
       case PinOk():
         _close(PinOutcome.done);
@@ -134,13 +171,17 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     }
   }
 
+  String get _note => widget.ask.note ?? '';
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final a = widget.ask;
     // A long head on a short phone: lower keys, so the ways under them show.
-    final keyHeight = a.tight && MediaQuery.sizeOf(context).height < 840 ? 50.0 : 56.0;
+    // Without a head they are as tall as the room left, 48 at least.
+    final keyHeight = a.tight && MediaQuery.sizeOf(context).height < 900 ? 50.0 : 60.0;
+    final fits = a.head == null;
     final dots = AnimatedBuilder(
       animation: _shake,
       builder: (context, child) => Transform.translate(offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0), child: child),
@@ -152,15 +193,15 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var i = 0; i < pinDigits; i++) ...[
-              if (i > 0) const SizedBox(width: 22),
+              if (i > 0) const SizedBox(width: 18),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
-                width: 16,
-                height: 16,
+                width: 15,
+                height: 15,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: i < _typed.length ? t.text : null,
-                  border: i < _typed.length ? null : Border.all(color: _error != null ? t.danger : t.muted, width: 2),
+                  color: i < _typed.length ? look.on : null,
+                  border: i < _typed.length ? null : Border.all(color: _error != null ? look.redInk : tkPinEdge(context), width: 2),
                 ),
               ),
             ],
@@ -169,7 +210,6 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       ),
     );
     Widget key(String k) {
-      final digit = RegExp(r'^\d$').hasMatch(k);
       final label = switch (k) {
         'del' => 'Delete a digit',
         'finger' => 'Use fingerprint instead',
@@ -189,13 +229,15 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
                 onTap: onTap,
                 scale: 0.94,
                 child: Container(
-                  height: keyHeight,
+                  height: fits ? null : keyHeight,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: digit ? look.soft : null, borderRadius: BorderRadius.circular(14)),
+                  // Hit anywhere in it: no box is drawn.
+                  color: const Color(0x00000000),
                   child: switch (k) {
-                    'del' => TkIcon('back', size: 24, stroke: 2, color: t.text),
-                    'finger' => TkIcon('fingerprint', size: 26, stroke: 1.9, color: look.accent),
-                    _ => Text(k, style: tkText(size: 26, weight: 500, color: t.text)),
+                    'del' => TkIcon('back', size: 26, stroke: 1.9, color: t.text),
+                    'finger' => TkIcon('fingerprint', size: 28, stroke: 1.9, color: look.accent),
+                    // Large as it is: past this it would leave its key.
+                    _ => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: Text(k, style: tkText(size: 29, weight: 500, lineHeight: 1.2, color: t.text))),
                   },
                 ),
               ),
@@ -205,28 +247,41 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       );
     }
 
-    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? Expanded(child: SizedBox(height: keyHeight + 10)) : key(k)]);
+    Widget row(List<String> ks) {
+      final keys = [for (final k in ks) k.isEmpty ? Expanded(child: SizedBox(height: fits ? null : keyHeight + 10)) : key(k)];
+      if (!fits) return Row(children: keys);
+      return Flexible(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: 58, maxHeight: keyHeight + 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: keys),
+        ),
+      );
+    }
+
     return TkSheet(
-      title: a.title,
-      sub: a.line,
+      title: a.title ?? a.line,
+      sub: a.title == null ? null : a.line,
       body: _scroll(
-        a.head != null,
+        !fits,
         Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        padding: EdgeInsets.fromLTRB(16, a.head == null ? 26 : 12, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: a.head != null ? MainAxisSize.min : MainAxisSize.max,
+          mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            if (a.head != null) ...[a.head!, const SizedBox(height: 16)],
+            if (a.head != null) ...[a.head!, const SizedBox(height: 22)],
             dots,
-            // Two lines' room; a longer note (why the fingerprint did not
-            // do it) takes a third.
+            const SizedBox(height: 14),
+            // Room for the words and a line under them (the PIN's limit,
+            // what was wrong), so the pad does not move as they come.
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Center(
-                child: _busy
-                    ? Text('Checking…', style: tkText(size: 14, color: t.muted))
-                    : Text(_error ?? a.note ?? '', textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Column(
+                children: [
+                  Text(_busy ? 'Checking…' : 'Enter your PIN', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                  if (!_busy && (_error ?? _note).isNotEmpty)
+                    Text(_error ?? _note, textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.35, color: _error != null ? look.redInk : t.muted)),
+                ],
               ),
             ),
             row(['1', '2', '3']),
@@ -259,6 +314,13 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
   }
 
   /// With a head, the sheet's words and pad scroll (large text, a
-  /// warning); without, as it always was.
-  Widget _scroll(bool on, Widget child) => on ? SingleChildScrollView(child: child) : child;
+  /// warning); without, the keys give way first, and it scrolls where they
+  /// are as low as a finger takes.
+  Widget _scroll(bool head, Widget child) => head
+      ? SingleChildScrollView(child: child)
+      : LayoutBuilder(
+          builder: (_, c) => SingleChildScrollView(
+            child: ConstrainedBox(constraints: BoxConstraints(minHeight: c.maxHeight), child: IntrinsicHeight(child: child)),
+          ),
+        );
 }

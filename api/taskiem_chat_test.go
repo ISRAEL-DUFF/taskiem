@@ -224,6 +224,9 @@ func TestTaskiemHistoryIsTheMembers(t *testing.T) {
 		return n
 	}
 	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "hello"})
+	// An answer with a button (Talk to a person) keeps the button's id under
+	// one more key, the same for every answer.
+	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "blue elephants"})
 	before := keys()
 	for _, m := range []string{"what can you do", "help", "status", "thanks a lot"} {
 		owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": m})
@@ -246,7 +249,7 @@ func TestTaskiemHistoryIsTheMembers(t *testing.T) {
 		}
 		return out
 	}
-	if got := texts(); len(got) != 6 || got[5] != "call Bola on 08031234567 about it" {
+	if got := texts(); len(got) != 7 || got[6] != "call Bola on 08031234567 about it" {
 		t.Fatalf("history: %v", got)
 	}
 	erase := func(category, value string) {
@@ -260,7 +263,7 @@ func TestTaskiemHistoryIsTheMembers(t *testing.T) {
 		}
 	}
 	erase("phone", "08031234567")
-	if got := texts(); got[0] != "hello" || got[5] != "[erased]" {
+	if got := texts(); got[0] != "hello" || got[6] != "[erased]" {
 		t.Fatalf("after erasing the customer: %v", got)
 	}
 	erase("member", user)

@@ -58,7 +58,7 @@ const _why = {
 
 const _bank = {'bank': 'GTBank', 'bank_code': '058', 'account_number': '0123456789', 'account_name': 'Tolu Ade', 'checked': true};
 
-Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish = false, String status = 'active', Map<String, dynamic>? to = _bank, int? limit}) => {
+Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish = false, String status = 'active', String? held, Map<String, dynamic>? to = _bank, int? limit}) => {
   'available': true,
   'asks': open ? <String>[] : ['email', 'bvn'],
   'why': _why,
@@ -75,6 +75,7 @@ Map<String, dynamic> wallet({bool open = true, bool number = true, bool finish =
           'limits': {'payment_kobo': 5000000, 'day_kobo': 5000000, 'words': 'Up to ₦50,000 a payment and ₦50,000 a day.'},
           'opened_at': '2026-11-10T10:00:00Z',
           'status': status,
+          'payouts_held': ?held,
         }
       : null,
 };
@@ -346,6 +347,20 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('payments out paused by Taskiem: said, whose it is, and its movements still shown', (t) async {
+    phone(t);
+    final api = money(w: wallet(held: 'one'));
+    await openWallet(t, api);
+    expect(find.text('Payments out are paused'), findsOneWidget);
+    expect(find.textContaining('for this wallet. Money still comes in.'), findsOneWidget);
+    expect(find.text('Recent transactions'), findsOneWidget);
+    await drain(t);
+    final all = money(w: wallet(held: 'everyone'));
+    await openWallet(t, all);
+    expect(find.textContaining('for everyone for now'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('a wallet closed: said, and no movements or statement offered', (t) async {
     phone(t);
     final api = money(w: wallet(status: 'closed'));
@@ -546,7 +561,7 @@ void main() {
       await press(t, find.text('Continue'));
       await press(t, find.text('Withdraw ₦10,000'));
       expect(find.byType(PinPadSheet), findsOneWidget, reason: 'the PIN, not "Try again" on the fingerprint');
-      expect(find.text('Use passkey instead'), findsOneWidget);
+      expect(find.text('Use passkey'), findsOneWidget);
       if (note != null) {
         expect(find.text(note), findsOneWidget);
         await snap(t, 'you-withdraw-fingerprint-locked');
@@ -911,7 +926,7 @@ void main() {
     api.routes['POST /v1/me/saved/m1/ungroup'] = (_) => http.Response('', 204);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(), mine: true)));
     await settle(t);
-    await press(t, find.text('@adeyemi · GTB · Opay · MTN'));
+    await press(t, find.text('@adeyemi · GTB, Opay, MTN'));
     await press(t, find.text('Opay'));
     await press(t, find.text('Make main'));
     expect(api.body(api.sent('PUT', '/v1/me/saved/m1/parts').last)['parts'], [
@@ -919,6 +934,8 @@ void main() {
       {'id': 'a2', 'label': 'Opay', 'main': true},
       {'id': 'p1', 'label': 'MTN', 'main': true},
     ]);
+    await t.pump(const Duration(seconds: 7)); // the notice over the sheet's end gone
+    await settle(t);
     await press(t, find.text('Ungroup'));
     await press(t, find.text('Ungroup').last);
     expect(api.sent('POST', '/v1/me/saved/m1/ungroup'), hasLength(1));
@@ -936,6 +953,7 @@ void main() {
     expect(title('no_wallet'), 'Open your wallet first');
     expect(title('wallet_closed'), 'Your wallet is closed');
     expect(title('on_hold'), 'Your wallet is on hold');
+    expect(title('payouts_held'), 'Payments out are paused');
     expect(title('key_reused'), 'Start again');
     // Every refusal of the person's money, and paying from the wallet, has
     // a title of its own (phase 5's table and bank_account_new).

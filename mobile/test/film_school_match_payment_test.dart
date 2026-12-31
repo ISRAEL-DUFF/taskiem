@@ -25,15 +25,15 @@ void main() {
     final f = Film.start(t, 'school-match-payment');
 
     f.say('A transfer arrived that names no invoice. Mr Ibe opens the Taskiem chat.', who: 'Mr Ibe · Bright Hill Academy');
-    await t.ensureVisible(find.text('Match').first);
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Match to INV-0310: ')));
     await t.pump();
     await f.hold(3.4);
 
     f.say('The card says ₦92,000 is not matched yet, and what it may be for.');
     await f.hold(3.2);
 
-    f.say('He taps Match on INV-0310, Segun Danjuma, the same amount.');
-    await f.tap(find.text('Match').first, then: 1.0);
+    f.say('He taps INV-0310, Segun Danjuma, the same amount.');
+    await f.tap(find.bySemanticsLabel(RegExp('^Match to INV-0310: ')), then: 1.0);
     await f.settle();
     await f.hold(1.0);
     f.say('The chat says INV-0310 is now paid, with Undo if it was wrong.');

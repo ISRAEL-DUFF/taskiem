@@ -187,6 +187,29 @@ void main() {
     expect(find.text('Editing message'), findsNothing);
   });
 
+  testWidgets('a message half written waits for the edit, saved or cancelled', (t) async {
+    final s = await open(t);
+    String box() => t.widget<EditableText>(find.byType(EditableText).last).controller.text;
+    await t.enterText(find.byType(EditableText).last, 'Do you deliver to');
+    await t.pump();
+    for (final (n, end) in ['Cancel the edit', 'Save the edit'].indexed) {
+      await hold(t, 'Rice is 45,000 a bag');
+      await chooseHeld(t, 'Edit');
+      await t.pumpAndSettle();
+      expect(box(), 'Rice is 45,000 a bag');
+      expect(s.data.chats.draft(_link), 'Do you deliver to', reason: 'kept, were the chat left now');
+      if (n == 1) {
+        await t.enterText(find.byType(EditableText).last, 'Rice is 44,000 a bag');
+        await t.pump();
+      }
+      await t.tap(find.bySemanticsLabel(end));
+      await settle(t);
+      expect(box(), 'Do you deliver to', reason: end);
+      expect(s.data.chats.draft(_link), 'Do you deliver to');
+    }
+    expect(s.edits.single['text'], 'Rice is 44,000 a bag');
+  });
+
   testWidgets('refused after its time: the words go back, with Send as a new message', (t) async {
     final s = await open(
       t,

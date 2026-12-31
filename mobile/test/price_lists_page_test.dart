@@ -82,9 +82,9 @@ void main() {
     await looks(t, 'price-lists');
     await t.tap(find.bySemanticsLabel(RegExp('^Items of Trade')));
     await settle(t);
-    await t.tap(find.text('Beans (bag)'));
+    await t.tap(find.text('Beans bag'));
     await t.pump();
-    await t.tap(find.bySemanticsLabel('+ Lower price for more of Rice'));
+    await t.tap(find.bySemanticsLabel('Add a lower price for more of Rice'));
     await t.pump();
     // As drawn: a sheet, Cancel and Save at its foot.
     expect(find.text('Items of Trade'), findsOneWidget);
@@ -93,6 +93,7 @@ void main() {
     await t.enterText(inModal.at(2), '10');
     await t.enterText(inModal.at(3), '38,000');
     await t.pump();
+    await looks(t, 'price-list-items');
     await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.bySemanticsLabel('Save')));
     await settle(t);
     expect(
@@ -109,6 +110,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Eko Events'));
     await t.pump();
+    await looks(t, 'price-list-share');
     await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.bySemanticsLabel('Save')));
     await settle(t);
     expect(sent.single, 'PUT /v1/price-lists/PL1/links {"links":["K1","K2"]}');

@@ -30,10 +30,14 @@ class KeyboardRoom extends StatelessWidget {
                 viewInsets: q.viewInsets.copyWith(bottom: 0),
                 padding: q.padding.copyWith(bottom: math.max(0, q.padding.bottom - keys)),
               ),
-        child: _Up(up: keys > 0, child: child),
+        child: _Up(up: keys > 0, child: _Keys(height: keys, child: child)),
       ),
     );
   }
+
+  /// How much of the screen the keyboard takes now, as it comes and goes: for
+  /// what takes its place (the chat's Tools tray).
+  static double heightOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Keys>()?.height ?? 0;
 
   /// Whether the phone's keyboard is up now (the screens under this see no
   /// keyboard in their MediaQuery: the room is taken off already).
@@ -46,4 +50,12 @@ class _Up extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_Up old) => old.up != up;
+}
+
+class _Keys extends InheritedWidget {
+  const _Keys({required this.height, required super.child});
+  final double height;
+
+  @override
+  bool updateShouldNotify(_Keys old) => old.height != height;
 }

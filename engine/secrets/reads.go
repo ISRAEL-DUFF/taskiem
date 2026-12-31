@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // Per-use secret.read auditing (spec 14.1, 9.2). The vault records one row
@@ -315,10 +316,13 @@ func (x *ReadDigester) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 15 * time.Minute
 	}
+	jobwatch.Began(ctx, x.Pool, x.Logger, jobwatch.KeyReads)
 	for {
-		if _, err := x.Tick(ctx); err != nil && ctx.Err() == nil && x.Logger != nil {
+		_, err := x.Tick(ctx)
+		if err != nil && ctx.Err() == nil && x.Logger != nil {
 			x.Logger.Error("secret read digests", "err", err)
 		}
+		jobwatch.Beat(ctx, x.Pool, x.Logger, jobwatch.KeyReads, err)
 		select {
 		case <-ctx.Done():
 			return nil

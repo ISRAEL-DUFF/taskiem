@@ -133,12 +133,12 @@ void main() {
     film.say('Money in, money out, and the leaks found, in one card.');
     await film.hold(3.2);
 
-    film.say('Get the statement gives the week as a PDF.');
+    film.say('Statement gives the week as a PDF.');
     await film.hold(0.2);
     await film.hold(2.6);
 
-    film.say('Send to my accountant opens the files to email.');
-    await film.tap(find.text('Send to my accountant'), then: 0.5);
+    film.say('Send to accountant opens the files to email.');
+    await film.tap(find.text('Send to accountant'), then: 0.5);
     await _load(t);
     expect(find.text('Send to your accountant'), findsOneWidget);
     await film.hold(3.0);

@@ -499,6 +499,7 @@ for (const scheme of ["light", "dark"] as const)
 test("a reader sees the reasons but none of the actions", async ({ page }) => {
   await signIn(page);
   await standIn(page, []);
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", async (r: Route) => {
     const res = await r.fetch();
     const me = (await res.json()) as { permissions?: string[] };

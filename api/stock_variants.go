@@ -702,7 +702,7 @@ func (s *Server) sizesFollow(ctx context.Context, tenant uuid.UUID, sh stockShop
 		if x, ok := set[m.Category]; ok && m.Category != "" {
 			vset[m.Category] = x
 		}
-		vd := stockDetails{Unit: d.Unit, CostKobo: d.CostKobo, Reorder: d.Reorder, Target: d.Target, Supplier: d.Supplier}
+		vd := stockDetails{Unit: d.Unit, CostKobo: d.CostKobo, Reorder: d.Reorder, Target: d.Target, Supplier: d.Supplier, Clear: d.Clear}
 		if name != "" && name != product.Name && v.Variant != nil {
 			n := variants.Name(name, v.Variant, product.Choices)
 			vd.Name = &n

@@ -52,19 +52,20 @@ void main() {
     };
     await openPeople(t, api);
     expect(find.text('Mum'), findsOneWidget);
-    expect(find.text('Bank account · Guaranty Trust Bank'), findsOneWidget);
-    expect(find.text('0123452222'), findsNothing);
+    expect(find.text('Bank account'), findsOneWidget);
+    expect(find.text('Guaranty Trust Bank'), findsOneWidget);
+    expect(find.text('0123 452 222'), findsNothing);
 
     await press(t, find.bySemanticsLabel(RegExp(r'^Mum, shared\. .*Show details$')));
     expect(find.text('Shared as @mum'), findsOneWidget);
-    expect(find.text('0123452222'), findsOneWidget);
+    expect(find.text('0123 452 222'), findsOneWidget);
     expect(find.bySemanticsLabel('Copy account number'), findsOneWidget);
     await looks(t, 'saved-card');
 
     await press(t, find.text('Save this'));
     expect(find.byType(SavedAccountSheet), findsOneWidget);
     final fields = [for (final e in t.widgetList<EditableText>(find.descendant(of: find.byType(SavedAccountSheet), matching: find.byType(EditableText)))) e.controller.text];
-    expect(fields, containsAll(['@mum', 'Mum', '0123452222']));
+    expect(fields, containsAll(['mum', 'Mum', '0123452222']));
     expect(find.text('GTBank'), findsWidgets);
     await drain(t);
   });
@@ -151,7 +152,7 @@ void main() {
     await press(t, find.text('A person'));
     expect(find.byType(SavedThingSheet), findsOneWidget);
     final fields = [for (final e in t.widgetList<EditableText>(find.descendant(of: find.byType(SavedThingSheet), matching: find.byType(EditableText)))) e.controller.text];
-    expect(fields.first, '@landlord');
+    expect(fields.first, 'landlord');
     await drain(t);
   });
 }

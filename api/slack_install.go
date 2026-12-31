@@ -77,7 +77,7 @@ type slackSignup struct {
 // Slack app, sign-up from Slack turned on with terms to agree to, and
 // Taskiem registered with Slack at a public address.
 func (s *Server) slackInstallOn() bool {
-	return s.Slack != nil && s.PublicURL != "" && s.Terms.On() && slices.Contains(s.ChatSignup.Channels, "slack") && s.OAuthClients["slack"].ID != ""
+	return s.Slack != nil && s.PublicURL != "" && s.terms().On() && slices.Contains(s.ChatSignup.Channels, "slack") && s.OAuthClients["slack"].ID != ""
 }
 
 func slackInstallState(state, browser string) []byte {

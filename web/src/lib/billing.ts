@@ -101,6 +101,9 @@ export interface BillingOverview {
   history: Snapshot[];
   subtenant_usage?: (Snapshot & { subtenants: number })[];
   invoices: Invoice[];
+  /** Money Taskiem sent back, the newest first. */
+  credit_notes?: { id: string; number: string; invoice: string; total_kobo: number; at: string }[];
+  refunds?: { id: string; invoice: string; amount_kobo: number; currency: string; done: boolean; at: string }[];
   open_invoice?: Invoice;
   pending_plan?: Plan;
   banner?: Banner;
@@ -178,7 +181,7 @@ export const statusText: Record<Subscription["status"], string> = {
   trial: "Trial",
   active: "Active",
   past_due: "Past due",
-  degraded: "Unpaid: new runs paused",
+  degraded: "Unpaid: automations paused",
   cancelled: "Cancelled",
   comped: "Granted by your operator",
 };

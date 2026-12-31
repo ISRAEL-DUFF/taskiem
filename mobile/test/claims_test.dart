@@ -126,7 +126,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Change what was received'));
     await t.pump();
-    final box = find.descendant(of: find.bySemanticsLabel(RegExp('^Received in naira')), matching: find.byType(EditableText));
+    final box = find.descendant(of: find.bySemanticsLabel(RegExp('^Received')), matching: find.byType(EditableText));
     await t.enterText(box, '9,000');
     await t.pump();
     expect(find.text('Count ₦9,000 on INV-0001'), findsOneWidget);
@@ -134,6 +134,27 @@ void main() {
     await settle(t);
     final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
     expect(body['amount_kobo'], 900000);
+    expect(body.containsKey('entry_id'), isFalse);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the confirm sheet: more counted than the money waiting is recorded apart, and it says so', (t) async {
+    final sent = await open(t, 'open');
+    final confirm = find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001');
+    await seeInThread(t, confirm);
+    await t.tap(confirm);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Use this payment, chosen'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change what was received'));
+    await t.pump();
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Received')), matching: find.byType(EditableText)), '9,000');
+    await t.pump();
+    expect(find.bySemanticsLabel('Record it apart, chosen'), findsOneWidget);
+    expect(find.textContaining('It is less than ₦9,000, so this is recorded apart.'), findsOneWidget);
+    await t.tap(find.text('Count ₦9,000 on INV-0001'));
+    await settle(t);
+    final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
     expect(body.containsKey('entry_id'), isFalse);
     await t.pump(const Duration(seconds: 5));
   });
@@ -161,7 +182,8 @@ void main() {
   testWidgets('counted: the card says so, no buttons; not received keeps It came after all', (t) async {
     await open(t, 'confirmed');
     await seeInThread(t, find.text('Counted'));
-    expect(find.text('Mama Tunde\'s Market said it paid by transfer · you confirmed it'), findsOneWidget);
+    expect(find.text('Mama Tunde\'s Market said it paid by transfer'), findsOneWidget);
+    expect(find.text('You confirmed it'), findsOneWidget);
     expect(find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001'), findsNothing);
     await looks(t, 'claim-counted');
     await t.pumpWidget(const SizedBox());
@@ -169,7 +191,8 @@ void main() {
     final again = find.bySemanticsLabel('It came after all: confirm ₦8,000 for INV-0001');
     await seeInThread(t, again);
     expect(find.text('Not received'), findsOneWidget);
-    expect(find.text('Mama Tunde\'s Market said it paid by transfer · you said you didn’t get it'), findsOneWidget);
+    expect(find.text('Mama Tunde\'s Market said it paid by transfer'), findsOneWidget);
+    expect(find.text('You said you didn’t get it'), findsOneWidget);
     await looks(t, 'claim-not-received');
   });
 
@@ -194,7 +217,8 @@ void main() {
     };
     api.routes['POST /v1/me/chats/c1/invoices/inv1/declare'] = (_) => door.answer({'id': 'k3', 'mine': true, 'kind': 'card', 'created_at': '2026-11-16T10:00:00Z'}, 201);
     await door.openChat(t, api);
-    expect(find.text('You said you paid in cash · Mama’s Kitchen confirmed it'), findsOneWidget);
+    expect(find.text('You said you paid in cash'), findsOneWidget);
+    expect(find.text('Mama’s Kitchen confirmed it'), findsOneWidget);
     expect(find.text('Counted'), findsOneWidget);
     await looks(t, 'claim-person');
     await door.press(t, find.bySemanticsLabel('I paid INV-0007 another way'));
@@ -203,6 +227,7 @@ void main() {
     expect(find.text('It counts once Mama’s Kitchen confirms it'), findsOneWidget);
     await door.press(t, find.text('Cash'));
     await door.typeIn(t, find.bySemanticsLabel(RegExp('^Note')), 'Paid at the shop');
+    await looks(t, 'claim-another-way');
     await door.press(t, find.text('Tell Mama’s Kitchen'));
     final post = api.sent('POST', '/v1/me/chats/c1/invoices/inv1/declare').single;
     final body = api.body(post);

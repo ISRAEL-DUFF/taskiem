@@ -50,7 +50,7 @@ func OpenDocsTx(ctx context.Context, tx pgx.Tx, tenant, link, other uuid.UUID) (
 		return out, err
 	}
 	out.Invoices, err = list(`SELECT reference FROM (
-			SELECT b.reference, b.created_at FROM bills b WHERE b.tenant_id = $1 AND b.link_id = $2 AND NOT b.voided AND b.paid_kobo < b.amount_kobo
+			SELECT b.reference, b.created_at FROM bills b WHERE b.tenant_id = $1 AND b.link_id = $2 AND NOT b.voided AND b.pay_by IS NULL AND b.paid_kobo < b.amount_kobo
 			UNION
 			SELECT i.number, i.created_at FROM customer_invoices i WHERE i.tenant_id = $1 AND i.customer_key = $3
 			   AND i.status IN ('sent', 'part_paid', 'overdue')) x

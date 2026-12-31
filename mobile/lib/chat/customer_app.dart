@@ -13,11 +13,11 @@ import '../api/transport.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkSection;
+import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel, TkSection;
 import '../kit/modal.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'composer.dart' show Pickers;
@@ -25,6 +25,8 @@ import 'customer.dart';
 import 'door.dart';
 import 'words.dart';
 import 'pick_problem.dart';
+import 'products_page.dart' show ProductPhoto, cataloguePhoto;
+import 'storefront_orders_page.dart' show orderWhat;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 String _str(Object? v) => v is String ? v : '';
@@ -36,7 +38,7 @@ enum RichKind { order, pay, invoice, delivery, booking, product, photo, file, of
 Future<void> showRichReply(BuildContext context, CustomerData d, {Pickers pickers = const Pickers(), required TextEditingController box}) async {
   final c = d.chat;
   if (c == null) return;
-  final kind = await showTkSheet<RichKind>(context, (_) => _RichMenu(offers: c.offers == 'yes', invoices: d.chats.auth.can('invoice.manage'), both: d.both));
+  final kind = await showTkOpenSheet<RichKind>(context, (_) => _RichMenu(name: c.name, offers: c.offers == 'yes', invoices: d.chats.auth.can('invoice.manage'), both: d.both));
   if (kind == null || !context.mounted) return;
   switch (kind) {
     case RichKind.photo:
@@ -75,7 +77,7 @@ Future<void> showRichReply(BuildContext context, CustomerData d, {Pickers picker
       box.clear();
       await d.send(words, offer: true);
     case RichKind.order || RichKind.pay || RichKind.invoice || RichKind.delivery || RichKind.booking || RichKind.product:
-      final card = await showTkSheet<ReplyCustomerRequestCard>(context, (_) => _CardPicker(d: d, kind: kind));
+      final card = await showTkOpenSheet<ReplyCustomerRequestCard>(context, (_) => _CardPicker(d: d, kind: kind));
       if (card != null) await d.sendCard(card);
   }
 }
@@ -90,7 +92,10 @@ Future<void> _file(BuildContext context, CustomerData d, PickedFile f) async {
 }
 
 class _RichMenu extends StatelessWidget {
-  const _RichMenu({required this.offers, required this.invoices, this.both = false});
+  const _RichMenu({required this.name, required this.offers, required this.invoices, this.both = false});
+
+  /// The customer it goes to.
+  final String name;
   final bool offers;
   final bool invoices;
 
@@ -100,44 +105,45 @@ class _RichMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
-    Widget row(RichKind k, String icon, Color colour, String name, String sub) => TkListRow(
+    Widget row(RichKind k, String icon, String name, String sub) => TkListRow(
       title: name,
       sub: sub,
+      subLines: 3,
       icon: icon,
-      square: colour,
+      iconColor: look.accent,
+      trailing: const TkGoes(),
+      chevron: false,
       onTap: () => Navigator.of(context).pop(k),
     );
-    // As the chat's tools are drawn: each on its accent's square, the rows
-    // on cards on the sheet's ground.
-    return TkAppLook(
-      child: TkSheet(
-        title: 'Send',
-        crumb: both ? 'In the app, not on WhatsApp: cards, offers and files go there' : 'To this customer, made from your own records',
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            TkSection(
-              inset: 56,
-              children: [
-                row(RichKind.order, 'b-box', look.teal, 'An order', 'Its card: what, the total, its state'),
-                row(RichKind.pay, 'b-card', look.lime, 'A pay link', 'What’s due on an order, to pay in the app'),
-                if (invoices) row(RichKind.invoice, 'b-receipt', look.blue, 'An invoice', 'One you sent them: what’s due, and its page'),
-                row(RichKind.delivery, 'b-bike', look.blue, 'A delivery', 'How far the rider has got with their order'),
-                row(RichKind.booking, 'b-calendar', look.violet, 'A booking offer', 'A service they can book from the chat'),
-                row(RichKind.product, 'b-bag', look.orange, 'A product', 'An item from your catalogue'),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TkSection(
-              inset: 56,
-              children: [
-                row(RichKind.photo, 'b-camera', look.teal, 'A photo', 'Up to 10 MB'),
-                row(RichKind.file, 'b-note', look.blue, 'A PDF', 'Up to 25 MB'),
-                if (offers) row(RichKind.offer, 'b-bolt', look.orange, 'Send as an offer', 'The words in the box, marked Offer. At most 2 a week.'),
-              ],
-            ),
-          ],
-        ),
+    return TkSheet(
+      title: 'Send',
+      crumb: both ? 'In the app, not on WhatsApp: cards, offers and files go there' : 'To ${name.isEmpty ? 'this customer' : name}, made from your own records',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 18 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          TkPanel(
+            inset: 56,
+            children: [
+              row(RichKind.order, 'b-box', 'An order', 'Its card: what, the total, its state'),
+              row(RichKind.pay, 'b-card', 'A pay link', 'What’s due on an order, to pay in the app'),
+              if (invoices) row(RichKind.invoice, 'b-receipt', 'An invoice', 'One you sent them: what’s due, and its page'),
+              row(RichKind.delivery, 'b-bike', 'A delivery', 'How far the rider has got with their order'),
+              row(RichKind.booking, 'b-calendar', 'A booking offer', 'A service they can book from the chat'),
+              row(RichKind.product, 'b-bag', 'A product', 'An item from your catalogue'),
+            ],
+          ),
+          const SizedBox(height: 18),
+          TkPanel(
+            inset: 56,
+            children: [
+              row(RichKind.photo, 'b-camera', 'A photo', 'Up to 10 MB'),
+              row(RichKind.file, 'b-file', 'A PDF', 'Up to 25 MB'),
+              if (offers) row(RichKind.offer, 'b-bolt', 'Send as an offer', 'The words in the box, marked Offer. At most 2 a week.'),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -159,6 +165,9 @@ class _CardPickerState extends State<_CardPicker> {
   String? _error;
   final _reference = TextEditingController();
 
+  /// What a product is looked for by.
+  final _find = TextEditingController();
+
   Transport get _t => widget.d.chats.auth.transport;
   RichKind get _k => widget.kind;
 
@@ -168,12 +177,14 @@ class _CardPickerState extends State<_CardPicker> {
   @override
   void initState() {
     super.initState();
+    _find.addListener(() => setState(() {}));
     _load();
   }
 
   @override
   void dispose() {
     _reference.dispose();
+    _find.dispose();
     super.dispose();
   }
 
@@ -218,7 +229,6 @@ class _CardPickerState extends State<_CardPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final title = switch (_k) {
       RichKind.booking => 'A booking offer',
@@ -234,70 +244,93 @@ class _CardPickerState extends State<_CardPicker> {
     Widget row(Map<String, dynamic> r) => switch (_k) {
       RichKind.booking || RichKind.product => TkListRow(
         title: _str(r['name']),
-        sub: kobo(r['price_kobo']) == null ? '' : naira(kobo(r['price_kobo'])!),
-        icon: _k == RichKind.booking ? 'b-calendar' : 'b-bag',
-        square: _k == RichKind.booking ? look.violet : look.orange,
+        titleLines: 2,
+        icon: _k == RichKind.booking ? 'b-calendar' : null,
+        iconColor: look.accent,
+        leading: _k == RichKind.booking ? null : ProductPhoto(transport: _t, name: _str(r['name']), photo: cataloguePhoto(r), size: 46),
+        amount: kobo(r['price_kobo']) == null ? null : naira(kobo(r['price_kobo'])!),
+        chevron: false,
         onTap: () => _pick(r),
       ),
       RichKind.invoice => TkListRow(
         title: 'Invoice ${_str(r['number'])}',
         sub: _customer(r).isEmpty ? 'A customer' : (_customer(r) == name ? '${_customer(r)} · this customer' : _customer(r)),
-        icon: 'b-receipt',
-        square: look.blue,
+        leading: const SizedBox.shrink(),
         amount: kobo(r['due_kobo']) == null ? null : naira(kobo(r['due_kobo'])!),
         status: invoiceWords(_str(r['status'])),
         statusTone: doorTone(_str(r['status'])),
+        chevron: false,
         onTap: () => _pick(r),
       ),
       _ => TkListRow(
-        title: '${_str(r['reference'])} · ${_customer(r).isEmpty ? 'A customer' : _customer(r)}',
-        sub: yourOrderStatus(_str(r['status'])),
-        icon: _k == RichKind.delivery ? 'b-bike' : 'b-box',
-        square: _k == RichKind.delivery ? look.blue : look.teal,
+        title: _customer(r) == name && name.isNotEmpty ? _str(r['reference']) : '${_str(r['reference'])} · ${_customer(r).isEmpty ? 'A customer' : _customer(r)}',
+        sub: [orderWhat(r), yourOrderStatus(_str(r['status']))].where((x) => x.isNotEmpty).join(' · '),
+        subLines: 2,
+        leading: const SizedBox.shrink(),
         amount: kobo(r['total_kobo']) == null ? null : naira(kobo(r['total_kobo'])!),
+        chevron: false,
         onTap: () => _pick(r),
       ),
     };
-    return TkAppLook(
-      child: TkSheet(
-        title: title,
-        crumb: 'Send',
-        footer: _byRef
-            ? TkCta(
-                label: 'Send',
-                onTap: () {
-                  final r = _reference.text.trim();
-                  if (r.isNotEmpty) Navigator.of(context).pop(ReplyCustomerRequestCard(type: _type, reference: r));
-                },
-              )
-            : null,
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            if (_byRef) ...[
-              TkFormGroup(
-                children: [TkKitField(label: 'Order reference', hint: 'Or choose one of your orders below.', child: TkTextBox(controller: _reference, hint: 'MK-1042'))],
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (_error != null) TkErrorBox(_error!),
-            if (rows == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (rows != null && rows.isEmpty)
-              TkEmpty(
-                icon: _k == RichKind.booking ? 'calendar' : 'b-box',
-                title: switch (_k) {
-                  RichKind.booking => 'No services to book',
-                  RichKind.product => 'Nothing in your catalogue',
-                  RichKind.invoice => 'No invoices sent yet',
-                  _ => 'No orders yet',
-                },
-                line: _k == RichKind.invoice ? 'Send them an invoice first.' : 'Add them in your shop first.',
-              ),
-            if (rows != null && rows.isNotEmpty) TkSection(inset: 56, children: [for (final r in rows) row(r)]),
-            Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Text('Taskiem makes the card from your own records.', style: tkHint(t))),
-          ],
-        ),
-      ),
+    final q = _find.text.trim().toLowerCase();
+    final shown = [for (final r in rows ?? const <Map<String, dynamic>>[]) if (q.isEmpty || _str(r['name']).toLowerCase().contains(q)) r];
+    // An order's: this customer's under their own title, before the rest.
+    final theirs = _byRef ? [for (final r in shown) if (name.isNotEmpty && _customer(r) == name) r] : const <Map<String, dynamic>>[];
+    final rest = [for (final r in shown) if (!theirs.contains(r)) r];
+    final list = ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(16, 0, 16, _byRef ? 14 : 18 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        if (_byRef) ...[
+          TkFormGroup(children: [TkKitField(label: 'Order reference', hint: 'Or choose one of your orders below.', child: TkTextBox(controller: _reference, hint: 'MK-1042'))]),
+          const SizedBox(height: 14),
+        ],
+        if (_k == RichKind.product && rows != null && rows.length > 6) TkSearchBox(controller: _find, hint: 'Search your products', margin: const EdgeInsets.fromLTRB(4, 0, 4, 8)),
+        if (_error != null) TkErrorBox(_error!),
+        if (rows == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (rows != null && rows.isEmpty)
+          TkEmpty(
+            mark: switch (_k) {
+              RichKind.booking => 'b-calendar',
+              RichKind.product => 'b-bag',
+              RichKind.invoice => 'b-receipt',
+              _ => 'b-box',
+            },
+            ring: true,
+            title: switch (_k) {
+              RichKind.booking => 'No services to book',
+              RichKind.product => 'Nothing in your catalogue',
+              RichKind.invoice => 'No invoices sent yet',
+              _ => 'No orders yet',
+            },
+            line: _k == RichKind.invoice ? 'Send them an invoice first.' : 'Add them in your shop first.',
+          )
+        else if (rows != null && shown.isEmpty)
+          const TkEmpty(mark: 'b-search', ring: true, title: 'Nothing matches'),
+        if (theirs.isNotEmpty) TkSection(title: 'Their orders', inset: 12, children: [for (final r in theirs) row(r)]),
+        if (rest.isNotEmpty)
+          if (_byRef)
+            Padding(padding: EdgeInsets.only(top: theirs.isEmpty ? 0 : 14), child: TkSection(title: theirs.isEmpty ? 'Your orders' : 'Your other orders', inset: 12, children: [for (final r in rest) row(r)]))
+          else
+            TkPanel(inset: _k == RichKind.product ? 66 : (_k == RichKind.booking ? 56 : 12), children: [for (final r in rest) row(r)]),
+        const SizedBox(height: 14),
+        const TkQuiet('Taskiem makes the card from your own records.'),
+      ],
+    );
+    return TkSheet(
+      title: title,
+      crumb: name.isEmpty ? 'Send' : 'To $name',
+      fit: true,
+      footer: _byRef
+          ? TkCta(
+              label: 'Send',
+              onTap: () {
+                final r = _reference.text.trim();
+                if (r.isNotEmpty) Navigator.of(context).pop(ReplyCustomerRequestCard(type: _type, reference: r));
+              },
+            )
+          : null,
+      body: list,
     );
   }
 }

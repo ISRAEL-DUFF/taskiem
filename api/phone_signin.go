@@ -26,6 +26,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/db"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -76,7 +77,7 @@ func (s *Server) sendPhoneCode(ctx context.Context, number, via, code string) (s
 	if s.CodeSMS == nil {
 		return "", errSMSUnavailable
 	}
-	if err := s.CodeSMS.SendCode(ctx, number, phoneCodeText(code)); err != nil {
+	if err := s.CodeSMS.SendCode(costs.ForCode(ctx), number, phoneCodeText(code)); err != nil {
 		return "", err
 	}
 	return "sms", nil
@@ -145,6 +146,14 @@ func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, numbe
 		}
 	} else {
 		sent.Via, err = s.sendPhoneCode(ctx, number, via, code)
+	}
+	// What became of it, for whoever helps the person (ops_accounts.go).
+	var went *string
+	if err == nil {
+		went = &sent.Via
+	}
+	if _, werr := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_phone_code_went($1, $2, $3)`, number, purpose, went); werr != nil {
+		s.Logger.Warn("phone code: how it went was not kept", "err", werr)
 	}
 	if errors.Is(err, errSMSUnavailable) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "sms_unavailable": true})
@@ -247,7 +256,8 @@ func (s *Server) checkPhoneCode(w http.ResponseWriter, r *http.Request, number, 
 // phoneVerify is POST /v1/auth/phone/verify ({phone, code, bearer?,
 // device?}): signed in to the account the number belongs to, on the
 // person's own side ({status: signed_in}), or a ticket to make one
-// ({status: new, ticket}).
+// ({status: new, ticket}). A number whose account was long unused is asked
+// about first ({status: ask_new, ticket}; reissued.go).
 func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
@@ -299,12 +309,20 @@ func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, errAccountOff.Error())
 		return
 	}
+	// An account long unused: the number may be someone else's now, so it
+	// is asked about before anything is opened (reissued.go).
+	if ask, err := s.asksNewNumber(ctx, user, knownDevice(r, req.Bearer)); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if ask {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ask_new", "ticket": ticket, "expires_in": int(phoneTicketTTL.Seconds())})
+		return
+	}
 	if !on {
 		// The person closed the doors a number someone else may now hold
 		// opens (chat_signin.go): sign-in by code included.
 		s.chatSigninRefused(ctx, user, "phone", "code", "off", clientIP(r), r.UserAgent())
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "signing in with a code to your phone is off for this account: sign in with your email",
-			"phone_signin_off": true})
+		s.phoneSigninOffOut(w)
 		return
 	}
 	if !hasPhone {
@@ -355,8 +373,10 @@ func personPlaceholderEmail(user uuid.UUID) string {
 }
 
 // phoneCreate is POST /v1/auth/phone/create ({ticket, name, adult, terms,
-// bearer?, device?}): a personal account on the number the ticket proved,
-// signed in to its own side.
+// new_to_me?, bearer?, device?}): a personal account on the number the
+// ticket proved, signed in to its own side. new_to_me is the answer "Yes,
+// it's new to me" (reissued.go): the account that had the number is set
+// aside with it.
 func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
@@ -366,12 +386,14 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Ticket string     `json:"ticket"`
-		Name   string     `json:"name"`
-		Adult  bool       `json:"adult"`
-		Terms  bool       `json:"terms"`
-		Bearer bool       `json:"bearer"`
-		Device *deviceReq `json:"device"`
+		Ticket  string     `json:"ticket"`
+		Name    string     `json:"name"`
+		Adult   bool       `json:"adult"`
+		Terms   bool       `json:"terms"`
+		NewToMe bool       `json:"new_to_me"`
+		Bearer  bool       `json:"bearer"`
+		Device  *deviceReq `json:"device"`
+		termsShown
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -393,6 +415,13 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: agree to the terms and privacy notice to make an account", errBadRequest))
 		return
 	}
+	// Before the ticket is used: it is still good for the answer to the
+	// terms now in force.
+	terms := s.terms()
+	if !terms.shown(req.termsShown.Terms, req.Privacy, termsStoodJoining) {
+		s.termsChangedOut(w)
+		return
+	}
 	ctx := r.Context()
 	user := uuid.Must(uuid.NewV7())
 	channel := "web"
@@ -400,9 +429,24 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		channel = "app"
 	}
 	var number string
+	var aside setAside
+	var paused bool
+	tried := func(outcome string) { s.signupTried(ctx, "phone", outcome, number) }
 	err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_ticket_use($1)`, hashToken(strings.TrimSpace(req.Ticket))).Scan(&number); err != nil {
 			return errTicket
+		}
+		if err := tx.QueryRow(ctx, `SELECT taskiem_signup_paused('phone')`).Scan(&paused); err != nil {
+			return err
+		}
+		if paused { // their ticket stays good
+			return errSignupPaused
+		}
+		if req.NewToMe {
+			var err error
+			if aside, err = setAsideTx(ctx, tx, number, knownDevice(r, req.Bearer)); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, adult_confirmed_at) VALUES ($1, $2, $3, now())`,
 			user, personPlaceholderEmail(user), name); err != nil {
@@ -422,30 +466,40 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_signup_source($1, $2, $3)`, user, number, phoneCodeSegments()).Scan(&kept); err != nil {
 			return err
 		}
-		if s.Terms.On() {
-			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.Terms.Version, s.Terms.PrivacyVersion, channel); err != nil {
+		if terms.On() {
+			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, terms.Version, terms.PrivacyVersion, channel); err != nil {
 				return err
 			}
 		}
-		return nil
+		return aside.auditTx(ctx, tx, number, clientIP(r))
 	})
 	switch {
 	case errors.Is(err, errTicket):
+		tried("expired")
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "This sign-up has expired. Ask for a new code.", "ticket_expired": true})
 		return
+	case errors.Is(err, errSignupPaused):
+		tried("paused")
+		writeErr(w, http.StatusForbidden, s.signupPausedSay(ctx))
+		return
 	case errors.Is(err, errNumberTaken):
+		tried("exists")
 		writeErr(w, http.StatusConflict, "This number belongs to an account now: sign in with it.")
 		return
 	case err != nil:
+		tried("error")
 		s.fail(w, r, err)
 		return
 	}
+	tried("created")
+	s.tellSetAside(ctx, aside)
 	s.phoneSignedIn(w, r, user, req.Bearer, map[string]any{"status": "created"})
 }
 
 var (
-	errTicket      = errors.New("no such ticket")
-	errNumberTaken = errors.New("that number belongs to another account")
+	errTicket       = errors.New("no such ticket")
+	errNumberTaken  = errors.New("that number belongs to another account")
+	errSignupPaused = errors.New("staff paused signing up by phone")
 )
 
 // --- changing one's phone (§5.5) ---
