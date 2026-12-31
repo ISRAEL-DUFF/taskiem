@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -197,18 +198,51 @@ void main() {
     await press(t, find.text('Send')); // it did not go: the same question, with the same id
     expect(asked, List.filled(2, {'text': 'Order T10032 was not sent', 'about': 'orders', 'from': 'app', 'client_id': (asked.first as Map)['client_id']}));
     expect((asked.first as Map)['client_id'], hasLength(36));
+    expect(find.text('Taskiem support'), findsOneWidget);
     expect(find.text('Question 1042'), findsOneWidget);
-    expect(find.text('Answered.'), findsOneWidget);
+    expect(find.text('Answered'), findsOneWidget);
+    expect(find.textContaining('Never write a password'), findsOneWidget);
     await looks(t, 'help-question');
+    // Nothing written: nothing sent.
+    await press(t, find.bySemanticsLabel('Send'));
+    expect(asked, hasLength(2));
     await typeIn(t, find.byKey(const ValueKey('help-more')), 'Thank you');
-    await press(t, find.text('Send'));
-    await press(t, find.text('Send'));
+    await press(t, find.bySemanticsLabel('Send'));
+    expect(find.widgetWithText(TextField, 'Thank you'), findsOneWidget, reason: 'kept to send again');
+    await looks(t, 'help-question-wrong');
+    await press(t, find.bySemanticsLabel('Send'));
     expect(asked.sublist(2), List.filled(2, {'text': 'Thank you', 'client_id': (asked.last as Map)['client_id']}));
     expect((asked.last as Map)['client_id'], isNot((asked.first as Map)['client_id']));
     expect(find.text('Thank you'), findsOneWidget);
+    expect(find.text('We answer by 19 Nov, 11:00'), findsOneWidget);
+    // Their answer comes in by itself while it is open; a miss says nothing.
+    api.routes['GET /v1/me/support/1042'] = (_) => answer({'error': 'try again'}, 502);
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('Thank you'), findsOneWidget);
+    expect(find.textContaining('Couldn’t load'), findsNothing);
+    api.routes['GET /v1/me/support/1042'] = (_) => one(state: 'closed', more: [
+      {'id': 'm3', 'at': '2026-11-17T10:00:00Z', 'mine': true, 'text': 'Thank you'},
+      {'id': 'm4', 'at': '2026-11-17T10:05:00Z', 'mine': false, 'text': 'You are welcome.'},
+    ]);
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('You are welcome.'), findsOneWidget);
+    expect(find.text('Closed. Write to open it again.'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Back to Help'));
     expect(find.text('Order T10032 was not sent'), findsOneWidget);
     await looks(t, 'help');
+    await drain(t);
+  });
+
+  testWidgets('a question that could not be read: said, and asked for again', (t) async {
+    phone(t, 844);
+    final api = Api();
+    api.routes['GET /v1/me/support/1042'] = (_) => answer({'error': 'try again'}, 502);
+    await show(t, HelpCaseScreen(auth: api.auth(), id: 1042, now: () => at));
+    expect(find.text('Couldn’t load your question'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send'), findsNothing);
+    await looks(t, 'help-question-none');
     await drain(t);
   });
 

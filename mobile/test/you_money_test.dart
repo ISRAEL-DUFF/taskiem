@@ -353,6 +353,7 @@ void main() {
     await openWallet(t, api);
     expect(find.text('Payments out are paused'), findsOneWidget);
     expect(find.textContaining('for this wallet. Money still comes in.'), findsOneWidget);
+    await looks(t, 'you-wallet-paused');
     expect(find.text('Recent transactions'), findsOneWidget);
     await drain(t);
     final all = money(w: wallet(held: 'everyone'));

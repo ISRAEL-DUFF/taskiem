@@ -19,10 +19,11 @@ import 'tap_area.dart';
 
 /// What can be done with what the page is about, under its name: rounds in a
 /// row with their words under them, the first filled (Add people, Invite
-/// link, Edit).
+/// link, Edit); [even]: none filled, as none is the one to do (Search, Pin).
 class TkSoftActions extends StatelessWidget {
-  const TkSoftActions({super.key, required this.items});
+  const TkSoftActions({super.key, required this.items, this.even = false});
   final List<TkRoundAction> items;
+  final bool even;
 
   @override
   Widget build(BuildContext context) {
@@ -66,8 +67,8 @@ class TkSoftActions extends StatelessWidget {
                           width: 54,
                           height: 54,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: i == 0 ? t.primary : look.soft),
-                          child: TkIcon(a.icon, size: 24, stroke: 1.8, color: i == 0 ? t.primaryText : look.icon),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: i == 0 && !even ? t.primary : look.soft),
+                          child: TkIcon(a.icon, size: 24, stroke: 1.8, color: i == 0 && !even ? t.primaryText : look.icon),
                         ),
                         const SizedBox(height: 8),
                         Text(a.label, textAlign: TextAlign.center, style: tkText(size: 14, weight: 550, lineHeight: 1.3, color: t.text)),
