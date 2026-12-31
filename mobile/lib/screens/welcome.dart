@@ -374,7 +374,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
           _step = WelcomeStep.create;
         }),
       ),
-      const SizedBox(height: 12),
+      const WayInHint('Yes takes the number off the old account and starts a new one for you. If the old account is yours, don\'t press it: its chats and orders would not come with you.', top: 10),
+      const SizedBox(height: 14),
       AuthButton(label: busy ? 'Checking…' : 'No, it\'s still mine', soft: true, enabled: !busy, onTap: _mine),
       if (error != null) WayInError(error),
       const SizedBox(height: 6),
@@ -398,12 +399,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
     title: 'We can\'t open it yet',
     line: 'A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.',
     children: [
-      _words('Still have your old phone? Sign in on it and add an email or a passkey in Settings, then come back here.'),
+      _words('Still signed in on your old phone? Your chats and orders are there. In Settings, open Help and ask a person at Taskiem to help you open the account here.'),
       if (_support case final s?) ...[
         _words('If not, write to $s and we\'ll help you.'),
         const SizedBox(height: 8),
         AuthButton(label: 'Write to us', onTap: () => openInBrowser(Uri(scheme: 'mailto', path: s))),
-      ],
+      ] else
+        _words('If not, ask someone you know who uses Taskiem to write to us in Help, with this number.'),
       const SizedBox(height: 6),
       AuthLink(label: 'Back', onTap: _ask),
     ],

@@ -8,7 +8,7 @@ who_can_see: [everyone]
 who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
-sources: [web/src/pages/WayIn.tsx, web/src/pages/Login.tsx, web/src/pages/SignInLink.tsx, web/src/pages/You.tsx, web/src/pages/PersonChats.tsx, web/src/App.tsx, web/src/auth.tsx, web/src/install.ts, web/src/lib/signout.ts, web/src/lib/phone.ts, mobile/lib/screens/welcome.dart, mobile/lib/screens/sign_in.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/voice/voice_sign_out.dart, mobile/lib/app/auth.dart, mobile/lib/app/passkey.dart, api/auth.go, api/phone_signin.go, api/chat_signin.go, api/chat_doors.go, api/chat_actions.go, api/devices.go, api/passkeys.go, api/passkey_rule.go, api/sso.go, engine/lang/messages/en.json]
+sources: [web/src/pages/WayIn.tsx, web/src/pages/Login.tsx, web/src/pages/SignInLink.tsx, web/src/pages/Reissued.tsx, web/src/pages/AccountRecovery.tsx, web/src/pages/You.tsx, web/src/pages/PersonChats.tsx, web/src/App.tsx, web/src/auth.tsx, web/src/install.ts, web/src/lib/signout.ts, web/src/lib/phone.ts, mobile/lib/screens/welcome.dart, mobile/lib/screens/sign_in.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/voice/voice_sign_out.dart, mobile/lib/app/auth.dart, mobile/lib/app/passkey.dart, api/auth.go, api/phone_signin.go, api/chat_signin.go, api/chat_doors.go, api/chat_actions.go, api/devices.go, api/passkeys.go, api/passkey_rule.go, api/reissued.go, api/ops_recovery.go, api/app_signup.go, engine/whatsapp/templates.go, api/sso.go, engine/lang/messages/en.json]
 verified: 5f690ee3e
 ---
 
@@ -241,6 +241,76 @@ There is no button for all at once. In **Settings**, tap **Your phones** and tap
 
 **To undo it:** sign in again where you want to be.
 
+### Say that a number you have not used for long is still yours
+
+Phone networks give a number that nobody uses to a new person. So if your account was not used for a long time, Taskiem asks before it opens it on a new phone or browser: "Is this a new number for you?"
+
+**On the web**
+
+1. Sign in with your phone number and the code.
+2. At "Is this a new number for you?", press **No, it's still mine**. Do not press **Yes, it's new to me** if the account is yours: that makes a new, empty account, and your number leaves the old one.
+3. Prove it's you another way, such as a link to your email.
+
+**On the phone**
+
+1. Sign in with your phone number and the code.
+2. At the same question, tap **No, it's still mine**.
+3. Prove it's you another way.
+
+**In chat**
+
+You cannot answer this in chat.
+
+**What happens next:** your account opens, with your chats and orders. If it has no other way to prove it's you, you read "We can't open it yet", and it stays shut. That page tells you to add an email or a passkey on your old phone, but only a person who is in a business can add one. Ask somebody to write to a person at Taskiem for you.
+
+**To undo it:** if you pressed **Yes, it's new to me** by mistake, sign in to the old account with its email and password or its passkey. If its email is confirmed, Taskiem also sent a link there: the email is called "Your Taskiem account and its phone number".
+
+### Take back an account whose number went to somebody else
+
+When somebody new has your old number and says it is new to them, your account is kept apart. If your email is confirmed, you get an email called "Your Taskiem account and its phone number". It says until which day the account is kept. Signing in to it another way, such as with a passkey, takes it back too. **If you do nothing, the account and its chats are deleted after that day.**
+
+**On the web**
+
+1. Open the link in the email.
+2. Press **Take my account back**.
+3. You read "Your account is back". Press **Add your number** and add the number you use now.
+
+**On the phone**
+
+Open the link in the email. It opens in your phone's browser, and the steps are the same.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** you are signed in to your old account. The new person keeps the number and has an account of their own. They never see your chats.
+
+**To undo it:** there is nothing to undo. The link works once.
+
+### Say yes to getting your account back, or stop it
+
+This is for an account that a person at Taskiem is giving back with a new number, because every way in was lost. Two kinds of link are sent:
+
+- An SMS to the new number: "you asked us to open your account with this number. Say yes here, or it does not happen".
+- A message to the contacts the account already has: "Someone asked to get back into your Taskiem account".
+
+**On the web**
+
+1. If you asked for it, open the link in the SMS. Under "Is it you?", press **Yes, I asked for this**.
+2. If you did not ask for it, open the link you got. Under "Did you lose your phone?", press **It was not me, stop it**. Do it at once.
+
+**On the phone**
+
+Open the link. It opens in your phone's browser, and the steps are the same.
+
+**In chat**
+
+If the message came to your linked chat, open the link in it. You cannot answer by typing.
+
+**What happens next:** after yes, the page shows the day and time your account opens with the new number. Do not start a new account with that number before then. After a stop, the account does not go to the other number. It stays locked, so nobody can sign in to it.
+
+**To undo it:** after yes, press **I did not ask for this** on the same page. After a stop, write to a person at Taskiem to open the account again.
+
 ### Put Taskiem on your screen like an app
 
 This opens the web page of Taskiem from your home screen or your computer. It is not the app from the Play Store or App Store.
@@ -274,6 +344,10 @@ There is nothing to set up here. Two choices on your account page change how you
 | Message | Goes to | When |
 | --- | --- | --- |
 | Your sign-in code | Your WhatsApp, SMS or Telegram | You ask for a code. At most 5 in an hour |
+| The code to sign up, on WhatsApp or by SMS | The number you typed | You make an account with your phone number |
+| "Your Taskiem account and its phone number" | Your email, if it is confirmed | Somebody new has your old number and said it is new to them |
+| "Someone asked to get back into your Taskiem account" | Your linked chats, your email and your old number | A person at Taskiem is giving the account a new number |
+| "Taskiem: you asked us to open your account with this number" | The new number, by SMS | The same |
 | "Open this link to sign in to Taskiem on the web." | Your linked chat | You send `sign in` |
 | "You signed in to Taskiem on the web with your chat" and the browser. "Not you? Send sign out everywhere." | Your linked chat | You sign in with a chat code or a chat link |
 | "New sign-in to Taskiem" | Your email, if it is confirmed | You sign in with a chat code or a chat link |
@@ -295,7 +369,11 @@ When you sign in with a code to your number on a phone or computer that is new t
 | "This phone has no passkey for Taskiem. Sign in another way, then add one in Settings." | The passkey is on another device. Use another way. |
 | "This phone cannot use passkeys (it needs a screen lock, and Android 9 or later). Use another way." | Set a screen lock on the phone, or use another way. |
 | "The passkey did not work. Try again, or use another way." or "that passkey response is not valid here; try again" | Try once more. If it was removed from your account, use another way. |
-| "This link has been used or has expired." | Send `sign in` in your chat for a new one, or press **Sign in another way**. |
+| "We can't open it yet" after you sign in with your number | The account was not used for a long time, and it has nothing else to prove it is yours. If you are still signed in on your old phone, your chats are there. If not, ask somebody to write to a person at Taskiem for you, under **Help**. |
+| "This sign-in has expired. Ask for a new code." | You waited too long at the question. Ask for a new code and answer again. |
+| "This link does not work any more. Use the last one we sent you." | It is about getting an account back. A newer link was sent. Open the newest message. |
+| "This link has been used or has expired." on **Take your account back** | You used it already, or the day passed. Sign in to your account with your email or a passkey. |
+| "This link has been used or has expired." on **Sign in to Taskiem** | Send `sign in` in your chat for a new one, or press **Sign in another way**. |
 | "This chat was linked to your account less than 24 hours ago, so it cannot send a sign-in or password link yet." | This keeps your account safe. Sign in with your phone number or your email today. |
 | "You are sending messages too quickly. Wait a minute, then try again." after `sign in` | You asked for 3 links in the last hour. A minute may not be enough. Use one you have, or another way in. |
 | "Signing in with WhatsApp or Telegram is off for you" | You turned it off. Use your phone number, or your email and password. You can turn it on again on your account page. |
@@ -350,3 +428,4 @@ A person at Taskiem can give you your old account back with a new number. This i
 - Your company's own sign-in (`settings/single-sign-on`): for the person who sets it up for a company.
 - Link your WhatsApp (`settings/link-whatsapp`): joining your chat to your account.
 - Members and roles (`team/members-and-roles`): adding or removing a person.
+- Talk to a person at Taskiem (`you/talk-to-a-person`): getting an account back when every way in is lost.

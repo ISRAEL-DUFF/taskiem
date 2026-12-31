@@ -166,6 +166,9 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
     if (!widget.step) unawaited(Navigator.of(context).maybePop());
   }
 
+  /// The step without a way added: back to the person's own side.
+  void _toYou() => _run(widget.auth.switchToYou);
+
   void _sendLink() {
     final email = _email.text.trim();
     if (!email.contains('@')) return setState(() => _error = 'That doesn’t look like an email address.');
@@ -257,6 +260,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
       description: 'Taskiem asks for it when you sign in on a new phone, with the code to your number. $noWayHere',
       children: [
         ...body,
+        if (widget.step) TkMiddleWords('Back to your own chats', onTap: _busy ? null : _toYou),
         if (widget.step) TkMiddleWords('Sign out', quiet: true, onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth))),
       ],
     );

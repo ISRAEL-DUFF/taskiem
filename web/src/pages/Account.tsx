@@ -984,9 +984,7 @@ export function Invitations({
           </Row>
         ))}
       </Items>
-      <p className="hint">
-        Once accepted, choose the organisation when you sign in.
-      </p>
+      <p className="hint">Accept, and the business opens. To come back here, press its name and choose You.</p>
     </section>
   );
 }

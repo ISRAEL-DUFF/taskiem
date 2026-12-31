@@ -6,6 +6,7 @@ import { passkeysSupported } from "../passkeys";
 import { useAction, ErrorBox } from "../ui";
 import { AddEmail, Passkeys } from "./Account";
 import { ChangePassword } from "./Password";
+import { useSwitch } from "./Switch";
 
 // A way to sign in on a new phone (docs/spec/taskiem-for-everyone.md §5.4;
 // founder, 25 November 2026). A code to a phone proves only that someone
@@ -80,9 +81,11 @@ export function SignInWays() {
 }
 
 /** The step a person new to the apps takes before a business opens: it
- * cannot be skipped; signing out is the only other way. */
+ * cannot be skipped; their own side (You), or signing out, is the only
+ * other way. */
 export function SignInWayStep() {
   const { me, logout } = useAuth();
+  const sw = useSwitch();
   return (
     <div className="login card sign-in-way-step" style={{ maxWidth: 640 }} data-testid="sign-in-way-step">
       <h1>Add a way to sign in on a new phone</h1>
@@ -90,7 +93,11 @@ export function SignInWayStep() {
         {SIGN_IN_WAY_WHY} Before {me?.tenant_name || "your business"} opens, add one of these: an email, a password or a passkey.
       </p>
       <SignInWays />
-      <p>
+      <ErrorBox error={sw.error} />
+      <p className="row-actions">
+        <button type="button" disabled={sw.busy} onClick={() => sw.go("you")} data-testid="way-step-you">
+          Back to your own chats
+        </button>
         <button type="button" onClick={() => void logout()}>
           Sign out
         </button>

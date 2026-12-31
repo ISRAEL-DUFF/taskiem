@@ -713,8 +713,7 @@ func (p Payload) For(t Target) Payload {
 			// A customer's name, or their number, is theirs: not on a locked screen.
 			p.Title, p.Body = "Taskiem", "A customer wrote"
 		case KindYou:
-			// Which businesses a person deals with is theirs too.
-			p.Title, p.Body = "Taskiem", "A business wrote to you"
+			p.Title, p.Body = "Taskiem", youHidden(p.Link)
 		case KindPerson:
 			// And whom they chat with.
 			p.Title, p.Body = "Taskiem", "Someone wrote to you"
@@ -730,6 +729,27 @@ func (p Payload) For(t Target) Payload {
 		}
 	}
 	return p
+}
+
+// youHidden is what a person's own notification says with its words
+// hidden, by where it opens: which business wrote, how much came in or
+// what an answer says is theirs, but that it is about their money, and not
+// a chat, is said, so that a withdrawal that failed is looked for in the
+// right place.
+func youHidden(link string) string {
+	path, _, _ := strings.Cut(link, "?")
+	in := func(p string) bool { return path == p || strings.HasPrefix(path, p+"/") }
+	switch {
+	case in("/you/chats"):
+		return "A business wrote to you"
+	case in("/you/wallet"), in("/you/payments"), in("/you/pay"), in("/wallet"):
+		return "Something about your wallet"
+	case in("/you/help"):
+		return "Taskiem answered you"
+	case in("/you/settings"):
+		return "Something about your account"
+	}
+	return "Something needs you"
 }
 
 // --- the queue (migration 00446) ---

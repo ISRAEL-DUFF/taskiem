@@ -30,6 +30,7 @@ export function AskNew({ phone, busy, error, onNew, onMine, onBack }: { phone: s
           Yes, it's new to me
         </button>
       </p>
+      <p className="hint">Yes takes the number off the old account and starts a new one for you. If the old account is yours, don't press it: its chats and orders would not come with you.</p>
       <p>
         <button type="button" style={{ width: "100%" }} disabled={busy} onClick={onMine}>
           No, it's still mine
@@ -52,12 +53,13 @@ export function NoWay({ support, onAsk }: { support?: string; onAsk: () => void 
       <p className="way-in-line">
         A code is not enough to show the account is yours, and it has no other way to prove it. Its chats and orders stay hidden until it has one.
       </p>
-      <p>Still have your old phone? Sign in on it and add an email or a passkey in Settings, then come back here.</p>
+      <p>Still signed in on your old phone? Your chats and orders are there. In Settings, open Help and ask a person at Taskiem to help you open the account here.</p>
       {support && (
         <p>
           If not, write to <a href={`mailto:${support}`}>{support}</a> and we'll help you.
         </p>
       )}
+      {!support && <p>If not, ask someone you know who uses Taskiem to write to us in Help, with this number.</p>}
       <p className="hint way-in-other">
         <button type="button" className="link" onClick={onAsk}>
           Back

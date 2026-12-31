@@ -125,7 +125,7 @@ export function YouNotificationsCard() {
   return (
     <section className="card" aria-labelledby="you-notify" data-testid="you-notifications">
       <h2 id="you-notify">Notifications</h2>
-      <p className="hint">What businesses and people may notify you about on your phone.</p>
+      <p className="hint">What businesses, people and your wallet may notify you about, on your phone and this browser.</p>
       {!n && !view.error && <Skeleton rows={1} label="Loading your notifications…" />}
       <ErrorBox error={view.error ?? act.error} />
       {n &&
@@ -588,11 +588,17 @@ export function DeleteAccountPage() {
       <section className="card" aria-labelledby="delete-what" data-testid="delete-what">
         <h2 id="delete-what">What happens</h2>
         <ul className="you-delete-list">
-          <li>Your chats, saved addresses, photo and settings are deleted, and you are signed out everywhere.</li>
+          <li>Your chats, groups, contacts, saved addresses, saved things, photo, PIN and settings are deleted, and you are signed out everywhere.</li>
+          <li>Your Taskiem wallet closes, if you have one. Take all its money out first, and tell anyone who pays into it to stop: money sent to its account number afterwards does not reach you.</li>
           <li>Each business you chat with is told only “This customer left Taskiem”, and can't message you any more.</li>
           <li>Businesses keep their own records of your orders and invoices. To ask one to erase them, ask it in its chat first: see <Link to="/you/settings/privacy">Privacy</Link>.</li>
           <li>It can't be undone. To use Taskiem again you start a new account.</li>
         </ul>
+        {!!me?.businesses?.length && (
+          <p className="notice" role="note" data-testid="delete-leave-first">
+            You are in {me.businesses.length === 1 ? me.businesses[0]?.name : `${me.businesses.length} businesses`}. Leave {me.businesses.length === 1 ? "it" : "them"} first: an account in a business can't be deleted.
+          </p>
+        )}
       </section>
       {blocked ? (
         <section className="card" aria-labelledby="delete-blocked" data-testid="delete-blocked">

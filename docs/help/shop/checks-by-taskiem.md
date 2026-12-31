@@ -8,7 +8,7 @@ who_can_see: [owner, admin]
 who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, chat]
-sources: [web/src/pages/StorefrontTrust.tsx, web/src/pages/Storefront.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/trust.ts, api/trust.go, api/moderation.go, api/whatsapp_storefront.go, api/chat_publish.go, engine/storefront/store.go, engine/publicweb/report.go, engine/access/access.go, engine/lang/messages/en.json]
+sources: [web/src/pages/StorefrontTrust.tsx, web/src/pages/Storefront.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/trust.ts, api/trust.go, api/moderation.go, api/trust_forms.go, api/discover.go, api/ops_contact.go, api/ops_channels.go, api/ops_keys.go, api/ops_queue.go, api/whatsapp_storefront.go, api/chat_publish.go, engine/storefront/store.go, engine/publicweb/report.go, engine/access/access.go, engine/lang/messages/en.json]
 verified: 498722b4b
 ---
 
@@ -112,7 +112,7 @@ This is not on the phone. Do it on the web.
 
 You cannot do this by typing. Do it on the web.
 
-**What happens next:** you see "Sent for review". A person at Taskiem checks it, usually within a working day. Owners and admins who linked WhatsApp or Telegram are told there. If nobody linked one, look under **Trust** again. When it is approved:
+**What happens next:** you see "Sent for review". A person at Taskiem checks it, usually within a working day. Owners and admins are told in the bell, and on WhatsApp or Telegram if they linked one. When it is approved:
 
 - your page shows **Verified business**
 - customers can pay when they order, if your plan has it
@@ -203,15 +203,25 @@ You cannot do this by typing. Do it on the web.
 
 ## Messages it sends
 
-Owners and admins are told on WhatsApp or Telegram, if they linked one, when:
+Every owner and admin of the business is told in the bell, on the web and in the app. Those who linked WhatsApp or Telegram get the same words there, with a link. It comes when Taskiem stops something, has checked something, or gives something back:
 
-- the first check is done: "Your page is live" or "Your page needs changes"
-- the business is verified, or could not be
-- the page is suspended, or is back
-- an appeal is turned down
-- orders are paused.
+| What it is about | What it says |
+| --- | --- |
+| The first check | "Your page is live" or "Your page needs changes" |
+| Verifying the business | "Your business is verified", "Your business could not be verified" or "Your business is no longer verified" |
+| Your page | "Your page is suspended" or "Your page is back" |
+| Orders | "Orders on your page are paused" or "Your shop has stopped taking orders" |
+| One photo | "A photo of yours was taken down" or "A photo of yours is allowed again" |
+| Discover | "Your listing was taken out of Discover" or "Your listing is back in Discover" |
+| A form | "Your form is stopped" or "Your form is back" |
+| Offers to customers | "Your offers to customers are stopped" or "You can send offers again" |
+| Connecting with businesses | "You can't ask new businesses to connect for now" or "You can ask businesses to connect again" |
+| Your own WhatsApp number | "Your own WhatsApp number is switched off" or "You can use your own WhatsApp number again" |
+| A key for a program | "Taskiem turned off one of your API keys" |
 
-There is no email about these. Customers are not told.
+You are also told when an appeal is turned down. When a person at Taskiem stops something, the message nearly always says why. Press it to open the page it is about. If you do not agree, appeal for your page, or write to a person at Taskiem under **Help** for the rest.
+
+There is no email about these. Other staff and your customers are not told.
 
 ## If something goes wrong
 
@@ -259,3 +269,4 @@ There is no email about these. Customers are not told.
 - Order forms (`shop/order-forms`): when customers pay.
 - Ratings (`shop/ratings`): report a rating that breaks the rules.
 - Discover (`shop/discover`): being found by customers.
+- Talk to a person at Taskiem (`you/talk-to-a-person`): when something other than your page was stopped.

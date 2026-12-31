@@ -112,6 +112,7 @@ void main() {
       expect(find.textContaining('PIN'), findsNothing, reason: 'the PIN is no way to sign in');
       expect(find.text('Not now'), findsNothing, reason: 'it cannot be skipped');
       expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Back to your own chats'), findsOneWidget, reason: 'no dead end');
       if (mode == TkMode.light) await looks(t, 'sign-in-way-step');
       await snap(t, 'sign-in-way-step-${mode.name}');
 

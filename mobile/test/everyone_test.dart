@@ -391,7 +391,7 @@ void main() {
 
     server.answers['POST /v1/me/start'] = () => _json({'tenant_id': 'w9', 'kind': 'workflows', 'name': 'Tolu’s workflows', 'user_id': 'u1', 'token': 'tok-w'}, 201);
     await press(t, 'Workflows');
-    expect(find.text('Left empty, it\'s called “Tolu Ade\'s workflows”. You can rename it later.'), findsOneWidget);
+    expect(find.text('Left empty, it\'s called “Tolu Ade\'s workflows”. The name can\'t be changed later.'), findsOneWidget);
     await typeIn(t, find.byKey(const ValueKey('workflows-name')), '');
     await press(t, 'Start workflows');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/start').body, {'kind': 'workflows'});

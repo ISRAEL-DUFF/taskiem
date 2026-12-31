@@ -248,3 +248,26 @@ func TestSendDoesNotFollowARedirect(t *testing.T) {
 		t.Errorf("a redirect: %v, followed %d times", out, len(other.got))
 	}
 }
+
+// With the words hidden, a person's own notification still says what it is
+// about, so that a withdrawal that failed is not looked for in a chat.
+func TestForYouHidesTheWordsButSaysWhat(t *testing.T) {
+	for link, want := range map[string]string{
+		"/you/chats/abc":         "A business wrote to you",
+		"/you/wallet":            "Something about your wallet",
+		"/wallet":                "Something about your wallet",
+		"/you/payments/x?from=y": "Something about your wallet",
+		"/you/help/12":           "Taskiem answered you",
+		"/you/settings/standing": "Something about your account",
+		"/you":                   "Something needs you",
+		"":                       "Something needs you",
+	} {
+		p := Payload{Kind: KindYou, Title: "Withdrawal", Body: "₦5,000 not sent to GTBank ••6789", Link: link}
+		if q := p.For(Target{Preview: false}); q.Title != "Taskiem" || q.Body != want {
+			t.Errorf("%q: %q %q, want %q", link, q.Title, q.Body, want)
+		}
+		if q := p.For(Target{Preview: true}); q.Body != p.Body {
+			t.Errorf("%q with the preview on: %q", link, q.Body)
+		}
+	}
+}

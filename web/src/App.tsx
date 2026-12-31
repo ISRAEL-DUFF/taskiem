@@ -36,7 +36,7 @@ import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
 import {
   ChatOnYou,
-  MoneyOnYou,
+  MoneyOnYou, PageOnYou,
   SecondProofElsewhere,
   SecondProofPage,
   YouApp,
@@ -1009,6 +1009,7 @@ function SignedIn() {
                     <Route path="/you/help/:id" element={<HelpCase />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
+                    <Route path="/you/*" element={<PageOnYou />} />
                     <Route
                       path="/you"
                       element={

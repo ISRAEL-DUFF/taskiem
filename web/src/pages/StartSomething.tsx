@@ -107,7 +107,7 @@ export function StartSomething() {
           </>
         )}
         {what === "workflows" && (
-          <Field label="Name (you can leave it empty)" hint={`Left empty, it's called “${person ? `${person}'s workflows` : "My workflows"}”. You can rename it later.`}>
+          <Field label="Name (you can leave it empty)" hint={`Left empty, it's called “${person ? `${person}'s workflows` : "My workflows"}”. The name can't be changed later.`}>
             <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} autoFocus />
           </Field>
         )}

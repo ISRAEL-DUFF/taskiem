@@ -109,7 +109,7 @@ export function deleteBlocked(e: unknown): { title: string; line: string; busine
       line: "Your account runs a business, so it can't be deleted yet. Its records name you as its owner.",
       businesses,
       steps: [
-        "Make someone else its owner: switch to the business, open Members and give another person the owner role.",
+        "Make someone else its owner: switch to the business, open Members & keys and give another person the owner role.",
         "Then ask them to remove you from the business.",
         "Come back here and delete your account.",
       ],

@@ -95,7 +95,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
           ],
         ),
         if (_kind == 'business') ...[
-          TkFormGroup(children: [TkKitField(key: const ValueKey('business-name'), label: 'Business name', child: TkTextBox(controller: _name, max: 120))]),
+          TkFormGroup(children: [TkKitField(key: const ValueKey('business-name'), label: 'Business name', child: TkTextBox(controller: _name, max: 80))]),
           TkSection(
             title: 'What does your business do?',
             inset: 56,
@@ -119,8 +119,8 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
               TkKitField(
                 key: const ValueKey('workflows-name'),
                 label: 'Name (you can leave it empty)',
-                hint: 'Left empty, it\'s called “${person == null || person.isEmpty ? 'My workflows' : '$person\'s workflows'}”. You can rename it later.',
-                child: TkTextBox(controller: _name, max: 120),
+                hint: 'Left empty, it\'s called “${person == null || person.isEmpty ? 'My workflows' : '$person\'s workflows'}”. The name can\'t be changed later.',
+                child: TkTextBox(controller: _name, max: 80),
               ),
             ],
           ),

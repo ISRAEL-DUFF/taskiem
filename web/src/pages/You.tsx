@@ -263,6 +263,24 @@ export function MoneyOnYou() {
   );
 }
 
+/** Any other page of You (/you/orders, /you/settings… from an email's or a
+ * notification's link) opened in a business's session: it is the person's
+ * own, so they move there by their own tap. */
+export function PageOnYou() {
+  const loc = useLocation();
+  const sw = useSwitch(loc.pathname + loc.search);
+  return (
+    <section className="card" data-testid="page-on-you">
+      <h1>A page of your own</h1>
+      <p>This page is on your own side of Taskiem (You), not in this business.</p>
+      <button type="button" className="primary" disabled={sw.busy} onClick={() => sw.go("you")} data-testid="open-on-you">
+        Open it on You
+      </button>
+      <ErrorBox error={sw.error} />
+    </section>
+  );
+}
+
 /** The chat list's place, Start something, and what waits for the person. */
 function YouHome() {
   const { me, refresh } = useAuth();

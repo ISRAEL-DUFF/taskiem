@@ -659,7 +659,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             children: [
               // Each as a row, said whole (the review, 22 December 2026).
               for (final (icon, title, sub) in const [
-                ('b-trash', 'Your things are deleted', 'Your chats, saved addresses, photo and notification choices; you are signed out everywhere'),
+                ('b-trash', 'Your things are deleted', 'Your chats, groups, contacts, saved addresses, saved things, photo, PIN and settings; you are signed out everywhere'),
+                ('b-wallet', 'Your Taskiem wallet closes', 'Take all its money out first, and tell anyone who pays into it to stop: money sent to its account number afterwards does not reach you'),
                 ('b-store', 'Each business you chat with is told', '“This customer left Taskiem.”'),
                 ('b-file', 'Businesses keep their own records', 'Of your orders and chats, as the law asks of them. To have those erased, ask each one first (Privacy)'),
               ])
