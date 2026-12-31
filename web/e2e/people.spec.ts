@@ -344,7 +344,7 @@ test("a scam is held, a warned message is marked, block and report, and Nobody r
   // Block and report: the consent sheet says the last 20 messages go.
   await ada.page.getByTestId("request-block").click();
   const rep = ada.page.getByTestId("people-report-sheet");
-  await expect(rep).toContainText("Send the last 20 messages of this chat to Taskiem's moderators");
+  await expect(rep).toContainText("Send the last 20 messages of this chat, with their photos and files, to Taskiem's moderators");
   await rep.getByLabel("A scam or fraud").check();
   await check(ada.page, "block and report", 390);
   await expect(rep.getByTestId("people-report-send")).toBeDisabled();
