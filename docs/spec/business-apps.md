@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. Not built yet: A5.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover and Telegram are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). Not built yet: WhatsApp, a yes in advance for repeated payments, and apps inside a business.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -194,9 +194,29 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 
 ![On Telegram: buttons in the chat, and pages that open inside Telegram](business-apps/18-telegram-light.webp)
 
-27. The same commands, later, with the best each chat app has (buttons, lists, pages of its own), not words only.
-    **No PIN, Taskiem's or a company's, is ever a message in a chat** (decided by the founder). A message passes through the chat app and can show in a notification, whatever is deleted afterwards. Telegram opens a Taskiem page inside Telegram; WhatsApp opens a Flow with a passcode box, whose answer is encrypted to our server and is never written in the chat. Before it is built, Meta's rules must be read for a PIN in a Flow and for AI assistants; if a PIN is not allowed, it opens Taskiem.
+27. The same commands, with the best each chat app has (buttons, lists, pages of its own), not words only.
+    **No PIN, Taskiem's or a company's, is ever a message in a chat** (decided by the founder). A message passes through the chat app and can show in a notification, whatever is deleted afterwards. Telegram opens a Taskiem page inside Telegram; WhatsApp opens a Flow with a passcode box, whose answer is encrypted to our server and is never written in the chat. Meta's rules on both a PIN in a Flow and AI assistants are below; if Meta does not allow the PIN, it opens Taskiem.
     A PIN someone types in the chat by mistake is never accepted nor kept: on Telegram the message is deleted, on WhatsApp they are asked to delete it, and both are pointed to the page.
+
+**On Telegram (built).** The bot answers `/gorro` and the person's own words with the card as a picture (the same facts, drawn by Taskiem) and buttons under it. A button that only asks or answers works in the chat. One that needs filling in, a PIN or a payment opens a page inside Telegram: `/tg/app/gorro`, `/tg/card/…`, `/tg/apps` and `/tg/find`, made of the same parts as the web chat. Such a page is signed in by what Telegram signed and nothing else ([Telegram](../telegram.md#security-model)). What was finished there comes back to the chat as a card. A later answer, a payment's news and a message an app starts go to where the person last used that app, so nobody is told twice.
+
+**On WhatsApp (drawn, not built).**
+
+![On WhatsApp: buttons, a list, and one form for the details and the PIN](business-apps/19-whatsapp-light.webp)
+
+- **In the chat:** the same picture card, with up to three buttons (WhatsApp's limit). **More** opens a list of up to ten.
+- **To fill in or pay:** WhatsApp does not put a form's button beside other buttons, so **Save** is answered by a line with **Fill it in**. One form then asks the details, shows what will be paid and takes the PIN, so there is one opening and not three.
+- **A later answer** comes to the chat only within 24 hours of the person's last message. After that it needs a message Meta approved beforehand, which costs money, or it goes to Taskiem.
+
+What Meta's rules say (read on 31 December 2026; [terms](https://www.facebook.com/legal/Meta-Terms-for-WhatsApp-Business-Platform) of 23 September 2026, [messaging policy](https://whatsappbusiness.com/policy/) of 1 January 2026):
+
+| Question | What they say | What we do |
+| --- | --- | --- |
+| A PIN in a form | Forms have a passcode box, and what is typed there is left out of the message the form sends back. The policy forbids asking for full card numbers, bank account numbers, ID numbers "or other sensitive identifiers"; it does not name PINs | Use the passcode box, only in a form. The words leave room, so ask Meta before it is live, and keep "Open Taskiem" ready in its place |
+| Card, account and ID numbers | Not to be asked for or shared in full | A company's form field for one is not offered on WhatsApp: it opens Taskiem. An answer's account number is shown by its last four digits |
+| AI assistants | Forbidden where AI is "the primary (rather than incidental or ancillary) functionality", as Meta alone decides. Countries where Meta must allow them are listed; Nigeria is not one | Commands, buttons and lists come first and work without AI. AI only reads what a person meant, and there is no general conversation on WhatsApp |
+| Lending and money | "Payday loans, paycheck advances, peer-to-peer lending, debt collection" may not be traded, nor "real, virtual, or fake currency". Savings, wallets and transfers are not named | A lender's commands, and its reminders to repay, are not offered on WhatsApp until Meta has said yes; they stay in Taskiem and on Telegram. The drawing shows a loan as it would be after that yes |
+| Several companies on Taskiem's one number | No speaking "in the voice of another business or entity without permission", and no renting the platform out | Taskiem speaks, and names whose answer it is. Each company agrees to it when it turns WhatsApp on |
 
 ### 6.8 The company's side
 
@@ -801,7 +821,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** (built) | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** (built) | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
-| **A5. Further** | Apps in Discover (built: §6.10); WhatsApp and Telegram with their own buttons, lists and pages, not words only (Telegram drawn: `18-telegram`); yes in advance for repeated payments; apps inside a business | | M |
+| **A5. Further** | Apps in Discover (built: §6.10); Telegram with its own buttons, pictures and pages (built: §6.7); the same on WhatsApp; yes in advance for repeated payments; apps inside a business | | M |
 
 **What A1 to A4 leave for later:**
 

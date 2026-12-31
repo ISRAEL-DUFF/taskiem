@@ -18,6 +18,8 @@ DARK = dict(bg='#0b0d0c', text='#e9edef', muted='#8f9d97', line='#25302b', soft=
 T = LIGHT
 P = {
  'win':'<rect x="4" y="5" width="16" height="14" rx="2.500"/><path d="M4 9.500h16"/>',
+ 'reply':'<path d="M9 7l-5 5 5 5M4 12h9c4 0 6.500 2 7 6"/>',
+ 'menu':'<path d="M9 7h11M9 12h11M9 17h11M4.500 7v.1M4.500 12v.1M4.500 17v.1"/>',
  'find':'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
  'pin':'<path d="M12 21c4-4.500 6.500-7.700 6.500-11a6.500 6.500 0 0 0-13 0c0 3.300 2.500 6.500 6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
  'chat':'<path d="M5 5h14v11h-8l-4 3.500V16H5z"/>',
@@ -375,11 +377,43 @@ def t_done():
     done = f'<div style="background:{T["paper"]};padding:16px">{small(gorro(28),"Gorro")}<div style="display:flex;justify-content:space-between;align-items:center"><div>{big("₦5,000")}<div style="font-size:15px;color:{T["muted"]};margin-top:3px">Saved for Rent</div></div>{stamp("Paid",T["good"])}</div>{bar(40)}</div>'
     bike = f'<div style="background:{T["paper"]};padding:16px">{small(SWIFT(28),"SwiftGo")}{big("Musa is 4 minutes away",20)}<div style="height:6px"></div>{kv("Bike","Red Bajaj")}{kv("Number","ABC 12 XY")}</div>'
     return tg(tg_them('₦40,000 of ₦100,000, by March',[[('Receipt',1),('Save again',1)]],done,'10:05') + tg_me('bike from Bodija to Ring Road','10:20') + tg_them('Bodija to Ring Road, ₦1,200',[[('Follow it',1),('Call Musa',0)],[('Cancel the ride',0)]],bike,'10:21'))
+# ---------- WhatsApp (A5): its own buttons, lists and forms. Three buttons to a message, or one that opens a form ----------
+WAL = dict(bar='#ffffff', wall='#efeae2', mine='#d9fdd3', them='#ffffff', go='#008069', fill='#1daa61', fillText='#ffffff')
+WAD = dict(bar='#0b141a', wall='#0b141a', mine='#144d37', them='#1f2c33', go='#21c063', fill='#21c063', fillText='#0b141a')
+def W(k): return (WAL if T is LIGHT else WAD)[k]
+def wa_head(): return f'<div style="height:58px;background:{W("bar")};display:flex;align-items:center;gap:11px;padding:0 12px;border-bottom:1px solid {T["line"]}">{ic("back",24,T["text"],2.2)}{tsk(38)}<div style="font:600 17px Inter">Taskiem</div></div>'
+def wa_box(): return f'<div style="position:absolute;left:8px;right:8px;bottom:12px;display:flex;gap:7px;z-index:3"><div style="flex:1;height:46px;border-radius:23px;background:{W("them")};display:flex;align-items:center;padding:0 16px;color:{T["muted"]};font-size:16px">Message</div><div style="width:46px;height:46px;border-radius:50%;background:{W("fill")};display:flex;align-items:center;justify-content:center">{ic("mic",22,W("fillText"))}</div></div>'
+def wa_me(t, at='10:02'): return f'<div style="display:flex;justify-content:flex-end;margin:9px 10px 0 70px"><div style="background:{W("mine")};border-radius:11px 11px 3px 11px;padding:7px 10px;font-size:15.5px">{t} <span style="font-size:11.5px;color:{T["muted"]};margin-left:5px">{at}</span></div></div>'
+def wa_them(body, keys=(), pic='', at='10:02', w=316):
+    img = f'<div style="padding:4px 4px 0"><div style="border-radius:9px;overflow:hidden">{pic}</div></div>' if pic else ''
+    ks = ''.join(f'<div style="height:44px;border-top:1px solid {T["line"]};color:{W("go")};display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px Inter">{ic(i,17,W("go"),2) if i else ""}{t}</div>' for t, i in keys)
+    return f'<div style="margin:9px 0 0 10px;width:{w}px;background:{W("them")};border-radius:11px 11px 11px 3px;overflow:hidden">{img}<div style="padding:8px 11px 9px;font-size:15.5px;line-height:1.42;overflow:hidden">{body}<span style="float:right;font-size:11.5px;color:{T["muted"]};margin:5px 0 0 8px">{at}</span></div>{ks}</div>'
+def wapp(body, over=''): return screen(f'<div style="position:absolute;inset:0;background:{W("wall")}"></div><div style="position:relative">{wa_head()}{body}</div>', wa_box() + over)
+def wa_sheet(title, body, h, foot=''):
+    top = f'<div style="display:flex;align-items:center;height:56px;padding:0 16px;border-bottom:1px solid {T["line"]}">{ic("x",22)}<div style="flex:1;text-align:center;font:600 16.5px Inter">{title}</div><span style="width:22px"></span></div>'
+    return f'<div style="position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:4"></div><div style="position:absolute;left:0;right:0;bottom:0;height:{h}px;background:{T["bg"]};border-radius:18px 18px 0 0;z-index:5;overflow:hidden">{top}<div style="padding:4px 18px">{body}</div>{foot}</div>'
+def wa_go(t): return f'<div style="position:absolute;left:16px;right:16px;bottom:14px;text-align:center"><div style="height:48px;border-radius:24px;background:{W("fill")};color:{W("fillText")};display:flex;align-items:center;justify-content:center;font:600 16px Inter">{t}</div><div style="font-size:12.5px;color:{T["muted"]};margin-top:10px">Managed by Taskiem</div></div>'
+def wa_in(label, v, on=False): return f'<div style="position:relative;margin-top:22px;height:54px;border-radius:9px;box-sizing:border-box;border:{"2px solid "+W("go") if on else "1px solid "+T["muted"]};display:flex;align-items:center;padding:0 14px;font-size:17px"><span style="position:absolute;top:-9px;left:10px;background:{T["bg"]};padding:0 5px;font-size:12.5px;color:{W("go") if on else T["muted"]}">{label}</span>{v}</div>'
+def wa_pick(t, on, sub=''): return f'<div style="display:flex;align-items:center;padding:11px 0;font-size:16px"><div style="flex:1">{t}{f"<div style=font-size:13.5px;margin-top:2px;color:{T['muted']}>{sub}</div>" if sub else ""}</div><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;border:{"6px solid "+W("go") if on else "2px solid "+T["muted"]}"></span></div>'
+def wa_home(): return wa_me('/gorro') + wa_them('<b>Gorro</b> · Checked by Taskiem',[('Save','reply'),('Withdraw','reply'),('More','menu')],tg_card())
+def v_chat(): return wapp(wa_home() + wa_me('Save','10:03') + wa_them('How much, and what for?',[('Fill it in','win')],at='10:03'))
+def v_more():
+    rows = [('Repay loan','₦21,000 is due on Friday',1),('Ajo','You are 6th',0),('Cluster','₦240,000 together',0),('Statement','This month',0),('Another app','FitZone, SwiftGo',0)]
+    return wapp(wa_home(), wa_sheet('Gorro', ''.join(wa_pick(a,o,b) for a,b,o in rows), 480, wa_go('Send')))
+def v_form(): return wapp(wa_home(), wa_sheet('Save with Gorro', wa_in('How much','₦5,000',True) + f'<div style="font:600 15.5px Inter;margin:24px 0 4px">What for</div>' + wa_pick('Everyday',0) + wa_pick('Rent',1,'₦35,000 of ₦100,000') + wa_pick('School fees',0), 640, wa_go('Go on')))
+def v_pin():
+    dots = '<span style="letter-spacing:7px;font-size:21px">••</span>'
+    return wapp(wa_home(), wa_sheet('Check and pay', f'<div style="font:600 27px DM Sans;margin-top:16px">₦5,000</div><div style="font-size:15px;color:{T["muted"]};margin:3px 0 12px">To Gorro Savings Limited</div>' + kv('For','Rent') + kv('From','Taskiem wallet, ₦18,400') + kv('Fee','Free') + wa_in('Your Taskiem PIN',dots,True) + f'<div style="font-size:13px;color:{T["muted"]};margin:7px 0 0 2px">It goes to Taskiem only. It is not in the chat.</div>', 640, wa_go('Pay ₦5,000')))
+def v_done():
+    done = f'<div style="background:{T["paper"]};padding:16px">{small(gorro(28),"Gorro")}<div style="display:flex;justify-content:space-between;align-items:center"><div>{big("₦5,000")}<div style="font-size:15px;color:{T["muted"]};margin-top:3px">Saved for Rent</div></div>{stamp("Paid",T["good"])}</div>{bar(40)}</div>'
+    bike = f'<div style="background:{T["paper"]};padding:16px">{small(SWIFT(28),"SwiftGo")}{big("Musa is 4 minutes away",20)}<div style="height:6px"></div>{kv("Bike","Red Bajaj")}{kv("Number","ABC 12 XY")}</div>'
+    return wapp(wa_them('₦40,000 of ₦100,000, by March',[('Receipt','reply'),('Save again','reply')],done,'10:05') + wa_me('/swiftgo Bodija to Ring Road','10:20') + wa_them('Bodija to Ring Road, ₦1,200',[('Where is Musa?','reply'),('Cancel the ride','reply')],bike,'10:21'))
+def v_slip(): return wapp(wa_me('gorro pin 4821','10:30') + wa_them('Please <b>delete that message</b>: hold it, then Delete for everyone.<br><br>We did not use it or keep it. A PIN is only ever typed in the form.',[('Open the form','win')],at='10:30') + wa_me('apps','10:41') + wa_them('You have 3 apps here.',[('Choose an app','menu')],at='10:41'))
 BOARDS = {
  '1-find-and-add': (s_type, s_add, s_link, s_cmds), '2-home-and-saving': (s_home, s_save, s_pin, s_saved), '3-withdraw-and-loans': (s_withdraw, s_gpin, s_loan, s_offer, s_due), '4-ajo-and-clusters': (s_ajo, s_newajo, s_group, s_cluster),
  '5-other-companies': (s_parcel, s_clinic, s_school, s_gym), '6-control-and-trouble': (s_apps, s_manage, s_gwrong, s_late, s_wait), '7-whatsapp': (s_wa,), '8-your-app': (w_app,), '9-connection': (w_conn,), '10-workflow': (w_flow,),
  '11-start': (w_start,), '12-versions': (w_versions,), '13-share': (w_share,), '14-finding-more': (s_out, s_biz, s_tray), '15-photo-open-closing': (s_photo, s_full, s_closing),
- '16-discover': (d_tab, d_apps, d_one, d_find, d_shop), '17-discover-listing': (w_listing,), '18-telegram': (t_start, t_chat, t_home, t_form, t_pin, t_done)}
+ '16-discover': (d_tab, d_apps, d_one, d_find, d_shop), '17-discover-listing': (w_listing,), '18-telegram': (t_start, t_chat, t_home, t_form, t_pin, t_done), '19-whatsapp': (v_chat, v_more, v_form, v_pin, v_done, v_slip)}
 CSS = f"@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin.ttf);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193}}@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin-ext.ttf);font-weight:100 900;unicode-range:U+0100-02FF,U+20A0-20CF}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin.ttf);font-weight:100 1000;unicode-range:U+0000-00FF,U+2000-206F}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin-ext.ttf);font-weight:100 1000;unicode-range:U+0100-02FF,U+20A0-20CF}}body{{margin:0}}"
 for mode, t in (('light', LIGHT), ('dark', DARK)):
     T = t
