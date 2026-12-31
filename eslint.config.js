@@ -28,6 +28,11 @@ export default tseslint.config(
     files: ["mobile/tool/*.mjs", "docs/store/*/*.mjs", "web/scripts/ocr-assets.mjs"],
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly" } },
   },
+  // The sample company service for business apps (examples/company-app) runs on Node.
+  {
+    files: ["examples/company-app/*.mjs"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", Buffer: "readonly", fetch: "readonly" } },
+  },
   // The explainer's renderer, the recordings and the how-to videos
   // (video/README.md) run on Node; the scenes'
   // timeline runs in Chromium.

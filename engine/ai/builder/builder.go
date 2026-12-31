@@ -566,8 +566,10 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 	// A workflow being modified keeps its own connectors in view.
 	var refs []string
 	seen := map[string]bool{}
+	inApp := namesApp(req.Goal)
 	if len(req.Base) > 0 {
 		if def, err := wd.Load(req.Base); err == nil {
+			inApp = inApp || def.Tool != nil && def.Tool.Audience() == wd.ToolForCustomers
 			var walk func(steps []*wd.Step)
 			walk = func(steps []*wd.Step) {
 				for _, st := range steps {
@@ -592,6 +594,12 @@ func (b *Builder) contextDoc(req Request, reg connector.Lookup) (map[string]any,
 		// link@1 works only between linked businesses: a business with
 		// none is not offered it (business links L6).
 		if strings.HasPrefix(r.Ref, "link@") && len(req.Context.Linked) == 0 {
+			continue
+		}
+		// app@1 works only where a person's command in the business's app
+		// starts the workflow (docs/spec/business-apps.md §9.5): any other
+		// workflow is not offered it.
+		if strings.HasPrefix(r.Ref, "app@") && !inApp {
 			continue
 		}
 		if !seen[r.Ref] {
