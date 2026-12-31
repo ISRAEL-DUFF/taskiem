@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [ecommerce, storefront]
 on: [web, phone, chat]
 sources: [web/src/pages/DeskAgents.tsx, web/src/lib/agents.ts, web/src/pages/Dispatch.tsx, mobile/lib/chat/riders_page.dart, api/desk_agents.go, api/dispatch.go, api/server.go, engine/dispatch/cash.go, engine/dispatch/door.go, engine/dispatch/statement.go, engine/dispatch/dispatch.go, engine/leaks/leaks.go, engine/lang/messages/en.json, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Cash with riders

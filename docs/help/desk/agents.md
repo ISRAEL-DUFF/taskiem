@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [ecommerce]
 on: [web, chat]
 sources: [web/src/pages/DeskAgents.tsx, web/src/lib/agents.ts, web/src/lib/daysleft.ts, web/src/App.tsx, web/src/lib/navGroups.ts, api/desk_agents.go, api/desk.go, api/dispatch.go, engine/riderstock/riderstock.go, engine/riderstock/days.go, engine/dispatch/dispatch.go, engine/riders/riders.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00446_push_everywhere.sql]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Agents who hold your stock

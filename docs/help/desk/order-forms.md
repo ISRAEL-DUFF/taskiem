@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [ecommerce, an order form on your shop or a page]
 on: [web]
 sources: [web/src/pages/Desk.tsx, web/src/pages/DeskMore.tsx, web/src/lib/desk.ts, web/src/lib/deskMore.ts, web/src/lib/orders.ts, web/src/pages/StorefrontForms.tsx, api/desk.go, api/moderation.go, api/dispatch_turn_on.go, engine/desk/desk.go, engine/access/access.go, engine/storefront/actions.go, engine/storefront/orders.go, engine/publicweb/forms.go, engine/publicweb/packages.go, engine/publicweb/status.go, engine/publicweb/templates/shared/shop.html]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Order forms on the desk

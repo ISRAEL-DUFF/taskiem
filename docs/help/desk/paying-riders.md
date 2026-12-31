@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, a Taskiem wallet to pay to a bank, a passkey or an authenticator app]
 on: [web, phone, chat]
 sources: [web/src/pages/Dispatch.tsx, web/src/lib/dispatch.ts, web/src/pages/StorefrontRiders.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/Approvals.tsx, web/src/pages/Workflows.tsx, mobile/lib/chat/riders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/dispatch_confirm.go, api/dispatch.go, api/server.go, engine/dispatch/payouts.go, engine/dispatch/confirm.go, engine/dispatch/paid_directly.go, engine/dispatch/door.go, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Paying riders

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, desk manager, sales person]
 needs: [ecommerce, an order form on the desk, a sales person on your team]
 on: [web, phone, chat]
 sources: [web/src/pages/Desk.tsx, web/src/pages/Areas.tsx, web/src/pages/Staff.tsx, web/src/pages/Members.tsx, web/src/App.tsx, web/src/lib/desk.ts, web/src/lib/areas.ts, web/src/lib/team.ts, web/src/lib/navGroups.ts, mobile/lib/app/sales_desk.dart, mobile/lib/main.dart, mobile/lib/chat/team_pages.dart, api/desk.go, api/desk_work.go, api/desk_briefing.go, api/money_digest.go, api/areas.go, api/auth.go, api/chat_confined.go, api/order_batch.go, engine/desk/desk.go, engine/desk/hours.go, engine/desk/briefing.go, engine/access/access.go, engine/areas/areas.go, engine/moneydigest/moneydigest.go, engine/notices/notices.go, engine/push/push.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # The order desk

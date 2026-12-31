@@ -9,7 +9,7 @@ who_can_change: [owner, admin, desk manager, sales person]
 needs: [ecommerce, an order confirmed on the desk, a rider]
 on: [web, phone, chat]
 sources: [web/src/pages/Desk.tsx, web/src/lib/desk.ts, mobile/lib/app/sales_desk.dart, api/desk.go, api/desk_work.go, api/dispatch.go, engine/desk/desk.go, engine/desk/hours.go, engine/dispatch/dispatch.go, engine/storefront/orders.go, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # When a delivery fails

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [ecommerce, an order form on the desk]
 on: [web]
 sources: [web/src/pages/DeskProfit.tsx, web/src/pages/Desk.tsx, web/src/lib/profit.ts, web/src/App.tsx, api/desk_profit.go, engine/desk/profit.go, engine/desk/funnel.go, engine/desk/hours.go, engine/desk/briefing.go, engine/storefront/outside.go, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Profit from the desk

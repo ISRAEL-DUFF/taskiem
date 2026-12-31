@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [ecommerce, an online shop page that is published]
 on: [web]
 sources: [web/src/pages/DeskProfit.tsx, web/src/lib/profit.ts, web/src/lib/desk.ts, web/src/App.tsx, api/desk_profit.go, engine/desk/profit.go, engine/publicweb/forms.go, engine/publicweb/oneproduct.go, engine/publicweb/storefront.go, engine/storefront/inbox.go, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Adverts and marketers

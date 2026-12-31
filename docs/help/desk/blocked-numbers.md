@@ -9,7 +9,7 @@ who_can_change: [owner, admin, desk manager]
 needs: [ecommerce, an order form on the desk]
 on: [web]
 sources: [web/src/pages/Desk.tsx, web/src/lib/desk.ts, mobile/lib/app/sales_desk.dart, api/desk.go, api/desk_work.go, engine/desk/desk.go, engine/access/access.go]
-verified: 7fb704e6e
+verified: 5be429cbd
 ---
 
 # Blocked numbers
