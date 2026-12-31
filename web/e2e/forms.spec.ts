@@ -66,15 +66,17 @@ test("an owner builds a members form in the canvas, finds it on Forms and fills 
 
   // The Forms page lists it, live.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Forms", exact: true }).click();
-  const card = page.getByRole("article", { name: "Leave request" }).first();
-  await expect(card.getByText("live", { exact: true })).toBeVisible();
-  await expect(card.getByText("Members, in the app")).toBeVisible();
+  const row = page.getByTestId("form-row").filter({ hasText: "Leave requestLive" });
+  await expect(row).toContainText("Taking answers");
+  await expect(row).toContainText("Members, in the app");
   await shot(page, "forms");
   const vs = await axe(page);
   expect(vs, describe("/forms", vs)).toEqual([]);
 
-  // The member fills it in, in the app.
-  await card.getByRole("link", { name: /\/forms\// }).click();
+  // Its own page has the link; the member fills it in, in the app.
+  await row.getByRole("link", { name: "Leave request", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Share it" }).getByText(/\/forms\/[0-9a-f-]+$/)).toBeVisible();
+  await page.getByRole("link", { name: "Fill it in" }).click();
   await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 1, name: "Leave request" })).toBeVisible();
   await expect(page.getByLabel(/Full name/)).toHaveValue("Owner");
@@ -92,9 +94,9 @@ test("an owner builds a members form in the canvas, finds it on Forms and fills 
 
   // Its answers are on the Forms page, with the run.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Forms", exact: true }).click();
-  await page.getByRole("article", { name: "Leave request" }).first().getByRole("link", { name: "See the answers" }).click();
-  const row = page.getByTestId("submission").filter({ hasText: ref });
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: `See the answers to ${ref}` }).click();
+  await page.getByTestId("form-row").filter({ hasText: "Leave requestLive" }).getByRole("link", { name: "Answers Leave request" }).click();
+  const answer = page.getByTestId("submission").filter({ hasText: ref });
+  await expect(answer).toBeVisible();
+  await answer.getByRole("button", { name: `See the answers to ${ref}` }).click();
   await expect(page.getByRole("dialog").getByText("Family wedding in Enugu")).toBeVisible();
 });

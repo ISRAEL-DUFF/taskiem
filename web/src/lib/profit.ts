@@ -317,8 +317,27 @@ export function moneyWords(f: ProfitFigures, costs: boolean, dim: ProfitDim): st
   const lines = moneyLines(f, costs, dim)
     .filter(([, v]) => v !== "₦0")
     .map(([n, v]) => `${n} ${v}`);
-  if (f.average_kobo !== undefined && lines[0]?.startsWith("Sales")) lines.splice(1, 0, `Average order ${wholeNaira(f.average_kobo)}`);
+  if (averageWords(f) && lines[0]?.startsWith("Sales")) lines.splice(1, 0, averageWords(f));
   return [...units, ...lines].join(" · ");
+}
+
+/** "Average order ₦3,250"; "" with none delivered. */
+export const averageWords = (f: ProfitFigures) => (f.average_kobo === undefined ? "" : `Average order ${wholeNaira(f.average_kobo)}`);
+
+/** All that was spent on a row, and each part of it in words, for the
+ * Profit page's tables; none of a product's but its goods. */
+export function spentOn(f: ProfitFigures, dim: ProfitDim): { kobo: number; words: string } {
+  const parts: [string, number][] =
+    dim === "products"
+      ? [["Goods", f.goods_kobo]]
+      : [
+          ["Goods", f.goods_kobo],
+          ["Delivery", f.delivery_kobo],
+          ["Adverts", dim === "sources" ? f.adverts_kobo : 0],
+          ["Sales people", f.commission_kobo],
+        ];
+  const some = parts.filter(([, k]) => k !== 0);
+  return { kobo: some.reduce((n, [, k]) => n + k, 0), words: some.map(([n, k]) => `${n} ${nairaShort(k)}`).join(" · ") };
 }
 
 /** An average to the naira: its kobo say nothing. */

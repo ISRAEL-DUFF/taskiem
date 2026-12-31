@@ -5,6 +5,7 @@ import { nairaShort, typedKobo } from "../lib/agents";
 import {
   PROFIT_DIMS,
   adLines,
+  averageWords,
   cancelWords,
   codeWords,
   countWords,
@@ -21,6 +22,8 @@ import {
   repeatWords,
   rowName,
   speedTiles,
+  spentOn,
+  pct,
   ruleTyped,
   ruleValue,
   ruleWords,
@@ -45,6 +48,9 @@ import {
   type ReasonShare,
   type SourcesView,
 } from "../lib/profit";
+import { RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 
 // E-commerce > Profit (docs/ecommerce.md): what the desk made in a period,
@@ -66,13 +72,15 @@ export function DeskProfitPage() {
   const data = view.data;
   const p = data?.profit;
   const money = can("invoice.read");
+  const wide = useMediaQuery(COLUMNS_FROM);
   return (
     <>
       <PageHeader
         title="Profit"
         description="What your order desk made: what buyers paid for the orders delivered, less the goods, delivery, adverts and what your sales people earned."
       />
-      <Field label="Period">
+      <div className="profit-period">
+        <Field label="Period">
         <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {PERIODS.map(([d, words]) => (
             <option key={d} value={d}>
@@ -80,7 +88,8 @@ export function DeskProfitPage() {
             </option>
           ))}
         </select>
-      </Field>
+        </Field>
+      </div>
       <ErrorBox error={view.error} />
       {!p && !view.error && <Skeleton rows={5} label="Loading…" />}
       {p && data && nothingIn(p.total) && (
@@ -90,7 +99,7 @@ export function DeskProfitPage() {
       )}
       {p && data && !nothingIn(p.total) && (
         <>
-          <section aria-labelledby="profit-total-h" className="desk-forms">
+          <section aria-labelledby="profit-total-h" className="desk-forms profit-all">
             <h2 id="profit-total-h">In all</h2>
             <p className="sub" data-testid="profit-counts">
               {countWords(p.total)}
@@ -147,8 +156,10 @@ export function DeskProfitPage() {
               </p>
             )}
           </section>
-          <Reasons id="cancelled" title="Why orders were cancelled" list={p.cancel_reasons} words={cancelWords} one="order" />
-          <Reasons id="failed" title="Why deliveries failed" list={p.fail_reasons} words={failWords} one="delivery" more="deliveries" />
+          <div className="two-cols">
+            <Reasons id="cancelled" title="Why orders were cancelled" list={p.cancel_reasons} words={cancelWords} one="order" />
+            <Reasons id="failed" title="Why deliveries failed" list={p.fail_reasons} words={failWords} one="delivery" more="deliveries" />
+          </div>
           {p.total.orders === 0 && p.total.confirmed === 0 && p.total.delivered === 0 ? (
             <EmptyState icon="reports">No order reached your desk in this period, only what was spent on adverts.</EmptyState>
           ) : (
@@ -156,18 +167,22 @@ export function DeskProfitPage() {
               (p[dim] ?? []).length === 0 ? null : (
                 <section key={dim} aria-labelledby={`profit-by-${dim}-h`} className="desk-forms">
                   <h2 id={`profit-by-${dim}-h`}>{title}</h2>
-                  <Items label={title}>
-                    {(p[dim] ?? []).map((r) => (
-                      <Row
-                        key={r.key || "none"}
-                        letter={rowName(dim, r).charAt(0).toUpperCase()}
-                        title={rowName(dim, r)}
-                        testid={`profit-${dim}`}
-                        side={data.costs && dim !== "products" ? <span className={r.made_kobo < 0 ? "profit-side lost" : "profit-side"}>{madeWords(r.made_kobo)}</span> : undefined}
-                        sub={<RowLines dim={dim} r={r} costs={data.costs} />}
-                      />
-                    ))}
-                  </Items>
+                  {wide ? (
+                    <ProfitTable dim={dim} title={title} rows={p[dim] ?? []} costs={data.costs} />
+                  ) : (
+                    <Items label={title}>
+                      {(p[dim] ?? []).map((r) => (
+                        <Row
+                          key={r.key || "none"}
+                          letter={rowName(dim, r).charAt(0).toUpperCase()}
+                          title={rowName(dim, r)}
+                          testid={`profit-${dim}`}
+                          side={data.costs && dim !== "products" ? <span className={r.made_kobo < 0 ? "profit-side lost" : "profit-side"}>{madeWords(r.made_kobo)}</span> : undefined}
+                          sub={<RowLines dim={dim} r={r} costs={data.costs} />}
+                        />
+                      ))}
+                    </Items>
+                  )}
                 </section>
               ),
             )
@@ -175,9 +190,75 @@ export function DeskProfitPage() {
         </>
       )}
       {p && data?.funnel && <VisitFunnel funnel={data.funnel} periodFrom={p.from} />}
-      {money && <Commission onSet={view.reload} />}
-      <Sources money={money} onChange={view.reload} />
+      <div className={money ? "two-cols" : undefined}>
+        {money && <Commission onSet={view.reload} />}
+        <Sources money={money} onChange={view.reload} />
+      </div>
     </>
+  );
+}
+
+/** One way of looking at the profit, as a table on a computer: how its
+ * orders went, then its money. The figures are the rows' own (RowLines). */
+function ProfitTable({ dim, title, rows, costs }: { dim: ProfitDim; title: string; rows: ProfitRow[]; costs: boolean }) {
+  const riders = dim === "agents";
+  const codes = dim === "codes";
+  const made = costs && dim !== "products";
+  const of = (n: number, share: number | undefined, what: string) => (
+    <>
+      {n}
+      {share !== undefined && <span className="profit-share">{`${pct(share)} ${what}`}</span>}
+    </>
+  );
+  return (
+    <RowTable
+      caption={title}
+      first={{ products: "Product", people: "Sales person", states: "Area", agents: "Rider", sources: "Source", codes: "Code" }[dim]}
+      cols={[
+        ...(dim === "products" ? [{ label: "Sold", num: true, under: 860 as const }] : []),
+        ...(riders ? [] : [{ label: "Orders", num: true }, { label: "Confirmed", num: true }]),
+        { label: "Delivered", num: true },
+        ...(codes ? [{ label: "Taken off", num: true }] : [{ label: "Refused", num: true }]),
+        { label: "Sales", num: true },
+        ...(costs ? [{ label: "Spent", num: true }] : []),
+        ...(made ? [{ label: "Made", num: true }] : []),
+      ]}
+      rows={rows.map((r) => {
+        const spent = spentOn(r, dim);
+        const more = [timeWords(r, dim), averageWords(r), dim === "products" ? extraWords(r) : "", dim === "sources" ? repeatWords(r) : "", riders || dim === "states" ? topFailWords(r) : "", ...(dim === "sources" ? adLines(r) : []), costs ? spent.words : ""].filter(Boolean);
+        return {
+          id: r.key || "none",
+          title: rowName(dim, r),
+          testid: `profit-${dim}`,
+          sub: (
+            <>
+              {r.marketer && <span className="block">A marketer</span>}
+              {dim === "products" && !!r.units && <span className="then-860">{r.units} sold</span>}
+              {more.map((line) => (
+                <span key={line} className="block">
+                  {line}
+                </span>
+              ))}
+            </>
+          ),
+          cells: [
+            ...(dim === "products" ? [r.units ?? 0] : []),
+            ...(riders ? [] : [r.orders, of(r.confirmed, r.rates?.confirmation, "of answered")]),
+            of(r.delivered, r.rates?.delivery, riders ? "of taken" : "of confirmed"),
+            codes ? nairaShort(r.discount_kobo ?? 0) : r.came ? of(r.came.refused, r.rates?.refusal, "of sent out") : "–",
+            nairaShort(r.sales_kobo),
+            ...(costs ? [nairaShort(spent.kobo)] : []),
+            ...(made
+              ? [
+                  <span key="made" className={r.made_kobo < 0 ? "profit-side lost" : "profit-side"}>
+                    {r.made_kobo < 0 ? madeWords(r.made_kobo) : nairaShort(r.made_kobo)}
+                  </span>,
+                ]
+              : []),
+          ],
+        };
+      })}
+    />
   );
 }
 

@@ -28,7 +28,7 @@ import {
 } from "../lib/owing";
 import { toast } from "../toast";
 import { Icon } from "../icons";
-import { ErrorBox } from "../ui";
+import { ErrorBox, PageHeader } from "../ui";
 import { KitField, Sheet } from "../kit";
 import { ChatAvatar } from "./ChatAvatar";
 import { useConfirm, type Ask } from "./ConfirmSheet";
@@ -42,7 +42,7 @@ import { FormFrame } from "./FormFrame";
 const newKey = (what: string) => `${what}-${crypto.randomUUID()}`;
 
 /** A customer as a row: their initials, name, what they owe. */
-export function DebtorRow({ d, amount, onPick }: { d: Debtor; amount?: boolean; onPick?: () => void }) {
+export function DebtorRow({ d, amount, onPick, to, current }: { d: Debtor; amount?: boolean; onPick?: () => void; /** Opens them beside the list (frame.tsx, Split). */ to?: string; current?: boolean }) {
   const line = amount ? rowLine(d) : owesLine(d);
   const inside = (
     <>
@@ -56,7 +56,11 @@ export function DebtorRow({ d, amount, onPick }: { d: Debtor; amount?: boolean; 
   );
   return (
     <li>
-      {onPick ? (
+      {to ? (
+        <Link className="tk-owing-row split-row" to={to} aria-current={current ? "true" : undefined}>
+          {inside}
+        </Link>
+      ) : onPick ? (
         <button type="button" className="tk-owing-row" onClick={onPick}>
           {inside}
         </button>
@@ -520,6 +524,7 @@ export function CustomerOwingSheet({
   onClose,
   onMerged,
   inChat = true,
+  beside,
 }: {
   d: Debtor;
   may: boolean;
@@ -529,6 +534,8 @@ export function CustomerOwingSheet({
   /** Opened from the chat's card: a payment recorded is kept there as a card. */
   inChat?: boolean;
   onMerged?: (m: { id: string; from_name: string; into_name: string }) => void;
+  /** In the page beside the list, not over it (WhoOwes.tsx). */
+  beside?: boolean;
 }) {
   const [debts, setDebts] = useState<PaymentPlan>();
   const [paying, setPaying] = useState(false);
@@ -549,11 +556,10 @@ export function CustomerOwingSheet({
       setError(e);
     }
   };
-  if (paying) return <SomeonePaidSheet who={d} inChat={inChat} onClose={onClose} />;
-  if (merging) return <MergeSheet a={d} b={merging} onClose={(m) => (m && onMerged?.(m), onClose())} />;
+  if (paying && !beside) return <SomeonePaidSheet who={d} inChat={inChat} onClose={onClose} />;
+  if (merging && !beside) return <MergeSheet a={d} b={merging} onClose={(m) => (m && onMerged?.(m), onClose())} />;
   const contact = d.phone ?? d.email ?? "";
-  return (
-    <Sheet title={d.name} onClose={onClose} testid="customer-owing">
+  const inside = (
       <div className="tk-owing-sheet">
         <span className="tk-owing-picked">
           <ChatAvatar name={d.name} />
@@ -609,6 +615,31 @@ export function CustomerOwingSheet({
           </div>
         )}
       </div>
+  );
+  if (beside)
+    return (
+      <div data-testid="customer-owing">
+        <PageHeader title={d.name} />
+        {inside}
+        {node}
+        {paying && createPortal(<SomeonePaidSheet who={d} inChat={inChat} onClose={() => setPaying(false)} />, document.body)}
+        {merging &&
+          createPortal(
+            <MergeSheet
+              a={d}
+              b={merging}
+              onClose={(m) => {
+                setMerging(undefined);
+                if (m) onMerged?.(m);
+              }}
+            />,
+            document.body,
+          )}
+      </div>
+    );
+  return (
+    <Sheet title={d.name} onClose={onClose} testid="customer-owing">
+      {inside}
       {node}
     </Sheet>
   );

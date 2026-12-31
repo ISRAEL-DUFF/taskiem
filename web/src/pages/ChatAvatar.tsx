@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { faceTint } from "../lib/face";
 import { toneOf } from "../lib/tone";
 
 
@@ -50,6 +51,7 @@ export function ChatAvatar({
       aria-hidden="true"
       data-initials={initialsOf(name)}
       data-tone={toneOf(name)}
+      data-face={faceTint(name)}
     />
   );
 }

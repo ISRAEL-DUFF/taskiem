@@ -890,6 +890,13 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
 // with SSO and SCIM), they are invited, and the roles apply when they
 // accept. The answer is the same either way, so it does not tell whether an
 // email has an account. Only an owner may grant owner.
+//
+// Whoever was not a member yet is emailed: a new person with no password
+// gets a link to create a passkey and join (they are invited, not added:
+// there would be no way for them to sign in), someone with an account is
+// asked to sign in and accept, and someone added at once is told so. Where
+// this deployment cannot send email, nobody is told (delivery "none") and a
+// new person is added at once, as single sign-on needs.
 func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 	var req memberReq
 	if err := decodeBody(r, &req); err != nil {
@@ -909,7 +916,8 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if len(req.Roles) == 0 || !strings.Contains(req.Email, "@") {
+	req.Email = strings.TrimSpace(req.Email)
+	if len(req.Roles) == 0 || !strings.Contains(req.Email, "@") || len(req.Email) > 320 {
 		s.fail(w, r, fmt.Errorf("%w: email and at least one role are required", errBadRequest))
 		return
 	}
@@ -924,25 +932,50 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		hash = &h
 	}
 	var user uuid.UUID
+	mail := inviteMail{to: req.Email, roles: req.Roles}
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, req.Email).Scan(&user)
-		if errors.Is(err, pgx.ErrNoRows) {
-			user = uuid.Must(uuid.NewV7())
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&mail.tenant); err != nil {
+			return err
+		}
+		existing := true
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, req.Email).Scan(&user); errors.Is(err, pgx.ErrNoRows) {
+			existing, user = false, uuid.Must(uuid.NewV7())
+		} else if err != nil {
+			return err
+		}
+		member, sso, err := joinsDirectly(ctx, tx, user, req.Email)
+		if err != nil {
+			return err
+		}
+		if !member && s.mailOn() && !s.mayInvite(p.TenantID, req.Email) {
+			return errInvitesFast
+		}
+		if !existing {
 			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)`, user, req.Email, req.Name, hash); err != nil {
 				return err
 			}
-		} else if err != nil {
-			return err
-		} else if direct, err := joinsDirectly(ctx, tx, user, req.Email); err != nil {
-			return err
-		} else if !direct {
+		}
+		if !member && !sso && (existing || (hash == nil && s.mailOn())) {
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (tenant_id, user_id) DO UPDATE SET roles = ARRAY(SELECT DISTINCT unnest(member_invitations.roles || EXCLUDED.roles) ORDER BY 1),
 				invited_by = EXCLUDED.invited_by`, p.TenantID, user, req.Roles, p.Actor()); err != nil {
 				return err
 			}
+			if err := mail.link(ctx, tx, user); err != nil {
+				return err
+			}
 			return auditTx(r, tx, "member.invite", user.String(), map[string]any{"roles": req.Roles})
+		}
+		switch {
+		case member:
+			mail.to = ""
+		case !existing && hash != nil:
+			mail.added = "with this email address and the password they give you"
+		case sso:
+			mail.added = "with your work account"
+		default:
+			mail.added = "as you usually do"
 		}
 		for _, role := range req.Roles {
 			if _, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.TenantID, user, role); err != nil {
@@ -951,21 +984,29 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		}
 		return auditTx(r, tx, "member.grant", user.String(), map[string]any{"roles": req.Roles})
 	})
+	if errors.Is(err, errInvitesFast) {
+		writeErr(w, http.StatusTooManyRequests, errInvitesFast.Error())
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"user_id": user})
+	out := map[string]any{"user_id": user}
+	// Someone already a member was only given a role: no email.
+	if mail.to != "" {
+		out["delivery"] = s.deliverInvite(r.Context(), mail)
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 // joinsDirectly reports whether an existing person can be given roles in
 // the tx's tenant without accepting: they are already a member, or their
 // email is on one of its verified SSO domains.
-func joinsDirectly(ctx context.Context, tx pgx.Tx, user uuid.UUID, email string) (bool, error) {
-	var ok bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)
-		OR EXISTS (SELECT 1 FROM sso_domains WHERE domain = lower(split_part($2, '@', 2)) AND verified_at IS NOT NULL)`, user, email).Scan(&ok)
-	return ok, err
+func joinsDirectly(ctx context.Context, tx pgx.Tx, user uuid.UUID, email string) (member, sso bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1),
+		EXISTS (SELECT 1 FROM sso_domains WHERE domain = lower(split_part($2, '@', 2)) AND verified_at IS NOT NULL)`, user, email).Scan(&member, &sso)
+	return member, sso, err
 }
 
 type invitation struct {

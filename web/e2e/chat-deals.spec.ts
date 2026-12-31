@@ -233,7 +233,9 @@ test("quantity prices on a list, and the largest discount staff can agree", asyn
   // Quantity prices: one that goes up is said, then saved.
   await page.goto("/storefront/price-lists");
   await expect(page.getByRole("region", { name: "Offers from buyers" })).toContainText("1 set");
-  await page.getByRole("button", { name: "Items of Trade" }).click();
+  // On a wide window the list opens beside the others, with its actions.
+  await page.getByTestId("price-list").getByRole("link", { name: "Trade" }).click();
+  await page.getByRole("button", { name: "Change its items of Trade" }).click();
   const modal = page.getByRole("dialog");
   await modal.getByRole("button", { name: "+ Lower price for more of Rice, 25kg bag" }).click();
   const brk = modal.getByRole("group", { name: "Rice, 25kg bag: quantity price 1" });

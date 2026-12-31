@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import { RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { EmptyState, ErrorBox, PageHeader, Skeleton, fmtTime, useLoad, Row } from "../ui";
 import { naira } from "../lib/invoices";
 import { receiptHow, receiptPDF, receiptQuery, receiptStatus, type Receipt } from "../lib/schoolPayments";
@@ -31,7 +34,7 @@ export function SchoolReceiptsPage() {
           Find a receipt
         </h2>
         <form
-          className="row"
+          className="row find-one"
           aria-label="Find a receipt"
           onSubmit={(e) => {
             e.preventDefault();
@@ -74,6 +77,57 @@ export function SchoolReceiptsPage() {
 
 /** Receipts as rows: number, student, amount, date, invoice, state, the PDF. */
 export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; student?: boolean }) {
+  const wide = useMediaQuery(COLUMNS_FROM);
+  if (wide && !student)
+    return (
+      <RowTable
+        caption="Receipts"
+        first="Receipt"
+        cols={[{ label: "Student" }, { label: "Paid" }, { label: "Invoice" }, { label: "Amount", num: true }, { label: "Left after it", num: true, under: 860 }, { label: "Status" }, { label: "PDF" }]}
+        rows={receipts.map((r) => {
+          const st = receiptStatus(r);
+          return {
+            id: r.id,
+            title: <span className="nowrap">{r.number}</span>,
+            testid: "receipt",
+            attrs: { "data-voided": String(r.voided) },
+            cells: [
+              <>
+                <Link to={`/schools/students/${encodeURIComponent(r.student_id)}`} className="nowrap">
+                  {r.admission_number}
+                </Link>
+                <span className="block">
+                  {r.name} · {r.class}
+                </span>
+              </>,
+              <>
+                {fmtTime(r.paid_at)}
+                <span className="block">{receiptHow(r.how)}</span>
+              </>,
+              <>
+                <Link to={`/invoices/${encodeURIComponent(r.invoice_id)}`} className="nowrap">
+                  {r.invoice_number}
+                </Link>
+                <span className="block">{r.term}</span>
+              </>,
+              <>
+                {naira(r.amount_kobo)}
+                {/* A narrow table has no column for what is left. */}
+                <span className="block then-860">{r.balance_after_kobo === 0 ? "Paid in full" : `${naira(r.balance_after_kobo)} left`}</span>
+              </>,
+              r.balance_after_kobo === 0 ? "Paid in full" : naira(r.balance_after_kobo),
+              <>
+                <span className={`badge sf-status ${st.tone}`}>{st.label}</span>
+                {r.voided && r.void_reason && <span className="block">{r.void_reason}</span>}
+              </>,
+              <a href={receiptPDF(r)} className="nowrap" target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${r.number}`}>
+                Open PDF
+              </a>,
+            ],
+          };
+        })}
+      />
+    );
   return (
     <ul className="items" aria-label="Receipts">
       {receipts.map((r) => {

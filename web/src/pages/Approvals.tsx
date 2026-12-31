@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Split, useSplit } from "../frame";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ApiError, del, get, post, type Approval, type Delegation, type PublishRequest } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, Json, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Item, Items, Json, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayments";
 import { subjectWords } from "../lib/approvals";
 import { shortWhen } from "../lib/time";
@@ -25,100 +26,170 @@ export function Approvals() {
       {data && data.approvals.length === 0 && (
         <EmptyState icon="approvals">Nothing waiting for you. When a run reaches an approval step for one of your roles, it waits here for your decision.</EmptyState>
       )}
-      {data?.approvals.map((a) => {
-        const w = subjectWords(a.subject);
-        return (
-          <article className="approval-card" key={`${a.run_id}/${a.step_id}`} data-testid="approval" aria-labelledby={`ap-${a.run_id}-${a.step_id}`}>
-            <div className="approval-meta">
-              <span>{a.workflow}</span>
-              <span>{shortWhen(new Date(a.requested_at))}</span>
-            </div>
-            <h2 className="approval-title" id={`ap-${a.run_id}-${a.step_id}`}>
-              {a.step_name || a.step_id}
-            </h2>
-            {w.amount && (
-              <div>
-                <div className="approval-amount">{w.amount}</div>
-                {(w.to || w.account) && (
-                  <div className="approval-to">
-                    {w.to && (
-                      <>
-                        to <strong>{w.to}</strong>
-                      </>
-                    )}
-                    {w.to && w.account && " · "}
-                    {w.account}
-                  </div>
-                )}
-              </div>
-            )}
-            <ul className="chips">
-              {a.first_payment && <li className="warn">First payment to this account</li>}
-              {a.sole_approver && <li className="warn">You are the only person who can approve this</li>}
-              {a.on_behalf_of && <li>Covering for {a.on_behalf_of}</li>}
-              {a.step_up && (
-                <li>
-                  <Icon name="lock" />
-                  {a.step_up === "passkey"
-                    ? "Needs your passkey"
-                    : a.step_up === "whatsapp_pin"
-                      ? "Needs your passkey or a code from your authenticator app here, or your WhatsApp PIN in WhatsApp"
-                      : "Needs your passkey or a code from your authenticator app"}
-                </li>
-              )}
-              {a.levels > 1 && (
-                <li>
-                  Level {a.level} of {a.levels}
-                </li>
-              )}
-              {a.required > 1 && (
-                <li>
-                  {a.approvals} of {a.required} approvals
-                </li>
-              )}
-              {a.timeout_at && (
-                <li>
-                  <Icon name="clock" />
-                  Waits until {fmtTime(a.timeout_at)}
-                </li>
-              )}
-            </ul>
-            {!w.amount && w.rest.length === 0 && a.subject !== undefined && a.subject !== null && <Json value={a.subject} />}
-            {w.rest.length > 0 && (
-              <dl className="approval-fields">
-                {w.rest.map(([k, v]) => (
-                  <div key={k} style={{ display: "contents" }}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <div className="approval-actions">
-              <button className="danger" onClick={() => setDeciding({ a, decision: "rejected" })}>
-                Reject
-              </button>
-              <button className="primary" onClick={() => setDeciding({ a, decision: "approved" })}>
-                Approve
-              </button>
-              <span className="grow" />
-              <span className="hint">
-                {a.role && `For the ${a.role} role`}
-                {a.role && a.policy && " · "}
-                {a.policy && `policy ${a.policy}`}
-                {(a.role || a.policy) && " · "}
-                {a.environment}
-              </span>
-              <Link to={`/runs/${a.run_id}`}>Open run</Link>
-            </div>
-          </article>
-        );
-      })}
+      {data && data.approvals.length > 0 && (
+        <Waiting
+          list={data.approvals}
+          onDecide={(a, decision) => setDeciding({ a, decision })}
+        />
+      )}
       {deciding && <Decide {...deciding} onClose={() => setDeciding(null)} onDone={() => (setDeciding(null), reload())} />}
       {me?.schools && can("school.approve") && <SchoolRequests />}
       {can("workflow.publish") && <PublishReviews />}
       <Delegations />
     </>
+  );
+}
+
+const approvalId = (a: Approval) => `${a.run_id}/${a.step_id}`;
+
+/** What waits for this person. On a wide window with more than one, a list
+ * with the open one and its facts beside it: the first, until another is
+ * chosen, and the next once one is decided. Otherwise each in full. */
+function Waiting({ list, onDecide }: { list: Approval[]; onDecide: (a: Approval, d: "approved" | "rejected") => void }) {
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const asked = params.get("approval") ?? "";
+  // The one shown stays the one shown while it waits: the list is read again
+  // every few seconds, and a new one at its head must not take the place of
+  // the one whose Approve is about to be pressed.
+  const shown = useRef("");
+  const find = (id: string) => list.find((a) => approvalId(a) === id);
+  const current = find(asked) ?? find(shown.current) ?? list[0];
+  useEffect(() => {
+    shown.current = current ? approvalId(current) : "";
+  }, [current]);
+  if (!split || list.length < 2 || !current)
+    return (
+      <>
+        {list.map((a) => (
+          <ApprovalCard key={approvalId(a)} a={a} onDecide={onDecide} />
+        ))}
+      </>
+    );
+  const at = approvalId(current);
+  return (
+    <Split
+      at={at}
+      label="The open approval"
+      list={
+        <Items label="Waiting for you">
+          {list.map((a) => {
+            const w = subjectWords(a.subject);
+            const id = approvalId(a);
+            return (
+              <Item
+                key={id}
+                to={`/approvals?approval=${encodeURIComponent(id)}`}
+                current={id === at}
+                icon="approvals"
+                tone={a.first_payment ? "warn" : undefined}
+                title={a.step_name || a.step_id}
+                side={w.amount}
+                sub={w.to ? `to ${w.to} · ${a.workflow}` : a.workflow}
+                sideSub={shortWhen(new Date(a.requested_at))}
+                testid="approval-row"
+              />
+            );
+          })}
+        </Items>
+      }
+      open={<ApprovalCard key={at} a={current} onDecide={onDecide} beside />}
+    />
+  );
+}
+
+/** One approval: what is asked and the answer, with its facts. */
+function ApprovalCard({ a, onDecide, beside }: { a: Approval; onDecide: (a: Approval, d: "approved" | "rejected") => void; beside?: boolean }) {
+  const w = subjectWords(a.subject);
+  const raw = !w.amount && w.rest.length === 0 && a.subject !== undefined && a.subject !== null;
+  const facts = raw || w.rest.length > 0;
+  return (
+    <article className={beside ? "approval-card beside" : facts ? "approval-card two" : "approval-card"} data-testid="approval" aria-labelledby={`ap-${a.run_id}-${a.step_id}`}>
+      <div className="approval-asked">
+        <div className="approval-meta">
+          <span>{a.workflow}</span>
+          <span>{shortWhen(new Date(a.requested_at))}</span>
+        </div>
+        <h2 className="approval-title" id={`ap-${a.run_id}-${a.step_id}`}>
+          {a.step_name || a.step_id}
+        </h2>
+        {w.amount && (
+          <div>
+            <div className="approval-amount">{w.amount}</div>
+            {(w.to || w.account) && (
+              <div className="approval-to">
+                {w.to && (
+                  <>
+                    to <strong>{w.to}</strong>
+                  </>
+                )}
+                {w.to && w.account && " · "}
+                {w.account}
+              </div>
+            )}
+          </div>
+        )}
+        <ul className="chips">
+          {a.first_payment && <li className="warn">First payment to this account</li>}
+          {a.sole_approver && <li className="warn">You are the only person who can approve this</li>}
+          {a.on_behalf_of && <li>Covering for {a.on_behalf_of}</li>}
+          {a.step_up && (
+            <li>
+              <Icon name="lock" />
+              {a.step_up === "passkey"
+                ? "Needs your passkey"
+                : a.step_up === "whatsapp_pin"
+                  ? "Needs your passkey or a code from your authenticator app here, or your WhatsApp PIN in WhatsApp"
+                  : "Needs your passkey or a code from your authenticator app"}
+            </li>
+          )}
+          {a.levels > 1 && (
+            <li>
+              Level {a.level} of {a.levels}
+            </li>
+          )}
+          {a.required > 1 && (
+            <li>
+              {a.approvals} of {a.required} approvals
+            </li>
+          )}
+          {a.timeout_at && (
+            <li>
+              <Icon name="clock" />
+              Waits until {fmtTime(a.timeout_at)}
+            </li>
+          )}
+        </ul>
+      </div>
+      {raw && <Json value={a.subject} />}
+      {w.rest.length > 0 && (
+        <dl className="approval-fields">
+          {w.rest.map(([k, v]) => (
+            <div key={k} style={{ display: "contents" }}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="approval-actions">
+        <button className="danger" onClick={() => onDecide(a, "rejected")}>
+          Reject
+        </button>
+        <button className="primary" onClick={() => onDecide(a, "approved")}>
+          Approve
+        </button>
+        <span className="grow" />
+        <span className="hint">
+          {a.role && `For the ${a.role} role`}
+          {a.role && a.policy && " · "}
+          {a.policy && `policy ${a.policy}`}
+          {(a.role || a.policy) && " · "}
+          {a.environment}
+        </span>
+        <Link to={`/runs/${a.run_id}`}>Open run</Link>
+      </div>
+    </article>
   );
 }
 
@@ -147,37 +218,39 @@ function SchoolRequests() {
       </p>
       <ErrorBox error={error ?? act.error} />
       {data.requests.length === 0 && <p className="hint">Nothing is waiting.</p>}
-      {data.requests.map((p) => (
-        <div className="card" key={p.id} data-testid="school-request" data-kind={p.kind}>
-          <div className="toolbar">
-            <strong className="grow">{requestTitle(p)}</strong>
-            <span className="hint">asked {fmtTime(p.requested_at)}</span>
-          </div>
-          <ul>
-            {requestDetails(p).map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
-          {p.yours ? (
-            <p className="hint">You asked for this, so a second person decides it.</p>
-          ) : (
+      <div className="request-pairs">
+        {data.requests.map((p) => (
+          <div className="card" key={p.id} data-testid="school-request" data-kind={p.kind}>
             <div className="toolbar">
-              <button className="primary" disabled={act.busy} onClick={() => void decide(p, "approved")}>
-                Approve
-              </button>
-              <button className="danger" disabled={act.busy} onClick={() => setDeclining(p)}>
-                Decline
-              </button>
-              {p.student_id && (
-                <>
-                  <span className="grow" />
-                  <Link to={`/schools/students/${encodeURIComponent(p.student_id)}`}>Open the student</Link>
-                </>
-              )}
+              <strong className="grow">{requestTitle(p)}</strong>
+              <span className="hint">asked {fmtTime(p.requested_at)}</span>
             </div>
-          )}
-        </div>
-      ))}
+            <ul>
+              {requestDetails(p).map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+            {p.yours ? (
+              <p className="hint">You asked for this, so a second person decides it.</p>
+            ) : (
+              <div className="toolbar">
+                <button className="primary" disabled={act.busy} onClick={() => void decide(p, "approved")}>
+                  Approve
+                </button>
+                <button className="danger" disabled={act.busy} onClick={() => setDeclining(p)}>
+                  Decline
+                </button>
+                {p.student_id && (
+                  <>
+                    <span className="grow" />
+                    <Link to={`/schools/students/${encodeURIComponent(p.student_id)}`}>Open the student</Link>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
       {declining && (
         <Modal title="Decline" onClose={() => setDeclining(null)}>
           <p>

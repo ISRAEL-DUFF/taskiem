@@ -10,6 +10,7 @@ import {
   rowEdit,
   rowForm,
   rowSub,
+  searchStock,
   soldAsLine,
   stockList,
   worthLine,
@@ -154,6 +155,14 @@ describe("stock items", () => {
     ]);
     expect(list[1]).toEqual({ kind: "group", id: "p1", name: "Sneakers", count: 8, sizes: 2, low: 1 });
     expect(list[2]).toMatchObject({ kind: "item", group: "Sneakers" });
+    // Searched: a product's own name keeps its sizes, a size's name that size
+    // under it with the product's whole count, and a supplier finds its items.
+    const names = (q: string) => searchStock(list, q).map((x) => (x.kind === "group" ? `group ${x.name} ${x.count}` : x.row.name));
+    expect(names(" ")).toHaveLength(5);
+    expect(names("sneakers")).toEqual(["group Sneakers 8", "Sneakers (42, Black)", "Sneakers (43, Black)"]);
+    expect(names("43 black")).toEqual(["group Sneakers 8", "Sneakers (43, Black)"]);
+    expect(names("BALOGUN")).toEqual(["Ankara fabric"]);
+    expect(names("generator")).toEqual([]);
   });
 
   it("changes a material by its own id, a product's stock item through its product", () => {

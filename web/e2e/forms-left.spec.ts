@@ -236,3 +236,64 @@ test("follow-ups on WhatsApp from the business's own number", async ({ page }) =
   await expect(rows.filter({ hasText: "… 5678" })).toContainText("Followed up by text");
   await check(page, "Left without ordering, by channel");
 });
+
+// The form on the seller's own website, in a frame of another origin and
+// with the page's security rules on: a buyer who types their number at once
+// and leaves the cursor in it is kept, and the owner sees them waiting
+// before any message goes.
+test.describe("on the seller's website", () => {
+  test.use({ bypassCSP: false });
+  test("a buyer who types their number in the framed form and does nothing more is kept", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { slug, tenant, action, ref } = await seller(page);
+    const site = `https://ear-${slug}.example`;
+    sql(
+      `INSERT INTO embed_sites (id, tenant_id, origin, method, token, verified_at, created_by) VALUES (gen_random_uuid(), '${tenant}', '${site}', 'dns', 'taskiem-site-verify=${"a".repeat(32)}', now(), 'e2e')`,
+    );
+    // Turned on where the form's code for the website is given out.
+    await page.goto("/storefront#on-your-website");
+    await page.getByRole("combobox", { name: "Which order form" }).selectOption(action);
+    await page.locator(".sf-domain", { hasText: "Which order form" }).getByRole("button", { name: /^Code for your website/ }).click();
+    const keep = page.getByTestId("keep-leavers");
+    await expect(keep).toContainText("Off: your form keeps nothing");
+    await keep.getByRole("switch", { name: "Keep people who leave without ordering" }).click();
+    await expect(keep).toContainText("They get one message 30 minutes after they leave");
+    // axe is injected, which this test's security rules refuse; /storefront
+    // is read by it in accessibility.spec.ts.
+    if (process.env.SCREENSHOT_DIR) await keep.screenshot({ path: `${process.env.SCREENSHOT_DIR}/keep.png` });
+    // A website is https and frames only https: the form host answers there
+    // too, as it does behind its proxy.
+    const host = `${slug}.e2e.test`;
+    const form = `https://${host}/embed/a/${ref}`;
+    const keeps: string[] = [];
+    await page.route(`https://${host}/**`, async (r) => {
+      const u = new URL(r.request().url());
+      if (u.pathname.endsWith("/keep")) keeps.push(u.pathname);
+      const res = await r.fetch({ url: `http://127.0.0.1:${PUBLIC_PORT}${u.pathname}${u.search}`, headers: { ...r.request().headers(), host }, maxRedirects: 0 });
+      await r.fulfill({ response: res });
+    });
+    await page.route(`${site}/**`, (r) =>
+      r.fulfill({ contentType: "text/html", body: `<!doctype html><title>Ear shop</title><h1>Ear shop</h1><iframe id="f" src="${form}" style="width:100%;height:900px"></iframe>` }),
+    );
+    const frame = page.frameLocator("#f");
+    await expect
+      .poll(async () => {
+        await page.goto(site);
+        await frame.getByLabel("Phone number").waitFor({ timeout: 5000 }).catch(() => undefined);
+        return frame.getByText(/If you leave before you send this/).count();
+      }, { timeout: 60_000, intervals: [2000] })
+      .toBe(1);
+    await page.reload();
+    await frame.getByLabel("Phone number").fill("0803 555 7788");
+    await expect.poll(() => keeps.length, { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect
+      .poll(() => sql(`SELECT count(*) || ' ' || max(site) FROM form_left WHERE action_id = '${action}'`), { timeout: 15_000 })
+      .toBe(`1 ${site}`);
+    await page.goto(`/storefront/left/${action}`);
+    const row = page.getByTestId("left-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Phone … 7788");
+    await expect(row).toContainText("Has not ordered yet");
+    if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/left-waiting.png`, fullPage: true });
+  });
+});

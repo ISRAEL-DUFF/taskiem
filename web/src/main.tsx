@@ -9,6 +9,7 @@ import "./chat.css";
 import { App } from "./App";
 import { Skeleton } from "./ui";
 import { applyTheme, savedTheme } from "./theme";
+import { applyLook } from "./lib/look";
 import { applyBrand, savedBrand } from "./brand";
 import { registerWorker } from "./lib/worker";
 
@@ -25,14 +26,23 @@ document.addEventListener("touchstart", () => undefined, { passive: true });
 const OpsApp = lazy(() => import("./ops/OpsApp").then((m) => ({ default: m.OpsApp })));
 const ops = window.location.pathname === "/ops" || window.location.pathname.startsWith("/ops/");
 
-createRoot(document.getElementById("root") as HTMLElement).render(
-  <StrictMode>
-    {ops ? (
-      <Suspense fallback={<Skeleton />}>
-        <OpsApp />
-      </Suspense>
-    ) : (
-      <App />
-    )}
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById("root") as HTMLElement);
+const show = () =>
+  root.render(
+    <StrictMode>
+      {ops ? (
+        <Suspense fallback={<Skeleton />}>
+          <OpsApp />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </StrictMode>,
+  );
+if (ops) show();
+else {
+  // The business app's look, there before its first paint. Should it not
+  // arrive, the app still opens, in the shared styles.
+  applyLook();
+  void import("./openLook").catch(() => undefined).then(show);
+}

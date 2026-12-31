@@ -124,8 +124,13 @@ const OWNER_FILES = [
   // Forms left half-filled (forms that sell L3): who left, and the follow-ups.
   "pages/StorefrontLeft.tsx",
   "lib/left.ts",
+  // One form's own page, the words for how a form stands, and a new table.
+  "pages/FormPage.tsx",
+  "lib/formList.ts",
+  "pages/NewTable.tsx",
   "pages/StorefrontFronts.tsx",
   "pages/FrontItems.tsx",
+  "pages/BookingWeek.tsx",
   "pages/StorefrontBookings.tsx",
   "pages/StorefrontOrders.tsx",
   // Waiting for the customer, above the Orders list.
@@ -134,6 +139,8 @@ const OWNER_FILES = [
   // The order queue (busy day, phase 2): a desk's Orders page and its words.
   "pages/OrderQueue.tsx",
   "lib/orderQueue.ts",
+  "pages/OrderBoard.tsx",
+  "lib/orderBoard.ts",
   "pages/OrderSettings.tsx",
   "pages/PayLater.tsx",
   "lib/orderSettings.ts",
@@ -178,6 +185,9 @@ const OWNER_FILES = [
   "pages/You.tsx",
   // Money on You (personal-money.md phase 4): the Wallet page, both kinds.
   "pages/Wallet.tsx",
+  // Cut out of it, and out of Invoices, for the desktop (web-desktop-redesign.md, phase 3).
+  "pages/Movements.tsx",
+  "pages/InvoicePreview.tsx",
   "lib/youMoney.ts",
   // Pay from my wallet (personal-money.md phase 5).
   "pages/WalletPay.tsx",
@@ -241,6 +251,7 @@ const OWNER_FILES = [
   "lib/payrollreports.ts",
   "pages/Payslip.tsx",
   "lib/payslip.ts",
+  "pages/TaskBoard.tsx",
   "pages/Tasks.tsx",
   "pages/ChatToolForms.tsx",
   "pages/ChatTools.tsx",

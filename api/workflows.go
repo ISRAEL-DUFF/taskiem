@@ -322,6 +322,9 @@ type workflowSummary struct {
 	// Recent counts the runs started on each of the last 14 days, oldest
 	// first, in the time zone the list asks for (?tz=, default Africa/Lagos).
 	Recent []int `json:"recent" db:"-"`
+	// FormDeletedAt is when its form was deleted (DELETE /v1/forms/{id}),
+	// until it is published again with one.
+	FormDeletedAt *time.Time `json:"form_deleted_at,omitempty"`
 }
 
 // recentDays is how many days a workflow summary's Recent covers.
@@ -344,7 +347,7 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []workflowSummary
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`
+		rows, err := tx.Query(r.Context(), `SELECT w.id, w.name, w.active_version, COALESCE(max(v.version), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at
 			FROM workflows w LEFT JOIN workflow_versions v ON v.workflow_id = w.id GROUP BY w.id ORDER BY w.name`)
 		if err != nil {
 			return err
@@ -587,8 +590,8 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	var updates []runtime.TemplateUpdate
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`
-			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath, &sum.Trigger); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT w.id, w.name, w.active_version, COALESCE((SELECT max(version) FROM workflow_versions WHERE workflow_id = w.id), 0), w.created_at, `+latestKey+`, w.git_path, `+liveTrigger+`, w.form_deleted_at
+			FROM workflows w WHERE w.id = $1`, wf).Scan(&sum.ID, &sum.Name, &sum.ActiveVersion, &sum.LatestVersion, &sum.CreatedAt, &sum.Key, &sum.GitPath, &sum.Trigger, &sum.FormDeletedAt); err != nil {
 			return err
 		}
 		one := []workflowSummary{sum}

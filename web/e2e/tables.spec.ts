@@ -31,7 +31,7 @@ for (const scheme of ["light", "dark"] as const) {
     // The organisation has no project of its own: no note about editing it there.
     await expect(page.getByRole("note")).not.toContainText("outside Taskiem");
     // The owner may edit tables, but not this one.
-    for (const name of ["Add a row", "Add a column", "Delete table", "Import", "Drop", "Edit", "Delete"]) {
+    for (const name of ["Add a row", "Add a column", "Delete table", "Import", "Remove", "Edit", "Delete"]) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByLabel("Import CSV")).toHaveCount(0);

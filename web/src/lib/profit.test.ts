@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, countedFromWords, orderedSide, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { adLines, averageWords, spentOn, countedFromWords, orderedSide, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -34,6 +34,15 @@ describe("what the desk made", () => {
     expect(moneyLines(f(), true, "people").map((l) => l[0])).toEqual(["Sales", "Goods", "Delivery", "Sales people"]);
     expect(moneyWords(f({ units: 4, delivery_kobo: 0 }), true, "products")).toBe("4 sold · Sales ₦6,500 · Goods ₦4,000");
     expect(moneyWords(f({ commission_kobo: 0 }), true, "people")).toBe("Sales ₦6,500 · Goods ₦4,000 · Delivery ₦2,000");
+  });
+  it("adds up what was spent, and says each part", () => {
+    const f = { orders: 1, confirmed: 1, delivered: 1, sales_kobo: 650000, goods_kobo: 200000, delivery_kobo: 100000, adverts_kobo: 150000, commission_kobo: 0, made_kobo: 200000 };
+    expect(spentOn(f, "sources")).toEqual({ kobo: 450000, words: "Goods ₦2,000 · Delivery ₦1,000 · Adverts ₦1,500" });
+    // Adverts are a source's; a product has its goods alone.
+    expect(spentOn(f, "people")).toEqual({ kobo: 300000, words: "Goods ₦2,000 · Delivery ₦1,000" });
+    expect(spentOn(f, "products")).toEqual({ kobo: 200000, words: "Goods ₦2,000" });
+    expect(averageWords(f)).toBe("");
+    expect(averageWords({ ...f, average_kobo: 325049 })).toBe("Average order ₦3,250");
   });
   it("says made or lost", () => {
     expect(madeWords(1750000)).toBe("Made ₦17,500");

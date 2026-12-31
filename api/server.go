@@ -904,6 +904,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/dispatch/settings", s.putDispatchSettings)
 			r.With(s.need(PermWorkflowRead)).Get("/forms", s.listForms)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Patch("/forms/{id}", s.patchForm)
+			r.With(s.need(PermWorkflowPublish), s.tenantWide).Delete("/forms/{id}", s.deleteForm)
+			r.With(s.need(PermWorkflowPublish), s.tenantWide, s.tenantCode).Post("/forms/{id}/restore", s.restoreForm)
 			r.With(s.need(PermFormLinks), s.tenantWide).Post("/forms/{id}/links", s.mintFormLinks)
 			r.With(s.need(PermWorkflowPublish), s.need(PermStorefrontManage), s.tenantWide).Post("/forms/{id}/sell", s.sellFormHandler) // forms_sell.go
 			r.With(s.need(PermStorefrontManage)).Get("/forms/{id}/left", s.getFormLeft)                                                 // storefront_followups.go
@@ -1044,6 +1046,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermMemberManage)).Get("/members", s.listMembers)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/members", s.addMember)
 			r.With(s.need(PermMemberManage)).Get("/invitations", s.listInvitations)
+			r.With(s.need(PermMemberManage), s.tenantWide).Post("/invitations/{user}/send", s.sendInvitationAgain)
 			r.With(s.need(PermMemberManage), s.tenantWide).Delete("/invitations/{user}", s.cancelInvitation)
 			r.With(s.need(PermMemberManage), s.tenantWide).Delete("/members/{user}/roles/{role}", s.revokeRole)
 			// Staff by phone (staff.go).

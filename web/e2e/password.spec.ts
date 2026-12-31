@@ -71,7 +71,7 @@ test("forgot password, reset it from the email, then change it", async ({ page }
   let link = "";
   await expect
     .poll(() => {
-      const m = inbox.find((x) => x.includes(`To: ${email}`))?.match(/(http\S+\/reset-password#token=[\w.-]+)/);
+      const m = inbox.find((x) => x.includes(`To: ${email}`) && x.includes("/reset-password"))?.match(/(http\S+\/reset-password#token=[\w.-]+)/);
       link = m?.[1] ?? "";
       return link;
     })
@@ -154,4 +154,45 @@ test("an invited person joins a sub-tenant with a passkey from the emailed link"
   await page.goto("about:blank");
   await page.goto(link);
   await expect(page.getByText("this invitation link is not valid")).toBeVisible();
+});
+
+// The business's own invite: the Members screen emails someone new a link
+// that lets them in, says so, and sends it again; the password is optional.
+test("inviting someone from Members emails them a link that lets them in", async ({ page, browser }) => {
+  const base = "http://localhost:18080"; // WebAuthn needs a host name
+  const email = `invited-${Date.now()}@e2e.test`;
+  await signIn(page, "owner@e2e.test", "correct horse battery");
+  await page.goto("/members");
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  const sheet = page.getByRole("dialog", { name: "Invite someone" });
+  await sheet.getByLabel("Email").fill(email);
+  if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/invite.png` });
+  await sheet.getByRole("button", { name: "Send the invitation" }).click();
+  await expect(page.getByText(`Email sent to ${email}`)).toBeVisible();
+  const row = page.getByTestId("invitation").filter({ hasText: email });
+  await expect(row).toBeVisible();
+  const links = () => inbox.filter((x) => x.includes(`To: ${email}`)).map((x) => x.match(/\/accept-invitation#token=[\w.-]+/)?.[0] ?? "");
+  await expect.poll(() => links().length).toBe(1);
+  await row.getByRole("button", { name: "Send the email again" }).click();
+  await expect.poll(() => links().length).toBe(2);
+  if (process.env.SCREENSHOT_DIR) await row.screenshot({ path: `${process.env.SCREENSHOT_DIR}/invited.png` });
+
+  const theirs = await browser.newContext({ baseURL: base });
+  const them = await theirs.newPage();
+  const cdp = await theirs.newCDPSession(them);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  // The first link stopped when the second was sent.
+  await them.goto(base + links()[0]);
+  await expect(them.getByText("this invitation link is not valid")).toBeVisible();
+  await them.goto("about:blank");
+  await them.goto(base + links()[1]);
+  await them.getByLabel("Your name").fill("Ada Obi");
+  await them.getByRole("button", { name: "Create a passkey and join" }).click();
+  await expect(them.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
+  await theirs.close();
+  await page.reload();
+  await expect(page.getByTestId("invitation").filter({ hasText: email })).toHaveCount(0);
 });

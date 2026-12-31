@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { get, getBlob, post } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { saveFile } from "../lib/saveFile";
 import { dateLabel, plainMessage, type SchoolClass, type SchoolSession, type SchoolTerm } from "../lib/schools";
@@ -17,6 +17,7 @@ import {
   hasAmountField,
   loadRecent,
   overrideLine,
+  givenBy,
   overrideProblem,
   reasonWords,
   remember,
@@ -30,6 +31,9 @@ import {
   type RecentCheck,
   type StudentClearance,
 } from "../lib/schoolClearance";
+import { Face, RowTable } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { SchoolTabs } from "./Schools";
 
 // Clearance and the gate (docs/spec/schools.md 12, B8; docs/schools.md
@@ -126,6 +130,7 @@ export function SchoolClearancePage() {
   const list = useLoad(() => get<ClearanceList>(clearancePath(filter, undefined, reveal)), [filter.term, filter.class, reveal]);
   const [adding, setAdding] = useState("");
   const [said, setSaid] = useState("");
+  const wide = useMediaQuery(COLUMNS_FROM);
   const act = useAction();
   const setFilter = (next: Partial<typeof filter>) => {
     const q: Record<string, string> = {};
@@ -135,6 +140,7 @@ export function SchoolClearancePage() {
   if (!me?.schools) return <PageHeader title="Clearance" />;
   const terms: SchoolTerm[] = (sessions.data?.sessions ?? []).flatMap((s) => s.terms);
   const rows = list.data?.students ?? [];
+  const clearing = rows.find((r) => r.student_id === adding);
   const download = () =>
     act.run(async () => {
       const blob = await getBlob(clearancePath(filter, "csv", reveal));
@@ -156,115 +162,190 @@ export function SchoolClearancePage() {
       />
       <SchoolTabs />
       <div role="status">{said && <div className="notice">{said}</div>}</div>
-      <section className="card" aria-labelledby="clearance-heading">
-        <div className="toolbar">
-          <h2 id="clearance-heading" style={{ margin: 0 }} className="grow">
-            {list.data ? list.data.term : "The term"}
-          </h2>
-          <label>
-            Term{" "}
-            <select value={filter.term} onChange={(e) => setFilter({ term: e.target.value })}>
-              <option value="">The current term</option>
-              {terms.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} {t.session}
-                  {t.state === "current" ? " (current)" : ""}
-                </option>
+      {wide && clearing && (
+        <Modal title={`Clear ${clearing.admission_number}`} onClose={() => setAdding("")}>
+          <OverrideForm
+            student={clearing.student_id}
+            term={list.data?.term_id}
+            onDone={(o) => {
+              setAdding("");
+              setSaid(`${clearing.admission_number} cleared by override until ${dateLabel(o.ends_on)}.`);
+              list.reload();
+            }}
+            onCancel={() => setAdding("")}
+          />
+        </Modal>
+      )}
+      <div className="run-desk late-cols">
+        <div>
+          <section className="card" aria-labelledby="clearance-heading">
+            <div className="toolbar">
+              <h2 id="clearance-heading" style={{ margin: 0 }} className="grow">
+                {list.data ? list.data.term : "The term"}
+              </h2>
+              <label>
+                Term{" "}
+                <select value={filter.term} onChange={(e) => setFilter({ term: e.target.value })}>
+                  <option value="">The current term</option>
+                  {terms.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.session}
+                      {t.state === "current" ? " (current)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Class{" "}
+                <select value={filter.class} onChange={(e) => setFilter({ class: e.target.value })}>
+                  <option value="">All classes</option>
+                  {(classes.data?.classes ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!list.data?.revealed && reveal0 && (
+                <button type="button" className="secondary" onClick={() => setReveal(true)}>
+                  Show names
+                </button>
+              )}
+            </div>
+            <ErrorBox error={list.error} />
+            <ErrorBox error={act.error} />
+            {!list.data && !list.error && <Skeleton rows={3} label="Reading the clearance list…" />}
+            {list.data && (
+              <p className="hint" data-testid="clearance-totals">
+                {totalsLine(list.data.totals)} As of {dateLabel(list.data.today)}.
+              </p>
+            )}
+            {list.data && rows.length === 0 && <EmptyState icon="schools">No students are enrolled in this term{filter.class ? " in this class" : ""}.</EmptyState>}
+            {rows.length > 0 &&
+              (wide ? (
+                <RowTable
+                  caption="Students"
+                  first="Student"
+                  cols={[{ label: "Class" }, { label: "Balance", num: true }, { label: "Status" }, ...(approve ? [{ label: "Override" }] : [])]}
+                  rows={rows.map((r) => ({
+                    id: r.student_id,
+                    title: (
+                      <Link className="nowrap" to={`/schools/students/${encodeURIComponent(r.student_id)}`}>
+                        {r.admission_number}
+                      </Link>
+                    ),
+                    sub: r.name || undefined,
+                    lead: <Face name={r.name || r.admission_number} />,
+                    testid: "clearance-row",
+                    attrs: { "data-status": r.status },
+                    cells: [
+                      <>
+                        <span className="nowrap">{r.class}</span>
+                        {r.student_status !== "active" && <span className="block">{r.student_status}</span>}
+                      </>,
+                      naira(r.balance_kobo),
+                      // Why, under the status, so that no width hides it.
+                      <>
+                        <StatusBadge status={r.status} />
+                        <span className="block">{reasonWords(r)}</span>
+                        {r.override && (
+                          <span className="block" data-testid="override-line">
+                            Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
+                          </span>
+                        )}
+                      </>,
+                      ...(approve
+                        ? [
+                            r.override ? (
+                              <WithdrawButton
+                                id={r.override.id}
+                                onDone={() => {
+                                  setSaid(`Override withdrawn for ${r.admission_number}.`);
+                                  list.reload();
+                                }}
+                              />
+                            ) : (
+                              r.status !== "cleared" && (
+                                <button type="button" className="secondary small" onClick={() => setAdding(r.student_id)}>
+                                  Clear by override
+                                </button>
+                              )
+                            ),
+                          ]
+                        : []),
+                    ],
+                  }))}
+                />
+              ) : (
+                <Items label="Students">
+                  {rows.map((r) => {
+                    const st = clearanceStatus(r.status);
+                    return (
+                      <Row
+                        key={r.student_id}
+                        testid="clearance-row"
+                        attrs={{ "data-status": r.status }}
+                        letter={r.name || r.admission_number}
+                        tone={st.tone === "ok" || st.tone === "warn" || st.tone === "danger" ? st.tone : "muted"}
+                        title={
+                          <>
+                            <Link to={`/schools/students/${encodeURIComponent(r.student_id)}`}>{r.admission_number}</Link>
+                            {r.name ? ` ${r.name}` : ""}
+                          </>
+                        }
+                        side={<StatusBadge status={r.status} />}
+                        sub={
+                          <span className="sub">
+                            {r.class} · balance {naira(r.balance_kobo)}
+                            {r.student_status !== "active" && ` · ${r.student_status}`}
+                            <span className="block">{reasonWords(r)}</span>
+                          </span>
+                        }
+                      >
+                        {r.override && (
+                          <>
+                            <span className="sub" data-testid="override-line">
+                              Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
+                            </span>
+                            {approve && (
+                              <WithdrawButton
+                                id={r.override.id}
+                                onDone={() => {
+                                  setSaid(`Override withdrawn for ${r.admission_number}.`);
+                                  list.reload();
+                                }}
+                              />
+                            )}
+                          </>
+                        )}
+                        {!r.override && approve && r.status !== "cleared" && adding !== r.student_id && (
+                          <button type="button" className="secondary" onClick={() => setAdding(r.student_id)}>
+                            Clear by override
+                          </button>
+                        )}
+                        {adding === r.student_id && (
+                          <OverrideForm
+                            student={r.student_id}
+                            term={list.data?.term_id}
+                            onDone={(o) => {
+                              setAdding("");
+                              setSaid(`${r.admission_number} cleared by override until ${dateLabel(o.ends_on)}.`);
+                              list.reload();
+                            }}
+                            onCancel={() => setAdding("")}
+                          />
+                        )}
+                      </Row>
+                    );
+                  })}
+                </Items>
               ))}
-            </select>
-          </label>
-          <label>
-            Class{" "}
-            <select value={filter.class} onChange={(e) => setFilter({ class: e.target.value })}>
-              <option value="">All classes</option>
-              {(classes.data?.classes ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!list.data?.revealed && reveal0 && (
-            <button type="button" className="secondary" onClick={() => setReveal(true)}>
-              Show names
-            </button>
-          )}
+          </section>
         </div>
-        <ErrorBox error={list.error} />
-        <ErrorBox error={act.error} />
-        {!list.data && !list.error && <Skeleton rows={3} label="Reading the clearance list…" />}
-        {list.data && (
-          <p className="hint" data-testid="clearance-totals">
-            {totalsLine(list.data.totals)} As of {dateLabel(list.data.today)}.
-          </p>
-        )}
-        {list.data && rows.length === 0 && <EmptyState icon="schools">No students are enrolled in this term{filter.class ? " in this class" : ""}.</EmptyState>}
-        {rows.length > 0 && (
-          <Items label="Students">
-            {rows.map((r) => {
-              const st = clearanceStatus(r.status);
-              return (
-                <Row
-                  key={r.student_id}
-                  testid="clearance-row"
-                  attrs={{ "data-status": r.status }}
-                  letter={r.name || r.admission_number}
-                  tone={st.tone === "ok" || st.tone === "warn" || st.tone === "danger" ? st.tone : "muted"}
-                  title={
-                    <>
-                      <Link to={`/schools/students/${encodeURIComponent(r.student_id)}`}>{r.admission_number}</Link>
-                      {r.name ? ` ${r.name}` : ""}
-                    </>
-                  }
-                  side={<StatusBadge status={r.status} />}
-                  sub={
-                    <span className="sub">
-                      {r.class} · balance {naira(r.balance_kobo)}
-                      {r.student_status !== "active" && ` · ${r.student_status}`}
-                      <span className="block">{reasonWords(r)}</span>
-                    </span>
-                  }
-                >
-                  {r.override && (
-                    <>
-                      <span className="sub" data-testid="override-line">
-                        Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
-                      </span>
-                      {approve && (
-                        <WithdrawButton
-                          id={r.override.id}
-                          onDone={() => {
-                            setSaid(`Override withdrawn for ${r.admission_number}.`);
-                            list.reload();
-                          }}
-                        />
-                      )}
-                    </>
-                  )}
-                  {!r.override && approve && r.status !== "cleared" && adding !== r.student_id && (
-                    <button type="button" className="secondary" onClick={() => setAdding(r.student_id)}>
-                      Clear by override
-                    </button>
-                  )}
-                  {adding === r.student_id && (
-                    <OverrideForm
-                      student={r.student_id}
-                      term={list.data?.term_id}
-                      onDone={(o) => {
-                        setAdding("");
-                        setSaid(`${r.admission_number} cleared by override until ${dateLabel(o.ends_on)}.`);
-                        list.reload();
-                      }}
-                      onCancel={() => setAdding("")}
-                    />
-                  )}
-                </Row>
-              );
-            })}
-          </Items>
-        )}
-      </section>
-      <OverridesCard term={list.data?.term_id} approve={approve} version={said} />
+        <div className="money-side">
+          <OverridesCard term={list.data?.term_id} approve={approve} version={said} />
+        </div>
+      </div>
     </>
   );
 }
@@ -299,7 +380,8 @@ function OverridesCard({ term, approve, version }: { term?: string; approve: boo
                 side={<span className={`badge sf-status ${o.withdrawn_at ? "muted" : o.in_force ? "ok" : "muted"}`}>{state}</span>}
                 sub={
                   <span className="sub">
-                    {dateLabel(o.starts_on)} to {dateLabel(o.ends_on)} · by {o.created_by.replace(/^user:/, "")} {fmtTime(o.created_at)}
+                    {dateLabel(o.starts_on)} to {dateLabel(o.ends_on)} · given {givenBy(o.created_by)}
+                    {fmtTime(o.created_at)}
                   </span>
                 }
               >
@@ -375,7 +457,7 @@ export function StudentClearancePanel({ studentID, approve }: { studentID: strin
               <li key={o.id}>
                 <div className="toolbar">
                   <span className="grow">{overrideLine(o)}</span>
-                  <span className="hint">by {o.created_by.replace(/^user:/, "")}</span>
+                  <span className="hint">{givenBy(o.created_by)}</span>
                   {approve && o.in_force && (
                     <WithdrawButton
                       id={o.id}

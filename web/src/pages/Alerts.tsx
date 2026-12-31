@@ -66,6 +66,8 @@ export function Alerts() {
           {notice}
         </div>
       )}
+      <div className="run-desk late-cols rows-end">
+        <div>
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Channels</h2>
         {channels.data && !channels.data.email_configured && <p className="hint">Email is not configured on this deployment (TASKIEM_SMTP_URL); email channels will show their deliveries as failing.</p>}
@@ -142,6 +144,8 @@ export function Alerts() {
         )}
         {chans.length > 0 ? <AddRule channels={chans} onAdded={rules.reload} /> : <p className="hint">Add a channel first.</p>}
       </section>
+        </div>
+        <div>
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Recent alerts</h2>
         {(recent.data?.alerts ?? []).length === 0 && <p className="hint">Nothing yet. Alerts your rules send show here with where each one went.</p>}
@@ -161,6 +165,8 @@ export function Alerts() {
           </div>
         ))}
       </section>
+        </div>
+      </div>
     </>
   );
 }

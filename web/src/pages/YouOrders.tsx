@@ -230,6 +230,7 @@ export function YouOrders() {
         </EmptyState>
       )}
       {orders.length > 0 && (
+        <div className="rows-end">
         <Items label="Your orders">
           {orders.map((o) => {
             const st = stateWords(o.state);
@@ -255,7 +256,7 @@ export function YouOrders() {
                     {orderLine(o, fmtTime(o.made_at))}
                     <span className="block">
                       {st.label && <span className={`badge sf-status ${BADGE[st.tone] ?? "muted"}`}>{st.label}</span>}
-                      {due && <> {due}</>}
+                      {due && due !== st.label && <> {due}</>}
                     </span>
                   </span>
                 }
@@ -275,6 +276,7 @@ export function YouOrders() {
             );
           })}
         </Items>
+        </div>
       )}
       {orders.some((o) => o.earlier) && (
         <p className="hint" data-testid="orders-earlier-hint">
@@ -350,6 +352,8 @@ export function YouOrder() {
       {o && !o.earlier && (
         <>
           <PageHeader title={orderTitle(o)} />
+          <div className="run-desk flip-cols you-order">
+            <div>
           <section className="hero" aria-label={o.due_kobo > 0 ? "What is due" : "The total"} data-testid="you-order-hero">
             <div className="hero-top">
               <span className="hero-label">{o.due_kobo > 0 ? "Still to pay" : "Total"}</span>
@@ -394,6 +398,8 @@ export function YouOrder() {
               onClose={() => setSharing(false)}
             />
           )}
+            </div>
+            <div>
           {o.delivery && (
             <section className="card" aria-labelledby="you-order-delivery">
               <h2 id="you-order-delivery">Delivery</h2>
@@ -484,6 +490,8 @@ export function YouOrder() {
               )}
             </section>
           )}
+            </div>
+          </div>
         </>
       )}
     </>

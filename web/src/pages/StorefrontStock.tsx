@@ -1,5 +1,8 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Split, useNew, useSplit } from "../frame";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { get, patch, post, postOnce } from "../api";
 import { Icon } from "../icons";
 import { toast } from "../toast";
@@ -39,6 +42,7 @@ import {
   movePreview,
   moveProblem,
   moveRequest,
+  movementMore,
   movementSub,
   movementTitle,
   quantity,
@@ -47,6 +51,7 @@ import {
   rowEdit,
   rowForm,
   rowSub,
+  searchStock,
   soldAsLine,
   stockLine,
   stockList,
@@ -68,6 +73,7 @@ import { naira } from "../lib/invoices";
 import { useAuth } from "../auth";
 import { areaOn } from "../lib/areas";
 import { itemPage } from "../lib/madeDaily";
+import { whenLabel } from "../lib/bookings";
 import { sizesWords } from "../lib/variants";
 import { CountsCard } from "./StockCounts";
 import { DaysLeftCard } from "./StockDaysLeft";
@@ -110,11 +116,19 @@ export function StorefrontStock() {
       ),
     [item, reason],
   );
+  const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<StockItemRow | null>(null);
   const [moving, setMoving] = useState<StockItemRow | null>(null);
   const [selling, setSelling] = useState<{ entry?: UnsoldEntry } | null>(null);
   const act = useAction();
+  // Wide enough, what is counted is a table, and a row opens the item: beside
+  // it where there is room, else as a page of its own.
+  const table = useMediaQuery(COLUMNS_FROM);
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const openId = params.get("item") ?? "";
+  const [tick, setTick] = useState(0);
   const sales = useLoad(
     () =>
       v?.keeps_stock ? get<SalesDay>("/v1/stock/sales") : Promise.resolve(null),
@@ -126,16 +140,261 @@ export function StorefrontStock() {
     everything.reload();
     moves.reload();
     sales.reload();
+    setTick((n) => n + 1);
   };
   const low = all?.items.filter((r) => r.low) ?? [];
   // What can be sold: products, not materials.
   const sellable = v?.items.filter((i) => !i.material) ?? [];
+  useNew("sale", () => setSelling({}), sellable.length > 0);
   const named = (id: string) =>
     all?.items.find((r) => r.id === id)?.name ??
     counted.data?.items.find((r) => r.id === id)?.name ??
     "The item";
+  const lowCard = (
+    <section className="card" aria-labelledby="stock-low">
+      <h2 id="stock-low" style={{ marginTop: 0 }}>
+        Low on stock
+      </h2>
+      {low.length === 0 ? (
+        <p className="hint">
+          {all?.items.some((r) => r.low_level !== null)
+            ? "Nothing is at or below its reorder level."
+            : "Give your items a reorder level, and they show here when they run low."}
+        </p>
+      ) : (
+        <Items label="Low on stock">
+          {low.map((r) => (
+            <Row
+              key={r.id}
+              letter={r.name}
+              thing
+              title={r.name}
+              side={<span className="badge warn">{rowCount(r)}</span>}
+              sub={<span className="sub">{rowSub(r)}</span>}
+              testid="low-item"
+            >
+              <button
+                type="button"
+                className="small"
+                onClick={() => setMoving(r)}
+              >
+                Record stock<span className="sr-only"> of {r.name}</span>
+              </button>
+            </Row>
+          ))}
+        </Items>
+      )}
+    </section>
+  );
+  const countedCard = (
+    <section className="card" aria-labelledby="stock-items">
+      <h2 id="stock-items" style={{ marginTop: 0 }}>
+        What you count
+      </h2>
+      <div className="period-bar">
+        <div className="segmented" role="group" aria-label="Show">
+          {(Object.keys(SHOW) as StockShow[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={show === s}
+              onClick={() => setShow(s)}
+            >
+              {SHOW[s]}
+            </button>
+          ))}
+        </div>
+        {table && (
+          <label className="search row-search">
+            <span className="sr-only">Search what you count</span>
+            <Icon name="search" />
+            <input type="search" placeholder="Item, supplier or what it is sold as" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} />
+          </label>
+        )}
+      </div>
+      <ErrorBox error={counted.error} />
+      {!counted.data && !counted.error && (
+        <Skeleton rows={3} label="Loading what you count…" />
+      )}
+      {counted.data && counted.data.items.length === 0 && (
+        <EmptyState icon="tables">
+          {show === "sold"
+            ? "Nothing you sell is counted yet."
+            : show === "not_sold"
+              ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Do you sell it?"
+              : "Nothing counted yet. Add what you sell, or what you use, and how many you have."}
+        </EmptyState>
+      )}
+      {counted.data && counted.data.items.length > 0 && (
+        <>
+          <p className="hint" data-testid="stock-worth">
+            {worthLine(counted.data, show)}
+          </p>
+          {table ? (
+            <StockTable rows={searchStock(stockList(counted.data.items), q)} q={q} openId={openId} howSold={howSold} />
+          ) : (
+            <Items label="What you count">
+              {stockList(counted.data.items).map((x) =>
+                x.kind === "group" ? (
+                  <Row
+                    key={`g-${x.id}`}
+                    letter={x.name}
+                    thing
+                    title={x.name}
+                    side={
+                      <span className={`badge ${x.low ? "warn" : "ok"}`}>
+                        {`${sizesWords(x.sizes)} · ${quantity(x.count)} in stock${x.low ? ` · ${x.low} low` : ""}`}
+                      </span>
+                    }
+                    sub={
+                      <span className="sub">
+                        Each size and colour is counted on its own, below.
+                      </span>
+                    }
+                    testid="stock-group"
+                  >
+                    {howSold && <HowSoldLink id={x.id} name={x.name} />}
+                  </Row>
+                ) : (
+                  <Row
+                    key={x.row.id}
+                    letter={x.group ? undefined : x.row.name}
+                    thing
+                    icon={x.group ? "tables" : undefined}
+                    title={x.row.name}
+                    side={
+                      <span
+                        className={`badge ${x.row.low ? "warn" : "ok"}`}
+                      >
+                        {rowCount(x.row)}
+                      </span>
+                    }
+                    sub={
+                      <span className="sub">
+                        <span className="block" data-testid="sold-as">
+                          {x.group ? `Of ${x.group} · ` : ""}
+                          {soldAsLine(x.row)}
+                        </span>
+                        <span className="block">{rowSub(x.row)}</span>
+                      </span>
+                    }
+                    testid="stock-row"
+                  >
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setMoving(x.row)}
+                    >
+                      Record stock
+                      <span className="sr-only"> of {x.row.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setEditing(x.row)}
+                    >
+                      Change<span className="sr-only"> {x.row.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setItem(x.row.id)}
+                    >
+                      History<span className="sr-only"> of {x.row.name}</span>
+                    </button>
+                    {howSold &&
+                      soldProducts(x.row).map((p, _, all) => (
+                        <HowSoldLink key={p.product_id} id={p.product_id} name={p.name} named={all.length > 1} />
+                      ))}
+                  </Row>
+                ),
+              )}
+            </Items>
+          )}
+        </>
+      )}
+    </section>
+  );
+  const changesCard = (
+    <section className="card" aria-labelledby="stock-moves">
+      <div className="toolbar" style={{ marginBottom: 6 }}>
+        <h2 id="stock-moves" className="grow" style={{ margin: 0 }}>
+          {item ? `${named(item)}: every change` : "Every change"}
+        </h2>
+        <label className="sr-only" htmlFor="stock-reason">
+          Why
+        </label>
+        <select
+          id="stock-reason"
+          value={reason}
+          onChange={(e) =>
+            setReason(e.target.value as MovementReason | "")
+          }
+        >
+          <option value="">Every reason</option>
+          {(Object.keys(REASON) as MovementReason[]).map((r) => (
+            <option key={r} value={r}>
+              {REASON[r]}
+            </option>
+          ))}
+        </select>
+        {item && (
+          <button
+            type="button"
+            className="small"
+            onClick={() => setItem("")}
+          >
+            Every item
+          </button>
+        )}
+      </div>
+      <ErrorBox error={moves.error} />
+      {moves.data && moves.data.movements.length === 0 && (
+        <p className="hint">No changes yet.</p>
+      )}
+      {table && !!moves.data?.movements.length && <ChangesTable moves={moves.data.movements} />}
+      {!table && moves.data && moves.data.movements.length > 0 && (
+        <Items label="Every change">
+          {moves.data.movements.map((m) => (
+            <Row
+              key={m.id}
+              letter={m.item}
+              thing
+              title={movementTitle(m)}
+              side={<span className="badge muted">{REASON[m.reason]}</span>}
+              sub={<span className="sub">{movementSub(m)}</span>}
+              testid="movement"
+            />
+          ))}
+        </Items>
+      )}
+    </section>
+  );
+  const opened = all?.items.find((r) => r.id === openId);
+  const itemOpen: ReactNode = !openId ? undefined : opened ? (
+    <StockItemOpen
+      key={opened.id}
+      row={opened}
+      tick={tick}
+      howSold={howSold}
+      beside={split}
+      onRecord={() => setMoving(opened)}
+      onChange={() => setEditing(opened)}
+    />
+  ) : all ? (
+    <EmptyState icon="tables">This item is not counted any more.</EmptyState>
+  ) : (
+    <Skeleton rows={4} label="Loading the item…" />
+  );
+  const own = !!openId && !split;
   return (
     <>
+      {own ? (
+        <p className="crumbs">
+          <Link to="/storefront/stock">Stock</Link>
+        </p>
+      ) : (
+        <>
       <PageHeader
         title="Stock"
         description="What you count and how many are left: what you sell, and what you use. Every change is kept, so a count can always be explained."
@@ -152,6 +411,8 @@ export function StorefrontStock() {
         }
       />
       <StorefrontTabs />
+        </>
+      )}
       <ErrorBox error={view.error} />
       {!v && !view.error && <Skeleton rows={4} label="Loading your stock…" />}
       {v && !v.keeps_stock && (
@@ -185,219 +446,37 @@ export function StorefrontStock() {
           <ErrorBox error={act.error} />
         </section>
       )}
-      {v?.keeps_stock && (
+      {v?.keeps_stock && own && (
+        <>
+          <ErrorBox error={counted.error ?? everything.error} />
+          {itemOpen}
+        </>
+      )}
+      {v?.keeps_stock && !own && (
         <>
           <ErrorBox error={sales.error} />
-          {sales.data && (
-            <SalesToday
-              day={sales.data}
-              onSell={(entry) => setSelling({ entry })}
-              canSell={sellable.length > 0}
-            />
-          )}
-          <section className="card" aria-labelledby="stock-low">
-            <h2 id="stock-low" style={{ marginTop: 0 }}>
-              Low on stock
-            </h2>
-            {low.length === 0 ? (
-              <p className="hint">
-                {all?.items.some((r) => r.low_level !== null)
-                  ? "Nothing is at or below its reorder level."
-                  : "Give your items a reorder level, and they show here when they run low."}
-              </p>
-            ) : (
-              <Items label="Low on stock">
-                {low.map((r) => (
-                  <Row
-                    key={r.id}
-                    letter={r.name}
-                    title={r.name}
-                    side={<span className="badge warn">{rowCount(r)}</span>}
-                    sub={<span className="sub">{rowSub(r)}</span>}
-                    testid="low-item"
-                  >
-                    <button
-                      type="button"
-                      className="small"
-                      onClick={() => setMoving(r)}
-                    >
-                      Record stock<span className="sr-only"> of {r.name}</span>
-                    </button>
-                  </Row>
-                ))}
-              </Items>
-            )}
-          </section>
-          {/* How long it lasts, at the pace orders are delivered (e-commerce). */}
-          {areaOn(me?.areas, "ecommerce") && <DaysLeftCard />}
-          <PurchasesCard onChanged={reload} />
-          <CountsCard items={v.items} onChanged={reload} />
-          <ThingsCard />
-          <section className="card" aria-labelledby="stock-items">
-            <h2 id="stock-items" style={{ marginTop: 0 }}>
-              What you count
-            </h2>
-            <div className="period-bar">
-              <div className="segmented" role="group" aria-label="Show">
-                {(Object.keys(SHOW) as StockShow[]).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={show === s}
-                    onClick={() => setShow(s)}
-                  >
-                    {SHOW[s]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <ErrorBox error={counted.error} />
-            {!counted.data && !counted.error && (
-              <Skeleton rows={3} label="Loading what you count…" />
-            )}
-            {counted.data && counted.data.items.length === 0 && (
-              <EmptyState icon="tables">
-                {show === "sold"
-                  ? "Nothing you sell is counted yet."
-                  : show === "not_sold"
-                    ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Do you sell it?"
-                    : "Nothing counted yet. Add what you sell, or what you use, and how many you have."}
-              </EmptyState>
-            )}
-            {counted.data && counted.data.items.length > 0 && (
-              <>
-                <p className="hint" data-testid="stock-worth">
-                  {worthLine(counted.data, show)}
-                </p>
-                <Items label="What you count">
-                  {stockList(counted.data.items).map((x) =>
-                    x.kind === "group" ? (
-                      <Row
-                        key={`g-${x.id}`}
-                        letter={x.name}
-                        title={x.name}
-                        side={
-                          <span className={`badge ${x.low ? "warn" : "ok"}`}>
-                            {`${sizesWords(x.sizes)} · ${quantity(x.count)} in stock${x.low ? ` · ${x.low} low` : ""}`}
-                          </span>
-                        }
-                        sub={
-                          <span className="sub">
-                            Each size and colour is counted on its own, below.
-                          </span>
-                        }
-                        testid="stock-group"
-                      >
-                        {howSold && <HowSoldLink id={x.id} name={x.name} />}
-                      </Row>
-                    ) : (
-                      <Row
-                        key={x.row.id}
-                        letter={x.group ? undefined : x.row.name}
-                        icon={x.group ? "tables" : undefined}
-                        title={x.row.name}
-                        side={
-                          <span
-                            className={`badge ${x.row.low ? "warn" : "ok"}`}
-                          >
-                            {rowCount(x.row)}
-                          </span>
-                        }
-                        sub={
-                          <span className="sub">
-                            <span className="block" data-testid="sold-as">
-                              {x.group ? `Of ${x.group} · ` : ""}
-                              {soldAsLine(x.row)}
-                            </span>
-                            <span className="block">{rowSub(x.row)}</span>
-                          </span>
-                        }
-                        testid="stock-row"
-                      >
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setMoving(x.row)}
-                        >
-                          Record stock
-                          <span className="sr-only"> of {x.row.name}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setEditing(x.row)}
-                        >
-                          Change<span className="sr-only"> {x.row.name}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setItem(x.row.id)}
-                        >
-                          History<span className="sr-only"> of {x.row.name}</span>
-                        </button>
-                        {howSold &&
-                          soldProducts(x.row).map((p, _, all) => (
-                            <HowSoldLink key={p.product_id} id={p.product_id} name={p.name} named={all.length > 1} />
-                          ))}
-                      </Row>
-                    ),
-                  )}
-                </Items>
-              </>
-            )}
-          </section>
-          <section className="card" aria-labelledby="stock-moves">
-            <div className="toolbar" style={{ marginBottom: 6 }}>
-              <h2 id="stock-moves" className="grow" style={{ margin: 0 }}>
-                {item ? `${named(item)}: every change` : "Every change"}
-              </h2>
-              <label className="sr-only" htmlFor="stock-reason">
-                Why
-              </label>
-              <select
-                id="stock-reason"
-                value={reason}
-                onChange={(e) =>
-                  setReason(e.target.value as MovementReason | "")
-                }
-              >
-                <option value="">Every reason</option>
-                {(Object.keys(REASON) as MovementReason[]).map((r) => (
-                  <option key={r} value={r}>
-                    {REASON[r]}
-                  </option>
-                ))}
-              </select>
-              {item && (
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => setItem("")}
-                >
-                  Every item
-                </button>
+          <div className="stock-desk">
+            <div>
+              {sales.data && (
+                <SalesToday
+                  day={sales.data}
+                  onSell={(entry) => setSelling({ entry })}
+                  canSell={sellable.length > 0}
+                />
               )}
             </div>
-            <ErrorBox error={moves.error} />
-            {moves.data && moves.data.movements.length === 0 && (
-              <p className="hint">No changes yet.</p>
-            )}
-            {moves.data && moves.data.movements.length > 0 && (
-              <Items label="Every change">
-                {moves.data.movements.map((m) => (
-                  <Row
-                    key={m.id}
-                    letter={m.item}
-                    title={movementTitle(m)}
-                    side={<span className="badge muted">{REASON[m.reason]}</span>}
-                    sub={<span className="sub">{movementSub(m)}</span>}
-                    testid="movement"
-                  />
-                ))}
-              </Items>
-            )}
-          </section>
+            {lowCard}
+          </div>
+          {table && <Split list={countedCard} open={itemOpen} label={opened?.name ?? "The item"} closed="/storefront/stock" at={openId} />}
+          <div className="card-pairs">
+            {/* How long it lasts, at the pace orders are delivered (e-commerce). */}
+            {areaOn(me?.areas, "ecommerce") && <DaysLeftCard />}
+            <PurchasesCard onChanged={reload} />
+            <CountsCard items={v.items} onChanged={reload} />
+            <ThingsCard />
+          </div>
+          {!table && countedCard}
+          {changesCard}
         </>
       )}
       {adding && (
@@ -442,6 +521,194 @@ export function StorefrontStock() {
         />
       )}
     </>
+  );
+}
+
+/** What is counted, as a table: a row opens the item by the link that names
+ * it, with its history and what can be done to it. */
+function StockTable({ rows, q, openId, howSold }: { rows: ReturnType<typeof stockList>; q: string; openId: string; howSold: boolean }) {
+  if (rows.length === 0) return <p className="hint">Nothing you count matches “{q.trim()}”.</p>;
+  return (
+    <div className="row-table stock-table">
+      <table>
+        <caption className="sr-only">What you count</caption>
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col" className="stock-sold">
+              Sold as
+            </th>
+            <th scope="col" className="num stock-cost">
+              Cost
+            </th>
+            <th scope="col" className="num">
+              Reorder at
+            </th>
+            <th scope="col" className="num">
+              Left
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((x) =>
+            x.kind === "group" ? (
+              <tr key={`g-${x.id}`} className="stock-group-row" data-testid="stock-group">
+                <th scope="rowgroup" colSpan={5}>
+                  <span className="stock-group-name">{x.name}</span>{" "}
+                  <span className="sub">{`${sizesWords(x.sizes)} · ${quantity(x.count)} in stock${x.low ? ` · ${x.low} low` : ""}`}</span>
+                  {howSold && <HowSoldLink id={x.id} name={x.name} />}
+                </th>
+              </tr>
+            ) : (
+              <tr key={x.row.id} data-testid="stock-row" className={["open-row", x.row.id === openId ? "is-open" : "", x.group ? "is-size" : ""].filter(Boolean).join(" ")}>
+                <th scope="row">
+                  <span className="tx-what">
+                    <span className="grow">
+                      <Link to={`/storefront/stock?item=${encodeURIComponent(x.row.id)}`} className="split-row" aria-current={x.row.id === openId ? "true" : undefined}>
+                        {x.row.name}
+                      </Link>
+                      {(x.row.category || x.row.supplier) && <span className="sub">{[x.row.category, x.row.supplier].filter(Boolean).join(" · ")}</span>}
+                    </span>
+                  </span>
+                </th>
+                <td className="stock-sold" data-testid="sold-as">
+                  {soldAsLine(x.row)}
+                </td>
+                <td className="num stock-cost">{x.row.cost_kobo === null ? "–" : formatPrice(x.row.cost_kobo)}</td>
+                <td className="num">{x.row.low_level ?? "–"}</td>
+                <td className="num stock-left">
+                  {x.row.low && <span className="badge warn">Low</span>} {rowCount(x.row)}
+                </td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Every change as a table: what, why, by how many, what the count became. */
+function ChangesTable({ moves }: { moves: Movement[] }) {
+  return (
+    <div className="row-table changes-table">
+      <table>
+        <caption className="sr-only">Every change, newest first</caption>
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col">Why</th>
+            <th scope="col">When</th>
+            <th scope="col" className="num">
+              Change
+            </th>
+            <th scope="col" className="num">
+              Count after
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {moves.map((m) => {
+            const n = m.change ?? m.delta;
+            const more = movementMore(m);
+            return (
+              <tr key={m.id} data-testid="movement">
+                <th scope="row">
+                  {m.item}
+                  {more && <span className="sub">{more}</span>}
+                </th>
+                <td>{REASON[m.reason]}</td>
+                <td>{whenLabel(m.done_at ?? m.created_at)}</td>
+                <td className="num">{n === null || n === undefined ? "–" : n > 0 ? `+${n}` : n}</td>
+                <td className="num">{m.after ?? "–"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One stock item: how many are left, what can be done to it, its levels,
+ * and every change of its count. Beside the table, or a page of its own. */
+function StockItemOpen({
+  row: r,
+  tick,
+  howSold,
+  beside,
+  onRecord,
+  onChange,
+}: {
+  row: StockItemRow;
+  /** Changes when a count may have: its history is read again. */
+  tick: number;
+  howSold: boolean;
+  beside: boolean;
+  onRecord: () => void;
+  onChange: () => void;
+}) {
+  const moves = useLoad(
+    () => get<{ movements: Movement[] }>(`/v1/stock/movements?limit=50&item=${encodeURIComponent(r.id)}`),
+    [r.id, tick],
+  );
+  const Name = beside ? "h2" : "h1";
+  // Opened by an address, not from its row: the page is brought to it, as
+  // the table is under the day's sales.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (beside && !document.querySelector('.stock-table a[aria-current="true"]:focus') && window.scrollY === 0) box.current?.scrollIntoView({ block: "center" });
+  }, [beside]);
+  return (
+    <div className="stock-open" data-testid="stock-open" ref={box}>
+      <Name className="stock-open-name">{r.name}</Name>
+      <p className="stock-open-count">
+        {rowCount(r)} {r.low && <span className="badge warn">Low</span>}
+      </p>
+      <p className="hint">{soldAsLine(r)}.</p>
+      <div className="toolbar">
+        <button type="button" className="primary" onClick={onRecord}>
+          Record stock<span className="sr-only"> of {r.name}</span>
+        </button>
+        <button type="button" onClick={onChange}>
+          Change<span className="sr-only"> {r.name}</span>
+        </button>
+        {howSold && soldProducts(r).map((p, _, all) => <HowSoldLink key={p.product_id} id={p.product_id} name={p.name} named={all.length > 1} />)}
+      </div>
+      <dl className="kv">
+        <dt>Reorder at</dt>
+        <dd>{r.low_level ?? "Not set"}</dd>
+        <dt>Order up to</dt>
+        <dd>{r.target_level ?? "Not set"}</dd>
+        {r.low && !!r.suggest && (
+          <>
+            <dt>To order now</dt>
+            <dd>{quantity(r.suggest, r.unit)}</dd>
+          </>
+        )}
+        <dt>Cost</dt>
+        <dd>{r.cost_kobo === null ? "Not set" : formatPrice(r.cost_kobo)}</dd>
+        {r.cost_kobo !== null && (
+          <>
+            <dt>Worth at cost</dt>
+            <dd>{formatPrice(r.value_kobo)}</dd>
+          </>
+        )}
+        <dt>Supplier</dt>
+        <dd>{r.supplier || "None"}</dd>
+      </dl>
+      {beside ? <h3>History</h3> : <h2>History</h2>}
+      <ErrorBox error={moves.error} />
+      {!moves.data && !moves.error && <Skeleton rows={2} label="Loading its history…" />}
+      {moves.data?.movements.length === 0 && <p className="hint">No changes yet.</p>}
+      {!!moves.data?.movements.length && (
+        <Items label={`History of ${r.name}`}>
+          {moves.data.movements.map((m) => (
+            <Row key={m.id} icon="clock" title={movementTitle(m).slice(m.item.length + 2).replace(/^./, (c) => c.toUpperCase())} sub={<span className="sub">{movementSub(m)}</span>} testid="item-movement" />
+          ))}
+        </Items>
+      )}
+    </div>
   );
 }
 
@@ -556,6 +823,7 @@ function SalesToday({
               <Row
                 key={u.entry_id}
                 letter="₦"
+                thing
                 title={formatPrice(u.amount_kobo)}
                 sub={
                   <span className="sub">On the terminal · {fmtTime(u.at)}</span>
@@ -589,6 +857,7 @@ function SalesToday({
               <Row
                 key={x.id}
                 letter={x.lines[0]?.item ?? "₦"}
+                thing
                 title={saleTitle(x)}
                 side={
                   <span

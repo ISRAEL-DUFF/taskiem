@@ -3,10 +3,11 @@
 // holds, and "I didn't get this" on one payout, with the words to send the
 // company. No bank statement is asked for. The app shows the same
 // (mobile/lib/chat/payouts_page.dart).
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
 import { moneyAccess } from "../lib/money";
@@ -17,10 +18,34 @@ import { TERMINAL_DAYS_PATH, type TerminalDays } from "../lib/terminals";
 import { MoneyTabs } from "./Money";
 import { TerminalDaysSection } from "./MoneyTerminals";
 
-export function MoneyPayouts() {
+/** /money/payouts and /money/payouts/:id: the payouts, and one of them; on a
+ * wide window the one beside the list. */
+export function PayoutsPage() {
+  const { id } = useParams();
+  const split = useSplit();
+  // "I didn't get this" on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  const onChanged = useCallback(() => setChanged((n) => n + 1), []);
+  if (!split) return id ? <MoneyPayout /> : <MoneyPayouts />;
+  return <Split head={<PayoutsHead />} list={<MoneyPayouts openId={id} changed={changed} beside />} open={id && <MoneyPayout key={id} onChanged={onChanged} />} label="The open payout" closed="/money/payouts" />;
+}
+
+function PayoutsHead() {
+  return (
+    <>
+      <PageHeader title="Paid to your bank" description="What each payment company says it paid to your bank account, and what it still holds for you. You do not need a bank statement. If a payout did not arrive, open it and say so." />
+      <MoneyTabs />
+    </>
+  );
+}
+
+function MoneyPayouts({ openId, changed = 0, beside }: { openId?: string; changed?: number; beside?: boolean }) {
   const { can } = useAuth();
   const first = useLoad(() => get<PayoutList>(PAYOUTS_PATH), []);
   const terminals = useLoad(() => get<TerminalDays>(TERMINAL_DAYS_PATH), []);
+  useEffect(() => {
+    if (changed) first.reload();
+  }, [changed, first.reload]);
   const onTerminals = (terminals.data?.days.length ?? 0) > 0;
   const [older, setOlder] = useState<Payout[]>([]);
   const [more, setMore] = useState<boolean | null>(null);
@@ -30,8 +55,7 @@ export function MoneyPayouts() {
   const read = d?.sources.map((s) => s.last_ok_at ?? "").sort().at(-1);
   return (
     <>
-      <PageHeader title="Paid to your bank" description="What each payment company says it paid to your bank account, and what it still holds for you. You do not need a bank statement. If a payout did not arrive, open it and say so." />
-      <MoneyTabs />
+      {!beside && <PayoutsHead />}
       <ErrorBox error={first.error ?? terminals.error} />
       {!d && !first.error && <Skeleton rows={4} label="Loading the payouts…" />}
       {d?.sources.filter((s) => s.failing).map((s) => (
@@ -76,6 +100,7 @@ export function MoneyPayouts() {
                   sub={payoutLine(p)}
                   sideSub={<span className={`badge sf-status ${st.tone}`}>{st.label}</span>}
                   testid="payout-row"
+                  current={p.id === openId}
                 />
               );
             })}
@@ -118,7 +143,7 @@ export function MoneyPayouts() {
   );
 }
 
-export function MoneyPayout() {
+function MoneyPayout({ onChanged }: { onChanged?: () => void }) {
   const { id = "" } = useParams();
   const { can } = useAuth();
   const manage = moneyAccess(can).manage;
@@ -134,6 +159,7 @@ export function MoneyPayout() {
       setAsking(false);
       toast(missing ? "Kept. Send the message below to get an answer." : "Taken back");
       r.reload();
+      onChanged?.();
     }, false);
   return (
     <>

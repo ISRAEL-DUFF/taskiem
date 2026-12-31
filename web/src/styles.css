@@ -321,6 +321,7 @@ tr.clickable td.primary a { color: var(--text); font-weight: 500; }
   white-space: nowrap; color: color-mix(in srgb, var(--tone) 82%, var(--text)); background: color-mix(in srgb, var(--tone) 11%, var(--panel));
   text-transform: capitalize; vertical-align: middle;
 }
+.badge.said { text-transform: none; white-space: normal; overflow-wrap: normal; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 .badge.completed, .badge.approved, .badge.published, .badge.ok { --tone: var(--ok); }
 .badge.failed, .badge.rejected, .badge.parked, .badge.needs_reconciliation, .badge.broken, .badge.missing { --tone: var(--danger); }
@@ -964,10 +965,9 @@ button.small:focus-visible { box-shadow: var(--ring); } /* the ring, which the l
 .form-buttons { margin-top: 8px; }
 .form-page { max-width: 680px; }
 .form-done { max-width: 680px; }
-.form-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px; }
-.form-card .kv { margin-bottom: 12px; }
 .embed-code { display: block; word-break: break-all; font-size: 12px; margin: 2px 0 4px; }
 .sell-embed-row { margin: 0 0 16px; }
+.keep-leavers { margin-top: 12px; }
 /* Forms that sell: a package per row (how many, the price, its words), wrapping on a phone. */
 .sell-packages { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
 .sell-packages legend { font-weight: 700; padding: 0; }
@@ -1241,11 +1241,10 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 /* A quiet × on a line of its own (voice, the school pages). */
 .toast-close { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
 
-/* The bell (N12): in the sidebar's brand row, and in the top bar on a phone. */
+/* The bell (N12): in the bar over the page (frame.css), and in the top bar on a phone. */
 .bell { position: relative; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }
 .bell .count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600;
   color: #fff; background: var(--danger); font-variant-numeric: tabular-nums; }
-.nav-bell { margin-left: auto; }
 .topbar .bell { margin-left: auto; }
 .bell-scrim { position: fixed; inset: 0; z-index: 70; background: transparent; }
 .bell-panel {
@@ -1269,7 +1268,6 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .bell-item.level-warning { border-left-color: var(--warn); }
 .bell-item.level-success { border-left-color: var(--ok); }
 @media (max-width: 860px) {
-  .nav .nav-bell { display: none; }
   .bell-panel { left: 16px; right: 16px; top: 64px; width: auto; max-height: calc(100dvh - 150px); }
   .bell-scrim { background: rgba(14, 15, 12, 0.3); }
 }
@@ -1719,7 +1717,7 @@ th { background: var(--panel-2); }
 .shell.builder-mode { grid-template-columns: 64px minmax(0, 1fr); }
 .builder-mode .nav { padding: 12px 10px; align-items: center; }
 .builder-mode .nav .brand { padding: 4px 0 14px; justify-content: center; }
-.builder-mode .nav .brand-name, .builder-mode .nav .nav-bell, .builder-mode .nav .section, .builder-mode .nav .count,
+.builder-mode .nav .brand-name, .builder-mode .nav .section, .builder-mode .nav .count,
 .builder-mode .nav .who > div, .builder-mode .nav button.signout, .builder-mode .nav .nav-toggle svg.chev { display: none; }
 /* In the rail a group's heading is its icon, with a rule above it; it still folds the group. */
 .builder-mode .nav .nav-heading { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; color: var(--nav-muted); }
@@ -3307,7 +3305,7 @@ label.head-field textarea { width: 100%; box-sizing: border-box; }
 .head-next .head-next-go { margin-left: auto; }
 /* Report cards (results R6): the school's look, a signature, a card's code. */
 .results-look { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); }
-.results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--primary-text); font-weight: 700; }
+.results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--on-photo); font-weight: 700; }
 .results-signature { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
 .results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
 .results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
