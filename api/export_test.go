@@ -161,3 +161,10 @@ func (s *Server) AppReceived(ctx context.Context, tenant, id uuid.UUID, r invoic
 func (s *Server) AppMoneyIn(ctx context.Context, tenant, id, entry uuid.UUID, amount int64) error {
 	return s.appMoneyIn(ctx, tenant, id, entry, amount)
 }
+
+// SetWaAppWait is how long an app's form waits; it gives the way back.
+func SetWaAppWait(d time.Duration) func() {
+	had := waAppWait
+	waAppWait = d
+	return func() { waAppWait = had }
+}

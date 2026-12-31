@@ -606,6 +606,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if done, err := s.tgYou(ctx, c, user); done || err != nil {
 		return err
 	}
+	// WhatsApp: "/gorro", an app card's button or form (whatsapp_you.go).
+	if done, err := s.waYou(ctx, c, user); done || err != nil {
+		return err
+	}
 	// An invitation's Join or No, and an owner's answer to a request to
 	// join (chat_invites.go).
 	// A tenant's own Meta app signs its deliveries with a secret the tenant

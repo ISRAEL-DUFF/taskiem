@@ -358,6 +358,35 @@ func (s *Server) setBusinessAppInChats(w http.ResponseWriter, r *http.Request) {
 	s.getBusinessApp(w, r)
 }
 
+// setBusinessAppOnWhatsApp is PUT /v1/app/whatsapp {on}: whether people may
+// use the app in Taskiem's chat on WhatsApp. Taskiem speaks there and names
+// the company, which Meta allows with the company's own yes: this is it,
+// so it is off until somebody who may publish the app says so.
+func (s *Server) setBusinessAppOnWhatsApp(w http.ResponseWriter, r *http.Request) {
+	ctx, p := r.Context(), principalFrom(r.Context())
+	var req struct {
+		On bool `json:"on"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE business_apps SET on_whatsapp = $2, updated_by = $3 WHERE tenant_id = $1`, p.TenantID, req.On, p.Actor())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return auditTx(r, tx, "app.whatsapp", "app", map[string]any{"on": req.On})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.getBusinessApp(w, r)
+}
+
 // --- a day it closes ---
 
 // closeAppTx closes an app for good: nothing is answered any more, and its
@@ -561,6 +590,6 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 		}))
 	}
 	s.tellYou(ctx, d.Person, title, "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
-	s.tgLater(ctx, who, d.Tenant, m, "")
+	s.chatLater(ctx, who, d.Tenant, m, "")
 	return true, nil
 }

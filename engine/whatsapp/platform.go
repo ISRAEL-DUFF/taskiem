@@ -198,7 +198,11 @@ type Message struct {
 	Buttons []Button
 	// Image, when set, is a photo's public https link, sent with Text as
 	// its caption (and no buttons) inside the window.
-	Image    string
+	Image string
+	// Picture is a PNG of Taskiem's own drawing, which has no address: on
+	// WhatsApp it is uploaded and goes over Text, with Buttons or Link under
+	// it. A picture that cannot be uploaded is left out, and Text stands.
+	Picture  []byte
 	Template *Template
 	Vars     map[string]string
 	Payloads []string
@@ -225,6 +229,12 @@ type Message struct {
 	// §9); 0 or 1 is one to a row.
 	Columns int
 }
+
+// MaxButtons and MaxListRows are the most a message has of each.
+const (
+	MaxButtons  = 3
+	MaxListRows = 10
+)
 
 // List is a list message: its button's words, and its rows in sections.
 // WhatsApp takes at most ten rows in all, a row's title in 24 characters
@@ -290,18 +300,26 @@ func (p *Platform) send(ctx context.Context, number string, m Message) (string, 
 	if open {
 		var id string
 		var err error
+		picture := ""
+		if len(m.Picture) > 0 && m.List == nil {
+			if picture, err = p.Client.Upload(ctx, m.Picture); err != nil && p.Logger != nil {
+				p.Logger.Warn("whatsapp: uploading a picture", "err", err)
+			}
+		}
 		switch {
 		case m.Image != "":
 			id, err = p.Client.SendImage(ctx, number, m.Image, m.Text)
 		case m.List != nil:
 			id, err = p.Client.SendList(ctx, number, m.Text, *m.List)
 		case len(m.Buttons) > 0:
-			id, err = p.Client.SendButtons(ctx, number, m.Text, m.Buttons)
+			id, err = p.Client.SendButtons(ctx, number, m.Text, m.Buttons, picture)
 		case m.Link != nil && strings.HasPrefix(m.Link.URL, "https://"):
-			id, err = p.Client.SendLink(ctx, number, m.Text, *m.Link)
+			id, err = p.Client.SendLink(ctx, number, m.Text, *m.Link, picture)
 		case m.Link != nil:
 			// A page with no https (a server on this computer) has no button.
 			id, err = p.Client.SendTextReply(ctx, number, m.Text+"\n"+m.Link.URL, m.ReplyTo)
+		case picture != "":
+			id, err = p.Client.SendPicture(ctx, number, picture, m.Text)
 		default:
 			id, err = p.Client.SendTextReply(ctx, number, m.Text, m.ReplyTo)
 		}

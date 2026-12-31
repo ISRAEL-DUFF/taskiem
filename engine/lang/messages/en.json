@@ -16873,6 +16873,236 @@
       "text": "Stopped. Nothing was done.",
       "reviewed": true,
       "context": "Telegram, a business app's card: after No or Not now"
+    },
+    "wa.pin_typed": {
+      "text": "Please *delete that message*: hold it, then Delete for everyone.\n\nWe did not use it or keep it. A PIN is only ever typed in the form.",
+      "reviewed": true,
+      "context": "WhatsApp: a PIN was written in the chat; under it the button wa.app.open_form, when there is a form"
+    },
+    "wa.app.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: button of at most 20 letters: opens Taskiem"
+    },
+    "wa.app.open_form": {
+      "text": "Open the form",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: button of at most 20 letters"
+    },
+    "wa.app.choose": {
+      "text": "Choose",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: button of at most 20 letters: opens a list"
+    },
+    "wa.app.more": {
+      "text": "More",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: button of at most 20 letters: opens the rest of what a company's app does"
+    },
+    "wa.app.more_of": {
+      "text": "More from {name}",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: over a list; {name} is a company"
+    },
+    "wa.app.another": {
+      "text": "Another app",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a list's line, at most 24 letters: the person's other apps"
+    },
+    "wa.app.see": {
+      "text": "See all of it",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: button of at most 20 letters: the whole answer, in Taskiem"
+    },
+    "wa.app.all": {
+      "text": "The whole of it from {name} is in your Taskiem chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company; under it the button wa.app.open_taskiem"
+    },
+    "wa.app.page": {
+      "text": "This opens a page of {name}, outside Taskiem.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company; under it a button with the company's words"
+    },
+    "wa.app.receipt": {
+      "text": "Your receipt: {amount} to {name}.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under it the button wa.app.open_taskiem"
+    },
+    "wa.app.not_here": {
+      "text": "{name} does not answer on WhatsApp yet. Use it in Taskiem.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company that did not turn WhatsApp on"
+    },
+    "wa.app.elsewhere": {
+      "text": "This part of {name} is not on WhatsApp. It is in Taskiem.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company; WhatsApp does not allow it there. Never say what it is about"
+    },
+    "wa.app.none": {
+      "text": "You have no apps that answer here yet. Find them in Taskiem.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: someone wrote \"apps\""
+    },
+    "wa.app.one": {
+      "text": "You have one app here.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under it a list"
+    },
+    "wa.app.many": {
+      "text": "You have {count} apps here.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {count} is more than one; under it a list"
+    },
+    "wa.app.form": {
+      "text": "This needs a few details.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under it the button tg.app.fill"
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nBy {company}, checked by Taskiem. {name} is not in your Taskiem yet. Add it there first.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {about} is the company's own line, {company} its registered name"
+    },
+    "wa.app.pin": {
+      "text": "{name} asks for your {name} PIN, the one you use with them. Enter it in the form, never in the chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company; its own PIN, not Taskiem's"
+    },
+    "wa.app.link": {
+      "text": "Bring your {name} account to Taskiem first. It is done there.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {name} is a company the person has an account with"
+    },
+    "wa.app.go_on": {
+      "text": "Go on",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form's button"
+    },
+    "wa.app.your_pin": {
+      "text": "Your {name} PIN",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: over a box, at most 20 letters; {name} is a company"
+    },
+    "wa.app.a_pin": {
+      "text": "Your PIN with them",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: over a box, at most 20 letters: the company's own PIN, when its name is too long"
+    },
+    "wa.app.pin_help": {
+      "text": "It goes to {name}. Taskiem does not keep it. It is not in the chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under a box, at most 80 letters; {name} is a company"
+    },
+    "wa.app.pin_wrong": {
+      "text": "That PIN is not right. Try again.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: the company said so"
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "That PIN is not right. Tries left: {count}.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: the company said so"
+    },
+    "wa.app.taskiem_pin": {
+      "text": "Your Taskiem PIN",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: over a box, at most 20 letters"
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "It goes to Taskiem only. It is not in the chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under a box, at most 80 letters"
+    },
+    "wa.app.wallet": {
+      "text": "Taskiem wallet",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: what a payment is paid from"
+    },
+    "wa.app.to": {
+      "text": "To",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: of a payment, before who is paid"
+    },
+    "wa.app.for": {
+      "text": "For",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: of a payment, before what is paid for"
+    },
+    "wa.app.from": {
+      "text": "From",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: of a payment, before the wallet"
+    },
+    "wa.app.fee": {
+      "text": "Fee",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: of a payment"
+    },
+    "wa.app.free": {
+      "text": "Free",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: of a payment: there is no fee"
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} for {for}. Check it and pay in the form.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: under it the button tg.app.pin_button"
+    },
+    "wa.app.pay_there": {
+      "text": "{amount} to {name} is paid in Taskiem. {why}",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: {why} is a sentence, or empty; under it the button wa.app.open_taskiem"
+    },
+    "wa.app.pay_held": {
+      "text": "Your wallet cannot pay just now. Open Taskiem to see why.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app"
+    },
+    "wa.app.pay_bank": {
+      "text": "You can pay by bank transfer there.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: why a payment is made in Taskiem: the person has no wallet that can pay it"
+    },
+    "wa.app.sent": {
+      "text": "Sent to {name}",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form's last page; {name} is a company"
+    },
+    "wa.app.sent_now": {
+      "text": "What {name} says is in the chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form's last page; {name} is a company"
+    },
+    "wa.app.sent_later": {
+      "text": "{name} is taking a while. Its answer comes in the chat.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form's last page; {name} is a company"
+    },
+    "wa.app.back": {
+      "text": "Back to the chat",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form's last button"
+    },
+    "wa.app.wrong": {
+      "text": "Something went wrong. Try again.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app"
+    },
+    "wa.app.not_fit": {
+      "text": "Something is missing or does not fit. Check it again.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form was filled in"
+    },
+    "wa.app.slow": {
+      "text": "That took too long, and nothing was sent. Try again.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a form was closed before a company listed its choices"
+    },
+    "wa.app.go_on_here": {
+      "text": "It is ready. Check it and enter your PIN in the form.",
+      "reviewed": true,
+      "context": "WhatsApp, a business app: a company answered after the form was closed"
     }
   }
 }

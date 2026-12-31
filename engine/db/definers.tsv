@@ -873,6 +873,7 @@ taskiem_ops_followup_set(uuid,bigint,text,text)	@ISRAEL-DUFF (operator-console; 
 taskiem_app_handle_claim(uuid,text,text)	@ISRAEL-DUFF (business apps; to review)	A business takes the word its app answers to, one owner on all of Taskiem: only for a tenant in scope; says ok, taken or soon, never whose a taken word is (02411)
 taskiem_app_handle_mark(uuid,boolean)	@ISRAEL-DUFF (business apps; to review)	The business's word went live, or its app closed (kept 12 months): only for a tenant in scope (02411)
 taskiem_app_find(text)	@ISRAEL-DUFF (business apps; to review)	One live app by its whole word, for whoever is signed in: a person is in no scope of the business's; the API answers with its public parts only (02411)
+taskiem_app_flows_purge()	@ISRAEL-DUFF (business apps; to review)	WhatsApp forms of business apps past their half hour, and what they held sealed, deleted across people, reading only the kind and the expiry (docs/spec/business-apps.md) (02470)
 taskiem_person_app_list(uuid)	@ISRAEL-DUFF (business apps; to review)	The apps the person in scope added, with what each is now: refuses any other person (02411)
 taskiem_app_enter(uuid,uuid,text,jsonb)	@ISRAEL-DUFF (business apps; to review)	The app door: puts one business in scope for the person in scope, for its app alone; only an app that may be used and, but for adding, that they added; written to the business's chain (02411)
 taskiem_ops_apps(boolean)	@ISRAEL-DUFF (business apps; to review)	Taskiem's people see the apps waiting for them, or all: only with the platform's chain in scope (02411)

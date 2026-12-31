@@ -52,7 +52,7 @@ func (s *Server) tgPagePerson(r *http.Request) (*Principal, error) {
 	if err != nil || user == uuid.Nil {
 		return nil, err
 	}
-	if shut, err := s.tgShut(ctx, user); shut || err != nil {
+	if shut, err := s.chatShut(ctx, user, "telegram"); shut || err != nil {
 		return nil, err
 	}
 	return &Principal{UserID: user, Permissions: map[string]bool{}, Personal: true, AuthMethod: miniAppMethod}, nil

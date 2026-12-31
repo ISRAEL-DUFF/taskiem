@@ -90,6 +90,8 @@ export interface BizApp {
   closes_on?: string;
   /** The business's chats with people offer it. */
   in_chats?: boolean;
+  /** People may use it in Taskiem's chat on WhatsApp. */
+  on_whatsapp?: boolean;
   connection?: AppConnection;
   checked_as?: string | null;
   checked_at?: string | null;

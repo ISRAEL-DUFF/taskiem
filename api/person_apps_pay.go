@@ -541,7 +541,7 @@ func (s *Server) appPaidTold(ctx context.Context, y appPayRow, a *personApp, res
 		s.tellYou(ctx, *y.Person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
 	}
 	if y.Person != nil {
-		s.tgRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
+		s.chatRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
 	}
 	return nil
 }
@@ -609,7 +609,7 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 	}
 	if y.Person != nil {
 		s.tellYou(ctx, *y.Person, name+" has not answered about your payment", "It has your money. Open Taskiem for your receipt, and talk to "+name+".", "/you/taskiem", "app-pay:"+y.ID.String())
-		s.tgRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
+		s.chatRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
 	}
 	return nil
 }

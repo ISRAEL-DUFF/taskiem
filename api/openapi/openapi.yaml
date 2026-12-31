@@ -62150,6 +62150,41 @@ paths:
                 $ref: '#/components/schemas/BusinessApp'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/whatsapp:
+    put:
+      operationId: setBusinessAppOnWhatsApp
+      tags:
+      - Tools
+      summary: 'Let people use your app on WhatsApp'
+      description: 'Taskiem gives your answers in its own chat there, and names you. Off until you turn it on.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                'on':
+                  type: boolean
+              additionalProperties: false
+              required:
+              - 'on'
+      responses:
+        200:
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/listing:
     get:
       operationId: getAppListing
@@ -66016,6 +66051,9 @@ components:
           description: 'the last day it answers'
         in_chats:
           type: boolean
+        on_whatsapp:
+          type: boolean
+          description: 'people may use it in Taskiem''s chat on WhatsApp'
         git:
           type: object
           description: 'where the app is written, when a Git repository leads it: PUT /v1/app is then refused'

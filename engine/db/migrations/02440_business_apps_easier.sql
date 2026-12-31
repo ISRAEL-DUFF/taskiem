@@ -41,13 +41,15 @@ ALTER TABLE business_apps
   ADD COLUMN some_share int NOT NULL DEFAULT 0 CHECK (some_share IN (0, 10, 50)),
   ADD COLUMN some_at timestamptz,
   ADD COLUMN closes_on date,
-  ADD COLUMN in_chats boolean NOT NULL DEFAULT true;
+  ADD COLUMN in_chats boolean NOT NULL DEFAULT true,
+  -- The business agreed that Taskiem gives its answers on WhatsApp.
+  ADD COLUMN on_whatsapp boolean NOT NULL DEFAULT false;
 ALTER TABLE app_customers ADD COLUMN closing_told text;
 CREATE INDEX business_apps_closing ON business_apps (closes_on) WHERE closes_on IS NOT NULL;
 CREATE INDEX app_customers_closing ON app_customers (tenant_id) WHERE closing_told IS NOT NULL AND removed_at IS NULL;
 
-GRANT INSERT (git_path, some_version, some_share, some_at, closes_on, in_chats), UPDATE (git_path, some_version, some_share, some_at, closes_on, in_chats) ON business_apps TO taskiem_app;
-GRANT SELECT (some_version, some_share, closes_on, in_chats) ON business_apps TO taskiem_dispatch;
+GRANT INSERT (git_path, some_version, some_share, some_at, closes_on, in_chats, on_whatsapp), UPDATE (git_path, some_version, some_share, some_at, closes_on, in_chats, on_whatsapp) ON business_apps TO taskiem_app;
+GRANT SELECT (some_version, some_share, closes_on, in_chats, on_whatsapp) ON business_apps TO taskiem_dispatch;
 GRANT SELECT (tenant_id, customer_id, closing_told) ON app_customers TO taskiem_dispatch;
 
 -- Which version a person has. Their place among a hundred is the same for
@@ -81,7 +83,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 CREATE FUNCTION taskiem_person_app_list(p_person uuid)
 RETURNS TABLE (tenant_id uuid, handle text, business text, checked_as text, checked_at timestamptz, status text, stopped_note text, version int, document jsonb, links text[], closes_on date,
-  sees text[], reminders boolean, added_at timestamptz, last_used_at timestamptz)
+  sees text[], reminders boolean, added_at timestamptz, last_used_at timestamptz, on_whatsapp boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   IF p_person IS NULL OR p_person IS DISTINCT FROM taskiem_person_scope() THEN
@@ -90,7 +92,7 @@ BEGIN
   RETURN QUERY
   SELECT a.tenant_id, v.document ->> 'handle', t.name, a.checked_as, a.checked_at,
          CASE WHEN a.stopped_at IS NOT NULL OR t.status <> 'active' THEN 'stopped' ELSE a.status END, a.stopped_note, v.version, v.document, v.links, a.closes_on,
-         p.sees, p.reminders, p.added_at, p.last_used_at
+         p.sees, p.reminders, p.added_at, p.last_used_at, a.on_whatsapp
     FROM person_apps p
     JOIN business_apps a ON a.tenant_id = p.tenant_id
     JOIN tenants t ON t.id = a.tenant_id
@@ -219,7 +221,7 @@ ALTER TABLE app_payment_refunds DROP CONSTRAINT app_payment_refunds_reason_check
   ADD CONSTRAINT app_payment_refunds_reason_check CHECK (reason IN ('company', 'twice', 'wrong_amount'));
 DROP INDEX app_customers_closing;
 ALTER TABLE app_customers DROP COLUMN closing_told;
-ALTER TABLE business_apps DROP COLUMN git_path, DROP COLUMN some_version, DROP COLUMN some_share, DROP COLUMN some_at, DROP COLUMN closes_on, DROP COLUMN in_chats;
+ALTER TABLE business_apps DROP COLUMN git_path, DROP COLUMN some_version, DROP COLUMN some_share, DROP COLUMN some_at, DROP COLUMN closes_on, DROP COLUMN in_chats, DROP COLUMN on_whatsapp;
 DROP INDEX business_app_versions_some;
 UPDATE business_app_versions SET state = 'past' WHERE state = 'some';
 ALTER TABLE business_app_versions DROP COLUMN share, DROP COLUMN live_at, DROP COLUMN over_at;

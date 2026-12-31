@@ -2794,6 +2794,7 @@ business_apps.some_version
 business_apps.some_share
 business_apps.closes_on
 business_apps.in_chats
+business_apps.on_whatsapp
 app_customers.closing_told
 app_listings.tenant_id
 app_listings.wanted

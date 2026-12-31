@@ -476,6 +476,10 @@ func (s *Server) purgeChatHistory(ctx context.Context) error {
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_add_flows_purge()`); err != nil {
 		return err
 	}
+	// And business apps' forms left open there (whatsapp_app_form.go).
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_app_flows_purge()`); err != nil {
+		return err
+	}
 	// Where payroll cards went past their 14 days, and runs' last changes
 	// past their 60 (payroll_cards_live.go).
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_payroll_cards_purge()`); err != nil {

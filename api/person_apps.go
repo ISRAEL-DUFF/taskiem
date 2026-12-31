@@ -132,6 +132,9 @@ type personApp struct {
 	DayLimit int64
 	AddedAt  time.Time
 	LastUsed *time.Time
+	// OnWhatsApp: its business lets Taskiem give its answers there. Known
+	// of the person's own apps only.
+	OnWhatsApp bool
 }
 
 // appCommandOut is a command as a person sees it.
@@ -210,7 +213,7 @@ func (a *personApp) commands() []appCommandOut {
 func scanPersonApp(row pgx.CollectableRow) (personApp, error) {
 	a := personApp{Added: true}
 	var doc []byte
-	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed); err != nil {
+	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed, &a.OnWhatsApp); err != nil {
 		return a, err
 	}
 	var err error

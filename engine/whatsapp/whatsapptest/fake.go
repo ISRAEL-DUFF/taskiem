@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,11 +23,14 @@ import (
 
 // Sent is one message the fake accepted.
 type Sent struct {
-	From     string // the sending phone number id
-	To       string
-	Type     string // text, interactive, image or template
-	Text     string // the body (an image's caption); a template rendered from the library
-	Image    string // an image's link
+	From  string // the sending phone number id
+	To    string
+	Type  string // text, interactive, image or template
+	Text  string // the body (an image's caption); a template rendered from the library
+	Image string // an image's link
+	// Picture is an uploaded picture it was sent with: over its buttons, or
+	// alone with Text as its caption.
+	Picture  []byte
 	Template string
 	Buttons  []whatsapp.Button // interactive reply buttons
 	// A list message: its button's words and rows.
@@ -68,6 +72,10 @@ type Graph struct {
 	// media are uploaded recordings people "sent", by media id.
 	media     map[string]fakeMedia
 	downloads int
+	// pictures are those uploaded to send (POST /{number}/media), by id;
+	// NoUploads refuses them.
+	pictures  map[string][]byte
+	NoUploads bool
 	// templates are each WhatsApp Business Account's templates by name,
 	// as the Business Management API would list them. An account not
 	// marked strict lists every library template as APPROVED unless a
@@ -210,6 +218,45 @@ func (g *Graph) serveMedia(w http.ResponseWriter, r *http.Request, parts []strin
 	_ = json.NewEncoder(w).Encode(map[string]any{"messaging_product": "whatsapp", "url": g.URL + "/media-download/" + parts[0], "mime_type": m.mime,
 		"sha256": hex.EncodeToString(sum[:]), "file_size": size, "id": parts[0]})
 	return true
+}
+
+// serveUpload keeps a PNG to send, and answers its id.
+func (g *Graph) serveUpload(w http.ResponseWriter, r *http.Request) {
+	bad := func() { refuse(w, http.StatusBadRequest, 100, "Invalid parameter") }
+	if r.ParseMultipartForm(6<<20) != nil || r.FormValue("messaging_product") != "whatsapp" || r.FormValue("type") != "image/png" { //nolint:gosec // a test fake
+		bad()
+		return
+	}
+	f, h, err := r.FormFile("file")
+	if err != nil || h.Header.Get("Content-Type") != "image/png" || h.Size > 5<<20 {
+		bad()
+		return
+	}
+	raw, _ := io.ReadAll(f)
+	if !strings.HasPrefix(string(raw), "\x89PNG") {
+		bad()
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.NoUploads {
+		bad()
+		return
+	}
+	if g.pictures == nil {
+		g.pictures = map[string][]byte{}
+	}
+	id := fmt.Sprintf("picture%d", len(g.pictures)+1)
+	g.pictures[id] = raw
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(w, `{"id":%q}`, id)
+}
+
+func (g *Graph) picture(id string) ([]byte, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p, ok := g.pictures[id]
+	return p, ok
 }
 
 // --- the Business Management API: templates ---
@@ -499,6 +546,9 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		g.mu.Unlock()
 		_, _ = w.Write([]byte(`{"success":true}`))
 		return
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "media":
+		g.serveUpload(w, r)
+		return
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "messages":
 	default:
 		http.NotFound(w, r)
@@ -512,11 +562,16 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 			MessageID string `json:"message_id"`
 		} `json:"context"`
 		Image struct {
+			ID      string `json:"id"`
 			Link    string `json:"link"`
 			Caption string `json:"caption"`
 		} `json:"image"`
 		Interactive struct {
-			Type   string                `json:"type"`
+			Type   string `json:"type"`
+			Header *struct {
+				Type  string              `json:"type"`
+				Image struct{ ID string } `json:"image"`
+			} `json:"header"`
 			Body   struct{ Text string } `json:"body"`
 			Action struct {
 				Name    string `json:"name"`
@@ -583,6 +638,15 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 	case "text":
 		s.Text = m.Text.Body
 	case "image":
+		if m.Image.ID != "" {
+			var ok bool
+			if s.Picture, ok = g.picture(m.Image.ID); !ok || len([]rune(m.Image.Caption)) > 1024 {
+				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+				return
+			}
+			s.Text = m.Image.Caption
+			break
+		}
 		if !strings.HasPrefix(m.Image.Link, "https://") || len([]rune(m.Image.Caption)) > 1024 {
 			refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
 			return
@@ -590,6 +654,18 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		s.Image, s.Text = m.Image.Link, m.Image.Caption
 	case "interactive":
 		s.Text = m.Interactive.Body.Text
+		if h := m.Interactive.Header; h != nil {
+			// A picture goes over buttons or a link alone.
+			var ok bool
+			if s.Picture, ok = g.picture(h.Image.ID); !ok || h.Type != "image" || (m.Interactive.Type != "button" && m.Interactive.Type != "cta_url") {
+				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+				return
+			}
+		}
+		if n := len(m.Interactive.Action.Buttons); m.Interactive.Type == "button" && (n == 0 || n > 3) {
+			refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+			return
+		}
 		for _, b := range m.Interactive.Action.Buttons {
 			s.Buttons = append(s.Buttons, whatsapp.Button{ID: b.Reply.ID, Title: b.Reply.Title})
 		}

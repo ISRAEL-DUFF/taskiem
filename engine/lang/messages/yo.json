@@ -14711,6 +14711,190 @@
     "tg.app.stopped": {
       "text": "A ti dúró. A kò ṣe nǹkan kan.",
       "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Jọ̀ọ́ *pa ìfiránṣẹ́ yẹn rẹ́*: tẹ̀ ẹ́ mọ́lẹ̀, lẹ́yìn náà Delete for everyone.\n\nA kò lò ó, a kò sì tọ́jú rẹ̀. Inú fọ́ọ̀mù nìkan ni a ti ń tẹ PIN.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Ṣí Taskiem",
+      "reviewed": false
+    },
+    "wa.app.open_form": {
+      "text": "Ṣí fọ́ọ̀mù náà",
+      "reviewed": false
+    },
+    "wa.app.choose": {
+      "text": "Yàn",
+      "reviewed": false
+    },
+    "wa.app.more": {
+      "text": "Síwájú sí i",
+      "reviewed": false
+    },
+    "wa.app.more_of": {
+      "text": "Síwájú sí i láti {name}",
+      "reviewed": false
+    },
+    "wa.app.another": {
+      "text": "Áàpù mìíràn",
+      "reviewed": false
+    },
+    "wa.app.see": {
+      "text": "Wo gbogbo rẹ̀",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Gbogbo rẹ̀ láti {name} wà nínú ìjíròrò Taskiem rẹ.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "Èyí ń ṣí ojú ewé {name}, lẹ́yìn òde Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Rìsíìtì rẹ: {amount} sí {name}.",
+      "reviewed": false
+    },
+    "wa.app.not_here": {
+      "text": "{name} kò tíì ń dáhùn lórí WhatsApp. Lò ó nínú Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "Apá {name} yìí kò sí lórí WhatsApp. Ó wà nínú Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "O kò tíì ní áàpù tó ń dáhùn níbí. Wá wọn nínú Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "O ní áàpù kan níbí.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "O ní áàpù {count} níbí.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "Èyí nílò àwọn àlàyé díẹ̀.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nLáti ọ̀dọ̀ {company}, Taskiem ti yẹ̀ ẹ́ wò. {name} kò tíì sí nínú Taskiem rẹ. Kọ́kọ́ fi kún un níbẹ̀.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} ń béèrè PIN {name} rẹ, èyí tí o ń lò pẹ̀lú wọn. Tẹ̀ ẹ́ sínú fọ́ọ̀mù, má ṣe tẹ̀ ẹ́ sínú ìjíròrò.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Kọ́kọ́ mú àkọọ́lẹ̀ {name} rẹ wá sí Taskiem. Ibẹ̀ ni a ti ń ṣe é.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Tẹ̀síwájú",
+      "reviewed": false
+    },
+    "wa.app.your_pin": {
+      "text": "PIN {name} rẹ",
+      "reviewed": false
+    },
+    "wa.app.a_pin": {
+      "text": "PIN rẹ pẹ̀lú wọn",
+      "reviewed": false
+    },
+    "wa.app.pin_help": {
+      "text": "Ó ń lọ sí {name}. Taskiem kì í tọ́jú rẹ̀. Kò sí nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "PIN yẹn kò tọ̀nà. Tún gbìyànjú.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "PIN yẹn kò tọ̀nà. Ìgbìyànjú tó kù: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "PIN Taskiem rẹ",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Taskiem nìkan ló ń lọ sí. Kò sí nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Wọ́lẹ́ẹ̀tì Taskiem",
+      "reviewed": false
+    },
+    "wa.app.to": {
+      "text": "Sí",
+      "reviewed": false
+    },
+    "wa.app.for": {
+      "text": "Fún",
+      "reviewed": false
+    },
+    "wa.app.from": {
+      "text": "Láti",
+      "reviewed": false
+    },
+    "wa.app.fee": {
+      "text": "Owó iṣẹ́",
+      "reviewed": false
+    },
+    "wa.app.free": {
+      "text": "Ọ̀fẹ́",
+      "reviewed": false
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} fún {for}. Yẹ̀ ẹ́ wò kí o sì san án nínú fọ́ọ̀mù.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "Inú Taskiem ni a ti ń san {amount} sí {name}. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Wọ́lẹ́ẹ̀tì rẹ kò lè san owó báyìí. Ṣí Taskiem láti rí ìdí rẹ̀.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "O lè san án láti báńkì níbẹ̀.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "A ti fi ránṣẹ́ sí {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Ohun tí {name} sọ wà nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} ń pẹ́ díẹ̀. Ìdáhùn rẹ̀ máa dé sínú ìjíròrò.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Padà sí ìjíròrò",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Nǹkan kan ṣẹlẹ̀. Tún gbìyànjú.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Nǹkan kan kò sí tàbí kò bá a mu. Tún yẹ̀ ẹ́ wò.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "Ó pẹ́ jù, a kò sì fi nǹkan kan ránṣẹ́. Tún gbìyànjú.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "Ó ti ṣetán. Yẹ̀ ẹ́ wò kí o sì tẹ PIN rẹ sínú fọ́ọ̀mù.",
+      "reviewed": false
     }
   }
 }

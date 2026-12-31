@@ -959,14 +959,25 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     const up = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" } });
     expect(up.status()).toBe(201);
     let shows = true;
-    const now = () => live({ in_chats: shows, live: { version: 3, state: "live", handle: "gorro", published_at: "2026-12-20T09:00:00Z" } });
+    let whatsapp = false;
+    const now = () => live({ in_chats: shows, on_whatsapp: whatsapp, live: { version: 3, state: "live", handle: "gorro", published_at: "2026-12-20T09:00:00Z" } });
     await page.route("**/v1/app", (r) => r.fulfill(json(now())));
     await page.route("**/v1/app/chats", (r) => {
       shows = (r.request().postDataJSON() as { show: boolean }).show;
       return r.fulfill(json(now()));
     });
     await page.route("**/v1/app/qr", (r) => r.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path fill="#fff" d="M0 0h9v9H0z"/><path d="M1 1h3v3H1zM5 1h3v3H5zM1 5h3v3H1zM6 6h1v2H6z"/></svg>` }));
+    await page.route("**/v1/app/whatsapp", (r) => {
+      whatsapp = (r.request().postDataJSON() as { on: boolean }).on;
+      return r.fulfill({ json: now() });
+    });
     await page.goto("/app?tab=share");
+    const onWhatsApp = page.getByRole("switch", { name: /on WhatsApp/ });
+    await expect(onWhatsApp).not.toBeChecked();
+    await expect(page.getByText("Loans are not offered there")).toBeVisible();
+    await onWhatsApp.click();
+    await expect(onWhatsApp).toBeChecked();
+    expect(whatsapp).toBe(true);
     await expect(page.getByRole("img", { name: /QR code for .*\/a\/gorro/ })).toBeVisible();
     await look(page, `maker-share-${viewport.width}`);
     await page.getByRole("switch", { name: /Show “Add Gorro/ }).click();

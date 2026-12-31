@@ -378,6 +378,17 @@ One person gets at most three a day from you, `security` apart. Times are Nigeri
 
 An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), and `for`, how long it may be answered (`1h` to `144h`; 72 hours unless you say). It has no other buttons. The answer comes to your address as a request of kind `event`, with `"event": { "id": "your id", "yes": true }`. Answer it with `answer` or `sorry`, or `204`. When we do not hear from you it comes again under the same number: count it once.
 
+## On WhatsApp and Telegram
+
+Your app answers in Taskiem's Telegram bot, and on Taskiem's WhatsApp number once you turn that on under **Your app › Share**. You change nothing: your system gets the same requests, and Taskiem draws your answers with the buttons, lists and forms each one has. WhatsApp has rules of its own:
+
+- **Loans and debts are left out**, because WhatsApp does not allow them: a command, a button, a line or a whole answer about one. People do those in Taskiem.
+- **Whole account, card and identity numbers are not shown or asked for.** An account number shows its last four digits, and a command that asks for one opens Taskiem.
+- **Answer within a few seconds.** WhatsApp closes a form that waits ten. A later answer still arrives, in the chat.
+- **Short words fit best:** 20 letters on a button, 24 on a line of a list.
+
+Your PIN is typed in a form there, locked with your key as everywhere else, and never in a message.
+
 ## A workflow that asks your system
 
 A command may be answered by a workflow you made in Taskiem instead of by your system (`commands[].workflow`). On its way the workflow can do three things a command of yours does. Find them under **Your app** in the workflow builder.

@@ -14710,6 +14710,190 @@
     "tg.app.stopped": {
       "text": "Akwụsịla. Emeghị ihe ọ bụla.",
       "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Biko *hichapụ ozi ahụ*: jide ya, wee họrọ Delete for everyone.\n\nEjighị anyị ya, edebeghịkwa anyị ya. Naanị na fọm ka a na-ede PIN.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Mepee Taskiem",
+      "reviewed": false
+    },
+    "wa.app.open_form": {
+      "text": "Mepee fọm ahụ",
+      "reviewed": false
+    },
+    "wa.app.choose": {
+      "text": "Họrọ",
+      "reviewed": false
+    },
+    "wa.app.more": {
+      "text": "Ndị ọzọ",
+      "reviewed": false
+    },
+    "wa.app.more_of": {
+      "text": "Ndị ọzọ site na {name}",
+      "reviewed": false
+    },
+    "wa.app.another": {
+      "text": "Ngwa ọzọ",
+      "reviewed": false
+    },
+    "wa.app.see": {
+      "text": "Hụ ya niile",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Ihe niile sitere na {name} dị na mkparịta ụka Taskiem gị.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "Nke a na-emepe ibe {name}, na mpụga Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Akwụkwọ nnata gị: {amount} nye {name}.",
+      "reviewed": false
+    },
+    "wa.app.not_here": {
+      "text": "{name} anaghị aza na WhatsApp ugbu a. Jiri ya na Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "Akụkụ {name} a adịghị na WhatsApp. Ọ dị na Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "Ị nwebeghị ngwa na-aza ebe a. Chọta ha na Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "Ị nwere otu ngwa ebe a.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "Ị nwere ngwa {count} ebe a.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "Nke a chọrọ ụfọdụ nkọwa.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nSite na {company}, Taskiem elelela ya. {name} adịbeghị na Taskiem gị. Buru ụzọ tinye ya ebe ahụ.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} na-ajụ PIN {name} gị, nke ị na-eji na nke ha. Tinye ya na fọm, ọ bụghị na mkparịta ụka.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Buru ụzọ weta akaụntụ {name} gị na Taskiem. Ebe ahụ ka a na-eme ya.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Gaa n'ihu",
+      "reviewed": false
+    },
+    "wa.app.your_pin": {
+      "text": "PIN {name} gị",
+      "reviewed": false
+    },
+    "wa.app.a_pin": {
+      "text": "PIN gị na nke ha",
+      "reviewed": false
+    },
+    "wa.app.pin_help": {
+      "text": "Ọ na-aga {name}. Taskiem anaghị edebe ya. Ọ nọghị na mkparịta ụka.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "PIN ahụ ezighi ezi. Nwalee ọzọ.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "PIN ahụ ezighi ezi. Nnwale fọdụrụ: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "PIN Taskiem gị",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Naanị Taskiem ka ọ na-aga. Ọ nọghị na mkparịta ụka.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Obere akpa ego Taskiem",
+      "reviewed": false
+    },
+    "wa.app.to": {
+      "text": "Nye",
+      "reviewed": false
+    },
+    "wa.app.for": {
+      "text": "Maka",
+      "reviewed": false
+    },
+    "wa.app.from": {
+      "text": "Site na",
+      "reviewed": false
+    },
+    "wa.app.fee": {
+      "text": "Ụgwọ ọrụ",
+      "reviewed": false
+    },
+    "wa.app.free": {
+      "text": "N'efu",
+      "reviewed": false
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} maka {for}. Lelee ya ma kwụọ na fọm.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "A na-akwụ {amount} nye {name} na Taskiem. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Obere akpa ego gị enweghị ike ịkwụ ugbu a. Mepee Taskiem ka ị hụ ihe kpatara ya.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "Ị nwere ike iji ụlọ akụ kwụọ ebe ahụ.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "Ezigara {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Ihe {name} kwuru dị na mkparịta ụka.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} na-ewe oge. Azịza ya ga-abịa na mkparịta ụka.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Laghachi na mkparịta ụka",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Ihe adịghị mma mere. Nwalee ọzọ.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Ihe na-efu ma ọ bụ adabaghị. Lelee ya ọzọ.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "O were oge dị ukwuu, ezigaghịkwa ihe ọ bụla. Nwalee ọzọ.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "Ọ dịla njikere. Lelee ya ma tinye PIN gị na fọm.",
+      "reviewed": false
     }
   }
 }

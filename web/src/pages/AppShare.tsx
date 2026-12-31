@@ -14,6 +14,7 @@ export function ShareTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => void }
   const [qr, setQr] = useState<string>();
   const [error, setError] = useState<unknown>();
   const act = useAction();
+  const wa = useAction();
   const word = a.live?.handle;
   const name = a.live?.name ?? a.document?.name ?? "";
   useEffect(() => {
@@ -83,6 +84,28 @@ export function ShareTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => void }
             }}
           />
         </label>
+      </section>
+      <section className="am-part" aria-labelledby="am-wa-h">
+        <h2 id="am-wa-h">On WhatsApp</h2>
+        <ErrorBox error={wa.error} />
+        <label className="am-switch">
+          <Icon name="phone" />
+          <span>
+            <strong>Let people use {name} on WhatsApp</strong>
+            <span className="ba-row-sub">They write to Taskiem there. Taskiem gives your answers and says they are yours.</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!!a.on_whatsapp}
+            disabled={wa.busy || !a.can_publish}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void wa.run(async () => onNow(await put<BizApp>("/v1/app/whatsapp", { on })), on ? "People can use it on WhatsApp now" : "It does not answer on WhatsApp any more");
+            }}
+          />
+        </label>
+        <p className="hint">Loans are not offered there: WhatsApp does not allow them. Full account and card numbers are not shown there. People do those in Taskiem.</p>
       </section>
     </>
   );

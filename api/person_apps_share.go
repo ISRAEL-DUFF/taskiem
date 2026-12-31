@@ -33,7 +33,6 @@ import (
 // appChoices is POST /v1/me/apps/{handle}/commands/{command}/choices/{field}
 // {input}: what a field may be chosen from, with what is filled in so far.
 func (s *Server) appChoices(w http.ResponseWriter, r *http.Request) {
-	ctx, who := r.Context(), s.appWhoOf(r)
 	var req struct {
 		Input map[string]any `json:"input"`
 	}
@@ -46,35 +45,39 @@ func (s *Server) appChoices(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
-	c, ok := a.Doc.Command(chi.URLParam(r, "command"))
-	f, live := c.Live()[chi.URLParam(r, "field")]
-	switch {
-	case a.Status != "live":
-		err = customerSendErr{http.StatusConflict, a.Doc.Name + " is not answering now."}
-	case !ok || !live:
-		err = customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
-	case !s.appUseAllowed(who, a):
-		err = errAppBusy
-	}
+	got, err := s.choicesOfApp(r.Context(), s.appWhoOf(r), a, chi.URLParam(r, "command"), chi.URLParam(r, "field"), req.Input)
 	if err != nil {
 		s.personFail(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// choicesOfApp asks a company's system what a field may be chosen from.
+func (s *Server) choicesOfApp(ctx context.Context, who appWho, a *personApp, command, field string, input map[string]any) (*bizapps.Choices, error) {
+	c, ok := a.Doc.Command(command)
+	f, live := c.Live()[field]
+	switch {
+	case a.Status != "live":
+		return nil, customerSendErr{http.StatusConflict, a.Doc.Name + " is not answering now."}
+	case !ok || !live:
+		return nil, customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
+	case !s.appUseAllowed(who, a):
+		return nil, errAppBusy
+	}
 	// Only what the form has, and no more than a form may hold.
 	in, fields := map[string]any{}, c.Schema()["properties"].(map[string]any) //nolint:forcetypeassert // it has the field just found
-	for k, v := range req.Input {
+	for k, v := range input {
 		if _, has := fields[k]; has && k != f.Field {
 			in[k] = v
 		}
 	}
 	if raw, _ := json.Marshal(in); len(raw) > 8<<10 {
-		writeErr(w, http.StatusBadRequest, "The form is too long.")
-		return
+		return nil, customerSendErr{http.StatusBadRequest, "The form is too long."}
 	}
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	var cust bizapps.Customer
 	var conn *appConnRow
@@ -86,15 +89,13 @@ func (s *Server) appChoices(w http.ResponseWriter, r *http.Request) {
 		conn, err = loadAppConn(ctx, tx, a.Tenant)
 		return err
 	}); err != nil {
-		s.personFail(w, r, err)
-		return
+		return nil, err
 	}
 	id := uuid.Must(uuid.NewV7())
 	res, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.RequestID(id, false), Timeout: bizapps.ChoicesTimeout, Request: bizapps.Request{
 		Kind: bizapps.KindChoices, Command: c.Name, Input: in, Customer: cust, Channel: "app", Mode: bizapps.ModeLive, Choices: &bizapps.ChoicesAsk{Name: f.List, Field: f.Field}}}, true)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	if t == nil && res.Reply.Empty() {
 		t = &bizapps.Trouble{Kind: bizapps.Nonsense, Why: "it answered 204 to a request of kind choices; list them, or answer an empty list with empty"}
@@ -109,12 +110,11 @@ func (s *Server) appChoices(w http.ResponseWriter, r *http.Request) {
 		}); err != nil {
 			s.Logger.Warn("apps: keeping why there were no choices", "err", err)
 		}
-		writeErr(w, http.StatusServiceUnavailable, a.Doc.Name+" is not answering now. Try again.")
+		return nil, customerSendErr{http.StatusServiceUnavailable, a.Doc.Name + " is not answering now. Try again."}
 	case res.Reply.Sorry != nil:
-		writeErr(w, http.StatusConflict, res.Reply.Sorry.Text)
-	default:
-		writeJSON(w, http.StatusOK, res.Reply.Listed)
+		return nil, customerSendErr{http.StatusConflict, res.Reply.Sorry.Text}
 	}
+	return res.Reply.Listed, nil
 }
 
 // appLabels are the words of what was chosen from a company's own list, for

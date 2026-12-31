@@ -15027,6 +15027,207 @@
     "tg.app.stopped": {
       "text": "E don stop. Nothing happen.",
       "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Abeg *delete that message*: hold am, then Delete for everyone.\n\nWe no use am, we no keep am. Na only inside the form you dey type PIN.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.open_form": {
+      "text": "Open the form",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.choose": {
+      "text": "Choose",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.more": {
+      "text": "More",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.more_of": {
+      "text": "More from {name}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.another": {
+      "text": "Another app",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.see": {
+      "text": "See everything",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Everything from {name} dey inside your Taskiem chat.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "This one go open {name} page, outside Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Your receipt: {amount} to {name}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.not_here": {
+      "text": "{name} never dey answer for WhatsApp. Use am for Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "This part of {name} no dey WhatsApp. E dey Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "You never get any app wey dey answer for here. Find them for Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "You get one app for here.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "You get {count} apps for here.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "This one need small details.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nNa {company} get am, Taskiem don check am. {name} never dey your Taskiem. Add am there first.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} dey ask for your {name} PIN, the one wey you dey use with them. Put am inside the form, never for the chat.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Bring your {name} account come Taskiem first. Na there dem dey do am.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Go on",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.your_pin": {
+      "text": "Your {name} PIN",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.a_pin": {
+      "text": "Your PIN with them",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.pin_help": {
+      "text": "E dey go {name}. Taskiem no dey keep am. E no dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "That PIN no correct. Try again.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "That PIN no correct. Tries wey remain: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "Your Taskiem PIN",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Na only Taskiem e dey go. E no dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Taskiem wallet",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.to": {
+      "text": "To",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.for": {
+      "text": "For",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.from": {
+      "text": "From",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.fee": {
+      "text": "Fee",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.free": {
+      "text": "Free",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} for {for}. Check am and pay inside the form.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "Na inside Taskiem you go pay {amount} to {name}. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Your wallet no fit pay now. Open Taskiem to see why.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "You fit pay with bank transfer there.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "E don go {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Wetin {name} talk dey the chat.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} dey take time. Im answer go come for the chat.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Go back to the chat",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Something no go well. Try again.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Something no dey or e no fit. Check am again.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "E take too long, and nothing go. Try again.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "E don ready. Check am and put your PIN inside the form.",
+      "reviewed": false
     }
   }
 }

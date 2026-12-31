@@ -14710,6 +14710,190 @@
     "tg.app.stopped": {
       "text": "An tsaya. Ba a yi komai ba.",
       "reviewed": false
+    },
+    "wa.pin_typed": {
+      "text": "Don Allah *goge wannan saƙon*: danna shi ka riƙe, sannan Delete for everyone.\n\nBa mu yi amfani da shi ba, ba mu ajiye shi ba. Ana rubuta PIN ne kawai a cikin fom.",
+      "reviewed": false
+    },
+    "wa.app.open_taskiem": {
+      "text": "Buɗe Taskiem",
+      "reviewed": false
+    },
+    "wa.app.open_form": {
+      "text": "Buɗe fom ɗin",
+      "reviewed": false
+    },
+    "wa.app.choose": {
+      "text": "Zaɓa",
+      "reviewed": false
+    },
+    "wa.app.more": {
+      "text": "Ƙari",
+      "reviewed": false
+    },
+    "wa.app.more_of": {
+      "text": "Ƙari daga {name}",
+      "reviewed": false
+    },
+    "wa.app.another": {
+      "text": "Wata manhaja",
+      "reviewed": false
+    },
+    "wa.app.see": {
+      "text": "Duba duka",
+      "reviewed": false
+    },
+    "wa.app.all": {
+      "text": "Dukansa daga {name} yana cikin hirar Taskiem ɗinka.",
+      "reviewed": false
+    },
+    "wa.app.page": {
+      "text": "Wannan yana buɗe shafin {name}, a wajen Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.receipt": {
+      "text": "Rasit ɗinka: {amount} zuwa {name}.",
+      "reviewed": false
+    },
+    "wa.app.not_here": {
+      "text": "{name} ba ya amsawa a WhatsApp tukuna. Yi amfani da shi a Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.elsewhere": {
+      "text": "Wannan ɓangaren na {name} ba ya WhatsApp. Yana cikin Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.none": {
+      "text": "Ba ka da manhajar da ke amsawa a nan tukuna. Nemo su a Taskiem.",
+      "reviewed": false
+    },
+    "wa.app.one": {
+      "text": "Kana da manhaja ɗaya a nan.",
+      "reviewed": false
+    },
+    "wa.app.many": {
+      "text": "Kana da manhajoji {count} a nan.",
+      "reviewed": false
+    },
+    "wa.app.form": {
+      "text": "Wannan yana buƙatar wasu bayanai.",
+      "reviewed": false
+    },
+    "wa.app.add": {
+      "text": "{about}\n\nNa {company}, Taskiem ya duba. {name} ba ya cikin Taskiem ɗinka tukuna. Fara ƙara shi a can.",
+      "reviewed": false
+    },
+    "wa.app.pin": {
+      "text": "{name} yana neman PIN ɗinka na {name}, wanda kake amfani da shi tare da su. Shigar da shi a fom, ba a hira ba.",
+      "reviewed": false
+    },
+    "wa.app.link": {
+      "text": "Fara kawo asusunka na {name} zuwa Taskiem. A can ake yi.",
+      "reviewed": false
+    },
+    "wa.app.go_on": {
+      "text": "Ci gaba",
+      "reviewed": false
+    },
+    "wa.app.your_pin": {
+      "text": "PIN ɗinka na {name}",
+      "reviewed": false
+    },
+    "wa.app.a_pin": {
+      "text": "PIN ɗinka da su",
+      "reviewed": false
+    },
+    "wa.app.pin_help": {
+      "text": "Yana zuwa {name}. Taskiem ba ya ajiye shi. Ba ya cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong": {
+      "text": "Wannan PIN ba daidai ba ne. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.pin_wrong_left": {
+      "text": "Wannan PIN ba daidai ba ne. Sauran gwaji: {count}.",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin": {
+      "text": "PIN ɗinka na Taskiem",
+      "reviewed": false
+    },
+    "wa.app.taskiem_pin_help": {
+      "text": "Yana zuwa Taskiem kawai. Ba ya cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.wallet": {
+      "text": "Walat ɗin Taskiem",
+      "reviewed": false
+    },
+    "wa.app.to": {
+      "text": "Zuwa",
+      "reviewed": false
+    },
+    "wa.app.for": {
+      "text": "Don",
+      "reviewed": false
+    },
+    "wa.app.from": {
+      "text": "Daga",
+      "reviewed": false
+    },
+    "wa.app.fee": {
+      "text": "Kuɗin aiki",
+      "reviewed": false
+    },
+    "wa.app.free": {
+      "text": "Kyauta",
+      "reviewed": false
+    },
+    "wa.app.pay_form": {
+      "text": "{amount} don {for}. Duba shi ka biya a fom.",
+      "reviewed": false
+    },
+    "wa.app.pay_there": {
+      "text": "Ana biyan {amount} zuwa {name} a Taskiem. {why}",
+      "reviewed": false
+    },
+    "wa.app.pay_held": {
+      "text": "Walat ɗinka ba zai iya biya yanzu ba. Buɗe Taskiem don ganin dalili.",
+      "reviewed": false
+    },
+    "wa.app.pay_bank": {
+      "text": "Kana iya biya ta banki a can.",
+      "reviewed": false
+    },
+    "wa.app.sent": {
+      "text": "An aika wa {name}",
+      "reviewed": false
+    },
+    "wa.app.sent_now": {
+      "text": "Abin da {name} ya ce yana cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.sent_later": {
+      "text": "{name} yana ɗaukar lokaci. Amsarsa za ta zo a cikin hira.",
+      "reviewed": false
+    },
+    "wa.app.back": {
+      "text": "Koma hira",
+      "reviewed": false
+    },
+    "wa.app.wrong": {
+      "text": "Wani abu ya faru. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.not_fit": {
+      "text": "Akwai abin da ya ɓace ko bai dace ba. Sake duba shi.",
+      "reviewed": false
+    },
+    "wa.app.slow": {
+      "text": "Ya ɗauki lokaci da yawa, ba a aika komai ba. Sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.app.go_on_here": {
+      "text": "Ya shirya. Duba shi ka shigar da PIN ɗinka a fom.",
+      "reviewed": false
     }
   }
 }

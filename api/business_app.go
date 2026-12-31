@@ -80,6 +80,7 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(publish, s.tenantWide).Put("/app/closing", s.setBusinessAppClosing)
 	r.With(edit, s.tenantWide).Get("/app/qr", s.businessAppQR)
 	r.With(publish, s.tenantWide).Put("/app/chats", s.setBusinessAppInChats)
+	r.With(publish, s.tenantWide).Put("/app/whatsapp", s.setBusinessAppOnWhatsApp)
 	r.With(edit, s.tenantWide).Get("/app/listing", s.getAppListing)
 	r.With(publish, s.tenantWide).Put("/app/listing", s.putAppListing)
 	r.With(publish, s.tenantWide).Post("/app/listing/examples", s.makeAppExamples)
@@ -112,15 +113,17 @@ type businessAppRow struct {
 	SomeAt    *time.Time
 	ClosesOn  *time.Time
 	InChats   bool
+	// OnWhatsApp: the business agreed that Taskiem gives its answers there.
+	OnWhatsApp bool
 }
 
 func loadBusinessApp(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lock bool) (businessAppRow, error) {
 	var a businessAppRow
-	q := `SELECT draft, draft_rev, status, live_version, checked_at, checked_as, stopped_at, stopped_note, updated_at, some_version, some_share, some_at, closes_on, in_chats FROM business_apps WHERE tenant_id = $1`
+	q := `SELECT draft, draft_rev, status, live_version, checked_at, checked_as, stopped_at, stopped_note, updated_at, some_version, some_share, some_at, closes_on, in_chats, on_whatsapp FROM business_apps WHERE tenant_id = $1`
 	if lock {
 		q += ` FOR UPDATE`
 	}
-	err := tx.QueryRow(ctx, q, tenant).Scan(&a.Draft, &a.Rev, &a.Status, &a.Live, &a.CheckedAt, &a.CheckedAs, &a.StoppedAt, &a.StoppedNote, &a.UpdatedAt, &a.Some, &a.SomeShare, &a.SomeAt, &a.ClosesOn, &a.InChats)
+	err := tx.QueryRow(ctx, q, tenant).Scan(&a.Draft, &a.Rev, &a.Status, &a.Live, &a.CheckedAt, &a.CheckedAs, &a.StoppedAt, &a.StoppedNote, &a.UpdatedAt, &a.Some, &a.SomeShare, &a.SomeAt, &a.ClosesOn, &a.InChats, &a.OnWhatsApp)
 	return a, err
 }
 
@@ -445,6 +448,8 @@ type businessAppOut struct {
 	ClosesOn string `json:"closes_on,omitempty"`
 	// InChats: the business's chats with people offer the app.
 	InChats bool `json:"in_chats"`
+	// OnWhatsApp: its answers are given on WhatsApp too.
+	OnWhatsApp bool `json:"on_whatsapp"`
 	// Git is where the app is written, when a repository leads it.
 	Git        *appGit    `json:"git,omitempty"`
 	Connection *appHealth `json:"connection,omitempty"`
@@ -487,7 +492,7 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 			return err
 		}
 		out.Status, out.Rev, out.Document, out.CheckedAs, out.CheckedAt, out.StoppedAt, out.StopNote = a.Status, a.Rev, a.Draft, a.CheckedAs, a.CheckedAt, a.StoppedAt, a.StoppedNote
-		if out.InChats = a.InChats; a.ClosesOn != nil && a.Status != "closed" {
+		if out.InChats, out.OnWhatsApp = a.InChats, a.OnWhatsApp; a.ClosesOn != nil && a.Status != "closed" {
 			out.ClosesOn = a.ClosesOn.Format(time.DateOnly)
 		}
 		if path, repo, err := appInGit(ctx, tx, p.TenantID); err != nil {

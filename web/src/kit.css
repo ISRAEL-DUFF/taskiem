@@ -1631,6 +1631,7 @@ body:has(.tg-page) { background: var(--panel); }
 .am-switch > svg { flex: none; width: 22px; height: 22px; color: var(--muted); }
 .am-switch > span { flex: 1; min-width: 0; }
 .am-switch strong { font-weight: 600; }
+.am-switch + .hint { margin-top: 10px; }
 .ba-link { display: grid; justify-items: center; }
 .login.ba-link h1 { margin: 16px 0 2px; }
 .ba-link .ba-name { gap: 8px; font-weight: inherit; }

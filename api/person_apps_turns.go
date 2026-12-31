@@ -329,7 +329,16 @@ func (s *Server) pinAppRequest(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	card, err := s.resumeApp(r.Context(), who, chi.URLParam(r, "id"), func(a *personApp, j *appJob, n appNeeds) error {
+	card, err := s.pinApp(r.Context(), who, chi.URLParam(r, "id"), func(bizapps.PinKey, string) (string, error) { return req.Pin, nil })
+	s.saidApp(w, r, who, card, err)
+}
+
+// pinApp goes on with a request that asked for the company's PIN. lock
+// gives the PIN locked with the company's key for the request's number: a
+// phone has locked it already; what was typed in WhatsApp's form is locked
+// here, as it comes.
+func (s *Server) pinApp(ctx context.Context, who appWho, id string, lock func(key bizapps.PinKey, number string) (string, error)) (appCard, error) {
+	return s.resumeApp(ctx, who, id, func(a *personApp, j *appJob, n appNeeds) error {
 		if n.Pin == nil || a.Doc.Pin == nil {
 			return customerSendErr{http.StatusConflict, "It does not ask for a PIN now."}
 		}
@@ -337,13 +346,13 @@ func (s *Server) pinAppRequest(w http.ResponseWriter, r *http.Request) {
 		if n.Run != nil {
 			number, j.asks = bizapps.RequestID(*n.Run, false), n.Run
 		}
-		if bizapps.CheckPIN(req.Pin, a.Doc.Pin.Key, number) != nil {
+		locked, err := lock(a.Doc.Pin.Key, number)
+		if err != nil || bizapps.CheckPIN(locked, a.Doc.Pin.Key, number) != nil {
 			return customerSendErr{http.StatusUnprocessableEntity, "That was not locked for " + a.Doc.Name + ". Enter your " + a.Doc.Name + " PIN again."}
 		}
-		j.pin = req.Pin
+		j.pin = locked
 		return nil
 	})
-	s.saidApp(w, r, who, card, err)
 }
 
 // --- an account they already have ---
@@ -769,9 +778,9 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		s.background(ctx, "app answered", func(ctx context.Context) {
 			s.tellYou(ctx, who.person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
 			if paid {
-				s.tgRequestLater(ctx, who.person, tenant, id, "tg.app.answered")
+				s.chatRequestLater(ctx, who.person, tenant, id, "tg.app.answered")
 			} else {
-				s.tgLater(ctx, who, tenant, m, "tg.app.answered")
+				s.chatLater(ctx, who, tenant, m, "tg.app.answered")
 			}
 		})
 	}

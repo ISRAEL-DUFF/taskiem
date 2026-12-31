@@ -1,0 +1,92 @@
+{
+  "data_api_version": "3.0",
+  "routing_model": {
+    "CHECK": []
+  },
+  "screens": [
+    {
+      "data": {
+        "button": {
+          "__example__": "Pay ₦5,000",
+          "type": "string"
+        },
+        "digits": {
+          "__example__": "4",
+          "type": "string"
+        },
+        "error": {
+          "__example__": "",
+          "type": "string"
+        },
+        "has_error": {
+          "__example__": false,
+          "type": "boolean"
+        },
+        "has_lines": {
+          "__example__": true,
+          "type": "boolean"
+        },
+        "help": {
+          "__example__": "It goes to Taskiem only. It is not in the chat.",
+          "type": "string"
+        },
+        "label": {
+          "__example__": "Your Taskiem PIN",
+          "type": "string"
+        },
+        "lines": {
+          "__example__": "To: Gorro Savings Limited",
+          "type": "string"
+        },
+        "title": {
+          "__example__": "₦5,000",
+          "type": "string"
+        }
+      },
+      "id": "CHECK",
+      "layout": {
+        "children": [
+          {
+            "text": "${data.title}",
+            "type": "TextHeading"
+          },
+          {
+            "text": "${data.lines}",
+            "type": "TextBody",
+            "visible": "${data.has_lines}"
+          },
+          {
+            "helper-text": "${data.help}",
+            "input-type": "passcode",
+            "label": "${data.label}",
+            "max-chars": "${data.digits}",
+            "min-chars": "${data.digits}",
+            "name": "pin",
+            "required": true,
+            "type": "TextInput"
+          },
+          {
+            "font-weight": "bold",
+            "text": "${data.error}",
+            "type": "TextBody",
+            "visible": "${data.has_error}"
+          },
+          {
+            "label": "${data.button}",
+            "on-click-action": {
+              "name": "data_exchange",
+              "payload": {
+                "pin": "${form.pin}"
+              }
+            },
+            "type": "Footer"
+          }
+        ],
+        "type": "SingleColumnLayout"
+      },
+      "terminal": true,
+      "title": "Check"
+    }
+  ],
+  "version": "7.3"
+}
