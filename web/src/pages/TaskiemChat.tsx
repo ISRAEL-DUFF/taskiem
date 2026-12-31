@@ -302,7 +302,7 @@ export function TaskiemPane({
   const savedPicks = useSavedPicks("all");
   // The Smarto sheet open over the chat (SmartoCard.tsx).
   const [smarto, setSmarto] = useState<SmartoSheetOf>();
-  // Business apps, "/gorro" (BizAppCard.tsx): the person's own, on You.
+  // Business apps, asked as /gorro (BizAppCard.tsx): the person's own, on You.
   const apps = useAppPicks(you);
   const [appSheet, setAppSheet] = useState<AppSheetOf>();
   const appSaid = (got: TaskiemMessage[]) => setMessages((cur) => mergeTaskiem(cur ?? [], got));
