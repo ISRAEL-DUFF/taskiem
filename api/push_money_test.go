@@ -88,7 +88,7 @@ func TestPushNewSignin(t *testing.T) {
 	fb := newFakeFirebase(t)
 	w.srv.Push = firebaseSender(t, fb)
 	w.tenant(t, "Ada Foods", "ada@adafoods.test")
-	const token = "fGx1:APA91bH_ada-signins-aaaaaaaaaaaaa"
+	const token = "fGx1:APA91bH_ada-signing-aaaaaaaaaaaaa"
 	device := func(id, name string) *client {
 		t.Helper()
 		anon := &client{t: t, base: w.base}
@@ -111,7 +111,7 @@ func TestPushNewSignin(t *testing.T) {
 	}
 	phone = device(mine, "Tecno Spark")
 	onYou(phone)
-	stranger := device(other, "Infinix Hot")
+	device(other, "Infinix Hot")
 	d := lastDrawn(t, fb, token)
 	if d["title"] != "New sign-in to your account" || !strings.HasPrefix(fmt.Sprint(d["body"]), "Infinix Hot, ") || d["sign"] != "lock" ||
 		!strings.Contains(fmt.Sprint(d["buttons"]), `"Not me","link":"/you/settings/secure"`) {
@@ -121,7 +121,7 @@ func TestPushNewSignin(t *testing.T) {
 	if n := len(fb.to(token)); n != 1 {
 		t.Fatalf("told again: %d", n)
 	}
-	stranger = device(other, "Infinix Hot")
+	stranger := device(other, "Infinix Hot")
 	if out := phone.must(200, "POST", "/v1/me/sign-out-others", nil); out["signed_out"].(float64) < 1 {
 		t.Fatalf("signed out: %v", out)
 	}

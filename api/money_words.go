@@ -72,10 +72,10 @@ func withdrawPush(sp *youSpend, outcome, words string) chatlinks.PersonPush {
 			break
 		}
 	}
-	return chatlinks.PersonPush{Title: amount + " was not sent", Body: to + ". " + capitalized(why), Look: push.Look{Sign: push.SignNotSent}}
+	return chatlinks.PersonPush{Title: amount + " was not sent", Body: to + ". " + capitalised(why), Look: push.Look{Sign: push.SignNotSent}}
 }
 
-func capitalized(s string) string {
+func capitalised(s string) string {
 	r := []rune(s)
 	if len(r) > 0 {
 		r[0] = unicode.ToUpper(r[0])
@@ -90,7 +90,7 @@ func youPayPush(x payment) chatlinks.PersonPush {
 	amount, link := invoicing.Naira(x.AmountKobo), "/you/payments/"+x.ID.String()
 	to, done, not := "To "+namedNormally(payeeWords(x)), " sent", " was not sent"
 	if x.Kind == "bill" {
-		to, done, not = capitalized(billWhat(x))+" for "+billWho(x), " paid", " was not paid"
+		to, done, not = capitalised(billWhat(x))+" for "+billWho(x), " paid", " was not paid"
 	}
 	p := chatlinks.PersonPush{Title: amount + not, Look: push.Look{Sign: push.SignNotSent, Buttons: []push.Button{{Label: "Try again", Link: link}}}}
 	reason := strings.TrimSpace(deref(x.Reason))
@@ -113,7 +113,7 @@ func youPayPush(x payment) chatlinks.PersonPush {
 		if !strings.HasSuffix(reason, ".") {
 			reason += "."
 		}
-		reason = " " + capitalized(reason)
+		reason = " " + capitalised(reason)
 	}
 	p.Body = to + "." + reason
 	if !strings.Contains(reason, "wallet") {

@@ -177,7 +177,7 @@ func TestPayrollAfterLocking(t *testing.T) {
 		t.Fatalf("payslip notice: %+v", slip)
 	}
 	// And in their bell, which pushes it, with no figures.
-	sameList(t, "the payslip in the bell", bell(t, w.waWorld.world, userID(t, zainab), "payslip:%"), "Your November payslip is ready | Open it to see your pay | /payroll/me/payslips/"+zSlip)
+	sameList(t, "the payslip in the bell", bell(t, w.world, userID(t, zainab), "payslip:%"), "Your November payslip is ready | Open it to see your pay | /payroll/me/payslips/"+zSlip)
 	if p := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil); p["payment"].(map[string]any)["words"] != "Paid, 1 not paid" ||
 		lineByName(t, p, "Musa Ali")["reason"] != "Account closed" || p["payment"].(map[string]any)["may_retry"] != true {
 		t.Fatalf("paid some: %v", p["payment"])

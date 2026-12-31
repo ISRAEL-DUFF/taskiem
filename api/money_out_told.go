@@ -239,7 +239,7 @@ func whereNot(provider, reason string) string {
 func sentences(parts ...string) string {
 	var out []string
 	for _, p := range parts {
-		if p = capitalized(strings.TrimSpace(p)); p == "" {
+		if p = capitalised(strings.TrimSpace(p)); p == "" {
 			continue
 		}
 		if !strings.HasSuffix(p, ".") && !strings.HasSuffix(p, "!") && !strings.HasSuffix(p, "?") {
@@ -261,7 +261,7 @@ func paymentOutTx(ctx context.Context, tx pgx.Tx, e outEnd) (*outTold, error) {
 	o := &outTold{status: e.status, n: 1, to: "To " + who, link: "/payments/" + x.ID.String(), button: "See payment", group: "money_failed:" + x.ID.String(), personal: x.Personal}
 	sent, not := " sent", " was not sent"
 	if x.Kind == "bill" {
-		o.to, sent, not = capitalized(billWhat(x))+" for "+billWho(x), " paid", " was not paid"
+		o.to, sent, not = capitalised(billWhat(x))+" for "+billWho(x), " paid", " was not paid"
 	} else {
 		o.who = who
 	}
@@ -564,7 +564,8 @@ func MoneyRunEnded(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID, status
 		return pays, nil
 	}
 	var naira float64
-	if json.Unmarshal([]byte(amount), &naira) != nil || naira <= 0 {
+	_ = json.Unmarshal([]byte(amount), &naira) // 0 when it is no amount: the run's own words are told
+	if naira <= 0 {
 		return false, nil
 	}
 	sp := &youSpend{Amount: int64(math.Round(naira * 100)), Run: &run, To: youBankAccount{Bank: bank, AccountNumber: number}}

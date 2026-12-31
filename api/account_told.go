@@ -127,7 +127,7 @@ func heldRolesTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) ([]stri
 
 // roleSaid is a role as people say it: "Shift manager".
 func roleSaid(role string) string {
-	return capitalized(strings.ReplaceAll(role, "_", " "))
+	return capitalised(strings.ReplaceAll(role, "_", " "))
 }
 
 // workNow is what a member is now: "You are now a Manager".
