@@ -5,6 +5,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, Skeleton, useAction, useLoad } from "../ui";
+import { AppExamples, AppTop } from "../pages/DiscoverApps";
+import type { AppListed } from "../lib/discoverapps";
 import { commandLabel, seesWord, waitsWords, type AppDoc, type AppTried } from "../lib/appmaker";
 import { useCan } from "./can";
 import { opsGet, withStepUp } from "./client";
@@ -206,5 +208,120 @@ export function AppAction({ tenant, business }: { tenant: string; business: stri
         </button>
       </div>
     </div>
+  );
+}
+
+interface OpsAppListing {
+  tenant: string;
+  business: string;
+  checked_as?: string | null;
+  handle: string;
+  name: string;
+  colour: string;
+  /** The company wants it there. */
+  wanted: boolean;
+  sent?: AppListed;
+  sent_rev: number;
+  sent_at?: string | null;
+  sent_by?: string | null;
+  live?: AppListed;
+  live_at?: string | null;
+}
+
+/** Apps in Discover: what a company wants people to see, before they do. */
+export function OpsAppListings() {
+  const [all, setAll] = useState(false);
+  const { data, error, reload } = useLoad(() => opsGet<{ listings: OpsAppListing[]; listed: number; from: number }>(`/app-listings${all ? "" : "?waiting=1"}`), [all]);
+  return (
+    <>
+      <h1>Apps in Discover</h1>
+      <p className="hint">
+        What a company wants people to read of its app. Check that the line says what it does and promises nothing it cannot, that the words are about it, and that the examples have made-up figures and no real person’s name or number.
+      </p>
+      {data && (
+        <p data-testid="ops-app-listed">
+          {data.listed} {data.listed === 1 ? "app is" : "apps are"} in Discover. {data.listed >= data.from ? "People see them." : `People see apps once ${data.from} are there.`}
+        </p>
+      )}
+      <label className="inline">
+        <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show every one, not only those waiting
+      </label>
+      <ErrorBox error={error} />
+      {!data && !error && <Skeleton rows={3} />}
+      {data?.listings.length === 0 && <div className="empty">{all ? "No company has asked to be in Discover yet." : "Nothing is waiting."}</div>}
+      {data?.listings.map((l) => (
+        <OneListing key={`${l.tenant} ${l.sent_rev}`} l={l} onDone={reload} />
+      ))}
+    </>
+  );
+}
+
+function Listed({ l, of, title }: { l: OpsAppListing; of: AppListed; title: string }) {
+  return (
+    <section aria-label={title}>
+      <h3>{title}</h3>
+      <AppTop name={l.name} colour={l.colour} line={of.line} checked={!!l.checked_as} />
+      <AppExamples name={l.name} examples={of.examples} />
+      <p className="hint">
+        Kind: {of.kind}. Found by: {of.words.join(", ") || "its name and line only"}.
+      </p>
+    </section>
+  );
+}
+
+function OneListing({ l, onDone }: { l: OpsAppListing; onDone: () => void }) {
+  const can = useCan();
+  const [words, setWords] = useState("");
+  const act = useAction();
+  const run = (action: "approve" | "refuse" | "remove", done: string) =>
+    void act.run(async () => {
+      await withStepUp(`ops.app_listing.${action}`, l.tenant, `/app-listings/${l.tenant}/${action}`, { rev: l.sent_rev, words: words.trim() });
+      onDone();
+    }, done);
+  const state = l.sent ? "waiting" : l.live ? (l.wanted ? "live" : "off") : "draft";
+  return (
+    <section className="card" data-testid="ops-app-listing" data-handle={l.handle} aria-label={`/${l.handle}`}>
+      <h2>
+        /{l.handle} · {l.name} <Badge value={state} />
+      </h2>
+      <dl className="kv">
+        <dt>Business</dt>
+        <dd>{can("business.view") ? <Link to={`/ops/tenants/${l.tenant}`}>{l.business}</Link> : l.business}</dd>
+        <dt>Checked as</dt>
+        <dd>{l.checked_as || "Not yet"}</dd>
+        {l.sent && (
+          <>
+            <dt>Sent</dt>
+            <dd>
+              {fmtTime(l.sent_at)}
+              {l.sent_by && ` by ${l.sent_by}`}
+            </dd>
+          </>
+        )}
+      </dl>
+      {l.sent && <Listed l={l} of={l.sent} title="What was sent" />}
+      {l.live && <Listed l={l} of={l.live} title={l.wanted ? "What people see now" : "Looked at before; the company has turned it off"} />}
+      <ErrorBox error={act.error} />
+      <Field label="To refuse or take out: why (the company is told)">
+        <input value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} />
+      </Field>
+      <div className="row-actions">
+        {l.sent && (
+          <>
+            <button className="primary" disabled={act.busy} onClick={() => run("approve", "In Discover")}>
+              Put it in Discover with passkey
+            </button>
+            <button className="danger" disabled={act.busy || !words.trim()} onClick={() => run("refuse", "Refused")}>
+              Refuse with passkey
+            </button>
+          </>
+        )}
+        {l.live && (
+          <button className="danger" disabled={act.busy || !words.trim()} onClick={() => run("remove", "Taken out")}>
+            Take it out with passkey
+          </button>
+        )}
+      </div>
+    </section>
   );
 }

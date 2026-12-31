@@ -9,7 +9,7 @@ import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
 import { Announcements } from "./Announcements";
-import { OpsApps } from "./Apps";
+import { OpsAppListings, OpsApps } from "./Apps";
 import { Audit } from "./Audit";
 import { Translations } from "./Translations";
 import { WorkflowTemplates } from "./WorkflowTemplates";
@@ -178,6 +178,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/storefront-reviews/:id", needs: ["trust"], element: () => <StorefrontReview /> },
   { path: "/ops/reports", needs: ["trust"], element: () => <Reports />, menu: { group: "Trust and safety", label: "Reports", icon: "inbox" } },
   { path: "/ops/apps", needs: ["trust"], element: () => <OpsApps />, menu: { group: "Trust and safety", label: "Business apps", icon: "sparkle" } },
+  { path: "/ops/app-listings", needs: ["trust"], element: () => <OpsAppListings />, menu: { group: "Trust and safety", label: "Apps in Discover", icon: "search" } },
   { path: "/ops/photos", needs: ["trust"], element: () => <Photos />, menu: { group: "Trust and safety", label: "Photos", icon: "eye" } },
   {
     path: "/ops/contact-stops",

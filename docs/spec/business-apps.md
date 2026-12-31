@@ -188,11 +188,15 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 25. **When a company's system is down.** What we know, what we do not, and the last answer with its time.
 26. **When an answer takes a while.** SwiftGo looks for a rider; the person leaves; the answer comes to them.
 
-### 6.7 On WhatsApp
+### 6.7 On WhatsApp and Telegram
 
 ![The same in words](business-apps/7-whatsapp-light.webp)
 
-27. The same commands in words, later. No PIN, Taskiem's or a company's, is ever typed in WhatsApp: it opens Taskiem.
+![On Telegram: buttons in the chat, and pages that open inside Telegram](business-apps/18-telegram-light.webp)
+
+27. The same commands, later, with the best each chat app has (buttons, lists, pages of its own), not words only.
+    **No PIN, Taskiem's or a company's, is ever a message in a chat** (decided by the founder). A message passes through the chat app and can show in a notification, whatever is deleted afterwards. Telegram opens a Taskiem page inside Telegram; WhatsApp opens a Flow with a passcode box, whose answer is encrypted to our server and is never written in the chat. Before it is built, Meta's rules must be read for a PIN in a Flow and for AI assistants; if a PIN is not allowed, it opens Taskiem.
+    A PIN someone types in the chat by mistake is never accepted nor kept: on Telegram the message is deleted, on WhatsApp they are asked to delete it, and both are pointed to the page.
 
 ### 6.8 The company's side
 
@@ -227,6 +231,22 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 34. **A photo** over a card. Taskiem fetches it from the company's own address and hands it on, so the company never learns where the person is. One that cannot be fetched is left out, and the card stands without it.
 35. **Open** asks for the longer answer and shows it on a page of its own. It is read afresh each time and never kept in the chat.
 36. **An app that closes** says so once, and again a week before. Until then every card of it carries the day.
+
+### 6.10 How people find an app
+
+![Discover: apps for your chat, the Apps page, one app's page and a search](business-apps/16-discover-light.webp)
+
+37. **Discover shows apps once ten are there** (`TASKIEM_DISCOVER_APPS_FROM`). Until then it says nothing of them, and a company can get its place ready.
+38. **Apps for your chat**, a row on Discover's start, with **See all**. **Apps** has a search, the kinds, then **Yours**, **From businesses you know** (they chat with it or bought from it) and **More apps**.
+39. **One app's page** is read before it is added: examples of its cards, what you can ask, who runs it and what it asks for. **Add** opens the same sheet as everywhere else.
+40. **A search in Discover** finds apps beside services, products and businesses. A business's own page has a line for its app.
+
+![Your app, In Discover: the switch, the kind, a line, the words, the examples, and what people will see](business-apps/17-discover-listing-light.webp)
+
+41. **In Discover** is the company's to turn on: its kind, a line of 60 letters, up to 12 words people may search, and up to three examples.
+42. **Examples** come from the company's own system, asked at its test address about a made-up customer, so its commands that it answers at once. They show made-up figures and none of their buttons can be pressed.
+43. **Taskiem looks at it before people see it**, and again at each change. Until then people see what was there before. Turning it off takes the app out at once, and it is still found by its word.
+44. **Nobody pays for a place.** The order is what the person has, whom they know, then the others.
 
 ## 7. The examples, step by step
 
@@ -781,7 +801,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** (built) | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** (built) | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
-| **A5. Further** | WhatsApp and Telegram in words; apps in Discover; yes in advance for repeated payments; apps inside a business | | M |
+| **A5. Further** | Apps in Discover (built: §6.10); WhatsApp and Telegram with their own buttons, lists and pages, not words only (Telegram drawn: `18-telegram`); yes in advance for repeated payments; apps inside a business | | M |
 
 **What A1 to A4 leave for later:**
 
@@ -820,8 +840,8 @@ Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answ
 | 5 | What do we charge? | **A monthly price by people who used it that month.** Nothing to the person, and never a share of what the company sells |
 | 6 | A lender that wants to plug in? | **Welcome, as the lender**, once Google has answered in writing and a lawyer agrees |
 | 7 | Does an answer that only reads still ask "yes" first? | **No**, once the person has added the app |
-| 8 | Apps in Discover from the start? | **No.** By word, link and QR code first; listed when there are ten good ones |
-| 9 | Whose PIN? | **Decided by the founder:** the company's for the company's service, Taskiem's only when money leaves the Taskiem wallet |
+| 8 | Apps in Discover from the start? | **No.** By word, link and QR code first; people see them there once ten are in, each looked at by Taskiem first (§6.10) |
+| 9 | Whose PIN? | **Decided by the founder:** the company's for the company's service, Taskiem's only when money leaves the Taskiem wallet. On WhatsApp and Telegram it is never a message in the chat (§6.7) |
 | 10 | Who are the first two companies? | One with its own system and a developer, one with neither |
 
 ## 21. What this is not

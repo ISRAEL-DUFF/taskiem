@@ -380,6 +380,9 @@ type Server struct {
 	// the chat link's page and the shared number point there; "" leaves
 	// it out.
 	AppGetURL string
+	// DiscoverAppsFrom is how many apps must be in Discover before it shows
+	// them (TASKIEM_DISCOVER_APPS_FROM); 0 is ten.
+	DiscoverAppsFrom int64
 	// UpdateChatTemplate: the taskiem_update_chat template, which carries
 	// "Reply in the Taskiem app" outside WhatsApp's 24 hours, is approved
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE); until then the link goes only in

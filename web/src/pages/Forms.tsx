@@ -71,7 +71,7 @@ export const ACCESS: Record<FormInfo["access"], string> = { public: "Anyone with
 /** The address to open a form at: its own, or the app's for members forms. */
 export const formLink = (f: FormInfo) => f.url || (f.access === "members" ? `${window.location.origin}/forms/${f.id}` : "");
 
-export function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label, words = "Copy" }: { text: string; label: string; words?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -85,7 +85,7 @@ export function Copy({ text, label }: { text: string; label: string }) {
         });
       }}
     >
-      {done ? "Copied" : "Copy"}
+      {done ? "Copied" : words}
     </button>
   );
 }

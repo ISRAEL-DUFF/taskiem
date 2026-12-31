@@ -147,17 +147,22 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		jobs = append(jobs, same)
 	}
 	out := make([]Tried, len(jobs))
+	together(len(jobs), func(i int) { out[i] = jobs[i]() })
+	return out
+}
+
+// together does n things, checkAtOnce at a time.
+func together(n int, do func(i int)) {
 	var wg sync.WaitGroup
 	lane := make(chan struct{}, checkAtOnce)
-	for i, j := range jobs {
+	for i := range n {
 		wg.Go(func() {
 			lane <- struct{}{}
 			defer func() { <-lane }()
-			out[i] = j()
+			do(i)
 		})
 	}
 	wg.Wait()
-	return out
 }
 
 func said(err error) string {

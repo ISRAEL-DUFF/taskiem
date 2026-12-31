@@ -80,6 +80,9 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(publish, s.tenantWide).Put("/app/closing", s.setBusinessAppClosing)
 	r.With(edit, s.tenantWide).Get("/app/qr", s.businessAppQR)
 	r.With(publish, s.tenantWide).Put("/app/chats", s.setBusinessAppInChats)
+	r.With(edit, s.tenantWide).Get("/app/listing", s.getAppListing)
+	r.With(publish, s.tenantWide).Put("/app/listing", s.putAppListing)
+	r.With(publish, s.tenantWide).Post("/app/listing/examples", s.makeAppExamples)
 }
 
 // appCaller calls companies' systems, through the egress guard.
@@ -1137,7 +1140,7 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.Live == nil {
 			// Never live: nobody has it, so it simply goes.
-			for _, q := range []string{`DELETE FROM business_app_versions WHERE tenant_id = $1`, `DELETE FROM app_connections WHERE tenant_id = $1`, `DELETE FROM business_apps WHERE tenant_id = $1`} {
+			for _, q := range []string{`DELETE FROM app_listings WHERE tenant_id = $1`, `DELETE FROM business_app_versions WHERE tenant_id = $1`, `DELETE FROM app_connections WHERE tenant_id = $1`, `DELETE FROM business_apps WHERE tenant_id = $1`} {
 				if _, err := tx.Exec(ctx, q, p.TenantID); err != nil {
 					return err
 				}

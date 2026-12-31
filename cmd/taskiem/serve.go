@@ -121,6 +121,9 @@ type config struct {
 	// AppGetURL is where people get the Taskiem app (TASKIEM_APP_GET_URL):
 	// a chat link's page and the shared number's answer to a customer.
 	AppGetURL string
+	// DiscoverAppsFrom is how many apps must be in Discover before it shows
+	// them (TASKIEM_DISCOVER_APPS_FROM, 10).
+	DiscoverAppsFrom int64
 	// UpdateChatTemplate says Meta approved taskiem_update_chat
 	// (TASKIEM_WA_UPDATE_CHAT_TEMPLATE): updates outside WhatsApp's 24 hours
 	// then carry the business's chat link too.
@@ -522,6 +525,7 @@ func loadConfig() (config, error) {
 		AppMinVersion:      os.Getenv("TASKIEM_APP_MIN_VERSION"),
 		SupportEmail:       strings.TrimSpace(os.Getenv("TASKIEM_SUPPORT_EMAIL")),
 		AppGetURL:          os.Getenv("TASKIEM_APP_GET_URL"),
+		DiscoverAppsFrom:   discoverAppsFrom(),
 		UpdateChatTemplate: flag("TASKIEM_WA_UPDATE_CHAT_TEMPLATE", false),
 		Queues:             strings.Split(env("TASKIEM_WORKER_QUEUES", "connector,sandbox,ai"), ","),
 		Connectors: builtin.Options{
@@ -2037,6 +2041,7 @@ func (e *engine) chat(srv *api.Server) {
 		srv.People.Key = e.cfg.Messages.HashKey
 	}
 	peoplechats.JoinPeople(srv.People)
+	srv.DiscoverAppsFrom = e.cfg.DiscoverAppsFrom
 	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
 	// A person's own sign-in code by SMS, through the same providers: no
 	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).
@@ -2128,4 +2133,14 @@ func hooksShareConsole(publicURL, hooksURL string) bool {
 		return false
 	}
 	return true
+}
+
+// discoverAppsFrom is how many apps must be in Discover before it shows them
+// (TASKIEM_DISCOVER_APPS_FROM); 0, or anything that is no number, is ten.
+func discoverAppsFrom() int64 {
+	n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("TASKIEM_DISCOVER_APPS_FROM")), 10, 64)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
 }

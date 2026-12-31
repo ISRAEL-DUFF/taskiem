@@ -70,8 +70,8 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 // discoverPersonRoutes are Discover's routes for a person (discover.go,
 // stage 3), the market's (§10.1) and an item's page and a service's free
 // times (discover_item.go).
-var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/(search|items|home)|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report|` +
-	`GET /v1/discover/[^/]+/items/[^/]+|GET /v1/discover/[^/]+/services/[^/]+/times)$`)
+var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/(search|items|home|apps)|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report|` +
+	`GET /v1/discover/apps/[^/]+|GET /v1/discover/[^/]+/items/[^/]+|GET /v1/discover/[^/]+/services/[^/]+/times)$`)
 
 // peoplePersonRoutes are finding and seeing other people (people.go,
 // stage 5a).

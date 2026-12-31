@@ -43,6 +43,7 @@ import { toast } from "../toast";
 import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
 import { AppBegin } from "./AppStart";
+import { DiscoverListingTab } from "./AppDiscover";
 import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
 import { SlipAct } from "./ChatBuySlip";
@@ -139,7 +140,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   const touched = () => setDirty(true);
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
-  const wide = tab !== "share" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
+  const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
   return (
     <>
       {step.modal}
@@ -224,6 +225,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
           {tab === "share" && <ShareTab a={a} onNow={onNow} />}
+          {tab === "discover" && <DiscoverListingTab a={a} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "people" && <PeopleTab />}
           {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}

@@ -12997,9 +12997,11 @@ class DiscoverCategoriesResponseCategoriesItem {
 /// A business's profile in Discover (its listing, with its hours' line and the
 /// person's own chat).
 class DiscoverProfile {
-  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.ratingAvg, this.ratingCount, this.shop, this.tagline});
+  const DiscoverProfile({this.address, this.app, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.ratingAvg, this.ratingCount, this.shop, this.tagline});
 
   final String? address;
+  /// The business's own app for the Taskiem chat, when it offers one.
+  final DiscoverProfileApp? app;
   final String? area;
   final String business;
   /// Chat is offered (POST /v1/me/chats with from discover).
@@ -13036,6 +13038,7 @@ class DiscoverProfile {
 
   factory DiscoverProfile.fromJson(Map<String, dynamic> j) => DiscoverProfile(
         address: j['address'] == null ? null : j['address'] as String,
+        app: j['app'] == null ? null : DiscoverProfileApp.fromJson(j['app'] as Map<String, dynamic>),
         area: j['area'] == null ? null : j['area'] as String,
         business: j['business'] as String,
         canChat: j['can_chat'] as bool,
@@ -13060,6 +13063,7 @@ class DiscoverProfile {
 
   Map<String, dynamic> toJson() => {
         'address': ?address,
+        'app': ?app?.toJson(),
         'area': ?area,
         'business': business,
         'can_chat': canChat,
@@ -13080,6 +13084,30 @@ class DiscoverProfile {
         'rating_count': ?ratingCount,
         'shop': ?shop,
         'tagline': ?tagline,
+      };
+}
+
+/// The business's own app for the Taskiem chat, when it offers one.
+class DiscoverProfileApp {
+  const DiscoverProfileApp({required this.about, required this.added, required this.handle, required this.name});
+
+  final String about;
+  final bool added;
+  final String handle;
+  final String name;
+
+  factory DiscoverProfileApp.fromJson(Map<String, dynamic> j) => DiscoverProfileApp(
+        about: j['about'] as String,
+        added: j['added'] as bool,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'added': added,
+        'handle': handle,
+        'name': name,
       };
 }
 
@@ -13342,8 +13370,10 @@ class DiscoverHomeRequest {
 
 /// The market's first screen.
 class DiscoverHome {
-  const DiscoverHome({this.area, required this.book, required this.openNear, required this.rows, required this.scope});
+  const DiscoverHome({this.apps, this.area, required this.book, required this.openNear, required this.rows, required this.scope});
 
+  /// Companies' apps for the Taskiem chat; absent until enough are there.
+  final List<DiscoverFoundApp>? apps;
   /// The area looked in, with scope `area`.
   final String? area;
   /// Services with a free time, the soonest first.
@@ -13357,6 +13387,7 @@ class DiscoverHome {
   final String scope;
 
   factory DiscoverHome.fromJson(Map<String, dynamic> j) => DiscoverHome(
+        apps: j['apps'] == null ? null : (j['apps'] as List).map((e) => DiscoverFoundApp.fromJson(e as Map<String, dynamic>)).toList(),
         area: j['area'] == null ? null : j['area'] as String,
         book: (j['book'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
         openNear: (j['open_near'] as List).map((e) => DiscoverResult.fromJson(e as Map<String, dynamic>)).toList(),
@@ -13365,11 +13396,52 @@ class DiscoverHome {
       );
 
   Map<String, dynamic> toJson() => {
+        'apps': ?apps?.map((e) => e.toJson()).toList(),
         'area': ?area,
         'book': book.map((e) => e.toJson()).toList(),
         'open_near': openNear.map((e) => e.toJson()).toList(),
         'rows': rows.map((e) => e.toJson()).toList(),
         'scope': scope,
+      };
+}
+
+/// A company's app in Discover, as a row.
+class DiscoverFoundApp {
+  const DiscoverFoundApp({required this.added, this.colour, required this.company, required this.handle, this.kind, required this.known, required this.line, required this.name});
+
+  /// The person has it.
+  final bool added;
+  final String? colour;
+  /// Who runs it, as Taskiem checked.
+  final String company;
+  final String handle;
+  final String? kind;
+  /// They chat with its business, or bought from it.
+  final bool known;
+  /// One line about it.
+  final String line;
+  final String name;
+
+  factory DiscoverFoundApp.fromJson(Map<String, dynamic> j) => DiscoverFoundApp(
+        added: j['added'] as bool,
+        colour: j['colour'] == null ? null : j['colour'] as String,
+        company: j['company'] as String,
+        handle: j['handle'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        known: j['known'] as bool,
+        line: j['line'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added,
+        'colour': ?colour,
+        'company': company,
+        'handle': handle,
+        'kind': ?kind,
+        'known': known,
+        'line': line,
+        'name': name,
       };
 }
 

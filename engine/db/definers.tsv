@@ -889,3 +889,8 @@ taskiem_app_money_due(integer)	@ISRAEL-DUFF (business apps; to review)	Payments 
 taskiem_app_offered(uuid,uuid)	@ISRAEL-DUFF (business apps; to review)	The word of a business's app, for the person in scope in their chat with it: only an app that answers and that its business offers there (02440)
 taskiem_app_closings(date,integer)	@ISRAEL-DUFF (business apps; to review)	Who is to be told that an app closes on a day, or does not after all, for the server's round: ids and the day only (02440)
 taskiem_app_closings_over(date)	@ISRAEL-DUFF (business apps; to review)	The apps whose last day is over, for the server's round that closes them: ids only (02440)
+taskiem_apps_listed()	@ISRAEL-DUFF (business apps; to review)	How many apps are in Discover, a number only: it shows them from ten on (02450)
+taskiem_apps_discover(uuid,text,text,bytea,integer,integer)	@ISRAEL-DUFF (business apps; to review)	The apps in Discover for the person in scope: what each says of itself, whether they have it and whether they chat with or bought from its business; never one they reported (02450)
+taskiem_app_listing(uuid)	@ISRAEL-DUFF (business apps; to review)	What Discover shows of one app, looked at by Taskiem's people; nothing of one that is not in it (02450)
+taskiem_ops_app_listings(boolean)	@ISRAEL-DUFF (business apps; to review)	Taskiem's people see the listings that wait to be looked at, or all: only with the platform's chain in scope (02450)
+taskiem_app_listing_decide(uuid,text,integer,text,text)	@ISRAEL-DUFF (business apps; to review)	Taskiem's people put a listing in Discover, say what it needs or take it out: only in an operators' transaction widened to the business (02450)

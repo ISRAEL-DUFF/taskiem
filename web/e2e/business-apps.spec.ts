@@ -527,7 +527,8 @@ test("a company asks, checks its own PIN, answers later, and takes an account in
       return r.fulfill(json({ messages: [say("pin", { ...of, state: "needs", pin })] }));
     }
     if (what === "pin") {
-      expect(JSON.stringify(body)).not.toContain("4821");
+      // Only the PIN goes, sealed for the company (random letters could hold any four figures by chance).
+      expect(Object.keys(body)).toEqual(["pin"]);
       expect(body.pin).toMatch(/^[\w-]+\.\.[\w-]{16}\.[\w-]+\.[\w-]{22}$/);
       settle("pin", "answered");
       if (pins++ === 0) return r.fulfill(json({ messages: [say("pin", { ...of, state: "needs", pin: { ...pin, request: "req_1_4", wrong: true, tries_left: 2 } })] }));

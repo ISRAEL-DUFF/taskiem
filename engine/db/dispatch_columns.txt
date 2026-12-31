@@ -2795,3 +2795,11 @@ business_apps.some_share
 business_apps.closes_on
 business_apps.in_chats
 app_customers.closing_told
+app_listings.tenant_id
+app_listings.wanted
+app_listings.sent
+app_listings.sent_rev
+app_listings.sent_at
+app_listings.sent_by
+app_listings.live
+app_listings.live_at

@@ -12,6 +12,7 @@ import { Appearance, Invitations } from "./Account";
 import { PhoneSetting } from "./ChangeNumber";
 import { ChatLinkPage } from "./ChatLinkPage";
 import { Discover, DiscoverBusiness } from "./Discover";
+import { DiscoverAppPage, DiscoverAppsPage } from "./DiscoverApps";
 import { PersonChatList, PersonChatPage, StartChat } from "./PersonChats";
 import { BlockedPage, ContactsPage, PayoutPage, PeoplePrivacyPage, PersonLinkPage, RequestsPage, YouPeopleSettings } from "./People";
 import { AppLinkOnYou, AppSentPage, YourAppPage, YourAppsCard, YourAppsPage } from "./YourApps";
@@ -120,6 +121,8 @@ export function YouApp() {
           <Route path="/you/orders" element={<YouOrders />} />
           <Route path="/you/orders/:business/:reference" element={<YouOrder />} />
           <Route path="/you/discover" element={<Discover />} />
+          <Route path="/you/discover/apps" element={<DiscoverAppsPage />} />
+          <Route path="/you/discover/apps/:handle" element={<DiscoverAppPage />} />
           <Route path="/you/discover/:business" element={<DiscoverBusiness />} />
           <Route path="/you/settings" element={<YouSettings />} />
           <Route path="/you/settings/privacy" element={<YouPrivacyPage />} />

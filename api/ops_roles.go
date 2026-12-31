@@ -268,6 +268,8 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /discover/{tenant}/{action}":         ops.Trust,
 	"GET /apps":                                ops.Trust,
 	"POST /apps/{tenant}/{action}":             ops.Trust,
+	"GET /app-listings":                        ops.Trust,
+	"POST /app-listings/{tenant}/{action}":     ops.Trust,
 	"GET /agents":                              ops.Trust,
 	"POST /agents":                             ops.Trust,
 	"GET /agents/{id}/businesses":              ops.Trust,

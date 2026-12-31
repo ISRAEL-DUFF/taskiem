@@ -761,6 +761,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.route("**/v1/me/addresses", (r) =>
         r.fulfill(json({ addresses: [{ id: "a1", label: "Home", line: "12 Allen Avenue", area: "Ikeja", landmark: "By the blue gate", phone: "+2348031234567", default: true, created_at: now, updated_at: now }] })),
       );
+      await page.route("**/v1/discover/apps", (r) => r.fulfill(json({ shown: false, kinds: [], apps: [], more: false })));
       await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }, { key: "fashion", name: "Fashion" }] })));
       await page.route("**/v1/discover/search", (r) =>
         r.fulfill(json({ results: [{ business: b1, name: "Mama's Kitchen", photo: {}, category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true },

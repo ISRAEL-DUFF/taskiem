@@ -2619,6 +2619,15 @@ The other pages from Settings:
   counted from a wallet into it reads, on the invoice's page, "From
   Tolu's Taskiem wallet" over "Into GTBank ••6789 · <when>".
 
+## Apps in Discover (31 December 2026)
+
+Companies' apps for the Taskiem chat ([business apps §6.10](business-apps.md#610-how-people-find-an-app)),
+in `lib/chat/discover_apps.dart`. An app is its round mark in its company's
+colour, its name with the shield, and one line; at its end **Add** in the
+text button's green, or **Open** in grey once added. Its page shows examples of its
+cards on the chat's wallpaper, over "Examples from Gorro", so nobody takes
+them for their own. What a search finds is rows in sections, each with See all.
+
 ## Discover and Find a business (11 December 2026)
 
 > How both look now is the open look's ("The open look", above: covers, words

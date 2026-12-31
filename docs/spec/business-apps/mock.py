@@ -17,6 +17,7 @@ DARK = dict(bg='#0b0d0c', text='#e9edef', muted='#8f9d97', line='#25302b', soft=
     t1=('#3f3328', '#f0dcc2'), t2=('#16412e', '#a9e8c4'), t3=('#1c2f55', '#b9cfff'), t4=('#4a320b', '#ffd48f'), hole='#0b1210', brand='#6d63f0', canvas='#101513', violet='#2d2650', violetInk='#cfc6ff')
 T = LIGHT
 P = {
+ 'win':'<rect x="4" y="5" width="16" height="14" rx="2.500"/><path d="M4 9.500h16"/>',
  'find':'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
  'pin':'<path d="M12 21c4-4.500 6.500-7.700 6.500-11a6.500 6.500 0 0 0-13 0c0 3.300 2.500 6.500 6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
  'chat':'<path d="M5 5h14v11h-8l-4 3.500V16H5z"/>',
@@ -334,11 +335,51 @@ def w_listing():
     eg = f'<div style="background:{T["paper"]};border-radius:14px;box-shadow:{T["shadow"]};padding:14px 16px;margin:0 12px">{sp("Your Gorro",16.5,600)}<div style="height:10px"></div>{tiles(tile("t2","pig","₦45,000","Savings"),tile("t1","coins","₦21,000","Loan"))}</div>'
     side = f'<div style="width:350px;background:{T["canvas"]};border-left:1px solid {T["line"]};padding:20px;box-sizing:border-box">{grey("What people will see","margin-bottom:10px;font-size:13px")}<div style="background:{T["bg"]};border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px {T["line"]};padding-bottom:16px"><div style="display:flex;gap:13px;align-items:center;padding:18px 16px 14px">{gorro(54)}<div>{sp("Gorro",21,600)} {ok(17)}{grey("Savings, loans and Ajo","margin-top:2px")}</div></div><div style="position:relative;padding:14px 0">{wall()}<div style="position:relative">{eg}<div style="font-size:12px;color:{T["muted"]};margin:9px 0 0 14px">Examples from Gorro</div></div></div><div style="padding:0 16px">{cta("Add Gorro")}</div></div></div>'
     return web(mid + side, h=790)
+# ---------- Telegram (A5): its own chat, and Taskiem's Mini App inside it ----------
+TGL = dict(bar='#ffffff', wall='linear-gradient(200deg,#dbe8b8,#b9d9a4 55%,#9fcfa6)', mine='#e8fed6', them='#ffffff', blue='#3390ec', key='rgba(60,98,58,.62)', keyText='#ffffff')
+TGD = dict(bar='#17212b', wall='linear-gradient(200deg,#14202b,#0f1923)', mine='#2b5278', them='#182533', blue='#6ab3f3', key='rgba(46,66,86,.92)', keyText='#ffffff')
+def G(k): return (TGL if T is LIGHT else TGD)[k]
+def tg_head(): return f'<div style="height:58px;background:{G("bar")};display:flex;align-items:center;padding:0 12px;border-bottom:1px solid {T["line"]}">{ic("back",24,G("blue"),2.2)}<div style="flex:1;text-align:center"><div style="font:600 16.5px Inter">Taskiem</div><div style="font-size:13px;color:{T["muted"]}">bot</div></div>{tsk(38)}</div>'
+def tg_box(over=''):
+    menu = f'<div style="height:38px;border-radius:19px;background:{G("blue")};color:#fff;display:flex;align-items:center;gap:7px;padding:0 14px;font:600 14.5px Inter">{ic("grid",16,"#fff",2.2)}Open</div>'
+    return f'<div style="position:absolute;left:0;right:0;bottom:0;background:{G("bar")};z-index:3;border-top:1px solid {T["line"]}"><div style="display:flex;align-items:center;gap:10px;padding:9px 10px 12px">{menu}<div style="flex:1;height:38px;border-radius:19px;background:{T["soft"]};display:flex;align-items:center;padding:0 14px;color:{T["muted"]};font-size:16px">Message</div>{ic("mic",24)}</div>{over}</div>'
+def tg_me(t, at='10:02'): return f'<div style="display:flex;justify-content:flex-end;margin:9px 9px 0 70px"><div style="background:{G("mine")};border-radius:17px 17px 5px 17px;padding:7px 12px;font-size:16px">{t} <span style="font-size:11.5px;color:{T["muted"]};margin-left:5px">{at} ✓✓</span></div></div>'
+def tg_keys(rows): return ''.join('<div style="display:flex;gap:4px;margin-top:4px">' + ''.join(f'<div style="flex:1;height:40px;border-radius:9px;background:{G("key")};color:{G("keyText")};display:flex;align-items:center;justify-content:center;gap:7px;font:600 14.5px Inter">{t}{ic("win",14,G("keyText"),2) if o else ""}</div>' for t, o in r) + '</div>' for r in rows)
+def tg_them(body, rows=(), pic='', at='10:02', w=318):
+    img = f'<div style="padding:4px 4px 0"><div style="border-radius:14px;overflow:hidden">{pic}</div></div>' if pic else ''
+    return f'<div style="margin:9px 0 0 9px;width:{w}px"><div style="background:{G("them")};border-radius:17px 17px 17px 5px;overflow:hidden">{img}<div style="padding:9px 13px 8px;font-size:15.5px;line-height:1.42">{body}<span style="float:right;font-size:11.5px;color:{T["muted"]};margin:5px 0 0 8px">{at}</span></div></div>{tg_keys(rows)}</div>'
+def tg(body, over=''): return screen(f'<div style="position:absolute;inset:0;background:{G("wall")}"></div><div style="position:relative">{tg_head()}{body}</div>', tg_box(over))
+def tg_card(): return f'<div style="background:{T["paper"]};padding:15px 15px 16px">{small(gorro(28),"Gorro")}<div style="height:4px"></div>{tiles(tile("t2","pig","₦45,000","Savings"),tile("t1","coins","₦21,000","Loan · due Friday"),tile("t3","ring","6th","Your Ajo turn"),tile("t4","users","₦240,000","Cluster"))}</div>'
+def mini(title, body, main='', back=False, f=''):
+    lead = f'<span style="font:500 16px Inter;color:{G("blue")};width:62px">{"Back" if back else "Close"}</span>'
+    top = f'<div style="height:58px;display:flex;align-items:center;padding:0 14px;background:{T["bg"]}">{lead}<div style="flex:1;text-align:center"><div style="font:600 16.5px Inter">Taskiem</div><div style="font-size:12.5px;color:{T["muted"]}">mini app</div></div><span style="width:62px;text-align:right">{ic("more",24,G("blue"))}</span></div>'
+    head_ = f'<div style="display:flex;align-items:center;gap:12px;margin:10px 0 16px">{f}<div style="font:600 25px DM Sans;letter-spacing:-.3px">{title}</div></div>' if title else ''
+    return screen(f'{top}<div style="padding:0 18px">{head_}{body}</div>', f'<div style="position:absolute;left:14px;right:14px;bottom:16px">{main}</div>' if main else '')
+def t_start():
+    share = f'<div style="padding:0 10px 14px"><div style="height:48px;border-radius:11px;background:{G("blue")};color:#fff;display:flex;align-items:center;justify-content:center;gap:9px;font:600 16px Inter">{ic("phone",19,"#fff")}Share my number</div></div>'
+    return tg(tg_me('/start','9:58') + tg_them('<b>Use your Taskiem here too</b><br>Your apps, your wallet and your orders, in Telegram.<br><br>Share your number so we know it is you. We then ask you to say yes in Taskiem, or with a code.',at='9:58'), share)
+def t_chat(): return tg(tg_them('That is you, <b>Tolu</b>. You have 3 apps here.',[[('Gorro',0),('FitZone',0),('SwiftGo',0)],[('Find more apps',1)]],at='9:59') + tg_me('/gorro') + tg_them('<b>Gorro</b> · Checked by Taskiem',[[('Save',1),('Withdraw',1)],[('Repay loan',1),('Ajo',0)],[('Open Gorro',1)]],tg_card()))
+def t_home():
+    return mini('Gorro ' + ok(20), tiles(tile("t2","pig","₦45,000","Savings"),tile("t1","coins","₦21,000","Loan · due Friday"),tile("t3","ring","6th","Your Ajo turn"),tile("t4","users","₦240,000","Cluster"))
+        + '<div style="margin:6px -6px 0">' + acts(('in','Save'),('out','Withdraw'),('coins','Repay'),('doc','Statement')) + '</div>'
+        + h2('This month','margin-top:10px') + row('in','Saved','Monday',sp('₦5,000',15,600,T['good'])) + row('out','To your wallet','28 December','₦2,000') + row('in','Saved','21 December',sp('₦5,000',15,600,T['good']),last=True)
+        + h2('Rent','margin-top:16px') + f'<div style="display:flex;justify-content:space-between;font-size:15px"><span>₦35,000 of ₦100,000</span>{sp("by March",15,400,T["muted"])}</div>{bar(35)}', f=gorro(40))
+def t_form():
+    return mini('Save', field('How much','₦5,000',True) + chips(['₦2,000','₦5,000','₦10,000'],1) + f'<div style="font-size:14px;color:{T["muted"]};margin-top:22px">What for</div>' + chips(['Everyday','Rent','School fees'],1)
+        + f'<div style="margin-top:26px">{kv("Rent will hold","₦40,000 of ₦100,000")}{kv("From","Taskiem wallet, ₦18,400")}{kv("Fee","Free")}</div>', cta('Pay ₦5,000'), True, gorro(40))
+def t_pin():
+    dots = '<div style="display:flex;justify-content:center;gap:24px;margin:26px 0 14px">' + ''.join(f'<span style="width:16px;height:16px;border-radius:50%;box-sizing:border-box;border:2px solid {T["icon"]};background:{T["text"] if i < 2 else "none"}"></span>' for i in range(4)) + '</div>'
+    keys = '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;margin-top:18px">' + ''.join(f'<div style="font:500 29px DM Sans;padding:17px 0">{k}</div>' for k in ['1','2','3','4','5','6','7','8','9','','0','⌫']) + '</div>'
+    return mini('', f'<div style="text-align:center;margin-top:26px"><div style="display:flex;justify-content:center">{tsk(54)}</div><div style="font:600 23px DM Sans;margin-top:14px">Your Taskiem PIN</div><div style="font-size:15.5px;color:{T["muted"]};margin-top:6px">To pay ₦5,000 to Gorro</div></div>{dots}{keys}<div style="display:flex;gap:9px;justify-content:center;align-items:center;font-size:13.5px;color:{T["muted"]};margin-top:16px">{ic("lock",17)}Telegram does not see it, and it is not in the chat</div>', '', True)
+def t_done():
+    done = f'<div style="background:{T["paper"]};padding:16px">{small(gorro(28),"Gorro")}<div style="display:flex;justify-content:space-between;align-items:center"><div>{big("₦5,000")}<div style="font-size:15px;color:{T["muted"]};margin-top:3px">Saved for Rent</div></div>{stamp("Paid",T["good"])}</div>{bar(40)}</div>'
+    bike = f'<div style="background:{T["paper"]};padding:16px">{small(SWIFT(28),"SwiftGo")}{big("Musa is 4 minutes away",20)}<div style="height:6px"></div>{kv("Bike","Red Bajaj")}{kv("Number","ABC 12 XY")}</div>'
+    return tg(tg_them('₦40,000 of ₦100,000, by March',[[('Receipt',1),('Save again',1)]],done,'10:05') + tg_me('bike from Bodija to Ring Road','10:20') + tg_them('Bodija to Ring Road, ₦1,200',[[('Follow it',1),('Call Musa',0)],[('Cancel the ride',0)]],bike,'10:21'))
 BOARDS = {
  '1-find-and-add': (s_type, s_add, s_link, s_cmds), '2-home-and-saving': (s_home, s_save, s_pin, s_saved), '3-withdraw-and-loans': (s_withdraw, s_gpin, s_loan, s_offer, s_due), '4-ajo-and-clusters': (s_ajo, s_newajo, s_group, s_cluster),
  '5-other-companies': (s_parcel, s_clinic, s_school, s_gym), '6-control-and-trouble': (s_apps, s_manage, s_gwrong, s_late, s_wait), '7-whatsapp': (s_wa,), '8-your-app': (w_app,), '9-connection': (w_conn,), '10-workflow': (w_flow,),
  '11-start': (w_start,), '12-versions': (w_versions,), '13-share': (w_share,), '14-finding-more': (s_out, s_biz, s_tray), '15-photo-open-closing': (s_photo, s_full, s_closing),
- '16-discover': (d_tab, d_apps, d_one, d_find, d_shop), '17-discover-listing': (w_listing,)}
+ '16-discover': (d_tab, d_apps, d_one, d_find, d_shop), '17-discover-listing': (w_listing,), '18-telegram': (t_start, t_chat, t_home, t_form, t_pin, t_done)}
 CSS = f"@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin.ttf);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193}}@font-face{{font-family:Inter;src:url(file://{M}/fonts/Inter-latin-ext.ttf);font-weight:100 900;unicode-range:U+0100-02FF,U+20A0-20CF}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin.ttf);font-weight:100 1000;unicode-range:U+0000-00FF,U+2000-206F}}@font-face{{font-family:'DM Sans';src:url(file://{M}/fonts/DMSans-latin-ext.ttf);font-weight:100 1000;unicode-range:U+0100-02FF,U+20A0-20CF}}body{{margin:0}}"
 for mode, t in (('light', LIGHT), ('dark', DARK)):
     T = t

@@ -28,6 +28,7 @@ import {
   type DiscoverResult,
 } from "../lib/discover";
 import { hoursLines, type ChatLinkCard } from "../lib/personchat";
+import { BusinessAppLine, DiscoverAppsPart } from "./DiscoverApps";
 import { ShareToPerson } from "./People";
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { ChatAvatar } from "./ChatAvatar";
@@ -307,6 +308,8 @@ export function Discover() {
           }}
         />
       )}
+      {/* Apps are nowhere in particular: with a place or a category, only those the words find. */}
+      {(asked.q || (!near && !asked.area && asked.categories.length === 0)) && <DiscoverAppsPart q={asked.q} />}
       {error ? (
         <div className="warning discover-problem" role="alert">
           <span data-testid="discover-problem">{said ?? (error instanceof Error ? error.message : "The search did not work.")}</span>{" "}
@@ -423,6 +426,7 @@ export function DiscoverBusiness() {
               )}
             </div>
           </section>
+          {p.app && <BusinessAppLine app={p.app} />}
           {p.photos.length > 0 && (
             <section className="card" aria-labelledby="discover-photos">
               <h2 id="discover-photos">Photos</h2>

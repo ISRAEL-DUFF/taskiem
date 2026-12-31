@@ -40989,6 +40989,70 @@ paths:
                 $ref: '#/components/schemas/DiscoverHome'
         default:
           $ref: '#/components/responses/Error'
+  /v1/discover/apps:
+    post:
+      operationId: discoverApps
+      tags:
+      - You
+      summary: 'Apps in Discover'
+      description: 'Companies'' apps for the Taskiem chat: the person''s own first, then of businesses they chat with or bought from, then those most people use. No place is paid for. `shown` is false, with none, until enough apps are there.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                q:
+                  type: string
+                  maxLength: 100
+                kind:
+                  type: string
+                  enum: ['', money, transport, health, school, fitness, food, other]
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 500
+      responses:
+        '200':
+          description: 'The apps'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverApps'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/apps/{handle}:
+    get:
+      operationId: discoverApp
+      tags:
+      - You
+      summary: 'An app in Discover'
+      description: 'What it is, examples of its cards, what it can be asked, who runs it and what it asks to see. 404 for one that is not in Discover.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverApp'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/discover/{business}:
     get:
       operationId: discoverProfile
@@ -62086,6 +62150,101 @@ paths:
                 $ref: '#/components/schemas/BusinessApp'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/listing:
+    get:
+      operationId: getAppListing
+      tags:
+      - Tools
+      summary: 'Your app in Discover'
+      description: 'What people who do not know the app yet can find of it, and what its business is writing.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'The listing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppListing'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putAppListing
+      tags:
+      - Tools
+      summary: 'Write your app in Discover'
+      description: 'Kept as it is written. With `send`, sent to Taskiem to be looked at: people see it once it was. `on` false takes the app out of Discover at once; true again puts back what was looked at.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: ['on', kind, line, words, shown]
+              properties:
+                'on':
+                  type: boolean
+                kind:
+                  type: string
+                  enum: ['', money, transport, health, school, fitness, food, other]
+                line:
+                  type: string
+                  maxLength: 200
+                words:
+                  type: array
+                  items:
+                    type: string
+                shown:
+                  type: array
+                  description: The commands whose examples are shown.
+                  items:
+                    type: string
+                send:
+                  type: boolean
+      responses:
+        '200':
+          description: 'The listing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppListing'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/listing/examples:
+    post:
+      operationId: makeAppExamples
+      tags:
+      - Tools
+      summary: 'Make examples of your app'
+      description: 'Asks your system''s test address, as a customer who is nobody, what your commands answer, and keeps the cards to choose from. What people see does not change.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'The listing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppListing'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/apps:
     get:
       operationId: listMyApps
@@ -65564,6 +65723,9 @@ components:
           - list
           - steps
           - home
+          - people
+          - progress
+          - terms
         title:
           type: string
         sub:
@@ -78780,6 +78942,169 @@ components:
           description: Businesses open now, the nearest first.
           items:
             $ref: '#/components/schemas/DiscoverResult'
+        apps:
+          type: array
+          maxItems: 8
+          description: Companies' apps for the Taskiem chat; absent until enough are there.
+          items:
+            $ref: '#/components/schemas/DiscoverFoundApp'
+    AppKind:
+      type: object
+      description: A kind of app, to look through in Discover.
+      required: [key, name]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+    AppExample:
+      type: object
+      description: One of an app's cards, as its system answered a customer who is nobody. Nothing on it can be pressed.
+      required: [command, title, answer]
+      properties:
+        command:
+          type: string
+        title:
+          type: string
+        answer:
+          $ref: '#/components/schemas/AppAnswer'
+    AppListed:
+      type: object
+      description: What people see of an app in Discover.
+      required: [kind, line, words, examples]
+      properties:
+        kind:
+          type: string
+        line:
+          type: string
+        words:
+          type: array
+          items:
+            type: string
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppExample'
+    AppListing:
+      type: object
+      description: An app's place in Discover, as its business sees it.
+      required: ['on', draft, examples, waiting, changed, kinds, can_example, app_live, can_publish, open, from]
+      properties:
+        'on':
+          type: boolean
+          description: Its business wants it there.
+        draft:
+          type: object
+          required: [kind, line, words, shown]
+          properties:
+            kind:
+              type: string
+            line:
+              type: string
+            words:
+              type: array
+              items:
+                type: string
+            shown:
+              type: array
+              items:
+                type: string
+        examples:
+          type: array
+          description: The cards to choose from.
+          items:
+            $ref: '#/components/schemas/AppExample'
+        waiting:
+          type: boolean
+          description: It was sent, and Taskiem has not answered.
+        sent_at:
+          type: string
+          format: date-time
+        live:
+          $ref: '#/components/schemas/AppListed'
+        live_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: Why Taskiem said no, or took it out.
+        changed:
+          type: boolean
+          description: What is written is not what was sent last, or is live.
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppKind'
+        can_example:
+          type: boolean
+          description: Some of its commands can be made into an example.
+        app_live:
+          type: boolean
+        can_publish:
+          type: boolean
+        open:
+          type: boolean
+          description: Discover shows apps now.
+        from:
+          type: integer
+          format: int64
+          description: How many apps there must be before it does.
+    DiscoverFoundApp:
+      type: object
+      description: A company's app in Discover, as a row.
+      required: [handle, name, line, company, added, known]
+      properties:
+        handle:
+          type: string
+        name:
+          type: string
+        line:
+          type: string
+          description: One line about it.
+        colour:
+          type: string
+        company:
+          type: string
+          description: Who runs it, as Taskiem checked.
+        kind:
+          type: string
+        added:
+          type: boolean
+          description: The person has it.
+        known:
+          type: boolean
+          description: They chat with its business, or bought from it.
+    DiscoverApps:
+      type: object
+      required: [shown, kinds, apps, more]
+      properties:
+        shown:
+          type: boolean
+          description: Discover shows apps now.
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppKind'
+        apps:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoverFoundApp'
+        more:
+          type: boolean
+    DiscoverApp:
+      type: object
+      required: [app, kind, line, examples]
+      properties:
+        app:
+          $ref: '#/components/schemas/PersonApp'
+        kind:
+          type: string
+        line:
+          type: string
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppExample'
     DiscoverItemPage:
       type: object
       required: [business, item, more]
@@ -79011,6 +79336,19 @@ components:
       required: [business, name, photos, hours, can_chat, has_shop, has_book, category_name, open_now, line]
       description: A business's profile in Discover (its listing, with its hours' line and the person's own chat).
       properties:
+        app:
+          type: object
+          description: The business's own app for the Taskiem chat, when it offers one.
+          required: [handle, name, about, added]
+          properties:
+            handle:
+              type: string
+            name:
+              type: string
+            about:
+              type: string
+            added:
+              type: boolean
         business:
           type: string
           format: uuid

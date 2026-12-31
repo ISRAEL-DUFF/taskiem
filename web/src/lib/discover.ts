@@ -53,6 +53,8 @@ export interface DiscoverProfile {
   has_book: boolean;
   /** The person's own conversation with it, when they have one. */
   chat?: string;
+  /** Its app for the Taskiem chat, once it is in Discover. */
+  app?: { handle: string; name: string; about: string; added: boolean };
 }
 
 export interface DiscoverCategory {

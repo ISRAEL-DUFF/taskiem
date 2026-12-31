@@ -54,6 +54,8 @@ func (s *Server) discoverRoutes(r chi.Router) {
 	r.Get("/discover/categories", s.discoverCategories)
 	r.Post("/discover/items", s.discoverItems)
 	r.Post("/discover/home", s.discoverHome)
+	r.Post("/discover/apps", s.discoverApps)
+	r.Get("/discover/apps/{handle}", s.discoverApp)
 	r.Get("/discover/{business}", s.discoverProfile)
 	r.Post("/discover/{business}/report", s.discoverReport)
 	r.Get("/discover/{business}/items/{item}", s.discoverItemRoute)
@@ -270,13 +272,22 @@ func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "You are searching too fast. Wait a moment and try again.")
 		return
 	}
-	home, err := discover.HomeOf(r.Context(), s.Store.Pool, area, in.Near, s.reporterDigest(person), time.Now())
-	if err != nil {
+	var out struct {
+		discover.Home
+		// Apps are companies' apps for the Taskiem chat, once there are enough.
+		Apps []foundApp `json:"apps,omitempty"`
+	}
+	var err error
+	if out.Home, err = discover.HomeOf(r.Context(), s.Store.Pool, area, in.Near, s.reporterDigest(person), time.Now()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if out.Apps, err = s.homeApps(r.Context(), person); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, home)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // discoverCategories is GET /v1/discover/categories: the categories a
@@ -324,6 +335,9 @@ func (s *Server) discoverProfile(w http.ResponseWriter, r *http.Request) {
 		// Chat is the person's own conversation with the business, when
 		// they have one.
 		Chat *uuid.UUID `json:"chat,omitempty"`
+		// App is the business's own app for the Taskiem chat, when it
+		// offers one.
+		App *profileApp `json:"app,omitempty"`
 	}
 	var out profileOut
 	err = db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
@@ -335,6 +349,13 @@ func (s *Server) discoverProfile(w http.ResponseWriter, r *http.Request) {
 		err = tx.QueryRow(r.Context(), `SELECT id FROM person_conversations WHERE person_id = $1 AND tenant_id = $2`, person, business).Scan(&chat)
 		if err == nil {
 			out.Chat = &chat
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var app profileApp
+		err = tx.QueryRow(r.Context(), `SELECT handle, name, about, added FROM taskiem_app_offered($1, $2)`, person, business).Scan(&app.Handle, &app.Name, &app.About, &app.Added)
+		if err == nil {
+			out.App = &app
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
