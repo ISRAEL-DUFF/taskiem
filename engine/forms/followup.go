@@ -440,12 +440,14 @@ type LeftRow struct {
 	FollowedAt *time.Time `json:"followed_up_at,omitempty"`
 	CameBackAt *time.Time `json:"came_back_at,omitempty"`
 	Channel    string     `json:"channel,omitempty"`
+	// Waiting: within the form's wait, so they may still order.
+	Waiting bool `json:"waiting,omitempty"`
 	// Outcome is why it was not followed up: capped, stopped, limit, off,
 	// stale or failed; empty while waiting or held, or once followed up.
 	Outcome string `json:"outcome,omitempty"`
 }
 
-// Left reads a form's counts since since and its records that left.
+// Left reads a form's counts since since and the records it keeps.
 func Left(ctx context.Context, tx pgx.Tx, tenant, scope uuid.UUID, since time.Time) (LeftSummary, []LeftRow, error) {
 	var sum LeftSummary
 	var kept int
@@ -453,7 +455,7 @@ func Left(ctx context.Context, tx pgx.Tx, tenant, scope uuid.UUID, since time.Ti
 		Scan(&kept, &sum.Left, &sum.Followed, &sum.CameBack); err != nil {
 		return sum, nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT id, contact_kind, contact_mask, choice, last_keep_at, followed_up_at, came_back_at, COALESCE(channel, ''), COALESCE(outcome, '')
+	rows, err := tx.Query(ctx, `SELECT id, contact_kind, contact_mask, choice, last_keep_at, left_at IS NULL, followed_up_at, came_back_at, COALESCE(channel, ''), COALESCE(outcome, '')
 		FROM taskiem_form_left_list($1, $2)`, tenant, scope)
 	if err != nil {
 		return sum, nil, err
@@ -461,7 +463,7 @@ func Left(ctx context.Context, tx pgx.Tx, tenant, scope uuid.UUID, since time.Ti
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (LeftRow, error) {
 		var x LeftRow
 		var ch Choice
-		err := r.Scan(&x.ID, &x.Kind, &x.Contact, &ch, &x.At, &x.FollowedAt, &x.CameBackAt, &x.Channel, &x.Outcome)
+		err := r.Scan(&x.ID, &x.Kind, &x.Contact, &ch, &x.At, &x.Waiting, &x.FollowedAt, &x.CameBackAt, &x.Channel, &x.Outcome)
 		x.Package, x.Zone = ch.Package, ch.Zone
 		if x.Outcome == "followed" {
 			x.Outcome = ""

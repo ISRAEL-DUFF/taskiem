@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { formWorkflow, type AfterAnswer } from "../lib/newform";
-import { get, patch, post, type WorkflowSummary } from "../api";
+import { del, get, patch, post, type WorkflowSummary } from "../api";
 import { RowTable, Split, useSplit } from "../frame";
 import { useAdvanced, useAuth } from "../auth";
 import { formDrafts, formEditor, formMatches, formPage, formState, listedForms } from "../lib/formList";
@@ -37,6 +37,8 @@ export interface FormInfo {
   embed_url: string;
   /** The storefront's order form this form became (Sell something with this form). */
   sells_as?: string | null;
+  /** When it was deleted: such forms are listed only when asked for. */
+  deleted_at?: string | null;
 }
 
 export interface FormSubmission {
@@ -136,12 +138,39 @@ export function useFormStatus(f: FormInfo, onChange: () => void) {
   const act = useAction();
   const set = (status: string, done: string) => act.run(async () => (await patch(`/v1/forms/${f.id}`, { status }), onChange()), done);
   // A form that sells is turned on and off under Fronts; a suspended one by nobody here.
-  const may = can("workflow.publish") && f.status !== "suspended" && !f.sells_as;
+  const may = can("workflow.publish") && f.status !== "suspended" && !f.sells_as && !f.deleted_at;
   return {
     act,
     pause: may && f.status === "live" ? () => set("paused", "Paused") : undefined,
     resume: may && f.status !== "live" ? () => set("live", "Taking answers again") : undefined,
     close: may && f.status !== "closed" ? () => (confirm(`Close "${f.title || f.workflow}"? People see its closed message until it is reopened.`) ? set("closed", "Closed") : undefined) : undefined,
+  };
+}
+
+/** Bringing a deleted form back, at the same link. */
+export function useRestoreForm(f: FormInfo, onChange: () => void) {
+  const { can } = useAuth();
+  const act = useAction();
+  const may = !!f.deleted_at && can("workflow.publish");
+  return { act, go: may ? () => act.run(async () => (await post(`/v1/forms/${f.id}/restore`, {}), onChange()), "The form is back, at the same link") : undefined };
+}
+
+/** Deleting a form, or one not published yet (by its workflow), after
+ * saying what stops and what stays. */
+export function useDeleteForm(onGone: () => void) {
+  const { can } = useAuth();
+  const act = useAction();
+  if (!can("workflow.publish")) return { act, form: undefined, draft: undefined };
+  const go = (id: string, question: string) =>
+    confirm(question) ? act.run(async () => (await del(`/v1/forms/${id}`), onGone()), "Form deleted") : undefined;
+  return {
+    act,
+    form: (f: FormInfo) =>
+      go(
+        f.id,
+        `Delete "${f.title || f.workflow}"? Its link and its place on your website stop working at once, and nothing more runs from it. The answers you have are kept, and you can bring it back: choose Deleted in your list of forms.`,
+      ),
+    draft: (d: { workflow_id: string; title: string }) => go(d.workflow_id, `Delete "${d.title}"? It was never published, so it has no answers.`),
   };
 }
 
@@ -159,6 +188,7 @@ const SHOWS: [string, string][] = [
   ["open", "Taking answers"],
   ["shut", "Not taking answers"],
   ["draft", "Not published"],
+  ["deleted", "Deleted"],
 ];
 
 export function Forms() {
@@ -173,18 +203,21 @@ export function Forms() {
     else next.delete(key);
     setParams(next, { replace: true });
   };
-  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms"), []);
+  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms?deleted=include"), []);
   // A form not published yet has no form of its own on the server: its
   // workflow says what it will be. Not read, the list is still whole.
   const flows = useLoad(() => get<{ workflows: WorkflowSummary[] }>("/v1/workflows").catch(() => ({ workflows: [] as WorkflowSummary[] })), []);
   const columns = useMediaQuery(COLUMNS_FROM);
-  const forms = listedForms(data?.forms ?? [], useAdvanced());
+  const every = listedForms(data?.forms ?? [], useAdvanced());
+  const forms = every.filter((f) => !f.deleted_at);
+  const gone = every.filter((f) => f.deleted_at);
+  const remove = useDeleteForm(() => (reload(), flows.reload()));
   const drafts = data && flows.data ? formDrafts(flows.data.workflows, data.forms) : [];
   const total = forms.length + drafts.length;
   const places = forms.some((f) => f.environment !== "prod");
-  const shown = forms.filter((f) => formMatches(q, f.title, f.workflow) && (!show || formState(f, new Date(), fmtTime).group === show));
+  const shown = (show === "deleted" ? gone : forms).filter((f) => formMatches(q, f.title, f.workflow) && (!show || show === "deleted" || formState(f, new Date(), fmtTime).group === show));
   const shownDrafts = drafts.filter((d) => formMatches(q, d.title) && (!show || show === "draft"));
-  const find = total > 5 || !!q || !!show;
+  const find = total > 5 || gone.length > 0 || !!q || !!show;
   const ready = !!data && !!flows.data;
   return (
     <>
@@ -203,12 +236,13 @@ export function Forms() {
       {making && <NewForm onClose={() => setMaking(false)} />}
       <ErrorBox error={error} />
       {!ready && !error && <Skeleton rows={4} label="Loading your forms…" />}
-      {ready && total === 0 && (
+      <ErrorBox error={remove.act.error} />
+      {ready && total === 0 && show !== "deleted" && (
         <EmptyState icon="forms" action={can("workflow.edit") ? <button onClick={() => setMaking(true)}>Make your first form</button> : undefined}>
           No forms yet. A form collects answers from your customers or team and starts a workflow with them.
         </EmptyState>
       )}
-      {ready && total > 0 && find && (
+      {ready && find && (
         <div className="find-bar">
           <label className="field grow">
             <span className="sr-only">Search forms</span>
@@ -216,7 +250,7 @@ export function Forms() {
           </label>
           <div className="field">
             <select aria-label="Which forms to show" value={show} onChange={(e) => set("show", e.target.value)}>
-              {SHOWS.map(([v, words]) => (
+              {SHOWS.filter(([v]) => v !== "deleted" || gone.length > 0 || show === v).map(([v, words]) => (
                 <option key={v} value={v}>
                   {words}
                 </option>
@@ -225,7 +259,7 @@ export function Forms() {
           </div>
         </div>
       )}
-      {ready && total > 0 && shown.length + shownDrafts.length === 0 && (
+      {ready && (total > 0 || show === "deleted") && shown.length + shownDrafts.length === 0 && (
         <EmptyState icon="search" action={<button onClick={() => setParams({}, { replace: true })}>Show every form</button>}>
           No form matches.
         </EmptyState>
@@ -253,6 +287,7 @@ export function Forms() {
                     {can("workflow.edit") ? "Finish it" : "See it"}
                     <span className="sr-only"> {d.title}</span>
                   </Link>
+                  <DeleteDraft draft={d} remove={remove} />
                 </span>,
               ],
             })),
@@ -269,7 +304,7 @@ export function Forms() {
                   <span className="then-700">{f.submissions_this_week} answers this week</span>
                 </>
               ),
-              cells: [<FormBadge form={f} />, ACCESS[f.access], f.submissions_this_week.toLocaleString(), f.submissions.toLocaleString(), <FormButtons form={f} onChange={reload} />],
+              cells: [<FormBadge form={f} />, ACCESS[f.access], f.submissions_this_week.toLocaleString(), f.submissions.toLocaleString(), <FormButtons form={f} onChange={reload} remove={remove} />],
             })),
           ]}
         />
@@ -282,6 +317,7 @@ export function Forms() {
                 {can("workflow.edit") ? "Finish it" : "See it"}
                 <span className="sr-only"> {d.title}</span>
               </Link>
+              <DeleteDraft draft={d} remove={remove} />
             </Row>
           ))}
           {shown.map((f) => (
@@ -298,7 +334,7 @@ export function Forms() {
               }
               testid="form-row"
             >
-              <FormButtons form={f} onChange={reload} bare />
+              <FormButtons form={f} onChange={reload} remove={remove} bare />
             </Row>
           ))}
         </Items>
@@ -307,14 +343,32 @@ export function Forms() {
   );
 }
 
-/** What is done to a form most, on its row; the rest is on its page. */
-function FormButtons({ form: f, onChange, bare }: { form: FormInfo; onChange: () => void; bare?: boolean }) {
+type Remove = ReturnType<typeof useDeleteForm>;
+
+function DeleteDraft({ draft: d, remove }: { draft: { workflow_id: string; title: string }; remove: Remove }) {
+  if (!remove.draft) return null;
+  return (
+    <button type="button" className="danger" disabled={remove.act.busy} onClick={() => void remove.draft?.(d)}>
+      Delete<span className="sr-only"> {d.title}</span>
+    </button>
+  );
+}
+
+/** What is done to a form most, on its row; the rest is on its page, on a
+ * phone (bare) Delete too. */
+function FormButtons({ form: f, onChange, remove, bare }: { form: FormInfo; onChange: () => void; remove: Remove; bare?: boolean }) {
   const { can } = useAuth();
   const s = useFormStatus(f, onChange);
+  const back = useRestoreForm(f, onChange);
   const of = <span className="sr-only"> {f.title || f.workflow}</span>;
   const buttons = (
     <>
-      {can("workflow.edit") && (
+      {back.go && (
+        <button type="button" disabled={back.act.busy} onClick={() => void back.go?.()}>
+          Bring it back{of}
+        </button>
+      )}
+      {!f.deleted_at && can("workflow.edit") && (
         <Link className="button" to={formEditor(f.workflow_id)}>
           Edit{of}
         </Link>
@@ -335,7 +389,12 @@ function FormButtons({ form: f, onChange, bare }: { form: FormInfo; onChange: ()
           {of}
         </button>
       )}
-      <ErrorBox error={s.act.error} />
+      {!bare && !f.deleted_at && !f.sells_as && remove.form && (
+        <button type="button" className="danger" disabled={remove.act.busy} onClick={() => void remove.form?.(f)}>
+          Delete{of}
+        </button>
+      )}
+      <ErrorBox error={s.act.error ?? back.act.error} />
     </>
   );
   return bare ? buttons : <span className="row-do">{buttons}</span>;
@@ -495,7 +554,7 @@ export function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () =>
 /** A form's submissions, newest first. */
 export function FormSubmissions() {
   const { id = "" } = useParams();
-  const forms = useLoad(() => get<{ forms: FormInfo[] }>("/v1/forms"), []);
+  const forms = useLoad(() => get<{ forms: FormInfo[] }>("/v1/forms?deleted=include"), []);
   const subs = useLoad(() => get<{ submissions: FormSubmission[] }>(`/v1/form-submissions?form=${encodeURIComponent(id)}&limit=100`), [id]);
   // The open one is in the address: on a wide window its answers stand
   // beside the list, narrower over it.

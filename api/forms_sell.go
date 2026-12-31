@@ -315,7 +315,7 @@ func (s *Server) sellFormTx(r *http.Request, tx pgx.Tx, p *Principal, endpoint u
 	var env, publicID string
 	var version int
 	var sold *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT workflow_id, environment, version, public_id, action_id FROM form_endpoints WHERE id = $1`, endpoint).
+	if err := tx.QueryRow(ctx, `SELECT workflow_id, environment, version, public_id, action_id FROM form_endpoints WHERE id = $1 AND deleted_at IS NULL`, endpoint).
 		Scan(&wf, &env, &version, &publicID, &sold); err != nil {
 		return out, err
 	}

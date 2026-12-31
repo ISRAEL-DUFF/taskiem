@@ -7,6 +7,7 @@ import { COLUMNS_FROM } from "../lib/frame";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
+import { toast } from "../toast";
 import { roleLabel, roleName, type ApproverRole } from "../forms/RolePicker";
 
 interface Permission {
@@ -50,8 +51,21 @@ interface PendingInvitation {
   invited_at: string;
 }
 
-/** People with an account elsewhere who were invited and have not answered:
- * they join when they accept; an admin may withdraw the invitation. */
+/** Whether the email about joining went (POST /v1/members and an
+ * invitation's Send). */
+type Delivery = "email" | "failed" | "none";
+
+const delivered = (d: Delivery | undefined, email: string): string =>
+  d === "email"
+    ? `Email sent to ${email}`
+    : d === "failed"
+      ? `Saved, but the email to ${email} did not go. Check the address, then send it again under Pending invitations.`
+      : d === "none"
+        ? `Saved, but this Taskiem cannot send email yet, so tell ${email} yourself.`
+        : "Role given";
+
+/** People invited who have not joined yet: they join when they accept; an
+ * admin may email the invitation again, or withdraw it. */
 function PendingInvitations({ refresh }: { refresh: unknown }) {
   const list = useLoad(() => get<{ invitations: PendingInvitation[] }>("/v1/invitations"), [refresh]);
   const act = useAction();
@@ -59,7 +73,7 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
   return (
     <section data-testid="pending-invitations">
       <h2 id="invitations">Pending invitations</h2>
-      <p className="hint">These people already have a Taskiem account. They join, with the roles offered, when they accept.</p>
+      <p className="hint">They join, with the roles offered, when they open the link in their email, or sign in to Taskiem, and accept.</p>
       <ErrorBox error={act.error} />
       <ul className="items" aria-label="Pending invitations">
         {list.data.invitations.map((i) => (
@@ -76,6 +90,18 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
               </span>
             }
           >
+            <button
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  const { delivery } = await post<{ delivery: Delivery }>(`/v1/invitations/${i.user_id}/send`, {});
+                  if (delivery === "failed") throw new Error(`The email to ${i.email} did not go. Check the address, or try again in a few minutes.`);
+                  if (delivery === "none") throw new Error("This Taskiem cannot send email yet: whoever runs it sets up its mail server.");
+                }, `Email sent to ${i.email}`)
+              }
+            >
+              Send the email again<span className="sr-only"> to {i.email}</span>
+            </button>
             <button
               className="danger"
               disabled={act.busy}
@@ -148,7 +174,7 @@ export function Members() {
         actions={
           <button className="primary" onClick={() => setAdding(true)}>
             <Icon name="plus" />
-            Add member
+            Invite someone
           </button>
         }
       />
@@ -419,12 +445,16 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
   const [custom, setCustom] = useState("");
   const act = useAction();
   return (
-    <Modal title="Add member" onClose={onClose}>
+    <Modal title="Invite someone" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
-          void act.run(async () => (await post("/v1/members", { email, name, password, roles: all }), onDone()), "Member added");
+          void act.run(async () => {
+            const { delivery } = await post<{ delivery?: Delivery }>("/v1/members", { email, name, password, roles: all });
+            toast(delivered(delivery, email), delivery === "failed" || delivery === "none" ? "error" : "success");
+            onDone();
+          }, false);
         }}
       >
         <Field label="Email">
@@ -434,8 +464,8 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field
-          label="Initial password"
-          hint="For someone new (12+ characters; leave empty if they sign in with single sign-on). Someone who already has a Taskiem account is invited instead, and appears here once they accept (unless their email is on a domain you verified for single sign-on)."
+          label="Password, if you want to choose it"
+          hint="Leave it empty and we email them a link to join. With one (12 characters or more), someone new joins at once: give it to them yourself, since the email does not hold it. Someone who already has a Taskiem account keeps their own."
         >
           <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
@@ -456,7 +486,7 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
         <ErrorBox error={act.error} />
         <div className="toolbar">
           <button type="submit" className="primary" disabled={act.busy}>
-            Add
+            {password ? "Add them" : "Send the invitation"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel

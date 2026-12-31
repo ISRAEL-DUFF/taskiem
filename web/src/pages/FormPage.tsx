@@ -3,7 +3,7 @@
 // when it is open, and what happens with an answer. /forms/:id is where
 // members fill it in, so its page is /forms/:id/manage.
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { WorkflowDefinition } from "@sdk/wd";
 import { get, type WorkflowSummary } from "../api";
 import { useAuth } from "../auth";
@@ -15,7 +15,8 @@ import { FIELD_TYPES, embedSnippet, fieldTypeOf, labelOf, pagesOf, type FormSche
 import { formEditor } from "../lib/formList";
 import { EmptyState, ErrorBox, Modal, PageHeader, Skeleton, fmtTime, useLoad } from "../ui";
 import { toast } from "../toast";
-import { ACCESS, Copy, FormBadge, FormSettings, MakeLinks, formLink, respondentText, useFormStatus, type FormInfo, type FormSubmission } from "./Forms";
+import { ACCESS, Copy, FormBadge, FormSettings, MakeLinks, formLink, respondentText, useDeleteForm, useFormStatus, useRestoreForm, type FormInfo, type FormSubmission } from "./Forms";
+import { KeepLeavers } from "./StorefrontLeft";
 import { ProveWebsiteFirst, SellSheet, sitesWords } from "./SellForm";
 
 interface Asked {
@@ -26,7 +27,7 @@ interface Asked {
 
 export function FormPage() {
   const { id = "" } = useParams();
-  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms"), []);
+  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms?deleted=include"), []);
   if (error && !data) return <ErrorBox error={error} />;
   if (!data) return <Skeleton rows={6} label="Loading the form…" />;
   const form = data.forms.find((f) => f.id === id);
@@ -45,6 +46,9 @@ export function FormPage() {
 function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[]; onChange: () => void }) {
   const { can } = useAuth();
   const status = useFormStatus(f, onChange);
+  const back = useRestoreForm(f, onChange);
+  const nav = useNavigate();
+  const remove = useDeleteForm(() => nav("/forms"));
   const [settings, setSettings] = useState(false);
   const [links, setLinks] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -64,7 +68,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
   const title = f.title || f.workflow;
   const link = formLink(f);
   const edit = can("workflow.edit");
-  const publish = can("workflow.publish") && f.status !== "suspended";
+  const publish = can("workflow.publish") && f.status !== "suspended" && !f.deleted_at;
   const waiting = f.environment === "prod" && (flow.data?.workflow.latest_version ?? 0) > f.version;
   const answers = `/forms/${f.id}/submissions`;
   return (
@@ -76,7 +80,12 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
         title={title}
         actions={
           <>
-            {edit && (
+            {back.go && (
+              <button className="primary" disabled={back.act.busy} onClick={() => void back.go?.()}>
+                Bring it back
+              </button>
+            )}
+            {edit && !f.deleted_at && (
               <Link className="button primary" to={formEditor(f.workflow_id)}>
                 <Icon name="note" />
                 Edit the form
@@ -97,6 +106,16 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
                 Close
               </button>
             )}
+            {!f.deleted_at && remove.form && (
+              <button
+                className="danger"
+                disabled={remove.act.busy || !!f.sells_as}
+                title={f.sells_as ? "It sells on your page: turn its order form off under Fronts first" : undefined}
+                onClick={() => void remove.form?.(f)}
+              >
+                Delete
+              </button>
+            )}
           </>
         }
       />
@@ -104,9 +123,14 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
         <FormBadge form={f} /> <span>{ACCESS[f.access]}</span>
         {f.environment !== "prod" && <span>{f.environment}</span>}
       </p>
-      <ErrorBox error={status.act.error} />
+      <ErrorBox error={status.act.error ?? remove.act.error ?? back.act.error} />
+      {f.deleted_at && (
+        <div className="notice" role="note">
+          This form was deleted, so its link does not work. Its answers are kept, and it can be brought back at the same link.
+        </div>
+      )}
       {f.status === "suspended" && <div className="error">Taskiem's operators suspended this form. Contact support to have it looked at.</div>}
-      {waiting && (
+      {waiting && !f.deleted_at && (
         <div className="notice" role="note">
           You have changes to this form that are not published, so people do not see them yet. {edit && <Link to={formEditor(f.workflow_id)}>See the changes</Link>}
         </div>
@@ -166,7 +190,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
           </section>
         </div>
         <div>
-          <section className="card" aria-labelledby="form-share">
+          {!f.deleted_at && <section className="card" aria-labelledby="form-share">
             <h2 id="form-share">Share it</h2>
             {f.access === "link" ? (
               <>
@@ -204,7 +228,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
                 )}
               </>
             )}
-          </section>
+          </section>}
           <section className="card" aria-labelledby="form-open">
             <h2 id="form-open">When it is open</h2>
             <dl className="kv">
@@ -236,7 +260,7 @@ function OneForm({ form: f, sites, onChange }: { form: FormInfo; sites?: string[
               Done by the workflow <Link to={`/workflows/${f.workflow_id}`}>{f.workflow}</Link>.
             </p>
           </section>
-          <Selling form={f} onChange={onChange} />
+          {!f.deleted_at && <Selling form={f} onChange={onChange} />}
         </div>
       </div>
       {preview && doc.data && (
@@ -311,11 +335,7 @@ function Selling({ form: f, onChange }: { form: FormInfo; onChange: () => void }
           <p>
             <Link to="/storefront/fronts">Change its packages under Fronts</Link>
           </p>
-          {f.sells_as && (
-            <p>
-              <Link to={`/storefront/left/${f.sells_as}`}>Left without ordering</Link>
-            </p>
-          )}
+          {f.sells_as && <KeepLeavers actionId={f.sells_as} label={f.title || f.workflow} />}
           {sold?.warnings.map((w) => (
             <p key={w} className="hint">
               {w}

@@ -80,8 +80,13 @@ func TestForgotPasswordDoesNotTellWhoHasAnAccount(t *testing.T) {
 	w := newWorld(t)
 	mail := mailWorld(t, w)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
+	// Added with email off: with it on, both would be emailed about joining,
+	// and the one with no password invited rather than added.
+	alerter := w.srv.Alerts
+	w.srv.Alerts = nil
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "op@acme.test", "password": testPassword, "roles": []string{"operator"}})
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "nopw@acme.test", "roles": []string{"viewer"}}) // SSO or passkeys only
+	w.srv.Alerts = alerter
 
 	anon := &client{t: t, base: w.base}
 	var answers []string

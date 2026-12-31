@@ -464,6 +464,9 @@ func TestSoldFormClosedWhenItsActionGoes(t *testing.T) {
 	if e := ada.must(409, "PATCH", "/v1/forms/"+id, map[string]any{"status": "live"}); !strings.Contains(e["error"].(string), "sells on your page") {
 		t.Fatalf("reopened: %v", e)
 	}
+	if e := ada.must(409, "DELETE", "/v1/forms/"+id, nil); !strings.Contains(e["error"].(string), "under Fronts") {
+		t.Fatalf("deleted while it sells: %v", e)
+	}
 	if _, err := w.env.DB.Admin.Exec(ctx, `DELETE FROM storefront_actions WHERE id = $1`, act["id"]); err != nil {
 		t.Fatal(err)
 	}

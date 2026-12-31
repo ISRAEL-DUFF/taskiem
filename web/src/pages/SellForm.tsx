@@ -7,6 +7,7 @@ import { get, post, put } from "../api";
 import { Link } from "react-router-dom";
 import { ErrorBox, Field, Modal, useAction, useLoad } from "../ui";
 import { Copy } from "./Forms";
+import { KeepLeavers } from "./StorefrontLeft";
 import type { FrontsView } from "../lib/fronts";
 import { formatPrice } from "../lib/storefront";
 import {
@@ -402,6 +403,7 @@ export function ActionEmbedCode({
           </p>
           <pre className="embed-code">{c.plain}</pre>
           <Copy text={c.plain} label={`Copy the plain frame for ${label}`} />
+          <KeepLeavers actionId={actionId} label={label} />
         </>
       )}
     </div>

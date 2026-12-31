@@ -126,6 +126,62 @@ test("Forms: a table with its actions, and each form's own page", async ({ page 
   await expect(page.getByText("This form is not here.")).toBeVisible();
 });
 
+test("Forms: one is deleted, its answers are kept, and it can come back", async ({ page }) => {
+  await signUp(page);
+  const supplies = await makeForm(page, "Ask for supplies");
+  await makeForm(page, "Leave request");
+  await makeForm(page, "Join the waiting list", false);
+  const all = (await (await page.request.get("/v1/forms")).json()) as { forms: { id: string; workflow_id: string; environment: string }[] };
+  const form = all.forms.find((f) => f.workflow_id === supplies && f.environment === "prod")?.id ?? "";
+  await send(page, `/v1/forms/${form}/submissions`, { answers: { item: "Serving spoons", branch: "Yaba" } });
+  await page.goto("/forms");
+  const table = page.getByRole("table", { name: "Forms" });
+
+  // Asked first, and saying no keeps it.
+  let asked = "";
+  page.once("dialog", (d) => ((asked = d.message()), void d.dismiss()));
+  await table.getByRole("button", { name: "Delete Ask for supplies" }).click();
+  expect(asked).toContain("The answers you have are kept");
+  await expect(table.getByTestId("form-row")).toHaveCount(2);
+
+  // From its own page, back to the list without it; a draft from its row.
+  await page.goto(`/forms/${form}/manage`);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL(/\/forms$/);
+  await expect(table.getByTestId("form-row")).toHaveCount(1);
+  page.once("dialog", (d) => void d.accept());
+  await table.getByRole("button", { name: "Delete Join the waiting list" }).click();
+  await expect(table.getByTestId("form-draft")).toHaveCount(0);
+  await axeBoth(page, "/forms after deleting");
+  await shot(page, "forms-deleted-from");
+
+  // Under Deleted, with its answers and the way back.
+  await page.getByLabel("Which forms to show").selectOption({ label: "Deleted" });
+  const row = table.getByTestId("form-row").filter({ hasText: "Ask for supplies" });
+  await expect(row).toContainText("Deleted");
+  await axeBoth(page, "/forms, the deleted ones");
+  await shot(page, "forms-deleted");
+  await row.getByRole("link", { name: "Answers Ask for supplies" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Answers: Ask for supplies" })).toBeVisible();
+  await page.goto(`/forms/${form}/manage`);
+  await expect(page.getByRole("note")).toContainText("This form was deleted");
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+  await axeBoth(page, "a deleted form's page");
+  await shot(page, "form-deleted");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/forms?show=deleted");
+  await fits(page);
+  await axeBoth(page, "the deleted forms at 360");
+  await shot(page, "forms-deleted-360");
+
+  // Brought back, at the same link.
+  await page.getByRole("button", { name: "Bring it back Ask for supplies" }).click();
+  await expect(page.getByText("The form is back, at the same link")).toBeVisible();
+  await page.goto(`/forms/${form}/manage`);
+  await expect(page.getByText("Taking answers")).toBeVisible();
+});
+
 test("Forms: found by name and by how they stand", async ({ page }) => {
   await signUp(page);
   for (const t of ["Leave request", "Ask for supplies", "Report a fault", "Join us"]) await makeForm(page, t);

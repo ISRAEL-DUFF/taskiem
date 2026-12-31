@@ -14,11 +14,12 @@ export interface FormState {
   group: FormGroup;
 }
 
-type Stands = Pick<FormInfo, "status" | "opens_at" | "closes_at" | "max_submissions" | "submissions" | "sells_as">;
+type Stands = Pick<FormInfo, "status" | "opens_at" | "closes_at" | "max_submissions" | "submissions" | "sells_as" | "deleted_at">;
 
 /** How a form stands now. A form may be on and still take no answers: it
  * opens later, its time is past or it has all it takes. */
 export function formState(f: Stands, now: Date, time: (s: string) => string): FormState {
+  if (f.deleted_at) return { words: `Deleted ${time(f.deleted_at)}`, tone: "muted", group: "shut" };
   if (f.status === "suspended") return { words: "Suspended", tone: "danger", group: "shut" };
   if (f.sells_as) return { words: "Selling", tone: "ok", group: "open" };
   if (f.status === "closed") return { words: "Closed", tone: "muted", group: "shut" };
@@ -47,10 +48,10 @@ export interface FormDraft {
 }
 
 /** The forms not published yet, newest first. */
-export function formDrafts(workflows: Pick<WorkflowSummary, "id" | "name" | "active_version" | "trigger" | "created_at">[], forms: Pick<FormInfo, "workflow_id">[]): FormDraft[] {
+export function formDrafts(workflows: Pick<WorkflowSummary, "id" | "name" | "active_version" | "trigger" | "created_at" | "form_deleted_at">[], forms: Pick<FormInfo, "workflow_id">[]): FormDraft[] {
   const live = new Set(forms.map((f) => f.workflow_id));
   return workflows
-    .filter((w) => w.trigger?.type === "form" && !w.active_version && !live.has(w.id))
+    .filter((w) => w.trigger?.type === "form" && !w.active_version && !w.form_deleted_at && !live.has(w.id))
     .map((w) => ({ workflow_id: w.id, title: titleOf(w.trigger) || w.name, created_at: w.created_at }))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
