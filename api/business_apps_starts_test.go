@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestBusinessAppFromAStart(t *testing.T) {
 		t.Fatalf("starts: %v", list)
 	}
 	ask := map[string]any{"start": "booking", "handle": "adasalon", "name": "Ada Salon", "who": "tables",
-		"choices": map[string]any{"app_bookings.service": []string{"Braids", "Wash and set"}, "app_bookings.time": []string{"10:00", "11:00"}}}
+		"choices": map[string]any{"app_bookings.service": []string{"Braids", "Wash and set"}, "app_bookings.time": []string{"00:00", "10:00", "11:00"}}}
 	bad := func(k string, v any, want string) {
 		t.Helper()
 		m := map[string]any{}
@@ -100,11 +101,14 @@ func TestBusinessAppFromAStart(t *testing.T) {
 	if a := book(tolu, day, "10:00"); !strings.Contains(a, "You are booked") || !strings.Contains(a, "10:00") || !strings.Contains(a, "Braids") {
 		t.Fatalf("booked: %s", a)
 	}
-	if a := book(bola, day, "10:00"); !strings.Contains(a, "Time 10:00 is taken. Free: 11:00") {
+	if a := book(bola, day, "10:00"); !strings.Contains(a, "Time 10:00 is taken. Free: 00:00, 11:00") {
 		t.Fatalf("taken: %s", a)
 	}
 	if a := book(bola, "2020-01-01", "10:00"); !strings.Contains(a, "has passed") {
 		t.Fatalf("a day gone: %s", a)
+	}
+	if a := book(bola, time.Now().UTC().Add(time.Hour).Format(time.DateOnly), "00:00"); !strings.Contains(a, "That time has passed") {
+		t.Fatalf("a time gone today: %s", a)
 	}
 	tables := salon.must(200, "GET", "/v1/tables", nil)["tables"].([]any)
 	id := tables[0].(map[string]any)["id"].(string)
@@ -113,6 +117,20 @@ func TestBusinessAppFromAStart(t *testing.T) {
 		t.Fatalf("rows: %v", rows)
 	}
 	ref := rows[0].(map[string]any)["ref"].(string)
+
+	// Another the same day, earlier: it is the next one.
+	if a := book(tolu, day, "00:00"); !strings.Contains(a, "You are booked") {
+		t.Fatalf("a second: %s", a)
+	}
+	next := toJSON(saysApp(t, tolu, "/adasalon", "answer")["answer"])
+	if !strings.Contains(next, "00:00") || strings.Contains(next, "10:00") {
+		t.Fatalf("the next booking: %s", next)
+	}
+	for _, x := range salon.must(200, "GET", "/v1/tables/"+id+"/rows", nil)["rows"].([]any) {
+		if m := x.(map[string]any); m["time"] == "00:00" {
+			salon.must(200, "DELETE", "/v1/tables/"+id+"/rows/"+fmt.Sprint(m["id"]), nil)
+		}
+	}
 
 	// Bola sees nothing of Tolu's, and cannot cancel it by its number.
 	if a := toJSON(saysApp(t, bola, "/adasalon bookings", "answer")["answer"]); strings.Contains(a, ref) || !strings.Contains(a, "no booking") {
@@ -164,20 +182,26 @@ func TestBusinessAppStartByPhone(t *testing.T) {
 	for _, x := range school.must(200, "GET", "/v1/tables", nil)["tables"].([]any) {
 		if m := x.(map[string]any); m["name"] == "app_children" {
 			school.must(201, "POST", "/v1/tables/"+m["id"].(string)+"/rows", map[string]any{"rows": []map[string]any{
-				{"child": "Ada", "class": "Basic 4", "phone": "08031119093", "fees_left": 1_235_000, "due": "2027-01-08"},
+				{"child": "Ada", "class": "Basic 4", "phone": "08031119093", "fees_left": 1_235_000.5, "due": "2027-01-08"},
 				{"child": "Uche", "class": "Basic 2", "phone": "+2348031119093"},
 				{"child": "Musa", "class": "Basic 1", "phone": "+2348031119094", "fees_left": 5}}})
 		}
 	}
 	tolu, _, _, _ := w.person(t, "+2348031119093")
 	a := toJSON(oneCard(t, tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "greenfield", "sees": allSees}), "answer")["answer"])
-	for _, want := range []string{"Ada", "Uche", "Basic 4", "Fees left ₦1,235,000", "Due Friday 8 January"} {
+	for _, want := range []string{"Ada", "Uche", "Basic 4", "Fees left ₦1,235,000.50", "Due Friday 8 January"} {
 		if !strings.Contains(a, want) {
 			t.Errorf("lacks %q: %s", want, a)
 		}
 	}
 	if strings.Contains(a, "Musa") {
 		t.Errorf("another's child: %s", a)
+	}
+	// Someone whose number the app may not see is told that, not that there
+	// is nothing.
+	bola, _, _, _ := w.person(t, "+2348031119095")
+	if a := toJSON(oneCard(t, bola.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "greenfield", "sees": []string{"name"}}), "answer")["answer"]); !strings.Contains(a, "Let this app see your phone number") {
+		t.Errorf("no number: %s", a)
 	}
 }
 

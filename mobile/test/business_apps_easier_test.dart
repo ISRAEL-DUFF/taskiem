@@ -2,6 +2,7 @@
 // photo on a card and its longer answer opened, an app that closes, the
 // person's apps in the Tools tray, and the line in a business's chat.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -102,6 +103,40 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a longer answer left while a button of it is asked: once, and its answer is in the chat', (t) async {
+    final full = {..._full, 'full': {'title': '', 'buttons': [_button('Book it')], 'sections': [{'type': 'home', 'title': 'December so far', 'tiles': [{'label': 'Classes', 'value': '9'}]}, {'type': 'list', 'title': 'This week', 'rows': [{'title': 'Spin', 'button': _button('Move it')}]}]}};
+    final api = _server([_spin]);
+    final answered = Completer<void>();
+    api.routes['POST /v1/me/app-requests/r1/open'] = (_) => {'card': full};
+    api.routes['POST /v1/me/app-buttons/tok-1'] = (_) async {
+      await answered.future;
+      return {'messages': [_row(5, {'view': 'answer', 'handle': 'fitzone', 'name': 'FitZone', 'colour': 'orange', 'at': '2026-12-29T13:59:00Z', 'answer': {'type': 'text', 'text': 'You are in. See you tomorrow.'}})]};
+    };
+    await _open(t, api);
+    await press(t, find.text('Open'));
+    expect(_says('December so far'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(AppFullPage), matching: find.text('Book it')));
+    await t.pump();
+    // Another part of the page, while the first is on its way.
+    await t.tap(find.descendant(of: find.byType(AppFullPage), matching: find.text('Move it')));
+    await t.pump();
+    t.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await settle(t);
+    expect(find.byType(AppFullPage), findsNothing);
+    answered.complete();
+    await settle(t);
+    expect(api.sent('POST', '/v1/me/app-buttons/tok-1'), hasLength(1));
+    expect(find.byType(YouTaskiemScreen), findsOneWidget);
+    expect(_says('You are in. See you tomorrow.'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a payment whose money came too late says it went back', (t) async {
+    await _open(t, _server([{'view': 'pay', 'state': 'expired', 'handle': 'gorro', 'name': 'Gorro', 'colour': 'purple', 'at': '2026-12-29T13:55:00Z', 'request': 'r9', 'note': 'It came too late, so ₦2,500 went back to your wallet.', 'pay': {'id': 'p1', 'amount_kobo': 250000, 'for': 'Braids', 'to': 'Gorro Ltd'}}]));
+    expect(_says('It came too late, so ₦2,500 went back to your wallet.'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('a longer answer that is not there any more is said, and nothing opens', (t) async {
     final api = _server([_spin]);
     api.routes['POST /v1/me/app-requests/r1/open'] = (_) => {'card': {'view': 'trouble', 'trouble': 'down', 'handle': 'fitzone', 'name': 'FitZone', 'colour': 'orange'}};
@@ -179,6 +214,15 @@ void main() {
     expect(find.byType(AppOffer), findsNothing);
     expect(prefs.appsNotNow, ['gorro']);
     await drain(t);
+  });
+
+  testWidgets('with large text nothing is cut on the page a longer answer opens', (t) async {
+    final api = _server([_spin]);
+    api.routes['POST /v1/me/app-requests/r1/open'] = (_) => {'card': _full};
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => _at)), drive: (t) async {
+      await settle(t);
+      await press(t, find.text('Open'));
+    });
   });
 
   testWidgets('with large text nothing is cut', (t) async {

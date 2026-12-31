@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, patch } from "../api";
 import { Icon } from "../icons";
-import { appPath, appSentWords, appStands, appTroubleWords, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
+import { appPath, appSentWords, appDay, appStands, appTroubleWords, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
 import { AppDaySheet } from "./BizAppPay";
@@ -115,7 +115,7 @@ export function YourAppPage() {
               <p className="sub">
                 <AppName name={a.company} checked={!!a.checked_at} />
               </p>
-              <p className="sub">{appStands(a) || (a.added_at ? `Added ${fmtTime(a.added_at)}` : a.about)}</p>
+              <p className="sub">{appStands(a) || (a.closes_on ? `Closes on ${appDay(a.closes_on)}. You can use it until then.` : a.added_at ? `Added ${fmtTime(a.added_at)}` : a.about)}</p>
             </div>
           </header>
           {a.note && <p className="notice">{a.note}</p>}

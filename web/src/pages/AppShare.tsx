@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getBlob, put } from "../api";
 import { Icon } from "../icons";
 import type { BizApp } from "../lib/appmaker";
+import { dateLabel } from "../lib/invoices";
 import { dataURL } from "../lib/dataURL";
 import { ErrorBox, Skeleton, useAction } from "../ui";
 import { Copy } from "./Forms";
@@ -14,7 +15,7 @@ export function ShareTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => void }
   const [error, setError] = useState<unknown>();
   const act = useAction();
   const word = a.live?.handle;
-  const name = a.document?.name ?? "";
+  const name = a.live?.name ?? a.document?.name ?? "";
   useEffect(() => {
     if (!word) return;
     let live = true;
@@ -36,7 +37,7 @@ export function ShareTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => void }
     <>
       <section aria-labelledby="am-share-h">
         <h2 id="am-share-h">Share your app</h2>
-        <p className="hint">Whoever opens it sees what it is, and adds it.</p>
+        <p className="hint">{a.stopped_at ? "Taskiem stopped your app, so its link opens nothing now." : a.status === "paused" ? "Your app is paused, so its link opens nothing until you let it go on." : a.closes_on ? `Your app closes on ${dateLabel(a.closes_on)}. After that its link opens nothing.` : "Whoever opens it sees what it is, and adds it."}</p>
         <ErrorBox error={error} />
         <div className="am-share">
           <figure>

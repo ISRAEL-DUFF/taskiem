@@ -206,7 +206,7 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 
 ![Making an app: a ready-made start, or a sentence, then what it still needs](business-apps/11-start-light.webp)
 
-28. **Start.** Six ready-made starts, or a sentence. What it makes is a draft like any other: the page says what is left to do, and nobody sees it until it is published.
+28. **Start.** Five ready-made starts, or a sentence. What it makes is a draft like any other: the page says what is left to do, and nobody sees it until it is published.
 
 ![Versions: who has which, everyone or some people first, back, and closing](business-apps/12-versions-light.webp)
 
@@ -467,7 +467,7 @@ When a company's service asks for a PIN, it is **the person's PIN with that comp
 
 **Rules**
 
-- The PIN is never in `input`, the chat, a voice note, the model, a log or **What went to Gorro**, which says only "Gorro PIN". The locked one is forgotten as soon as the company has answered.
+- The PIN is never in `input`, the chat, a voice note, the model, a log or **What went to Gorro**, which says only "Gorro PIN". The locked one is forgotten as soon as the company has answered; one a workflow asked for stays, locked with the company's key, in that run's record, where Taskiem cannot open it.
 - It is asked for only in answer to something the person just did, never in a message from an app.
 - **Forgot your Gorro PIN?** opens what the company chose: one of its commands or its own page. Making and changing the PIN is the company's.
 - If somebody says or types "my gorro pin is 1234" in the chat, Taskiem does not send it on, and offers to delete the message.

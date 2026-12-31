@@ -32773,6 +32773,10 @@ paths:
                   app:
                     type: string
                     description: 'Where to get the Taskiem app, where it is listed.'
+                  closes_on:
+                    type: string
+                    format: date
+                    description: 'Its last day, when the business set one.'
                 additionalProperties: false
                 required:
                 - handle
@@ -61416,7 +61420,7 @@ paths:
       tags:
       - Tools
       summary: 'Publish your app'
-      description: 'Everything checked and tried again, then the draft made the app: at once, or once Taskiem has looked (`waiting`, with why: `first`, `name`, `handle`, `host`, `sees`, `protected`, `words`). Another word or another web address for a live app asks for a passkey or an authenticator code (operation `app.move`). `to` is everyone (also when left out), half, some (one in ten) or team (your own people): who has it first (POST /v1/app/rollout). 422 `app_not_ready` with what is wrong. Needs a paid plan.'
+      description: 'Everything checked and tried again, then the draft made the app: at once, or once Taskiem has looked (`waiting`, with why: `first`, `name`, `handle`, `host`, `sees`, `protected`, `words`). Another word, another web address or another key for its PIN, for a live app, asks for a passkey or an authenticator code (operation `app.move`). `to` is everyone (also when left out), half, some (one in ten) or team (your own people): who has it first (POST /v1/app/rollout). 422 `app_not_ready` with what is wrong. Needs a paid plan.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61430,6 +61434,19 @@ paths:
           application/json:
             schema:
               type: object
+              properties:
+                to:
+                  type: string
+                  enum:
+                  - everyone
+                  - half
+                  - some
+                  - team
+                  - ''
+                  description: 'Who has it first; everyone when left out.'
+                totp:
+                  type: string
+                  description: 'A code from the authenticator app, for another word, address or PIN key.'
               additionalProperties: true
       responses:
         '200':
@@ -61943,6 +61960,10 @@ paths:
                   - some
                   - team
                   - none
+                version:
+                  type: integer
+                  minimum: 1
+                  description: 'The version you looked at: 409 when another is with some people by now.'
               additionalProperties: false
               required:
               - to

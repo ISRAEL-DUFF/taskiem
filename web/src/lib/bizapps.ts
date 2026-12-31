@@ -214,6 +214,7 @@ export interface AppLinkCard {
   business: string;
   checked_as?: string | null;
   app?: string;
+  closes_on?: string;
 }
 
 /** "31 January". */
@@ -458,3 +459,30 @@ export function appCommands(a: PersonApp, rest: string): SuggestionGroup[] {
 
 export const readApps = () => get<{ apps: PersonApp[] }>("/v1/me/apps").then((r) => r.apps ?? []);
 export const findApp = (handle: string) => get<{ app: PersonApp }>(`/v1/me/apps/find?handle=${encodeURIComponent(handle)}`).then((r) => r.app);
+
+const APPS_LATER = "taskiem-apps-not-now";
+/** The apps said not now to, in this browser. */
+function laterApps(): string[] {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(APPS_LATER) ?? "[]");
+    return Array.isArray(all) ? all.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export const appNotWanted = (handle: string) => laterApps().includes(handle);
+export function appNotNow(handle: string) {
+  try {
+    localStorage.setItem(APPS_LATER, JSON.stringify([...laterApps().filter((x) => x !== handle), handle].slice(-50)));
+  } catch {
+    // Storage blocked: it is offered again next time.
+  }
+}
+/** Signed out, or someone else signed in: what one person did not want is not the next one's. */
+export function forgetAppsNotNow() {
+  try {
+    localStorage.removeItem(APPS_LATER);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+}

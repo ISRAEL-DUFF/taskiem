@@ -98,8 +98,15 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 			id, a.Tenant, j.cust.ID, j.turn+1, j.cmd.Name, cmp.Or(j.cust.Language, "en"), p.Ref, p.For, p.AmountKobo, until, j.id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'paying', needs = NULL, needs_at = now(), wait_until = NULL, turn = $2, took_ms = $3, trouble = NULL, why = NULL, ended_at = NULL WHERE id = $1`,
-			j.id, j.turn, res.Took.Milliseconds())
+		var body map[string]any // its photo is found there
+		if ans != nil {
+			var err error
+			if body, err = s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, bizapps.Reply{Answer: ans}); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'paying', answer = $4, needs = NULL, needs_at = now(), wait_until = NULL, turn = $2, took_ms = $3, trouble = NULL, why = NULL, ended_at = NULL WHERE id = $1`,
+			j.id, j.turn, res.Took.Milliseconds(), body)
 		return err
 	})
 	if err != nil {
@@ -148,12 +155,23 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 	var tenant uuid.UUID
 	var state, what string
 	var until time.Time
+	var run *uuid.UUID
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.amount_kobo, p.day_limit_kobo FROM app_payments y
+		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.run_id, y.amount_kobo, p.day_limit_kobo FROM app_payments y
 			JOIN person_apps p ON p.person_id = y.person_id AND p.tenant_id = y.tenant_id WHERE y.id = $1 AND y.person_id = $2`, in.PaymentID, person).
-			Scan(&tenant, &state, &what, &until, &t.amount, &t.dayLimit)
+			Scan(&tenant, &state, &what, &until, &run, &t.amount, &t.dayLimit)
 	}); err != nil {
 		return t, err // none of theirs, or its app removed: not found
+	}
+	over := time.Now().After(until)
+	if run != nil && state == "asked" && !over {
+		if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+			var err error
+			over, err = appRunOver(ctx, tx, *run)
+			return err
+		}); err != nil {
+			return t, err
+		}
 	}
 	apps, err := s.personApps(ctx, person)
 	if err != nil {
@@ -172,7 +190,7 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 		return t, errPaysPaid
 	case state != "asked":
 		return t, refusePays(http.StatusConflict, "closed", "you.pays.app_gone", "app", a.Doc.Name)
-	case time.Now().After(until):
+	case over:
 		return t, refusePays(http.StatusConflict, "closed", "you.pays.app_over", "app", a.Doc.Name)
 	case a.Status != "live":
 		return t, refusePays(http.StatusConflict, "area_off", "you.pays.app_off", "app", a.Doc.Name)
@@ -298,13 +316,17 @@ func (s *Server) appPaidTx(ctx context.Context, tx pgx.Tx, tenant, id, entry uui
 		return "counted", nil // heard again
 	}
 	now := time.Now()
+	over, err := appRunLate(ctx, tx, y, now)
+	if err != nil {
+		return "", err
+	}
 	reason := ""
 	switch {
 	case twice:
 		reason = "twice"
 	case amount < y.Amount:
 		reason = "wrong_amount"
-	case appRunLate(y, now):
+	case over:
 		reason = "late"
 	}
 	if reason != "" {
@@ -446,14 +468,8 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 		}
 		// Whose it is by the company's own number for it (ref), and the id it
 		// knows them by; no more, and whether they still have the app or not.
-		cust.ID, cust.Language = y.Customer, y.Language
-		var env map[string]any
-		var tie appTie
-		if err := tx.QueryRow(ctx, `SELECT account FROM app_customers WHERE tenant_id = $1 AND customer_id = $2`, tenant, y.Customer).Scan(&env); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if cust, err = s.appCustomerLeft(ctx, tx, tenant, y.Customer, y.Language); err != nil {
 			return err
-		}
-		if env != nil && s.openSealed(ctx, tx, tenant, env, &tie) {
-			cust.Account = tie.Account
 		}
 		conn, err = loadAppConn(ctx, tx, tenant)
 		return err
@@ -480,6 +496,22 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 		return s.appPaidUntold(ctx, y, a, t)
 	}
 	return s.appPaidTold(ctx, y, a, res)
+}
+
+// appCustomerLeft is a customer as the company knows them, whether they
+// still have its app or not: its own id for them, and the account they
+// brought.
+func (s *Server) appCustomerLeft(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer, language string) (bizapps.Customer, error) {
+	cust := bizapps.Customer{ID: customer, Language: language}
+	var env map[string]any
+	var tie appTie
+	if err := tx.QueryRow(ctx, `SELECT account FROM app_customers WHERE tenant_id = $1 AND customer_id = $2`, tenant, customer).Scan(&env); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return cust, err
+	}
+	if env != nil && s.openSealed(ctx, tx, tenant, env, &tie) {
+		cust.Account = tie.Account
+	}
+	return cust, nil
 }
 
 func (y *appPayRow) told() *bizapps.Paid {
@@ -637,6 +669,10 @@ func (s *Server) appPayBusy(ctx context.Context, who appWho, req uuid.UUID) (boo
 	return busy != "", err
 }
 
+// appTransferLeast is the least time a transfer is given: one that comes
+// late may be sent back.
+const appTransferLeast = 3 * time.Minute
+
 // appPayTransfer is POST /v1/me/app-payments/{id}/transfer: an account
 // number made for this one payment, for who pays from their bank.
 func (s *Server) appPayTransfer(w http.ResponseWriter, r *http.Request) {
@@ -676,6 +712,10 @@ func (s *Server) appPayTransfer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if time.Until(until) < appTransferLeast {
+		s.personFail(w, r, customerSendErr{http.StatusConflict, "There is too little time left for a transfer. Pay from your Taskiem wallet, or ask again."})
+		return
+	}
 	acc, err := s.Invoices.IssueForApp(ctx, *t.business, id, invoicing.AppTransfer{AmountKobo: t.amount, Description: t.note, Payer: map[string]any{"name": cmp.Or(name, "Customer")},
 		Minutes: int(time.Until(until).Minutes())})
 	if err != nil || !acc.Open(time.Now()) {
@@ -685,7 +725,12 @@ func (s *Server) appPayTransfer(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, customerSendErr{http.StatusConflict, "There is no account number for this just now. Pay from your Taskiem wallet, or try again later."})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"account_number": acc.AccountNumber, "bank_name": acc.BankName, "account_name": acc.AccountName, "amount_kobo": acc.AmountKobo, "expires_at": acc.ExpiresAt})
+	// The number may live longer than what it is for.
+	ends := until.UTC()
+	if acc.ExpiresAt != nil && acc.ExpiresAt.Before(ends) {
+		ends = *acc.ExpiresAt
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"account_number": acc.AccountNumber, "bank_name": acc.BankName, "account_name": acc.AccountName, "amount_kobo": acc.AmountKobo, "expires_at": ends})
 }
 
 // --- its card, as it stands ---
@@ -760,11 +805,14 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 			c.Pay.Payment = &m.payment
 		}
 		c.Pay.FromWallet = false
+		back := ok && x.State != "paid" && s.appPayBack(ctx, x.appPayRow, c)
 		switch {
 		case !ok:
 			c.State = "expired"
 		case x.State == "paid":
 			s.fillAppPaid(ctx, c, x.appPayRow, x.req, x.wait, ended)
+		case back && m.state == "paid":
+			c.State = "expired" // it came, and was not counted
 		case m.state == "paid":
 			// Out of their wallet, and not yet written down at the company's.
 			c.State, c.Pay.PaidAt, c.Pay.How = "telling", &m.at, "wallet"
@@ -772,7 +820,7 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 			c.State = "paying"
 		case x.State != "asked":
 			c.State = x.State
-		case time.Now().After(x.Until):
+		case time.Now().After(x.Until), x.Run != nil && s.appPayRunOver(ctx, x.appPayRow):
 			c.State = "expired"
 		default:
 			if c.State = "asked"; !looked {
@@ -782,6 +830,45 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		}
 	}
 	return ended, nil
+}
+
+// appPayRunOver reports that the workflow that asked for a payment stopped.
+func (s *Server) appPayRunOver(ctx context.Context, y appPayRow) (over bool) {
+	if err := s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
+		var err error
+		over, err = appRunOver(ctx, tx, *y.Run)
+		return err
+	}); err != nil {
+		s.Logger.Warn("apps: reading whether a workflow still waits", "err", err)
+		return false
+	}
+	return over
+}
+
+// appPayBack says on the card that money came for a payment that was never
+// counted, and went back, or goes; false when none did.
+func (s *Server) appPayBack(ctx context.Context, y appPayRow, c *appCard) bool {
+	var amount int64
+	var reason, state string
+	err := s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT amount_kobo, reason, state FROM app_payment_refunds WHERE payment_id = $1 AND reason <> 'company' ORDER BY created_at DESC LIMIT 1`, y.ID).Scan(&amount, &reason, &state)
+	})
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.Logger.Warn("apps: reading what went back", "err", err)
+		}
+		return false
+	}
+	why := map[string]string{"late": "It came too late", "wrong_amount": "It was not the whole amount", "twice": "It was paid already"}[reason]
+	switch state {
+	case "sent":
+		c.Note, c.Pay.BackKobo = why+", so "+invoicing.Naira(amount)+" went back to your wallet.", amount
+	case "by_hand":
+		c.Note = why + ". " + c.Name + " is to send " + invoicing.Naira(amount) + " back to you."
+	default:
+		c.Note = why + ", so " + invoicing.Naira(amount) + " is on its way back to your wallet."
+	}
+	return true
 }
 
 func (s *Server) fillAppPaid(ctx context.Context, c *appCard, y appPayRow, req string, wait *time.Time, ended map[*appCard]bool) {
@@ -873,5 +960,9 @@ func (c *appCard) appPayWords() []string {
 	case "declined":
 		return []string{"Not paid: " + amount + " for " + c.Pay.For + "."}
 	}
-	return []string{"This is not to be paid any more: " + amount + " for " + c.Pay.For + "."}
+	out := []string{"This is not to be paid any more: " + amount + " for " + c.Pay.For + "."}
+	if c.Note != "" {
+		out = append(out, c.Note)
+	}
+	return out
 }

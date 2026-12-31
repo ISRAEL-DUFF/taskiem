@@ -60,6 +60,7 @@ func TestStartProblems(t *testing.T) {
 		"changes what all see":   func(s *bizapps.Start) { s.Tables[0].Whose = "all" },
 		"asks for a PIN":         func(s *bizapps.Start) { s.Tables[0].Columns[3].Title = "Your PIN" },
 		"a table not there":      func(s *bizapps.Start) { s.Commands[0].Table = "customers" },
+		"moves onto a kept time": func(s *bizapps.Start) { s.Commands[3].Asks = []string{"time"} },
 		"a button to nothing":    func(s *bizapps.Start) { s.Commands[0].Buttons[0].Command = "nothing" },
 	} {
 		s, _ := bizapps.StartNamed("booking")

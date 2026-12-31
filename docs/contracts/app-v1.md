@@ -222,7 +222,7 @@ Up to 50. Always give `empty` when the list may be empty. When the choices depen
 
 ### Your PIN
 
-If people have a PIN with you, your system checks it. Taskiem never learns it: the phone locks it with your public key, and Taskiem's servers pass on what they cannot open, and keep it nowhere.
+If people have a PIN with you, your system checks it. Taskiem never learns it: the phone locks it with your public key, and Taskiem's servers pass on what they cannot open. The locked one is forgotten when your system has answered; when a workflow asked for it, it stays in that run's record, still locked with your key.
 
 1. Make a P-256 key pair. Keep the private half in your system. Put the public half in the document, under `pin`, with why you ask and how many digits. A person at Taskiem looks before it is live, and changing the key later asks you for a passkey.
 2. After the yes, answer with `pin`: what it is for, and up to 8 pairs shown above it.
@@ -386,7 +386,13 @@ A command may be answered by a workflow you made in Taskiem instead of by your s
 | --- | --- |
 | **Ask your system** (`app@1/call`) | Asks your system, signed as everything else, with who is asking added by us. The next steps read what it answered |
 | **Ask for their PIN** (`app@1/ask_pin`) | Asks for [their PIN with you](#your-pin) and waits up to 30 minutes. The workflow gets it locked: give it to one **Ask your system** step, which only your system can open it on |
-| **Ask them to pay** (`app@1/ask_to_pay`) | Asks for [a payment](#being-paid) and waits, 30 minutes unless you say (up to 24 hours). The workflow goes on when they paid, said not now, or the time was over; your system is not told apart from it. Money that comes later than that goes back by itself. Ask for a payment last: after one, the workflow asks the person for nothing else |
+| **Ask them to pay** (`app@1/ask_to_pay`) | Asks for [a payment](#being-paid) and waits, 30 minutes unless you say (up to 24 hours). The workflow goes on when they paid, said not now, or the time was over; your system is not told apart from it. Money that comes later than that goes back by itself. Ask for a payment last: after one, the workflow asks the person for nothing else. When the workflow stops for any reason, its payment is not to be paid any more |
+
+A workflow asks the person one thing at a time, and never in a loop. If it has a time limit of its own, make it longer than its steps wait. These steps work only when a command of your app starts the workflow: such a workflow is not offered in your chats with customers or on WhatsApp.
+
+An **Ask your system** step after a payment is tried again for about three hours when your system does not answer, unless you set the step's retries yourself, and also when the person removed your app meanwhile: then `customer` has your `id` for them and the account they brought, and nothing they shared before. Every try has the same request number, so know a repeat by it.
+
+After the person said not now, or the time was over, the card says that, and not what the workflow says after.
 
 An ask comes as `"kind": "call"`: `command` is the word the step asks with, `input` what it asked with, `first` the number of the command the person gave, and `pin` the locked PIN when the step has one (`apv` is this request's number). Answer in 8 seconds with data for the workflow, not with a card, or with `sorry`, or `204` for nothing to say:
 

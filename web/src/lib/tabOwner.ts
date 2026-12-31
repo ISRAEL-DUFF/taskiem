@@ -7,6 +7,7 @@
 // carries on; someone else signing in in the tab, or signing out, forgets
 // them. Unsaved builder edits are not theirs alone (lib/keep.ts): they stay.
 
+import { forgetAppsNotNow } from "./bizapps";
 import { setAgentSession } from "../api";
 import { clearDrafts } from "./drafts";
 import { clearOutbox } from "./outboxStore";
@@ -30,6 +31,7 @@ function clearPersonal() {
   forgetAIPhotoSetting();
   forgetTheirRuns();
   forgetShop();
+  forgetAppsNotNow();
   setAgentSession(null);
 }
 

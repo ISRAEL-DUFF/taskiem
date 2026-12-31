@@ -92,7 +92,7 @@ A table: {"name": "lower_snake", "title": "Words", "whose": "asker" | "phone" | 
 A command: {"name", "title", "about", "says": ["what people say"], "does", "table", ...}
 - does "show" reads: asks (columns the person gives to find a row), without ({"status": "Cancelled"}: rows left out), from (a date column: today and later), order (a column, or created_at) and last (newest first); list true for rows, else the first row as a card; head (the column put first, needed), sub, state, lines (up to 5 columns); empty (what is said when there is nothing, needed); buttons.
 - does "add" adds a row of theirs: asks (up to 8 columns), sets ({"status": "Booked"}), free (columns no two rows may share, a day and a time: the last one with choices), without and from (which rows count), most (how many a person may have at once), lines, done (what is said when it is done, needed), buttons.
-- does "change" changes one row of theirs, named by its number: asks, sets, without, lines, done (needed), empty.
+- does "change" changes one row of theirs, named by its number (never a column an "add" keeps free: people cancel and add again): asks, sets, without, lines, done (needed), empty.
 - a button: {"label" (up to 20 letters), "command", "number": true to give a "change" command the row's number}.
 - where system is true there are no tables, and a command is {"name", "title", "about", "says", "does": "", "reads": true when it only reads, "fields": [columns as above, with "required"]}.
 

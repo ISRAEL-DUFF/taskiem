@@ -105,10 +105,14 @@ var errCustomerForm = errors.New("this tool's details cannot be asked in a form 
 // it: a customer holds no roles, so it is never theirs.
 var errCustomerRoles = errors.New("this tool is for some of the business's own people only")
 
+// errCustomerApp is a customers' tool with steps of the business's app: they
+// work only when a command of the app starts it.
+var errCustomerApp = errors.New("this tool works only in the business's app")
+
 // notOffered reports whether err says a tool is not one a customer may
-// start (money, its form, its roles).
+// start (money, its form, its roles, the app's own steps).
 func notOffered(err error) bool {
-	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles)
+	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles) || errors.Is(err, errCustomerApp)
 }
 
 // customerFit is what a version's steps, inputs and roles say about it for
@@ -163,6 +167,16 @@ func (s *Server) customerDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.
 	}
 	customerFit.Store(key, nil)
 	return def, d, nil
+}
+
+// doorDefinition is customerDefinition for a tool started outside the
+// business's app: in its chats and on its WhatsApp number.
+func (s *Server) doorDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow) ([]byte, *wd.Definition, error) {
+	def, d, err := s.customerDefinition(ctx, tx, tenant, t)
+	if err == nil && wdcheck.HasAppSteps(d) {
+		return nil, nil, errCustomerApp
+	}
+	return def, d, err
 }
 
 // customerVerdict works out whether a version is fit for customers: nil,

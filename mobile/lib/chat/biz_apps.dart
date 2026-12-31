@@ -26,6 +26,7 @@ import 'made_tools.dart' show FormValues, SchemaField, SchemaForm, schemaFields;
 import 'my_chat.dart' show sayFailure;
 import 'people.dart' show PeopleReportFields;
 import 'tags.dart';
+import 'words.dart' show calendarDayLabel;
 
 String _s(Object? v) => v is String ? v : '';
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x.cast<String, dynamic>()];
@@ -60,6 +61,7 @@ class PersonApp {
       accounts = j['accounts'] == true,
       linkedAt = _at(j['linked_at']),
       pays = j['pays'] == true,
+      closesOn = DateTime.tryParse(_s(j['closes_on'])),
       dayLimitKobo = j['day_limit_kobo'] is int ? j['day_limit_kobo'] as int : 0,
       help = appHelpOf(j['help']);
 
@@ -85,6 +87,9 @@ class PersonApp {
   final bool accounts;
   final DateTime? linkedAt;
 
+  /// The last day it answers, once its company said so.
+  final DateTime? closesOn;
+
   /// It takes payments, and the most this person lets it be paid in a day.
   final bool pays;
   final int dayLimitKobo;
@@ -100,6 +105,8 @@ String appSeesWords(List<String> sees) {
 }
 
 /// What an app is now, when it is not simply live.
+String appDay(DateTime day) => calendarDayLabel(day).split(' ').skip(1).take(2).join(' ');
+
 String appStands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.name}', 'closed' => 'Closed by ${a.name}', 'stopped' => 'Paused by Taskiem', _ => '' };
 
 /// Something asked of an app before (GET …/sent).
@@ -319,6 +326,7 @@ class _AddAppSheetState extends State<AddAppSheet> with TkSending {
         TkSection(
           title: 'Good to know',
           children: [
+            if (a.closesOn case final day?) TkListRow(title: 'Closes on ${appDay(day)}', titleLines: 2, sub: 'You can use it until then', icon: 'b-clock', chevron: false),
             TkListRow(title: '$n runs this, not Taskiem', titleLines: 2, sub: 'What you have there is with $n', subLines: 2, icon: 'b-store', chevron: false),
             TkListRow(
               title: 'Messages from $n',

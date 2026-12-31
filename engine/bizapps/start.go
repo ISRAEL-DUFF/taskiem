@@ -390,6 +390,12 @@ func (s *Start) commandProblems(at string, c StartCommand, bad func(path, format
 		if c.Does == DoesChange && len(c.Free) > 0 || c.Most < 0 || c.Most > 50 {
 			bad(at+"/free", "Only a command that adds keeps a time free, and at most 50 each.")
 		}
+		for _, o := range s.Commands {
+			if c.Does == DoesChange && o.Table == c.Table && slices.ContainsFunc(o.Free, func(f string) bool { _, set := c.Sets[f]; return set || slices.Contains(c.Asks, f) }) {
+				bad(at+"/asks", "%s would move a row onto one that %s keeps free. Have people cancel and add again.", c.Name, o.Name)
+				break
+			}
+		}
 	default:
 		bad(at+"/does", "%s does one of: show, add, change.", c.Name)
 	}

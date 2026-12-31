@@ -3,6 +3,8 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -132,6 +134,13 @@ func (c appCard) pick(a *personApp, values map[string]any) appCard {
 	return c
 }
 
+// photoMark tells one photo from another in the same place of the same
+// request: a preview's from the answer's.
+func photoMark(link string) string {
+	sum := sha256.Sum256([]byte(link))
+	return hex.EncodeToString(sum[:6])
+}
+
 // shown is an answer with nothing on it that only Taskiem is to know: a
 // photo is found by a token, and Open is offered where there is one.
 func (c *appCard) shown() {
@@ -142,7 +151,7 @@ func (c *appCard) shown() {
 	hide := func(r *bizapps.Reply) {
 		for i, p := range r.Photos() {
 			if p.Link != "" {
-				p.Link, p.Token = "", id+"."+strconv.Itoa(i)
+				p.Link, p.Token = "", id+"."+strconv.Itoa(i)+"."+photoMark(p.Link)
 			}
 		}
 	}
@@ -278,14 +287,52 @@ func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (Tas
 		return TaskiemMessage{}, err
 	}
 	id := s.keepHistory(ctx, who.space, who.person, "web", false, "app", string(raw), nil)
-	if id == uuid.Nil {
+	kept := id != uuid.Nil
+	if !kept {
 		id = uuid.Must(uuid.NewV7())
 	}
-	m := TaskiemMessage{ID: id, Channel: "web", Kind: "app", Text: string(raw), CreatedAt: time.Now().UTC()}
+	m := TaskiemMessage{ID: id, Channel: "web", Kind: "app", Text: string(raw), CreatedAt: time.Now().UTC(), kept: kept}
 	if live := liveOf(ctx); live != nil && live.user == who.person {
 		live.add(m)
 	}
 	return m, nil
+}
+
+// fillAppDays has the cards of an app say the day it closes as it is now:
+// one set since, moved, or let go.
+func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
+	var days map[string]string
+	for i := range msgs {
+		m := &msgs[i]
+		var c appCard
+		if m.Kind != "app" || m.Text == pii.Erased || json.Unmarshal([]byte(m.Text), &c) != nil {
+			continue
+		}
+		if days == nil {
+			apps, err := s.personApps(ctx, p.UserID)
+			if err != nil {
+				return err
+			}
+			days = map[string]string{}
+			for j := range apps {
+				days[apps[j].Handle] = apps[j].closes()
+			}
+		}
+		day, has := days[c.Handle]
+		if !has || day == c.ClosesOn || c.View == "staying" {
+			continue
+		}
+		if c.ClosesOn = day; day == "" && c.View == "closing" {
+			c.View = "staying"
+		}
+		c.Words = c.inWords()
+		raw, err := json.Marshal(c)
+		if err != nil {
+			return err
+		}
+		m.Text = string(raw)
+	}
+	return nil
 }
 
 // fillApps puts on each app card what is so now, where that can change: a
@@ -294,6 +341,9 @@ func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (Tas
 func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
 	if p == nil || !p.you || p.UserID == uuid.Nil {
 		return nil
+	}
+	if err := s.fillAppDays(ctx, p, msgs); err != nil {
+		return err
 	}
 	type held struct {
 		at   int
@@ -331,6 +381,7 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		return err
 	}
 	for i, c := range at {
+		c.shown()
 		c.Words = c.inWords()
 		raw, err := json.Marshal(c)
 		if err != nil {

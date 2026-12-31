@@ -15,19 +15,36 @@ import 'biz_app_card.dart';
 import 'biz_apps.dart' show AppMark;
 import 'words.dart' show clock, dayInWords;
 
-class AppFullPage extends StatelessWidget {
-  const AppFullPage({super.key, required this.auth, required this.card, required this.now});
+class AppFullPage extends StatefulWidget {
+  const AppFullPage({super.key, required this.auth, required this.card, required this.now, required this.onSaid});
   final Auth auth;
 
   /// Of view full, or an ordinary answer when that is all it said.
   final AppCardData card;
   final DateTime Function() now;
 
+  /// What a button answered once this page was left: for the chat all the
+  /// same. Still open, it is given back as the page closes.
+  final void Function(List<TaskiemMessage> messages) onSaid;
+
+  @override
+  State<AppFullPage> createState() => _AppFullPageState();
+}
+
+class _AppFullPageState extends State<AppFullPage> {
+  // Its parts are drawn apart: one press at a time over all of them.
+  final _lock = ValueNotifier(false);
+
+  Auth get auth => widget.auth;
+  AppCardData get card => widget.card;
+  DateTime Function() get now => widget.now;
+
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
   Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final route = ModalRoute.of(context);
     final f = card.full, at = card.at;
     final day = at == null ? '' : dayInWords(at, now());
     // Drawn by the card itself, without its paper.
@@ -35,8 +52,14 @@ class AppFullPage extends StatelessWidget {
       auth: auth,
       card: AppCardData({'view': view, 'handle': card.handle, 'name': card.name, 'colour': card.colour, 'answer': answer, 'buttons': buttons, 'at': at?.toIso8601String()}),
       now: now,
+      lock: _lock,
       onSaid: (got) {
-        if (got.isNotEmpty) Navigator.of(context).pop<List<TaskiemMessage>>(got);
+        if (got.isEmpty) return;
+        if (route != null && route.isCurrent) {
+          route.navigator!.pop<List<TaskiemMessage>>(got);
+        } else {
+          widget.onSaid(got);
+        }
       },
       onChanged: () async {},
     );

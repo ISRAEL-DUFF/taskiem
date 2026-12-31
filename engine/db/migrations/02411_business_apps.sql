@@ -444,7 +444,7 @@ BEGIN
          v.version, v.state, v.why, v.tried, v.document, v.links, v.published_by, v.published_at
     FROM business_apps a JOIN tenants t ON t.id = a.tenant_id
     JOIN LATERAL (SELECT * FROM (SELECT w.version, w.state, w.why, w.tried, w.document, w.links, w.published_by, w.published_at FROM business_app_versions w WHERE w.tenant_id = a.tenant_id) x
-                   ORDER BY (x.state = 'waiting') DESC, x.version DESC LIMIT 1) v ON true
+                   ORDER BY (x.state = 'waiting') DESC, (x.state = 'live') DESC, x.version DESC LIMIT 1) v ON true
    WHERE NOT p_waiting OR v.state = 'waiting'
    ORDER BY (v.state = 'waiting') DESC, v.published_at
    LIMIT 200;

@@ -741,6 +741,12 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   );
   final _composer = GlobalKey<ComposerState>();
 
+  /// The tray's apps are those added now: read again when it opens, if one
+  /// was added or removed somewhere since.
+  void _trayApps() {
+    if (_tools.shown) unawaited(_tags.apps?.load());
+  }
+
   /// The apps "/" finds came: what is typed is looked for in them.
   void _appsCame() {
     if (!mounted) return;
@@ -1111,6 +1117,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         unawaited(_tools.loadMade().then((_) => _openGiven()));
         unawaited(_tools.loadPages());
         unawaited(_tags.apps?.load());
+        _tools.addListener(_trayApps);
       });
     });
     _runs.addListener(_runsChanged);

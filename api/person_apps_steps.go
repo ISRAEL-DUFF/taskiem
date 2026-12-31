@@ -51,6 +51,12 @@ type appRunFor struct {
 	turn            int
 	command         string
 	a               *personApp
+	// within: the run is of a workflow another one uses.
+	within bool
+	// left: they paid, and have the app no more, or it is not live. What
+	// was paid for is still asked of the company, for the person it knows by
+	// its own number and no more (as tellAppPaid does).
+	left bool
 }
 
 // AppAction does one action of the app@1 connector (app.Ops).
@@ -61,6 +67,9 @@ func (s *Server) AppAction(ctx context.Context, c app.Call) (map[string]any, err
 	f, err := s.appRunRequest(ctx, c)
 	if err != nil {
 		return nil, err
+	}
+	if f.within && c.Action != "call" {
+		return nil, appStepErr("this step asks the person, so it works only in the workflow their command starts, not in one that workflow uses")
 	}
 	switch c.Action {
 	case "call":
@@ -77,11 +86,18 @@ func (s *Server) AppAction(ctx context.Context, c app.Call) (map[string]any, err
 func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, error) {
 	f := &appRunFor{}
 	var person, space *uuid.UUID
+	var paid bool
+	var was *personApp
 	err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
 		// The receipt is written as the run starts; the request learns its
-		// run's number a moment later.
+		// run's number a moment later. A run that goes on from a failed one,
+		// and one a workflow uses, answer the same request.
 		var key string
-		if err := tx.QueryRow(ctx, `SELECT dedup_key FROM trigger_receipts WHERE tenant_id = $1 AND run_id = $2 AND trigger_id LIKE 'customer_tool/%' AND dedup_key LIKE 'app-request:%'`, c.Tenant, c.Run).Scan(&key); err != nil {
+		if err := tx.QueryRow(ctx, `WITH RECURSIVE up (id, within, n) AS (
+				SELECT $2::uuid, false, 0
+				UNION ALL SELECT r.parent_run_id, up.within OR r.parent_step IS NOT NULL, up.n + 1 FROM up JOIN runs r ON r.id = up.id WHERE r.parent_run_id IS NOT NULL AND up.n < 20)
+			SELECT t.dedup_key, up.within FROM up JOIN trigger_receipts t ON t.tenant_id = $1 AND t.run_id = up.id AND t.trigger_id LIKE 'customer_tool/%' AND t.dedup_key LIKE 'app-request:%' ORDER BY up.n LIMIT 1`,
+			c.Tenant, c.Run).Scan(&key, &f.within); err != nil {
 			return err
 		}
 		req, err := uuid.Parse(strings.TrimPrefix(key, "app-request:"))
@@ -92,7 +108,11 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 		if err := tx.QueryRow(ctx, `SELECT person_id, COALESCE(customer_id, ''), state, turn, command FROM app_requests WHERE id = $1 AND tenant_id = $2`, req, c.Tenant).Scan(&person, &f.customer, &f.state, &f.turn, &f.command); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2)`, c.Tenant, req).Scan(&space)
+		if err := tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2), EXISTS (SELECT 1 FROM app_payments WHERE request_id = $2 AND tenant_id = $1 AND state = 'paid')`, c.Tenant, req).Scan(&space, &paid); err != nil || !paid || c.Action != "call" {
+			return err
+		}
+		was, err = liveAppTx(ctx, tx, c.Tenant, f.customer)
+		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, appStepErr("this step works only in a workflow that a person started with a command of your app")
@@ -101,8 +121,18 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 		return nil, err
 	}
 	gone := appStepErr("the person removed your app")
+	left := func(why error) (*appRunFor, error) {
+		if was == nil {
+			return nil, why
+		}
+		f.a, f.left = was, true
+		return f, nil
+	}
+	if person != nil {
+		f.who.person = *person
+	}
 	if person == nil || space == nil {
-		return nil, gone
+		return left(gone)
 	}
 	f.who = appWho{person: *person, space: *space, lang: s.chooseLang(ctx, *space, webAddr(*person), "").Tag}
 	apps, err := s.personApps(ctx, *person)
@@ -115,10 +145,10 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 		}
 	}
 	if f.a == nil {
-		return nil, gone
+		return left(gone)
 	}
 	if f.a.Status != "live" {
-		return nil, appStepErr("your app is not live now")
+		return left(appStepErr("your app is not live now"))
 	}
 	return f, nil
 }
@@ -146,15 +176,27 @@ func (s *Server) appStepCall(ctx context.Context, c app.Call, f *appRunFor) (map
 		}
 		j.id = id
 	}
-	account, err := s.appWalletAccount(ctx, f.who, f.a)
-	if err != nil {
-		return nil, err
+	var account *bizapps.Account
+	in := func(fn func(pgx.Tx) error) error { return s.tenantTx(ctx, c.Tenant, fn) }
+	if !f.left {
+		var err error
+		if account, err = s.appWalletAccount(ctx, f.who, f.a); err != nil {
+			return nil, err
+		}
+		in = func(fn func(pgx.Tx) error) error {
+			return s.appDoorTx(ctx, f.who.person, c.Tenant, "app.use", map[string]any{"reads": "true"}, fn)
+		}
 	}
 	sum := sha256.Sum256([]byte(c.Key))
 	ref, twice := "step:"+hex.EncodeToString(sum[:16]), false
-	if err := s.appDoorTx(ctx, f.who.person, c.Tenant, "app.use", map[string]any{"reads": "true"}, func(tx pgx.Tx) error {
+	if err := in(func(tx pgx.Tx) error {
 		var err error
-		if j.cust, err = s.appCustomerTx(ctx, tx, f.who, f.a, account); err != nil {
+		if f.left {
+			j.cust, err = s.appCustomerLeft(ctx, tx, c.Tenant, f.customer, "en")
+		} else {
+			j.cust, err = s.appCustomerTx(ctx, tx, f.who, f.a, account)
+		}
+		if err != nil {
 			return err
 		}
 		if j.conn, err = loadAppConn(ctx, tx, c.Tenant); err != nil {
@@ -166,7 +208,7 @@ func (s *Server) appStepCall(ctx context.Context, c app.Call, f *appRunFor) (map
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, input, ref, tries) VALUES ($1, $2, $3, $4, $5, 'call', $6, 'working', $7, $8, $9, 1)
 			ON CONFLICT (id) DO UPDATE SET state = 'working', tries = app_requests.tries + 1, ended_at = NULL WHERE app_requests.ref = EXCLUDED.ref`,
-			j.id, c.Tenant, f.who.person, j.cust.ID, f.a.Version, ask, reads, sent, ref)
+			j.id, c.Tenant, uuidOrNil(f.who.person), j.cust.ID, f.a.Version, ask, reads, sent, ref)
 		twice = err == nil && tag.RowsAffected() == 0
 		return err
 	}); err != nil {
@@ -255,6 +297,11 @@ func (s *Server) appStepPin(ctx context.Context, c app.Call, f *appRunFor) (map[
 		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		// Or asked by one, and answered since.
+		var answered bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM trigger_receipts WHERE tenant_id = $1 AND trigger_id = $2 AND dedup_key = $3)`, c.Tenant, "signal/prod/"+expansion.SignalPinGiven, id.String()).Scan(&answered); err != nil || answered {
+			return err
+		}
 		turn, err := appRunBusyTx(ctx, tx, f.req)
 		if err != nil {
 			return err
@@ -284,6 +331,13 @@ func (s *Server) resumeAppRun(ctx context.Context, a *personApp, j *appJob, card
 		err = s.wakeAppRun(ctx, a.Tenant, expansion.SignalPinGiven, j.asks.String(), map[string]any{"given": true, "pin": j.pin})
 	}
 	if err != nil {
+		// It never heard: the PIN may be given again.
+		if e := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'needs', needs = $2, turn = turn - 1, needs_at = now(), ended_at = NULL WHERE id = $1 AND state = 'working' AND turn = $3`, j.id, j.needed, j.turn)
+			return err
+		}); e != nil {
+			s.Logger.Warn("apps: asking for a PIN again", "err", e)
+		}
 		return card, err
 	}
 	card.State = "working"
@@ -412,6 +466,9 @@ func (s *Server) tellAppRunPaid(ctx context.Context, y appPayRow) error {
 // the request's state then.
 func (s *Server) endAppRun(ctx context.Context, y appPayRow) (string, error) {
 	reply, t, ended, err := s.appToolReply(ctx, y.Tenant, y.Customer, *y.Run, false)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "trouble", nil // let go since: what it said was never read
+	}
 	if err != nil || !ended {
 		return "working", err
 	}
@@ -431,8 +488,25 @@ func (s *Server) endAppRun(ctx context.Context, y appPayRow) (string, error) {
 // appRunLate reports money that came for a payment a workflow asked for
 // after the workflow stopped waiting: nothing is to be given for it any
 // more, so it goes back.
-func appRunLate(y appPayRow, now time.Time) bool {
-	return y.Run != nil && (y.State != "asked" || now.After(y.Until.Add(expansion.PayGrace-30*time.Second)))
+func appRunLate(ctx context.Context, tx pgx.Tx, y appPayRow, now time.Time) (bool, error) {
+	if y.Run == nil {
+		return false, nil
+	}
+	if y.State != "asked" || now.After(y.Until.Add(expansion.PayGrace-30*time.Second)) {
+		return true, nil
+	}
+	return appRunOver(ctx, tx, *y.Run)
+}
+
+// appRunOver reports whether a run ended, or was cancelled, and none that
+// goes on from it is still going.
+func appRunOver(ctx context.Context, tx pgx.Tx, run uuid.UUID) (bool, error) {
+	var going bool
+	err := tx.QueryRow(ctx, `WITH RECURSIVE on_ (id, status, n) AS (
+			SELECT id, status, 0 FROM runs WHERE id = $1
+			UNION ALL SELECT r.id, r.status, on_.n + 1 FROM on_ JOIN runs r ON r.parent_run_id = on_.id AND r.forked_from_seq IS NOT NULL WHERE on_.n < 20)
+		SELECT EXISTS (SELECT 1 FROM on_ WHERE status NOT IN ('completed', 'failed', 'cancelled'))`, run).Scan(&going)
+	return !going, err
 }
 
 // --- its card ---

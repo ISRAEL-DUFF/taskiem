@@ -43,6 +43,7 @@ ALTER TABLE business_apps
   ADD COLUMN closes_on date,
   ADD COLUMN in_chats boolean NOT NULL DEFAULT true;
 ALTER TABLE app_customers ADD COLUMN closing_told text;
+CREATE INDEX business_apps_closing ON business_apps (closes_on) WHERE closes_on IS NOT NULL;
 CREATE INDEX app_customers_closing ON app_customers (tenant_id) WHERE closing_told IS NOT NULL AND removed_at IS NULL;
 
 GRANT INSERT (git_path, some_version, some_share, some_at, closes_on, in_chats), UPDATE (git_path, some_version, some_share, some_at, closes_on, in_chats) ON business_apps TO taskiem_app;
@@ -119,16 +120,23 @@ $$;
 -- Who is to be told that an app closes, or does not after all, for the
 -- server's own round, in no one's scope. told is what to write down once
 -- they are: the day, and /2 from a week before it.
-CREATE FUNCTION taskiem_app_closings(p_today date, p_limit int) RETURNS TABLE (tenant_id uuid, customer_id text, person_id uuid, space_id uuid, closes_on date, told text)
+-- In no order, so that one who cannot be told does not hold up the rest.
+CREATE FUNCTION taskiem_app_closings(p_today date, p_limit int) RETURNS TABLE (tenant_id uuid, customer_id text, person_id uuid, space_id uuid, closes_on date, told text, was text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT x.tenant_id, x.customer_id, x.person_id, x.space_id, x.closes_on, x.told FROM (
-    SELECT c.tenant_id, c.customer_id, c.person_id, m.tenant_id AS space_id, a.closes_on, c.closing_told,
-           a.closes_on::text || CASE WHEN a.closes_on <= p_today + 7 THEN '/2' ELSE '/1' END AS told
+  WITH due AS (
+    SELECT c.tenant_id, c.customer_id, c.person_id, a.closes_on, a.closes_on::text || CASE WHEN a.closes_on <= p_today + 7 THEN '/2' ELSE '/1' END AS told, c.closing_told AS was
       FROM business_apps a JOIN app_customers c ON c.tenant_id = a.tenant_id AND c.removed_at IS NULL
-      JOIN person_apps p ON p.person_id = c.person_id AND p.tenant_id = c.tenant_id
-      JOIN money_spaces m ON m.user_id = c.person_id
-     WHERE a.status IN ('live', 'paused') AND a.stopped_at IS NULL AND (a.closes_on >= p_today OR a.closes_on IS NULL AND c.closing_told IS NOT NULL)) x
-   WHERE x.closing_told IS DISTINCT FROM x.told
+     WHERE a.closes_on >= p_today AND a.status IN ('live', 'paused') AND a.stopped_at IS NULL
+    UNION ALL
+    SELECT c.tenant_id, c.customer_id, c.person_id, NULL, NULL, c.closing_told
+      FROM app_customers c JOIN business_apps a ON a.tenant_id = c.tenant_id AND a.closes_on IS NULL AND a.status IN ('live', 'paused') AND a.stopped_at IS NULL
+     WHERE c.closing_told IS NOT NULL AND c.removed_at IS NULL)
+  SELECT d.tenant_id, d.customer_id, d.person_id, m.tenant_id, d.closes_on, d.told, d.was
+    FROM due d JOIN tenants t ON t.id = d.tenant_id AND t.status = 'active'
+    JOIN person_apps p ON p.person_id = d.person_id AND p.tenant_id = d.tenant_id
+    JOIN money_spaces m ON m.user_id = d.person_id
+   WHERE d.was IS DISTINCT FROM d.told
+   ORDER BY random()
    LIMIT least(greatest(p_limit, 1), 500)
 $$;
 -- The apps whose last day is over.

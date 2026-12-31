@@ -446,6 +446,8 @@ type appJob struct {
 	pin    string
 	// asks is what a workflow asked, answered now.
 	asks *uuid.UUID
+	// needed is what it waited for, sealed as it was kept.
+	needed map[string]any
 }
 
 // appToolJob is the customers' tool behind a command.
@@ -1176,6 +1178,14 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 			// Its values went after 7 days; asking anew could do it twice.
 			return customerSendErr{http.StatusConflict, "This was too long ago to ask about here. Ask " + a.Doc.Name + " itself whether it was done."}
 		}
+		if state != "asking" && version != a.Version && c.Workflow == "" {
+			// Only the system that was asked knows the number.
+			if then, err := appVersions(ctx, tx, a.Tenant, fmt.Sprintf(`version = %d`, version)); err != nil {
+				return err
+			} else if len(then) > 0 && then[0].Doc.Host() != a.Doc.Host() {
+				return changed
+			}
+		}
 		if in == nil {
 			return errAppRequestGone
 		}
@@ -1410,8 +1420,10 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT (person_id, tenant_id) DO UPDATE SET sees = $3, words = $4, reminders = $5`, who.person, a.Tenant, sees, appSeesWords(a, sees), a.Reminders); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO app_customers (tenant_id, person_id, customer_id) VALUES ($1, $2, $3)
-			ON CONFLICT (tenant_id, person_id) DO UPDATE SET removed_at = NULL, added_at = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.added_at ELSE now() END`, a.Tenant, who.person, cust.ID); err != nil {
+		// What they are shown as they add it, a day it closes among it, they
+		// are not told again.
+		if _, err := tx.Exec(ctx, `INSERT INTO app_customers (tenant_id, person_id, customer_id, closing_told) VALUES ($1, $2, $3, (SELECT closes_on::text || CASE WHEN closes_on <= $4::date + 7 THEN '/2' ELSE '/1' END FROM business_apps WHERE tenant_id = $1))
+			ON CONFLICT (tenant_id, person_id) DO UPDATE SET removed_at = NULL, closing_told = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.closing_told ELSE EXCLUDED.closing_told END, added_at = CASE WHEN app_customers.removed_at IS NULL THEN app_customers.added_at ELSE now() END`, a.Tenant, who.person, cust.ID, s.appToday()); err != nil {
 			return err
 		}
 		conn, err = loadAppConn(ctx, tx, a.Tenant)
@@ -1444,7 +1456,7 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 // is kept beside it, so that they see that it was told; uuid.Nil for one
 // who deleted their account.
 func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, conn *appConnRow, kind string, cust bizapps.Customer) {
-	if conn == nil || a.Doc.Connection == nil || !a.Doc.CallsSystem() {
+	if conn == nil || a.Doc.Connection == nil {
 		return
 	}
 	s.background(ctx, "app "+kind, func(ctx context.Context) {
@@ -1893,6 +1905,7 @@ func (s *Server) openAppRequest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 	ctx, person := r.Context(), principalFrom(r.Context()).UserID
 	id, n, _ := strings.Cut(chi.URLParam(r, "token"), ".")
+	n, mark, _ := strings.Cut(n, ".")
 	at, err := strconv.Atoi(n)
 	if err != nil {
 		s.personFail(w, r, errAppRequestGone)
@@ -1907,6 +1920,10 @@ func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	if a.Status == "stopped" {
+		s.personFail(w, r, errAppRequestGone) // by Taskiem: nothing of it is shown
+		return
+	}
 	link := ""
 	if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 		var env map[string]any
@@ -1918,7 +1935,7 @@ func (s *Server) appPhoto(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		hosts, err := provedHosts(ctx, tx, a.Tenant)
-		if ps := got.Photos(); err == nil && at >= 0 && at < len(ps) {
+		if ps := got.Photos(); err == nil && at >= 0 && at < len(ps) && photoMark(ps[at].Link) == mark {
 			if u, bad := url.Parse(ps[at].Link); bad == nil && bizapps.OnHosts(u.Hostname(), hosts) {
 				link = ps[at].Link
 			}

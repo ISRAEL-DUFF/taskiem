@@ -35,7 +35,7 @@ import {
   type FieldKind,
   readPinKey,
 } from "../lib/appmaker";
-import type { AppButton } from "../lib/bizapps";
+import type { AppButton, AppFull } from "../lib/bizapps";
 import { dateLabel, naira } from "../lib/invoices";
 import { useLeaveWarning } from "../lib/leave";
 import { useStepUp } from "../stepup";
@@ -45,6 +45,7 @@ import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
 import { AppBegin } from "./AppStart";
 import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
+import { SlipAct } from "./ChatBuySlip";
 import { useConfirm } from "./ConfirmSheet";
 import { Copy } from "./Forms";
 
@@ -61,10 +62,12 @@ const UNSAVED = "Leave without saving? Your unsaved changes will be lost.";
 export function AppMakerPage() {
   const app = useLoad(() => get<BizApp>("/v1/app"), []);
   const [now, setNow] = useState<BizApp>();
+  // Why the workflows it was made with are still drafts, until they are looked at.
+  const [drafts, setDrafts] = useState<string>();
   const a = now ?? app.data;
   if (!a) return app.error ? <ErrorBox error={app.error} /> : <Skeleton rows={5} />;
-  if (a.status === "none" || !a.document) return <AppBegin onMade={setNow} />;
-  return <Maker a={a} doc={a.document} onNow={setNow} />;
+  if (a.status === "none" || !a.document) return <AppBegin onMade={(made, waiting) => (setNow(made), setDrafts(waiting))} />;
+  return <Maker a={a} doc={a.document} onNow={setNow} drafts={drafts} />;
 }
 
 interface Checked {
@@ -73,7 +76,7 @@ interface Checked {
   tried: AppTried[];
 }
 
-function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp) => void }) {
+function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp) => void; drafts?: string }) {
   const [params, setParams] = useSearchParams();
   const tab = appTabOf(params.get("tab"));
   const act = useAction();
@@ -159,6 +162,14 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
         </p>
       </div>
       <Stands a={a} versions={tab === "versions"} />
+      {drafts && a.status === "draft" && (
+        <div className="am-note" role="status">
+          <Icon name="workflows" />
+          <p>
+            {drafts} <Link to="/workflows">See your workflows</Link>
+          </p>
+        </div>
+      )}
       <nav className="tabs am-tabs" aria-label="Your app">
         {APP_TABS.map((t) => {
           const n = a.problems.filter((p) => problemTab(p.path) === t).length;
@@ -220,7 +231,8 @@ function Maker({ a, doc: d, onNow }: { a: BizApp; doc: AppDoc; onNow: (a: BizApp
         </div>
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
       </div>
-      {to !== undefined && <PublishTo to={to} onTo={setTo} busy={act.busy} error={act.error} onClose={() => setTo(undefined)} onPublish={() => void publish(to)} />}
+      {/* Not under the sheet that confirms it is them: both would hold the keyboard. */}
+      {to !== undefined && !step.modal && <PublishTo to={to} onTo={setTo} busy={act.busy} error={act.error} onClose={() => setTo(undefined)} onPublish={() => void publish(to)} />}
       {checked && (
         <CheckedSheet
           c={checked}
@@ -1205,9 +1217,9 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
   const [got, setGot] = useState<AppTry & { command: string; input: Record<string, unknown>; preview: boolean }>();
   const act = useAction();
   const c = own.find((x) => x.name === pick) ?? first;
-  const send = (command: string, values: Record<string, unknown>, preview: boolean) =>
+  const send = (command: string, values: Record<string, unknown>, preview: boolean, full = false) =>
     act.run(async () => {
-      const r = await post<AppTry>("/v1/app/try", { command, input: values, preview });
+      const r = await post<AppTry>("/v1/app/try", { command, input: values, preview, ...(full ? { full } : {}) });
       setGot({ ...r, command, input: values, preview });
       onTried();
     }, false);
@@ -1268,6 +1280,8 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
               {got.answer?.photo && <p className="ba-sub">With a photo: {got.answer.photo.words}</p>}
               {got.answer ? (
                 <AppFacts a={got.answer} onButton={press} busy={act.busy} />
+              ) : got.full ? (
+                <TriedFull f={got.full} onButton={press} busy={act.busy} />
               ) : got.sorry ? (
                 <p className="ba-says">{got.sorry.text}</p>
               ) : got.trouble ? (
@@ -1283,7 +1297,14 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
               {got.more ? null : got.preview && !got.trouble && !got.sorry ? (
                 <AppButtons all={[{ label: "No" }, { label: "Yes" }]} busy={act.busy} onButton={(b) => (b.label === "Yes" ? void send(got.command, got.input, false) : setGot(undefined))} />
               ) : (
-                <AppButtons all={got.answer?.buttons ?? got.sorry?.buttons ?? []} onButton={press} busy={act.busy} />
+                <AppButtons all={got.answer?.buttons ?? got.full?.buttons ?? got.sorry?.buttons ?? []} onButton={press} busy={act.busy} />
+              )}
+              {got.answer?.open && ran?.answers_at_once && (
+                <div className="tk-slip-acts ba-one">
+                  <SlipAct disabled={act.busy} what=" its longer answer" onClick={() => void send(got.command, got.input, false, true)}>
+                    Open
+                  </SlipAct>
+                </div>
               )}
             </article>
           </div>
@@ -1299,6 +1320,26 @@ function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onT
         </>
       )}
     </aside>
+  );
+}
+
+/** A longer answer, as a person opens it. */
+function TriedFull({ f, onButton, busy }: { f: AppFull; onButton: (b: AppButton) => void; busy: boolean }) {
+  return (
+    <div className="ba-full">
+      {f.title && (
+        <h3>
+          {f.title}
+          {f.sub && <span className="ba-row-sub">{f.sub}</span>}
+        </h3>
+      )}
+      {f.sections.map((s, i) => (
+        <section key={i}>
+          {s.photo && <p className="ba-sub">With a photo: {s.photo.words}</p>}
+          <AppFacts a={s} onButton={onButton} busy={busy} />
+        </section>
+      ))}
+    </div>
   );
 }
 

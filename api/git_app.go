@@ -77,7 +77,7 @@ func saveGitApp(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, raw []byte, pa
 	case err != nil:
 		return 0, false, err
 	case a.Status == "closed":
-		return 0, false, fmt.Errorf("%s: this app is closed", path)
+		return a.Rev, false, nil // for good: what is in the file no longer matters, and the workflows still deploy
 	default:
 		if was, err := bizapps.Parse(a.Draft); err == nil && sameApp(was, d) {
 			_, err := tx.Exec(ctx, `UPDATE business_apps SET git_path = $2 WHERE tenant_id = $1`, tenant, path)

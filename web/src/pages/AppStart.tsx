@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { get, post, put } from "../api";
+import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { choiceKey, choiceLines, handleFrom, startMakesWords, startYoursWords, type AppBuild, type AppDoc, type AppMakes, type AppStart, type BizApp } from "../lib/appmaker";
 import { toast } from "../toast";
-import { ErrorBox, Field, PageHeader, Skeleton, useAction, useLoad } from "../ui";
+import { ErrorBox, errorText, Field, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 
 // Making your app (docs/spec/business-apps.md §6.8, §9.6): from a sentence,
@@ -13,13 +13,14 @@ import { VoiceTextarea } from "../voiceType";
 
 const ICONS: Record<string, string> = { person: "members", money: "bank" };
 
-export function AppBegin({ onMade }: { onMade: (a: BizApp) => void }) {
+export function AppBegin({ onMade }: { onMade: (a: BizApp, waiting?: string) => void }) {
   const starts = useLoad(() => get<{ starts: AppStart[]; describe: boolean }>("/v1/app/starts"), []);
   const [goal, setGoal] = useState("");
   const [build, setBuild] = useState<AppBuild>();
   /** A start's id, "build" for the one described, or "" for an empty one. */
   const [picked, setPicked] = useState<string>();
   const act = useAction();
+  const misses = useRef(0);
   useEffect(() => {
     if (build?.status !== "running") return;
     const t = setTimeout(
@@ -27,9 +28,15 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp) => void }) {
         void get<AppBuild>(`/v1/app/builds/${build.id}`).then(
           (b) => {
             setBuild(b);
-            if (b.makes && b.problems.length === 0) setPicked("build");
+            misses.current = 0;
+            // What they picked meanwhile stays: the one written is offered above.
+            if (b.makes && b.problems.length === 0) setPicked((p) => p ?? "build");
           },
-          () => setBuild({ ...build }), // tried again
+          (e: unknown) => {
+            // A moment without the network is tried again, not for ever.
+            if ((e instanceof ApiError && e.status < 500) || ++misses.current > 5) setBuild({ ...build, status: "failed", error: errorText(e) });
+            else setBuild({ ...build });
+          },
         ),
       1200,
     );
@@ -65,8 +72,13 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp) => void }) {
               </button>
               {build && (
                 <p className={build.status === "failed" ? "error" : "hint"} role="status">
-                  {build.status === "running" ? "Writing it. This can take a minute." : build.status === "failed" ? build.error : build.problems[0] ? `It is not right yet: ${build.problems[0].message} Say it another way.` : build.summary || "It is written. Look at it before you make it."}
+                  {build.status === "running" ? "Writing it. This can take a minute." : build.status === "failed" ? build.error : build.problems[0] ? "We could not make an app of that yet. Say it another way, or start from one below." : build.summary || "It is written. Look at it before you make it."}
                 </p>
+              )}
+              {drafted && picked !== "build" && (
+                <button type="button" className="link" onClick={() => setPicked("build")}>
+                  See the one we wrote
+                </button>
               )}
               <ErrorBox error={act.error} />
             </form>
@@ -93,7 +105,7 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp) => void }) {
 }
 
 /** What it makes, who answers it, and its name. */
-function MakeIt({ title, makes: m, from, onMade }: { title: string; makes?: AppMakes; from: { build?: string; start?: string }; onMade: (a: BizApp) => void }) {
+function MakeIt({ title, makes: m, from, onMade }: { title: string; makes?: AppMakes; from: { build?: string; start?: string }; onMade: (a: BizApp, waiting?: string) => void }) {
   const [who, setWho] = useState(m?.system ? "system" : "tables");
   const [name, setName] = useState("");
   const [word, setWord] = useState<string>();
@@ -121,8 +133,8 @@ function MakeIt({ title, makes: m, from, onMade }: { title: string; makes?: AppM
         who,
         choices: Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, choiceLines(v)])),
       });
-      toast(made.waiting ?? "Your app is made. Only you see it until you publish it.");
-      onMade(made.app);
+      toast("Your app is made. Only you see it until you publish it.");
+      onMade(made.app, made.waiting);
     }, false);
   };
   return (

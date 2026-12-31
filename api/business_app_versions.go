@@ -77,7 +77,7 @@ func appBackWhy(live, old *bizapps.Document) string {
 	switch {
 	case live.Handle != old.Handle:
 		return "Another word"
-	case old.CallsSystem() && (old.Host() != live.Host() || live.Connection == nil || old.Connection.URL != live.Connection.URL):
+	case old.Connection != nil && (old.Host() != live.Host() || live.Connection == nil || old.Connection.URL != live.Connection.URL):
 		return "Older address"
 	case old.Pin != nil && (live.Pin == nil || live.Pin.Key != old.Pin.Key):
 		return "Older PIN key"
@@ -162,13 +162,15 @@ func (s *Server) businessAppVersions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// rollOutBusinessApp is POST /v1/app/rollout {to}: the version some people
+// rollOutBusinessApp is POST /v1/app/rollout {to, version}: the version some people
 // have goes to everyone, to half, to some or to the business's own people
-// only, or is taken back (none) and they have the live one again.
+// only, or is taken back (none) and they have the live one again. version is
+// the one whoever presses it looked at: refused when it is another by now.
 func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
 	var req struct {
-		To string `json:"to"`
+		To      string `json:"to"`
+		Version int    `json:"version"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -188,7 +190,14 @@ func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if a.Some == nil || a.Status == "closed" {
 			return fmt.Errorf("%w: no version is with some people now", errConflict)
 		}
-		version = *a.Some
+		if version = *a.Some; req.Version != 0 && req.Version != version {
+			return fmt.Errorf("%w: version %d is with some people now, not version %d. Look at it first", errConflict, version, req.Version)
+		}
+		if waits, word, err := appWordWaits(ctx, tx, p.TenantID, version); err != nil {
+			return err
+		} else if waits != 0 && req.To == "everyone" {
+			return fmt.Errorf("%w: version %d, with the word /%s, is waiting for Taskiem. Wait for that, or publish with the word you have now", errConflict, waits, word)
+		}
 		if req.To == "none" {
 			if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'past', over_at = now() WHERE tenant_id = $1 AND version = $2`, p.TenantID, version); err != nil {
 				return err
@@ -218,12 +227,27 @@ func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 	s.getBusinessApp(w, r)
 }
 
+// appWordWaits is the version that waits for Taskiem with another word than
+// version's, and that word; 0 when none does. The word is the business's
+// from the moment it was asked for, so nothing goes live with the old one
+// beside it.
+func appWordWaits(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, version int) (int, string, error) {
+	var waits int
+	var word string
+	err := tx.QueryRow(ctx, `SELECT w.version, w.document ->> 'handle' FROM business_app_versions w JOIN business_app_versions v ON v.tenant_id = w.tenant_id AND v.version = $2
+		WHERE w.tenant_id = $1 AND w.state = 'waiting' AND w.document ->> 'handle' <> v.document ->> 'handle'`, tenant, version).Scan(&waits, &word)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, "", nil
+	}
+	return waits, word, err
+}
+
 // errAppNotReady: an earlier version that cannot answer as things are now.
 var errAppNotReady = errors.New("not ready")
 
 // backBusinessApp is POST /v1/app/back {version}: an earlier version, once
 // live, answers everyone again, at once. What is being written stays as it
-// is.
+// is; one that waits for Taskiem with another word is taken back.
 func (s *Server) backBusinessApp(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
 	var req struct {
@@ -272,10 +296,26 @@ func (s *Server) backBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET share = NULL, links = $3 WHERE tenant_id = $1 AND version = $2`, p.TenantID, old.Version, hosts); err != nil {
 			return err
 		}
+		waits, _, err := appWordWaits(ctx, tx, p.TenantID, old.Version)
+		if err != nil {
+			return err
+		}
+		if waits != 0 {
+			if _, err := tx.Exec(ctx, `UPDATE business_app_versions SET state = 'withdrawn' WHERE tenant_id = $1 AND version = $2`, p.TenantID, waits); err != nil {
+				return err
+			}
+			var claimed string
+			if err := tx.QueryRow(ctx, `SELECT taskiem_app_handle_claim($1, $2, $3)`, p.TenantID, old.Doc.Handle, bizapps.FoldHandle(old.Doc.Handle)).Scan(&claimed); err != nil {
+				return err
+			}
+			if m := handleWords(old.Doc.Handle, claimed); m != "" {
+				return fmt.Errorf("%w: %s", errConflict, m)
+			}
+		}
 		if err := appGoLiveTx(ctx, tx, p.TenantID, old.Version, p.Actor()); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "app.back", "/"+old.Doc.Handle, map[string]any{"version": old.Version, "from": lives[0].Version})
+		return auditTx(r, tx, "app.back", "/"+old.Doc.Handle, map[string]any{"version": old.Version, "from": lives[0].Version, "withdrawn": waits})
 	})
 	if errors.Is(err, errAppNotReady) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "That version cannot answer as things are now.", "code": "app_not_ready", "problems": probs, "tried": []bizapps.Tried{}})
@@ -376,6 +416,11 @@ func (s *Server) setBusinessAppClosing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Everyone who has the app is told of each change.
+	if !s.limiter("app-closing:"+p.TenantID.String(), 8*time.Hour, 4).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "You changed this several times today, and people are told each time. Try again tomorrow.")
+		return
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE business_apps SET closes_on = $2, updated_by = $3 WHERE tenant_id = $1 AND status IN ('live', 'paused')`, p.TenantID, on, p.Actor())
 		if err != nil {
@@ -453,6 +498,7 @@ type appClosingDue struct {
 	Space    uuid.UUID
 	On       *time.Time
 	Told     *string
+	Was      *string
 }
 
 func (s *Server) closeAppOnDay(ctx context.Context, tenant uuid.UUID, today time.Time) error {
@@ -505,8 +551,12 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 		card.View = "closing"
 		title = a.Doc.Name + " closes its app on " + appDay(card.ClosesOn)
 	}
-	if _, err := s.keepAppCard(ctx, appWho{person: d.Person, space: d.Space}, card); err != nil {
-		return false, err
+	if m, err := s.keepAppCard(ctx, appWho{person: d.Person, space: d.Space}, card); err != nil || !m.kept {
+		// Not told: tried again.
+		return false, errors.Join(err, s.tenantTx(ctx, d.Tenant, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE app_customers SET closing_told = $3 WHERE tenant_id = $1 AND customer_id = $2`, d.Tenant, d.Customer, d.Was)
+			return err
+		}))
 	}
 	s.tellYou(ctx, d.Person, title, "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
 	return true, nil

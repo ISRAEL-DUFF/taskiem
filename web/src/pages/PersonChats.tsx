@@ -7,6 +7,7 @@ import { PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import type { Suggestion } from "../lib/mentions";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, get, post, put, upload, del } from "../api";
+import { appNotNow, appNotWanted } from "../lib/bizapps";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { Pill } from "../kit";
@@ -132,25 +133,6 @@ function keepPhoto(business: string, url: string | undefined) {
     sessionStorage.setItem(PHOTOS_KEY, JSON.stringify(next));
   } catch {
     // Storage blocked: the row shows the letter.
-  }
-}
-
-const APPS_LATER = "taskiem-apps-not-now";
-/** The apps said not now to, in this browser. */
-function laterApps(): string[] {
-  try {
-    const all: unknown = JSON.parse(localStorage.getItem(APPS_LATER) ?? "[]");
-    return Array.isArray(all) ? all.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-const notWanted = (handle: string) => laterApps().includes(handle);
-function notNow(handle: string) {
-  try {
-    localStorage.setItem(APPS_LATER, JSON.stringify([...laterApps().filter((x) => x !== handle), handle].slice(-50)));
-  } catch {
-    // Storage blocked: it is offered again next time.
   }
 }
 
@@ -501,7 +483,7 @@ export function PersonChatPage() {
   const thread = useThread({ items: shown, isMine: (m) => m.mine, hasOlder, loadOlder: olderCb });
   const base = `/v1/me/chats/${encodeURIComponent(id)}`;
   const c = chat.data;
-  const appLater = later || (!!c?.app && notWanted(c.app.handle));
+  const appLater = later || (!!c?.app && appNotWanted(c.app.handle));
 
   const pull = useCallback(
     async (first: boolean) => {
@@ -840,7 +822,7 @@ export function PersonChatPage() {
           <Link className="button small" to={`/a/${encodeURIComponent(c.app.handle)}`}>
             Add<span className="sr-only"> {c.app.name}</span>
           </Link>
-          <button type="button" className="icon-button" aria-label="Not now" onClick={() => (notNow(c.app?.handle ?? ""), setAppLater(true))}>
+          <button type="button" className="icon-button" aria-label="Not now" onClick={() => (appNotNow(c.app?.handle ?? ""), setAppLater(true))}>
             <Icon name="close" />
           </button>
         </div>

@@ -248,6 +248,34 @@ func TestCall(t *testing.T) {
 	}
 }
 
+// An app only workflows answer still has a system they ask: that it is
+// there, and checks who asks, is tried too.
+func TestTryWorkflowsOnly(t *testing.T) {
+	key := bizapps.NewKey()
+	c := bizappstest.New(t, key)
+	doc := c.Document()
+	delete(doc, "home")
+	doc["commands"] = []any{map[string]any{"name": "book", "about": "Book a time", "workflow": uuid.NewString()}}
+	d := parse(t, doc)
+	caller := &bizapps.Caller{Guard: c.Guard()}
+	got := caller.Try(context.Background(), uuid.New(), d, []string{key}, nil)
+	if len(got) == 0 {
+		t.Fatal("nothing was tried")
+	}
+	for _, x := range got {
+		if !x.OK {
+			t.Errorf("%s: %s", x.What, x.Problem)
+		}
+	}
+	c.Behave(func(w http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		_, _ = fmt.Fprint(w, `{"data":{}}`)
+		return true
+	})
+	if got = caller.Try(context.Background(), uuid.New(), d, []string{key}, nil); got[0].OK {
+		t.Error("one that answers anyone passed")
+	}
+}
+
 func TestTry(t *testing.T) {
 	key := bizapps.NewKey()
 	c := bizappstest.New(t, key)

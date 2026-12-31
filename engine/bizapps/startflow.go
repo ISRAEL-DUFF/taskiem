@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,8 +15,18 @@ import (
 // holds people's things carries who is asking (mine), so no start, and no
 // drafted one, can show a person another's.
 
-// today is the day in Lagos as the run started.
-const today = "string(timestamp(run.started_at) + duration('1h')).substring(0, 10)"
+// today and now are the day and the time (14:05) in Lagos as the run started.
+const (
+	today = "string(timestamp(run.started_at) + duration('1h')).substring(0, 10)"
+	now   = "string(timestamp(run.started_at) + duration('1h')).substring(11, 16)"
+)
+
+// clock is a time of day as a choice says it.
+var clock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// unshared is said to someone whose rows are found by their phone number,
+// when the app may not see it.
+const unshared = "Let this app see your phone number, under Your apps, to find what is yours"
 
 // Workflow is the definition of the command c. tables gives each table's
 // name as it was made, words the word each command's tool was given.
@@ -124,7 +135,19 @@ func (f *startFlow) read(id, name string, filters []any, limit int, needs ...str
 		in["filters"] = filters
 	}
 	if f.c.Order != "" {
-		in["order"] = []any{map[string]any{"column": f.c.Order, "desc": f.c.Last}}
+		by := []any{map[string]any{"column": f.c.Order, "desc": f.c.Last}}
+		// On one day, by the time: what else a booking keeps free.
+		for _, o := range f.s.Commands {
+			if o.Table == f.c.Table && slices.Contains(o.Free, f.c.Order) {
+				for _, col := range o.Free {
+					if col != f.c.Order {
+						by = append(by, map[string]any{"column": col, "desc": f.c.Last})
+					}
+				}
+				break
+			}
+		}
+		in["order"] = by
 	}
 	f.step(id, name, "read_rows", in, "", needs...)
 }
@@ -157,10 +180,13 @@ func (f *startFlow) word(row, col string) string {
 func inWords(c StartColumn, v string) string {
 	switch {
 	case c.Money:
-		n := "int(double(" + v + "))"
+		// In kobo first, so that nothing is lost: ₦1,500.50.
+		k := "int(double(" + v + ") * 100.0 + (double(" + v + ") < 0.0 ? -0.5 : 0.5))"
+		n := "(" + k + " / 100)"
 		part := func(by string) string { return "string(1000 + " + n + by + " % 1000).substring(1)" }
 		return "'₦' + (" + n + " < 1000 ? string(" + n + ") : " + n + " < 1000000 ? string(" + n + " / 1000) + ',' + " + part("") +
-			" : string(" + n + " / 1000000) + ',' + " + part(" / 1000") + " + ',' + " + part("") + ")"
+			" : string(" + n + " / 1000000) + ',' + " + part(" / 1000") + " + ',' + " + part("") + ")" +
+			" + (" + k + " % 100 == 0 ? '' : '.' + string(100 + " + k + " % 100).substring(1))"
 	case c.Type == "date":
 		d := "timestamp(string(" + v + ").substring(0, 10) + 'T00:00:00Z')"
 		return "['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][" + d + ".getDayOfWeek()] + ' ' + string(" + d + ".getDate()) + ' ' + " +
@@ -204,7 +230,15 @@ func (f *startFlow) show() {
 		if f.t.Whose != WhoseAll {
 			row += ", 'ref': " + f.word("r", ColRef)
 		}
-		f.say("say", map[string]any{"rows": "=" + rows + ".map(r, {" + row + "})"}, "read")
+		out := rows + ".map(r, {" + row + "})"
+		if f.t.Whose == WhosePhone {
+			none := "{'title': " + quoted(unshared) + ", 'sub': ''"
+			if f.c.State != "" {
+				none += ", 'state': ''"
+			}
+			out = "has(trigger.customer.phone) ? " + out + " : [" + none + ", 'ref': ''}]"
+		}
+		f.say("say", map[string]any{"rows": "=" + out}, "read")
 		f.out("say", "list", "rows")
 		f.answer = map[string]any{"type": "list", "from": "rows", "title": Command{Name: f.c.Name, Title: f.c.Title}.Label(), "empty": f.c.Empty, "item": item}
 		if b := f.buttons("item.ref"); len(b) > 0 {
@@ -215,10 +249,18 @@ func (f *startFlow) show() {
 	first := func(col, none string) string {
 		return "=size(" + rows + ") > 0 ? " + f.word(rows+"[0]", col) + " : " + none
 	}
-	say := map[string]any{"title": first(f.c.Head, quoted(f.c.Empty))}
+	say := map[string]any{"title": first(f.c.Head, f.nothing(f.c.Empty))}
 	f.answer = map[string]any{"type": "card", "title": "=outputs.title"}
 	f.put(say, first)
 	f.say("say", say, "read")
+}
+
+// nothing is what is said when no row is found.
+func (f *startFlow) nothing(empty string) string {
+	if f.t.Whose == WhosePhone {
+		return "(has(trigger.customer.phone) ? " + quoted(empty) + " : " + quoted(unshared) + ")"
+	}
+	return quoted(empty)
 }
 
 // put adds the card's sub, state, lines and buttons, each from a column.
@@ -302,14 +344,27 @@ func (f *startFlow) add() {
 			filters = append(filters, map[string]any{"column": a, "op": "eq", "value": "=trigger.body." + a})
 			keys = append(keys, "string(trigger.body."+a+")")
 		}
-		f.key = "=" + strings.Join(append(keys, "''"), " + '/' + ")
+		if f.key != "" {
+			// Theirs are counted and the time is kept: all in one line, for a
+			// run waits in one only.
+			f.key = "=" + quoted(f.table)
+		} else {
+			f.key = "=" + strings.Join(append(keys, "''"), " + '/' + ")
+		}
 		f.read("taken", "What is taken", filters, 1000, needs...)
 		needs = append(needs, "taken")
 		if len(last.Choices) == 0 {
 			no("size(steps.taken.output.rows) == 0", quoted("That is taken. Choose another."))
 		} else {
 			raw, _ := json.Marshal(last.Choices)
-			left := string(raw) + ".filter(t, !steps.taken.output.rows.exists(r, r." + last.Name + " == t))"
+			// On the day itself, times that are gone are gone.
+			gone := ""
+			if i := slices.IndexFunc(same, func(a string) bool { x, _ := f.t.column(a); return x.Type == "date" }); i >= 0 && !slices.ContainsFunc(last.Choices, func(v string) bool { return !clock.MatchString(v) }) {
+				gone = "trigger.body." + same[i] + " == " + today + " && %s <= " + now
+				no("!("+fmt.Sprintf(gone, "trigger.body."+last.Name)+")", quoted("That time has passed. Choose another."))
+				gone = " && !(" + fmt.Sprintf(gone, "t") + ")"
+			}
+			left := string(raw) + ".filter(t, !steps.taken.output.rows.exists(r, r." + last.Name + " == t)" + gone + ")"
 			no("!steps.taken.output.rows.exists(r, r."+last.Name+" == trigger.body."+last.Name+")",
 				"(size("+left+") == 0 ? "+quoted("Nothing is free then. Choose another day.")+" : "+quoted(last.Title+" ")+" + trigger.body."+last.Name+" + "+quoted(" is taken. Free: ")+" + "+left+".join(', '))")
 		}
@@ -366,7 +421,9 @@ func (f *startFlow) change() {
 	f.read("find", "Find theirs", append(slices.Clone(one), f.kept()...), 1)
 	set := map[string]any{}
 	for _, a := range f.c.Asks {
-		set[a] = typed(a)
+		// Left empty, it stays as it was.
+		was := "steps.find.output.rows[0]"
+		set[a] = "=has(trigger.body." + a + ") ? trigger.body." + a + " : (has(" + was + "." + a + ") ? " + was + "." + a + " : null)"
 	}
 	for col, v := range f.c.Sets {
 		set[col] = v
@@ -376,14 +433,14 @@ func (f *startFlow) change() {
 	if empty == "" {
 		empty = "There is nothing of yours with that number."
 	}
-	say := map[string]any{"ok": "=size(" + rows + ") > 0", "title": "=size(" + rows + ") > 0 ? " + quoted(f.c.Done) + " : " + quoted(empty)}
+	say := map[string]any{"ok": "=size(" + rows + ") > 0", "title": "=size(" + rows + ") > 0 ? " + quoted(f.c.Done) + " : " + f.nothing(empty)}
 	f.answer = map[string]any{"type": "card", "title": "=outputs.title"}
 	f.put(say, func(col, none string) string {
 		v := f.word(rows+"[0]", col)
 		if w, isSet := f.c.Sets[col]; isSet {
 			v = quoted(w)
 		} else if slices.Contains(f.c.Asks, col) {
-			v = f.word("trigger.body", col)
+			v = "(has(trigger.body." + col + ") ? " + f.word("trigger.body", col) + " : " + v + ")"
 		}
 		return "=size(" + rows + ") > 0 ? " + v + " : " + none
 	})

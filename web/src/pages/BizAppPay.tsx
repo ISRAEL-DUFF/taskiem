@@ -51,6 +51,12 @@ export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: 
           </div>
         )}
         <Pairs pairs={appPayFacts(p, !!c.answer)} />
+        {c.note && (
+          <p className="ba-note" role="status">
+            <Icon name="file" />
+            {c.note}
+          </p>
+        )}
         {account && (
           <div className="ba-transfer" data-testid="app-pay-account">
             <p className="ba-sub">Send exactly {amount} from your bank. This number is for this payment only.</p>
@@ -118,6 +124,7 @@ export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: 
           {words}
         </p>
       )}
+      {c.state === "expired" && c.note && <p className="ba-sub">{c.note}</p>}
       {(receipt || (steps.length > 0 && call)) && (
         <div className={`tk-slip-acts${receipt && steps.length > 0 && c.state !== "telling" && call ? "" : " ba-one"}`}>
           {receipt}

@@ -254,6 +254,7 @@ class _AppPageState extends State<AppPage> {
             ),
           ),
           if (a.note.isNotEmpty) TkQuiet(a.note),
+          if (a.closesOn case final day? when appStands(a).isEmpty) TkQuiet('Closes on ${appDay(day)}. You can use it until then.'),
           TkSection(
             children: [
               if (a.asks.isEmpty) const TkListRow(title: 'What it sees', sub: 'None of your details', icon: 'b-person', chevron: false),

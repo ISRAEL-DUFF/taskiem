@@ -31,6 +31,8 @@ type appLinkCard struct {
 	Business  string  `json:"business"`
 	CheckedAs *string `json:"checked_as"`
 	App       string  `json:"app,omitempty"`
+	// ClosesOn is its last day, when one is set.
+	ClosesOn *string `json:"closes_on,omitempty"`
 }
 
 // getAppLinkCard is GET /v1/app-links/{handle}, for anyone: 404 for a word
@@ -43,8 +45,8 @@ func (s *Server) getAppLinkCard(w http.ResponseWriter, r *http.Request) {
 	}
 	out := appLinkCard{App: s.AppGetURL}
 	var status string
-	err := s.Store.Pool.QueryRow(r.Context(), `SELECT handle, document ->> 'name', document ->> 'about', COALESCE(document ->> 'colour', ''), business, checked_as, status FROM taskiem_app_find($1)`,
-		strings.ToLower(chi.URLParam(r, "handle"))).Scan(&out.Handle, &out.Name, &out.About, &out.Colour, &out.Business, &out.CheckedAs, &status)
+	err := s.Store.Pool.QueryRow(r.Context(), `SELECT handle, document ->> 'name', document ->> 'about', COALESCE(document ->> 'colour', ''), business, checked_as, status, closes_on::text FROM taskiem_app_find($1)`,
+		strings.ToLower(chi.URLParam(r, "handle"))).Scan(&out.Handle, &out.Name, &out.About, &out.Colour, &out.Business, &out.CheckedAs, &status, &out.ClosesOn)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && status != "live" {
 		err = errNoApp
 	}
@@ -65,7 +67,7 @@ func (s *Server) businessAppQR(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if a.Live == nil {
+		if a.Live == nil || a.Status == "closed" {
 			return customerSendErr{http.StatusConflict, "Publish your app first: until then its link opens nothing."}
 		}
 		var doc []byte

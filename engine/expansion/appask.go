@@ -65,6 +65,8 @@ func AppAskProblem(s *wd.Step) string {
 	switch {
 	case !stepAsks(s):
 		return ""
+	case s.Effect != nil:
+		return "a step that asks a person is always one run's own, so it has no idempotency seed"
 	case len(s.ID) > wd.MaxCapabilityStepID:
 		return fmt.Sprintf("a step that asks a person has an id of at most %d characters", wd.MaxCapabilityStepID)
 	case s.OnError != nil:
@@ -78,6 +80,180 @@ func AppAskProblem(s *wd.Step) string {
 		}
 	}
 	return ""
+}
+
+// asks reports whether a step asks the person something, written or
+// expanded.
+func asks(s *wd.Step) bool {
+	return s.Type == "connector" && s.Connector == appConnector && (s.Action == "ask_pin" || s.Action == "ask_to_pay")
+}
+
+// asksIn are the steps in s, itself among them, that ask the person.
+func asksIn(s *wd.Step) []*wd.Step {
+	var out []*wd.Step
+	if asks(s) {
+		out = append(out, s)
+	}
+	for _, sub := range s.Children() {
+		for _, c := range sub {
+			out = append(out, asksIn(c)...)
+		}
+	}
+	return out
+}
+
+// after is, for each step of one scope, those of it that come before.
+func after(list []*wd.Step) map[*wd.Step]map[*wd.Step]bool {
+	byID, out := map[string]*wd.Step{}, map[*wd.Step]map[*wd.Step]bool{}
+	for _, s := range list {
+		byID[s.ID] = s
+	}
+	var of func(s *wd.Step) map[*wd.Step]bool
+	of = func(s *wd.Step) map[*wd.Step]bool {
+		if got, ok := out[s]; ok {
+			return got
+		}
+		got := map[*wd.Step]bool{}
+		out[s] = got
+		for _, n := range s.Needs {
+			if b := byID[n]; b != nil {
+				got[b] = true
+				for x := range of(b) {
+					got[x] = true
+				}
+			}
+		}
+		return got
+	}
+	for _, s := range list {
+		of(s)
+	}
+	return out
+}
+
+// AskClash is a step that asks the person when it cannot.
+type AskClash struct{ Step, Message string }
+
+// AppAskClashes are the steps that ask the person of an app something when
+// a workflow has asked them to pay, or is asking something else: one thing
+// is asked at a time, and a payment is the last.
+func AppAskClashes(d *wd.Definition) []AskClash {
+	var out []AskClash
+	said := map[string]bool{}
+	add := func(s *wd.Step, msg string) {
+		id := strings.TrimSuffix(s.ID, askSuffix)
+		if !said[id] {
+			said[id] = true
+			out = append(out, AskClash{id, msg})
+		}
+	}
+	const atOnce = "a workflow asks the person one thing at a time; have this step need the one before it"
+	var check func(list []*wd.Step)
+	check = func(list []*wd.Step) {
+		before := after(list)
+		for i, a := range list {
+			for _, b := range list[i+1:] {
+				x, y := a, b
+				if before[a][b] {
+					x, y = b, a
+				}
+				if x.When != "" && y.When != "" {
+					continue // one or the other, as far as can be told
+				}
+				first, then := asksIn(x), asksIn(y)
+				if len(first) == 0 || len(then) == 0 {
+					continue
+				}
+				if !before[y][x] {
+					add(then[0], atOnce)
+					continue
+				}
+				for _, f := range first {
+					if f.Action == "ask_to_pay" {
+						add(then[0], "a workflow asks for a payment last: after one it asks the person for nothing else")
+					}
+				}
+			}
+		}
+		for _, s := range list {
+			subs := s.Children()
+			if s.Foreach != nil && len(asksIn(s)) > 0 {
+				add(asksIn(s)[0], "a step that asks the person is not repeated: move it out of the loop")
+			}
+			if s.Parallel != nil {
+				n := 0
+				for _, b := range s.Parallel.Branches {
+					for _, c := range b.Steps {
+						if got := asksIn(c); len(got) > 0 {
+							if n++; n > 1 {
+								add(got[0], atOnce)
+							}
+							break
+						}
+					}
+				}
+			}
+			for _, sub := range subs {
+				check(sub)
+			}
+		}
+	}
+	check(d.Steps)
+	return out
+}
+
+// AppAskLongest is the longest a workflow waits for the person in one step.
+func AppAskLongest(d *wd.Definition) time.Duration {
+	var most time.Duration
+	d.Walk(func(s *wd.Step) {
+		if !asks(s) {
+			return
+		}
+		wait := PinWait
+		if s.Action == "ask_to_pay" {
+			var in map[string]any
+			_ = json.Unmarshal(s.RawInput, &in)
+			d, err := PayWait(in)
+			if err != nil {
+				return
+			}
+			wait = d + PayGrace
+		}
+		most = max(most, wait)
+	})
+	return most
+}
+
+// paidRetry is how an Ask your system step that comes after a payment is
+// tried again, unless it says: the money is with the business, so its
+// system is asked for hours, not seconds.
+func paidRetry() map[string]any {
+	return map[string]any{"max": 15, "backoff": "exponential", "initial": "5s", "max_delay": "30m"}
+}
+
+// paidCalls are the Ask your system steps that come after a payment.
+func paidCalls(d *wd.Definition) map[string]bool {
+	out := map[string]bool{}
+	var walk func(list []*wd.Step, paid bool)
+	walk = func(list []*wd.Step, paid bool) {
+		before := after(list)
+		for _, s := range list {
+			now := paid
+			for b := range before[s] {
+				for _, a := range asksIn(b) {
+					now = now || a.Action == "ask_to_pay"
+				}
+			}
+			if now && s.Connector == appConnector && s.Action == "call" {
+				out[s.ID] = true
+			}
+			for _, sub := range s.Children() {
+				walk(sub, now)
+			}
+		}
+	}
+	walk(d.Steps, false)
+	return out
 }
 
 func (x *expander) appAsk(st map[string]any) ([]any, error) {

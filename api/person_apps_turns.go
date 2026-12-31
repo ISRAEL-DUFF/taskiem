@@ -240,7 +240,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 			return errAppRequestGone
 		}
 		reads := j.reads
-		j.cmd, j.input = c, values
+		j.cmd, j.input, j.needed = c, values, needs
 		j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked)
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
 			return customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
@@ -684,7 +684,7 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 			return customerSendErr{http.StatusConflict, "Taskiem stopped your app, so nothing of it is shown."}
 		}
 		reply, err := bizapps.ReadReply(raw, a.Doc, a.Links)
-		if err == nil && (!reply.Ends() || reply.Empty()) {
+		if err == nil && (!reply.Ends() || reply.Empty() || reply.Full != nil) {
 			err = errors.New("a later answer is an answer or a sorry")
 		}
 		if err != nil {

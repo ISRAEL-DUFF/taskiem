@@ -93,7 +93,7 @@ func Expand(doc []byte, resolve Resolver) ([]byte, []Choice, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	x := &expander{def: d, resolve: resolve, rails: map[string]Rail{}, choices: []Choice{}}
+	x := &expander{def: d, resolve: resolve, rails: map[string]Rail{}, choices: []Choice{}, paid: paidCalls(d)}
 	m := root.(map[string]any)
 	if m["steps"], err = x.steps(m["steps"].([]any)); err != nil {
 		return nil, nil, err
@@ -115,6 +115,7 @@ type expander struct {
 	resolve Resolver
 	rails   map[string]Rail // capability step id -> its rail
 	choices []Choice
+	paid    map[string]bool // the ids of Ask your system steps after a payment
 }
 
 // steps expands one list of steps, and every list nested in them.
@@ -126,6 +127,9 @@ func (x *expander) steps(list []any) ([]any, error) {
 			return nil, err
 		}
 		asks := rawAsks(st)
+		if id, _ := st["id"].(string); x.paid[id] && st["retry"] == nil {
+			st["retry"] = paidRetry()
+		}
 		if st["type"] != "capability" && !asks {
 			out = append(out, st)
 			continue

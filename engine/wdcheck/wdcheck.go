@@ -72,6 +72,9 @@ func check(doc []byte, reg connector.Lookup, find expansion.Templates) []Problem
 		if st.Origin != nil {
 			out = append(out, pr("/steps/"+st.ID+"/origin", "set when a template step is expanded; write a template step instead"))
 		}
+		if st.Connector == appConnector && strings.HasPrefix(st.Action, "ask_") && strings.HasSuffix(st.ID, "__ask") {
+			out = append(out, pr("/steps/"+st.ID, "ids that end in __ask are kept for the steps this one becomes when it runs; choose another"))
+		}
 	})
 	if len(out) > 0 {
 		return out
@@ -94,6 +97,7 @@ func check(doc []byte, reg connector.Lookup, find expansion.Templates) []Problem
 		out = append(out, aroundProduct(written, def, reg)...)
 	}
 	out = append(out, toolProblems(def, reg)...)
+	out = append(out, appFlowProblems(def)...)
 	var walk func(steps []*wd.Step)
 	walk = func(steps []*wd.Step) {
 		for _, st := range steps {

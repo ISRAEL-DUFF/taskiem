@@ -36,7 +36,7 @@ import 'my_chat.dart' show sayFailure;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'payments_page.dart' show openPayment;
 import 'people_cards.dart' show shareWithPeople;
-import 'words.dart' show calendarDayLabel, clock, dayInWords;
+import 'words.dart' show clock, dayInWords;
 
 typedef AppJson = Map<String, dynamic>;
 String _s(Object? v) => v is String ? v : '';
@@ -223,7 +223,18 @@ class AppCardData {
   bool closes(DateTime now) => closesOn != null && view != 'closing' && view != 'staying' && now.isBefore(DateTime(closesOn!.year, closesOn!.month, closesOn!.day + 1));
 
   /// "31 January".
-  String get closeDay => closesOn == null ? '' : calendarDayLabel(closesOn!).split(' ').skip(1).take(2).join(' ');
+  String get closeDay => closesOn == null ? '' : appDay(closesOn!);
+
+  /// Why it could not answer (view trouble), in a sentence.
+  String get troubleWords => switch (trouble) {
+    'refused' || 'nonsense' => '$name sent something we could not show.',
+    'unfinished' => '$name did not finish this. Some of it may have been done: ask $name before you try again.',
+    'gone' => '$name cannot do that now.',
+    'paused' => '$name has paused its app.',
+    'closed' => '$name has closed its app.',
+    'stopped' => 'Taskiem has paused $name.${note.isEmpty ? '' : ' $note'}',
+    _ => '$name is not answering now.',
+  };
 
   final AppPay? pay;
   final AppAsk? ask;
@@ -271,9 +282,12 @@ class AppCardData {
 }
 
 class AppChatCard extends StatefulWidget {
-  const AppChatCard({super.key, required this.auth, required this.card, required this.now, required this.onSaid, required this.onChanged});
+  const AppChatCard({super.key, required this.auth, required this.card, required this.now, required this.onSaid, required this.onChanged, this.lock});
   final Auth auth;
   final AppCardData card;
+
+  /// Held while something is asked, by the parts of one page together.
+  final ValueNotifier<bool>? lock;
   final DateTime Function() now;
 
   /// What the server answered, for the conversation.
@@ -292,7 +306,7 @@ class AppChatCard extends StatefulWidget {
 class _AppChatCardState extends State<AppChatCard> {
   AppCardData get c => widget.card;
   late final _api = AppsApi(widget.auth);
-  bool _busy = false, _all = false, _removed = false, _kept = false, _muted = false, _leaving = false;
+  bool _busy = false, _all = false, _removed = false, _kept = false, _muted = false, _leaving = false, _opening = false;
 
   /// Yes or no pressed, until the card is read again.
   bool? _chose;
@@ -335,7 +349,9 @@ class _AppChatCardState extends State<AppChatCard> {
 
   /// One thing at a time: what it answered goes in the conversation.
   Future<bool> _do(Future<List<TaskiemMessage>?> Function() ask) async {
-    if (_busy) return false;
+    final lock = widget.lock;
+    if (_busy || (lock?.value ?? false)) return false;
+    lock?.value = true;
     setState(() => _busy = true);
     try {
       final got = await ask();
@@ -352,6 +368,7 @@ class _AppChatCardState extends State<AppChatCard> {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
       return false;
     } finally {
+      lock?.value = false;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -359,17 +376,20 @@ class _AppChatCardState extends State<AppChatCard> {
   /// The longer answer, on a page of its own; a button of it pressed there is
   /// answered here, in the chat.
   Future<void> _openFull() async {
+    if (_busy) return;
     AppCardData? got;
+    setState(() => _opening = true);
     final ok = await _do(() async {
       got = await _api.openFull(c.request);
       return const [];
     });
+    if (mounted) setState(() => _opening = false);
     final card = got;
     if (!ok || card == null || !mounted) return;
     if (card.full == null && card.answer == null) {
-      return showTkToast(context, card.sorry.isNotEmpty ? card.sorry : card.view == 'trouble' ? '${c.name} is not answering now.' : 'That is no longer there. Ask again.', error: true);
+      return showTkToast(context, card.sorry.isNotEmpty ? card.sorry : card.view == 'trouble' ? card.troubleWords : 'That is no longer there. Ask again.', error: true);
     }
-    final said = await tkPush<List<TaskiemMessage>>(context, AppFullPage(auth: widget.auth, card: card, now: widget.now));
+    final said = await tkPush<List<TaskiemMessage>>(context, AppFullPage(auth: widget.auth, card: card, now: widget.now, onSaid: widget.onSaid));
     if (said != null && mounted) await _do(() async => said);
   }
 
@@ -481,6 +501,8 @@ class _AppChatCardState extends State<AppChatCard> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (a.photo.token.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: ClipRRect(borderRadius: BorderRadius.circular(16), child: AppPhoto(auth: widget.auth, photo: a.photo))),
+      // Under its photo, as a section's heading (a home card has it by its mark).
+      if (a.type == 'home' && a.title.isNotEmpty) Semantics(header: true, child: Text(a.title, style: _title)),
       ..._body(a),
     ],
   );
@@ -620,7 +642,7 @@ class _AppChatCardState extends State<AppChatCard> {
   /// Two: the one that matters at the end, in green. More: in pairs.
   Widget _buttons(List<AppButton> all, {bool open = false}) {
     final n = all.length + (open ? 1 : 0);
-    final out = [if (open) slipAnswer(_busy ? 'Opening…' : 'Open', _tap(() => unawaited(_openFull())), quiet: n > 1, said: 'Open ${c.title.isEmpty ? c.name : c.title}'), for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && !open && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
+    final out = [if (open) slipAnswer(_opening ? 'Opening…' : 'Open', _tap(() => unawaited(_openFull())), quiet: n > 1, said: 'Open ${c.title.isEmpty ? c.name : c.title}'), for (final (i, b) in all.indexed) slipAnswer(_named(b), _tap(() => _press(b)), quiet: n == 2 && !open && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
     return n > 2 ? TkSlipPairs(out, named: c.name) : TkSlipAnswers(out, named: c.name);
   }
 
@@ -959,6 +981,7 @@ class _AppChatCardState extends State<AppChatCard> {
           ...head,
           if (c.answer != null) ..._body(c.answer!) else figure,
           _pairs(p.facts(said: c.answer != null)),
+          if (c.note.isNotEmpty) _overLine(c.note),
           if (bank != null) ...[
             const SizedBox(height: 10),
             Container(height: 1, color: TkPaperLook.of(context).rule),
@@ -1008,6 +1031,7 @@ class _AppChatCardState extends State<AppChatCard> {
         TkSlipSmall('For ${p.what}', size: 14.5),
         if (steps.isNotEmpty) ..._steps(steps),
         if (says.isNotEmpty) _overLine(says),
+        if (state == 'expired' && c.note.isNotEmpty) _overLine(c.note),
       ],
       const [],
       foot: receipt == null && talk == null ? null : TkSlipAnswers([?receipt, ?talk]),
@@ -1114,15 +1138,7 @@ class _AppChatCardState extends State<AppChatCard> {
     final last = c.last;
     final at = c.lastAt;
     final when = at == null ? '' : _when(at);
-    final words = switch (c.trouble) {
-      'refused' || 'nonsense' => '${c.name} sent something we could not show.',
-      'unfinished' => '${c.name} did not finish this. Some of it may have been done: ask ${c.name} before you try again.',
-      'gone' => '${c.name} cannot do that now.',
-      'paused' => '${c.name} has paused its app.',
-      'closed' => '${c.name} has closed its app.',
-      'stopped' => 'Taskiem has paused ${c.name}.${c.note.isEmpty ? '' : ' ${c.note}'}',
-      _ => '${c.name} is not answering now.',
-    };
+    final words = c.troubleWords;
     final again = const {'down', 'slow', 'refused', 'nonsense'}.contains(c.trouble) && c.command.isNotEmpty;
     final h = c.help;
     final answers = [

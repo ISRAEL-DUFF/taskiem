@@ -593,6 +593,7 @@ type TaskiemMessage struct {
 	Inbound bool            `json:"inbound"`
 	Kind    string          `json:"kind"`
 	Text    string          `json:"text"`
+	kept    bool            // of one just written: it is in the history
 	Buttons []TaskiemButton `json:"buttons,omitempty"`
 	// Link is a page Taskiem's answer opens (Telegram's link button).
 	Link *whatsapp.LinkButton `json:"-"`

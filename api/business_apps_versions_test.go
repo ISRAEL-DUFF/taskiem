@@ -174,12 +174,21 @@ func TestBusinessAppClosesOnADay(t *testing.T) {
 	w.owner.must(200, "PUT", "/v1/app/closing", map[string]any{"on": ""})
 	round(2)
 	round(0)
-	if cards(ada, "staying") != 1 {
-		t.Fatal("told that it stays")
+	// Told that it stays; and the card that said it closes says so no more.
+	if s, c := cards(ada, "staying"), cards(ada, "closing"); s != 2 || c != 0 {
+		t.Fatalf("told that it stays: %d, still closing: %d", s, c)
 	}
 	last := day(20)
 	w.owner.must(200, "PUT", "/v1/app/closing", map[string]any{"on": last, "totp": w.code()})
 	round(2)
+	// Someone who adds it now is shown the day as they do, and not told again.
+	kemi, _, _, _ := w.person(t, "+2348031119152")
+	kemi.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": []string{}})
+	round(0)
+	if l := (&client{t: t, base: w.base}).must(200, "GET", "/v1/app-links/gorro", nil); l["closes_on"] != last {
+		t.Fatalf("the link: %v", l)
+	}
+	kemi.must(204, "DELETE", "/v1/me/apps/gorro", nil)
 	clock = clock.AddDate(0, 0, 13)
 	ada.must(204, "DELETE", "/v1/me/apps/gorro", nil)
 	round(1)
@@ -194,4 +203,42 @@ func TestBusinessAppClosesOnADay(t *testing.T) {
 	if out := w.owner.must(200, "GET", "/v1/app", nil); out["status"] != "closed" || out["closes_on"] != nil {
 		t.Fatalf("closed: %v", out)
 	}
+	w.owner.must(409, "GET", "/v1/app/qr", nil)
+}
+
+// Another word waits for Taskiem while an earlier version is given to
+// everyone, or gone back to: one word at a time is the business's.
+func TestBusinessAppWordWaits(t *testing.T) {
+	w := newAppWorld(t)
+	w.live(t)
+	tolu, _, _, _ := w.person(t, "+2348031119160")
+	tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": []string{}})
+	publish := func(change map[string]any, body any) map[string]any {
+		t.Helper()
+		d := w.gorro.Document()
+		for k, v := range change {
+			d[k] = v
+		}
+		w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": d, "rev": w.owner.must(200, "GET", "/v1/app", nil)["rev"]})
+		return w.owner.must(200, "POST", "/v1/app/publish", body)
+	}
+	publish(map[string]any{"about": "Second"}, nil)
+	publish(map[string]any{"about": "Third"}, map[string]any{"to": "half"})
+	w.owner.must(409, "POST", "/v1/app/rollout", map[string]any{"to": "everyone", "version": 2})
+	w.exec(t, `UPDATE app_handles SET live_at = now() - interval '400 days' WHERE tenant_id = $1`, w.tenant)
+	if out := publish(map[string]any{"handle": "gorrosave"}, map[string]any{"totp": w.code()}); out["waiting"] == nil {
+		t.Fatalf("another word waits: %v", out)
+	}
+	if out := w.owner.must(200, "GET", "/v1/app", nil); out["some"] != nil {
+		w.owner.must(409, "POST", "/v1/app/rollout", map[string]any{"to": "everyone", "version": 3})
+	}
+	out := w.owner.must(200, "POST", "/v1/app/back", map[string]any{"version": 1})
+	if out["live"].(map[string]any)["version"] != float64(1) || out["waiting"] != nil {
+		t.Fatalf("back: %v", out)
+	}
+	saysApp(t, tolu, "/gorro balance", "sorry")
+	if n := w.count(t, `SELECT count(*) FROM business_app_versions WHERE tenant_id = $1 AND state = 'withdrawn' AND document ->> 'handle' = 'gorrosave'`, w.tenant); n != 1 {
+		t.Fatalf("%d taken back", n)
+	}
+	publish(map[string]any{"about": "Fifth"}, nil)
 }

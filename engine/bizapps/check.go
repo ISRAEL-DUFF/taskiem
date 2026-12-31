@@ -28,11 +28,12 @@ type Tried struct {
 // checkAtOnce is how many requests a check has on its way together.
 const checkAtOnce = 4
 
-// Try tries every command the company's system answers, a wrong signature,
+// Try tries every command the company's system answers, a wrong signature
+// (all there is to try of one that only workflows ask),
 // the same request twice and a customer it cannot know, on the test address
 // (the real one when there is none), in the test mode.
 func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, links []string) []Tried {
-	if d.Connection == nil || !d.CallsSystem() {
+	if d.Connection == nil {
 		return nil
 	}
 	url := cmp.Or(d.Connection.TestURL, d.Connection.URL)
@@ -92,7 +93,11 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 			})
 		}
 	}
-	first := own[0]
+	// An app whose commands are all workflows' has no command to try with.
+	first := Command{Name: "taskiem-check", AnswersAtOnce: true}
+	if len(own) > 0 {
+		first = own[0]
+	}
 	if i := slices.IndexFunc(own, func(cm Command) bool { return cm.AnswersAtOnce }); i >= 0 {
 		first = own[i]
 	}
@@ -100,6 +105,9 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		t := Tried{What: "A request with a wrong signature is refused"}
 		q := call(first)
 		q.Keys = []string{NewKey()}
+		if len(own) == 0 {
+			q.Request.Kind = KindCall
+		}
 		res, err := c.Do(ctx, q)
 		t.TookMS = res.Took.Milliseconds()
 		var tr *Trouble
@@ -114,7 +122,8 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 			t.Problem = "it answered anyone. Check the signature first, and answer 401 when it is wrong"
 		}
 		return t
-	}, func() Tried {
+	})
+	same := func() Tried {
 		t := Tried{What: "The same request twice gets the same answer"}
 		q := call(first)
 		one, err := c.Do(ctx, q)
@@ -133,7 +142,10 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		}
 		t.OK = true
 		return t
-	})
+	}
+	if len(own) > 0 {
+		jobs = append(jobs, same)
+	}
 	out := make([]Tried, len(jobs))
 	var wg sync.WaitGroup
 	lane := make(chan struct{}, checkAtOnce)

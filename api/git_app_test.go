@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -42,9 +43,18 @@ func TestAppInGit(t *testing.T) {
 	if _, body := owner.do("PUT", "/v1/app", map[string]any{"document": doc, "rev": got["rev"]}); !strings.Contains(toJSON(body), "change flows/app.json in acme/flows and push") {
 		t.Fatalf("changed here: %v", body)
 	}
-	pushAs(t, w, gh, hook, secret, at, "owner@acme.test", "owner@acme.test", map[string]string{"flows/app.json": strings.Replace(gitApp, "Order bread", "Order cakes", 1)})
+	at = pushAs(t, w, gh, hook, secret, at, "owner@acme.test", "owner@acme.test", map[string]string{"flows/app.json": strings.Replace(gitApp, "Order bread", "Order cakes", 1)})
 	if s := toJSON(owner.must(200, "GET", "/v1/app", nil)["document"]); !strings.Contains(s, "Order cakes") {
 		t.Fatalf("the next push: %s", s)
+	}
+	// Closed, the file is left alone and what is pushed beside it still goes.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE business_apps SET status = 'closed'`); err != nil {
+		t.Fatal(err)
+	}
+	pushAs(t, w, gh, hook, secret, at, "owner@acme.test", "owner@acme.test", map[string]string{"flows/app.json": gitApp, "flows/order.wd.json": strings.Replace(gitAppFlow, `"said":"Ordered"`, `"said":"Ordered now"`, 1)})
+	syncs := owner.must(200, "GET", "/v1/git/prod/syncs", nil)["syncs"].([]any)
+	if s := toJSON(syncs[0]); !strings.Contains(s, `"published"`) || !strings.Contains(s, `"status":"deployed"`) {
+		t.Fatalf("a push after it closed: %s", s)
 	}
 }
 

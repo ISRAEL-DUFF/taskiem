@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, get } from "../api";
 import { Icon } from "../icons";
-import type { AppLinkCard } from "../lib/bizapps";
+import { appDay, type AppLinkCard } from "../lib/bizapps";
 import { ErrorBox, Skeleton, useLoad } from "../ui";
 import { AppMark, AppName } from "./BizAppCard";
 
@@ -50,6 +50,7 @@ export function AppLinkPage() {
       <ul className="ba-about">
         {row("approvals", c.checked_as || c.business, c.checked_as ? "Checked by Taskiem" : "Who runs it")}
         {row("chat", "It works in your Taskiem chat", `Type /${c.handle} and ask`)}
+        {c.closes_on && row("clock", `Closes on ${appDay(c.closes_on)}`, "You can use it until then")}
         {row("members", `${c.name} runs this, not Taskiem`, "You see what it asks for before you add it")}
       </ul>
       <button type="button" className="primary" onClick={() => nav(signIn)} data-testid="app-link-sign-in">

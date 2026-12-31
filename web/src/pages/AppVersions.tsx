@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { get, post, put } from "../api";
 import { APP_SHARES, shareShort, versionChange, versionWhen, type AppSome, type AppVersionLine, type BizApp } from "../lib/appmaker";
+import { lagosDay } from "../lib/chatexpense";
 import { dateLabel } from "../lib/invoices";
 import { useStepUp } from "../stepup";
 import { ErrorBox, Field, fmtTime, Modal, Skeleton, useAction, useLoad } from "../ui";
@@ -44,11 +45,11 @@ export function VersionsTab({ a, onNow }: { a: BizApp; onNow: (a: BizApp) => voi
   const v = useLoad(() => get<{ versions: AppVersionLine[]; some?: AppSome }>("/v1/app/versions"), []);
   const act = useAction();
   const sure = useConfirm();
-  const day = (s: string) => dateLabel(s.slice(0, 10));
+  const day = (s: string) => dateLabel(lagosDay(s));
   if (!v.data) return v.error ? <ErrorBox error={v.error} /> : <Skeleton rows={4} />;
   const { versions, some } = v.data;
   const may = a.can_publish && a.status !== "closed";
-  const roll = (to: string, done: string) => void act.run(async () => onNow(await post<BizApp>("/v1/app/rollout", { to })), done);
+  const roll = (to: string, done: string) => void act.run(async () => onNow(await post<BizApp>("/v1/app/rollout", { to, version: some?.version })), done);
   const back = (x: AppVersionLine) =>
     void sure
       .confirm({ title: `Go back to version ${x.version}?`, body: "Everyone has it at once. What you are changing now stays as it is.", ok: "Go back to it" })

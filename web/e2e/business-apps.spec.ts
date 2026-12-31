@@ -313,7 +313,27 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByLabel("Its last day").fill("2027-01-31");
     await page.getByRole("button", { name: "Tell people and set the day" }).click();
     await expect(page.getByText("Your app closes at the end of 31 Jan 2027.")).toBeVisible();
-    expect(posts).toEqual([{ to: "some" }, { to: "half" }, { version: 2 }, { on: "2027-01-31" }]);
+    expect(posts).toEqual([{ to: "some" }, { to: "half", version: 4 }, { version: 2 }, { on: "2027-01-31" }]);
+
+    // Another address for a live app: whom it is for, then who they are, one
+    // sheet at a time.
+    now = live({ changed: true });
+    const proofs: Record<string, unknown>[] = [];
+    await page.unroute("**/v1/app/publish");
+    await page.route("**/v1/app/publish", (q) => {
+      const body = q.request().postDataJSON() as Record<string, unknown>;
+      proofs.push(body);
+      return body.totp ? q.fulfill(json(live())) : q.fulfill(json({ error: "Confirm it is you.", code: "step_up", step_up: "required", methods: ["totp"], operation: "app.move" }, 403));
+    });
+    await page.goto("/app");
+    await page.getByTestId("app-publish").click();
+    await page.getByRole("button", { name: /^Publish to/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toContainText("Confirm it is you");
+    await page.getByRole("dialog").getByRole("textbox").fill("123456");
+    await page.getByRole("dialog").getByRole("button", { name: /Confirm/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(proofs.at(-1)).toMatchObject({ to: "everyone", totp: "123456" });
     await page.close();
   });
 }
@@ -905,9 +925,12 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await look(page, `you-photo-closing-${viewport.width}`);
     await cards.nth(1).getByRole("button", { name: /Remove it/ }).click();
     await expect(cards.nth(1)).toContainText("Remove SwiftGo?");
+    await cards.nth(1).getByRole("button", { name: /Keep it/ }).click();
+    await expect(cards.nth(1).getByRole("button", { name: /Remove it/ })).toBeVisible();
     await cards.nth(0).getByRole("button", { name: /^Open/ }).click();
     const full = page.getByTestId("app-full");
     await expect(full).toContainText("9 of 12");
+    await page.route("**/v1/me/app-buttons/**", (r) => r.fulfill(json({ messages: [{ ...rows[0], id: "m9", text: JSON.stringify({ v: 1, view: "answer", handle: "fitzone", name: "FitZone", colour: "orange", at, answer: { type: "text", text: "You are in." } }) }] })));
     await look(page, `you-full-${viewport.width}`);
     await page.keyboard.press("Escape");
     await expect(full).toHaveCount(0);

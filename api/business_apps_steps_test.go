@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,9 @@ func stepsApp(t *testing.T) *appWorld {
 		said(`=!steps.pin.output.given ? 'Nothing was taken' : steps.?took.output.ok.orValue(false) ? 'Left ' + string(int(steps.?took.output.data.left.orValue(0))) : steps.?took.output.?sorry.orValue('Not known')`),
 		`{"id":"pin","type":"connector","connector":"app@1","action":"ask_pin","input":{"for":"='Withdraw ₦' + string(int(trigger.body.amount))"}},
 		 {"id":"took","type":"connector","connector":"app@1","action":"call","needs":["pin"],"when":"=steps.pin.output.given","input":{"ask":"take","with":{"amount":"=trigger.body.amount"},"pin":"=steps.pin.output.pin"}}`)
+	add("book", "", `"ref":{"type":"string","title":"Number"}`, said(`='Told ' + string(int(steps.?tell.output.data.naira.orValue(0)))`),
+		`{"id":"pay","type":"connector","connector":"app@1","action":"ask_to_pay","input":{"amount_kobo":250000,"for":"Braids","ref":"=trigger.body.ref","wait":"1h"}},
+		 {"id":"tell","type":"connector","connector":"app@1","action":"call","needs":["pay"],"when":"=steps.pay.output.paid","input":{"ask":"get-balance"}}`)
 	add("fee", "", `"ref":{"type":"string","title":"Number"}`, said(`=steps.pay.output.paid ? 'Booked, ' + string(int(steps.pay.output.amount_kobo)) : 'Not booked: ' + steps.pay.output.status`),
 		`{"id":"pay","type":"connector","connector":"app@1","action":"ask_to_pay","input":{"amount_kobo":250000,"for":"Braids, Saturday","ref":"=trigger.body.ref","wait":"1h"}}`)
 	out := w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": d, "rev": 1})
@@ -201,6 +205,101 @@ func TestBusinessAppStepPaidLate(t *testing.T) {
 	}
 	if s := payCard(t, tolu, card)["state"]; s != "expired" {
 		t.Fatalf("the card: %v", s)
+	}
+}
+
+// Once the workflow that asked has stopped, nothing is to be given for the
+// payment: it is not to be paid any more, and a transfer on its way goes
+// back, with why on the card.
+func TestBusinessAppStepPayRunStopped(t *testing.T) {
+	w := stepsApp(t)
+	tolu, _, wallet := w.saver(t, "+2348031119205")
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test", Rails: &chatRails{}, MoneyLog: &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}}
+	card := yesApp(t, tolu, "fee", map[string]any{"ref": "BK-7"}, "pay")
+	acc := tolu.must(200, "POST", "/v1/me/app-payments/"+payID(card)+"/transfer", nil)
+	if at, err := time.Parse(time.RFC3339, acc["expires_at"].(string)); err != nil || at.After(time.Now().Add(61*time.Minute)) {
+		t.Fatalf("a number that outlives the payment: %v", acc)
+	}
+	var run uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT run_id FROM app_payments WHERE id = $1`, payID(card)).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	w.owner.do("POST", "/v1/runs/"+run.String()+"/cancel", nil)
+	w.until(t, tolu, card, "over", func(c map[string]any) bool { return c["state"] == "expired" })
+	if code, out := tolu.do("POST", "/v1/me/payments/prepare", map[string]any{"app_payment": payID(card)}); code < 400 {
+		t.Fatalf("still payable: %v", out)
+	}
+	had := w.sv.Balance(wallet)
+	if err := w.srv.AppReceived(context.Background(), w.tenant, uuid.MustParse(payID(card)), invoicing.Received{PaymentID: "p-stopped", Connection: "paystack/main", AmountKobo: 250000}); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(20 * time.Second); w.sv.Balance(wallet)-had != 250000 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		w.round(t)
+	}
+	now := w.until(t, tolu, card, "sent back", func(c map[string]any) bool { return strings.Contains(toJSON(c["note"]), "went back to your wallet") })
+	if now["state"] != "expired" || w.sv.Balance(wallet)-had != 250000 || !strings.Contains(now["note"].(string), "too late") {
+		t.Fatalf("sent back: %v", now)
+	}
+}
+
+// Paid, the business's own system is told whatever happens after: it was
+// down for a moment, and the person removed the app meanwhile.
+func TestBusinessAppStepToldAfterRemoved(t *testing.T) {
+	w := stepsApp(t)
+	tolu, _, _ := w.saver(t, "+2348031119206")
+	card := yesApp(t, tolu, "book", map[string]any{"ref": "BK-8"}, "pay")
+	w.gorro.Behave(func(rw http.ResponseWriter, _ *http.Request, q bizapps.Request) bool {
+		if q.Kind == bizapps.KindCall {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	})
+	w.gorro.Forget()
+	w.paidRunning(t, tolu, prepareApp(t, tolu, card)["id"].(string))
+	calls := func() (n int, last bizapps.Request) {
+		seen, _ := w.gorro.Seen()
+		for _, q := range seen {
+			if q.Kind == bizapps.KindCall {
+				n, last = n+1, q
+			}
+		}
+		return n, last
+	}
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		w.round(t)
+		if w.count(t, `SELECT count(*) FROM app_requests WHERE tenant_id = $1 AND kind = 'call'`, w.tenant) > 0 {
+			break
+		}
+	}
+	tolu.must(204, "DELETE", "/v1/me/apps/gorro", nil)
+	w.gorro.Behave(nil)
+	w.gorro.Forget()
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if n, q := calls(); n > 0 {
+			// Its own number for them, and nothing they no longer share.
+			if q.Customer.ID == "" || q.Customer.Phone != "" || q.Customer.Name != "" {
+				t.Fatalf("who Gorro was told of: %+v", q.Customer)
+			}
+			return
+		}
+	}
+	t.Fatal("paid, and Gorro was never told")
+}
+
+// A workflow with the app's steps is the app's alone: it is not offered,
+// nor started, in the business's own chat, where nothing could answer it.
+func TestBusinessAppStepsNotInChats(t *testing.T) {
+	w := stepsApp(t)
+	tolu, _, _ := w.saver(t, "+2348031119207")
+	withChatLinks(w.world)
+	code := w.owner.must(200, "GET", "/v1/customers/chat-link", nil)["code"]
+	id := tolu.must(201, "POST", "/v1/me/chats", map[string]any{"code": code})["id"].(string)
+	if got := toJSON(tolu.must(200, "GET", "/v1/me/chats/"+id+"/tools", nil)); strings.Contains(got, "do-worth") || strings.Contains(got, "do-fee") {
+		t.Fatalf("offered: %s", got)
+	}
+	if st, out := tolu.do("POST", "/v1/me/chats/"+id+"/tools/do-worth/start", map[string]any{"input": map[string]any{}}); st < 400 || st >= 500 {
+		t.Fatalf("started: %d %v", st, out)
 	}
 }
 

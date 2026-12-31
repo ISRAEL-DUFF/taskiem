@@ -28,6 +28,10 @@ func TestBusinessAppPhotoAndFull(t *testing.T) {
 	if ans["open"] != true || photo["words"] != "A spin class" || strings.Contains(toJSON(card), "class.png") {
 		t.Fatalf("card: %v", card)
 	}
+	// The token is that photo's alone, not whatever is in its place.
+	if code, _, _ := tolu.getRaw(t, "/v1/me/app-photos/"+card["request"].(string)+".0.000000000000"); code != 404 {
+		t.Error("another photo in its place:", code)
+	}
 	code, h, raw := tolu.getRaw(t, "/v1/me/app-photos/"+photo["token"].(string))
 	if code != 200 || !strings.HasPrefix(h.Get("Content-Type"), "image/") || !strings.HasPrefix(h.Get("Cache-Control"), "private") {
 		t.Fatalf("the photo: %d %v %s", code, h, raw[:min(len(raw), 200)])

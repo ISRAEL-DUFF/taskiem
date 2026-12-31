@@ -39,6 +39,29 @@ func appSteps(def *wd.Definition) AppSteps {
 	return out
 }
 
+// HasAppSteps reports whether a workflow has steps of the business's app,
+// which work only when a command of the app starts it.
+func HasAppSteps(def *wd.Definition) bool {
+	found := false
+	def.Walk(func(st *wd.Step) { found = found || st.Connector == appConnector })
+	return found
+}
+
+// appFlowProblems are why the app's steps cannot be together as they are,
+// in the workflow as it runs.
+func appFlowProblems(def *wd.Definition) []Problem {
+	var out []Problem
+	for _, c := range expansion.AppAskClashes(def) {
+		out = append(out, pr("/steps/"+c.Step, c.Message))
+	}
+	if most := expansion.AppAskLongest(def); most > 0 && def.Settings.Timeout != "" {
+		if d, err := wd.ParseDuration(def.Settings.Timeout); err == nil && d < most {
+			out = append(out, pr("/settings/timeout", "the workflow is stopped before the person has had the time to answer or pay; give it longer than its steps wait"))
+		}
+	}
+	return out
+}
+
 // appStepProblems are why a step of the business's app cannot be where it
 // is.
 func appStepProblems(def *wd.Definition, st *wd.Step) []string {
@@ -48,6 +71,9 @@ func appStepProblems(def *wd.Definition, st *wd.Step) []string {
 	var out []string
 	if def.Tool == nil || def.Tool.Audience() != wd.ToolForCustomers {
 		out = append(out, "this step asks the person whose command started the workflow, so it works only in a tool for customers that your app uses")
+	}
+	if st.Effect != nil {
+		out = append(out, "what is asked in your app is one run's own, so this step has no idempotency seed")
 	}
 	if msg := expansion.AppAskProblem(st); msg != "" {
 		out = append(out, msg)

@@ -414,13 +414,18 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       else toast(card.sorry || (card.view === "trouble" ? appTroubleWords(card) : (card.words ?? "")), "error");
       return [];
     });
-  const removeAsk = (
+  const removeAsk = (keep?: () => void) => (
     <>
       <h3 className="ba-which">Remove {c.name}?</h3>
       <p className="ba-sub">
         What you have with {c.name} stays with {c.name}. Add it again to see it here.
       </p>
-      <div className="tk-slip-acts ba-one">
+      <div className={`tk-slip-acts${keep ? "" : " ba-one"}`}>
+        {keep && (
+          <SlipAct quiet disabled={busy} what={`: ${c.name}`} onClick={keep}>
+            Keep it
+          </SlipAct>
+        )}
         <SlipAct disabled={busy} what={c.name} onClick={() => void remove()}>
           Remove
         </SlipAct>
@@ -751,7 +756,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
       return frame(
         <>
           <AppHead c={c} big />
-          {removeAsk}
+          {removeAsk()}
         </>,
       );
     case "closing":
@@ -759,7 +764,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
         <>
           <AppHead c={c} />
           {leaving ? (
-            removeAsk
+            removeAsk(() => setLeaving(false))
           ) : (
             <>
               <h3 className="ba-which">
@@ -907,6 +912,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
       {row("approvals", a.checked_at ? "Checked by Taskiem" : "Who runs it", a.company)}
       {row("members", `What ${a.name} will see`, appSeesWords(a.asks))}
       {row("eye-off", `What ${a.name} never sees`, "Your chats, contacts and wallet balance, or anything you do with anyone else")}
+      {a.closes_on && row("clock", `Closes on ${appDay(a.closes_on)}`, "You can use it until then")}
       {row("storefront", `${a.name} runs this, not Taskiem`, `What you have there is with ${a.name}`)}
       <li>
         <Icon name="bell" />

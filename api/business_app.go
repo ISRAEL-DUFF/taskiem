@@ -509,6 +509,16 @@ func (s *Server) businessAppStands(ctx context.Context, p *Principal) (businessA
 		if err != nil {
 			return err
 		}
+		// One that answers now may be older than the last twenty.
+		now, err := appVersions(ctx, tx, p.TenantID, `state IN ('live', 'some', 'waiting')`)
+		if err != nil {
+			return err
+		}
+		for _, v := range now {
+			if !slices.ContainsFunc(vs, func(o appVersionRow) bool { return o.Version == v.Version }) {
+				vs = append(vs, v)
+			}
+		}
 		out.Changed = true
 		for i, v := range vs {
 			o := &appVersionOut{Version: v.Version, State: v.State, Why: v.Why, PublishedAt: v.PublishedAt, Note: v.Note, Handle: v.Doc.Handle, Name: v.Doc.Name}
@@ -781,7 +791,7 @@ func appWaits(d, live *bizapps.Document, checked bool) []string {
 		if live.Name != d.Name {
 			why = append(why, "name")
 		}
-		if d.CallsSystem() && live.Host() != d.Host() {
+		if d.Connection != nil && live.Host() != d.Host() {
 			why = append(why, "host")
 		}
 		if slices.ContainsFunc(d.Sees, func(x string) bool { return !slices.Contains(live.Sees, x) }) {
@@ -1006,7 +1016,7 @@ func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bo
 		if err != nil {
 			return err
 		}
-		moves = d.Handle != old.Handle || d.CallsSystem() && d.Host() != old.Host() ||
+		moves = d.Handle != old.Handle || d.Connection != nil && d.Host() != old.Host() ||
 			d.Pin != nil && (old.Pin == nil || old.Pin.Key != d.Pin.Key)
 		return nil
 	})

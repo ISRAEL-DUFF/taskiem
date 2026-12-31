@@ -79,7 +79,7 @@ func (s *Server) customerToolsFit(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	}
 	out := []toolRow{}
 	for _, t := range all {
-		_, d, err := s.customerDefinition(ctx, tx, tenant, t)
+		_, d, err := s.doorDefinition(ctx, tx, tenant, t)
 		if notOffered(err) {
 			continue
 		}
@@ -166,7 +166,7 @@ func (s *Server) doorToolStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		def, d, err := s.customerDefinition(ctx, tx, c.Business, t)
+		def, d, err := s.doorDefinition(ctx, tx, c.Business, t)
 		if err != nil {
 			return err
 		}
@@ -245,7 +245,7 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 		case !bytes.Equal(digest, confirmDigest(req.Confirm, req.Input)):
 			return fmt.Errorf("%w: those are not the values you were shown; start the tool again", errConflict)
 		}
-		if def, _, err = s.customerDefinition(ctx, tx, c.Business, t); err != nil {
+		if def, _, err = s.doorDefinition(ctx, tx, c.Business, t); err != nil {
 			return err
 		}
 		customer, err = s.doorCustomerTx(ctx, tx, c.Business, person)

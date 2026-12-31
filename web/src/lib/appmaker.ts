@@ -1,5 +1,5 @@
 import type { JSONSchema } from "../api";
-import type { AppAnswer, AppCard, AppHelp } from "./bizapps";
+import type { AppAnswer, AppFull, AppCard, AppHelp } from "./bizapps";
 import type { PinKey } from "./lockpin";
 
 // Your app (docs/spec/business-apps.md §8, §9.7): a business's own /name in
@@ -122,6 +122,8 @@ export interface AppTry {
   took_ms: number;
   got: string;
   answer?: AppAnswer;
+  /** The longer one, asked for with full. */
+  full?: AppFull;
   sorry?: { text?: string; buttons?: AppAnswer["buttons"] };
   /** What it asked for in place of an answer: a question, its PIN, time, or an account. */
   more?: { ask?: { text: string; field?: { choices?: NonNullable<AppCard["ask"]>["choices"] } }; pin?: { for?: string }; wait?: { text: string }; link?: boolean; pay?: { amount_kobo: number; for: string; ref: string } };
