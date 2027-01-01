@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -935,6 +936,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 	}
 	var user uuid.UUID
 	var granted, revoked []string
+	was := workBefore{}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant}, func(tx pgx.Tx) error {
 		var groupsRaw []byte
 		if err := tx.QueryRow(ctx, `SELECT default_roles, group_roles, jit, owner_approved_at IS NOT NULL FROM sso_connections WHERE id = $1`, c.id).
@@ -978,6 +980,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 			have[role] = src
 		}
 		rows.Close()
+		was[user] = wasIn{roles: slices.Collect(maps.Keys(have))}
 		if len(have) == 0 && !settings.JIT {
 			return errSSONotMember
 		}
@@ -1015,9 +1018,11 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 				if err := dropLeaverLinksTx(ctx, tx, c.tenant, user); err != nil {
 					return err
 				}
-				if err := push.DropOrphansTx(ctx, tx, user); err != nil {
+				off, err := push.DropOrphansTx(ctx, tx, user)
+				if err != nil {
 					return err
 				}
+				was.took(user, off)
 			}
 		}
 		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'auth.sso', $3, jsonb_build_object('connection', $4::text, 'groups', $5::jsonb, 'granted', $6::jsonb, 'revoked', $7::jsonb))`,
@@ -1028,12 +1033,14 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 		s.ssoFail(w, r, err)
 		return
 	}
+	s.tellWork(ctx, c.tenant, uuid.Nil, was)
 	sess, err := s.createSession(r, user, c.tenant, "sso")
 	if err != nil {
 		s.ssoFail(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, sess.token)
+	s.tellNewSignin(w, r, user, false)
 	http.Redirect(w, r, safeReturn(req.returnTo), http.StatusFound)
 }
 

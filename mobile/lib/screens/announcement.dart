@@ -13,6 +13,7 @@ import '../kit/icon.dart';
 import '../kit/mobile.dart' show TkFormSheet;
 import '../kit/modal.dart';
 import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -82,26 +83,25 @@ class AnnouncementLine extends StatelessWidget {
   ));
 
   Future<void> _open(BuildContext context, Announcement a) async {
-    final link = Uri.tryParse(a.link ?? '');
-    await showTkSheet<void>(
-      context,
-      (context) => TkFormSheet(
+    final link = a.link == null ? null : Uri.tryParse(a.link!);
+    await showTkOpenSheet<void>(context, (context) {
+      final words = Text(a.words, style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text));
+      // Only to read: the sheet's own × puts it away.
+      if (link == null) return TkSheet(fit: true, title: a.title, body: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 34), child: words));
+      return TkFormSheet(
         title: a.title,
         fit: true,
-        action: link == null || a.link == null ? 'Close' : 'Read more',
+        action: 'Read more',
         onAction: () async {
-          if (link == null || a.link == null) return Navigator.of(context).pop();
           if (await openInBrowser(link)) {
             if (context.mounted) Navigator.of(context).pop();
           } else if (context.mounted) {
             showTkToast(context, 'That page could not be opened', error: true);
           }
         },
-        second: link == null || a.link == null ? null : 'Close',
-        onSecond: () => Navigator.of(context).pop(),
-        children: [Text(a.words, style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text))],
-      ),
-    );
+        children: [Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: words)],
+      );
+    });
     told.close(a);
   }
 }

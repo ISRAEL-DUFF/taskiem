@@ -35,8 +35,13 @@ func challengeFrom(t *testing.T, opts map[string]any) []byte {
 // addPasskey registers a software passkey for the signed-in member.
 func addPasskey(t *testing.T, c *client, name string) *webauthntest.Authenticator {
 	t.Helper()
+	return addPasskeyWith(t, c, name, testPassword)
+}
+
+func addPasskeyWith(t *testing.T, c *client, name, password string) *webauthntest.Authenticator {
+	t.Helper()
 	a := webauthntest.New(rpID, origin)
-	opts := c.must(200, "POST", "/v1/me/passkeys/options", map[string]any{"password": testPassword})
+	opts := c.must(200, "POST", "/v1/me/passkeys/options", map[string]any{"password": password})
 	user := opts["publicKey"].(map[string]any)["user"].(map[string]any)
 	a.UserHandle, _ = base64.RawURLEncoding.DecodeString(user["id"].(string))
 	c.must(201, "POST", "/v1/me/passkeys", map[string]any{"name": name, "credential": a.Register(challengeFrom(t, opts)).JSON()})

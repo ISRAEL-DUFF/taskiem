@@ -761,8 +761,9 @@ demo world's data (recorded answers, the clock stopped: `mobile/README.md`).
   Found: on the web the calendar's grid took the site's table look (a
   rounded box, and on a phone `display: block`, so its days did not fill
   its width and the line under the weekdays stopped short); fixed.
-- **Contact info and the head's menu** (`lib/chat/contact.dart`), as the
-  web's ContactInfo on a phone: the picture opens it over the conversation
+- **Contact info and the head's menu** (`lib/chat/contact.dart`), first as
+  the web's ContactInfo on a phone, since 31 December 2026 in the app's own
+  look ([mobile-app-look.md](mobile-app-look.md), "Contact info"): the picture opens it over the conversation
   (in from the side): the logo, name, how we trade, when linked; Search and
   Pin as round buttons; About (the business's tagline, area and what it
   sells, as its public card says, when it may be found); Starred messages

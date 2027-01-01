@@ -253,5 +253,12 @@ func saveSub(ctx context.Context, tx pgx.Tx, s *Subscription, by string) error {
 		s.TenantID, s.PlanID, s.Interval, s.Status, s.PeriodStart, s.PeriodEnd, s.TrialEnd, s.CompUntil, s.PastDueSince, s.CancelAtPeriodEnd,
 		nullStr(s.PendingPlanID), nullStr(s.PendingInterval), s.CreditKobo, s.OverageBilledThrough, nullStr(s.BillingEmail), nullStr(s.Provider),
 		nullStr(s.AuthorizationCode), nullStr(s.CardBrand), nullStr(s.CardLast4), nullStr(s.CardExp), s.DunningAttempts, s.NextActionAt, by, s.TrialExtended, s.PaidUntil, s.CompThenFree)
-	return err
+	if err != nil {
+		return err
+	}
+	switch s.Status {
+	case StatusActive, StatusTrial, StatusComped:
+		return planPaid(ctx, tx, s.TenantID)
+	}
+	return nil
 }

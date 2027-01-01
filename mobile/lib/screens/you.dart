@@ -71,6 +71,7 @@ import 'forgot_password.dart' show ResetPasswordScreen;
 import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
+import 'secure_account.dart' show SecureAccountScreen;
 import 'settings_more.dart' show YouChatsSection;
 import 'sign_in_way.dart';
 import 'start_something.dart';
@@ -1106,6 +1107,7 @@ class YouSettingsScreen extends StatelessWidget {
               children: [
                 TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', square: look.teal, onTap: () => tkPush<void>(context, HelpScreen(auth: auth, now: now))),
                 TkListRow(title: 'Get a copy of your data', icon: 'b-file', square: look.blue, onTap: () => tkPush<void>(context, DataCopyScreen(auth: auth))),
+                TkListRow(title: 'Secure your account', sub: 'If someone else signed in', icon: 'b-lock', square: look.orange, onTap: () => tkPush<void>(context, SecureAccountScreen(auth: auth))),
                 TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
                 TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],

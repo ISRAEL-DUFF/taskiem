@@ -147,7 +147,13 @@ const (
 	KindAlerts    = "alerts"
 )
 
-// Kinds is every kind, in the order a settings page shows them.
+// KindSummary is the morning's money (yesterday in and out, bills due
+// soon): off on every device until it is turned on there, by someone who
+// may read the business's money.
+const KindSummary = "summary"
+
+// Kinds is every kind, in the order a settings page shows them, but the
+// daily summary's, which a page offers apart.
 var Kinds = []string{KindBusiness, KindCustomers, KindOrders, KindApprovals, KindAlerts}
 
 // KindYou is the one kind a person's own device takes (no business,
@@ -205,6 +211,14 @@ func tenantArg(tenant uuid.UUID) any {
 		return nil
 	}
 	return tenant
+}
+
+// mayTake are the kinds a device's switches may set.
+func mayTake(tenant uuid.UUID) []string {
+	if tenant == uuid.Nil {
+		return YouKinds
+	}
+	return append(append([]string(nil), Kinds...), KindSummary)
 }
 
 // DefaultKinds is what a new device takes: everything for those who run the
@@ -267,6 +281,9 @@ type Subscription struct {
 	// Known asks only to find the device (a page that lost which one it is):
 	// one the server does not have is not added again (ErrNotFound).
 	Known bool `json:"known"`
+	// Draws is what the app can draw itself (Draws); an older app says
+	// nothing, and the phone draws its notifications.
+	Draws int `json:"draws"`
 	// DeviceID is the app's install, from the session registering it (not
 	// from the request's body): its pushes stop when that install has no
 	// session.
@@ -361,7 +378,7 @@ func AddTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, s Subscriptio
 	}
 	var kinds *[]string
 	if s.Kinds != nil {
-		k, err := cleanKindsOf(KindsFor(tenant), *s.Kinds)
+		k, err := cleanKindsOf(mayTake(tenant), *s.Kinds)
 		if err != nil {
 			return Device{}, err
 		}
@@ -431,16 +448,16 @@ func AddTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, s Subscriptio
 	if tenant == uuid.Nil {
 		conflict = `(user_id, endpoint_hash) WHERE tenant_id IS NULL`
 	}
-	err := scanDevice(tx.QueryRow(ctx, `INSERT INTO push_subscriptions (id, tenant_id, user_id, kind, platform, endpoint, endpoint_hash, p256dh, auth, label, preview, kinds, device_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::boolean, true), COALESCE($12::text[], $13::text[]), $15)
+	err := scanDevice(tx.QueryRow(ctx, `INSERT INTO push_subscriptions (id, tenant_id, user_id, kind, platform, endpoint, endpoint_hash, p256dh, auth, label, preview, kinds, device_id, draws)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::boolean, true), COALESCE($12::text[], $13::text[]), $15, $16)
 		ON CONFLICT `+conflict+` DO UPDATE
-		   SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, platform = EXCLUDED.platform,
+		   SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, platform = EXCLUDED.platform, draws = EXCLUDED.draws,
 		       device_id = COALESCE(EXCLUDED.device_id, push_subscriptions.device_id),
 		       label = CASE WHEN $14::boolean THEN EXCLUDED.label ELSE push_subscriptions.label END,
 		       preview = COALESCE($11::boolean, push_subscriptions.preview),
 		       kinds = COALESCE($12::text[], push_subscriptions.kinds), failed_since = NULL
 		RETURNING `+deviceCols,
-		uuid.Must(uuid.NewV7()), tenantArg(tenant), user, s.Kind, platform, addr, hashOf(addr), p256dh, auth, name, s.Preview, kinds, defaults, strings.TrimSpace(s.Label) != "" || label != nil, device), &d)
+		uuid.Must(uuid.NewV7()), tenantArg(tenant), user, s.Kind, platform, addr, hashOf(addr), p256dh, auth, name, s.Preview, kinds, defaults, strings.TrimSpace(s.Label) != "" || label != nil, device, min(max(s.Draws, 0), 100)), &d)
 	if err != nil {
 		return Device{}, err
 	}
@@ -481,7 +498,7 @@ func UpdateTx(ctx context.Context, tx pgx.Tx, tenant, user, id uuid.UUID, label 
 	}
 	var k *[]string
 	if kinds != nil {
-		c, err := cleanKindsOf(KindsFor(tenant), *kinds)
+		c, err := cleanKindsOf(mayTake(tenant), *kinds)
 		if err != nil {
 			return d, err
 		}
@@ -520,11 +537,16 @@ func RemoveEndpointTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, en
 // the business in scope (the business is scoped by the transaction): nobody to
 // write to, so nothing to push (a push is also checked against the role at
 // send time). The person's own devices (no business) are theirs whatever
-// businesses they are in, and stay.
-func DropOrphansTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
-	_, err := tx.Exec(ctx, `DELETE FROM push_subscriptions WHERE user_id = $1 AND tenant_id IS NOT NULL
-		AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`, user)
-	return err
+// businesses they are in, and stay. It answers the ones taken off, which
+// may be the only ones that can say the person no longer works there.
+func DropOrphansTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) ([]Target, error) {
+	const orphans = `push_subscriptions WHERE user_id = $1 AND tenant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`
+	off, err := targetsTx(ctx, tx, orphans, user)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM `+orphans, user)
+	return off, err
 }
 
 // Target is a device to push to, with what sending needs.
@@ -541,6 +563,11 @@ type Target struct {
 	Platform string
 	// Kinds are the kinds of push it takes.
 	Kinds []string
+	// Draws is what the app can draw itself (Draws).
+	Draws int
+	// Ended: a phone signed out in the last few minutes; Elsewhere: one
+	// only a business of theirs notifies (both: Look.Ended).
+	Ended, Elsewhere bool
 }
 
 // Takes reports whether the device takes this kind of push.
@@ -559,25 +586,59 @@ func (t Target) Takes(kind string) bool {
 	return false
 }
 
+// Gets reports whether the push goes to the device.
+func (q Queued) Gets(t Target) bool {
+	return t.User == q.User && (q.Look.Always || t.Takes(q.Kind)) && (q.Look.Ended || (!t.Ended && !t.Elsewhere))
+}
+
 // TargetsTx is the devices of these members in the business (tenant
-// uuid.Nil: these people's own devices, in the person's scope).
+// uuid.Nil: these people's own devices, in the person's scope), a phone
+// signed out a moment ago among them, marked so (Queued.Gets).
 func TargetsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UUID) ([]Target, error) {
 	if len(users) == 0 {
 		return nil, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, user_id, kind, endpoint, COALESCE(p256dh, ''), COALESCE(auth, ''), preview, COALESCE(platform, ''), kinds
-		FROM push_subscriptions WHERE `+scope(tenant)+` AND user_id = ANY ($2)
+	return targetsTx(ctx, tx, "push_subscriptions WHERE "+scope(tenant)+" AND user_id = ANY ($2)", tenantArg(tenant), users)
+}
+
+// ElsewhereTx is the devices of the person in scope that only their
+// businesses notify: a push with Look.Ended goes to them too.
+func ElsewhereTx(ctx context.Context, tx pgx.Tx) ([]Target, error) {
+	ts, err := targetsTx(ctx, tx, "taskiem_push_elsewhere() WHERE true")
+	for i := range ts {
+		ts[i].Elsewhere = true
+	}
+	return ts, err
+}
+
+func targetsTx(ctx context.Context, tx pgx.Tx, from string, args ...any) ([]Target, error) {
+	rows, err := tx.Query(ctx, `SELECT id, user_id, kind, endpoint, COALESCE(p256dh, ''), COALESCE(auth, ''), preview, COALESCE(platform, ''), kinds, draws,
+		  device_id IS NOT NULL AND NOT taskiem_push_device_live(user_id, device_id)
+		FROM `+from+`
 		  -- A phone signed out (from Your phones, or its session ended) is not notified.
-		  AND (device_id IS NULL OR taskiem_push_device_live(user_id, device_id))
+		  AND (device_id IS NULL OR taskiem_push_device_live(user_id, device_id) OR taskiem_push_device_ended(user_id, device_id))
 		  AND NOT taskiem_account_locked(user_id) -- whoever holds it may not be its owner
-		ORDER BY created_at, id`, tenantArg(tenant), users)
+		ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Target, error) {
 		var t Target
-		return t, r.Scan(&t.ID, &t.User, &t.Kind, &t.Endpoint, &t.P256dh, &t.Auth, &t.Preview, &t.Platform, &t.Kinds)
+		return t, r.Scan(&t.ID, &t.User, &t.Kind, &t.Endpoint, &t.P256dh, &t.Auth, &t.Preview, &t.Platform, &t.Kinds, &t.Draws, &t.Ended)
 	})
+}
+
+// DeviceSessionTx is how the person signed in on a device of theirs in the
+// business in scope (uuid.Nil: their own side); "" for one that is no
+// longer theirs: not registered, signed out, or their account locked.
+func DeviceSessionTx(ctx context.Context, tx pgx.Tx, tenant, user, device uuid.UUID) (string, error) {
+	var method string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(taskiem_push_device_method(user_id, device_id), '') FROM push_subscriptions WHERE `+scope(tenant)+` AND user_id = $2 AND id = $3
+		AND kind = $4 AND device_id IS NOT NULL AND NOT taskiem_account_locked(user_id)`, tenantArg(tenant), user, device, App).Scan(&method)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return method, err
 }
 
 // LiveYouTx reports whether the person in scope has a device of their own
@@ -674,6 +735,23 @@ type Payload struct {
 	Business string `json:"business,omitempty"`
 	// Kind is the kind of push (KindBusiness...): the app's channel.
 	Kind string `json:"kind,omitempty"`
+
+	// What a phone draws beside the words (look.go); a browser is not sent
+	// them.
+
+	// In is the side it is for: the person's own business, by name, or "You".
+	In      string   `json:"-"`
+	More    string   `json:"-"`
+	Sign    string   `json:"-"`
+	Who     string   `json:"-"`
+	Face    string   `json:"-"` // a picture's address, good for this person for a while
+	Group   bool     `json:"-"` // the lines are several people's
+	Lines   []Line   `json:"-"`
+	Buttons []Button `json:"-"`
+	Hidden  string   `json:"-"` // said when the words are hidden
+	// Act lets the notification's own Reply and Mark as read act for the
+	// person, in this chat only, on this phone only.
+	Act string `json:"-"`
 }
 
 // cut shortens s to at most n bytes at a letter's edge, with an ellipsis.
@@ -703,9 +781,23 @@ func (p Payload) Encode() []byte {
 
 // For is the payload for a device: with the preview switched off a chat says
 // only that someone wrote, and anything else only that something needs them
-// (an order's or a bill's title can carry a name or an amount).
+// (an order's or a bill's title can carry a name or an amount). A device
+// that does not draw a push itself has the line under the body in it.
 func (p Payload) For(t Target) Payload {
 	if !t.Preview {
+		// Hidden, nothing drawn beside the words says what they no longer do; a
+		// business's face stays with its name.
+		sign := p.Sign
+		if p.Hidden == "" {
+			p.Hidden = hiddenWords[sign]
+		}
+		p.In, p.More, p.Sign, p.Lines, p.Buttons, p.Act, p.Group = "", "", "", nil, nil, "", false
+		if p.Kind != KindBusiness {
+			p.Who, p.Face = "", ""
+		}
+		if sign == SignLock {
+			p.Sign = sign // the account's own: seen as such, its words said or not
+		}
 		switch p.Kind {
 		case "", KindBusiness:
 			p.Body = "New message"
@@ -728,6 +820,12 @@ func (p Payload) For(t Target) Payload {
 		default:
 			p.Title, p.Body = "Taskiem", "Something needs you"
 		}
+		if p.Hidden != "" && p.Kind != KindBusiness {
+			p.Title, p.Body = "Taskiem", p.Hidden
+		}
+	}
+	if p.More != "" && !t.drawsItself() {
+		p.Body, p.More = strings.TrimSpace(p.Body+"\n"+p.More), ""
 	}
 	return p
 }
@@ -747,6 +845,8 @@ type Queued struct {
 	Tag      string
 	Icon     string
 	Attempts int
+	// Look is how a phone draws it (look.go).
+	Look Look
 }
 
 // EnqueueTx queues a push for these members of the business in scope, in the
@@ -769,12 +869,13 @@ func EnqueueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UU
 	if _, err := tx.Exec(ctx, `DELETE FROM push_outbox WHERE `+scope(tenant)+` AND user_id = ANY ($2) AND tag = left($3, 200)`, tenantArg(tenant), users, q.Tag); err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO push_outbox (id, tenant_id, user_id, kind, title, body, link, tag, icon)
-		SELECT gen_random_uuid(), $1, u, $3, left($4, 200), left($5, 1000), $6, left($7, 200), $8
+	tag, err := tx.Exec(ctx, `INSERT INTO push_outbox (id, tenant_id, user_id, kind, title, body, link, tag, icon, look)
+		SELECT gen_random_uuid(), $1, u, $3, left($4, 200), left($5, 1000), $6, left($7, 200), $8, $9::jsonb
 		  FROM unnest($2::uuid[]) AS u
 		 WHERE EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u
-		   AND (s.tenant_id = $1 OR ($1::uuid IS NULL AND s.tenant_id IS NULL)))`,
-		tenantArg(tenant), users, q.Kind, cut(q.Title, 200), q.Body, q.Link, q.Tag, icon)
+		   AND (s.tenant_id = $1 OR ($1::uuid IS NULL AND s.tenant_id IS NULL)))
+		    OR ($1::uuid IS NULL AND $10 AND EXISTS (SELECT 1 FROM taskiem_push_elsewhere()))`,
+		tenantArg(tenant), users, q.Kind, cut(q.Title, 200), q.Body, q.Link, q.Tag, icon, q.Look.Raw(), q.Look.Ended)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
@@ -814,13 +915,16 @@ const Lease = 5 * time.Minute
 func ClaimTx(ctx context.Context, tx pgx.Tx, limit int) ([]Queued, error) {
 	rows, err := tx.Query(ctx, `UPDATE push_outbox SET next_at = now() + make_interval(secs => $2)
 		WHERE id IN (SELECT id FROM push_outbox WHERE next_at <= now() ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, user_id, kind, title, body, link, tag, COALESCE(icon, ''), attempts, sent_to`, limit, Lease.Seconds())
+		RETURNING id, user_id, kind, title, body, link, tag, COALESCE(icon, ''), attempts, sent_to, look`, limit, Lease.Seconds())
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Queued, error) {
 		var q Queued
-		return q, r.Scan(&q.ID, &q.User, &q.Kind, &q.Title, &q.Body, &q.Link, &q.Tag, &q.Icon, &q.Attempts, &q.SentTo)
+		var look []byte
+		err := r.Scan(&q.ID, &q.User, &q.Kind, &q.Title, &q.Body, &q.Link, &q.Tag, &q.Icon, &q.Attempts, &q.SentTo, &look)
+		q.Look = lookOf(look)
+		return q, err
 	})
 }
 

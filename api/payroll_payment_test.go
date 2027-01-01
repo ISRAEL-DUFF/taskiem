@@ -176,6 +176,8 @@ func TestPayrollAfterLocking(t *testing.T) {
 	if !strings.Contains(slip.Text, "Your payslip for November is ready") || !strings.Contains(slip.Text, "/payroll/me/payslips/"+zSlip) || strings.Contains(slip.Text, "₦") {
 		t.Fatalf("payslip notice: %+v", slip)
 	}
+	// And in their bell, which pushes it, with no figures.
+	sameList(t, "the payslip in the bell", bell(t, w.world, userID(t, zainab), "payslip:%"), "Your November payslip is ready | Open it to see your pay | /payroll/me/payslips/"+zSlip)
 	if p := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil); p["payment"].(map[string]any)["words"] != "Paid, 1 not paid" ||
 		lineByName(t, p, "Musa Ali")["reason"] != "Account closed" || p["payment"].(map[string]any)["may_retry"] != true {
 		t.Fatalf("paid some: %v", p["payment"])

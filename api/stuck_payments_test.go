@@ -137,7 +137,7 @@ func TestStuckWithdrawalIsSettledByISwallet(t *testing.T) {
 	if w.state(t, paid) != "paid" || w.movedOut(t, 500_000) != 1 {
 		t.Fatalf("settled as paid: %s, %d on Transactions", w.state(t, paid), w.movedOut(t, 500_000))
 	}
-	w.told(t, "₦5,000 sent to GTBank ••6789.")
+	w.told(t, "₦5,000 sent: To GTBank ••6789")
 	w.refused(t, paid, "again", "", "no stuck payment")
 
 	// "No record" is not believed of a payment sent a moment ago.
@@ -147,7 +147,7 @@ func TestStuckWithdrawalIsSettledByISwallet(t *testing.T) {
 	if w.state(t, gone) != "failed" || w.movedOut(t, 300_000) != 0 {
 		t.Fatalf("settled as never sent: %s", w.state(t, gone))
 	}
-	w.told(t, "₦3,000 could not be sent to GTBank ••6789. Nothing left your wallet")
+	w.told(t, "₦3,000 was not sent: To GTBank ••6789. Nothing left your wallet")
 	if spent := w.tolu.must(200, "GET", "/v1/me/pay-limit", nil)["spent_today_kobo"]; spent != float64(500_000) {
 		t.Fatalf("today's limit holds %v", spent)
 	}
@@ -196,14 +196,14 @@ func TestStuckWithdrawalTheBankNeverConfirmed(t *testing.T) {
 	if w.state(t, first) != "paid" || w.movedOut(t, 200_000) != 1 {
 		t.Fatalf("paid: %s, %d on Transactions", w.state(t, first), w.movedOut(t, 200_000))
 	}
-	w.told(t, "₦2,000 sent to GTBank ••6789.")
+	w.told(t, "₦2,000 sent: To GTBank ••6789")
 	w.sv.SettleOutflow(outs[1].ID, "failed")
 	w.refused(t, second, "they said paid", api.StuckPaid, "not what iswallet's records say")
 	w.settle(t, second, "", api.StuckNotPaid)
 	if w.state(t, second) != "failed" || w.movedOut(t, 210_000) != 0 {
 		t.Fatalf("came back: %s", w.state(t, second))
 	}
-	w.told(t, "₦2,100 did not reach GTBank ••6789: the bank did not take it, and the money is back in your wallet.")
+	w.told(t, "₦2,100 was not sent: To GTBank ••6789. The bank did not take it, and the money is back in your wallet.")
 	// They do not say: only what someone there told us settles it.
 	w.sv.SettleOutflow(outs[2].ID, "unresolved")
 	w.refused(t, third, "the person asked", "", "say what they told you")

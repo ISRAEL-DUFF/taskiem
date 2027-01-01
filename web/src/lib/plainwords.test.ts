@@ -207,6 +207,8 @@ const OWNER_FILES = [
   "lib/orderCard.ts",
   "pages/ChatLinkPage.tsx",
   "pages/Discover.tsx",
+  "pages/Ratings.tsx",
+  "lib/ratings.ts",
   "pages/DiscoverSettings.tsx",
   "pages/YouOrders.tsx",
   "pages/YouAccount.tsx",

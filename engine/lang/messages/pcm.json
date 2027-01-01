@@ -12534,11 +12534,6 @@
       "text": "We never fit talk whether {amount} don reach {to}. Taskiem dey check with the bank; e go count for today limit until then.",
       "reviewed": false
     },
-    "you.pay.push_title": {
-      "text": "Payment",
-      "reviewed": false,
-      "same": true
-    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": false,

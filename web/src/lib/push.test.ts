@@ -609,5 +609,7 @@ describe("the kinds a person is offered", () => {
     expect(offeredKinds([...all], as(["chat.trade", "order.handle"]))).toEqual([...all]);
     expect(offeredKinds([...all], as(["order.handle"]))).toEqual(["customers", "orders", "approvals", "alerts"]);
     expect(offeredKinds([...all], as([]))).toEqual(["orders", "approvals", "alerts"]);
+    // The morning's money, only where the server says they may.
+    expect(offeredKinds([...all], as([]), true)).toEqual(["orders", "approvals", "alerts", "summary"]);
   });
 });

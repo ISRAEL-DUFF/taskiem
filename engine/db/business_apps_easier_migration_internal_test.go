@@ -55,7 +55,7 @@ func TestBusinessAppsEasierMigrationUpDownUp(t *testing.T) {
 		if s := state(); s != (st{columns: 4, results: 22, owner: "taskiem_dispatch"}) {
 			t.Fatalf("round %d, up: %+v", round, s)
 		}
-		if _, err := p.DownTo(ctx, 2439); err != nil {
+		if _, err := p.DownTo(ctx, 2539); err != nil {
 			t.Fatal(err)
 		}
 		if s := state(); s != (st{results: 17, owner: "taskiem_dispatch"}) {

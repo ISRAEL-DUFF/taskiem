@@ -431,6 +431,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 	if err := s.auditEverywhere(ctx, owner, "telegram.bind", map[string]any{"channel": "telegram", "via": "shared_number", "number": whatsapp.MaskNumber(number)}); err != nil {
 		s.Logger.Warn("chat sign-up: audit", "err", err)
 	}
+	s.tellAccount(ctx, owner, "Telegram was linked", atNow("Telegram"), "")
 	s.signupTried(ctx, sc.ch.Name(), "linked", number)
 	return true, say(sc.t("door.tg_joined"))
 }

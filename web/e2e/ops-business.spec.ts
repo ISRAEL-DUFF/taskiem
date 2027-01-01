@@ -73,6 +73,11 @@ test.beforeAll(async ({ browser }) => {
   sql(`INSERT INTO storefront_orders (id, tenant_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, decided_at, created_at)
     SELECT gen_random_uuid(), '${shop}', 'chat', '${stamp}-' || n, sha256(convert_to('${stamp}-' || n, 'UTF8')), CASE WHEN n < 4 THEN 'received' ELSE 'accepted' END, '{}', 'x', 1500000, 'none',
       CASE WHEN n < 4 THEN NULL ELSE now() - n * interval '1 day' END, now() - n * interval '1 day' FROM generate_series(1, 50) n`);
+  // Its month's 100 orders really are taken: the server looks at every shop's
+  // pause every few minutes (api/trust.go), and lifts one that is not so.
+  sql(`INSERT INTO tenant_limits (tenant_id, storefront_orders_monthly, updated_by) VALUES ('${shop}', 100, 'e2e')`);
+  sql(`INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, decided_at, created_at)
+    SELECT gen_random_uuid(), '${shop}', (SELECT id FROM storefronts WHERE tenant_id = '${shop}'), 'order', '${stamp}-m' || n, sha256(convert_to('${stamp}-m' || n, 'UTF8')), 'cancelled', '{}', 'x', 0, 'none', now(), now() FROM generate_series(1, 100) n`);
   support = await enrol(browser, invite(`uche-${stamp}@taskiem.test`, "support"), 390);
   finance = await enrol(browser, invite(`fola-${stamp}@taskiem.test`, "finance"), 1280);
 });

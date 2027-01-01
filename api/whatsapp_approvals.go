@@ -24,6 +24,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/plain"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -401,11 +402,15 @@ func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approv
 			if err != nil {
 				return err
 			}
+			var look *push.Look // an order to finish says its own
 			if title == "" {
 				title, body, link = "Approval waiting: "+name, "Open it to approve or decline.", "/approvals"
+				if look, err = approvalLookTx(ctx, tx, t, name, link); err != nil {
+					return err
+				}
 			}
 			return notices.AddTx(ctx, tx, tenant, []uuid.UUID{t.user}, notices.Notice{Kind: notices.Setup, Level: notices.Warning,
-				Title: title, Body: body, Link: link,
+				Title: title, Body: body, Link: link, Look: look,
 				Group: fmt.Sprintf("approval:%s:%s:%d", t.run, t.step, t.level)})
 		}
 		run, step, level := t.run, t.step, t.level

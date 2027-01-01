@@ -554,6 +554,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/auth/sso/saml/{id}/metadata", s.samlMetadata)
 		r.Get("/signup", s.signupOptions)
 		r.Get("/app/config", s.appConfig)                      // the phone app's config (app_config.go)
+		r.Get("/push/face/{token}", s.pushFace)                // a notification's picture, by its own token (push_draw.go)
+		r.Post("/push/act", s.pushAct)                         // a notification's own Reply and Mark as read
 		r.Get("/chat-links/{code}", s.getChatLinkCard)         // a business's card for its chat link (customer_links.go)
 		r.Get("/saved-files/{token}", s.openSavedFileLink)     // a saved file a message carried, by its link (saved_file_links.go)
 		r.Get("/pay-receipts/{token}/pdf", s.publicPayReceipt) // a payment's receipt sent to the person paid (payments_receipt.go)
@@ -638,6 +640,7 @@ func (s *Server) Handler() http.Handler {
 			s.peopleSafetyRoutes(r)             // the person's standing and appeals (people_safety.go)
 			r.Get("/me/devices", s.listDevices) // Your phones (devices.go)
 			r.Delete("/me/devices/{id}", s.removeDevice)
+			r.Post("/me/sign-out-others", s.signOutOthers) // new_signin.go
 			r.Get("/me/passkeys", s.listPasskeys)
 			r.Post("/me/passkeys/options", s.passkeyRegisterOptions)
 			r.Post("/me/passkeys", s.passkeyRegister)

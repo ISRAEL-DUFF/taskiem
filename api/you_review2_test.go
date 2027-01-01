@@ -284,7 +284,7 @@ func TestYouPaymentEndsTold(t *testing.T) {
 	}
 	tell(1)
 	tell(0)
-	if p := pushed(); len(p) != 1 || !strings.HasPrefix(p[0], "Payment: Not paid") || !strings.Contains(p[0], "₦1,000") {
+	if p := pushed(); len(p) != 1 || p[0] != "₦1,000 was not sent: To Ada Obi Stores. Their Taskiem wallet could not be paid just now: nothing left your wallet. Try again." {
 		t.Fatalf("pushed: %q", p)
 	}
 	if !chatSays("Not paid") {

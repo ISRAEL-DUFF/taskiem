@@ -122,6 +122,11 @@ void main() {
     expect(youRouteOf('/you/orders/b1/MK-1042'), (page: YouPage.order, id: 'b1', ref: 'MK-1042', tool: null));
     expect(youRouteOf('/you/discover/b1'), (page: YouPage.business, id: 'b1', ref: '', tool: null));
     expect(youRouteOf('/you/taskiem'), (page: YouPage.taskiem, id: '', ref: '', tool: null));
+    // From notifications: a payment's receipt, and "Not me".
+    expect(youRouteOf('/you/payments/p1'), (page: YouPage.payment, id: 'p1', ref: '', tool: null));
+    expect(youRouteOf('/you/settings/secure'), (page: YouPage.secure, id: '', ref: '', tool: null));
+    expect(routeOf('/you/settings/secure'), (tab: tabChats, screen: RouteScreen.youPage, id: '/you/settings/secure'));
+    expect(routeOf('/bills/b1?pay=1'), (tab: tabMoney, screen: RouteScreen.bill, id: 'b1?pay=1'));
     expect(youRouteOf('/chat'), isNull);
 
     // In a business's session: over the chats.

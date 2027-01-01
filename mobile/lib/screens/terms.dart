@@ -16,7 +16,7 @@ import '../app/phone.dart' show sentence;
 import '../kit/mobile.dart' show TkFormSheet;
 import '../kit/modal.dart';
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/theme.dart';
 import 'announcement.dart' show NewsLine;
 
@@ -45,7 +45,7 @@ class _TermsLineState extends State<TermsLine> {
   String _answered = '';
 
   Future<void> _open(TermsAsked terms) async {
-    final answered = await showTkSheet<bool>(context, (_) => TermsSheet(auth: widget.auth, terms: terms));
+    final answered = await showTkOpenSheet<bool>(context, (_) => TermsSheet(auth: widget.auth, terms: terms));
     if (answered != true || !mounted) return;
     setState(() => _answered = _key(terms));
     // What is kept on the phone no longer asks either.
@@ -116,8 +116,18 @@ class _TermsSheetState extends State<TermsSheet> {
     second: 'Not now',
     onSecond: _busy ? null : () => unawaited(_answer(false)),
     children: [
-      Text('Taskiem has terms and a privacy notice you have not agreed to yet.', style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text)),
-      Align(alignment: Alignment.centerLeft, child: TkInWords(label: 'Read them', size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: () => unawaited(_read()))),
+      Padding(
+        // In line with the title.
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Taskiem has terms and a privacy notice you have not agreed to yet.', style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text)),
+            const SizedBox(height: 4),
+            TkInWords(label: 'Read them', size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: () => unawaited(_read())),
+          ],
+        ),
+      ),
     ],
   );
 }

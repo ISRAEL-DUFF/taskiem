@@ -185,7 +185,7 @@ function useNamesFit(ref: RefObject<HTMLOListElement | null>, names: string[]): 
 }
 
 /** Stars given, to look at: one label for all five. */
-function Stars({ value }: { value: number }) {
+export function Stars({ value }: { value: number }) {
   return (
     <span className="oc-stars" role="img" aria-label={starsWords(value)}>
       {[1, 2, 3, 4, 5].map((n) => (

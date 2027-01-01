@@ -307,11 +307,20 @@ func TestCustomerMovesAndCancels(t *testing.T) {
 func TestOwnerChangesAndAutoConfirm(t *testing.T) {
 	w := bookingWorld(t, true, "none")
 	ctx := context.Background()
+	// Nobody was asked: it is told, once (BookingConfirmed).
+	var told []string
+	w.orders.BookingConfirmed = func(_ context.Context, _ pgx.Tx, _ uuid.UUID, ord storefront.Order) error {
+		told = append(told, ord.Reference+" "+ord.ServiceName)
+		return nil
+	}
 	ref, _, err := w.book(class, slot(2, 9, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.drain()
+	if len(told) != 1 || told[0] != ref+" "+class.Name {
+		t.Fatalf("confirmed by itself, told: %q", told)
+	}
 	if o := w.order(ref); o.Status != "accepted" {
 		t.Fatalf("confirmed at once: %+v", o)
 	}

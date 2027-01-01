@@ -200,6 +200,9 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			if err := s.queueNotice(ctx, tx, tenant, *note); err != nil {
 				return err
 			}
+			if err := s.tellOwners(ctx, tx, tenant, act, sub); err != nil {
+				return err
+			}
 		}
 		return audit(ctx, tx, tenant, "system", "billing", "billing."+act, sub.PlanID, map[string]any{"from": from, "status": sub.Status})
 	})

@@ -107,13 +107,35 @@ const CARD_WORDS: Record<string, string> = {
   bill: "A bill",
 };
 
+/**
+ * The words without the signs a chat reads as bold, italic, struck out or
+ * code (the server's plain.Unmarked): a notification would show the signs.
+ * Only a pair around words goes: "2*3*4" and "****1234" stay.
+ */
+export function unmarked(text: string): string {
+  for (let was = ""; was !== text; ) {
+    was = text;
+    for (const re of PAIRS) text = text.replace(re, "$1$3");
+  }
+  return text;
+}
+
+/** Each sign's pair: opened before a word, closed after one, on one line. */
+const PAIRS = ["\\*", "_", "~", "`"].map(
+  (m) =>
+    new RegExp(
+      `(^|[^\\p{L}\\p{N}${m}])(${m}{1,${m === "`" ? 3 : 2}})(?![\\s${m}])([^\\n]*?[^\\s${m}])\\2(?![\\p{L}\\p{N}${m}])`,
+      "gmu",
+    ),
+);
+
 /** The notification's line: the first line of the words, or what it is. */
 export function notifyLine(
   m: Pick<LinkMessage, "kind" | "body" | "card" | "attachment">,
 ): string {
   if (m.kind === "card") return CARD_WORDS[m.card?.doc ?? ""] ?? "A document";
   const first =
-    (m.body ?? "")
+    unmarked(m.body ?? "")
       .split("\n")
       .map((l) => l.trim())
       .find(Boolean) ?? "";

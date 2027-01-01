@@ -27,7 +27,7 @@ import { TermsBanner } from "./Signup";
 import { StartSomething } from "./StartSomething";
 import { ProofStep, SwitchList, Switcher, SwitchStep as SwitchStepHere, useSwitch } from "./Switch";
 import { StandingNotice, YouStandingPage } from "./YouStanding";
-import { DataCopyPage, DeleteAccountPage, YouChatsCard, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
+import { DataCopyPage, DeleteAccountPage, SecurePage, YouChatsCard, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
 import { SavedAddresses, YouOrder, YouOrders } from "./YouOrders";
 import { SavedCard } from "./Saved";
 import { SignInWayCallout } from "./SignInWay";
@@ -148,6 +148,7 @@ export function YouApp() {
           <Route path="/g/:code" element={<GroupLinkPage />} />
           <Route path="/you/settings/people" element={<PeoplePrivacyPage />} />
           <Route path="/you/settings/blocked" element={<BlockedPage />} />
+          <Route path="/you/settings/secure" element={<SecurePage />} />
           <Route path="/you/settings/payout" element={<PayoutPage />} />
           <Route path="/you/settings/limit" element={<YouPayLimitPage />} />
           <Route path="/you/wallet" element={<YouMoneyAuth><YouWalletPage /></YouMoneyAuth>} />
@@ -430,6 +431,9 @@ function YouSettings() {
         <button type="button" onClick={() => void logout()}>
           Sign out
         </button>
+        <p className="hint">
+          Someone else signed in as you? <Link to="/you/settings/secure">Secure your account</Link>
+        </p>
       </section>
       <HelpCard />
       <YouPrivacyLinks />

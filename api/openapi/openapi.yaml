@@ -32840,6 +32840,71 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/push/face/{token}:
+    get:
+      operationId: pushFace
+      tags:
+      - Notifications
+      summary: A notification's picture
+      description: 'For the phone drawing a notification, with nobody signed in: the token came in it, is good for a day, and names one picture for one person, served only while that person may see it (a linked business''s logo, a person''s or a group''s photo). 404 for anything else; the phone shows their letters.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/push/act:
+    post:
+      operationId: pushAct
+      tags:
+      - Notifications
+      summary: Answer, or mark as read, from the notification
+      description: 'A chat''s notification''s own Reply and Mark as read, with the app closed: the token came in it, and is good for a week in that one conversation, for the person it was sent to, while the phone it was sent to is still signed in. It goes through the conversation''s own route, so what the person may not do there is refused here the same way. 401 when it no longer stands: open the app.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, do]
+              properties:
+                token:
+                  type: string
+                  maxLength: 200
+                do:
+                  type: string
+                  enum: [reply, read]
+                text:
+                  type: string
+                  maxLength: 4000
+                  description: The reply's words
+                id:
+                  type: string
+                  format: uuid
+                  description: Made by the phone for this reply, so one sent again is not said twice
+      responses:
+        '204':
+          description: Said, or marked as read (a reply marks what was unread as read)
+        default:
+          $ref: '#/components/responses/Error'
   /v1/chat-links/{code}:
     get:
       operationId: getChatLinkCard
@@ -38443,12 +38508,17 @@ paths:
                 platform:
                   type: string
                   enum: [android, ios]
+                draws:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: What the app can draw itself (docs/spec/chat-push.md, "What a phone shows"). 1 on Android, it is sent the data alone, and draws the faces, a chat's messages and the buttons; left out, the phone shows a title and body.
                 kinds:
                   type: [array, 'null']
                   items:
                     type: string
-                    enum: [business, customers, orders, approvals, alerts, you]
-                  description: The kinds of notification the device takes; left out, a new device takes the defaults (all for owners and admins, all but alerts for others; `you` for a person's own device). A business's device never takes `you`, a person's own takes nothing else (400)
+                    enum: [business, customers, orders, approvals, alerts, summary, you]
+                  description: The kinds of notification the device takes; left out, a new device takes the defaults (all but summary for owners and admins, all but alerts and summary for others; `you` for a person's own device). `summary` is the daily money summary, off until turned on and sent only to those who may see the business's money (the answer's summary says so). A business's device never takes `you`, a person's own takes nothing else (400)
                 replaces:
                   type: string
                   maxLength: 2048
@@ -38562,7 +38632,7 @@ paths:
                   type: [array, 'null']
                   items:
                     type: string
-                    enum: [business, customers, orders, approvals, alerts, you]
+                    enum: [business, customers, orders, approvals, alerts, summary, you]
       responses:
         '200':
           description: This person's browsers
@@ -49222,6 +49292,8 @@ paths:
                   type: boolean
                 money:
                   type: boolean
+                balance:
+                  type: boolean
       responses:
         '200':
           description: The settings
@@ -50004,6 +50076,33 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Phone'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/sign-out-others:
+    post:
+      operationId: signOutOthers
+      tags:
+      - Authentication
+      summary: Sign out everywhere else
+      description: Ends every other session of the person, on each phone and browser, in every business and on their own side; the one asking stays. Audited as `auth.signout_everywhere`.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signed_out]
+                properties:
+                  signed_out:
+                    type: integer
+                    description: How many sessions ended
         default:
           $ref: '#/components/responses/Error'
   /v1/me/devices/{id}:
@@ -81842,12 +81941,15 @@ components:
     YouNotifications:
       type: object
       additionalProperties: false
-      required: [messages, updates, offers, people, requests, groups, money]
+      required: [messages, updates, offers, people, requests, groups, money, balance]
       description: Which pushes the person's own devices get.
       properties:
         money:
           type: boolean
-          description: Money came into their own Taskiem wallet ("Money in"). How a withdrawal ended and a change to their bank account are always told.
+          description: Money came into their own Taskiem wallet, or a payment from it went through. One that did not go, how a withdrawal ended and a change to their bank account are always told.
+        balance:
+          type: boolean
+          description: A notification of money that came in also says their wallet's balance. Off until they turn it on.
         groups:
           type: boolean
           description: A message in one of their groups (push kind group; an invite to a group is a request, kind group_invite).
@@ -86787,7 +86889,7 @@ components:
           type: array
           items:
             type: string
-            enum: [business, customers, orders, approvals, alerts, you]
+            enum: [business, customers, orders, approvals, alerts, summary, you]
           description: The kinds of notification it takes
         label:
           type: string
@@ -86815,6 +86917,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PushDevice'
+        summary:
+          type: boolean
+          description: True when the person may see this business's money, so a device may also take the kind `summary` (the daily money summary, off until turned on); it is not one of kinds
         max:
           type: integer
         kinds:

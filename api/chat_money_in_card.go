@@ -124,6 +124,9 @@ func ShowMatchedFrom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int64, e
 // Considered hook. Nothing for a business with chat tools off.
 func (s *Server) MoneyInConsidered(ctx context.Context, tenant, entryID uuid.UUID) {
 	s.retryRefunds(ctx, tenant) // refunds waiting for money in the wallet
+	if err := s.tellDeposit(ctx, tenant, entryID); err != nil {
+		s.Logger.Warn("telling a business of a deposit", "tenant", tenant, "entry", entryID, "err", err)
+	}
 	if err := s.moneyInCards(ctx, tenant, entryID); err != nil {
 		s.Logger.Warn("chat: the money-in card", "tenant", tenant, "entry", entryID, "err", err)
 	}

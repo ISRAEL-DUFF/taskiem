@@ -329,7 +329,13 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	}
 	role := chi.URLParam(r, "role")
 	p := principalFrom(r.Context())
+	was := workBefore{}
 	err = s.tx(r, func(tx pgx.Tx) error {
+		held, err := heldRolesTx(r.Context(), tx, p.TenantID, user)
+		if err != nil {
+			return err
+		}
+		was[user] = wasIn{roles: held}
 		if err := mayTakeRoles(r.Context(), tx, p, user, []string{role}); err != nil {
 			return err
 		}
@@ -351,15 +357,18 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 			AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`, user); err != nil {
 			return err
 		}
-		if err := push.DropOrphansTx(r.Context(), tx, user); err != nil {
+		off, err := push.DropOrphansTx(r.Context(), tx, user)
+		if err != nil {
 			return err
 		}
+		was.took(user, off)
 		return auditTx(r, tx, "member.revoke", user.String(), map[string]any{"role": role})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWork(r.Context(), p.TenantID, p.UserID, was)
 	w.WriteHeader(http.StatusNoContent)
 }
 

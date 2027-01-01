@@ -242,6 +242,19 @@ func (s *Server) waVerifyCode(ctx context.Context, user uuid.UUID, code, channel
 	if err := s.auditEverywhere(ctx, user, "whatsapp.bind", map[string]any{"number": whatsapp.MaskNumber(*number), "channel": channel, "ip": ip}); err != nil {
 		return *number, err
 	}
+	said, more := "", ""
+	switch {
+	case before == nil:
+		said = "A WhatsApp number was linked"
+	case *before != *number:
+		said = "Your WhatsApp number was changed"
+	}
+	if removed {
+		more = "Your PIN was removed with the old one"
+	}
+	if said != "" {
+		s.tellAccount(ctx, user, said, atNow(whatsapp.MaskNumber(*number)), more)
+	}
 	if removed {
 		return *number, s.auditEverywhere(ctx, user, "whatsapp.pin.remove", map[string]any{"reason": "number_changed", "channel": channel, "ip": ip})
 	}
@@ -265,10 +278,16 @@ func (s *Server) unbindWhatsApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The PIN goes with the number: a new number starts without one.
-	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_wa_pin_remove($1)`, p.UserID); err != nil {
+	var had bool
+	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_wa_pin_remove($1)`, p.UserID).Scan(&had); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	more := ""
+	if had {
+		more = "Your PIN was removed with it"
+	}
+	s.tellAccount(r.Context(), p.UserID, "Your WhatsApp number was removed", whereWhen(r), more)
 	if err := s.auditEverywhere(r.Context(), p.UserID, "whatsapp.unbind", map[string]any{"number": whatsapp.MaskNumber(*number), "channel": "web", "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return

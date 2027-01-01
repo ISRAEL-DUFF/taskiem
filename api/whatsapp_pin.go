@@ -144,11 +144,17 @@ func (s *Server) setWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 	if !s.proveFactor(w, r, req.factorProof, "whatsapp.pin") {
 		return
 	}
+	was, err := s.waPinInfo(r.Context(), p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// It pays at once (pin_me.go).
 	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, p.UserID, hashPassword(req.Pin)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, pinSaid(was.Set), whereWhen(r), "")
 	if err := s.auditEverywhere(r.Context(), p.UserID, "whatsapp.pin.set", map[string]any{"channel": "web", "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -178,6 +184,7 @@ func (s *Server) removeWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no PIN is set")
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, "Your PIN was removed", whereWhen(r), "")
 	if err := s.auditEverywhere(r.Context(), p.UserID, "whatsapp.pin.remove", map[string]any{"channel": "web", "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return

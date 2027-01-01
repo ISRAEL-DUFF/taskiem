@@ -92,6 +92,7 @@ class ChatHeadBar extends StatelessWidget {
     this.typing = false,
     this.actions = const [],
     this.onBack,
+    this.backLabel = 'Back to the chats',
     this.onMore,
     this.onAvatar,
   });
@@ -112,6 +113,9 @@ class ChatHeadBar extends StatelessWidget {
   /// Buttons before the menu (search).
   final List<Widget> actions;
   final VoidCallback? onBack;
+
+  /// Where back goes, for a screen reader.
+  final String backLabel;
 
   /// A 38 px round button of the head, on the card's colour
   /// (docs/spec/mobile-app-look.md, "The chat").
@@ -160,7 +164,7 @@ class ChatHeadBar extends StatelessWidget {
           TapArea(
             child: Semantics(
               button: true,
-              label: 'Back to the chats',
+              label: backLabel,
               child: TkPress(
                 onTap: onBack ?? () => Navigator.of(context).maybePop(),
                 child: SizedBox(width: 34, height: 40, child: Center(child: TkIcon('back', size: 24, stroke: 2, color: t.text))),

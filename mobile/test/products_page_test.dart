@@ -11,6 +11,8 @@ import 'package:taskiem/api/api.g.dart' show ChatAction;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/price_lists_page.dart' show PriceListsPage;
 import 'package:taskiem/chat/bills_page.dart' show BillsPage;
+import 'package:taskiem/chat/ratings_page.dart';
+import 'package:taskiem/chat/transactions_page.dart' show MoneyTransactionsPage;
 import 'package:taskiem/chat/taskiem.dart' show appPageOf;
 import 'package:taskiem/chat/products_page.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
@@ -327,6 +329,8 @@ void main() {
     final f = Fixture('chats');
     final auth = f.auth();
     expect(appPageOf(auth, '/bills'), isA<BillsPage>());
+    expect(appPageOf(auth, '/ratings'), isA<RatingsPage>());
+    expect(appPageOf(auth, '/money/transactions'), isA<MoneyTransactionsPage>());
     expect(appPageOf(auth, '/no-such-page'), isNull);
   });
 }

@@ -139,6 +139,10 @@ type Orders struct {
 	// could no longer take it. nil tells nothing; a failure is the hook's
 	// own.
 	RefundDue func(ctx context.Context, tenant uuid.UUID, ord Order, late int64)
+	// BookingConfirmed hears, in the transaction that confirms it, of a
+	// booking its workflow confirmed with nobody asked (Availability's
+	// AutoConfirm). nil tells nothing.
+	BookingConfirmed func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord Order) error
 	// Started hears of an order whose run has just started (the Taskiem
 	// chat's page order card, api/chat_page_order.go); nil tells nothing.
 	// A failure is the hook's own: the order goes on.
@@ -1889,6 +1893,18 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			// A booking declined or cancelled frees its slot.
 			if (ord.Kind == "booking" || ord.Kind == "hire" || ord.Kind == "space" || ord.Kind == "tickets" || ord.Kind == "class") && (next == "declined" || next == "cancelled" || next == "refund_due") {
 				if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, reference); err != nil {
+					return err
+				}
+			}
+		}
+		// One paid already stays paid: it is confirmed all the same.
+		if decision == "accept" && ord.Kind == "booking" && o.BookingConfirmed != nil && (next != ord.Status || next == "paid") && strings.HasPrefix(actor, "workflow:") {
+			sf, err := Get(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			if sf.Availability.AutoConfirm {
+				if err := o.BookingConfirmed(ctx, tx, tenant, ord); err != nil {
 					return err
 				}
 			}

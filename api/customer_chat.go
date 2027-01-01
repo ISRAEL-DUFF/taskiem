@@ -24,6 +24,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/notices"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/voice"
@@ -356,8 +357,10 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 // in the message's own transaction, which also queues its push (migration
 // 00446). WhatsApp is not told: the customer's own chat is the business's.
 // Nothing of theirs is copied (their words, their number, the name the
-// business keeps for them, all kept sealed): the bell and the push would
-// keep it in the clear. The chat, opened, says who.
+// business keeps for them, all kept sealed): the bell and the queue would
+// keep it in the clear. A phone's notification says who and what, opened
+// only as it is sent (push_draw.go), and not at all on a device that hides
+// the words.
 func (s *Server) tellCustomerMessageTx(ctx context.Context, tx pgx.Tx, tenant, chat uuid.UUID) error {
 	var muted bool
 	if err := tx.QueryRow(ctx, `SELECT muted FROM customer_conversations WHERE id = $1`, chat).Scan(&muted); err != nil || muted {
@@ -374,7 +377,7 @@ func (s *Server) tellCustomerMessageTx(ctx context.Context, tx pgx.Tx, tenant, c
 		}
 	}
 	return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: "A customer wrote", Many: "A customer wrote {n} messages",
-		Link: "/chat?with=c-" + chat.String(), Group: "customer:" + chat.String()})
+		Link: "/chat?with=c-" + chat.String(), Group: "customer:" + chat.String(), Look: &push.Look{Chat: true}})
 }
 
 // --- the API ---

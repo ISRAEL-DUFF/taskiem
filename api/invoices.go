@@ -545,6 +545,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
 	go s.runPayrollFunds(ctx)
+	// The morning's reminders of what is due (due_told.go).
+	go s.runDue(ctx)
 	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
 	go s.runMoneyWeek(ctx)
 	// The day's order card, its record at day end and the busy summaries (order_days.go).

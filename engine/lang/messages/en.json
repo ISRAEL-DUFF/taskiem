@@ -14124,11 +14124,6 @@
       "reviewed": true,
       "context": "On You, a payment from the person's wallet whose end the bank has not said yet: amount, and who it was for"
     },
-    "you.pay.push_title": {
-      "text": "Payment",
-      "reviewed": true,
-      "context": "The title of a push on You telling how a payment from the person's wallet ended"
-    },
     "button.start_something": {
       "text": "Start something",
       "reviewed": true,

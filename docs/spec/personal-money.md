@@ -46,7 +46,7 @@ From a survey of the code (5 December 2026).
 | Saved things, Smartos | `saved*.go` | **Yes**; Mine is already the person's, Smarto routes added | |
 | PIN, fingerprint, passkey to pay | `payments_pin.go`, `payments_fingerprint.go` | **Yes** (gaps fixed: §6) | |
 | Receipt PDF and public link | `payments_receipt.go` ("Sent with Taskiem by <business>") | **Yes**, "Sent with Taskiem by <person's name>" | |
-| Money received told | digest, Today card | **Yes**: a push "₦20,000 came in from Chidi Okeke" | A person has no digest or Today |
+| Money received told | digest, Today card | **Yes**: a push "₦20,000 received", "From Chidi Okeke" (the balance only when turned on) | A person has no digest or Today |
 | Withdraw to bank | `receive_money.go` withdraw (owner, two owners over an amount) | **Yes**, to their own saved bank account only | One owner |
 | Auto transfers (sweep) | `receive_money_sweep.go` | Later (§10) | |
 | Pay several people, pay my list | `payment_batches.go`, `pay_collect.go` | Later (§10) | |

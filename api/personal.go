@@ -65,6 +65,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`POST /v1/me/saved/group|PUT /v1/me/saved/[^/]+/parts|POST /v1/me/saved/[^/]+/ungroup|POST /v1/me/saved/suggestions/(group|dismiss)|(GET|POST) /v1/me/payments/[^/]+/add-to-saved|` +
 	`(GET|POST) /v1/me/fingerprint|POST /v1/me/fingerprint/code|DELETE /v1/me/fingerprint/[^/]+|` +
 
+	`POST /v1/me/sign-out-others|` + // new_signin.go
 	`GET /v1/me/storefront-orders|POST /v1/me/storefront-orders/confirm)$`)
 
 // discoverPersonRoutes are Discover's routes for a person (discover.go,
@@ -114,12 +115,22 @@ func (s *Server) signinDeviceKey(w http.ResponseWriter, r *http.Request, bearer 
 	if k := deviceHashOf(r, uuid.Nil); k != nil {
 		return k
 	}
+	hash := func(v string) []byte {
+		h := sha256.Sum256([]byte("web:" + v))
+		return h[:]
+	}
+	// Given one already while this sign-in is answered.
+	for _, c := range w.Header().Values("Set-Cookie") {
+		if v, ok := strings.CutPrefix(c, deviceCookie+"="); ok {
+			v, _, _ = strings.Cut(v, ";")
+			return hash(v)
+		}
+	}
 	v := newToken()
 	//nolint:gosec // Secure is configuration: off only for plain-HTTP local development.
 	http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: v, Path: "/", HttpOnly: true, Secure: s.SecureCookies,
 		SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 60 * 60})
-	h := sha256.Sum256([]byte("web:" + v))
-	return h[:]
+	return hash(v)
 }
 
 // sessionDeviceKey is the device the request's session is on.

@@ -34,6 +34,7 @@ export function settingsGroups(me: Me, can: (permission: string) => boolean): Se
       label: "Customers",
       items: [
         { to: "/settings/customers", label: "Customer chats", icon: "chat", show: can("order.handle") || can("storefront.manage") },
+        { to: "/ratings", label: "Ratings", icon: "star", show: can("order.handle") || can("storefront.manage") },
         { to: "/settings/discover", label: "Discover", icon: "search", show: can("storefront.manage") },
       ],
     },
@@ -70,7 +71,7 @@ export function settingsSide(groups: SettingsGroup[]): SettingsEntry[] {
 /** Whether the page at pathname is one of Settings'. */
 export function inSettings(pathname: string, me: Me): boolean {
   if (me.schools && pathname.startsWith("/settings/schools")) return false;
-  return /^\/(settings|support-access|audit|reports)(\/|$)/.test(pathname);
+  return /^\/(settings|support-access|ratings|audit|reports)(\/|$)/.test(pathname);
 }
 
 /** The settings page whose row is lit: the closest above the address. */

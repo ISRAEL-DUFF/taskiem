@@ -27,6 +27,7 @@ import {
 import { assert, passkeysSupported } from "../passkeys";
 import { ErrorBox, Field, Items, PageHeader, PasswordInput, Row, Skeleton, useAction, useLoad } from "../ui";
 import { ChatAvatar } from "./ChatAvatar";
+import { useConfirm } from "./ConfirmSheet";
 import { ProofStep } from "./Switch";
 import { CodeField, useCountdown } from "./WayIn";
 
@@ -141,6 +142,83 @@ export function YouNotificationsCard() {
       {n && <p className="hint">{NOTIFY_OFF_WORDS}</p>}
       <YouBrowserPush />
     </section>
+  );
+}
+
+/**
+ * Someone signed in and it was not the person (a new sign-in's notification,
+ * "Not me"): one press signs every other phone and browser out, then what
+ * else to change.
+ */
+export function SecurePage() {
+  const { me } = useAuth();
+  const { confirm, node } = useConfirm();
+  const [done, setDone] = useState<number>();
+  const act = useAction();
+  const email = me?.user?.email_placeholder ? null : me?.user?.email;
+  const signOut = async () => {
+    const yes = await confirm({
+      title: "Sign out everywhere else?",
+      body: "Every other phone and browser signed in as you is signed out, in all your businesses. This browser stays signed in.",
+      ok: "Sign them out",
+    });
+    if (yes) void act.run(async () => setDone((await post<{ signed_out: number }>("/v1/me/sign-out-others")).signed_out), false);
+  };
+  return (
+    <>
+      <PageHeader title="Secure your account" description="If a sign-in was not you, start with the first." />
+      {node}
+      <section className="card" data-testid="secure-account">
+        <div className="setting-line">
+          <div className="grow">
+            <strong>{done === undefined ? "Sign out everywhere else" : "Signed out everywhere else"}</strong>
+            <div className="sub" role="status">
+              {done === undefined
+                ? "Every other phone and browser. This one stays signed in."
+                : done === 0
+                  ? "No other phone or browser was signed in."
+                  : "Only this browser is signed in now."}
+            </div>
+          </div>
+          {done === undefined && (
+            <button type="button" className="danger" disabled={act.busy} onClick={() => void signOut()} data-testid="secure-sign-out">
+              Sign them out
+            </button>
+          )}
+        </div>
+        <ErrorBox error={act.error} />
+        <div className="setting-line">
+          <div className="grow">
+            <strong>Change your PIN</strong>
+            <div className="sub">If someone may know it.</div>
+          </div>
+          <Link className="button" to={me?.personal ? "/you/settings" : "/account"}>
+            Open<span className="sr-only"> your PIN</span>
+          </Link>
+        </div>
+        {email && (
+          <div className="setting-line">
+            <div className="grow">
+              <strong>Set a new password</strong>
+              <div className="sub">We email you a link.</div>
+            </div>
+            <Link className="button" to="/forgot-password">
+              Open<span className="sr-only"> a new password</span>
+            </Link>
+          </div>
+        )}
+        <div className="setting-line">
+          <div className="grow">
+            <strong>Ask for help</strong>
+            <div className="sub">A person at Taskiem answers.</div>
+          </div>
+          <Link className="button" to="/you/help">
+            Open<span className="sr-only"> help</span>
+          </Link>
+        </div>
+      </section>
+      <p className="hint">Taskiem never asks for your PIN, your password or a sign-in code in a chat or on a call.</p>
+    </>
   );
 }
 

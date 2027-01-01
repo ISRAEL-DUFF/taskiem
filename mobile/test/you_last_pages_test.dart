@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -46,12 +47,36 @@ void main() {
   testWidgets('notifications: every kind with its icon and switch', (t) async {
     phone(t, 1300);
     final api = Api();
-    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true};
+    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, 'balance': false};
     await show(t, YouNotificationsPage(auth: api.auth()));
-    for (final w in ['Messages', 'Updates', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in']) {
+    for (final w in ['Messages', 'Updates', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in', 'Show my balance']) {
       expect(find.text(w), findsOneWidget);
     }
     await looks(t, 'you-notifications');
+    // Off until turned on; turning it on says only that.
+    api.routes['PUT /v1/me/notifications'] = (r) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, ...api.body(r)};
+    await press(t, find.text('Show my balance'));
+    expect(api.body(api.sent('PUT', '/v1/me/notifications').single), {'balance': true});
+    await drain(t);
+  });
+
+  testWidgets('"Not me" on a new sign-in: everywhere else is signed out, asked first; then what else to change', (t) async {
+    phone(t, 900);
+    final api = Api();
+    api.routes['POST /v1/me/sign-out-others'] = (_) => {'signed_out': 2};
+    final auth = api.auth();
+    await show(t, Builder(builder: (context) => Center(child: GestureDetector(onTap: () => openYouPage(context, auth, youRouteOf('/you/settings/secure')!, open: (_, {draft = '', notice, tool}) async {}), child: const Text('go')))));
+    await press(t, find.text('go'));
+    expect(find.text('Change your PIN'), findsOneWidget);
+    await looks(t, 'you-secure');
+    await press(t, find.text('Sign out everywhere else'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), isEmpty, reason: 'asked first');
+    await press(t, find.text('Not now'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), isEmpty);
+    await press(t, find.text('Sign out everywhere else'));
+    await press(t, find.text('Sign them out'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), hasLength(1));
+    expect(find.text('Only this phone is signed in now'), findsOneWidget);
     await drain(t);
   });
 
@@ -60,7 +85,7 @@ void main() {
     final api = Api();
     var ok = false;
     api.routes['GET /v1/me/notifications'] = (_) => ok
-        ? {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true}
+        ? {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, 'balance': false}
         : answer({'error': 'Something went wrong. Try again.'}, 500);
     await show(t, YouNotificationsPage(auth: api.auth()));
     expect(find.text('Couldn’t load your notifications'), findsOneWidget);
@@ -197,18 +222,51 @@ void main() {
     await press(t, find.text('Send')); // it did not go: the same question, with the same id
     expect(asked, List.filled(2, {'text': 'Order T10032 was not sent', 'about': 'orders', 'from': 'app', 'client_id': (asked.first as Map)['client_id']}));
     expect((asked.first as Map)['client_id'], hasLength(36));
+    expect(find.text('Taskiem support'), findsOneWidget);
     expect(find.text('Question 1042'), findsOneWidget);
-    expect(find.text('Answered.'), findsOneWidget);
+    expect(find.text('Answered'), findsOneWidget);
+    expect(find.textContaining('Never write a password'), findsOneWidget);
     await looks(t, 'help-question');
+    // Nothing written: nothing sent.
+    await press(t, find.bySemanticsLabel('Send'));
+    expect(asked, hasLength(2));
     await typeIn(t, find.byKey(const ValueKey('help-more')), 'Thank you');
-    await press(t, find.text('Send'));
-    await press(t, find.text('Send'));
+    await press(t, find.bySemanticsLabel('Send'));
+    expect(find.widgetWithText(TextField, 'Thank you'), findsOneWidget, reason: 'kept to send again');
+    await looks(t, 'help-question-wrong');
+    await press(t, find.bySemanticsLabel('Send'));
     expect(asked.sublist(2), List.filled(2, {'text': 'Thank you', 'client_id': (asked.last as Map)['client_id']}));
     expect((asked.last as Map)['client_id'], isNot((asked.first as Map)['client_id']));
     expect(find.text('Thank you'), findsOneWidget);
+    expect(find.text('We answer by 19 Nov, 11:00'), findsOneWidget);
+    // Their answer comes in by itself while it is open; a miss says nothing.
+    api.routes['GET /v1/me/support/1042'] = (_) => answer({'error': 'try again'}, 502);
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('Thank you'), findsOneWidget);
+    expect(find.textContaining('Couldn’t load'), findsNothing);
+    api.routes['GET /v1/me/support/1042'] = (_) => one(state: 'closed', more: [
+      {'id': 'm3', 'at': '2026-11-17T10:00:00Z', 'mine': true, 'text': 'Thank you'},
+      {'id': 'm4', 'at': '2026-11-17T10:05:00Z', 'mine': false, 'text': 'You are welcome.'},
+    ]);
+    await t.pump(const Duration(seconds: 16));
+    await settle(t);
+    expect(find.text('You are welcome.'), findsOneWidget);
+    expect(find.text('Closed. Write to open it again.'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Back to Help'));
     expect(find.text('Order T10032 was not sent'), findsOneWidget);
     await looks(t, 'help');
+    await drain(t);
+  });
+
+  testWidgets('a question that could not be read: said, and asked for again', (t) async {
+    phone(t, 844);
+    final api = Api();
+    api.routes['GET /v1/me/support/1042'] = (_) => answer({'error': 'try again'}, 502);
+    await show(t, HelpCaseScreen(auth: api.auth(), id: 1042, now: () => at));
+    expect(find.text('Couldn’t load your question'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send'), findsNothing);
+    await looks(t, 'help-question-none');
     await drain(t);
   });
 

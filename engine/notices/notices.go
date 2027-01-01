@@ -15,6 +15,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/plain"
+	"github.com/israel-duff/taskiem/engine/push"
 )
 
 // Levels.
@@ -77,6 +80,9 @@ type Notice struct {
 	Group string
 	Run   *uuid.UUID
 	Alert *uuid.UUID
+	// Look is how a phone's notification of it is drawn, and its words
+	// there when they are not the bell's (push.Look); nil: the bell's words.
+	Look *push.Look
 }
 
 // AddTx gives n to each of users in tx (the tenant in scope): a new item,
@@ -102,12 +108,12 @@ func AddTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.UUID, 
 			continue
 		}
 		seen[u] = true
-		if _, err := tx.Exec(ctx, `INSERT INTO notifications (id, tenant_id, user_id, kind, level, title, body, link, group_key, run_id, alert_id)
-			VALUES ($1, $2, $3, $4, $5, left($6, 200), left($7, 1000), NULLIF(left($8, 500), ''), left($9, 200), $10, $11)
+		if _, err := tx.Exec(ctx, `INSERT INTO notifications (id, tenant_id, user_id, kind, level, title, body, link, group_key, run_id, alert_id, look)
+			VALUES ($1, $2, $3, $4, $5, left($6, 200), left($7, 1000), NULLIF(left($8, 500), ''), left($9, 200), $10, $11, $13::jsonb)
 			ON CONFLICT (tenant_id, user_id, group_key) WHERE read_at IS NULL DO UPDATE SET
 			  count = notifications.count + 1, title = left(replace($12, '{n}', (notifications.count + 1)::text), 200),
-			  body = EXCLUDED.body, link = EXCLUDED.link, level = EXCLUDED.level, run_id = EXCLUDED.run_id, alert_id = EXCLUDED.alert_id, updated_at = now()`,
-			uuid.Must(uuid.NewV7()), tenant, u, n.Kind, n.Level, n.Title, n.Body, n.Link, n.Group, n.Run, n.Alert, many); err != nil {
+			  body = EXCLUDED.body, link = EXCLUDED.link, level = EXCLUDED.level, run_id = EXCLUDED.run_id, alert_id = EXCLUDED.alert_id, look = EXCLUDED.look, updated_at = now()`,
+			uuid.Must(uuid.NewV7()), tenant, u, n.Kind, n.Level, n.Title, n.Body, n.Link, n.Group, n.Run, n.Alert, many, n.Look.Raw()); err != nil {
 			return err
 		}
 	}
@@ -143,7 +149,10 @@ func ListTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, unread bool, before 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var it Item
-		return it, r.Scan(&it.ID, &it.Kind, &it.Level, &it.Title, &it.Body, &it.Link, &it.Count, &it.RunID, &it.CreatedAt, &it.UpdatedAt, &it.ReadAt)
+		err := r.Scan(&it.ID, &it.Kind, &it.Level, &it.Title, &it.Body, &it.Link, &it.Count, &it.RunID, &it.CreatedAt, &it.UpdatedAt, &it.ReadAt)
+		// The words are often a chat app's too, with its *bold*.
+		it.Title, it.Body = plain.Unmarked(it.Title), plain.Unmarked(it.Body)
+		return it, err
 	})
 }
 

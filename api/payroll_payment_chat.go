@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -358,6 +359,12 @@ func (s *Server) sendPayslipItem(ctx context.Context, it whatsapp.OutboxItem, ne
 	if it.Channel == "web" {
 		if s.keepHistory(ctx, it.Tenant, it.User, "web", false, "payslip", payslipCardText(news.Payslip, news.Period), nil) == uuid.Nil {
 			return fmt.Errorf("%w: not kept", whatsapp.ErrNothingToSend)
+		}
+		// And in their bell, which pushes it to their phones.
+		if err := s.tenantTx(ctx, it.Tenant, func(tx pgx.Tx) error {
+			return notices.AddTx(ctx, tx, it.Tenant, []uuid.UUID{it.User}, payslipNotice(news.Payslip, news.Period))
+		}); err != nil {
+			s.Logger.Warn("payroll: a payslip in the bell", "tenant", it.Tenant, "err", err)
 		}
 		return nil
 	}

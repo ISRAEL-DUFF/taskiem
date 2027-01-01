@@ -554,3 +554,66 @@ words) or in the metrics: `taskiem_push_total{result="failed"}` rising.
 ## A person's own side (2026-11-17)
 
 A person's devices can also be registered with no business, from a personal session or with `?side=you` from a business session, on the same `/v1/me/push` routes. They take one kind, `you` (a business's message in the person's chat with it on You, and its order updates there), open `/you/chats/{id}`, carry no `business` in the payload, and stay whatever businesses the person is in. While a person has such a live device, the browser chat's "answered you" SMS does not go. See [Taskiem for everyone, §9 and its review fixes](taskiem-for-everyone.md#as-built-stage-2-review-fixes-links-billing-push) (migration 00460).
+
+## Chat marks taken off (2026-12-31)
+
+The words of a push are often the ones a chat app is sent too, with WhatsApp's marks (`*bold*`, `_italic_`, `~struck~`, `` `code` ``), and a phone showed the marks as they are ("\*Rivers Foods\* ordered…"). They are taken off where every push is built (`drainPushOf`) and where the bell is read (`notices.ListTx`), so an item kept before this is clean too; the browser's own notification from an open page does the same (`unmarked` in `web/src/lib/chatNotify.ts`). The rule is `plain.Unmarked`: only a pair around words goes, so `2*3*4`, `my_file_name` and `****1234` stay. Chat apps and Taskiem's own chat still get the marks.
+
+## What a phone shows (2026-12-31)
+
+As drawn and agreed with the founder (five boards: a lock screen, chats, iPhone, words hidden, money and security).
+
+**The words.** An order says who and how much, then what ("New order from Rivers Foods", "₦84,000 · 3 Basket of tomatoes, 2 Bag of onions"); a bill its amount and day; an approval its amount, what and who asked. Money says the amount first ("₦45,000 received", "From Chidi Okafor"; "₦12,500 sent"; "₦8,000 was not sent … The money is still in your wallet."). A message says what came with it ("📷 Photo"). Made in `api/push_words.go` and `api/money_words.go`.
+
+**What travels with them** (`engine/push/look.go`, `Look`, kept in `push_outbox.look` and `notifications.look`, migration 02420): whose face it shows, the line icon when it is nobody's, and buttons. Buttons only open a page: nothing is paid, approved or accepted from a notification. What is sealed (a customer's name and words, a payer's name, a person's messages) is never kept there; it is opened as the push is sent (`drawChatTx`, `depositPayers`).
+
+**Android draws it itself** (`mobile/android/.../Notes.kt`). A phone that can says so when it registers (`draws: 1`); it is then sent data only, and `TaskiemMessaging` draws it unless the app is in front. A phone with an older app, every iPhone and every browser get a title and words as before.
+- A chat is one notification: its unread messages (six at most), who wrote each in a group, the person's photo or the business's logo (else initials in the app's own colours), **Reply** and **Mark as read**.
+- Android's own rule: only a conversation (Android 11 and later) puts the round picture first with Taskiem's mark on it. For money, orders, bills, approvals and sign-ins Taskiem's mark is at the left and the picture at the right.
+- Reply and Mark as read go to `POST /v1/push/act` with a token signed for that conversation, person and phone, good for a week. Each use checks again what the page would: still a member, still allowed, the phone still signed in. On Android 12 and later the phone must be unlocked. A reply that did not go is never lost: a notification keeps its words, with Try again when trying can help.
+- A picture is read from `GET /v1/push/face/{token}`, good for a day.
+- Opening a chat, or coming back to it, clears its notification; signing out clears them all, with the chats' names Android kept.
+- Two more channels: "Your money" and "Sign-ins and security".
+
+**Money coming into a business's wallet** (`tellDeposit`) is told to whoever may see its invoices, once a deposit; more the same day, before the first is read, are one notice that adds them up ("6 payments received", "₦214,000 in all since 8:00"). A payment for an order between businesses is told as the order's, not here too.
+
+**A new sign-in** (`tellNewSignin`): when someone already signed in elsewhere signs in from a phone or browser not seen before, their other devices are told, with **It was me** and **Not me**. Not me opens `/you/settings/secure` (Secure your account), where `POST /v1/me/sign-out-others` signs every other session out.
+
+**What a person chooses** (You › Settings › Notifications): Money coming in, and **Show my balance**, off until turned on. Payments that did not go and new sign-ins are always told. Words hidden on a device: the same words as before ("A customer wrote").
+
+**Not built yet: iPhone.** The same words come as plain notifications. Faces, Reply and Mark as read there need a notification service extension and categories, built and tried on a Mac.
+
+**To try on a real Android phone** (nothing here can): a chat with two unread messages on a locked phone; Reply from it, and with no connection; Mark as read; a deposit; a payment that fails; a sign-in from another browser, then Not me.
+
+### Ten more (2026-12-31)
+
+As drawn and agreed (eight boards). Each is in the bell too, which pushes it (`taskiem_push_from_notice`), but for the account's own changes, being removed from a business and the daily summary, which are pushes alone. Emails and chat messages of the same news go as before.
+
+| What | Who is told | When | Switch |
+| --- | --- | --- | --- |
+| A password, PIN, passkey, authenticator app, phone number, or linked WhatsApp number or Telegram changed (`tellAccount`, `api/account_told.go`) | The person | At once | Always |
+| A role changed, or no longer in a business (`tellWork`) | The person, unless they did it themselves | At once | Always |
+| Money a business sent: a payment, a bill, a list, a withdrawal (`TellMoneyOut`, `MoneyRunEnded`, `api/money_out_told.go`) | Whoever may see its invoices, and who asked for it (an owner's own account: owners) | Within seconds; the day's not read yet are one notice that adds them up; a list paid together is told once, when its last one ended | Orders and money; one that did not go, or is not confirmed: always |
+| A payment not approved | Who asked for it | At once | Always |
+| A bill due tomorrow; a bill late (`api/due_told.go`) | Who may pay or manage bills | 09:00 in Lagos (until noon), each once for its due day | Orders and money |
+| An invoice not paid | Who manages invoices | 09:00 the day after it was due, once | Orders and money |
+| A booking confirmed by itself (`api/shop_told.go`) | Who handles orders | At once | Orders and money |
+| A rating | Who handles orders | At once; more before the first is read are one notice with their average | Customers |
+| A payslip | The employee | When it is sent | Orders and money |
+| The Taskiem plan not paid, paused, ended, or new orders about to stop (`engine/billing/told.go`) | Owners | With the email; cleared once the business is on a plan again, however it came to be (`saveSub`) | Alerts |
+| The daily money summary (`engine/moneydigest/push.go`) | Whoever may read the money, on a device where it is on | 08:00 in Lagos (until 10:00); nothing on a quiet day | Daily money summary (`summary`), off until turned on |
+
+- **Always** (`Look.Always`): it goes to every device of theirs in that business, whatever kinds each takes. **Every device** (`Look.Ended`, the account's changes and being removed): the person's own devices, the ones only a business notifies (`taskiem_push_elsewhere`), each once, and a phone the change itself signed out in the last five minutes.
+- **The last word.** Someone whose phone or browser only that business tells has it taken off as they are removed (`push.DropOrphansTx`), so it is told straight away, not from the queue.
+- **Two businesses.** A notification that is no chat's carries its business in its tag (`payloadOf`): the same news of two businesses is two notifications.
+- **Private.** A payslip never says its amount. A rating given as stars alone says "5 stars from a customer", never who or for which order: a business is never told that anywhere. An invoice's customer is named only when one customer owes, and only in the sealed way names are read.
+- **Buttons** open a page and do nothing else: **Pay**, **Remind them**, **See receipt**, **Not me**. A page the app does not have (`/settings/billing`) opens in the phone's browser sheet.
+- **Once.** `business_payment_ends` is written by a trigger in the transaction that ended the payment; `due_told` keeps what was told, by its due day; `money_digests` (`daily_push`) keeps the summary's day (migration 02430).
+- **Ratings on the web** have a page now, `/ratings` (Settings › Customers › Ratings), as on the phone: their notification opens it.
+- **Android** shows the account's and work's in the channel "Your account and security", and the summary in "Daily money summary".
+
+**To try on a real Android phone:** change your PIN and see it on another phone; a payment that fails with Orders and money off; two payments sent close together; a bill due tomorrow at 9; the summary at 8.
+
+Tests: `TestToldMoneyOut`, `TestToldWithdrawal`, `TestToldDue`, `TestToldAccountAndWork`, `TestToldRatings`, `TestPushWords`, `TestAnUnpaidPlanIsInTheBell`, `TestMoreNotificationsMigration`; `web/src/lib/push.test.ts`, `ratings.test.ts`; `mobile/test/notify_test.dart`, `home_open_test.dart`.
+
+Tests of the first five boards: `TestPushDrawn`, `TestPushDeposits`, `TestPushNewSignin`, `TestOrderPushWords`, `TestBillPushWords`, `TestMoneyPushWords`; `mobile/test/notify_test.dart`, `applinks_test.dart`, `you_last_pages_test.dart`.

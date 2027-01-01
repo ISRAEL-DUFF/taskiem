@@ -17,11 +17,13 @@ import '../chat/help.dart' show HelpCaseScreen, HelpScreen;
 import '../chat/my_chat.dart';
 import '../chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import '../chat/people_find.dart' show OpenPeopleChat, PeopleRequestsScreen;
+import '../chat/payments_page.dart' show openPayment;
 import '../chat/people_standing.dart' show YourStandingScreen;
 import '../chat/your_orders.dart' show YourOrderPage, YourOrdersTab, aboutOrderDraft;
 import '../kit/mobile.dart' show tkPush;
 import '../chat/you_taskiem.dart' show YouTaskiemScreen;
 import '../chat/you_wallet.dart' show YouWalletPage;
+import 'secure_account.dart' show SecureAccountScreen;
 
 /// You's tabs, in their order.
 const youTabChats = 0, youTabWallet = 1, youTabOrders = 2, youTabDiscover = 3;
@@ -83,6 +85,16 @@ Future<void> openYouPage(
     case YouPage.wallet:
       if (showTab != null) return showTab(youTabWallet);
       await tkPush<void>(context, YouWalletPage(auth: auth, now: now, tab: false));
+    case YouPage.payment:
+      if (showTab != null) {
+        showTab(youTabWallet);
+      } else {
+        unawaited(tkPush<void>(context, YouWalletPage(auth: auth, now: now, tab: false)));
+      }
+      await openPayment(context, auth.you, r.id);
+    case YouPage.secure:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, SecureAccountScreen(auth: auth));
     case YouPage.orders:
       if (showTab != null) return showTab(youTabOrders);
       await tkPush<void>(context, YourOrdersTab(auth: auth, onOpenChat: open, now: now, back: true));

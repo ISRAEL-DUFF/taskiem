@@ -144,6 +144,7 @@ func (s *Server) unlinkTelegram(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		s.tellAccount(r.Context(), p.UserID, "Your Telegram was removed", whereWhen(r), "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -433,6 +434,7 @@ func (s *Server) tgRedeem(ctx context.Context, u telegram.Update, code string) e
 	}
 	switch outcome {
 	case "ok":
+		s.tellAccount(ctx, user, "Telegram was linked", atNow("Telegram"), "")
 		if err := s.tgAudit(ctx, user, "telegram.link", map[string]any{"channel": "telegram"}); err != nil {
 			return err
 		}

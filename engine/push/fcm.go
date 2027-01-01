@@ -208,7 +208,8 @@ func (f *FCM) token(ctx context.Context, client *http.Client, forget bool) (stri
 
 // Message is the FCM message for a device: a notification the phone shows
 // itself (one per tag, the icon's count, the kind's Android channel), and
-// the data the app reads when it is tapped.
+// the data the app reads when it is tapped. An Android app that draws its
+// notifications itself is sent the data alone, with what to draw.
 func (f *FCM) Message(t Target, p Payload) map[string]any {
 	p = p.For(t)
 	p.Title, p.Body = cut(p.Title, 200), cut(p.Body, 400)
@@ -230,9 +231,23 @@ func (f *FCM) Message(t Target, p Payload) map[string]any {
 			"notification_count": p.Unread,
 		},
 	}
+	if t.drawsItself() {
+		for k, v := range p.drawn() {
+			data[k] = v
+		}
+		return map[string]any{"message": map[string]any{
+			"token":   t.Endpoint,
+			"data":    data,
+			"android": map[string]any{"priority": "HIGH", "ttl": strconv.Itoa(TTL) + "s", "collapse_key": Topic(p.Tag)},
+		}}
+	}
 	apns := map[string]any{
 		"headers": map[string]string{"apns-collapse-id": Topic(p.Tag), "apns-priority": "10", "apns-expiration": strconv.FormatInt(time.Now().Add(TTL*time.Second).Unix(), 10)},
 		"payload": map[string]any{"aps": map[string]any{"badge": p.Unread, "sound": "default", "thread-id": Topic(p.Tag)}},
+	}
+	if t.Platform == "ios" && p.In != "" && p.Business != "" {
+		// Which of the person's businesses it is for, under the title.
+		apns["payload"].(map[string]any)["aps"].(map[string]any)["alert"] = map[string]string{"title": p.Title, "subtitle": p.In, "body": p.Body}
 	}
 	return map[string]any{"message": map[string]any{
 		"token":        t.Endpoint,

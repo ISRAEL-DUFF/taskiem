@@ -67,17 +67,35 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    // lib/app/notify_firebase.dart: a tap on a notification the app drew
+    // (Notes.kt), or on one of its buttons, kept until the app takes it.
+    private var tapped: Map<String, String>? = null
+    private var notifyChannel: MethodChannel? = null
+
+    private fun keepTapped(intent: Intent?): Boolean {
+        if (intent?.action != Notes.OPEN) return false
+        val link = intent.getStringExtra(Notes.LINK) ?: return false
+        // A button does not take its notification away by itself.
+        intent.getStringExtra(Notes.TAG)?.let { Notes.cancel(applicationContext, it) }
+        tapped = mapOf("link" to link, "business" to intent.getStringExtra(Notes.BUSINESS).orEmpty())
+        return true
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         // Not again when Android brings the app back after closing it, or
         // when it is opened from Recents with the share it started with.
         val fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        if (savedInstanceState == null && !fromHistory) keepShared(intent)
+        if (savedInstanceState == null && !fromHistory) {
+            keepShared(intent)
+            keepTapped(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (keepShared(intent)) sharedChannel?.invokeMethod("arrived", null)
+        if (keepTapped(intent)) notifyChannel?.invokeMethod("tapped", null)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -103,7 +121,9 @@ class MainActivity : FlutterFragmentActivity() {
         }
         // lib/app/notify.dart: the server's Firebase values, kept for when the
         // phone starts the app for a notification (TaskiemApplication).
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "taskiem/notify").setMethodCallHandler { call, result ->
+        val notify = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "taskiem/notify")
+        notifyChannel = notify
+        notify.setMethodCallHandler { call, result ->
             when (call.method) {
                 "keep" -> {
                     @Suppress("UNCHECKED_CAST")
@@ -112,8 +132,17 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "clear" -> {
                     // Signing out: what this person was shown leaves the tray.
-                    (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).cancelAll()
+                    Notes.clear(applicationContext)
                     result.success(null)
+                }
+                "seen" -> {
+                    // Its chat is open: read there.
+                    (call.arguments as? String)?.let { tag -> Notes.cancel(applicationContext, tag) }
+                    result.success(null)
+                }
+                "take" -> {
+                    result.success(tapped)
+                    tapped = null
                 }
                 else -> result.notImplemented()
             }

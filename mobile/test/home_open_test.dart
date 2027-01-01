@@ -49,6 +49,12 @@ void main() {
     expect(routeOf('/storefront/orders/ORD-9'), (tab: tabOrders, screen: RouteScreen.storefrontOrder, id: 'ORD-9'));
     expect(routeOf('/invoices'), (tab: tabWallet, screen: RouteScreen.money, id: ''));
     expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
+    // The pages a notification opens whole, not their area.
+    expect(routeOf('/bills'), (tab: tabWallet, screen: RouteScreen.page, id: '/bills'));
+    expect(routeOf('/money/owed'), (tab: tabWallet, screen: RouteScreen.page, id: '/money/owed'));
+    expect(routeOf('/money/transactions'), (tab: tabWallet, screen: RouteScreen.page, id: '/money/transactions'));
+    expect(routeOf('/ratings'), (tab: tabToday, screen: RouteScreen.page, id: '/ratings'));
+    expect(routeOf('/settings/billing'), (tab: tabToday, screen: RouteScreen.page, id: '/settings/billing'));
     expect(routeOf('/orders/settings'), (tab: tabOrders, screen: RouteScreen.ordersSettings, id: ''));
     expect(routeOf('/storefront/orders'), (tab: tabOrders, screen: RouteScreen.none, id: ''));
     // A bad escape opens the tab, not a crash.
