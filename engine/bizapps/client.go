@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -189,10 +190,12 @@ func (c *Caller) Do(ctx context.Context, q Call) (Result, error) {
 }
 
 func notAnswered(err error, cctx context.Context, timeout time.Duration) *Trouble { //nolint:revive // the context is the call's, looked at and not used
+	// The connection's own time may run out a moment before the call's.
+	var late net.Error
 	switch {
 	case errors.Is(err, egress.ErrDenied):
 		return &Trouble{Kind: Down, Why: "its address is not one on the public internet"}
-	case errors.Is(cctx.Err(), context.DeadlineExceeded):
+	case errors.Is(cctx.Err(), context.DeadlineExceeded), errors.As(err, &late) && late.Timeout():
 		return &Trouble{Kind: Slow, Why: fmt.Sprintf("it did not answer within %d seconds", int(timeout.Seconds())), Maybe: !errors.Is(err, effects.ErrNotSent)}
 	case errors.Is(err, effects.ErrNotSent):
 		return &Trouble{Kind: Down, Why: "it could not be reached"}
