@@ -51,7 +51,10 @@ class _Phone {
   late final chats = ChatsData(auth, live: live);
 }
 
-final _stamp = DateTime.now().millisecondsSinceEpoch.toRadixString(36) + Random().nextInt(1 << 20).toRadixString(36);
+// Letters only: businesses are found by it, and a search never answers words
+// with six digits in a row, which may be someone's phone number.
+final _stamp = (DateTime.now().millisecondsSinceEpoch.toRadixString(36) + Random().nextInt(1 << 20).toRadixString(36))
+    .replaceAllMapped(RegExp('[0-9]'), (m) => 'ghijklmnop'[int.parse(m[0]!)]);
 
 /// Signs a business up in the app, as the sign-up screen does.
 Future<_Phone> _signUp(String business) async {
