@@ -289,7 +289,7 @@ func TestBusinessAppInsideRepeat(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM payments WHERE tenant_id = $1 AND status = 'waiting_ok'`, b.id); n != 0 {
 		t.Fatalf("%d asked an owner again", n)
 	}
-	now := w.world.login(t, "chika@bee.test", "correct horse battery")
+	now := w.login(t, "chika@bee.test", "correct horse battery")
 	if g := now.must(200, "POST", path+"/stop", nil)["agreement"].(map[string]any); g["state"] != "ended" {
 		t.Fatalf("stopped: %v", g)
 	}

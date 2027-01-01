@@ -46,7 +46,7 @@ func (w *appWorld) shop(t *testing.T, doc map[string]any, phone string) *beeShop
 	w.exec(t, `INSERT INTO user_phones (user_id, number) VALUES ($1, $2)`, s.ownerID, phone)
 	w.exec(t, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'operator')`, s.id, s.staffID)
 	w.exec(t, `DELETE FROM memberships WHERE user_id = $1 AND tenant_id <> $2`, s.staffID, s.id)
-	s.staff = w.world.login(t, "chika@bee.test", "correct horse battery")
+	s.staff = w.login(t, "chika@bee.test", "correct horse battery")
 	return s
 }
 
