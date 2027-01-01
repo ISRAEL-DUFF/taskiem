@@ -91,6 +91,7 @@ class _Server {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   Future<_Server> show(WidgetTester t, Widget Function(Auth a) home, {double height = 860, _Server? server, List<String>? perms}) async {
     final s = server ?? _Server();

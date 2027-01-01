@@ -76,6 +76,7 @@ final _summary = {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   test('the period, in Lagos days; its words', () {
     expect(periodFor('today', _now), (from: '2026-11-12', to: '2026-11-12'));

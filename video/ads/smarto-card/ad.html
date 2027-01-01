@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Smarto</title>
+<!-- One frame of the film: window.seek(scene, t) draws it (render.mjs). The 3D is film.js, bundled by render.mjs; the words are here. -->
+<style>
+@font-face{font-family:"DM Sans";src:url(../../../mobile/assets/fonts/DMSans-latin-ext.ttf);font-weight:100 1000;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A6}
+@font-face{font-family:"DM Sans";src:url(../../../mobile/assets/fonts/DMSans-latin.ttf);font-weight:100 1000;unicode-range:U+0000-00FF,U+2000-206F}
+*{margin:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0c3226;font-family:"DM Sans";color:#fdf8ea}
+canvas#gl,#ui{position:absolute;inset:0;width:1080px;height:1920px}
+#ui>div{position:absolute}
+.head{left:72px;width:936px;transform-origin:0 50%}
+.head .k{display:inline-block;font-weight:700;font-size:34px;line-height:52px;padding:0 22px;border-radius:26px;background:#c8f169;color:#0b3527;margin:0 0 8px}
+.head .l{display:block;font-weight:800;letter-spacing:-.025em;line-height:1.1;white-space:nowrap}
+.head .l b,.big b{color:#c8f169;font-weight:800}
+.head.typed .l{font-weight:700;letter-spacing:-.015em}
+#step{left:72px;top:64px;height:52px;display:flex;align-items:center;gap:16px;font-weight:700;font-size:30px;color:#cfe3d4}
+#step i{font-style:normal;width:52px;height:52px;border-radius:50%;background:#fdf8ea;color:#0b3527;display:grid;place-items:center;font-weight:800;font-size:30px}
+.lab{font-weight:700;font-size:38px;line-height:1.2;text-align:center;width:460px;margin-left:-230px;text-shadow:0 2px 14px #0a2a20}
+.lab small{display:block;font-weight:500;font-size:30px;color:#cfe3d4}
+.pin{font-weight:800;font-size:40px;line-height:76px;height:76px;padding:0 34px;border-radius:38px;background:#fdf8ea;color:#0b3527;transform:translate(-50%,-100%);white-space:nowrap;box-shadow:0 14px 30px #04150f66}
+.pin:after{content:"";position:absolute;left:50%;bottom:-13px;margin-left:-15px;border:15px solid transparent;border-top-color:#fdf8ea;border-bottom:0}
+.big{left:0;width:1080px;text-align:center;font-weight:800;font-size:96px;line-height:1.08;letter-spacing:-.03em}
+.cta{left:0;width:1080px;text-align:center}
+.cta span{display:inline-block;background:#c8f169;color:#0b3527;font-weight:800;font-size:58px;line-height:128px;padding:0 66px;border-radius:64px;letter-spacing:-.02em}
+.cta p{font-weight:600;font-size:44px;margin-top:30px}
+.wm svg{height:84px;width:auto}
+.tick:after{display:none}
+</style>
+<canvas id="gl" width="1080" height="1920"></canvas><div id="ui"></div>
+<script src="film.bundle.js"></script>

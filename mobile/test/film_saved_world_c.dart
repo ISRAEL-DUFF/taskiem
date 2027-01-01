@@ -165,6 +165,9 @@ class BisiChat extends MoneyB1World {
           for (final a in turn.answers) {...a, 'id': 'a${++_m}', 'created_at': _at(_m * 20)},
         ];
         thread.addAll(out);
+        // A slip that was answered comes back as it stands now.
+        final on = thread.where((m) => m['id'] == b['on'] && !out.contains(m));
+        out.insertAll(0, on.toList());
         return _json({'messages': out});
       }
       final cm = RegExp(r'^/v1/payments/([^/]+)/confirm$').firstMatch(p);

@@ -180,6 +180,7 @@ Future<ConversationData> _chat(WidgetTester t, String them, List<Map<String, Obj
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   group('the words', () {
     final now = linkAt;

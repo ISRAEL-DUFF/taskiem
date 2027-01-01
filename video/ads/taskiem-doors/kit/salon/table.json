@@ -1,0 +1,69 @@
+{
+  "name": "app_bookings",
+  "title": "App bookings",
+  "columns": [
+    {
+      "name": "ref",
+      "personal": false,
+      "required": false,
+      "title": "Number",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "personal": false,
+      "required": false,
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "name": "phone",
+      "personal": true,
+      "required": false,
+      "title": "Phone",
+      "type": "phone"
+    },
+    {
+      "name": "service",
+      "personal": false,
+      "required": true,
+      "title": "Service",
+      "type": "text"
+    },
+    {
+      "name": "day",
+      "personal": false,
+      "required": true,
+      "title": "Day",
+      "type": "date"
+    },
+    {
+      "name": "time",
+      "personal": false,
+      "required": true,
+      "title": "Time",
+      "type": "text"
+    },
+    {
+      "name": "note",
+      "personal": false,
+      "required": false,
+      "title": "Note",
+      "type": "text"
+    },
+    {
+      "name": "status",
+      "personal": false,
+      "required": false,
+      "title": "Status",
+      "type": "text"
+    },
+    {
+      "name": "customer",
+      "personal": false,
+      "required": false,
+      "title": "Person (filled in by Taskiem)",
+      "type": "text"
+    }
+  ]
+}

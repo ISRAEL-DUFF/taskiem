@@ -27,7 +27,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'people_test.dart' show Api, FakeContacts, answer, at, card, drain, peopleChat, phone, press, settle, typeIn, vectorKey;
-import 'support.dart' show loadFonts;
+import 'support.dart' show holdWords, loadFonts;
 
 Future<void> show(WidgetTester t, Widget page) async {
   await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: page));
@@ -43,6 +43,7 @@ Uint8List qrPng() => base64Decode(_qr);
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   testWidgets('notifications: every kind with its icon and switch', (t) async {
     phone(t, 1300);

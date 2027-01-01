@@ -25,7 +25,7 @@ import 'approve.dart' show TkTextBox;
 import 'groups.dart' show askSure;
 import 'order_day_card.dart' as day show dayWords;
 import 'statement_page.dart' show openStatement;
-import 'words.dart' show naira;
+import 'words.dart' show naira, wordsNow;
 
 const payLaterApi = '/v1/pay-later';
 
@@ -192,7 +192,7 @@ class _WhichBusiness extends StatelessWidget {
                   title: _str(g['name']),
                   titleLines: 2,
                   face: TkFace(tkInitials(_str(g['name'])), size: 46, name: _str(g['name'])),
-                  sub: payNowOrders(g, DateTime.now()),
+                  sub: payNowOrders(g, wordsNow()),
                   subLines: 2,
                   trailing: const TkGoes(),
                   onTap: () async {

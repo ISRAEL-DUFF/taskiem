@@ -441,6 +441,7 @@ Uint8List _rec(int n) => Uint8List.fromList(List.filled(40 + n, n));
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   testWidgets('said one after another: kept, sent in order, told what each came to', (t) async {
     final s = _Server();

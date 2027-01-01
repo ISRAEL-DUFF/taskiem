@@ -61,6 +61,7 @@ final _list = {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   group('the bag', () {
     final items = [for (final j in _list['items'] as List) PriceItem.fromJson(j as Map<String, dynamic>)];

@@ -363,7 +363,7 @@ export function UseFromChat({
           <span>Use it from chat</span>
         </label>
       )}
-      <p className="hint">Your people call it from the chat by a word, like /expense, and it answers there.</p>
+      <p className="hint">Your people call it from the chat by a word, like /my-expense, and it answers there.</p>
       {tool && !manual && <p className="error" role="alert">Only a workflow you start by hand can be used from chat. Change when it runs, or switch this off.</p>}
       {tool && (
         <>

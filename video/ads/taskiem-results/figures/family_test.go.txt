@@ -1,0 +1,83 @@
+// The family's page and the card's check for Tobi, as the public host serves
+// them, kept up while pages.cjs photographs them ("Results night").
+//
+//	cp family_test.go.txt ../../../../engine/publicweb/zz_film_test.go
+//	FILM_OUT=$W/fig go test ./engine/publicweb -run TestFilmPages &
+//	node pages.cjs $W/fig
+//	rm ../../../../engine/publicweb/zz_film_test.go
+package publicweb
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/engine/brand"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/schools"
+)
+
+func TestFilmPages(t *testing.T) {
+	out := os.Getenv("FILM_OUT")
+	if out == "" {
+		t.Skip("FILM_OUT not set")
+	}
+	f, s := familyWorld(t, false)
+	tobi, card := uuid.New(), uuid.New()
+	pdf, err := os.ReadFile(filepath.Join(out, "card.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, key, err := schools.SealFamilyPDF(card, pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	avg := 78.4
+	made := time.Date(2026, 12, 11, 14, 5, 0, 0, time.UTC)
+	view := schools.FamilyView{Names: map[string]string{tobi.String(): "Tobi Adeyemi"}, Results: map[string][]schools.FamilyResult{tobi.String(): {
+		{TermID: uuid.New(), Term: "First term 2026/2027", Class: "JSS 2A", Published: made, CardID: card, Key: base64.RawURLEncoding.EncodeToString(key),
+			Average: &avg, Positions: true, Position: 3, Of: 40, Passed: 9, Counted: 9}}}}
+	f.link.Business, f.link.SiblingsShare = "Bright Hill Academy", false
+	f.students = []FamilyStudent{{ID: tobi, AdmissionNumber: "BHA/25/030", Class: "JSS 2A", Status: "active"}}
+	due := time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)
+	f.invoices = []FamilyInvoice{{ID: uuid.New(), StudentID: tobi, Term: "First term 2026/2027", Current: true, Number: "INV-0031", Status: "paid", TotalKobo: 8_500_000, PaidKobo: 8_500_000, DueOn: &due,
+		Lines: []invoicing.Line{{Description: "School fees", Quantity: 1, UnitKobo: 8_500_000}}}}
+	f.receipts, f.requests = nil, nil
+	f.link.ExpiresAt = time.Date(2027, 1, 8, 17, 0, 0, 0, time.UTC)
+	s.FormHost = "forms.taskiem.ng"
+	f.cards = map[uuid.UUID][]byte{card: ct}
+	if f.link.View, err = schools.SealFamilyView(familyToken, f.link.Link, view); err != nil {
+		t.Fatal(err)
+	}
+	withBrand(s, brand.Brand{Color: "#1f4e8c", Logo: "crest", LogoURLs: map[string]string{"320": "/film-logo.png", "800": "/film-logo.png"}})
+	check, err := schools.SealCardCheck("K7M4Q2XP", card, schools.CardCheck{School: "Bright Hill Academy", Student: "Tobi Adeyemi", Class: "JSS 2A", Term: "First term 2026/2027", Average: &avg, Published: made})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ReportCards = func(_ context.Context, h []byte) (ReportCardFound, bool, error) {
+		return ReportCardFound{Tenant: f.link.Tenant, Business: "Bright Hill Academy", Card: card, MadeAt: made, View: check}, string(h) == string(schools.CardCodeHash(nil, "K7M4Q2XP")), nil
+	}
+	h := s.Handler()
+	srv := &http.Server{Addr: "127.0.0.1:8977", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/film-logo.png" {
+			http.ServeFile(w, r, filepath.Join(out, "logo.png"))
+			return
+		}
+		r.Host = s.FormHost
+		h.ServeHTTP(w, r)
+	})}
+	go srv.ListenAndServe()
+	for range 240 { // a minute at most
+		if _, err := os.Stat(filepath.Join(out, "pages.done")); err == nil {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	srv.Close()
+}

@@ -13,6 +13,7 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/menu.dart' show SelectionBar, SelectionHead;
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
 import 'package:taskiem/chat/thread.dart' show ThreadView, ThreadViewState;
+import 'package:taskiem/chat/words.dart' show wordsHeld;
 import 'package:taskiem/theme/theme.dart';
 
 /// Loads the app's own fonts, so a test draws the web's Inter, not the test
@@ -87,6 +88,14 @@ class Fixture {
     a.state = AuthState.signedIn;
     return a;
   }
+}
+
+/// The words of a date by a day kept still, for the tests of a file whose
+/// pictures say one: its year is said only when it is not this one, so they
+/// would change each January. Called once, in main().
+void holdWords() {
+  setUp(() => wordsHeld = DateTime.utc(2026, 12, 31, 11));
+  tearDown(() => wordsHeld = null);
 }
 
 /// SNAP: the screen as a picture, when SNAP_DIR is set (looking at pages

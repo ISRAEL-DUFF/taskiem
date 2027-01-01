@@ -108,7 +108,7 @@ func TestPayrollCardChangedOnTelegram(t *testing.T) {
 	w.tick(t)
 	edits = w.bot.Calls("editMessageText")
 	last := edits[len(edits)-1]
-	if len(edits) != 2 || last.MessageID != card.MessageID || !strings.Contains(last.Text, "Locked. Pays on "+saidDay("2026-11-30")) {
+	if len(edits) != 2 || last.MessageID != card.MessageID || !strings.Contains(last.Text, "Locked. Pays on 30 Nov") {
 		t.Fatalf("locked: %+v", edits)
 	}
 	if got := keysOf(last); len(got) != 1 || got[0] != "Open" {
@@ -123,7 +123,7 @@ func TestPayrollCardChangedOnTelegram(t *testing.T) {
 			said = c
 		}
 	}
-	if !strings.Contains(said.Text, "November 2026 payroll is already locked. Payrolla pays everyone on "+saidDay("2026-11-30")+".") {
+	if !strings.Contains(said.Text, "November 2026 payroll is already locked. Payrolla pays everyone on 30 Nov.") {
 		t.Fatalf("a stale Lock: %+v", got)
 	}
 	// Nothing of pay is kept where the card went.
@@ -245,7 +245,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	approveOnWeb(t, f, owner, run, "lock", ngoziPy, "l1")
 	f.Flush()
 	w.tick(t)
-	if said := w.press(t, num, "pr:l:"+run); len(said) != 1 || !strings.Contains(said[0].Text, "November 2026 payroll is already locked. Payrolla pays everyone on "+saidDay("2026-11-30")+".") ||
+	if said := w.press(t, num, "pr:l:"+run); len(said) != 1 || !strings.Contains(said[0].Text, "November 2026 payroll is already locked. Payrolla pays everyone on 30 Nov.") ||
 		len(said[0].Buttons) != 0 {
 		t.Fatalf("a stale Lock: %+v", said)
 	}

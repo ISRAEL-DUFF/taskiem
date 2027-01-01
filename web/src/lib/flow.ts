@@ -29,14 +29,21 @@ const cfg = (s: Step): Config => ((s as { config?: Config }).config ?? {}) as Co
 /** A step that holds other steps: a choice, steps done together, or a for each. */
 export const isContainer = (s: Step) => s.type === "branch" || s.type === "parallel" || s.type === "foreach";
 
+/** A choice that is an If: one path called yes and, optionally, the rest
+ * (No). An empty No is left out when saved (forSaving), so a missing
+ * default is No too. */
+export function isYesNo(s: Step): boolean {
+  if (s.type !== "branch") return false;
+  const { paths = [], default: rest } = cfg(s);
+  return paths.length === 1 && (paths[0]?.name === "yes" || !!rest);
+}
+
 /** The lists a step holds, each with its words for the canvas. */
 export function childLists(s: Step): { ref: ListRef; label: string; tone?: "yes" | "no"; steps: Step[] }[] {
   const c = cfg(s);
   if (s.type === "branch") {
     const paths = c.paths ?? [];
-    // An If: one path called yes and, optionally, the rest (No). An empty
-    // No is left out when saved (forSaving), so a missing default is No too.
-    const ifElse = paths.length === 1 && (paths[0]?.name === "yes" || !!c.default);
+    const ifElse = isYesNo(s);
     const out: { ref: ListRef; label: string; tone?: "yes" | "no"; steps: Step[] }[] = paths.map((p, i) => ({
       ref: `${s.id}/paths/${i}`,
       label: ifElse && p.name === "yes" ? "Yes" : words(p.name),

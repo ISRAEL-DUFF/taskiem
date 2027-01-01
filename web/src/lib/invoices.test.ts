@@ -434,6 +434,8 @@ describe("matching money to invoices", () => {
     expect(channelWords("upload")).toBe("Uploaded statement");
     expect(channelWords("cash")).toBe("Cash");
     expect(channelWords("moniepoint")).toBe("Moniepoint");
+    expect(channelWords("opay_business/main")).toBe("OPay terminals (main)");
+    expect(channelWords("moniepoint_pos/shop")).toBe("Moniepoint terminals (shop)");
     expect(channelWords("taskiem/wallet_to_bank")).toBe("Taskiem wallet, into your bank account");
     expect(kindWords("account_credit")).toBe("Transfer into an account");
     expect(kindWords("pos_sale")).toBe("POS sale");

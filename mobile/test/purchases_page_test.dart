@@ -92,6 +92,7 @@ Map<String, dynamic> _line(int at, String item, {int quantity = 2, int received 
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   test('an order in words; what may be done with it', () {
     expect(sellerLine(_purchase(seller: 'changed')), 'Bayo Rice Mills asks to change it.');

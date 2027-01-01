@@ -36,7 +36,7 @@ import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
 import 'riders_page.dart' show RidersPage;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, refundWaits, relativeAge, ridersCarry;
-import 'words.dart' show naira;
+import 'words.dart' show naira, wordsNow;
 
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in (v as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()];
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -274,7 +274,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
   }
 
   TkListRow _orderRow(Map<String, dynamic> o, {bool faded = false}) {
-    final now = (widget.now ?? DateTime.now)();
+    final now = (widget.now ?? wordsNow)();
     final name = customerOf(o);
     final card = paidByCard(o);
     final trade = _str(o['trade_pay']);

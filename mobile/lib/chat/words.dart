@@ -21,6 +21,13 @@ const _longMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 
 String _pad(int n) => n.toString().padLeft(2, '0');
 
+/// Held still by a test whose picture says a date ([wordsNow]).
+DateTime? wordsHeld;
+
+/// Now, as the words of a date go by it: "12 Nov", with its year only when
+/// it is not this one.
+DateTime wordsNow() => wordsHeld ?? DateTime.now();
+
 int _daysBetween(DateTime d, DateTime now) {
   final a = DateTime(d.year, d.month, d.day), b = DateTime(now.year, now.month, now.day);
   return (b.difference(a).inHours / 24).round();

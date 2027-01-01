@@ -78,7 +78,7 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 	}
 	first := list[0].(map[string]any)
 	if first["kind"] != "paye" || first["title"] != "Tax (PAYE)" || first["to"] != "Lagos State Internal Revenue Service" || first["period_words"] != "November 2026" ||
-		first["state"] != "to_pay" || first["when"] != "Due "+saidDay("2026-12-10") || first["people"] != float64(3) || first["run_id"] != run {
+		first["state"] != "to_pay" || first["when"] != "Due 10 Dec" || first["people"] != float64(3) || first["run_id"] != run {
 		t.Fatalf("PAYE: %v", first)
 	}
 	var pension map[string]any
@@ -155,17 +155,12 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 	}
 	w.send(t, num, whatsapptest.Text("pension schedule for november"))
 	s := lastSent(t, w.graph.Sent(num))
-	if !strings.Contains(s.Text, "Your pension schedule for November 2026: ₦") || !strings.Contains(s.Text, "3 people") || !strings.Contains(s.Text, "To pay by "+saidDay("2026-12-07")) ||
+	if !strings.Contains(s.Text, "Your pension schedule for November 2026: ₦") || !strings.Contains(s.Text, "3 people") || !strings.Contains(s.Text, "To pay by 7 Dec") ||
 		!strings.Contains(s.Text, "/payroll/schedules") || strings.Contains(s.Text, "PEN") || strings.Contains(s.Text, "Zainab") {
 		t.Fatalf("pension schedule in the chat: %q", s.Text)
 	}
-	// The November that has been: last year's until this one's comes.
-	november := time.Now()
-	if november.Month() < time.November {
-		november = november.AddDate(-1, 0, 0)
-	}
 	w.send(t, num, whatsapptest.Text("nhis schedule for november"))
-	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "There's no NHIS schedule for November "+november.Format("2006")+" yet") {
+	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "There's no NHIS schedule for November 2026 yet") {
 		t.Fatalf("no NHIS: %q", s.Text)
 	}
 	w.send(t, num, whatsapptest.Text("paye schedule"))
@@ -175,7 +170,7 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 
 	// Paid: said as paid.
 	f.Reports().Paid[run] = true
-	if l := owner.must(200, "GET", "/v1/payroll/schedules", nil)["schedules"].([]any); l[0].(map[string]any)["state"] != "paid" || l[0].(map[string]any)["when"] != "Paid "+saidDay("2026-12-01") {
+	if l := owner.must(200, "GET", "/v1/payroll/schedules", nil)["schedules"].([]any); l[0].(map[string]any)["state"] != "paid" || l[0].(map[string]any)["when"] != "Paid 1 Dec" {
 		t.Fatalf("paid: %v", l[0])
 	}
 
@@ -199,5 +194,34 @@ func TestPayrollSettingsAndSchedules(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatalf("a PIN or PFA logged: %s", logs.String())
 		}
+	}
+}
+
+// A month named without a year is last year's where this year's has not
+// come ("november" asked in January), and all its schedules count.
+func TestPayrollScheduleLastYearsInChat(t *testing.T) {
+	w := newPayrollaWorld(t)
+	f := w.fake
+	f.ServeReports()
+	payrollWorkers(f)
+	f.Reports().Pension[zainabE] = payrollatest.PensionAccount{PFA: "STANBIC_IBTC", PIN: "PEN100012345678"}
+	f.Reports().Pension[musaE] = payrollatest.PensionAccount{PFA: "STANBIC_IBTC", PIN: "PEN100087654321"}
+	f.Reports().Pension[adaE] = payrollatest.PensionAccount{PFA: "ARM_PENSIONS", PIN: "PEN200011112222"}
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	if back, _ := w.connect(t, owner, map[string]any{"mode": "test"}); back.Get("linked") == "" {
+		t.Fatalf("connect: %v", back)
+	}
+	num := "+2348031119102"
+	w.bind(t, owner, num)
+	now := time.Now().In(time.FixedZone("WAT", 3600))
+	then := time.Date(now.Year()-1, now.Month()+2, 1, 0, 0, 0, 0, time.UTC)
+	f.AddLockedRun(then.Format("2006-01"), "")
+	w.send(t, num, whatsapptest.Text("pension schedule for "+strings.ToLower(then.Format("January"))))
+	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "Your pension schedule for "+then.Format("January 2006")+": ₦") || !strings.Contains(s.Text, "3 people") {
+		t.Fatalf("last year's pension schedule: %q", s.Text)
+	}
+	w.send(t, num, whatsapptest.Text("nhis schedule for "+strings.ToLower(then.Format("January"))))
+	if s := lastSent(t, w.graph.Sent(num)); !strings.Contains(s.Text, "There's no NHIS schedule for "+then.Format("January 2006")+" yet") {
+		t.Fatalf("no NHIS last year: %q", s.Text)
 	}
 }

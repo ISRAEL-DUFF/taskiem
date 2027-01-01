@@ -38,7 +38,7 @@ import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill, payWa
 import 'things_page.dart' show ThingsPage;
 import 'treat_line.dart' show LineMark;
 import 'order_pay_words.dart' show ordersDue, payByWords, waitsForOrder;
-import 'words.dart' show naira, whenInWords;
+import 'words.dart' show naira, whenInWords, wordsNow;
 import '../kit/mobile.dart' show TkCountUp, TkFormSheet, TkListRow, TkRoute, TkSection, TkSkeleton, tkInitials;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
@@ -573,7 +573,7 @@ class _BillPageState extends State<_BillPage> with Polling {
         TkListRow(
           title: 'For what did not come',
           titleLines: 2,
-          sub: [what, if (when != null) whenInWords(when, DateTime.now())].join(' · '),
+          sub: [what, if (when != null) whenInWords(when, wordsNow())].join(' · '),
           subLines: 3,
           icon: icon,
           amountKobo: kobo,

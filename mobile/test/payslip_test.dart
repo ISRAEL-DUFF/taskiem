@@ -24,7 +24,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show holdWords, loadFonts, snap;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -215,6 +215,7 @@ void _stand(_Api api, _State s) {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 8; i++) {

@@ -123,7 +123,7 @@ mixin _AddsFound<T extends StatefulWidget> on State<T> {
 /// A person found by their number, under it: their face and name, Chat, and
 /// Add to contacts.
 class FoundPerson extends StatefulWidget {
-  const FoundPerson({super.key, required this.auth, required this.found, required this.from, required this.onChat, this.now = DateTime.now});
+  const FoundPerson({super.key, required this.auth, required this.found, required this.from, required this.onChat, this.now = wordsNow});
   final DateTime Function() now;
   final Auth auth;
   final PersonFound found;
@@ -177,7 +177,7 @@ class _FoundPersonState extends State<FoundPerson> with _AddsFound {
 /// New chat: by a phone number, by a link, from your contacts; and your
 /// own link to share.
 class NewPeopleChatScreen extends StatefulWidget {
-  const NewPeopleChatScreen({super.key, required this.auth, required this.openChat, this.contacts = const DevicePhoneContacts(), this.scanner = const DeviceQrScanner(), this.onContactsChecked, this.openGroup, this.now = DateTime.now});
+  const NewPeopleChatScreen({super.key, required this.auth, required this.openChat, this.contacts = const DevicePhoneContacts(), this.scanner = const DeviceQrScanner(), this.onContactsChecked, this.openGroup, this.now = wordsNow});
   final DateTime Function() now;
 
   /// Opens a group (one made here, or joined by its link); null: no New
@@ -438,7 +438,7 @@ String personLinkProblem(Object e) => switch (e) {
 /// the phone's camera): who it is, Chat (a request unless they know you)
 /// and Add to contacts.
 class PersonLinkScreen extends StatefulWidget {
-  const PersonLinkScreen({super.key, required this.auth, required this.code, required this.openChat, this.found, this.now = DateTime.now});
+  const PersonLinkScreen({super.key, required this.auth, required this.code, required this.openChat, this.found, this.now = wordsNow});
   final DateTime Function() now;
 
   /// Who it is, when it was read already (a link typed in New chat).
@@ -673,7 +673,7 @@ class LinkOnGreen extends StatelessWidget {
 /// have not added. Opening one tells the sender nothing; in it, Accept,
 /// Delete, or Block and report.
 class PeopleRequestsScreen extends StatefulWidget {
-  const PeopleRequestsScreen({super.key, required this.auth, required this.openChat, this.now = DateTime.now, this.live, this.openGroup});
+  const PeopleRequestsScreen({super.key, required this.auth, required this.openChat, this.now = wordsNow, this.live, this.openGroup});
   final Auth auth;
   final OpenPeopleChat openChat;
 

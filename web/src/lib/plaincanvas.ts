@@ -4,6 +4,7 @@
 // turns into the definition's cron or expression and is read back from
 // it; what cannot be read back is left to Advanced.
 import type { JSONSchema } from "../api";
+import type { FieldSchema } from "./forms";
 
 // --- Schedules ---
 
@@ -157,7 +158,9 @@ export function earlierSteps(steps: StepLike[], id: string): StepLike[] {
 export function sourcesFor(def: DefLike, id: string, connectors: ConnectorLike[], templates: CallableLike[] = []): Source[] {
   const out: Source[] = [];
   const props = (def.inputs?.schema as JSONSchema | undefined)?.properties ?? {};
-  for (const [k, s] of Object.entries(props)) {
+  // In the order the questions were given, else as written.
+  const place = (s: JSONSchema) => (s as FieldSchema)["x-form"]?.order ?? Number.MAX_SAFE_INTEGER;
+  for (const [k, s] of Object.entries(props).sort(([, a], [, b]) => place(a) - place(b))) {
     out.push({ label: `What was filled in: ${s.title ?? words(k)}`, expr: `=trigger.body.${k}`, number: isNumber(s) });
   }
   for (const s of earlierSteps(def.steps, id)) {

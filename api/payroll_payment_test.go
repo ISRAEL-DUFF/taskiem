@@ -112,7 +112,7 @@ func TestPayrollAfterLocking(t *testing.T) {
 
 	// Scheduled: the owner may pay now; Musa may not pay in Payrolla.
 	pay := owner.must(200, "GET", "/v1/payroll/runs/"+run, nil)["payment"].(map[string]any)
-	if pay["status"] != "SCHEDULED" || pay["words"] != "Pays on "+saidDay("2026-11-30") || pay["may_pay_now"] != true || pay["may_payslips"] != true {
+	if pay["status"] != "SCHEDULED" || pay["words"] != "Pays on 30 Nov" || pay["may_pay_now"] != true || pay["may_payslips"] != true {
 		t.Fatalf("scheduled: %v", pay)
 	}
 	if mp := musa.must(200, "GET", "/v1/payroll/runs/"+run, nil)["payment"].(map[string]any); mp["may_pay_now"] != false || mp["cannot_pay"] != true {
@@ -264,7 +264,7 @@ func TestPayrollAfterLocking(t *testing.T) {
 	}
 	warned := 0
 	for _, m := range w.graph.Sent(num) {
-		if strings.Contains(m.Text, "December 2026 payroll pays on "+saidDay("2026-12-31")+", in 3 days.") {
+		if strings.Contains(m.Text, "December 2026 payroll pays on 31 Dec, in 3 days.") {
 			warned++
 		}
 	}
@@ -276,7 +276,7 @@ func TestPayrollAfterLocking(t *testing.T) {
 	}
 	_, _ = w.srv.PayrollFundsCheck(ctx, time.Date(2026, 12, 30, 9, 0, 0, 0, lagos))
 	w.tick(t)
-	if m := lastSent(t, w.graph.Sent(num)); !strings.Contains(m.Text, "December 2026 payroll pays tomorrow, "+saidDay("2026-12-31")+".") {
+	if m := lastSent(t, w.graph.Sent(num)); !strings.Contains(m.Text, "December 2026 payroll pays tomorrow, 31 Dec.") {
 		t.Fatalf("a day before: %+v", m)
 	}
 	// Topped up: no warning.

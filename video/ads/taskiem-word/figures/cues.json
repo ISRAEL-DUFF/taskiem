@@ -1,0 +1,42 @@
+{
+ "small": {
+  "start": 0.0,
+  "tap": 0.6,
+  "slash": 1.1,
+  "tile": 1.867,
+  "command": 2.433,
+  "words": 3.5,
+  "send": 5.0,
+  "sheet": 6.067,
+  "next": 7.467,
+  "yes": 8.167,
+  "go": 9.367,
+  "ran": 10.267,
+  "end": 11.833
+ },
+ "big": {
+  "start": 0.0,
+  "tap": 0.6,
+  "slash": 1.1,
+  "tile": 1.867,
+  "command": 2.433,
+  "words": 3.5,
+  "send": 6.1,
+  "sheet": 7.167,
+  "next": 8.567,
+  "yes": 9.267,
+  "go": 10.467,
+  "ran": 11.367,
+  "approved": 12.967,
+  "card": 12.967,
+  "end": 14.533
+ },
+ "kemi": {
+  "start": 0.0,
+  "approve": 2.2,
+  "sheet": 3.2,
+  "go": 4.2,
+  "done": 5.1,
+  "end": 6.867
+ }
+}
