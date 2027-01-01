@@ -1908,6 +1908,7 @@ group_photos.sealed
 group_invites.invited_by
 group_members.muted
 group_members.mentions
+group_members.marks_at
 group_messages.group_id
 group_messages.id
 group_messages.sender_id

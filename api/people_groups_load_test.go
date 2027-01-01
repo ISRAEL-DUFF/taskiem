@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 
 // The fixes from the stage 5b load test ("As built: stage 5b, load test"):
 // a group's member count through taskiem_group_count (00490) and the live
-// connection's ticks woken by each group's newest mark, both without
+// connection's ticks woken by each group's newest mark (02620), both without
 // row-level security's check on every member's row. What each answers is
 // unchanged: the count to someone who is or was in the group (0 to anyone
 // else); a 256-member group's ticks wake the sender's connection once a
@@ -69,27 +68,55 @@ func TestGroupsLoadFixes(t *testing.T) {
 	}) == nil {
 		t.Fatal("no delivered tick")
 	}
-	// The ticks' wake-up reads one row per group, not the members whose
-	// marks moved: its plan stops at the newest (a Limit under the max).
-	if err := db.InPersonTx(ctx, w.env.DB.App, bolaID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `EXPLAIN (ANALYSE, FORMAT TEXT) SELECT g.id, x.at FROM unnest($1::uuid[]) AS g(id),
-			LATERAL (SELECT max(m.marks_at) AS at FROM group_members m WHERE m.group_id = g.id AND m.person_id <> $2 AND m.marks_at > $3) x
-			WHERE x.at IS NOT NULL ORDER BY x.at, g.id LIMIT 200`, []uuid.UUID{uuid.MustParse(gid)}, bolaID, time.Now().Add(-time.Hour))
-		if err != nil {
-			return err
-		}
-		plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		for _, l := range plan {
-			if strings.Contains(l, "Index Scan Backward using group_members_marks") && strings.Contains(l, "rows=1 loops") {
-				return nil
-			}
-		}
-		t.Fatalf("the ticks' wake-up reads more than the newest mark:\n%v", plan)
-		return nil
-	}); err != nil {
+	// The ticks' wake-up checks the person once and reads the newest mark
+	// alone, however many members' marks moved, with the table analysed as
+	// autovacuum leaves it on a live server.
+	if _, err := w.env.DB.Admin.Exec(ctx, `ANALYSE group_members`); err != nil {
 		t.Fatal(err)
+	}
+	newest := func(person uuid.UUID) (at *time.Time, checks, rows int) {
+		t.Helper()
+		tx, err := w.env.DB.Admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		// Read before and after: the connection may hold counts of its own.
+		read := func() (checks, rows int) {
+			if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT calls FROM pg_stat_xact_user_functions WHERE funcname = 'taskiem_group_member'), 0),
+				(SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables WHERE relname = 'group_members')`).Scan(&checks, &rows); err != nil {
+				t.Fatal(err)
+			}
+			return checks, rows
+		}
+		if _, err := tx.Exec(ctx, `SELECT set_config('track_functions', 'all', true), set_config('app.person_scope', $1, true)`, person.String()); err != nil {
+			t.Fatal(err)
+		}
+		c0, r0 := read()
+		if _, err := tx.Exec(ctx, `SET LOCAL ROLE taskiem_app`); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT taskiem_group_newest_mark($1, $2)`, gid, time.Now().Add(-time.Hour)).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `RESET ROLE`); err != nil {
+			t.Fatal(err)
+		}
+		c1, r1 := read()
+		return at, c1 - c0, r1 - r0
+	}
+	var want time.Time
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT max(marks_at) FROM group_members WHERE group_id = $1 AND person_id <> $2`, gid, bolaID).Scan(&want); err != nil {
+		t.Fatal(err)
+	}
+	at, checks, rows := newest(bolaID)
+	if at == nil || !at.Equal(want) {
+		t.Errorf("newest mark: %v, want %v", at, want)
+	}
+	if checks != 1 || rows > 5 {
+		t.Errorf("the ticks' wake-up checked %d times and read %d rows of a group of 256", checks, rows)
+	}
+	if at, _, _ := newest(outsiderID); at != nil {
+		t.Errorf("someone outside the group is told its newest mark: %v", at)
 	}
 }
