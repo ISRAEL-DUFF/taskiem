@@ -3,6 +3,8 @@
 // is here, never the code: this repository is public, and the code is long and
 // random, so it cannot be worked back from it.
 const CODE = 'b936954569e793e0b30562f34117bbf8c085143cd3697e171d4f9d9f654b0ad6';
+// The two review sites: a link from one to the other (/go/help, /go/website) takes the code along.
+const SITES = { '/go/website': 'https://taskiem-website-review.vercel.app/', '/go/help': 'https://taskiem-help-review.vercel.app/' };
 const KEPT = 60 * 60 * 24 * 60; // sixty days, in seconds
 
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -25,7 +27,10 @@ export default async function gate(request) {
     } });
   }
   const kept = request.headers.get('cookie')?.match(/(?:^|;\s*)review=([^;]+)/)?.[1];
-  // Let in: go on to the page (what @vercel/functions' next() answers).
-  if (kept && await hash(kept) === CODE) return new Response(null, { headers: { 'x-middleware-next': '1' } });
+  if (kept && await hash(kept) === CODE) {
+    const other = SITES[url.pathname];
+    if (other) return new Response(null, { status: 302, headers: { location: `${other}?key=${kept}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    return new Response(null, { headers: { 'x-middleware-next': '1' } }); // go on to the page, as next() of @vercel/functions answers
+  }
   return new Response(ask(given !== null), { status: 401, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
 }

@@ -57,7 +57,7 @@ jobs:
         run: |
           for site in website help; do
             for path in / /index.html /style.css /stage.js /contact /middleware.js; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://taskiem-$site-review.vercel.app$path")
+              code=$(curl -sL -o /dev/null -w '%{http_code}' --retry 3 "https://taskiem-$site-review.vercel.app$path")
               echo "$site $path $code"
               [ "$code" = 401 ] || { echo "::error::$site$path answered $code, not 401."; exit 1; }
             done
