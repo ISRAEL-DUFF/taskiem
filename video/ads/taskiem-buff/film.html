@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>Zero Buffering</title>
+<!-- One frame of the film: window.seek(scene, t) draws it (render.mjs). The 3D is film.js, bundled by render.mjs; the words are here. -->
+<style>
+@font-face{font-family:Geologica;src:url(../taskiem-story/node_modules/@fontsource-variable/geologica/files/geologica-latin-ext-wght-normal.woff2);font-weight:100 900;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Geologica;src:url(../taskiem-story/node_modules/@fontsource-variable/geologica/files/geologica-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Inter;src:url(../../../mobile/assets/fonts/Inter-latin-ext.ttf);font-weight:100 900;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Inter;src:url(../../../mobile/assets/fonts/Inter-latin.ttf);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Caveat;src:url(../taskiem-story/node_modules/@fontsource/caveat/files/caveat-latin-ext-600-normal.woff2);font-weight:600;unicode-range:U+0100-02FF,U+20A0-20C0}
+@font-face{font-family:Caveat;src:url(../taskiem-story/node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2);font-weight:600;unicode-range:U+0000-00FF,U+2000-206F}
+*{margin:0;box-sizing:border-box}
+html{--w:1920px;--h:1080px}html.tall{--w:1080px;--h:1920px}
+html,body{width:var(--w);height:var(--h);overflow:hidden;background:#0a070b;font-family:Inter;color:#fff}
+.bg,canvas#gl,#ui,#dip{position:absolute;inset:0;width:var(--w);height:var(--h)}
+#space{background:radial-gradient(70% 80% at 66% 40%,#2a1426 0,#170d17 44%,transparent 80%),#0a070b}
+#aqua{background:radial-gradient(75% 85% at 66% 44%,#0c4a47 0,#0d2a2d 42%,transparent 80%)}
+#wine{background:radial-gradient(75% 85% at 64% 40%,#5c0a3c 0,#31071f 44%,transparent 80%)}
+#warm{background:radial-gradient(80% 80% at 30% 20%,#7d4a32 0,#3f2228 42%,transparent 80%),#140b0d}
+#ui{z-index:1}
+#dip{background:#0a070b;opacity:0;z-index:2}
+#ui>div{position:absolute;white-space:nowrap}
+.h{font-family:Geologica;font-weight:500;letter-spacing:-.035em;line-height:1.1}
+.h .m{display:block;overflow:hidden;padding:.06em .08em .16em 0;margin-bottom:-.16em}
+.h .m>span{display:inline-block}
+.h b,.lime{color:#4de8d8;font-weight:500}
+.p{font-weight:400;line-height:1.45;color:#c4d6cc}
+.k{font-weight:500;font-size:28px;color:#c4d6cc;letter-spacing:-.005em}
+.warm{color:#d9c7a8}
+.num{font-family:Geologica;font-weight:500;letter-spacing:-.04em}
+.bar{display:flex;gap:18px;width:1656px;left:132px;top:958px}
+.bar i{flex:1;font-style:normal;font-size:24px;color:#7f9a8d;padding-top:18px;position:relative}
+.bar i:before,.bar i u{content:"";position:absolute;left:0;top:0;height:3px;width:100%;background:#ffffff24;border-radius:2px}
+.bar i u{background:#c8f169}
+.pill{background:#fff;color:#101613;border-radius:60px;padding:0 40px;height:92px;line-height:92px;font-size:36px;box-shadow:0 20px 60px #0008}
+.pill b{font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:42px;margin-right:12px;color:#101613}
+.pill span{color:#5b6a62}
+.cta{background:#3fe0cf;color:#3d0026;font-family:Geologica;font-weight:500;letter-spacing:-.025em;font-size:50px;line-height:116px;padding:0 70px;border-radius:60px}
+.row{width:640px;border-top:1.5px solid #ffffff24;padding:26px 0;display:flex;justify-content:space-between;align-items:baseline;font-size:32px;color:#c4d6cc}
+.row b{font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:50px;color:#fff}
+.tick{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#c8f169;vertical-align:-9px;margin-right:20px}
+.tall .bar{gap:10px;width:900px}.tall .bar i{font-size:23px;padding-top:14px}
+.tall .row{width:896px;padding:22px 0;font-size:36px}.tall .row b{font-size:56px}
+.tag{background:#f2b05c;color:#1b1207;border-radius:40px;padding:0 26px;height:62px;line-height:62px;font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:32px;box-shadow:0 12px 40px #0009}
+.tag.on{background:#c8f169;color:#0d3b2e}
+.tag small{font-family:Inter;font-size:24px;font-weight:500;letter-spacing:0;opacity:.72;margin-right:12px}
+.pt{color:#0d3b2e}
+.plate{display:flex;align-items:center;background:#d9f5f2;color:#580036;height:96px;padding:0 40px 0 16px;border-radius:30px;transform-origin:0 50%;box-shadow:0 18px 60px #000a,0 0 90px #3fe0cf40}
+.plate svg{width:64px;height:64px;margin-right:22px}.plate b{font-family:Geologica;font-weight:600;letter-spacing:-.03em;font-size:54px;line-height:1}
+.plate.with{background:#2c0f24;color:#fbeef5;box-shadow:inset 0 0 0 2px #3fe0cf80,0 12px 40px #0008;padding:0 34px}.plate.with b{font-weight:500;font-size:42px}
+.tall .plate b{font-size:50px}.tall .all svg{width:56px;height:56px;margin-right:16px}.tall .all{padding-right:30px}.tall .all b{font-size:44px}.tall .plate.with b{font-size:34px}.tall .plate.with{padding:0 24px}
+.gets{font-size:54px;color:#fbf3f8}.sub{color:#f0dbe7;font-weight:400}.tall .gets{font-size:60px}
+.wm svg{height:64px;width:auto;display:block}
+</style>
+<script>if (window.TALL) document.documentElement.className = "tall"</script>
+<div class="bg" id="space"></div><div class="bg" id="aqua"></div><div class="bg" id="wine"></div><div class="bg" id="warm"></div>
+<canvas id="gl" width="1920" height="1080"></canvas><div id="ui"></div><div id="dip"></div>
+<script src="film.bundle.js"></script>

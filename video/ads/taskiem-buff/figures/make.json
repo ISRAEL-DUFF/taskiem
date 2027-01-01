@@ -1,0 +1,57 @@
+{
+ "say": {
+  "x": 296,
+  "y": 211.703125,
+  "width": 840,
+  "height": 83
+ },
+ "go": {
+  "x": 296,
+  "y": 330.390625,
+  "width": 130.046875,
+  "height": 38
+ },
+ "list": {
+  "x": 1172,
+  "y": 163.5625,
+  "width": 380,
+  "height": 1299.546875
+ },
+ "rows": [
+  [
+   1188,
+   243.703125,
+   348,
+   64.90625,
+   "Check my area\nIs fibre on your street\nAnswers at once"
+  ],
+  [
+   1188,
+   308.609375,
+   348,
+   64.90625,
+   "Plans\nSpeeds and prices\nAnswers at once"
+  ],
+  [
+   1188,
+   373.515625,
+   348,
+   64.90625,
+   "Book installation\nChoose a plan, a day and a free time\nAsks yes"
+  ],
+  [
+   1188,
+   438.421875,
+   348,
+   83.125,
+   "My plan\nWhat you are on, and when we come\nAnswers at once"
+  ],
+  [
+   1188,
+   521.546875,
+   348,
+   64.90625,
+   "Report a fault\nTell us what is wrong\nAsks yes"
+  ]
+ ]
+}

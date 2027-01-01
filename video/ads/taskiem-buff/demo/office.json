@@ -1,0 +1,1287 @@
+{
+ "clock": {
+  "day": "2027-01-01",
+  "in": [
+   {
+    "id": "01a2d2ef-9185-79e9-940c-9f75fe081ebf",
+    "in_at": "2027-01-01T06:55:00Z",
+    "name": "Ebiere Dan",
+    "user_id": "01a2d2ef-900d-7890-a93c-1f079d846b3b"
+   },
+   {
+    "id": "01a2d2ef-9173-7afb-b52e-f3886f765241",
+    "in_at": "2027-01-01T06:52:00Z",
+    "name": "Kelechi Obi",
+    "user_id": "01a2d2ef-8f5e-7406-853b-a1748532f072"
+   },
+   {
+    "id": "01a2d2ef-9191-7401-b52e-004747bd463e",
+    "in_at": "2027-01-01T06:58:00Z",
+    "name": "Tamuno Briggs",
+    "user_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+   }
+  ],
+  "late": [
+   {
+    "due": "08:00",
+    "name": "Soye Lawson",
+    "user_id": "01a2d2ef-90cd-7b1e-84e5-89e4935e51ce"
+   }
+  ],
+  "shifts": [
+   {
+    "id": "01a2d2ef-9173-7afb-b52e-f3886f765241",
+    "in_at": "2027-01-01T06:52:00Z",
+    "name": "Kelechi Obi",
+    "user_id": "01a2d2ef-8f5e-7406-853b-a1748532f072"
+   },
+   {
+    "id": "01a2d2ef-9185-79e9-940c-9f75fe081ebf",
+    "in_at": "2027-01-01T06:55:00Z",
+    "name": "Ebiere Dan",
+    "user_id": "01a2d2ef-900d-7890-a93c-1f079d846b3b"
+   },
+   {
+    "id": "01a2d2ef-9191-7401-b52e-004747bd463e",
+    "in_at": "2027-01-01T06:58:00Z",
+    "name": "Tamuno Briggs",
+    "user_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+   }
+  ]
+ },
+ "figures": {
+  "came_days": [
+   "2027-01-01"
+  ],
+  "from": "2027-01-01",
+  "handovers": [],
+  "late_days": [],
+  "minutes": 444,
+  "missed_days": [],
+  "orders": 0,
+  "period": "day",
+  "sales": {
+   "by_how": {},
+   "count": 0,
+   "total_kobo": 0
+  },
+  "shifts": 1,
+  "tasks": {
+   "cant": 0,
+   "done": 1,
+   "done_late": 1,
+   "late": 0,
+   "open": 0
+  },
+  "to": "2027-01-01"
+ },
+ "ibiso": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.79082Z",
+     "id": "01a2d2ef-92de-7c61-bc83-3e90a620a491",
+     "inbound": true,
+     "kind": "text",
+     "text": "@Tamuno move the router for Mrs Amadi in Eneka by 4pm"
+    },
+    {
+     "buttons": [
+      {
+       "title": "Yes"
+      },
+      {
+       "title": "No"
+      }
+     ],
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.798906Z",
+     "id": "01a2d2ef-92e6-7d98-bfd2-5cc0ca439aba",
+     "inbound": false,
+     "kind": "text",
+     "text": "Make it a task for Tamuno Briggs: move the router for Mrs Amadi in Eneka, by 16:00?"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.803802Z",
+     "id": "01a2d2ef-92eb-7b9e-af00-2e430e7b4352",
+     "inbound": true,
+     "kind": "text",
+     "text": "yes"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.813426Z",
+     "id": "01a2d2ef-92f5-7651-8a95-c5e5fc126022",
+     "inbound": false,
+     "kind": "text",
+     "text": "Task given to Tamuno Briggs: move the router for Mrs Amadi in Eneka, by 16:00. You will hear when it is done."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [
+    "alert.manage",
+    "app.answer",
+    "app.edit",
+    "app.publish",
+    "approval.decide",
+    "audit.read",
+    "chat.trade",
+    "connection.manage",
+    "connector.manage",
+    "desk.manage",
+    "desk.work",
+    "form.links",
+    "git.manage",
+    "invoice.manage",
+    "invoice.read",
+    "link.manage",
+    "member.manage",
+    "order.handle",
+    "page.edit",
+    "page.publish",
+    "policy.manage",
+    "role.manage",
+    "run.cancel",
+    "run.read",
+    "run.resolve",
+    "run.start",
+    "saved.manage",
+    "school.manage",
+    "school.read",
+    "school.results.manage",
+    "scim.provision",
+    "secret.manage",
+    "storefront.manage",
+    "table.edit",
+    "table.read",
+    "workflow.edit",
+    "workflow.publish",
+    "workflow.read"
+   ],
+   "personal": false,
+   "roles": [
+    "admin",
+    "approver",
+    "manager"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "ibiso@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "name": "Ibiso George",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "ibiso2": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.79082Z",
+     "id": "01a2d2ef-92de-7c61-bc83-3e90a620a491",
+     "inbound": true,
+     "kind": "text",
+     "text": "@Tamuno move the router for Mrs Amadi in Eneka by 4pm"
+    },
+    {
+     "buttons": [
+      {
+       "title": "Yes"
+      },
+      {
+       "title": "No"
+      }
+     ],
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.798906Z",
+     "id": "01a2d2ef-92e6-7d98-bfd2-5cc0ca439aba",
+     "inbound": false,
+     "kind": "text",
+     "text": "Make it a task for Tamuno Briggs: move the router for Mrs Amadi in Eneka, by 16:00?"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.803802Z",
+     "id": "01a2d2ef-92eb-7b9e-af00-2e430e7b4352",
+     "inbound": true,
+     "kind": "text",
+     "text": "yes"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.813426Z",
+     "id": "01a2d2ef-92f5-7651-8a95-c5e5fc126022",
+     "inbound": false,
+     "kind": "text",
+     "text": "Task given to Tamuno Briggs: move the router for Mrs Amadi in Eneka, by 16:00. You will hear when it is done."
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.835278Z",
+     "id": "01a2d2ef-930b-7411-b7f9-96e9ce5b869e",
+     "inbound": false,
+     "kind": "text",
+     "text": "Tamuno Briggs did: move the router for Mrs Amadi in Eneka\nDone at 15:22."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [
+    "alert.manage",
+    "app.answer",
+    "app.edit",
+    "app.publish",
+    "approval.decide",
+    "audit.read",
+    "chat.trade",
+    "connection.manage",
+    "connector.manage",
+    "desk.manage",
+    "desk.work",
+    "form.links",
+    "git.manage",
+    "invoice.manage",
+    "invoice.read",
+    "link.manage",
+    "member.manage",
+    "order.handle",
+    "page.edit",
+    "page.publish",
+    "policy.manage",
+    "role.manage",
+    "run.cancel",
+    "run.read",
+    "run.resolve",
+    "run.start",
+    "saved.manage",
+    "school.manage",
+    "school.read",
+    "school.results.manage",
+    "scim.provision",
+    "secret.manage",
+    "storefront.manage",
+    "table.edit",
+    "table.read",
+    "workflow.edit",
+    "workflow.publish",
+    "workflow.read"
+   ],
+   "personal": false,
+   "roles": [
+    "admin",
+    "approver",
+    "manager"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "ibiso@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "name": "Ibiso George",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "in1": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.414429Z",
+     "id": "01a2d2ef-9166-7677-ac91-fb02f936810c",
+     "inbound": true,
+     "kind": "text",
+     "text": "in"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.428799Z",
+     "id": "01a2d2ef-9174-7b99-878a-63e3fbf4a21b",
+     "inbound": false,
+     "kind": "text",
+     "text": "Clocked in at 07:52. Have a good shift. Send out when you finish."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [],
+   "personal": false,
+   "roles": [
+    "engineer",
+    "support"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "kelechi@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-8f5e-7406-853b-a1748532f072",
+    "name": "Kelechi Obi",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "in2": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.442696Z",
+     "id": "01a2d2ef-9182-7a8c-a8bc-fcfce8ced452",
+     "inbound": true,
+     "kind": "text",
+     "text": "in"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.446167Z",
+     "id": "01a2d2ef-9186-7266-89d5-62628f3c7afb",
+     "inbound": false,
+     "kind": "text",
+     "text": "Clocked in at 07:55. Have a good shift. Send out when you finish."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [],
+   "personal": false,
+   "roles": [
+    "engineer",
+    "support"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "ebiere@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-900d-7890-a93c-1f079d846b3b",
+    "name": "Ebiere Dan",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "in3": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.454426Z",
+     "id": "01a2d2ef-918e-766d-ae1e-160f6e3cab51",
+     "inbound": true,
+     "kind": "text",
+     "text": "in"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.45793Z",
+     "id": "01a2d2ef-9191-7dfb-b205-9d19c37dcb30",
+     "inbound": false,
+     "kind": "text",
+     "text": "Clocked in at 07:58. Have a good shift. Send out when you finish."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [],
+   "personal": false,
+   "roles": [
+    "engineer",
+    "support"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "tamuno@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-9063-7726-a000-9d64c9253160",
+    "name": "Tamuno Briggs",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "job": {
+  "created_at": "2027-01-01T20:27:25.70848Z",
+  "description": "Send this when the customer is live",
+  "expires_at": "2027-01-03T20:27:25.70848Z",
+  "id": "eedc46b2-957b-5622-b378-99710855f04e",
+  "member": "01a2d2ef-9063-7726-a000-9d64c9253160",
+  "prefill": {
+   "customer": "Boma Hart, 8 Palm Close, Woji"
+  },
+  "role": "",
+  "run_id": "01a2d2ef-925f-77d4-adec-92545232d201",
+  "schema": {
+   "properties": {
+    "customer": {
+     "title": "Customer",
+     "type": "string"
+    },
+    "photo": {
+     "title": "The router",
+     "type": "photo",
+     "why": "so we can see it is on, and where it is"
+    },
+    "signed": {
+     "ask_name": true,
+     "title": "The customer signs",
+     "type": "signature",
+     "why": "to say that it works"
+    },
+    "where": {
+     "max_accuracy_m": 100,
+     "title": "Where you are",
+     "type": "location",
+     "why": "so the job is recorded at the customer’s house"
+    }
+   },
+   "required": [
+    "photo",
+    "where",
+    "signed"
+   ],
+   "type": "object"
+  },
+  "status": "pending",
+  "title": "Installation"
+ },
+ "job-alerts": {
+  "alerts": []
+ },
+ "job_run": {
+  "ended_at": "2027-01-01T20:27:25.761415Z",
+  "environment": "prod",
+  "id": "01a2d2ef-925f-77d4-adec-92545232d201",
+  "started_at": "2027-01-01T20:27:25.663539Z",
+  "started_by": "01a2d2ef-8e77-7baa-a596-b042766a5a11",
+  "status": "completed",
+  "version": 1,
+  "workflow": "loan",
+  "workflow_id": "01a2d2ef-91d5-77a7-8cca-18f8f9d89a03"
+ },
+ "late": {
+  "chat": {
+   "messages": []
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [
+    "alert.manage",
+    "app.answer",
+    "app.edit",
+    "app.publish",
+    "approval.decide",
+    "audit.read",
+    "chat.trade",
+    "connection.manage",
+    "connector.manage",
+    "desk.manage",
+    "desk.work",
+    "form.links",
+    "git.manage",
+    "invoice.manage",
+    "invoice.read",
+    "link.manage",
+    "member.manage",
+    "order.handle",
+    "page.edit",
+    "page.publish",
+    "policy.manage",
+    "role.manage",
+    "run.cancel",
+    "run.read",
+    "run.resolve",
+    "run.start",
+    "saved.manage",
+    "school.manage",
+    "school.read",
+    "school.results.manage",
+    "scim.provision",
+    "secret.manage",
+    "storefront.manage",
+    "table.edit",
+    "table.read",
+    "workflow.edit",
+    "workflow.publish",
+    "workflow.read"
+   ],
+   "personal": false,
+   "roles": [
+    "admin",
+    "approver",
+    "manager"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "ibiso@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "name": "Ibiso George",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "person": {
+  "chat": false,
+  "email": "tamuno@buffwifi.ng",
+  "name": "Tamuno Briggs",
+  "pay_account": null,
+  "payrolla": null,
+  "profile": {
+   "note": "",
+   "rota": [
+    {
+     "day": "mon",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "tue",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "wed",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "thu",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "fri",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "sat",
+     "end": "17:00",
+     "start": "08:00"
+    },
+    {
+     "day": "sun",
+     "end": "17:00",
+     "start": "08:00"
+    }
+   ],
+   "title": ""
+  },
+  "roles": [
+   "engineer",
+   "support"
+  ],
+  "user_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+ },
+ "proved": {
+  "submission": {
+   "answers": {
+    "photo": {
+     "id": "01a2d2ef-92aa-72d7-b103-2b908a4c0c68",
+     "name": "router.jpg",
+     "sha256": "3146db6674fec36e7c50781d6857854281df45d446ea137615c55f60a216ca29",
+     "size": 1,
+     "source": "camera",
+     "state": "answered",
+     "type": "application/pdf"
+    },
+    "signed": {
+     "id": "01a2d2ef-92aa-72ea-87bf-c51310b19554",
+     "name": "signature.png",
+     "sha256": "2f0c6bf29e8c9c75d1b3064a927a2cf4eaa87c478a4ac0111f39a6693b415c57",
+     "signed_by": {
+      "category": "name",
+      "masked": "•••"
+     },
+     "size": 1,
+     "source": "drawn",
+     "state": "answered",
+     "type": "application/pdf"
+    },
+    "where": {
+     "accuracy_m": 6,
+     "at": "2027-01-01T20:27:25Z",
+     "lat": {
+      "category": "location",
+      "masked": "•••"
+     },
+     "lng": {
+      "category": "location",
+      "masked": "•••"
+     },
+     "source": "device",
+     "state": "answered"
+    }
+   },
+   "channel": "app",
+   "created_at": "2027-01-01T20:27:25.739064Z",
+   "form_id": null,
+   "id": "01a2d2ef-92ab-7086-b708-ea19a70937b9",
+   "message": null,
+   "note": null,
+   "reference": "F-DSVBDUX7",
+   "request_id": "eedc46b2-957b-5622-b378-99710855f04e",
+   "respondent": {
+    "kind": "member",
+    "member_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+   },
+   "run_id": "01a2d2ef-925f-77d4-adec-92545232d201",
+   "status": "answered"
+  }
+ },
+ "take": {
+  "created_at": "2027-01-01T20:27:25.663539Z",
+  "description": "Ordered and paid for in /buffwifi",
+  "expires_at": "2027-01-02T20:27:25.663539Z",
+  "id": "7bc4ff8f-31d6-5c5f-98ad-786205d6c0d5",
+  "prefill": {
+   "customer": "Boma Hart",
+   "house": "8 Palm Close, Woji",
+   "plan": "Buff 100",
+   "time": "Saturday, 9am to 12pm"
+  },
+  "role": "engineer",
+  "run_id": "01a2d2ef-925f-77d4-adec-92545232d201",
+  "schema": {
+   "properties": {
+    "customer": {
+     "title": "Customer",
+     "type": "string"
+    },
+    "house": {
+     "title": "Where",
+     "type": "string"
+    },
+    "plan": {
+     "title": "Plan",
+     "type": "string"
+    },
+    "time": {
+     "title": "When",
+     "type": "string"
+    },
+    "yes": {
+     "title": "Will you take it?",
+     "type": "string"
+    }
+   },
+   "required": [
+    "yes"
+   ],
+   "type": "object"
+  },
+  "status": "pending",
+  "title": "New installation"
+ },
+ "take-alerts": {
+  "alerts": []
+ },
+ "taken": {
+  "submission": {
+   "answers": {
+    "yes": "Yes"
+   },
+   "channel": "app",
+   "created_at": "2027-01-01T20:27:25.705684Z",
+   "form_id": null,
+   "id": "01a2d2ef-9289-7a4f-878b-f25e6fee01fe",
+   "message": null,
+   "note": null,
+   "reference": "F-UBSZJU7D",
+   "request_id": "7bc4ff8f-31d6-5c5f-98ad-786205d6c0d5",
+   "respondent": {
+    "kind": "member",
+    "member_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+   },
+   "run_id": "01a2d2ef-925f-77d4-adec-92545232d201",
+   "status": "answered"
+  }
+ },
+ "tamuno": "01a2d2ef-9063-7726-a000-9d64c9253160",
+ "tamuno1": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.454426Z",
+     "id": "01a2d2ef-918e-766d-ae1e-160f6e3cab51",
+     "inbound": true,
+     "kind": "text",
+     "text": "in"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.45793Z",
+     "id": "01a2d2ef-9191-7dfb-b205-9d19c37dcb30",
+     "inbound": false,
+     "kind": "text",
+     "text": "Clocked in at 07:58. Have a good shift. Send out when you finish."
+    },
+    {
+     "buttons": [
+      {
+       "id": "tsk:done:01a2d2ef-92ed-7c59-b267-d486eb5d9ba6",
+       "title": "Done"
+      },
+      {
+       "id": "tsk:cant:01a2d2ef-92ed-7c59-b267-d486eb5d9ba6",
+       "title": "Can't"
+      }
+     ],
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.811628Z",
+     "id": "01a2d2ef-92f3-7946-9c6c-613b949094c8",
+     "inbound": false,
+     "kind": "text",
+     "text": "Ibiso George asked you: move the router for Mrs Amadi in Eneka, by 16:00\nReply DONE when it is done, or CAN'T and why."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [],
+   "personal": false,
+   "roles": [
+    "engineer",
+    "support"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "tamuno@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-9063-7726-a000-9d64c9253160",
+    "name": "Tamuno Briggs",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "tamuno2": {
+  "chat": {
+   "messages": [
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.454426Z",
+     "id": "01a2d2ef-918e-766d-ae1e-160f6e3cab51",
+     "inbound": true,
+     "kind": "text",
+     "text": "in"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.45793Z",
+     "id": "01a2d2ef-9191-7dfb-b205-9d19c37dcb30",
+     "inbound": false,
+     "kind": "text",
+     "text": "Clocked in at 07:58. Have a good shift. Send out when you finish."
+    },
+    {
+     "buttons": [
+      {
+       "title": "Done"
+      },
+      {
+       "title": "Can't"
+      }
+     ],
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.811628Z",
+     "id": "01a2d2ef-92f3-7946-9c6c-613b949094c8",
+     "inbound": false,
+     "kind": "text",
+     "text": "Ibiso George asked you: move the router for Mrs Amadi in Eneka, by 16:00\nReply DONE when it is done, or CAN'T and why."
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.828899Z",
+     "id": "01a2d2ef-9304-7d9f-9c49-ba5ca0e53bb0",
+     "inbound": true,
+     "kind": "text",
+     "text": "done"
+    },
+    {
+     "channel": "web",
+     "created_at": "2027-01-01T20:27:25.836315Z",
+     "id": "01a2d2ef-930c-74b1-bc2a-167bbcbbf729",
+     "inbound": false,
+     "kind": "text",
+     "text": "Done: move the router for Mrs Amadi in Eneka. Thank you."
+    }
+   ]
+  },
+  "me": {
+   "advanced": false,
+   "areas": {
+    "ecommerce": false,
+    "links": true,
+    "money": true,
+    "orders": true,
+    "schools": false,
+    "stock": true,
+    "storefront": true
+   },
+   "auth_method": "password",
+   "businesses": [
+    {
+     "current": true,
+     "id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+     "kind": "business",
+     "lock": null,
+     "locked": false,
+     "name": "Buff WiFi"
+    }
+   ],
+   "enrol_passkey": false,
+   "factors": {
+    "passkey": false,
+    "password": true,
+    "totp": false
+   },
+   "gate_only": false,
+   "passkey_reason": "",
+   "permissions": [],
+   "personal": false,
+   "roles": [
+    "engineer",
+    "support"
+   ],
+   "sales_only": false,
+   "schools": false,
+   "tenant_id": "01a2d2ef-8e77-7ba9-b2cf-3edf3d3a6fef",
+   "tenant_kind": "business",
+   "tenant_name": "Buff WiFi",
+   "totp": false,
+   "user": {
+    "chat_signin": true,
+    "email": "tamuno@buffwifi.ng",
+    "email_placeholder": false,
+    "email_verified": false,
+    "id": "01a2d2ef-9063-7726-a000-9d64c9253160",
+    "name": "Tamuno Briggs",
+    "needs_sign_in_way": false,
+    "passkey_only": false,
+    "phone": null,
+    "photo": null,
+    "sign_in_way_step": false
+   }
+  }
+ },
+ "tasks": {
+  "give": true,
+  "people": [
+   {
+    "id": "01a2d2ef-900d-7890-a93c-1f079d846b3b",
+    "name": "Ebiere Dan",
+    "roles": [
+     "engineer",
+     "support"
+    ]
+   },
+   {
+    "id": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "name": "Ibiso George",
+    "roles": [
+     "admin",
+     "approver",
+     "manager"
+    ]
+   },
+   {
+    "id": "01a2d2ef-8f5e-7406-853b-a1748532f072",
+    "name": "Kelechi Obi",
+    "roles": [
+     "engineer",
+     "support"
+    ]
+   },
+   {
+    "id": "01a2d2ef-8e77-7baa-a596-b042766a5a11",
+    "name": "Owner",
+    "roles": [
+     "owner"
+    ]
+   },
+   {
+    "id": "01a2d2ef-90cd-7b1e-84e5-89e4935e51ce",
+    "name": "Soye Lawson",
+    "roles": [
+     "engineer",
+     "support"
+    ]
+   },
+   {
+    "id": "01a2d2ef-9063-7726-a000-9d64c9253160",
+    "name": "Tamuno Briggs",
+    "roles": [
+     "engineer",
+     "support"
+    ]
+   }
+  ],
+  "repeats": [],
+  "tasks": [
+   {
+    "created_at": "2027-01-01T20:27:25.805619Z",
+    "done_at": "2027-01-01T20:27:25.831629Z",
+    "due_at": "2027-01-01T15:00:00Z",
+    "given_by": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "giver": "Ibiso George",
+    "id": "01a2d2ef-92ed-7c59-b267-d486eb5d9ba6",
+    "late": false,
+    "person": "Tamuno Briggs",
+    "photo": false,
+    "state": "done",
+    "to_user": "01a2d2ef-9063-7726-a000-9d64c9253160",
+    "what": "move the router for Mrs Amadi in Eneka"
+   }
+  ]
+ },
+ "team": {
+  "invites": [],
+  "people": [
+   {
+    "chat": false,
+    "email": "ebiere@buffwifi.ng",
+    "name": "Ebiere Dan",
+    "roles": [
+     "engineer",
+     "support"
+    ],
+    "user_id": "01a2d2ef-900d-7890-a93c-1f079d846b3b"
+   },
+   {
+    "chat": false,
+    "email": "ibiso@buffwifi.ng",
+    "name": "Ibiso George",
+    "roles": [
+     "admin",
+     "approver",
+     "manager"
+    ],
+    "user_id": "01a2d2ef-911d-76fb-bf2f-5ab62aae84ef",
+    "you": true
+   },
+   {
+    "chat": false,
+    "email": "kelechi@buffwifi.ng",
+    "name": "Kelechi Obi",
+    "roles": [
+     "engineer",
+     "support"
+    ],
+    "user_id": "01a2d2ef-8f5e-7406-853b-a1748532f072"
+   },
+   {
+    "chat": false,
+    "email": "owner@buffwifi.ng",
+    "name": "Owner",
+    "roles": [
+     "owner"
+    ],
+    "user_id": "01a2d2ef-8e77-7baa-a596-b042766a5a11"
+   },
+   {
+    "chat": false,
+    "email": "soye@buffwifi.ng",
+    "name": "Soye Lawson",
+    "roles": [
+     "engineer",
+     "support"
+    ],
+    "user_id": "01a2d2ef-90cd-7b1e-84e5-89e4935e51ce"
+   },
+   {
+    "chat": false,
+    "email": "tamuno@buffwifi.ng",
+    "name": "Tamuno Briggs",
+    "roles": [
+     "engineer",
+     "support"
+    ],
+    "user_id": "01a2d2ef-9063-7726-a000-9d64c9253160"
+   }
+  ]
+ },
+ "told": [
+  "{\"by\":\"01a2d2ef-9063-7726-a000-9d64c9253160\",\"ref\":\"in_1042\"}"
+ ]
+}

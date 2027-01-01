@@ -1,0 +1,215 @@
+{
+ "in1": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.1,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "in2": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.1,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "in3": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.1,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "clock": {
+  "start": 0.0,
+  "who": 0.5,
+  "end": 2.267
+ },
+ "due": {
+  "start": 0.0,
+  "end": 1.667
+ },
+ "step2": {
+  "start": 0.0,
+  "end": 1.667
+ },
+ "boma1": {
+  "start": 0.0,
+  "apps": 1.5,
+  "search": 3.4,
+  "found": 5.5,
+  "open": 7.3,
+  "scroll": 10.2,
+  "add": 13.3,
+  "yes": 16.1,
+  "added": 17.1,
+  "end": 19.067
+ },
+ "boma2": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 3.267,
+  "pick": 4.333,
+  "picked": 5.033,
+  "covered": 5.833,
+  "see": 8.233,
+  "plans": 9.033,
+  "choose": 11.633,
+  "chosen": 12.633,
+  "end": 13.2
+ },
+ "boma3": {
+  "start": 0.0,
+  "choose": 0.5,
+  "fill": 1.5,
+  "form": 2.3,
+  "when": 3.3,
+  "slots": 4.1,
+  "saturday": 6.5,
+  "where": 8.0,
+  "go": 10.633,
+  "confirm": 11.433,
+  "yes": 13.233,
+  "pay": 14.033,
+  "paypress": 15.033,
+  "sheet": 16.033,
+  "confirm-pay": 17.033,
+  "taskiem-pin": 17.933,
+  "pin-4": 18.333,
+  "pin-8": 18.7,
+  "pin-2": 19.067,
+  "pin-9": 19.433,
+  "paid": 20.1,
+  "done": 21.1,
+  "booked": 21.9,
+  "end": 24.267
+ },
+ "step3": {
+  "start": 0.0,
+  "end": 1.667
+ },
+ "step4": {
+  "start": 0.0,
+  "end": 1.667
+ },
+ "ngozi": {
+  "start": 0.0,
+  "get": 2.1,
+  "sheet": 4.3,
+  "add": 4.3,
+  "plans": 5.3,
+  "end": 7.667
+ },
+ "estate": {
+  "start": 0.0,
+  "end": 1.667
+ },
+ "slip": {
+  "start": 0.0,
+  "end": 1.467
+ },
+ "take": {
+  "start": 0.0,
+  "order": 0.5,
+  "scroll": 2.7,
+  "take": 4.0,
+  "send": 5.8,
+  "sent": 6.6,
+  "end": 8.367
+ },
+ "night": {
+  "start": 0.0,
+  "off": 0.5,
+  "renew": 2.1,
+  "confirm": 2.9,
+  "yes": 3.8,
+  "pay": 4.6,
+  "paypress": 5.2,
+  "sheet": 6.1,
+  "confirm-pay": 6.7,
+  "taskiem-pin": 7.5,
+  "pin-4": 7.5,
+  "pin-8": 7.867,
+  "pin-2": 8.233,
+  "pin-9": 8.6,
+  "paid": 9.267,
+  "done": 10.067,
+  "back": 10.867,
+  "end": 13.233
+ },
+ "ibiso": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 5.333,
+  "asks": 6.033,
+  "yes": 7.233,
+  "given": 7.933,
+  "end": 9.9
+ },
+ "job": {
+  "start": 0.0,
+  "asks": 0.5,
+  "photo": 2.1,
+  "taken": 2.8,
+  "place": 3.8,
+  "here": 4.6,
+  "sign": 5.6,
+  "pad": 6.4,
+  "signed": 10.733,
+  "name": 11.533,
+  "use": 13.433,
+  "proof": 14.233,
+  "send": 15.233,
+  "sent": 16.033,
+  "end": 17.8
+ },
+ "pay3": {
+  "start": 0.0,
+  "paid": 0.5,
+  "end": 2.067
+ },
+ "tamuno": {
+  "start": 0.0,
+  "asked": 0.5,
+  "done": 2.1,
+  "said": 2.8,
+  "end": 4.967
+ },
+ "week": {
+  "start": 0.0,
+  "week": 0.5,
+  "scroll": 2.5,
+  "end": 5.467
+ },
+ "approve": {
+  "start": 0.0,
+  "card": 0.5,
+  "approve": 3.1,
+  "sheet": 4.1,
+  "go": 5.3,
+  "said": 6.3,
+  "end": 8.067
+ },
+ "pay2": {
+  "start": 0.0,
+  "approve": 1.3,
+  "approve-send": 3.0,
+  "approve-code": 4.3,
+  "approve-go": 6.433,
+  "lock": 8.633,
+  "lock-send": 10.333,
+  "lock-code": 11.633,
+  "lock-go": 13.767,
+  "locked": 15.967,
+  "end": 17.933
+ },
+ "pay1": {
+  "start": 0.0,
+  "total": 0.5,
+  "changes": 2.1,
+  "people": 5.2,
+  "one": 7.7,
+  "slip": 8.5,
+  "end": 10.867
+ }
+}
