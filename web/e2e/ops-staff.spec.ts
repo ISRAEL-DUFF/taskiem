@@ -348,6 +348,7 @@ test("an Owner who is the only one invites someone alone, and what cannot be und
 test("someone looks after their own way in: a spare passkey, recovery codes, and the lock", async ({ browser }) => {
   const email = `dayo-${stamp}@taskiem.test`;
   const dayo = await enrol(browser, invite(email, "owner"), 390);
+  await allNeeds(dayo);
   await dayo.getByRole("link", { name: "1 way to sign in, and no spare" }).click();
   await expect(dayo.getByRole("heading", { name: "Your account", level: 1 })).toBeVisible();
   await check(dayo, "account", 390);
