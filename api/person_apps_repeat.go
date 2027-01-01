@@ -262,10 +262,10 @@ func (g *agreementRow) out(now time.Time) *appAgreeOut {
 	w := g.Words(joined)
 	o := &appAgreeOut{ID: g.ID, Handle: g.Handle, App: g.App, For: g.For, To: g.Company, By: g.By, AmountKobo: g.AmountKobo, Every: g.Every, Often: w.Often, On: w.On, State: g.State,
 		Last: dayOut(g.Ends(joined)), AgreedAt: g.AgreedAt, With: deref(g.With), EndedAt: g.EndedAt, EndedWhy: deref(g.EndedWhy)}
-	switch {
-	case g.State == "active":
+	switch g.State {
+	case "active":
 		o.State = "agreed"
-	case g.State == "asked":
+	case "asked":
 		u := g.Until.UTC()
 		if o.Until = &u; now.After(g.Until) {
 			o.State = "expired"
