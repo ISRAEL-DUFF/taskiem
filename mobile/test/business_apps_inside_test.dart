@@ -235,6 +235,33 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('the phone’s text twice its size, on a narrow phone: nothing is cut off', (t) async {
+    final w = _World(cards: [_card('not_yours', {'trouble': 'staff'}), _pay('approval', {'waits_for': ['Amaka Obi', 'Tolu Ade']}), _pay('paid', {'paid_at': '2027-01-15T08:52:00Z', 'paid_by': 'Tunde Bello', 'approved_by': 'Amaka Obi'})], apps: []);
+    w.api.routes['GET /v1/business/apps/swiftgo'] = (_) => {'app': _app()};
+    w.api.routes['GET /v1/business/apps/swiftgo/sent'] = (_) => {
+      'customer': <String, Object>{},
+      'sent': [{'id': 's1', 'title': '20 cartons to Lagos', 'state': 'done', 'at': '2027-01-15T08:21:00Z', 'by': 'Tunde Bello', 'amount_kobo': 6800000, 'approved_by': 'Amaka Obi'}],
+    };
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    Future<void> narrow(Widget page) async {
+      phone(t, 2400);
+      t.view.physicalSize = const Size(360, 2400);
+      await t.pumpWidget(TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: page));
+      await settle(t);
+    }
+
+    await narrow(TaskiemScreen(data: TaskiemData(ChatsData(w.auth, now: () => _at), follow: false), app: 'swiftgo'));
+    await press(t, find.text('Choose who can use it'));
+    await press(t, find.text('Tunde Bello').last);
+    expect(find.text('Can use the SwiftGo PIN'), findsOneWidget);
+    await looks(t, 'app-inside-who-large');
+    await narrow(AppPage(auth: w.auth, handle: 'swiftgo', name: 'SwiftGo', colour: 'teal', now: () => _at));
+    expect(find.text('What it was used for'), findsOneWidget);
+    await looks(t, 'app-inside-page-large');
+    await drain(t);
+  });
+
   testWidgets('its link: for the business, or on You', (t) async {
     final w = _World();
     phone(t, 844);

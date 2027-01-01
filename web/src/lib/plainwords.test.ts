@@ -73,6 +73,8 @@ const OWNER_FILES = [
   "pages/YourApps.tsx",
   "lib/bizapps.ts",
   "pages/BizAppRepeat.tsx",
+  "pages/BizAppInside.tsx",
+  "pages/BizAppPay.tsx",
   "pages/AppPlans.tsx",
   "lib/apprepeat.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.

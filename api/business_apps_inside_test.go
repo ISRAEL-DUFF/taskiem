@@ -7,7 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/webauthn/webauthntest"
 )
 
@@ -307,5 +310,29 @@ func TestBusinessAppInsideRemoved(t *testing.T) {
 		if n := w.count(t, `SELECT count(*) FROM `+q+` = $1`, b.id); n != 0 {
 			t.Errorf("%s: %d left", q, n)
 		}
+	}
+}
+
+// Words after an app's name are read as on a person's own side: the model
+// chooses among that app's commands alone, and is not told what it answered.
+func TestBusinessAppInsideWords(t *testing.T) {
+	w := newAppWorld(t)
+	b := w.shop(t, w.gorro.Document(), "+2348031119309")
+	w.gorro.Save(b.phone, 45_321)
+	b.owner.must(200, "POST", "/v1/business/apps", map[string]any{"handle": "gorro", "sees": allSees, "people": []any{map[string]any{"id": b.staffID}}})
+	var prompts []string
+	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: &ai.Fake{Respond: func(req ai.Request) (*ai.Response, error) {
+		p := ai.PromptText(req)
+		prompts = append(prompts, p)
+		if !strings.Contains(p, "gorro.balance") {
+			return &ai.Response{Text: `{"kind":"cannot","id":"","pick":"","values":[],"command":"","reply":"I cannot do that."}`}, nil
+		}
+		return &ai.Response{Text: `{"kind":"tool","id":"gorro.balance","pick":"","values":[],"command":"","reply":""}`}, nil
+	}}}
+	if c := shopSays(t, b.staff, "/gorro abeg how much we don keep so far", "answer"); !strings.Contains(toJSON(c["answer"]), "₦45,321") {
+		t.Fatalf("its own words: %v", c)
+	}
+	if len(prompts) != 1 || strings.Contains(prompts[0], "45,321") {
+		t.Fatalf("the model was asked: %v", prompts)
 	}
 }
