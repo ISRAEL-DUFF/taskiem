@@ -346,7 +346,7 @@ function building() {
   const rf = new THREE.Group(), tri = new THREE.Shape([[-3.3, 0], [3.3, 0], [0, 1.35]].map((p) => new THREE.Vector2(...p))), r = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 4.4, bevelEnabled: false }), M(0x1f6e52, 0.55, 0.2)); r.position.set(0, 0, -2.2); rf.add(r, box(0.12, 1.05, 0.12, 0.02, M(0xf3ead2, 0.6), 0, 1.75, 2.1), box(0.56, 0.12, 0.12, 0.02, M(0xf3ead2, 0.6), 0, 1.95, 2.1)); g.add(rf); g.rf = rf;
   const sg = new Card(2.9, 0.42, (q, a, b) => D.text(q, "Grace Chapel", a / 2, b * 0.76, b * 0.8, "#fff3d6", { a: "center", f: "geo", w: 600 }), { px: 380 }).flat(); sg.position.set(0, 0.42, 2.205); rf.add(sg);
   for (let i = 0; i < 16; i++) g.add(box(0.5, 0.2, 0.25, 0.02, br, -4.3 + (i % 4) * 0.28 * (i % 8 < 4 ? 1 : 0.9), 0.1 + Math.floor(i / 4) * 0.21, 1.4 + (i % 2) * 0.28)); const hp = glow("255,206,120"); hp.position.set(0, 1.5, 2.4); hp.scale.setScalar(8); g.add(hp);
-  g.roof = (u, l) => { show(rf, u > 0.001); rf.position.y = 2.32 + (1 - u) ** 2 * 6; sc.position.z = l * 0.6; sc.traverse((m) => { if (m.isMesh) { m.material.transparent = true; m.material.opacity = 1 - l; } }); show(sc, l < 0.99); warm.color.setRGB(lerp(0.1, 1, l), lerp(0.08, 0.84, l), lerp(0.05, 0.5, l)); hp.material.opacity = 0.34 * l; return g; }; return g;
+  g.roof = (u, l) => { show(rf, u > 0.001); rf.position.y = 2.32 + (1 - u) ** 2 * 6; sc.position.y = -3.9 * l; show(sc, l < 0.99); warm.color.setRGB(lerp(0.1, 1, l), lerp(0.08, 0.84, l), lerp(0.05, 0.5, l)); hp.material.opacity = 0.34 * l; return g; }; return g;
 }
 function site() {
   return (K.site ??= (() => {
