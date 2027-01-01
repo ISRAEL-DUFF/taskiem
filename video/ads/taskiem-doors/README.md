@@ -42,6 +42,11 @@ the same thing.
 The screens are of 335 at `5556941cd`. If one changes before it is merged,
 film that one again.
 
+## Running the two examples
+
+`kit/` is the same two examples for real use on a live Taskiem: a pretend Gorro to
+put online, and the salon's app. Start with [`kit/GUIDE.md`](kit/GUIDE.md).
+
 ## Making it again
 
 ```

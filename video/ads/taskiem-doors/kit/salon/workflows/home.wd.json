@@ -1,0 +1,175 @@
+{
+  "description": "Your next booking",
+  "id": "wf_morenikedemohome",
+  "inputs": {
+    "schema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  "name": "Next booking",
+  "outputs": [
+    {
+      "description": "What the person is shown",
+      "name": "title",
+      "public": true,
+      "title": "Title",
+      "type": "string",
+      "value": "=steps.say.output.title"
+    },
+    {
+      "description": "What the person is shown",
+      "name": "sub",
+      "public": true,
+      "title": "Sub",
+      "type": "string",
+      "value": "=steps.say.output.sub"
+    },
+    {
+      "description": "What the person is shown",
+      "name": "line1",
+      "public": true,
+      "title": "Line1",
+      "type": "string",
+      "value": "=steps.say.output.line1"
+    },
+    {
+      "description": "What the person is shown",
+      "name": "line2",
+      "public": true,
+      "title": "Line2",
+      "type": "string",
+      "value": "=steps.say.output.line2"
+    },
+    {
+      "description": "What the person is shown",
+      "name": "line3",
+      "public": true,
+      "title": "Line3",
+      "type": "string",
+      "value": "=steps.say.output.line3"
+    },
+    {
+      "description": "What the person is shown",
+      "name": "ref",
+      "public": true,
+      "title": "Ref",
+      "type": "string",
+      "value": "=steps.say.output.ref"
+    }
+  ],
+  "schema": "wd/v1",
+  "settings": {
+    "timeout": "5m"
+  },
+  "steps": [
+    {
+      "action": "read_rows",
+      "connection": "data_tables",
+      "connector": "xenibase@1",
+      "id": "read",
+      "input": {
+        "filters": [
+          {
+            "column": "customer",
+            "op": "eq",
+            "value": "=has(trigger.customer.id) ? trigger.customer.id : trigger.customer.phone"
+          },
+          {
+            "any": [
+              {
+                "column": "status",
+                "op": "neq",
+                "value": "Cancelled"
+              },
+              {
+                "column": "status",
+                "op": "is_null"
+              }
+            ]
+          },
+          {
+            "column": "day",
+            "op": "gte",
+            "value": "=string(timestamp(run.started_at) + duration('1h')).substring(0, 10)"
+          }
+        ],
+        "limit": 1,
+        "order": [
+          {
+            "column": "day",
+            "desc": false
+          },
+          {
+            "column": "time",
+            "desc": false
+          }
+        ],
+        "table": "app_bookings"
+      },
+      "name": "Read App bookings",
+      "type": "connector"
+    },
+    {
+      "config": {
+        "output": {
+          "line1": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].time) && steps.read.output.rows[0].time != null ? string(steps.read.output.rows[0].time) : '') : ''",
+          "line2": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].ref) && steps.read.output.rows[0].ref != null ? string(steps.read.output.rows[0].ref) : '') : ''",
+          "line3": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].note) && steps.read.output.rows[0].note != null ? string(steps.read.output.rows[0].note) : '') : ''",
+          "ref": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].ref) && steps.read.output.rows[0].ref != null ? string(steps.read.output.rows[0].ref) : '') : ''",
+          "sub": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].day) && steps.read.output.rows[0].day != null ? ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][timestamp(string(steps.read.output.rows[0].day).substring(0, 10) + 'T00:00:00Z').getDayOfWeek()] + ' ' + string(timestamp(string(steps.read.output.rows[0].day).substring(0, 10) + 'T00:00:00Z').getDate()) + ' ' + ['January','February','March','April','May','June','July','August','September','October','November','December'][timestamp(string(steps.read.output.rows[0].day).substring(0, 10) + 'T00:00:00Z').getMonth()] : '') : ''",
+          "title": "=size(steps.read.output.rows) > 0 ? (has(steps.read.output.rows[0].service) && steps.read.output.rows[0].service != null ? string(steps.read.output.rows[0].service) : '') : \"You have no booking yet\""
+        }
+      },
+      "id": "say",
+      "name": "What the answer says",
+      "needs": [
+        "read"
+      ],
+      "type": "transform"
+    }
+  ],
+  "tool": {
+    "about": "Your next booking",
+    "answer": {
+      "buttons": [
+        {
+          "label": "Book",
+          "tool": "morenikedemo-book"
+        },
+        {
+          "inputs": {
+            "ref": "=outputs.ref"
+          },
+          "label": "Cancel it",
+          "tool": "morenikedemo-cancel"
+        }
+      ],
+      "lines": [
+        {
+          "label": "Time",
+          "value": "=outputs.line1"
+        },
+        {
+          "label": "Number",
+          "value": "=outputs.line2"
+        },
+        {
+          "label": "Note",
+          "value": "=outputs.line3"
+        }
+      ],
+      "ref": "=outputs.sub",
+      "title": "=outputs.title",
+      "type": "card"
+    },
+    "command": "morenikedemo-home",
+    "for": "customers",
+    "icon": "search",
+    "name": "Next booking"
+  },
+  "trigger": {
+    "type": "manual"
+  },
+  "version": 1
+}

@@ -19,7 +19,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show holdWords, loadFonts;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -111,6 +111,7 @@ const _spending = {
 
 void main() {
   setUpAll(loadFonts);
+  holdWords();
 
   test('reads the cards and says them as the web does', () {
     final c = ExpenseCardData.parse(jsonEncode(_draft))!;
