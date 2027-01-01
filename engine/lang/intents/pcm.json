@@ -436,6 +436,12 @@
       "my wallet account number",
       "my wallet number",
       "where people go pay me"
+    ],
+    "skip_payment": [
+      "skip am",
+      "skip dis one",
+      "skip this one",
+      "skip the payment"
     ]
   },
   "you_pay": {

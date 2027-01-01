@@ -12226,6 +12226,14 @@
       "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: ẹ wá Start something nínú àkójọ Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "A ti fò ó. A kò ní yọ nǹkan kan ní {day}, a sì ti sọ fún {app}. Ẹ lè dá a padà lórí káàdì rẹ̀.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Kò sí ìsanwó kan pàtó láti fò báyìí. Ẹ wo ohun tí ẹ gbà lábẹ́ Repeated payments, ní You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Àwọn ọjà tí ẹ béèrè wà lábẹ́ Orders, ní You: ọ̀kọ̀ọ̀kan sọ ibi tó dé.",
       "reviewed": false
@@ -12389,6 +12397,10 @@
     },
     "you.pays.app_day": {
       "text": "Ẹ gbà kí a san owó tó {limit} fún {app} lójúmọ́, ó sì ti gba {today} lónìí. A kò fi nǹkan kan ránṣẹ́. Ẹ lè yí i padà ní ojú ìwé {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "Ẹ gbà kí a san owó tó {limit} fún {app} lójúmọ́, {amount} sì ni èyí. Ẹ lè yí i padà ní ojú ìwé {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {

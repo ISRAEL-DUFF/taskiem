@@ -31,6 +31,7 @@ const initDataHeader = "X-Telegram-Init-Data"
 var tgPageRoutes = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
 	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-photos/[^/]+$|` +
 	`^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$|^GET /v1/me/app-cards/[^/]+$|^POST /v1/discover/apps$|^GET /v1/discover/apps/[^/]+$|` +
+	`^GET /v1/me/app-agreements(/[^/]+)?$|^POST /v1/me/app-agreements/[^/]+/(agree|decline|stop|price)$|^POST /v1/me/app-agreement-payments/[^/]+/(skip|unskip)$|` +
 	`^GET /v1/me/pin$|^GET /v1/me/wallet$|^GET /v1/me/payments/balance$|^POST /v1/me/payments$|^GET /v1/me/payments/[^/]+(/receipt)?$|^POST /v1/me/payments/[^/]+/(confirm|cancel)$`)
 
 // tgPagePerson is who a page inside Telegram is for: nil for a request

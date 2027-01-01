@@ -373,7 +373,7 @@ var listKeys = map[string]string{
 	"connect": "connect a service", "invite": "invite someone", "change_row": "change a row", "delete_row": "delete a row",
 	"record": "only write it down", "track": "keep track of it", "another": "another label", "no_label": "no label",
 	"owner_money": "my own money I put in", "loan": "a loan", "own_transfer": "moved from another account of ours", "sale": "a sale", "not_ours": "a mistake, not ours", "not_for_invoice": "not for an invoice",
-	"balance": "how much do I have", "account_number": "what is my account number", "pay_share": "pay my share to someone", "pay_order": "pay for an order",
+	"balance": "how much do I have", "account_number": "what is my account number", "skip_payment": "skip this payment, do not take it", "pay_share": "pay my share to someone", "pay_order": "pay for an order",
 	"page": "the shop page", "buying": "buying and suppliers", "pay": "paying someone", "owe": "who owes whom", "lists": "lists and tables", "auto": "reminders and things done by themselves",
 	"smarto": "smartos (saved shortcuts)", "saved": "things saved to use again", "school": "school, students and parents", "account": "the account and its settings",
 }

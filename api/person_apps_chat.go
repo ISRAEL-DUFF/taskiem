@@ -91,6 +91,11 @@ type appCard struct {
 	// not said it has it yet), later (it answers later), paid, untold (it
 	// never said), declined, cancelled or expired.
 	Pay *appPayOut `json:"pay,omitempty"`
+	// Agree is a repeated payment, of view agree (they are asked to agree to
+	// it) and of view repeat, with what Repeat says became of it
+	// (person_apps_repeat.go).
+	Agree  *appAgreeOut   `json:"agree,omitempty"`
+	Repeat *appRepeatCard `json:"repeat,omitempty"`
 	// Of waiting for the company's later answer: until when, and its own
 	// word for giving up.
 	Until *time.Time `json:"until,omitempty"`
@@ -274,6 +279,8 @@ func (c *appCard) inWords() string {
 		out = append(out, cmp.Or(c.Note, c.Name+" is working on it."))
 	case "pay":
 		out = append(out, c.appPayWords()...)
+	case "agree", "repeat":
+		out = append(out, c.agreeWords()...)
 	case "ask":
 		out = append(out, c.Ask.inWords()...)
 	case "pin":
@@ -367,14 +374,21 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		at   int
 		card appCard
 	}
-	var cards, pays []held
+	var cards, pays, agrees []held
 	var ids []uuid.UUID
 	for i, m := range msgs {
 		if m.Kind != "app" || m.Text == pii.Erased {
 			continue
 		}
 		var c appCard
-		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil {
+		if json.Unmarshal([]byte(m.Text), &c) != nil {
+			continue
+		}
+		if c.Agree != nil && (c.View == "agree" || c.View == "repeat" && c.Repeat != nil) {
+			agrees = append(agrees, held{i, c})
+			continue
+		}
+		if c.Request == nil {
 			continue
 		}
 		if c.View == "pay" && c.Pay != nil {
@@ -389,6 +403,21 @@ func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessa
 		}
 		cards = append(cards, held{i, c})
 		ids = append(ids, *c.Request)
+	}
+	repeats := make([]*appCard, len(agrees))
+	for i := range agrees {
+		repeats[i] = &agrees[i].card
+	}
+	if err := s.fillAgreements(ctx, p.UserID, repeats); err != nil {
+		return err
+	}
+	for i, c := range repeats {
+		c.Words = c.inWords()
+		raw, err := json.Marshal(c)
+		if err != nil {
+			return err
+		}
+		msgs[agrees[i].at].Text = string(raw)
 	}
 	at := make([]*appCard, len(pays))
 	for i := range pays {

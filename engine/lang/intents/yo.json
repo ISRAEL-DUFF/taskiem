@@ -378,6 +378,13 @@
       "nomba akanti mi",
       "nọmba apamọwọ mi",
       "fun mi ni nọmba akanti mi"
+    ],
+    "skip_payment": [
+      "fo o",
+      "fò ó",
+      "fo eyi",
+      "fò èyí",
+      "fo isanwo yii"
     ]
   },
   "you_pay": {

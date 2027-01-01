@@ -111,7 +111,7 @@ func (l ListingDraft) Problem(whole bool) string {
 func (d *Document) ExampleCommands() []Command {
 	var out []Command
 	for _, c := range d.Commands {
-		if c.Workflow == "" && c.AnswersAtOnce {
+		if c.Calls() && c.AnswersAtOnce {
 			out = append(out, c)
 		}
 	}

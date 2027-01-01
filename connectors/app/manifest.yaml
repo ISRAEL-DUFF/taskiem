@@ -101,3 +101,33 @@ actions:
         ref:         { type: string }
         amount_kobo: { type: integer }
         paid_at:     { type: string, format: date-time }
+  collect:
+    title: Ask for one of their repeated payments
+    description: Asks for one payment of a repeated payment a person agreed to in your app, when your side starts each one. At most what they agreed, and one in each of its weeks, months or terms. They are told the day before, and it goes by itself. Works in any workflow, also one on a schedule.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
+    input:
+      type: object
+      required: [agreement, amount_kobo, ref]
+      properties:
+        agreement:   { type: string, description: "Taskiem's number for what they agreed to (agr_…), on your app's page under Repeated payments" }
+        amount_kobo: { type: integer, minimum: 100, description: How much, in kobo }
+        ref:         { type: string, minLength: 1, maxLength: 64, description: "Your own number for this payment: the same one again is one payment" }
+        for:         { type: string, maxLength: 40, description: "What this one is for, when it is not the agreement's own words" }
+        "on":        { type: string, description: "The day, as 2027-02-15: from tomorrow, at most 14 days ahead. Tomorrow when left out" }
+        idempotency_key: { type: string }
+    output:
+      type: object
+      properties:
+        ref:         { type: string }
+        "on":        { type: string, description: The day it goes }
+        amount_kobo: { type: integer }
+        for:         { type: string }
+        status:      { type: string, enum: [planned, told, paying, unpaid, skipped, paid, missed, cancelled] }
+        why:         { type: string }
+        payment:     { type: string, description: "Taskiem's number for the payment, once it is paid" }

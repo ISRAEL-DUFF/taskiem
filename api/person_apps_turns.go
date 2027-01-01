@@ -156,6 +156,9 @@ func (s *Server) needApp(ctx context.Context, a *personApp, j *appJob, res bizap
 	if res.Reply.Pay != nil {
 		return s.askToPay(ctx, a, j, res, card)
 	}
+	if res.Reply.Agree != nil {
+		return s.askToAgree(ctx, a, j, *res.Reply.Agree, res.Took, card)
+	}
 	r, state := res.Reply, "needs"
 	need := appNeeds{Ask: r.Ask, Pin: r.Pin, Link: r.Link}
 	var until *time.Time
@@ -739,7 +742,7 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		var until *time.Time
 		var env map[string]any
 		var reads, lost bool
-		if err := tx.QueryRow(ctx, `SELECT state, command, COALESCE(customer_id, ''), wait_until, answer, person_id, reads, `+appNotShown+`, `+appBeingShown+` FROM app_requests WHERE id = $1 AND tenant_id = $2 AND kind = 'command' FOR UPDATE`, id, tenant).
+		if err := tx.QueryRow(ctx, `SELECT state, command, COALESCE(customer_id, ''), wait_until, answer, person_id, reads, `+appNotShown+`, `+appBeingShown+` FROM app_requests WHERE id = $1 AND tenant_id = $2 AND kind IN ('command', 'repeat') FOR UPDATE`, id, tenant).
 			Scan(&state, &command, &cust, &until, &env, &person, &reads, &lost, &soon); err != nil {
 			return err
 		}

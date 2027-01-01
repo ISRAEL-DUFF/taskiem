@@ -67,6 +67,11 @@ func (s *Server) businessAppRoutes(r chi.Router) {
 	r.With(edit, s.tenantWide).Post("/app/payments/ask", s.askAppPayments)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/payments/{payment}", s.businessAppPayment)
 	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/payments/{payment}/refund", s.refundAppPayment)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/collect", s.collectAgreed)
+	r.With(edit, s.tenantWide).Get("/app/agreements", s.businessAgreements)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/price", s.priceAgreements)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Get("/app/agreements/{agreement}", s.businessAgreement)
+	r.With(s.need(PermAppAnswer), s.tenantWide).Post("/app/agreements/{agreement}/end", s.endBusinessAgreement)
 	r.With(publish, s.tenantWide).Put("/app/connection", s.putBusinessAppConnection)
 	r.With(publish, s.tenantWide).Post("/app/publish", s.publishBusinessApp)
 	r.With(publish, s.tenantWide).Post("/app/pause", s.pauseBusinessApp)
@@ -1295,6 +1300,9 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 		writeErr(w, http.StatusUnprocessableEntity, "Your app has no such command.")
+		return
+	case c.Plan != "":
+		writeErr(w, http.StatusUnprocessableEntity, "This one asks people to agree to a repeated payment. See it on the right of its page.")
 		return
 	case c.Workflow != "":
 		writeErr(w, http.StatusUnprocessableEntity, "A workflow answers this one. Try it from Workflows.")

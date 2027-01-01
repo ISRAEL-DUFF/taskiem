@@ -69,6 +69,9 @@ func (s *Server) AppAction(ctx context.Context, c app.Call) (map[string]any, err
 	if c.Action == "payment" {
 		return s.appStepPayment(ctx, c)
 	}
+	if c.Action == "collect" {
+		return s.appStepCollect(ctx, c)
+	}
 	f, err := s.appRunRequest(ctx, c)
 	if err != nil {
 		return nil, err
@@ -609,4 +612,40 @@ func (s *Server) appRunAsks(ctx context.Context, a *personApp, req uuid.UUID, ca
 		return false, nil
 	}
 	return true, nil
+}
+
+// appStepCollect asks for one payment of a repeated payment whose payments
+// the company starts (person_apps_repeat_routes.go).
+func (s *Server) appStepCollect(ctx context.Context, c app.Call) (map[string]any, error) {
+	in := appCollectIn{}
+	in.Agreement, _ = c.Input["agreement"].(string)
+	in.Ref, _ = c.Input["ref"].(string)
+	in.For, _ = c.Input["for"].(string)
+	in.On, _ = c.Input["on"].(string)
+	var ok bool
+	if in.AmountKobo, ok = wholeNumber(c.Input["amount_kobo"]); !ok {
+		return nil, appStepErr("the amount is a whole number of kobo")
+	}
+	if c.Environment != "prod" {
+		return nil, appStepErr("a repeated payment is asked for only by a workflow that is live")
+	}
+	var out bizRepeatOut
+	err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
+		var err error
+		out, err = s.collectTx(ctx, tx, c.Tenant, in)
+		return err
+	})
+	var said customerSendErr
+	if errors.As(err, &said) {
+		return nil, appStepErr("%s", said.msg)
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]any{}
+	return m, json.Unmarshal(raw, &m)
 }

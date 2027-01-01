@@ -57,6 +57,9 @@ type Paid struct {
 	// Late: it came after the time the company gave was over, or after the
 	// person had said not now. Take it, or send it back.
 	Late bool `json:"late,omitempty"`
+	// Agreement is the repeated payment it is one of, and On its day.
+	Agreement string `json:"agreement,omitempty"`
+	On        string `json:"on,omitempty"`
 }
 
 var payRefRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)

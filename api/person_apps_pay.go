@@ -162,6 +162,9 @@ func letAppPayGo(ctx context.Context, tx pgx.Tx, cond string, args ...any) ([]uu
 // youPaysApp is a payment an app the person added asked for.
 type youPaysApp struct {
 	PaymentID uuid.UUID `json:"payment_id"`
+	// agreed: it is one of a repeated payment they agreed to, made by the
+	// round (person_apps_repeat.go) and by nobody else.
+	agreed bool
 }
 
 func youAppKey(id uuid.UUID) string { return "app:" + id.String() }
@@ -174,12 +177,16 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 	var state, what string
 	var until time.Time
 	var run *uuid.UUID
+	var agreed bool
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.run_id, y.amount_kobo, p.day_limit_kobo FROM app_payments y
+		return tx.QueryRow(ctx, `SELECT y.tenant_id, y.state, y.what_for, y.until, y.run_id, y.amount_kobo, p.day_limit_kobo, y.agreement_id IS NOT NULL FROM app_payments y
 			JOIN person_apps p ON p.person_id = y.person_id AND p.tenant_id = y.tenant_id WHERE y.id = $1 AND y.person_id = $2`, in.PaymentID, person).
-			Scan(&tenant, &state, &what, &until, &run, &t.amount, &t.dayLimit)
+			Scan(&tenant, &state, &what, &until, &run, &t.amount, &t.dayLimit, &agreed)
 	}); err != nil {
 		return t, err // none of theirs, or its app removed: not found
+	}
+	if agreed != in.agreed {
+		return t, errPaysNotFound
 	}
 	over := time.Now().After(until)
 	if run != nil && state == "asked" && !over {
@@ -298,15 +305,17 @@ type appPayRow struct {
 	// Run is the workflow that asked for it, when one did
 	// (person_apps_steps.go).
 	Run *uuid.UUID
+	// Agreement is the repeated payment it is one of (person_apps_repeat.go).
+	Agreement *uuid.UUID
 }
 
 const appPayCols = `id, tenant_id, person_id, customer_id, request_id, turn, command, language, ref, what_for, amount_kobo, state, until, paid_at, paid_kobo, paid_how, entry_id, late,
-	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at, run_id, late_at`
+	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at, run_id, late_at, agreement_id`
 
 func scanAppPay(row pgx.Row) (appPayRow, error) {
 	var y appPayRow
 	err := row.Scan(&y.ID, &y.Tenant, &y.Person, &y.Customer, &y.Request, &y.Turn, &y.Command, &y.Language, &y.Ref, &y.For, &y.Amount, &y.State, &y.Until, &y.PaidAt, &y.Paid, &y.How, &y.Entry, &y.Late,
-		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created, &y.Run, &y.LateAt)
+		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created, &y.Run, &y.LateAt, &y.Agreement)
 	return y, err
 }
 
@@ -363,6 +372,11 @@ func (s *Server) appPaidTx(ctx context.Context, tx pgx.Tx, tenant, id, entry uui
 	if _, err := tx.Exec(ctx, `UPDATE app_payments SET state = 'paid', paid_at = now(), paid_kobo = $2, paid_how = $3, entry_id = $4, payer_payment = $5, late = $6, tell_next_at = now() WHERE id = $1`,
 		id, amount, how, entry, payer, late); err != nil {
 		return "", err
+	}
+	if y.Agreement != nil {
+		if err := s.repeatPaidTx(ctx, tx, y); err != nil {
+			return "", err
+		}
 	}
 	// Another asked for under the same number since: paid with this one.
 	if _, err := letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, tenant, y.Customer, y.Ref); err != nil {
@@ -448,6 +462,12 @@ func (s *Server) RunAppMoney(ctx context.Context) (int, error) {
 				errs[i] = s.tellAppPaid(ctx, d.Tenant, d.ID)
 			case "hold":
 				errs[i] = s.lookAppHold(ctx, d.Tenant)
+			case "repeat":
+				errs[i] = s.doRepeat(ctx, d.Tenant, d.ID)
+			case "over":
+				errs[i] = s.lookAgreement(ctx, d.Tenant, d.ID)
+			case "event":
+				errs[i] = s.tellAgreement(ctx, d.Tenant, d.ID)
 			default:
 				errs[i] = s.sendAppRefund(ctx, d.Tenant, d.ID)
 			}
@@ -477,6 +497,7 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 	var a *personApp
 	var conn *appConnRow
 	cust := bizapps.Customer{}
+	var on *time.Time // of a repeated payment, its day
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
 		if y, err = scanAppPay(tx.QueryRow(ctx, `SELECT `+appPayCols+` FROM app_payments WHERE id = $1 AND tenant_id = $2 AND state = 'paid' AND told_at IS NULL AND gave_up_at IS NULL AND tell_next_at <= now()
@@ -496,6 +517,11 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 		if cust, err = s.appCustomerLeft(ctx, tx, tenant, y.Customer, y.Language); err != nil {
 			return err
 		}
+		if y.Agreement != nil {
+			if err := tx.QueryRow(ctx, `SELECT on_day FROM app_agreement_payments WHERE payment_id = $1`, id).Scan(&on); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		conn, err = loadAppConn(ctx, tx, tenant)
 		return err
 	})
@@ -510,9 +536,21 @@ func (s *Server) tellAppPaid(ctx context.Context, tenant, id uuid.UUID) error {
 	}
 	var res bizapps.Result
 	t := &bizapps.Trouble{Kind: bizapps.Down, Why: "there is no live app to tell"}
+	if a != nil && a.Doc.Connection == nil && y.Agreement != nil {
+		// A company with no system reads it on its page; there is nobody to
+		// tell.
+		return s.appPaidTold(ctx, y, a, res)
+	}
 	if a != nil {
-		if res, t, err = s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.TurnID(y.Request, false, y.Turn), Timeout: bizapps.CommandTimeout, Request: bizapps.Request{
-			Kind: bizapps.KindPaid, Command: y.Command, Turn: y.Turn, First: bizapps.RequestID(y.Request, false), Customer: cust, Channel: "app", Mode: bizapps.ModeLive, Paid: y.told()}}, false); err != nil {
+		q := bizapps.Request{Kind: bizapps.KindPaid, Command: y.Command, Turn: y.Turn, First: bizapps.RequestID(y.Request, false), Customer: cust, Channel: "app", Mode: bizapps.ModeLive, Paid: y.told()}
+		if y.Agreement != nil {
+			// A request of its own, not a turn of one the person made.
+			q.Turn, q.First, q.Paid.Agreement = 0, "", bizapps.AgreementID(*y.Agreement)
+			if on != nil {
+				q.Paid.On = on.Format(time.DateOnly)
+			}
+		}
+		if res, t, err = s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.TurnID(y.Request, false, y.Turn), Timeout: bizapps.CommandTimeout, Request: q}, false); err != nil {
 			t = &bizapps.Trouble{Kind: bizapps.Down, Why: "it could not be told just now"}
 			s.warn("apps: telling a company it was paid", "tenant", tenant, "id", id, "err", err)
 		}
@@ -563,7 +601,7 @@ func (s *Server) appPaidTold(ctx context.Context, y appPayRow, a *personApp, res
 	s.appHeard(ctx, y.Tenant)
 	// They were told it was being checked, or paid by transfer from another
 	// app and went away: told now.
-	if y.Person != nil && (deref(y.How) == "transfer" || time.Since(*y.PaidAt) > bizapps.PayChecking) {
+	if y.Person != nil && y.Agreement == nil && (deref(y.How) == "transfer" || time.Since(*y.PaidAt) > bizapps.PayChecking) {
 		s.tellYou(ctx, *y.Person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
 	}
 	if y.Person != nil {

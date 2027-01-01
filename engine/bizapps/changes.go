@@ -69,6 +69,7 @@ func Changes(old, now *Document) []string {
 	say(less, "No longer asks to see", "No longer asks to see")
 	is(!same(old.Pin, now.Pin), "Its PIN changed")
 	is(old.Pays != now.Pays, map[bool]string{true: "It takes payments", false: "It takes no payments"}[now.Pays])
+	is(!same(old.Plans, now.Plans), "Its repeated payments changed")
 	is(old.Accounts != now.Accounts, "Bringing an account changed")
 	is(old.About != now.About || old.Colour != now.Colour, "How it looks changed")
 	is(!same(old.Help, now.Help), "How to reach you changed")

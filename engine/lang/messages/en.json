@@ -14079,6 +14079,16 @@
       "reviewed": true,
       "context": "The person pressed Start something on You, where no link can be given: where to find it"
     },
+    "you.chat.skipped": {
+      "text": "Skipped. Nothing will be taken on {day}, and we have told {app}. You can undo it on its card.",
+      "reviewed": true,
+      "context": "On You, they wrote 'skip it' of a repeated payment to a company's app they were told of; day is its day, app the app's name"
+    },
+    "you.chat.skip_none": {
+      "text": "There is no one payment to skip now. See what you agreed to under Repeated payments, on You.",
+      "reviewed": true,
+      "context": "On You, they wrote 'skip it' and no repeated payment waits, or more than one does; Repeated payments is a page's name"
+    },
     "you.chat.orders": {
       "text": "Your orders are under Orders, on You: each one says where it is.",
       "reviewed": true,
@@ -14283,6 +14293,11 @@
       "text": "You let {app} be paid up to {limit} in a day, and it has had {today} today. Nothing was sent. You can change it on {app}'s page.",
       "reviewed": true,
       "context": "On You, paying what a company's app asked for: over the most this person lets the app be paid in a day; limit and today are amounts of money"
+    },
+    "you.pays.app_over_day": {
+      "text": "You let {app} be paid up to {limit} in a day, and this is {amount}. You can change it on {app}'s page.",
+      "reviewed": true,
+      "context": "On You, agreeing to a repeated payment in a company's app: one payment is more than this person lets the app be paid in a day; limit and amount are amounts of money"
     },
     "you.pays.changed_amount": {
       "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",

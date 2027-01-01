@@ -12225,6 +12225,14 @@
       "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: nemi Start something a menu na Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "An tsallake. Ba za a cire komai ba a {day}, kuma mun gaya wa {app}. Kuna iya mayar da shi a katinsa.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Babu wani biya guda da za a tsallake yanzu. Duba abin da kuka amince da shi a ƙarƙashin Repeated payments, a You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
       "reviewed": false
@@ -12388,6 +12396,10 @@
     },
     "you.pays.app_day": {
       "text": "Kun bar a biya {app} har {limit} a rana, kuma ta karɓi {today} yau. Ba a aika komai ba. Kuna iya canza shi a shafin {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "Kun bar a biya {app} har {limit} a rana, wannan kuma {amount} ne. Kuna iya canza shi a shafin {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {

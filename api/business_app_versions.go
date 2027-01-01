@@ -412,6 +412,10 @@ func closeAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) err
 			return err
 		}
 	}
+	// Nobody is paid again and again through an app that is no more.
+	if err := endAgreementsTx(ctx, tx, bizapps.EndedClosed, `tenant_id = $2`, tenant); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `UPDATE business_apps SET status = 'closed', some_version = NULL, some_share = 0, some_at = NULL, updated_by = $2 WHERE tenant_id = $1`, tenant, by)
 	return err
 }

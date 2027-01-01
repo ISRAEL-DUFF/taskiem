@@ -61250,6 +61250,204 @@ paths:
           description: 'Shown to the person'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/collect:
+    post:
+      operationId: collectAppAgreement
+      tags:
+      - Tools
+      summary: 'Ask for one payment of a repeated payment'
+      description: 'From the company''s own system, for an agreement whose payments it starts (`by` ask): at most what the person agreed, one in each of its weeks, months or terms, from tomorrow to 14 days ahead. The person is told the day before, and it goes by itself. `ref` is the company''s own number: the same one again is one payment, answered with how it stands. 409 says why it cannot be asked for.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agreement, amount_kobo, ref]
+              properties:
+                agreement:
+                  type: string
+                amount_kobo:
+                  type: integer
+                ref:
+                  type: string
+                for:
+                  type: string
+                'on':
+                  type: string
+                  description: 'The day, as 2027-02-15; tomorrow when left out'
+      responses:
+        '200':
+          description: 'The payment'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyAgreementPayment'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/agreements:
+    get:
+      operationId: listBusinessAgreements
+      tags:
+      - Tools
+      summary: 'Repeated payments people agreed to'
+      description: 'The newest first, 50 at a time.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: before
+        in: query
+        schema:
+          type: string
+          description: 'The last one’s number'
+      - name: status
+        in: query
+        schema:
+          type: string
+          description: 'active or ended'
+      responses:
+        '200':
+          description: 'The repeated payments'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreements, more, active]
+                properties:
+                  agreements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompanyAgreement'
+                  more:
+                    type: boolean
+                  active:
+                    type: integer
+                    description: 'How many still go'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/agreements/price:
+    post:
+      operationId: priceBusinessAgreements
+      tags:
+      - Tools
+      summary: 'Ask for a new price'
+      description: 'For everyone on a `plan`, or one `agreement`, from a day at least 7 days ahead. Each person is told. A higher price needs each one''s yes: who does not agree pays the old one until the day before, and then it ends. A lower one starts by itself.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo, from]
+              properties:
+                plan:
+                  type: string
+                agreement:
+                  type: string
+                amount_kobo:
+                  type: integer
+                from:
+                  type: string
+                  description: 'The day it starts, as 2027-05-15'
+                why:
+                  type: string
+                  description: 'In up to 60 letters, as the person reads it'
+      responses:
+        '200':
+          description: 'How many were asked, and how many pay less'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [asked, lower]
+                properties:
+                  asked:
+                    type: integer
+                  lower:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/agreements/{agreement}:
+    get:
+      operationId: getBusinessAgreement
+      tags:
+      - Tools
+      summary: 'One repeated payment of a person'
+      description: 'With each payment of it, the newest first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      parameters:
+      - name: agreement
+        in: path
+        required: true
+        schema:
+          type: string
+          description: 'agr_…, as the company''s system was told it.'
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/agreements/{agreement}/end:
+    post:
+      operationId: endBusinessAgreement
+      tags:
+      - Tools
+      summary: 'End a repeated payment'
+      description: 'Nothing more is taken, and the person is told. Twice is once.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.answer
+      x-taskiem-all-environments: true
+      parameters:
+      - name: agreement
+        in: path
+        required: true
+        schema:
+          type: string
+          description: 'agr_…, as the company''s system was told it.'
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyAgreement'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/payments:
     get:
       operationId: listBusinessAppPayments
@@ -63253,6 +63451,302 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements:
+    get:
+      operationId: myAppAgreements
+      tags:
+      - Account
+      summary: 'Your repeated payments'
+      description: 'What the person agreed to pay an app again and again, those that still go first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: 'The repeated payments'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreements]
+                properties:
+                  agreements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}:
+    get:
+      operationId: myAppAgreement
+      tags:
+      - Account
+      summary: 'One repeated payment'
+      description: 'As it stands now, with each payment of it, the newest first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}/agree:
+    post:
+      operationId: agreeAppAgreement
+      tags:
+      - Account
+      summary: 'Agree to a repeated payment'
+      description: 'The person''s yes, with their PIN or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                passkey:
+                  type: object
+                totp:
+                  type: string
+                pin:
+                  type: string
+                  description: 'The person''s Taskiem PIN, typed in the app''s own pad'
+                again:
+                  type: boolean
+                tell_payee:
+                  type: boolean
+                send_receipt:
+                  type: boolean
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}/decline:
+    post:
+      operationId: declineAppAgreement
+      tags:
+      - Account
+      summary: 'Do not agree to a repeated payment'
+      description: 'Nothing starts.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}/stop:
+    post:
+      operationId: stopAppAgreement
+      tags:
+      - Account
+      summary: 'Stop a repeated payment'
+      description: 'Nothing more is taken, and the company is told. One on its way already is not called back.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}/price:
+    post:
+      operationId: priceAppAgreement
+      tags:
+      - Account
+      summary: 'Answer a new price'
+      description: '`amount_kobo` is the new price the person was shown (409 `changed` when it is another now). Agreeing takes their PIN, or a passkey asked for `money.pay` on `agreement:{id}:price:{amount_kobo}`. Not agreeing ends the payments the day before the new price starts.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agree, amount_kobo]
+              properties:
+                passkey:
+                  type: object
+                totp:
+                  type: string
+                pin:
+                  type: string
+                  description: 'The person''s Taskiem PIN, typed in the app''s own pad'
+                again:
+                  type: boolean
+                tell_payee:
+                  type: boolean
+                send_receipt:
+                  type: boolean
+                agree:
+                  type: boolean
+                amount_kobo:
+                  type: integer
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreement-payments/{id}/skip:
+    post:
+      operationId: skipAppAgreementPayment
+      tags:
+      - Account
+      summary: 'Skip one payment'
+      description: 'That one is not taken, and the company is told.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreement-payments/{id}/unskip:
+    post:
+      operationId: unskipAppAgreementPayment
+      tags:
+      - Account
+      summary: 'Put a skipped payment back'
+      description: 'Until the hour it was to be paid.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The repeated payment'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [agreement]
+                properties:
+                  agreement:
+                    $ref: '#/components/schemas/AppAgreement'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/app-payments/{id}/transfer:
@@ -66080,6 +66574,17 @@ components:
         system:
           type: boolean
           description: 'Only a system of the business’s own can answer it'
+        plans:
+          type: array
+          maxItems: 12
+          description: 'Repeated payments it offers (docs/contracts/app-v1.md, Repeated payments).'
+          items:
+            type: object
+            additionalProperties: true
+            required: [name]
+            properties:
+              name:
+                type: string
         commands:
           type: array
           items:
@@ -66418,6 +66923,227 @@ components:
       - command
       - state
       - created_at
+    AppAgreement:
+      description: 'A repeated payment a person agreed to, or is asked to (docs/contracts/app-v1.md, Repeated payments).'
+      type: object
+      additionalProperties: false
+      required: [id, handle, app, for, to, by, amount_kobo, every, often, state, last]
+      properties:
+        id:
+          type: string
+          format: uuid
+        handle:
+          type: string
+        app:
+          type: string
+        for:
+          type: string
+        to:
+          type: string
+          description: 'The company''s registered name'
+        by:
+          type: string
+          enum: [date, ask]
+          description: 'Who starts each payment: date, Taskiem on its date; ask, the company, up to `amount_kobo`'
+        amount_kobo:
+          type: integer
+        every:
+          type: string
+          enum: [week, month, term]
+        often:
+          type: string
+          description: 'In words: Every month'
+        'on':
+          type: string
+          description: 'In words: on the 15th'
+        state:
+          type: string
+          enum: [asked, held, agreed, ended, declined, cancelled, expired]
+        first:
+          $ref: '#/components/schemas/AppAgreementPayment'
+        now:
+          $ref: '#/components/schemas/AppAgreementPayment'
+        next:
+          $ref: '#/components/schemas/AppAgreementPayment'
+        last:
+          type: string
+          format: date
+          description: 'Its last day'
+        until:
+          type: string
+          format: date-time
+          description: 'When it can no longer be agreed to'
+        waiting:
+          type: boolean
+          description: 'The company is not receiving payments now, so these wait'
+        agreed_at:
+          type: string
+          format: date-time
+        agreed_with:
+          type: string
+          enum: [pin, passkey]
+        paid_kobo:
+          type: integer
+        paid_times:
+          type: integer
+        ended_at:
+          type: string
+          format: date-time
+        ended_why:
+          type: string
+          enum: [stopped, removed, new_price, finished, company, closed]
+        price:
+          $ref: '#/components/schemas/AppAgreementPrice'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppAgreementPayment'
+    AppAgreementPayment:
+      type: object
+      additionalProperties: false
+      required: ['on', amount_kobo]
+      properties:
+        id:
+          type: string
+          format: uuid
+        'on':
+          type: string
+          format: date
+        amount_kobo:
+          type: integer
+        for:
+          type: string
+        state:
+          type: string
+          enum: [planned, told, paying, unpaid, skipped, paid, missed, cancelled]
+        covers:
+          type: string
+          format: date
+          description: 'The last day it pays for'
+        try_until:
+          type: string
+          format: date
+          description: 'Until when it is tried again'
+        why:
+          type: string
+          enum: [no_money, limit, no_wallet, not_receiving, not_possible]
+          description: 'Why it was not paid'
+        payment:
+          type: string
+          format: uuid
+          description: 'The person''s own payment, for its receipt'
+        paid_at:
+          type: string
+          format: date-time
+        can_skip:
+          type: boolean
+        can_undo:
+          type: boolean
+    AppAgreementPrice:
+      type: object
+      additionalProperties: false
+      required: [amount_kobo, from, before]
+      properties:
+        amount_kobo:
+          type: integer
+        from:
+          type: string
+          format: date
+        why:
+          type: string
+        agreed:
+          type: boolean
+          description: 'Left out until they answer; true for a lower price'
+        before:
+          type: string
+          format: date
+          description: 'The last day of the price they have'
+    CompanyAgreement:
+      description: 'A repeated payment as the company reads it.'
+      type: object
+      additionalProperties: false
+      required: [agreement, ref, customer, for, by, amount_kobo, every, status, agreed_at, last, paid_kobo, paid_times]
+      properties:
+        agreement:
+          type: string
+        ref:
+          type: string
+        plan:
+          type: string
+        customer:
+          type: string
+        for:
+          type: string
+        by:
+          type: string
+          enum: [date, ask]
+        amount_kobo:
+          type: integer
+        every:
+          type: string
+          enum: [week, month, term]
+        status:
+          type: string
+          enum: [active, ended]
+        agreed_at:
+          type: string
+          format: date-time
+        last:
+          type: string
+          format: date
+        ended_at:
+          type: string
+          format: date-time
+        ended_why:
+          type: string
+        price:
+          $ref: '#/components/schemas/AppAgreementPrice'
+        paid_kobo:
+          type: integer
+        paid_times:
+          type: integer
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanyAgreementPayment'
+        next:
+          $ref: '#/components/schemas/CompanyAgreementPayment'
+        untold:
+          $ref: '#/components/schemas/CompanyAgreementUntold'
+    CompanyAgreementUntold:
+      description: 'The first thing its system has not said it heard.'
+      type: object
+      additionalProperties: false
+      required: [what]
+      properties:
+        what:
+          type: string
+        why:
+          type: string
+    CompanyAgreementPayment:
+      type: object
+      additionalProperties: false
+      required: [ref, 'on', amount_kobo, for, status]
+      properties:
+        ref:
+          type: string
+        'on':
+          type: string
+          format: date
+        amount_kobo:
+          type: integer
+        for:
+          type: string
+        status:
+          type: string
+          enum: [planned, told, paying, unpaid, skipped, paid, missed, cancelled]
+        why:
+          type: string
+          enum: [no_money, not_possible]
+          description: 'Why it was not paid'
+        payment:
+          type: string
+          description: 'pay_…, once it is paid'
     AppPayment:
       type: object
       description: 'A payment a business''s app asked a person for (docs/contracts/app-v1.md, Being paid).'
@@ -66632,7 +67358,7 @@ components:
           type: integer
         view:
           type: string
-          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link, code or told; more may come, for which `words` says the same.'
+          description: 'answer, sorry, form, confirm, waiting, unknown, trouble, pick, add, remove, help, ask, pin, link, code, told, agree or repeat; more may come, for which `words` says the same.'
         handle:
           type: string
         name:
@@ -66802,6 +67528,22 @@ components:
               type: boolean
             tries_left:
               type: integer
+        agree:
+          $ref: '#/components/schemas/AppAgreement'
+        repeat:
+          description: 'Of view repeat: what it was sent for. How it stands now is in `payment`, or in `agree`.'
+          type: object
+          additionalProperties: false
+          required: [moment]
+          properties:
+            moment:
+              type: string
+              enum: [notice, unpaid, paid, missed, price, ended]
+            payment:
+              $ref: '#/components/schemas/AppAgreementPayment'
+            wallet_kobo:
+              type: integer
+              description: 'What was in the wallet then'
         until:
           type: string
           format: date-time

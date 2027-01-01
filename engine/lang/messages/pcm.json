@@ -12498,6 +12498,14 @@
       "text": "Start something go make business for you, with im own chat: find Start something for Taskiem menu.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "We don skip am. Nothing go comot on {day}, and we don tell {app}. You fit undo am for the card.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "No one payment dey to skip now. See wetin you agree to under Repeated payments, for You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Your orders dey under Orders, for You: each one dey talk where e reach.",
       "reviewed": false
@@ -12661,6 +12669,10 @@
     },
     "you.pays.app_day": {
       "text": "You allow make {app} collect reach {limit} for one day, and e don collect {today} today. Nothing go. You fit change am for {app} page.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "You allow make {app} collect reach {limit} for one day, and this one na {amount}. You fit change am for {app} page.",
       "reviewed": false
     },
     "you.pays.changed_amount": {

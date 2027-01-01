@@ -228,30 +228,8 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 			return x, err
 		}
 	}
-	// The PIN, counted with the approvals' tries, under its row lock.
-	t, err := s.tryPin(ctx, p.UserID, pin)
-	switch {
-	case err != nil:
+	if err := s.pinRight(r, p, pin, id.String()); err != nil {
 		return x, err
-	case t.None:
-		return x, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Use your passkey.")
-	case t.LockedUntil != nil:
-		return x, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries: use your passkey instead.")
-	}
-	ok, failures, locked := t.Right, t.Failures, t.NowLocked
-	if !ok {
-		if err := s.tx(r, func(tx pgx.Tx) error {
-			if err := auditTx(r, tx, "payment.pin.fail", id.String(), map[string]any{"failures": failures, "via": p.AuthMethod}); err != nil || !locked {
-				return err
-			}
-			return auditTx(r, tx, "payment.pin.locked", id.String(), map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
-		}); err != nil {
-			return x, err
-		}
-		if locked {
-			return x, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead.")
-		}
-		return x, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
 	}
 	if !revote {
 		// What an order, invoice or share card payment pays, read again
@@ -265,6 +243,7 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 	r = r.WithContext(context.WithoutCancel(ctx))
 	ctx = r.Context()
 	var run uuid.UUID
+	var err error
 	if revote {
 		run = *x.RunID
 		if err := s.payerVote(r, run, p, payStepUpPIN, "payment.confirm_again"); err != nil {
@@ -316,6 +295,36 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 		s.paymentSent(ctx, p, x)
 	}
 	return x, err
+}
+
+// pinRight checks the person's PIN, counted with the approvals' tries, for
+// the payment, or what they agree to, that target names: a wrong one is
+// audited and refused, pin_wrong with the tries left, or pin_locked.
+func (s *Server) pinRight(r *http.Request, p *Principal, pin, target string) error {
+	ctx := r.Context()
+	t, err := s.tryPin(ctx, p.UserID, pin)
+	switch {
+	case err != nil:
+		return err
+	case t.None:
+		return refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Use your passkey.")
+	case t.LockedUntil != nil:
+		return refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries: use your passkey instead.")
+	case t.Right:
+		return nil
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := auditTx(r, tx, "payment.pin.fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
+			return err
+		}
+		return auditTx(r, tx, "payment.pin.locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
+	}); err != nil {
+		return err
+	}
+	if t.NowLocked {
+		return refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead.")
+	}
+	return refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures))
 }
 
 // --- WhatsApp's form ---

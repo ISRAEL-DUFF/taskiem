@@ -90,6 +90,8 @@ type Document struct {
 	// Pays: it may ask people to pay, into the company's own Taskiem
 	// wallet (pay.go).
 	Pays bool `json:"pays,omitempty"`
+	// Plans are the repeated payments it offers (repeat.go).
+	Plans []Plan `json:"plans,omitempty"`
 }
 
 // Connection is the company's own system: one address that answers, and
@@ -118,7 +120,13 @@ type Command struct {
 	// Workflow is the id of one of the business's customers' tools that
 	// answers it, in place of the company's own system.
 	Workflow string `json:"workflow,omitempty"`
+	// Plan is the repeated payment the command offers, in place of an
+	// answer: Taskiem asks the person to agree to it.
+	Plan string `json:"plan,omitempty"`
 }
+
+// Calls reports whether the company's own system answers the command.
+func (c Command) Calls() bool { return c.Workflow == "" && c.Plan == "" }
 
 // Label is the command in words.
 func (c Command) Label() string {
@@ -191,7 +199,7 @@ func (d *Document) HomeCommand() (Command, bool) {
 // CallsSystem reports whether a command is answered by the company's own
 // system.
 func (d *Document) CallsSystem() bool {
-	return slices.ContainsFunc(d.Commands, func(c Command) bool { return c.Workflow == "" })
+	return slices.ContainsFunc(d.Commands, Command.Calls)
 }
 
 // Host is the connection's web host, "" when there is none.
@@ -284,6 +292,15 @@ func (d *Document) Problems() []Problem {
 		for j, s := range c.Says {
 			line(fmt.Sprintf("%s/says/%d", at, j), "the example", s, maxSays, true)
 		}
+		if c.Plan != "" {
+			if _, ok := d.Plan(c.Plan); !ok {
+				bad(at+"/plan", "Choose one of your repeated payments for %s.", cmp.Or(c.Name, "the command"))
+			}
+			if c.Workflow != "" || len(c.Input) > 0 || c.AnswersAtOnce {
+				bad(at, "%s offers a repeated payment, which Taskiem asks the person to agree to: take workflow, input and answers_at_once out.", c.Name)
+			}
+			continue
+		}
 		if c.Workflow != "" {
 			if _, err := uuid.Parse(c.Workflow); err != nil {
 				bad(at+"/workflow", "Choose one of your workflows that is a tool for customers.")
@@ -302,7 +319,9 @@ func (d *Document) Problems() []Problem {
 		switch {
 		case !ok:
 			bad("/home/command", "The home card names %q, which is not one of the commands.", d.Home.Command)
-		case h.Workflow == "" && !h.AnswersAtOnce:
+		case h.Plan != "":
+			bad("/home/command", "The home card cannot be a repeated payment. Choose a command that only reads.")
+		case h.Calls() && !h.AnswersAtOnce:
 			bad("/home/command", "The home card is drawn without asking, so %s must be a command that only reads (answers at once).", h.Name)
 		case h.needs():
 			bad("/home/command", "The home card is drawn without asking, so %s cannot need anything filled in.", h.Name)
@@ -320,6 +339,7 @@ func (d *Document) Problems() []Problem {
 		bad("/help/email", "Write the email in full, like help@yourcompany.com.")
 	}
 	d.pinProblems(bad, line)
+	d.planProblems(bad)
 	if d.Accounts && !d.CallsSystem() {
 		bad("/accounts", "Your own system finds the account someone has with you, and no command of yours goes to one.")
 	}

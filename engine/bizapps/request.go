@@ -47,6 +47,9 @@ const (
 	// on the way (app@1/call): answered with data, not with what a person
 	// reads.
 	KindCall = "call"
+	// KindAgreement: what became of a repeated payment they agreed to
+	// (repeat.go), told until it answers.
+	KindAgreement = "agreement"
 )
 
 // Modes: a live person, or a try by the company or Taskiem.
@@ -92,6 +95,8 @@ type Request struct {
 	// Paid is the payment of a request of kind paid; of one of kind
 	// stopped, the payment they said not now to.
 	Paid *Paid `json:"paid,omitempty"`
+	// Agreement is what a request of kind agreement is about.
+	Agreement *Agreement `json:"agreement,omitempty"`
 }
 
 // Customer is who is asking, filled in by Taskiem's server from the person

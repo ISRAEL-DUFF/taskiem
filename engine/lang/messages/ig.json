@@ -12224,6 +12224,14 @@
       "text": "Start something ga-emere gị azụmahịa nke gị, ya na mkparịta ụka ya: chọta Start something na menu Taskiem.",
       "reviewed": false
     },
+    "you.chat.skipped": {
+      "text": "A wụpụla ya. Ọ dịghị ihe a ga-ewepụ na {day}, anyị agwala {app}. Ị nwere ike iweghachi ya na kaadị ya.",
+      "reviewed": false
+    },
+    "you.chat.skip_none": {
+      "text": "Ọ dịghị otu ịkwụ ụgwọ a ga-awụpụ ugbu a. Lee ihe i kwetara n'okpuru Repeated payments, na You.",
+      "reviewed": false
+    },
     "you.chat.orders": {
       "text": "Ihe ị zụrụ dị n'okpuru Orders, na You: nke ọ bụla na-ekwu ebe ọ ruru.",
       "reviewed": false
@@ -12387,6 +12395,10 @@
     },
     "you.pays.app_day": {
       "text": "I kwere ka a kwụọ {app} ruo {limit} n'otu ụbọchị, ma ọ natala {today} taa. Ọ dịghị ihe e zipụrụ. Ị nwere ike ịgbanwe ya na peeji {app}.",
+      "reviewed": false
+    },
+    "you.pays.app_over_day": {
+      "text": "I kwere ka a kwụọ {app} ruo {limit} n'otu ụbọchị, nke a bụ {amount}. Ị nwere ike ịgbanwe ya na peeji {app}.",
       "reviewed": false
     },
     "you.pays.changed_amount": {

@@ -48,7 +48,8 @@ import (
 
 // personAppRoutesRe are the person's routes (personalAllowed).
 var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/(report|link)$|` +
-	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-(photos|cards)/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$`)
+	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+(/choices/[a-z0-9_]+)?$|^POST /v1/me/app-shares$|^POST /v1/me/app-requests/[^/]+/(open|confirm|cancel|answer|pin|code|say)$|^GET /v1/me/app-(photos|cards)/[^/]+$|^POST /v1/me/app-payments/[^/]+/transfer$|^POST /v1/me/app-buttons/[^/]+$|` +
+	`^GET /v1/me/app-agreements(/[^/]+)?$|^POST /v1/me/app-agreements/[^/]+/(agree|decline|stop|price)$|^POST /v1/me/app-agreement-payments/[^/]+/(skip|unskip)$`)
 
 const (
 	maxPersonApps = 50
@@ -89,6 +90,14 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Post("/me/app-requests/{id}/code", y(s.codeAppRequest))
 	r.Post("/me/app-requests/{id}/say", y(s.sayAppRequest))
 	r.Post("/me/app-payments/{id}/transfer", y(s.appPayTransfer))
+	r.Get("/me/app-agreements", y(s.myAgreements))
+	r.Get("/me/app-agreements/{id}", y(s.oneAgreement))
+	r.Post("/me/app-agreements/{id}/agree", y(s.agreeAgreement))
+	r.Post("/me/app-agreements/{id}/decline", y(s.declineAgreement))
+	r.Post("/me/app-agreements/{id}/stop", y(s.stopAgreement))
+	r.Post("/me/app-agreements/{id}/price", y(s.priceAgreement))
+	r.Post("/me/app-agreement-payments/{id}/skip", y(s.skipRepeat))
+	r.Post("/me/app-agreement-payments/{id}/unskip", y(s.unskipRepeat))
 	r.Post("/me/apps/{handle}/link", y(s.linkMyApp))
 	r.Post("/me/app-buttons/{token}", y(s.pressAppButton))
 	r.Post("/me/apps/{handle}/commands/{command}/choices/{field}", y(s.appChoices))
@@ -662,6 +671,9 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 		return card, nil
 	}
 	card.Request, card.Reads = &j.id, j.reads
+	if c.Plan != "" {
+		return s.offerPlan(ctx, a, j, card)
+	}
 	if !j.reads {
 		return s.previewApp(ctx, a, j, card)
 	}
@@ -1633,6 +1645,9 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 			}
 		}
 		if let, err = letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
+			return err
+		}
+		if err := endAgreementsTx(ctx, tx, bizapps.EndedRemoved, `person_id = $2 AND tenant_id = $3`, who.person, a.Tenant); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)
