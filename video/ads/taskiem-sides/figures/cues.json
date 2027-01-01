@@ -1,0 +1,282 @@
+{
+ "musa2": {
+  "start": 0.0,
+  "says": 0.5,
+  "send": 3.7,
+  "confirm": 4.5,
+  "yes": 5.9,
+  "pay": 6.7,
+  "paypress": 7.7,
+  "sheet": 8.7,
+  "confirm-pay": 9.7,
+  "taskiem-pin": 10.6,
+  "pin-4": 11.0,
+  "pin-8": 11.367,
+  "pin-2": 11.733,
+  "pin-9": 12.1,
+  "paid": 12.767,
+  "done": 13.767,
+  "saved": 14.567,
+  "end": 17.133
+ },
+ "musa1": {
+  "start": 0.0,
+  "apps": 2.1,
+  "search": 4.0,
+  "found": 5.933,
+  "open": 7.733,
+  "scroll": 10.633,
+  "scroll2": 13.733,
+  "add": 16.433,
+  "yes": 19.833,
+  "added": 20.833,
+  "end": 22.8
+ },
+ "church1": {
+  "start": 0.0,
+  "join": 1.9,
+  "sheet": 4.1,
+  "add": 4.1,
+  "terms": 5.1,
+  "agree": 6.9,
+  "in": 7.7,
+  "end": 10.067
+ },
+ "pay2": {
+  "start": 0.0,
+  "approve": 1.3,
+  "approve-send": 3.0,
+  "approve-code": 4.3,
+  "approve-go": 6.433,
+  "lock": 8.633,
+  "lock-send": 10.333,
+  "lock-code": 11.633,
+  "lock-go": 13.767,
+  "locked": 15.967,
+  "end": 17.933
+ },
+ "church2": {
+  "start": 0.0,
+  "join": 1.9,
+  "sheet": 4.1,
+  "add": 4.1,
+  "terms": 5.1,
+  "agree": 6.9,
+  "in": 7.7,
+  "end": 10.067
+ },
+ "church3": {
+  "start": 0.0,
+  "join": 1.9,
+  "sheet": 4.1,
+  "add": 4.1,
+  "terms": 5.1,
+  "agree": 6.9,
+  "in": 7.7,
+  "end": 10.067
+ },
+ "ajo": {
+  "start": 0.0,
+  "join": 1.9,
+  "sheet": 4.1,
+  "add": 4.1,
+  "terms": 5.1,
+  "agree": 6.9,
+  "in": 7.7,
+  "end": 10.067
+ },
+ "tunde": {
+  "start": 0.0,
+  "asked": 0.5,
+  "done": 2.1,
+  "said": 2.8,
+  "end": 4.967
+ },
+ "circle2": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.8,
+  "card": 3.767,
+  "end": 5.933
+ },
+ "circle3": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.8,
+  "card": 3.767,
+  "end": 5.933
+ },
+ "balances": {
+  "start": 0.0,
+  "told": 0.5,
+  "end": 2.067
+ },
+ "both": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 3.4,
+  "pick": 4.367,
+  "picked": 5.267,
+  "card": 5.967,
+  "end": 8.133
+ },
+ "pay1": {
+  "start": 0.0,
+  "total": 0.5,
+  "changes": 2.1,
+  "people": 5.2,
+  "one": 7.7,
+  "slip": 8.5,
+  "end": 10.867
+ },
+ "approve": {
+  "start": 0.0,
+  "card": 0.5,
+  "approve": 2.9,
+  "sheet": 3.9,
+  "go": 5.1,
+  "said": 6.1,
+  "end": 8.067
+ },
+ "guard2": {
+  "start": 0.0,
+  "card": 0.5,
+  "approve": 1.3,
+  "yes": 2.9,
+  "pin": 3.9,
+  "pin-4": 5.3,
+  "pin-8": 5.667,
+  "pin-2": 6.033,
+  "pin-1": 6.4,
+  "done": 7.067,
+  "end": 9.233
+ },
+ "round1": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.5,
+  "card": 3.467,
+  "end": 5.633
+ },
+ "week": {
+  "start": 0.0,
+  "week": 0.5,
+  "scroll": 2.5,
+  "end": 5.467
+ },
+ "tolu": {
+  "start": 0.0,
+  "link": 0.5,
+  "bring": 1.9,
+  "code": 3.9,
+  "here": 5.967,
+  "home": 6.767,
+  "end": 9.333
+ },
+ "in1": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 1.833,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "circle1": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.8,
+  "card": 3.767,
+  "end": 5.933
+ },
+ "church4": {
+  "start": 0.0,
+  "end": 1.467
+ },
+ "trip": {
+  "start": 0.0,
+  "end": 1.467
+ },
+ "in2": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 1.833,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "circle4": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.8,
+  "card": 3.767,
+  "end": 5.933
+ },
+ "pay3": {
+  "start": 0.0,
+  "paid": 0.5,
+  "end": 2.067
+ },
+ "round2": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.5,
+  "card": 3.467,
+  "end": 5.633
+ },
+ "in3": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 1.833,
+  "said": 2.8,
+  "end": 4.767
+ },
+ "circle0": {
+  "start": 0.0,
+  "type": 0.5,
+  "send": 2.8,
+  "card": 3.767,
+  "end": 5.933
+ },
+ "guard1": {
+  "start": 0.0,
+  "card": 0.5,
+  "approve": 1.3,
+  "yes": 2.9,
+  "pin": 3.9,
+  "pin-4": 5.3,
+  "pin-8": 5.667,
+  "pin-2": 6.033,
+  "pin-1": 6.4,
+  "done": 7.067,
+  "end": 9.233
+ },
+ "kemi": {
+  "start": 0.0,
+  "asks": 0.5,
+  "type": 2.1,
+  "send": 5.2,
+  "sent": 6.0,
+  "end": 7.967
+ },
+ "sade": {
+  "start": 0.0,
+  "late": 0.5,
+  "type": 2.1,
+  "send": 5.2,
+  "asks": 6.167,
+  "yes": 7.367,
+  "given": 8.067,
+  "end": 10.233
+ },
+ "guard3": {
+  "start": 0.0,
+  "card": 0.5,
+  "approve": 1.3,
+  "yes": 2.9,
+  "pin": 3.9,
+  "pin-4": 5.3,
+  "pin-8": 5.667,
+  "pin-2": 6.033,
+  "pin-1": 6.4,
+  "done": 7.067,
+  "end": 9.233
+ }
+}

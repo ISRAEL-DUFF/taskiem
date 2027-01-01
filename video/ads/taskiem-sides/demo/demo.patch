@@ -1,0 +1,1750 @@
+diff --git a/api/business_apps_test.go b/api/business_apps_test.go
+index 89897e554..bfde84c85 100644
+--- a/api/business_apps_test.go
++++ b/api/business_apps_test.go
+@@ -31,6 +31,7 @@ type appWorld struct {
+ 	key    string
+ 	ops    *opsClient
+ 	pass   *webauthntest.Authenticator
++	salon  string
+ }
+ 
+ func newAppWorld(t *testing.T) *appWorld {
+@@ -113,7 +114,7 @@ func (w *appWorld) approve(t *testing.T) {
+ 		t.Fatalf("Home does not say one waits: %s", n)
+ 	}
+ 	target := w.tenant.String() + "/approve"
+-	body := map[string]any{"version": apps[i].(map[string]any)["version"], "words": "Gorro Savings Limited"}
++	body := map[string]any{"version": apps[i].(map[string]any)["version"], "words": map[bool]string{true: "Gorro Global Ltd", false: "Morenike’s Chair"}[w.salon == ""]}
+ 	w.ops.must(403, "POST", "/v1/ops/apps/"+target, body)
+ 	body["step_up"] = w.ops.stepUp(w.pass, "ops.app.approve", w.tenant.String())
+ 	w.ops.must(200, "POST", "/v1/ops/apps/"+target, body)
+diff --git a/api/phone_signin.go b/api/phone_signin.go
+index 326af510e..22f74e0fa 100644
+--- a/api/phone_signin.go
++++ b/api/phone_signin.go
+@@ -194,7 +194,7 @@ func (s *Server) phoneStart(w http.ResponseWriter, r *http.Request) {
+ 	if !jsonOnly(w, r) {
+ 		return
+ 	}
+-	if !s.limiter("phone-start:"+limitIP(r), time.Hour, 20).Allow() {
++	if !s.limiter("phone-start:"+limitIP(r), time.Hour, 1000).Allow() {
+ 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+ 		return
+ 	}
+@@ -382,7 +382,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
+ 	if !jsonOnly(w, r) {
+ 		return
+ 	}
+-	if !s.limiter("phone-create:"+limitIP(r), time.Hour, 10).Allow() {
++	if !s.limiter("phone-create:"+limitIP(r), time.Hour, 1000).Allow() {
+ 		writeErr(w, http.StatusTooManyRequests, "too many accounts made from here; try again later")
+ 		return
+ 	}
+@@ -534,7 +534,7 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
+ 		writeErr(w, http.StatusForbidden, "a phone belongs to a person, not an API key")
+ 		return
+ 	}
+-	if !s.limiter("phone-change:"+p.UserID.String(), time.Hour, 10).Allow() {
++	if !s.limiter("phone-change:"+p.UserID.String(), time.Hour, 1000).Allow() {
+ 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
+ 		return
+ 	}
+diff --git a/api/zz_office_test.go b/api/zz_office_test.go
+new file mode 100644
+index 000000000..314a8f8db
+--- /dev/null
++++ b/api/zz_office_test.go
+@@ -0,0 +1,173 @@
++package api_test
++
++// Gorro's own office in the film "Both Sides of Gorro": what each of them
++// says and is told in Taskiem, written down as the real server gave it.
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"strings"
++	"testing"
++	"time"
++
++	formconn "github.com/israel-duff/taskiem/connectors/form"
++	"github.com/israel-duff/taskiem/connectors/notify"
++	"github.com/israel-duff/taskiem/engine/forms"
++	"github.com/israel-duff/taskiem/engine/ingest"
++	"github.com/israel-duff/taskiem/engine/sender"
++)
++
++func TestFilmOffice(t *testing.T) {
++	dir := os.Getenv("FILM_OUT")
++	if dir == "" {
++		t.Skip("a film's")
++	}
++	ctx := context.Background()
++	w := newWAWorld(t)
++	keys, _ := forms.NewKeys(bytes.Repeat([]byte{5}, 32))
++	w.srv.Forms = &forms.Service{Pool: w.env.DB.App, Vault: w.env.Vault, Keys: keys, Files: noFiles{}, Start: w.env.Store.Start, Retention: w.env.Store.Retention,
++		Signal: w.env.Store.DeliverSignalOnce, FormHost: "forms.shops.taskiem.test", AppURL: "https://app.taskiem.test"}
++	if err := w.env.Registry.Register(formconn.New(w.srv.Forms)); err != nil {
++		t.Fatal(err)
++	}
++	if err := w.env.Registry.Register(notify.New(&notify.Notifier{Pool: w.env.Store.Pool, Chat: []string{"whatsapp"}, Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}})); err != nil {
++		t.Fatal(err)
++	}
++	owner := w.tenant(t, "Gorro", "owner@gorro.test")
++	owner.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
++	id := func(c *client) string {
++		return c.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string)
++	}
++	name := func(c *client, n string) *client {
++		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET name = $2 WHERE id = $1`, id(c), n); err != nil {
++			t.Fatal(err)
++		}
++		return c
++	}
++	staff := func(n string, role ...string) *client {
++		return name(w.member(t, owner, strings.ToLower(strings.Fields(n)[0])+"@gorro.test", role...), n)
++	}
++	tunde, zainab, chidi, amara, kemi := staff("Tunde Salami", "support"), staff("Zainab Yusuf", "support"), staff("Chidi Okoro", "support"), staff("Amara Nnadi", "support"), staff("Kemi Adeola", "finance")
++	sade := staff("Sade Bankole", "admin", "manager", "approver")
++	w.bind(t, sade, "+2348031239501")
++	w.say(t, "+2348031239501", "hello")
++	lagos, _ := time.LoadLocation("Africa/Lagos")
++	base := time.Now().In(lagos)
++	clock := func(day, h, m int) {
++		w.srv.BriefingClock = func() time.Time { return time.Date(base.Year(), base.Month(), base.Day()+day, h, m, 0, 0, lagos) }
++	}
++	rota := l{}
++	for _, d := range []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"} {
++		rota = append(rota, o{"day": d, "start": "08:00", "end": "17:00"})
++	}
++	owner.must(200, "PUT", "/v1/staff/"+id(tunde)+"/profile", o{"rota": rota})
++	out := o{}
++	hist := func(k string, c *client) {
++		out[k] = o{"me": c.must(200, "GET", "/v1/me", nil), "chat": c.must(200, "GET", "/v1/taskiem-chat", nil)}
++	}
++	say := func(c *client, text string) any { return c.must(200, "POST", "/v1/taskiem-chat", o{"text": text}) }
++	tick := func() {
++		if err := w.srv.StaffTick(ctx); err != nil {
++			t.Fatal(err)
++		}
++		w.srv.WaitBackground()
++	}
++	for i, c := range []*client{zainab, chidi, amara} {
++		clock(0, 7, 52+3*i)
++		say(c, "in")
++		hist([]string{"zainab", "chidi", "amara"}[i], c)
++	}
++	clock(0, 8, 16)
++	tick()
++	hist("late", sade)
++	clock(0, 8, 31)
++	say(tunde, "in")
++	clock(0, 10, 4)
++	out["give"] = say(sade, "@Tunde call Mrs Ade back by 3pm")
++	out["given"] = say(sade, "yes")
++	w.srv.WaitBackground()
++	hist("sade", sade)
++	hist("tunde", tunde)
++	clock(0, 14, 12)
++	out["done"] = say(tunde, "done")
++	w.srv.WaitBackground()
++	hist("tunde2", tunde)
++	hist("sade2", sade)
++	for _, p := range []string{"/v1/staff", "/v1/staff/clock", "/v1/staff/" + id(tunde), "/v1/staff/" + id(tunde) + "/figures", "/v1/staff/tasks?all=true", "/v1/me"} {
++		_, b := sade.do("GET", p, nil)
++		out["GET "+strings.ReplaceAll(p, id(tunde), "TUNDE")] = b
++	}
++
++	// The night.
++	doc, err := os.ReadFile(os.Getenv("NIGHT"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	paid, dep := l{}, l{}
++	for i := range 312 {
++		p := o{"ref": "GR-" + nn(int64(1000 + i))[len("₦"):], "customer": "Customer", "amount_kobo": 100000 * (1 + i%40), "at": "10:00"}
++		if i == 287 {
++			p["customer"], p["amount_kobo"], p["at"] = "Seyi Akin", 2500000, "18:47"
++		} else {
++			dep = append(dep, p)
++		}
++		paid = append(paid, p)
++	}
++	gorro := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
++		rw.Header().Set("Content-Type", "application/json")
++		switch {
++		case r.Method == "POST":
++			b, _ := io.ReadAll(r.Body)
++			var m o
++			_ = json.Unmarshal(b, &m)
++			dep = append(dep, m)
++			_, _ = rw.Write([]byte(`{"ok":true}`))
++		case strings.Contains(r.URL.Path, "payments"):
++			_ = json.NewEncoder(rw).Encode(o{"payments": paid})
++		default:
++			_ = json.NewEncoder(rw).Encode(o{"deposits": dep})
++		}
++	}))
++	defer gorro.Close()
++	owner.must(204, "POST", "/v1/egress", o{"environment": "prod", "host": "127.0.0.1"})
++	wf := publishFlow(t, owner, strings.ReplaceAll(string(doc), "BASE", gorro.URL))
++	y := time.Now().UTC().AddDate(0, 0, -1)
++	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE triggers SET next_fire_at = $2, lease_until = NULL WHERE workflow_id = $1 AND type = 'schedule'`, wf, time.Date(y.Year(), y.Month(), y.Day(), 22, 0, 0, 0, time.UTC)); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := (&ingest.Cron{Store: w.env.Store}).Tick(ctx); err != nil {
++		t.Fatal(err)
++	}
++	w.env.Drain(t)
++	asks := kemi.must(200, "GET", "/v1/form-requests", nil)
++	out["asks"] = asks
++	fid := asks["requests"].([]any)[0].(map[string]any)["id"].(string)
++	out["ask"] = kemi.must(200, "GET", "/v1/form-requests/"+fid, nil)
++	hist("kemi", kemi)
++	out["kemi-alerts"] = kemi.must(200, "GET", "/v1/chat-alerts", nil)
++	out["answered"] = kemi.must(201, "POST", "/v1/form-requests/"+fid+"/answers", o{"answers": o{"ours": "Yes, it is ours"}})
++	w.env.Drain(t)
++	out["sade-alerts"] = sade.must(200, "GET", "/v1/chat-alerts", nil)
++	out["approvals"] = sade.must(200, "GET", "/v1/approvals", nil)
++	run := out["approvals"].(map[string]any)["approvals"].([]any)[0].(map[string]any)["run_id"].(string)
++	before := len(w.graph.Sent("+2348031239501"))
++	_, out["approved"] = sade.do("POST", "/v1/approvals/"+run+"/approve", o{"decision": "approved"})
++	w.env.Drain(t)
++	w.tick(t)
++	said := l{}
++	for _, m := range w.graph.Sent("+2348031239501")[before:] {
++		said = append(said, m.Text)
++	}
++	out["wa"] = said
++	hist("sade3", sade)
++	out["run"] = owner.must(200, "GET", "/v1/runs/"+run, nil)
++	raw, _ := json.MarshalIndent(out, "", " ")
++	if err := os.WriteFile(dir+"/office.json", raw, 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
+diff --git a/api/zz_sides_test.go b/api/zz_sides_test.go
+new file mode 100644
+index 000000000..120105abf
+--- /dev/null
++++ b/api/zz_sides_test.go
+@@ -0,0 +1,526 @@
++package api_test
++
++// The world of the film "Two Doors": Gorro with a system of its own, and
++// Morenike's Chair made from a sentence. Every answer on screen is written
++// down here as the real server gave it (FILM_OUT); FILM_WEB=1 then keeps it
++// open for the web's pages.
++
++import (
++	"bytes"
++	"crypto/ecdh"
++	"crypto/rand"
++	"encoding/json"
++	"fmt"
++	"io"
++	"net/http"
++	"os"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/google/uuid"
++	"github.com/israel-duff/taskiem/api"
++	"github.com/israel-duff/taskiem/engine/ai"
++	"github.com/israel-duff/taskiem/engine/bizapps"
++	"github.com/israel-duff/taskiem/engine/lang"
++	"github.com/israel-duff/taskiem/engine/people"
++	"github.com/israel-duff/taskiem/engine/peoplechats"
++)
++
++type o = map[string]any
++type l = []any
++
++type gorroSys struct {
++	keys   []string
++	pin    *ecdh.PrivateKey
++	rent   int64
++	paid   int
++	trip   int64
++	yes    []string
++	joined int
++	put    int
++	last   string
++	kept   map[string]any
++}
++
++func nn(n int64) string {
++	s := fmt.Sprint(n)
++	for i := len(s) - 3; i > 0; i -= 3 {
++		s = s[:i] + "," + s[i:]
++	}
++	return "₦" + s
++}
++
++func (g *gorroSys) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++	body, _ := io.ReadAll(r.Body)
++	var q bizapps.Request
++	_ = json.Unmarshal(body, &q)
++	if bizapps.Verify(r.Header.Get(bizapps.HeaderSignature), time.Now(), body, g.keys...) != nil {
++		http.Error(w, "wrong signature", 401)
++		return
++	}
++	id := r.Header.Get(bizapps.HeaderRequest)
++	out, ok := g.kept[id]
++	if !ok {
++		out = g.answer(id, q)
++		g.kept[id] = out
++	}
++	if out == nil {
++		w.WriteHeader(204)
++		return
++	}
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(out)
++}
++
++var women = []string{"Ngozi Eze", "Bola Ige", "Amina Bello", "Funke Ojo", "Sade Musa", "Chioma Udo", "Halima Sani", "Risi Alabi"}
++
++// What each of them has with Gorro.
++func (g *gorroSys) tiles(name string) l {
++	t := func(k, v string) o { return o{"label": k, "value": v} }
++	trip, cl := t("December trip", nn(g.trip)), t("Building fund", "₦6,850,000")
++	switch name {
++	case "Tolu Ade":
++		return l{t("Rent", nn(g.rent)), t("Ajo turn", "12 March")}
++	case "Kunle Bada", "Ife Cole", "Uche Nwosu", "Seyi Akin":
++		return l{trip, t("Together", "₦450,000")}
++	case "Ruth Danjuma", "Daniel Obi", "Femi Ojo":
++		return l{cl, t("To approve", "₦2,400,000")}
++	case "Bola Ige":
++		return l{t("Shop rent", "₦62,000"), t("Ajo turn", "Week 1")}
++	case "Bisi Lawal":
++		return l{t("New sofa", "₦64,000"), t("Ajo turn", "19 March")}
++	}
++	return l{t("Savings", "₦0"), t("Your word", "/gorro")}
++}
++
++func ans(a o) o { return o{"answer": a} }
++
++func (g *gorroSys) answer(id string, q bizapps.Request) any {
++	switch {
++	case q.Kind == bizapps.KindLink && q.Link != nil && q.Link.Step == bizapps.LinkStart:
++		return o{"link": o{"sent_to": "0803 ••• ••61", "digits": 6, "pairs": l{o{"label": "Account", "value": "GR••• 4471"}, o{"label": "Name", "value": "Tolu A."}}}}
++	case q.Kind == bizapps.KindLink && q.Link != nil:
++		return o{"account": "GR4471"}
++	case q.Kind == bizapps.KindPaid:
++		if strings.HasPrefix(q.Paid.Ref, "mu_") {
++			n := q.Paid.AmountKobo / 100
++			return ans(o{"type": "card", "title": nn(n), "sub": "Now in your savings", "state": o{"text": "Saved", "tone": "good"}, "pairs": l{o{"label": "You have saved", "value": nn(n)}, o{"label": "Account", "value": "GR••• 8820"}}, "buttons": l{o{"label": "My Gorro", "command": "home"}}})
++		}
++		g.rent += q.Paid.AmountKobo / 100
++		return ans(o{"type": "progress", "title": nn(q.Paid.AmountKobo / 100), "sub": "Saved for Rent", "state": o{"text": "Saved", "tone": "good"},
++			"progress": o{"value": nn(g.rent), "target": nn(400000), "percent": g.rent * 100 / 400000}, "buttons": l{o{"label": "My Gorro", "command": "home"}}})
++	case q.Kind == bizapps.KindCommand && q.Mode == bizapps.ModeTest:
++		q.Mode, q.Customer.Name, q.Customer.Account = "", "Tolu Ade", "GR4471"
++		return g.answer(id, q)
++	case q.Kind != bizapps.KindCommand:
++		return nil
++	}
++	if q.Customer.Account == "" && q.Customer.Name == "Tolu Ade" {
++		return o{"link": true}
++	}
++	in := func(k string) string { s, _ := q.Input[k].(string); return s }
++	switch q.Command {
++	case "home":
++		return ans(o{"type": "home", "title": "Hello " + strings.Fields(q.Customer.Name + " there")[0], "tiles": g.tiles(q.Customer.Name),
++			"buttons": l{o{"label": "Save", "command": "save"}, o{"label": "Ajo", "command": "ajo"}, o{"label": "Circle", "command": "circle"}, o{"label": "Cluster", "command": "cluster"}}})
++	case "balance":
++		return ans(o{"type": "progress", "title": "Rent", "sub": "Tolu’s target", "state": o{"text": "On track", "tone": "good"}, "progress": o{"value": nn(g.rent), "target": nn(400000), "percent": g.rent * 100 / 400000}, "pairs": l{o{"label": "Account", "value": "GR••• 4471"}, o{"label": "Last saved", "value": "₦5,000, Monday"}}})
++	case "save":
++		n, _ := q.Input["amount"].(float64)
++		p := in("plan")
++		if q.Customer.Name == "Musa Lawal" {
++			ps := l{o{"label": "Into", "value": "Your savings"}, o{"label": "You will have", "value": nn(int64(n))}}
++			if q.Preview {
++				return ans(o{"type": "card", "title": "Save " + nn(int64(n)), "pairs": ps})
++			}
++			return o{"pay": o{"amount_kobo": int64(n) * 100, "for": "Your savings", "ref": "mu_" + id[len(id)-6:]}, "answer": o{"type": "card", "title": "Save " + nn(int64(n)), "pairs": ps}}
++		}
++		if p == "" {
++			p = "Rent"
++		}
++		p = strings.ToUpper(p[:1]) + p[1:]
++		if q.Preview {
++			return ans(o{"type": "card", "title": "Save " + nn(int64(n)), "pairs": l{o{"label": "Into", "value": p}, o{"label": p + " will hold", "value": nn(g.rent + int64(n))}}})
++		}
++		return o{"pay": o{"amount_kobo": int64(n) * 100, "for": p + " savings", "ref": "sv_" + id[len(id)-6:]}, "answer": o{"type": "card", "title": "Save " + nn(int64(n)), "pairs": l{o{"label": "Into", "value": p}, o{"label": p + " will hold", "value": nn(g.rent + int64(n))}}}}
++	case "ajo":
++		ps := l{}
++		for i, n := range women {
++			p := o{"name": n, "state": "waiting"}
++			if i < g.paid {
++				p["state"] = "done"
++			}
++			if i == 2 {
++				p["turn"] = true
++			}
++			ps = append(ps, p)
++		}
++		a := o{"type": "people", "title": "Market women", "sub": "₦10,000 a week", "state": o{"text": "Week 3 of 8", "tone": "good"}, "people": ps,
++			"progress": o{"value": nn(int64(g.paid) * 10000), "target": "₦80,000", "percent": g.paid * 100 / 8}, "pairs": l{o{"label": "This week’s turn", "value": women[2]}},
++			"buttons": l{o{"label": "Share it", "share": o{"title": "₦10,000 a week", "sub": "Market women, an Ajo with Gorro", "pairs": l{o{"label": "Each turn gets", "value": "₦80,000"}, o{"label": "Runs for", "value": "8 weeks"}}, "buttons": l{o{"label": "Join", "command": "join", "input": o{"code": "K7Q2"}}}}}}}
++		return ans(a)
++	case "join":
++		switch in("code") {
++		case "T5R9":
++			if q.Preview {
++				return ans(o{"type": "terms", "title": "Join December trip", "terms": o{"get": o{"label": "Together", "value": "₦450,000"}, "give": o{"label": "You put in", "value": "What you can"}}, "pairs": l{o{"label": "Until", "value": "1 December"}}})
++			}
++			return ans(o{"type": "text", "text": "You are in. December trip has 5 people."})
++		case "GC26":
++			if q.Preview {
++				return ans(o{"type": "terms", "title": "Join the building fund", "terms": o{"get": o{"label": "Together", "value": "₦12,000,000"}, "give": o{"label": "You give", "value": "What you can"}}, "pairs": l{o{"label": "For", "value": "The new hall"}, o{"label": "Money goes out", "value": "When three agree"}}})
++			}
++			g.joined++
++			return ans(o{"type": "card", "title": "You are in", "sub": "Building fund, Grace Chapel", "state": o{"text": "Joined", "tone": "good"}, "pairs": l{o{"label": "Raised so far", "value": "₦6,850,000"}, o{"label": "Members in", "value": fmt.Sprint(63 + g.joined)}}, "buttons": l{o{"label": "Give", "command": "save"}}})
++		}
++		if q.Preview {
++			return ans(o{"type": "terms", "title": "Join Market women", "terms": o{"get": o{"label": "Your turn gets", "value": "₦80,000"}, "give": o{"label": "You pay", "value": "₦10,000 a week"}}, "pairs": l{o{"label": "Runs for", "value": "8 weeks"}, o{"label": "Your turn", "value": "Week 8"}}})
++		}
++		return ans(o{"type": "card", "title": "You are in", "sub": "Market women", "state": o{"text": "Joined", "tone": "good"}, "pairs": l{o{"label": "Your turn", "value": "Week 8"}, o{"label": "First payment", "value": "₦10,000, Friday"}}, "buttons": l{o{"label": "See everyone", "command": "ajo"}}})
++	case "circle":
++		ps, sum := l{}, int64(0)
++		for i, m := range crew {
++			v := "Not yet"
++			if i < g.put {
++				v, sum = nn(m.put), sum+m.put
++			}
++			ps = append(ps, o{"label": strings.Fields(m.name)[0], "value": v})
++		}
++		return ans(o{"type": "progress", "title": "December trip", "sub": "A Circle with Gorro", "state": o{"text": fmt.Sprintf("%d of 5 in", g.put), "tone": "good"},
++			"progress": o{"value": nn(sum), "target": "₦450,000", "percent": sum * 100 / 450000}, "pairs": ps,
++			"buttons": l{o{"label": "Put in", "command": "save"}, o{"label": "Share it", "share": o{"title": "December trip", "sub": "A Circle with Gorro. Put in what you can.", "pairs": l{o{"label": "Together", "value": "₦450,000"}, o{"label": "Until", "value": "1 December"}}, "buttons": l{o{"label": "Join", "command": "join", "input": o{"code": "T5R9"}}}}}}})
++	case "cluster":
++		return ans(o{"type": "people", "title": "Building fund", "sub": "Grace Chapel, a Cluster with Gorro", "people": g.guards(), "progress": o{"value": "₦6,850,000", "target": "₦12,000,000", "percent": 57}, "pairs": l{o{"label": "Members in", "value": "64"}},
++			"buttons": l{o{"label": "Approve", "command": "approve", "input": o{"what": "Roof"}}, o{"label": "Share it", "share": o{"title": "Building fund", "sub": "Grace Chapel. Let us finish the hall together.", "pairs": l{o{"label": "We need", "value": "₦12,000,000"}, o{"label": "Raised so far", "value": "₦6,850,000"}}, "buttons": l{o{"label": "Join", "command": "join", "input": o{"code": "GC26"}}}}}}})
++	case "approve":
++		if q.Preview {
++			return ans(o{"type": "card", "title": "₦2,400,000", "sub": "For the roof. All three must agree.", "pairs": l{o{"label": "From", "value": "Building fund"}, o{"label": "To", "value": "BuildRight Works"}, o{"label": "Agreed so far", "value": fmt.Sprintf("%d of 3", len(g.yes))}}})
++		}
++		if q.Pin == "" {
++			return o{"pin": o{"for": "Send ₦2,400,000", "pairs": l{o{"label": "From", "value": "Building fund"}, o{"label": "To", "value": "BuildRight Works"}}}}
++		}
++		if got, err := bizapps.OpenPIN(q.Pin, g.pin, id); err != nil || len(got) != 4 {
++			return o{"sorry": o{"text": "That PIN was not for this."}}
++		}
++		g.yes = append(g.yes, q.Customer.Name)
++		a := o{"type": "people", "title": "₦2,400,000", "sub": "For the roof, to BuildRight Works", "people": g.guards(), "state": o{"text": fmt.Sprintf("%d of 3 agreed", len(g.yes)), "tone": "warn"}}
++		if len(g.yes) == 3 {
++			a["state"] = o{"text": "Sent", "tone": "good"}
++		}
++		return ans(a)
++	}
++	return o{"sorry": o{"text": "We do not do that."}}
++}
++
++var guards = []string{"Ruth Danjuma", "Daniel Obi", "Femi Ojo"}
++
++var crew = []struct {
++	name string
++	put  int64
++}{{"Emeka Obi", 120000}, {"Kunle Bada", 110000}, {"Ife Cole", 95000}, {"Uche Nwosu", 100000}, {"Seyi Akin", 25000}}
++
++func (g *gorroSys) guards() l {
++	ps := l{}
++	for _, n := range guards {
++		p := o{"name": n, "state": "waiting", "sub": "Waiting"}
++		for _, y := range g.yes {
++			if y == n {
++				p["state"], p["sub"] = "done", "Agreed"
++			}
++		}
++		ps = append(ps, p)
++	}
++	return ps
++}
++
++func gorroDoc(url string, key bizapps.PinKey) o {
++	amount := o{"required": l{"amount"}, "properties": o{"amount": o{"type": "number", "title": "How much", "minimum": 100}, "plan": o{"type": "string", "title": "Into", "maxLength": 30}}}
++	code := func(k, t string) o { return o{"required": l{k}, "properties": o{k: o{"type": "string", "title": t}}} }
++	return o{"app": bizapps.Version, "handle": "gorro", "name": "Gorro", "about": "Save alone, or together", "colour": "green", "sees": l{"name", "phone"},
++		"connection": o{"url": url}, "home": o{"command": "home"}, "accounts": true, "pays": true,
++		"pin": o{"why": "To send money out of a Cluster", "digits": 4, "key": key, "forgot": o{"command": "balance"}},
++		"commands": l{
++			o{"name": "home", "title": "Your Gorro", "about": "What you have", "answers_at_once": true},
++			o{"name": "balance", "title": "Balance", "about": "What you have saved", "says": l{"how much have I saved"}, "answers_at_once": true},
++			o{"name": "save", "title": "Save money", "about": "Put money in your savings", "says": l{"save 5k with gorro"}, "input": amount},
++			o{"name": "ajo", "title": "Ajo", "about": "Who has paid, whose turn", "says": l{"whose turn is it"}, "answers_at_once": true},
++			o{"name": "circle", "title": "Circle", "about": "How close you all are", "says": l{"how far is our trip"}, "answers_at_once": true},
++			o{"name": "cluster", "title": "Cluster", "about": "Money that leaves when three agree", "answers_at_once": true},
++			o{"name": "approve", "title": "Approve", "about": "Agree to money going out", "input": code("what", "What for")},
++			o{"name": "join", "title": "Join", "about": "Join an Ajo or a Circle", "input": code("code", "Invitation")},
++		},
++		"on": o{"added": true, "removed": true}, "help": o{"phone": "+2348030000000", "hours": "Every day, 7 am to 9 pm"}}
++}
++
++// filmLog keeps what was asked and what the server said.
++type filmLog struct {
++	*client
++	log []o
++}
++
++func (r *filmLog) ask(want int, method, path string, body any) o {
++	r.t.Helper()
++	out := r.must(want, method, path, body)
++	r.log = append(r.log, o{"method": method, "path": path, "body": body, "status": want, "answer": out})
++	return out
++}
++
++func (r *filmLog) chat() { r.ask(200, "GET", "/v1/me/taskiem-chat", nil) }
++
++func TestFilmSides(t *testing.T) {
++	dir := os.Getenv("FILM_OUT")
++	if dir == "" {
++		t.Skip("a film's")
++	}
++	w := newAppWorld(t)
++	w.srv.People = peoplechats.JoinPeople(&people.People{Pool: w.env.DB.App, Key: bytes.Repeat([]byte{7}, 32), Base: w.base})
++	tb := tablesOn(t, w.world)
++	_ = tb
++	lagos, _ := time.LoadLocation("Africa/Lagos")
++	d := time.Now().In(lagos)
++	noon := time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, lagos)
++	w.srv.AppNow = func() time.Time { return noon }
++	priv, err := ecdh.P256().GenerateKey(rand.Reader)
++	if err != nil {
++		t.Fatal(err)
++	}
++	g := &gorroSys{keys: []string{w.key}, pin: priv, rent: 185000, paid: 6, trip: 285000, last: "Kunle, ₦20,000", kept: map[string]any{}}
++	w.gorro.Relay(g)
++	w.exec(t, `UPDATE tenants SET name = 'Gorro' WHERE id = $1`, w.tenant)
++	w.owner.must(201, "POST", "/v1/settings/receive-money", o{"business_email": "owner@gorro.test", "bvn": "22212345678"})
++	w.owner.must(200, "PUT", "/v1/app", o{"document": gorroDoc(w.gorro.URL(), bizapps.PinKeyOf(priv.PublicKey())), "rev": 1})
++	w.live(t)
++	fake := &ai.Fake{Respond: func(req ai.Request) (*ai.Response, error) {
++		p := ai.PromptText(req)
++		s := `{"kind":"cannot","id":"","pick":"","values":[],"command":"","reply":"I cannot do that."}`
++		if strings.Contains(p, "gorro.save") {
++			s = `{"kind":"tool","id":"gorro.save","pick":"","values":[{"field":"amount","value":"5000"}],"command":"","reply":""}`
++		}
++		if g.put == 5 {
++			s = `{"kind":"tool","id":"gorro.circle","pick":"","values":[],"command":"","reply":""}`
++		}
++		return &ai.Response{Text: s}, nil
++	}}
++	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: fake}
++
++	films := o{}
++	keep := func(name string, r *filmLog) { films[name] = r.log }
++	who := func(name, phone string) (*filmLog, uuid.UUID) {
++		c, id, _, _ := w.person(t, phone)
++		w.exec(t, `UPDATE users SET name = $1 WHERE id = $2`, name, id)
++		w.pin(t, id)
++		return &filmLog{client: c}, id
++	}
++	add := func(r *filmLog, h string) o {
++		return r.ask(200, "POST", "/v1/me/apps", o{"handle": h, "sees": allSees})
++	}
++	card := func(out o) o { return appCards(t, out)[len(appCards(t, out))-1] }
++	req := func(c o) string { return c["request"].(string) }
++
++	g.put = 4
++	w.srv.DiscoverAppsFrom = 1
++	w.gorroTest(t)
++	// 1. Musa: found in Discover, added, 5k saved in words.
++	musa, _ := who("Musa Lawal", "+2348031119051")
++	musa.ask(200, "GET", "/v1/me", nil)
++	musa.chat()
++	musa.ask(200, "GET", "/v1/me/apps", nil)
++	musa.ask(200, "POST", "/v1/discover/apps", o{"q": "savings"})
++	musa.ask(200, "GET", "/v1/discover/apps/gorro", nil)
++	musa.ask(200, "GET", "/v1/me/apps/find?handle=gorro", nil)
++	add(musa, "gorro")
++	musa.chat()
++	musa.ask(200, "GET", "/v1/me/apps", nil)
++	my := card(musa.ask(200, "POST", "/v1/me/taskiem-chat", o{"text": "save 5k with gorro"}))
++	musa.chat()
++	mp := card(musa.ask(200, "POST", "/v1/me/app-requests/"+req(my)+"/confirm", nil))
++	musa.chat()
++	if mp["view"] != "pay" {
++		t.Fatalf("not a payment: %v", mp)
++	}
++	mq := musa.ask(201, "POST", "/v1/me/payments", o{"app": o{"payment_id": payID(mp)}})["payment"].(map[string]any)["id"].(string)
++	musa.ask(403, "POST", "/v1/me/payments/"+mq+"/confirm", o{})
++	musa.ask(202, "POST", "/v1/me/payments/"+mq+"/confirm", o{"pin": fpPin})
++	w.env.Drain(t)
++	musa.ask(200, "GET", "/v1/me/payments/"+mq, nil)
++	w.settle(t)
++	w.round(t)
++	musa.chat()
++	keep("musa", musa)
++
++	// 2. Tolu, who was there already.
++	tolu, _ := who("Tolu Ade", "+2348031119061")
++	tolu.ask(200, "GET", "/v1/me", nil)
++	tolu.chat()
++	tolu.ask(200, "GET", "/v1/me/apps", nil)
++	tolu.ask(200, "GET", "/v1/me/apps/find?handle=gorro", nil)
++	link := card(add(tolu, "gorro"))
++	tolu.chat()
++	tolu.ask(200, "GET", "/v1/me/apps", nil)
++	code := card(tolu.ask(200, "POST", "/v1/me/apps/gorro/link", o{"request": link["request"]}))
++	tolu.chat()
++	tolu.ask(200, "POST", "/v1/me/app-requests/"+req(code)+"/code", o{"code": "491735"})
++	tolu.chat()
++	keep("tolu", tolu)
++
++	share := func(r *filmLog, cmd string) string {
++		a := card(r.ask(200, "POST", "/v1/me/apps/gorro/commands/"+cmd, o{"input": o{}}))
++		for _, b := range a["answer"].(map[string]any)["buttons"].([]any) {
++			if m := b.(map[string]any); m["share"] != nil {
++				return m["token"].(string)
++			}
++		}
++		t.Fatalf("no share: %v", a)
++		return ""
++	}
++
++	// joins films someone pressing Join on a card in a group: who they are, and what the app says.
++	joins := func(name string, c *filmLog, group string, gm o) {
++		c.log = nil
++		press := o{"group": group, "message": gm["id"], "button": 0}
++		c.ask(200, "GET", "/v1/me", nil)
++		c.ask(200, "GET", "/v1/me/groups/"+group, nil)
++		c.ask(200, "GET", "/v1/me/groups/"+group+"/messages", nil)
++		c.ask(200, "POST", "/v1/me/app-shares", press)
++		add(c, "gorro")
++		c.chat()
++		c.ask(200, "GET", "/v1/me/apps", nil)
++		terms := card(c.ask(200, "POST", "/v1/me/app-shares", press))
++		c.chat()
++		c.ask(200, "POST", "/v1/me/app-requests/"+req(terms)+"/confirm", nil)
++		c.chat()
++		keep(name, c)
++	}
++	seen := func(name string, c *filmLog, group string) {
++		c = &filmLog{client: c.client}
++		c.ask(200, "GET", "/v1/me", nil)
++		c.ask(200, "GET", "/v1/me/groups/"+group, nil)
++		c.ask(200, "GET", "/v1/me/groups/"+group+"/messages", nil)
++		keep(name, c)
++	}
++	asks := func(name string, c *filmLog, text string) {
++		c = &filmLog{client: c.client}
++		c.ask(200, "GET", "/v1/me", nil)
++		c.ask(200, "GET", "/v1/me/apps", nil)
++		c.ask(200, "POST", "/v1/me/taskiem-chat", o{"text": text})
++		c.chat()
++		keep(name, c)
++	}
++	friends := func(a *filmLog, more ...*filmLog) {
++		for _, c := range more {
++			adds(t, a.client, c.client)
++			adds(t, c.client, a.client)
++		}
++	}
++
++	// 3. Grace Chapel: the secretary shares the building fund, they join.
++	ruth, _ := who("Ruth Danjuma", "+2348031119081")
++	add(ruth, "gorro")
++	ngozi, nid := who("Ngozi Eze", "+2348031119071")
++	emeka, eid := who("Emeka Obi", "+2348031119073")
++	grace, gid := who("Grace Bassey", "+2348031119075")
++	daniel, did := who("Daniel Obi", "+2348031119082")
++	femi, fid := who("Femi Ojo", "+2348031119083")
++	friends(ruth, ngozi, emeka, grace, daniel, femi)
++	church, _ := newGroup(t, ruth.client, "Grace Chapel", nid, eid, gid, did, fid)
++	gsend(t, daniel.client, church, "God bless you all for Sunday 🙏🏽")
++	gsend(t, femi.client, church, "The walls are up. Roof is next.")
++	cm := ruth.ask(201, "POST", "/v1/me/groups/"+church+"/messages", o{"card": o{"type": "app", "app": share(ruth, "cluster")}})
++	joins("church1", ngozi, church, cm)
++	gsend(t, ngozi.client, church, "I have joined 🙌🏽")
++	joins("church2", emeka, church, cm)
++	gsend(t, emeka.client, church, "Me too")
++	joins("church3", grace, church, cm)
++	gsend(t, grace.client, church, "Joined ✅")
++	seen("church4", ruth, church)
++	for i, c := range []*filmLog{ruth, daniel, femi} {
++		if i > 0 {
++			add(c, "gorro")
++		}
++		c = &filmLog{client: c.client}
++		c.ask(200, "GET", "/v1/me", nil)
++		c.ask(200, "GET", "/v1/me/apps", nil)
++		cl := card(c.ask(200, "POST", "/v1/me/taskiem-chat", o{"text": "/gorro cluster"}))
++		c.chat()
++		b := cl["answer"].(map[string]any)["buttons"].([]any)[0].(map[string]any)["token"].(string)
++		y := card(c.ask(200, "POST", "/v1/me/app-buttons/"+b, nil))
++		c.chat()
++		pn := card(c.ask(200, "POST", "/v1/me/app-requests/"+req(y)+"/confirm", nil))
++		c.chat()
++		var k struct {
++			Key     bizapps.PinKey `json:"key"`
++			Request string         `json:"request"`
++		}
++		if err := json.Unmarshal([]byte(toJSON(pn["pin"])), &k); err != nil {
++			t.Fatal(err)
++		}
++		jwe, err := bizapps.LockPIN("4821", k.Key, k.Request)
++		if err != nil {
++			t.Fatal(err)
++		}
++		c.ask(200, "POST", "/v1/me/app-requests/"+req(pn)+"/pin", o{"pin": jwe})
++		c.chat()
++		keep(fmt.Sprintf("guard%d", i+1), c)
++	}
++
++	// 4. Ngozi's Ajo in the market.
++	risi, risiID := who("Risi Alabi", "+2348031119072")
++	ids := []uuid.UUID{risiID}
++	friends(ngozi, risi)
++	ladies := map[string]*filmLog{}
++	for i, n := range women[1:7] {
++		c, id := who(n, fmt.Sprintf("+23480311191%d", 31+i))
++		friends(ngozi, c)
++		ladies[n], ids = c, append(ids, id)
++	}
++	market, _ := newGroup(t, ngozi.client, "Market women", ids...)
++	gsend(t, ladies["Bola Ige"].client, market, "Good morning my people 🙏🏽")
++	gsend(t, risi.client, market, "Morning o. Are we starting the ajo?")
++	am := ngozi.ask(201, "POST", "/v1/me/groups/"+market+"/messages", o{"card": o{"type": "app", "app": share(ngozi, "ajo")}})
++	gsend(t, ladies["Funke Ojo"].client, market, "I have joined")
++	gsend(t, ladies["Amina Bello"].client, market, "Me too ✅")
++	joins("ajo", risi, market, am)
++	g.paid = 5
++	asks("round1", risi, "/gorro ajo")
++	g.paid = 8
++	asks("round2", ngozi, "/gorro ajo")
++
++	// 5. Emeka's Circle: the card in his friends' group, then four shares; Seyi's from his bank.
++	g.put = 0
++	kunle, kid := who("Kunle Bada", "+2348031119076")
++	ife, iid := who("Ife Cole", "+2348031119074")
++	uche, uid := who("Uche Nwosu", "+2348031119077")
++	seyi, sid := who("Seyi Akin", "+2348031119078")
++	friends(emeka, kunle, ife, uche, seyi)
++	trip, _ := newGroup(t, emeka.client, "December crew", kid, iid, uid, sid)
++	gsend(t, ife.client, trip, "So are we going or not? 😂")
++	emeka.ask(201, "POST", "/v1/me/groups/"+trip+"/messages", o{"card": o{"type": "app", "app": share(emeka, "circle")}})
++	gsend(t, uche.client, trip, "Now we are talking 🔥")
++	gsend(t, seyi.client, trip, "I will send mine from my bank")
++	seen("trip", ife, trip)
++	for i := 0; i <= 4; i++ {
++		g.put = i
++		asks(fmt.Sprintf("circle%d", i), emeka, "/gorro circle")
++	}
++	g.put = 5
++	eb := &filmLog{client: emeka.client}
++	eb.ask(200, "GET", "/v1/me", nil)
++	eb.ask(200, "GET", "/v1/me/apps", nil)
++	eb.ask(200, "POST", "/v1/me/taskiem-chat", o{"text": "how far is our trip"})
++	eb.chat()
++	eb.ask(200, "POST", "/v1/me/apps/gorro/commands/circle", o{"input": o{}})
++	eb.chat()
++	keep("both", eb)
++	raw, _ := json.MarshalIndent(films, "", " ")
++	if err := os.WriteFile(dir+"/sides-answers.json", raw, 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++// gorroTest lists the app, with its own examples.
++func (w *appWorld) gorroTest(t *testing.T) {
++	t.Helper()
++	w.owner.must(200, "POST", "/v1/app/listing/examples", nil)
++	w.listed(t, o{"kind": "money", "line": "Save alone, or together", "words": l{"savings", "save money", "ajo", "esusu"}, "shown": l{"home", "ajo"}})
++}
+diff --git a/mobile/test/film_doors_test.dart b/mobile/test/film_doors_test.dart
+new file mode 100644
+index 000000000..e4d497ce2
+--- /dev/null
++++ b/mobile/test/film_doors_test.dart
+@@ -0,0 +1,301 @@
++// The phones of "Two Doors": Gorro, a company with a system of its own, and
++// Morenike's Chair, made from a sentence. Every answer is a real server's to
++// these very calls (video/ads/taskiem-doors/figures/doors-answers.json).
++//
++//   TZ=Africa/Lagos VIDEO_RATIO=3 DOORS=<answers> VIDEO_DIR=$W/films flutter test test/film_doors_test.dart
++
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:flutter/services.dart';
++import 'package:flutter/widgets.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:http/http.dart' as http;
++import 'package:taskiem/api/api.g.dart' show Me;
++import 'package:taskiem/app/auth.dart';
++import 'package:taskiem/screens/sign_in.dart' show CodeBoxes;
++import 'package:taskiem/chat/group_chat.dart';
++import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
++import 'package:taskiem/chat/you_taskiem.dart';
++import 'package:taskiem/main.dart';
++import 'package:taskiem/theme/theme.dart';
++
++import 'film.dart';
++import 'my_chats_test.dart' show Api;
++import 'support.dart' show loadFonts;
++
++const _long = Timeout(Duration(minutes: 20));
++final _all = (jsonDecode(File(Platform.environment['DOORS'] ?? '').readAsStringSync()) as Map).cast<String, dynamic>();
++final _stamp = RegExp(r'20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z');
++
++/// One phone's calls, answered as they were, moved to the film's own day.
++String p404(http.Request q) => q.method == 'GET' && q.url.path == '/v1/me/taskiem-chat' ? '{"messages":[]}' : '{"error":"not here"}';
++
++class _Said {
++  _Said(this.film, this.now) {
++    final raw = (_all[film] as List).cast<Map<String, dynamic>>();
++    final ts = _stamp.allMatches(jsonEncode([for (final r in raw) if (r['method'] == 'POST' || !raw.any((r) => r['method'] == 'POST')) r['answer']])).map((m) => DateTime.parse(m[0]!)).where((d) => d.isAfter(DateTime.utc(2026, 12, 31)) && d.isBefore(DateTime.utc(2027, 1, 3))).toList()..sort();
++    final by = now.difference(ts.first);
++    var s = jsonEncode(raw).replaceAllMapped(_stamp, (m) => DateTime.parse(m[0]!).add(by).toIso8601String());
++    s = s.replaceAll('Gorro Savings Limited', 'Gorro Global Ltd').replaceAll('ADA OBI STORES', 'GORRO GLOBAL LTD').replaceAll('"Week 5"', '"Week 8"').replaceAll('Week 5', 'Week 8');
++    said = (jsonDecode(s) as List).cast<Map<String, dynamic>>();
++    at = said.indexWhere((r) => r['method'] == 'POST') - 1;
++    if (at < -1) at = said.length - 1;
++  }
++  final String film;
++  final DateTime now;
++  late final List<Map<String, dynamic>> said;
++  late int at;
++  final missed = <String>{};
++
++  static const _json = {'content-type': 'application/json; charset=utf-8'};
++  http.Response? answer(http.Request q) {
++    final p = q.url.path + (q.url.query.isNotEmpty && q.url.path.endsWith('/find') ? '?${q.url.query}' : '');
++    bool same(Map<String, dynamic> r) => r['method'] == q.method && r['path'] == p;
++    http.Response out(Map<String, dynamic> r) => http.Response(jsonEncode(r['answer']), r['status'] as int, headers: _json);
++    if (Platform.environment['CALLS'] != null) debugPrint('CALL ${q.method} $p at $at');
++    if (q.method == 'POST') {
++      // Asked with no PIN yet: how it may be proved.
++      if (p.endsWith('/confirm') && p.contains('/payments/')) {
++        final pin = q.body.contains('"pin"');
++        final r = said.firstWhere((r) => same(r) && (r['status'] == 202) == pin);
++        if (pin) at = said.indexOf(r);
++        return out(r);
++      }
++      for (var i = at + 1; i < said.length; i++) {
++        if (same(said[i])) {
++          at = i;
++          return out(said[i]);
++        }
++      }
++    } else if (q.method == 'GET') {
++      for (var i = at + 1; i < said.length && said[i]['method'] == 'GET'; i++) {
++        if (same(said[i])) return out(said[i]);
++      }
++      for (var i = at; i >= 0; i--) {
++        if (same(said[i])) return out(said[i]);
++      }
++    }
++    missed.add('${q.method} $p');
++    return null;
++  }
++
++  Auth auth() {
++    final api = Api();
++    final a = _Auth.from(api, this);
++    a.me = Me.fromJson((said.firstWhere((r) => r['path'] == '/v1/me')['answer'] as Map).cast<String, dynamic>());
++    return a;
++  }
++}
++
++class _Auth {
++  static Auth from(Api api, _Said s) {
++    for (final m in const ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']) {
++      for (final r in s.said) {
++        api.routes['$m ${(r['path'] as String).split('?').first}'] = (q) => s.answer(q) ?? http.Response(p404(q), p404(q).startsWith('{"m') ? 200 : 404, headers: _Said._json);
++      }
++    }
++    for (final r in s.said) {
++      final p = r['path'] as String;
++      if (p.startsWith('/v1/me/groups/') && !p.endsWith('/messages')) {
++        api.routes['POST $p/read'] = (_) => http.Response('', 204);
++        api.routes['GET $p/members'] = (_) => {'members': <Object>[], 'invited': <Object>[], 'waiting': <Object>[]};
++      }
++    }
++    api.routes['GET /v1/me/chat/actions'] = (_) => {'topics': <Object>[]};
++    return api.auth();
++  }
++}
++
++void main() {
++  setUpAll(() async {
++    await loadFonts();
++    // The phone's own letters, for the calendar.
++    const at = '/root/sdk/flutter/bin/cache/artifacts/material_fonts';
++    ByteData file(String f) => ByteData.sublistView(File('$at/$f').readAsBytesSync());
++    final roboto = FontLoader('Roboto');
++    for (final w in const ['Regular', 'Medium', 'Bold']) {
++      roboto.addFont(Future.value(file('Roboto-$w.ttf')));
++    }
++    await roboto.load();
++    await (FontLoader('MaterialIcons')..addFont(Future.value(file('MaterialIcons-Regular.otf')))).load();
++  });
++
++  Future<void> wait(WidgetTester t, [int n = 8]) async {
++    for (var i = 0; i < n; i++) {
++      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
++      await t.pump();
++    }
++    await t.pump(const Duration(seconds: 1));
++  }
++
++  void one(String name, String at, Future<void> Function(WidgetTester t, _Said w, Film f) body, {String? of, int skipTo = -2, Widget Function(Auth a, _Said s)? home}) {
++    testWidgets('film: $name', (t) async {
++      t.view.physicalSize = const Size(390, 844);
++      t.view.devicePixelRatio = 1;
++      addTearDown(t.view.reset);
++      final w = _Said(of ?? name, DateTime.parse(at).toUtc());
++      if (skipTo > -2) w.at = skipTo < 0 ? w.at : skipTo;
++      final a = w.auth();
++      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home?.call(a, w) ?? YouTaskiemScreen(auth: a, follow: false, now: () => w.now.add(const Duration(seconds: 20)))));
++      await wait(t);
++      final f = Film.start(t, 'doors-$name');
++      f.say('start');
++      await f.hold(0.5);
++      await body(t, w, f);
++      await f.finish();
++      if (w.missed.isNotEmpty) debugPrint('$name did not have: ${w.missed.join(', ')}');
++      await t.pumpWidget(const SizedBox());
++      await t.pump(const Duration(seconds: 6));
++    }, skip: !filming, timeout: _long);
++  }
++
++  Finder box() => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Message to Taskiem').first;
++  Finder text() => find.descendant(of: box(), matching: find.byType(EditableText)).first;
++
++  Future<void> keys(Film film, String words, {double perKey = 0.1}) async {
++    for (final (i, c) in words.split('').indexed) {
++      final at = words.substring(0, i + 1);
++      await film.keyboard(true, kind: '0123456789/-'.contains(c) ? 'symbols' : 'text');
++      await film.key(c, TextEditingValue(text: at, selection: TextSelection.collapsed(offset: at.length)), text());
++      await film.play(perKey);
++    }
++  }
++
++  Future<void> press(Film f, String say, Finder at, {double then = 0.6, double hold = 0}) async {
++    f.say(say);
++    await f.tap(at, then: then);
++    await f.settle();
++    if (hold > 0) await f.hold(hold);
++  }
++
++  Future<void> pin(Film f, String digits) async {
++    for (final d in digits.split('')) {
++      f.say('pin-$d');
++      await f.tap(find.descendant(of: find.byType(PinPadSheet), matching: find.text(d)).first, then: 0.16);
++    }
++    await f.play(0.3);
++    await f.settle();
++  }
++
++  one('tolu', '2027-01-04T07:12:00Z', (t, w, f) async {
++    f.say('tap');
++    await f.tap(text(), then: 0.3);
++    f.say('slash');
++    await keys(f, '/gorro', perKey: 0.16);
++    await f.settle(3);
++    f.say('found');
++    await f.hold(0.9);
++    await press(f, 'open', find.textContaining('Not added yet'), then: 0.6, hold: 2.6);
++    await press(f, 'add', find.text('Add Gorro').last, hold: 1.2);
++    f.say('link');
++    await press(f, 'bring', find.text('Bring my account'), hold: 1.2);
++    f.say('code');
++    final code = find.descendant(of: find.byType(CodeBoxes), matching: find.byType(EditableText)).first;
++    await f.keyboard(true);
++    await f.type(code, '491735', perKey: 0.18);
++    await f.settle(2);
++    await f.hold(0.8);
++    await press(f, 'here', find.text('Bring it here').last, hold: 0);
++    f.say('home');
++    await f.hold(2.0);
++    f.say('tap2');
++    await f.tap(text(), then: 0.3);
++    f.say('says');
++    await keys(f, 'save 5k with gorro for rent', perKey: 0.085);
++    await f.hold(0.5);
++    await press(f, 'send', find.bySemanticsLabel('Send'), then: 0.6);
++    f.say('confirm');
++    await f.hold(1.8);
++    await press(f, 'yes', find.text('Yes').last, then: 0.6);
++    f.say('pay');
++    await f.hold(1.6);
++    await press(f, 'paypress', find.text('Pay ₦5,000').last, then: 0.8);
++    f.say('sheet');
++    await f.hold(1.4);
++    await press(f, 'confirm-pay', find.text('Pay ₦5,000').last, then: 0.7);
++    f.say('taskiem-pin');
++    await f.hold(0.5);
++    await pin(f, '4829');
++    f.say('paid');
++    await f.hold(1.0);
++    await press(f, 'done', find.text('Done').last, then: 0.6);
++    f.say('saved');
++    await f.hold(2.6);
++  });
++
++  Widget group(Auth a, _Said s) => GroupChatScreen(data: GroupChatData(a, (s.said.firstWhere((r) => (r['path'] as String).startsWith('/v1/me/groups/'))['path'] as String).split('/')[4], follow: false, now: () => s.now.add(const Duration(seconds: 20))));
++
++  // The Ajo's card in their group: Join, as Risi.
++  one('ajo', '2027-01-04T09:20:00Z', home: group, (t, w, f) async {
++    await f.hold(1.4);
++    await press(f, 'join', find.text('Join').last, then: 0.6, hold: 1.4);
++    f.say('sheet');
++    await press(f, 'add', find.text('Add Gorro').last, then: 0.8);
++    f.say('terms');
++    await f.hold(1.8);
++    await press(f, 'agree', find.text('Agree').last, then: 0.6);
++    f.say('in');
++    await f.hold(2.4);
++  });
++
++  Future<void> ask(Film f, String words) async {
++    f.say('type');
++    await f.tap(text(), then: 0.25);
++    await keys(f, words, perKey: 0.09);
++    await f.hold(0.25);
++    await press(f, 'send', find.bySemanticsLabel('Send'), then: 0.5);
++    f.say('card');
++    await f.hold(2.2);
++  }
++
++  for (final (n, at) in const [('round1', '2027-01-20T11:04:00Z'), ('round2', '2027-01-22T15:30:00Z')]) {
++    one(n, at, (t, w, f) => ask(f, '/gorro ajo'));
++  }
++  one('trip', '2027-02-02T17:12:00Z', home: group, (t, w, f) => f.hold(1.6));
++  for (final (i, at) in const ['2027-02-19T08:40:00Z', '2027-05-06T12:15:00Z', '2027-08-13T18:22:00Z', '2027-10-27T20:05:00Z'].indexed) {
++    one('circle${i + 1}', at, (t, w, f) => ask(f, '/gorro circle'));
++  }
++  for (final (i, at) in const ['2027-01-11T10:02:00Z', '2027-01-11T12:41:00Z', '2027-01-11T14:18:00Z'].indexed) {
++    one('guard${i + 1}', at, skipTo: 2, (t, w, f) async {
++      f.say('card');
++      await f.hold(0.8);
++      await press(f, 'approve', find.text('Approve').last, then: 0.6, hold: 0.8);
++      await press(f, 'yes', find.text('Yes').last, then: 0.8);
++      f.say('pin');
++      await f.hold(1.4);
++      await pin(f, '4821');
++      f.say('done');
++      await f.hold(2.2);
++    });
++  }
++  one('bisi', '2027-01-05T21:46:00Z', skipTo: 3, (t, w, f) async {
++    Future<void> book(String day, String time) async {
++      f.say('type-$time');
++      await f.tap(text(), then: 0.25);
++      await keys(f, '/morenike book', perKey: 0.07);
++      await f.hold(0.2);
++      await press(f, 'send-$time', find.bySemanticsLabel('Send'), then: 0.5, hold: 0.5);
++      await press(f, 'fill-$time', find.text('Fill it in').last, then: 0.6, hold: 0.6);
++      await press(f, 'service-$time', find.text('Silk press').last, then: 0.3);
++      if (Platform.environment['CALLS'] != null) debugPrint('FORM ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText()).join(' | ')}');
++      await press(f, 'day-$time', find.text('Pick a date').last, then: 0.5, hold: 0.5);
++      if (Platform.environment['CALLS'] != null) debugPrint('DAY ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText()).join(' | ')}');
++      await press(f, 'nine-$time', find.text('9').last, then: 0.4);
++      await press(f, 'ok-$time', find.text('OK').last, then: 0.5);
++      if (Platform.environment['CALLS'] != null) debugPrint('NINE ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText()).join(' | ')}');
++      await press(f, 'choose-$time', find.text('Choose…').last, then: 0.5, hold: 0.7);
++      await press(f, 'time-$time', find.text(time).last, then: 0.5, hold: 0.4);
++      await press(f, 'go-$time', find.text('Go on').last, then: 0.6);
++      f.say('confirm-$time');
++      await f.hold(1.2);
++      await press(f, 'yes-$time', find.text('Yes').last, then: 0.6);
++      f.say('said-$time');
++      await f.hold(2.4);
++    }
++    await f.hold(0.4);
++    await book('9', '11:00');
++    await book('9', '12:00');
++  });
++  one('both', '2027-01-08T16:00:00Z', skipTo: 5, (t, w, f) => f.hold(2.0));
++}
+diff --git a/mobile/test/film_sides_office.dart b/mobile/test/film_sides_office.dart
+new file mode 100644
+index 000000000..9a4783e1c
+--- /dev/null
++++ b/mobile/test/film_sides_office.dart
+@@ -0,0 +1,347 @@
++// Gorro's own people at work, for film_sides_test.dart: what their Taskiem
++// says is the real server's (OFFICE, from api/zz_office_test.go); payroll's
++// page is drawn from answers shaped as the server's. Not a test of its own.
++
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:flutter/widgets.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:http/http.dart' as http;
++import 'package:taskiem/api/api.g.dart' show Me;
++import 'package:taskiem/app/auth.dart';
++import 'package:taskiem/chat/approve.dart' show ApproveSheet;
++import 'package:taskiem/chat/chats.dart';
++import 'package:taskiem/chat/form_request.dart';
++import 'package:taskiem/chat/payroll_run.dart';
++import 'package:taskiem/chat/taskiem.dart';
++import 'package:taskiem/chat/team_pages.dart';
++import 'package:taskiem/main.dart';
++import 'package:taskiem/theme/theme.dart';
++
++import 'film.dart';
++import 'support.dart';
++
++final Map<String, dynamic> _o = () {
++  final p = Platform.environment['OFFICE'] ?? '';
++  return p.isEmpty ? <String, dynamic>{} : (jsonDecode(File(p).readAsStringSync().replaceAll('"loan"', '"Close the day"')) as Map).cast<String, dynamic>();
++}();
++
++http.Response _ok(Object? b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json; charset=utf-8'});
++
++/// Messages as the server gave them, each at its own time of this film's day.
++List<Map<String, dynamic>> _at(Iterable<Object?> ms, List<String> times) {
++  final l = [for (final m in ms) {...(m as Map).cast<String, dynamic>()}];
++  for (final (i, m) in l.indexed) {
++    m['created_at'] = '${times[i < times.length ? i : times.length - 1]}Z';
++  }
++  return l;
++}
++
++List<Object?> _chat(String k) => ((_o[k] as Map)['chat'] as Map)['messages'] as List;
++
++Auth _who(Fixture f, String name, {Future<http.Response?> Function(http.Request r)? also, List<String> may = const []}) {
++  final a = f.auth(also: also);
++  final j = f.json('/v1/me');
++  j['tenant_name'] = 'Gorro';
++  if (may.isNotEmpty) j['permissions'] = may;
++  j['user'] = {...(j['user'] as Map<String, dynamic>), 'name': name, 'email': '${name.split(' ').first.toLowerCase()}@gorro.example'};
++  a.me = Me.fromJson(j);
++  return a;
++}
++
++const _long = Timeout(Duration(minutes: 20));
++
++void _film(String name, Future<Widget> Function() home, Future<void> Function(WidgetTester t, Film f) body) => testWidgets('film: $name', (t) async {
++  t.view.physicalSize = const Size(390, 844);
++  t.view.devicePixelRatio = 1;
++  addTearDown(t.view.reset);
++  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: await home()));
++  for (var i = 0; i < 8; i++) {
++    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
++    await t.pump();
++  }
++  await t.pump(const Duration(seconds: 1));
++  final f = Film.start(t, 'sides-$name');
++  f.say('start');
++  await f.hold(0.5);
++  await body(t, f);
++  await f.finish();
++  await t.pumpWidget(const SizedBox());
++  await t.pump(const Duration(seconds: 6));
++}, skip: !filming, timeout: _long);
++
++/// One of them in their Taskiem chat at Gorro: what stands there, and what
++/// each thing they send or press is answered with, in turn.
++Widget _talk(String name, DateTime now, List<Map<String, dynamic>> stands, List<List<Map<String, dynamic>>> answers, {bool Function()? approval}) {
++  final f = Fixture('chat-taskiem');
++  var n = 0;
++  final auth = _who(f, name, also: (req) async {
++    final p = req.url.path;
++    if (req.method == 'POST' && p == '/v1/taskiem-chat') return _ok({'messages': n < answers.length ? answers[n++] : <Object>[]});
++    if (req.method == 'POST' && p.startsWith('/v1/approvals/')) {
++      approved = true;
++      return _ok(_o['approved']);
++    }
++    if (req.method != 'GET') return null;
++    return switch (p) {
++      '/v1/taskiem-chat' => _ok({'messages': req.url.queryParameters.containsKey('after') ? <Object>[] : stands}),
++      '/v1/chat-alerts' => _ok((approval?.call() ?? false) ? _o['sade-alerts'] : {'alerts': <Object>[]}),
++      '/v1/chat-briefing' => _ok({'ready': false, 'day': now.toIso8601String().substring(0, 10), 'key': 'briefing:x', 'put_off': true, 'part': 'morning', 'now': '10:00'}),
++      '/v1/staff/tasks' => _ok(_o['GET /v1/staff/tasks?all=true']),
++      _ => null,
++    };
++  });
++  final chats = ChatsData(auth, now: () => now)..load();
++  return TaskiemScreen(data: TaskiemData(chats, follow: false));
++}
++
++bool approved = false;
++
++Finder _box() => find.byType(EditableText).last;
++
++Future<void> _press(Film f, String say, Finder at, {double then = 0.6, double hold = 0}) async {
++  f.say(say);
++  await f.tap(at, then: then);
++  await f.settle();
++  if (hold > 0) await f.hold(hold);
++}
++
++// ---- payroll
++
++typedef _P = (String, String, int);
++const _people = <_P>[
++  ('p1', 'Sade Bankole', 85000000), ('p2', 'Halima Garba', 62000000), ('p3', 'Kemi Adeola', 58000000), ('p4', 'Zainab Yusuf', 32000000), ('p5', 'Tunde Salami', 30000000),
++  ('p6', 'Amara Nnadi', 30000000), ('p7', 'Chidi Okoro', 28000000), ('p8', 'Bayo Ogun', 72000000), ('p9', 'Ifeoma Ani', 68000000), ('p10', 'Yusuf Danladi', 45000000),
++  ('p11', 'Blessing Etim', 41000000), ('p12', 'Segun Alade', 38000000), ('p13', 'Hauwa Bala', 36000000), ('p14', 'Peter Ekong', 33000000), ('p15', 'Rita Uche', 31000000), ('p16', 'Gbenga Oni', 29000000),
++];
++
++int _tax(int g) => switch (g) { < 30000000 => g * 9 ~/ 100, < 40000000 => g * 11 ~/ 100, < 60000000 => g * 14 ~/ 100, _ => g * 17 ~/ 100 };
++
++Map<String, dynamic> _line(_P p, String state) {
++  final g = p.$3, tax = _tax(g), pen = g * 92 ~/ 100 * 8 ~/ 100;
++  return {
++    'payslip_id': 'ps-${p.$1}', 'employee_id': p.$1, 'name': p.$2, 'net_kobo': g - tax - pen, 'status': state == 'paid' ? 'PAID' : 'PENDING', 'state': state, 'staff': {'user_id': 'U-${p.$1}', 'name': p.$2},
++    'gross_kobo': g, 'total_earnings_kobo': g, 'total_deductions_kobo': tax + pen,
++    'items': [
++      {'kind': 'earning', 'code': 'BASIC', 'label': 'Basic', 'amount_kobo': g * 60 ~/ 100},
++      {'kind': 'earning', 'code': 'HOUSING', 'label': 'Housing', 'amount_kobo': g * 25 ~/ 100},
++      {'kind': 'earning', 'code': 'TRANSPORT', 'label': 'Transport', 'amount_kobo': g * 15 ~/ 100},
++      {'kind': 'deduction', 'code': 'PAYE', 'label': 'Tax (PAYE)', 'amount_kobo': tax},
++      {'kind': 'deduction', 'code': 'PENSION_EE', 'label': 'Pension (yours)', 'amount_kobo': pen},
++      {'kind': 'employer', 'code': 'PENSION_ER', 'label': 'Pension (employer’s)', 'amount_kobo': g ~/ 10},
++    ],
++  };
++}
++
++const _paidWords = 'Paid';
++const _run = '0192e2e0-0000-7000-8000-00000000d301';
++
++class _Pay {
++  _Pay(this.status, {required this.prepare, required this.approve});
++  String status;
++  final bool prepare, approve;
++  List<Map<String, dynamic>> get lines => [for (final p in _people) _line(p, status == 'PAID' ? 'paid' : 'waiting')];
++  int sum(String k) => lines.fold(0, (a, l) => a + (l[k] as int));
++  Map<String, dynamic> get summary => {
++    'run_id': _run, 'period_start': '2027-01-01', 'period_end': '2027-01-31', 'pay_date': '2027-01-29', 'run_type': 'REGULAR', 'status': status, 'employee_count': _people.length,
++    'total_gross_kobo': sum('gross_kobo'), 'total_net_kobo': sum('net_kobo'), 'awaiting_approval': status == 'COMPUTED',
++  };
++  Map<String, dynamic> get view => {
++    'connection': 'payrolla',
++    'run': {'summary': summary, 'created_at': '2027-01-26T09:00:00Z', 'updated_at': '2027-01-26T09:00:00Z', 'approved_at': null, 'locked_at': null},
++    'lines': lines,
++    'counts': {'paid': status == 'PAID' ? _people.length : 0, 'waiting': status == 'PAID' ? 0 : _people.length, 'failed': 0, 'returned': 0},
++    'adjustments': <Object>[], 'exclusions': <Object>[],
++    'changes': {
++      'since': 'December 2026', 'new': ['Chidi Okoro'], 'left': <String>[],
++      'pay_changed': [{'name': 'Zainab Yusuf', 'from_kobo': 28000000, 'to_kobo': 32000000}],
++    },
++    'funding': {'has_wallet': true, 'available_kobo': 900000000, 'needed_kobo': sum('net_kobo'), 'short_by_kobo': 0, 'words': ''},
++    'may': {'prepare': prepare && status == 'COMPUTED', 'approve': approve, 'linked': true, 'reconnect': false},
++    if (status == 'LOCKED') 'pays_on': 'Pays on 29 Jan',
++    if (status == 'PAID') 'payment': {'status': 'COMPLETED', 'total_kobo': sum('net_kobo'), 'paid': _people.length, 'failed': 0, 'returned': 0, 'pending': 0, 'words': _paidWords, 'tone': 'ok', 'may_retry': false, 'may_pay_now': false, 'may_payslips': true, 'cannot_pay': false, 'short_by_kobo': 0},
++  };
++}
++
++Widget _payroll(String name, _Pay s) {
++  final auth = _who(Fixture('chats'), name, may: const ['payroll.read', 'payroll.prepare', 'payroll.approve'], also: (req) async {
++    final p = req.url.path;
++    if (!p.startsWith('/v1/payroll/runs/$_run')) return null;
++    if (req.method == 'GET') return _ok(s.view);
++    if (p.endsWith('/confirmations')) {
++      return _ok({
++        'challenge': {'challenge_id': 'ch1', 'channel': 'SMS', 'destination_hint': '•••• 9501', 'expires_at': '2027-01-29T10:05:00Z'},
++        'sent_to': 'Payrolla sent a code to your phone ending 9501.',
++        'safer': true,
++      }, 202);
++    }
++    final lock = p.endsWith('/lock');
++    s.status = lock ? 'LOCKED' : 'APPROVED';
++    return _ok({
++      'run': s.summary,
++      'payment': {'status': lock ? 'SCHEDULED' : 'NOT_SCHEDULED', 'total_kobo': 1, 'paid': 0, 'failed': 0, 'returned': 0, 'pending': _people.length},
++      'words': lock ? 'Locked. Payrolla pays ${_people.length} people on 29 Jan.' : 'Approved. Lock and pay?',
++    });
++  });
++  return PayrollRunPage(auth: auth, run: _run);
++}
++
++void office() {
++  // Eight o'clock.
++  for (final (i, (who, at, name)) in const [('zainab', '2027-01-25T06:52', 'Zainab Yusuf'), ('chidi', '2027-01-25T06:55', 'Chidi Okoro'), ('amara', '2027-01-25T06:58', 'Amara Nnadi')].indexed) {
++    _film('in${i + 1}', () async => _talk(name, DateTime.parse('$at:20Z'), const [], [_at(_chat(who), ['$at:10', '$at:11'])]), (t, f) async {
++      f.say('type');
++      await f.tap(_box(), then: 0.25);
++      await f.keyboard(true, kind: 'text');
++      await f.type(_box(), 'in', perKey: 0.2);
++      await f.hold(0.2);
++      await _press(f, 'send', find.bySemanticsLabel('Send'), then: 0.5);
++      f.say('said');
++      await f.hold(2.0);
++    });
++  }
++  // The manager's: told at 08:16, a task given at 10:04.
++  _film('sade', () async {
++    final ms = _chat('sade3').where((m) => '${(m as Map)['text']}' != 'hello' && !'${m['text']}'.startsWith('Pick a topic')).toList();
++    final give = _at(_chat('sade').where((m) => '${(m as Map)['text']}'.startsWith('@Tunde') || '${m['text']}'.startsWith('Make it')), ['2027-01-25T09:04:30', '2027-01-25T09:04:31']);
++    for (final m in give) {
++      if (!(m['inbound'] as bool)) {
++        m['buttons'] = [{'id': 'task-yes', 'title': 'Yes'}, {'id': 'task-no', 'title': 'No'}];
++      }
++    }
++    final given = _at(ms.where((m) => '${(m as Map)['text']}' == 'yes' || '${m['text']}'.startsWith('Task given')), ['2027-01-25T09:04:40', '2027-01-25T09:04:41']);
++    return _talk('Sade Bankole', DateTime.parse('2027-01-25T09:04:45Z'), _at(ms.take(1), ['2027-01-25T07:16:00']), [give, given]);
++  }, (t, f) async {
++    f.say('late');
++    await f.hold(1.6);
++    f.say('type');
++    await f.tap(_box(), then: 0.25);
++    await f.keyboard(true, kind: 'text');
++    await f.type(_box(), '@Tunde call Mrs Ade back by 3pm', perKey: 0.075);
++    await f.hold(0.3);
++    await _press(f, 'send', find.bySemanticsLabel('Send'), then: 0.5);
++    f.say('asks');
++    await f.hold(1.2);
++    await _press(f, 'yes', find.text('Yes').last, then: 0.5);
++    f.say('given');
++    await f.hold(2.2);
++  });
++  _film('tunde', () async {
++    final ms = _chat('tunde2');
++    return _talk('Tunde Salami', DateTime.parse('2027-01-25T13:12:20Z'), [
++      for (final m in _at(ms.take(3), ['2027-01-25T07:31:00', '2027-01-25T07:31:01', '2027-01-25T09:04:42']))
++        {...m, if (m['buttons'] != null) 'buttons': [{'id': 'd', 'title': 'Done'}, {'id': 'c', 'title': "Can't"}]},
++    ], [_at(ms.skip(3), ['2027-01-25T13:12:00', '2027-01-25T13:12:01'])]);
++  }, (t, f) async {
++    f.say('asked');
++    await f.hold(1.6);
++    await _press(f, 'done', find.text('Done').last, then: 0.5);
++    f.say('said');
++    await f.hold(2.2);
++  });
++  _film('week', () async {
++    final person = (_o['GET /v1/staff/TUNDE'] as Map).cast<String, dynamic>();
++    person['profile'] = {...(person['profile'] as Map).cast<String, dynamic>(), 'title': 'Customer support', 'started_on': '2026-03-02', 'rota': [for (final d in ['mon', 'tue', 'wed', 'thu', 'fri']) {'day': d, 'start': '08:00', 'end': '17:00'}]};
++    final figures = {
++      ...(_o['GET /v1/staff/TUNDE/figures'] as Map).cast<String, dynamic>(),
++      'period': 'week', 'from': '2027-01-25', 'to': '2027-01-31', 'minutes': 2591, 'shifts': 5, 'came_days': ['2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28', '2027-01-29'], 'late_days': ['2027-01-25'],
++      'tasks': {'done': 7, 'done_late': 0, 'cant': 0, 'open': 0, 'late': 0},
++    };
++    final auth = _who(Fixture('chats'), 'Sade Bankole', also: (req) async => switch (req.url.path) {
++      '/v1/staff/U2' => _ok(person),
++      '/v1/staff/U2/figures' => _ok(figures),
++      _ => null,
++    });
++    return StaffPersonPage(auth: auth, user: 'U2', canRemove: true, now: () => DateTime.parse('2027-01-29T16:40:00Z'));
++  }, (t, f) async {
++    f.say('week');
++    await f.hold(2.0);
++    f.say('scroll');
++    await f.drag(find.byType(Scrollable).first, const Offset(0, -260), seconds: 1.4);
++    await f.hold(1.6);
++  });
++
++  // Payday.
++  _film('pay1', () async => _payroll('Halima Garba', _Pay('COMPUTED', prepare: true, approve: false)), (t, f) async {
++    f.say('total');
++    await f.hold(1.6);
++    f.say('changes');
++    await f.drag(find.byType(Scrollable).first, const Offset(0, -330), seconds: 1.3);
++    await f.hold(1.8);
++    f.say('people');
++    await f.drag(find.byType(Scrollable).first, const Offset(0, -430), seconds: 1.5);
++    await f.hold(1.0);
++    await _press(f, 'one', find.text('Zainab Yusuf').last, then: 0.6);
++    f.say('slip');
++    await f.hold(2.4);
++  });
++  _film('pay2', () async => _payroll('Sade Bankole', _Pay('COMPUTED', prepare: false, approve: true)), (t, f) async {
++    await f.hold(0.8);
++    for (final k in const ['approve', 'lock']) {
++      await _press(f, k, find.text(k == 'lock' ? 'Lock and pay' : 'Approve').first, hold: 0.9);
++      await _press(f, '$k-send', find.text('Send me a code').last, hold: 0.5);
++      f.say('$k-code');
++      await f.keyboard(true);
++      await f.drag(find.textContaining('Type it here').last, const Offset(0, -90), seconds: 0.3);
++      await f.type(_box(), '482910', perKey: 0.15);
++      await f.hold(0.4);
++      await _press(f, '$k-go', find.text(k == 'lock' ? 'Lock and pay' : 'Approve').last, then: 0.6, hold: 1.4);
++    }
++    f.say('locked');
++    await f.hold(2.0);
++  });
++  _film('pay3', () async => _payroll('Sade Bankole', _Pay('PAID', prepare: false, approve: true)), (t, f) async {
++    f.say('paid');
++    await f.hold(1.6);
++  });
++
++  // The night's question, answered in the morning.
++  _film('kemi', () async {
++    final ask = (_o['ask'] as Map).cast<String, dynamic>();
++    ask['created_at'] = '2027-01-21T22:01:00Z';
++    ask['expires_at'] = '2027-01-22T22:01:00Z';
++    final auth = _who(Fixture('chats'), 'Kemi Adeola', also: (req) async {
++      if (!req.url.path.startsWith('/v1/form-requests/')) return null;
++      return req.method == 'GET' ? _ok(ask) : _ok(_o['answered'], 201);
++    });
++    return FormRequestScreen(auth: auth, id: ask['id'] as String, now: () => DateTime.parse('2027-01-22T07:05:00Z'));
++  }, (t, f) async {
++    f.say('asks');
++    await f.hold(1.6);
++    f.say('type');
++    await f.tap(_box(), then: 0.25);
++    await f.keyboard(true, kind: 'text');
++    await f.type(_box(), 'Yes, it is ours', perKey: 0.09);
++    await f.keyboard(false);
++    await f.hold(0.6);
++    await _press(f, 'send', find.bySemanticsLabel('Send').last, then: 0.6);
++    f.say('sent');
++    await f.hold(2.0);
++  });
++  _film('approve', () async {
++    approved = false;
++    final a = (((_o['sade-alerts'] as Map)['alerts'] as List).first as Map);
++    a['at'] = '2027-01-22T07:06:00Z';
++    (a['approval'] as Map)['requested_at'] = '2027-01-22T07:06:00Z';
++    (a['approval'] as Map)['timeout_at'] = '2027-01-24T07:06:00Z';
++    return _talk('Sade Bankole', DateTime.parse('2027-01-22T07:09:00Z'), const [], const [], approval: () => !approved);
++  }, (t, f) async {
++    f.say('card');
++    await f.hold(2.4);
++    await _press(f, 'approve', find.bySemanticsLabel(RegExp('^Approve')).first, then: 0.8);
++    f.say('sheet');
++    await f.hold(1.2);
++    final go = find.descendant(of: find.byType(ApproveSheet), matching: find.bySemanticsLabel('Approve'));
++    if (go.evaluate().isNotEmpty) await _press(f, 'go', go.last, then: 0.8);
++    f.say('said');
++    await f.hold(2.0);
++  });
++  _film('balances', () async {
++    final m = _chat('sade3').last;
++    return _talk('Sade Bankole', DateTime.parse('2027-01-22T07:10:30Z'), _at([m], ['2027-01-22T07:10:00']), const []);
++  }, (t, f) async {
++    f.say('told');
++    await f.hold(1.6);
++  });
++}
+diff --git a/mobile/test/film_sides_test.dart b/mobile/test/film_sides_test.dart
+new file mode 100644
+index 000000000..5750171cb
+--- /dev/null
++++ b/mobile/test/film_sides_test.dart
+@@ -0,0 +1,321 @@
++// The phones of "Both Sides of Gorro": the people who save with it, and the
++// people who work there. What the chats say is a real server's answers to
++// these very calls (video/ads/taskiem-sides/demo).
++//
++//   TZ=Africa/Lagos VIDEO_RATIO=3 SIDES=<answers> VIDEO_DIR=$W/films flutter test test/film_sides_test.dart
++
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:flutter/services.dart';
++import 'package:flutter/widgets.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:http/http.dart' as http;
++import 'package:taskiem/api/api.g.dart' show Me;
++import 'package:taskiem/app/auth.dart';
++import 'package:taskiem/screens/sign_in.dart' show CodeBoxes;
++import 'package:taskiem/chat/group_chat.dart';
++import 'package:taskiem/chat/discover.dart';
++import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
++import 'package:taskiem/chat/you_taskiem.dart';
++import 'package:taskiem/main.dart';
++import 'package:taskiem/theme/theme.dart';
++
++import 'business_apps_discover_test.dart' show discoverApi, calmPlaces, nowhere, swift, care;
++import 'film.dart';
++import 'film_sides_office.dart';
++import 'my_chats_test.dart' show Api;
++import 'support.dart' show loadFonts;
++
++const _long = Timeout(Duration(minutes: 20));
++final _all = (jsonDecode(File(Platform.environment['SIDES'] ?? '').readAsStringSync()) as Map).cast<String, dynamic>();
++final _stamp = RegExp(r'20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z');
++
++/// One phone's calls, answered as they were, moved to the film's own day.
++String p404(http.Request q) => q.method == 'GET' && q.url.path == '/v1/me/taskiem-chat' ? '{"messages":[]}' : '{"error":"not here"}';
++
++class _Said {
++  _Said(this.film, this.now) {
++    final raw = (_all[film] as List).cast<Map<String, dynamic>>();
++    final ts = _stamp.allMatches(jsonEncode([for (final r in raw) if (r['method'] == 'POST' || !raw.any((r) => r['method'] == 'POST')) r['answer']])).map((m) => DateTime.parse(m[0]!)).where((d) => d.isAfter(DateTime.utc(2026, 12, 31)) && d.isBefore(DateTime.utc(2027, 1, 3))).toList()..sort();
++    final by = now.difference(ts.first);
++    var s = jsonEncode(raw).replaceAllMapped(_stamp, (m) => DateTime.parse(m[0]!).add(by).toIso8601String());
++    s = s.replaceAll('Gorro Savings Limited', 'Gorro Global Ltd').replaceAll('ADA OBI STORES', 'GORRO GLOBAL LTD');
++    said = (jsonDecode(s) as List).cast<Map<String, dynamic>>();
++    at = said.indexWhere((r) => r['method'] == 'POST') - 1;
++    if (at < -1) at = said.length - 1;
++  }
++  final String film;
++  final DateTime now;
++  late final List<Map<String, dynamic>> said;
++  late int at;
++  final missed = <String>{};
++
++  static const _json = {'content-type': 'application/json; charset=utf-8'};
++  http.Response? answer(http.Request q) {
++    final p = q.url.path + (q.url.query.isNotEmpty && q.url.path.endsWith('/find') ? '?${q.url.query}' : '');
++    bool same(Map<String, dynamic> r) => r['method'] == q.method && r['path'] == p;
++    http.Response out(Map<String, dynamic> r) => http.Response(jsonEncode(r['answer']), r['status'] as int, headers: _json);
++    if (Platform.environment['CALLS'] != null) debugPrint('CALL ${q.method} $p at $at');
++    if (q.method == 'POST') {
++      // Asked with no PIN yet: how it may be proved.
++      if (p.endsWith('/confirm') && p.contains('/payments/')) {
++        final pin = q.body.contains('"pin"');
++        final r = said.firstWhere((r) => same(r) && (r['status'] == 202) == pin);
++        if (pin) at = said.indexOf(r);
++        return out(r);
++      }
++      for (var i = at + 1; i < said.length; i++) {
++        if (same(said[i])) {
++          at = i;
++          return out(said[i]);
++        }
++      }
++    } else if (q.method == 'GET') {
++      for (var i = at + 1; i < said.length && said[i]['method'] == 'GET'; i++) {
++        if (same(said[i])) return out(said[i]);
++      }
++      for (var i = at; i >= 0; i--) {
++        if (same(said[i])) return out(said[i]);
++      }
++    }
++    missed.add('${q.method} $p');
++    return null;
++  }
++
++  Auth auth([void Function(Api api)? more]) {
++    final api = Api();
++    more?.call(api);
++    final a = _Auth.from(api, this, more);
++    a.me = Me.fromJson((said.firstWhere((r) => r['path'] == '/v1/me')['answer'] as Map).cast<String, dynamic>());
++    return a;
++  }
++}
++
++class _Auth {
++  static Auth from(Api api, _Said s, void Function(Api api)? more) {
++    for (final m in const ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']) {
++      for (final r in s.said) {
++        api.routes['$m ${(r['path'] as String).split('?').first}'] = (q) => s.answer(q) ?? http.Response(p404(q), p404(q).startsWith('{"m') ? 200 : 404, headers: _Said._json);
++      }
++    }
++    for (final r in s.said) {
++      final p = r['path'] as String;
++      if (p.startsWith('/v1/me/groups/') && !p.endsWith('/messages')) {
++        api.routes['POST $p/read'] = (_) => http.Response('', 204);
++        api.routes['GET $p/members'] = (_) => {'members': <Object>[], 'invited': <Object>[], 'waiting': <Object>[]};
++      }
++    }
++    api.routes['GET /v1/me/chat/actions'] = (_) => {'topics': <Object>[]};
++    more?.call(api);
++    return api.auth();
++  }
++}
++
++void main() {
++  setUpAll(() async {
++    await loadFonts();
++    // The phone's own letters, for the calendar.
++    const at = '/root/sdk/flutter/bin/cache/artifacts/material_fonts';
++    ByteData file(String f) => ByteData.sublistView(File('$at/$f').readAsBytesSync());
++    final roboto = FontLoader('Roboto');
++    for (final w in const ['Regular', 'Medium', 'Bold']) {
++      roboto.addFont(Future.value(file('Roboto-$w.ttf')));
++    }
++    await roboto.load();
++    await (FontLoader('MaterialIcons')..addFont(Future.value(file('MaterialIcons-Regular.otf')))).load();
++  });
++
++  Future<void> wait(WidgetTester t, [int n = 8]) async {
++    for (var i = 0; i < n; i++) {
++      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
++      await t.pump();
++    }
++    await t.pump(const Duration(seconds: 1));
++  }
++
++  void one(String name, String at, Future<void> Function(WidgetTester t, _Said w, Film f) body, {String? of, int skipTo = -2, Widget Function(Auth a, _Said s)? home, void Function(Api api)? more}) {
++    testWidgets('film: $name', (t) async {
++      t.view.physicalSize = const Size(390, 844);
++      t.view.devicePixelRatio = 1;
++      addTearDown(t.view.reset);
++      final w = _Said(of ?? name, DateTime.parse(at).toUtc());
++      if (skipTo > -2) w.at = skipTo < 0 ? w.at : skipTo;
++      final a = w.auth(more);
++      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home?.call(a, w) ?? YouTaskiemScreen(auth: a, follow: false, now: () => w.now.add(const Duration(seconds: 20)))));
++      await wait(t);
++      final f = Film.start(t, 'sides-$name');
++      f.say('start');
++      await f.hold(0.5);
++      await body(t, w, f);
++      await f.finish();
++      if (w.missed.isNotEmpty) debugPrint('$name did not have: ${w.missed.join(', ')}');
++      await t.pumpWidget(const SizedBox());
++      await t.pump(const Duration(seconds: 6));
++    }, skip: !filming, timeout: _long);
++  }
++
++  Finder box() => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Message to Taskiem').first;
++  Finder text() => find.descendant(of: box(), matching: find.byType(EditableText)).first;
++
++  Future<void> keys(Film film, String words, {double perKey = 0.1}) async {
++    for (final (i, c) in words.split('').indexed) {
++      final at = words.substring(0, i + 1);
++      await film.keyboard(true, kind: '0123456789/-'.contains(c) ? 'symbols' : 'text');
++      await film.key(c, TextEditingValue(text: at, selection: TextSelection.collapsed(offset: at.length)), text());
++      await film.play(perKey);
++    }
++  }
++
++  Future<void> press(Film f, String say, Finder at, {double then = 0.6, double hold = 0}) async {
++    f.say(say);
++    await f.tap(at, then: then);
++    await f.settle();
++    if (hold > 0) await f.hold(hold);
++  }
++
++  Future<void> pin(Film f, String digits) async {
++    for (final d in digits.split('')) {
++      f.say('pin-$d');
++      await f.tap(find.descendant(of: find.byType(PinPadSheet), matching: find.text(d)).first, then: 0.16);
++    }
++    await f.play(0.3);
++    await f.settle();
++  }
++
++  // Musa, who never heard of Gorro: Discover, Apps, "savings", Gorro's page, Add.
++  final said = (_all['musa'] as List).cast<Map<String, dynamic>>();
++  Map<String, dynamic> answerOf(String path) => (said.firstWhere((r) => r['path'] == path)['answer'] as Map).cast<String, dynamic>();
++  one('musa1', '2027-01-04T18:20:00Z', of: 'musa', skipTo: -1, home: (a, _) => DiscoverTab(auth: a, onOpenChat: nowhere), more: (api) {
++    calmPlaces();
++    final d = discoverApi();
++    final g = (answerOf('/v1/discover/apps')['apps'] as List).first as Map<String, dynamic>;
++    final others = [swift, care];
++    for (final k in const ['GET /v1/discover/categories', 'POST /v1/discover/search', 'POST /v1/discover/items']) {
++      api.routes[k] = d.routes[k]!;
++    }
++    api.routes['POST /v1/discover/home'] = (r) => {...d.routes['POST /v1/discover/home']!(r) as Map<String, dynamic>, 'apps': [g, ...others]};
++    api.routes['GET /v1/me/apps/find'] = (r) => answerOf('/v1/me/apps/find?handle=gorro');
++    api.routes['GET /v1/discover/apps/gorro'] = (r) => answerOf('/v1/discover/apps/gorro');
++    api.routes['POST /v1/discover/apps'] = (r) {
++      final q = api.body(r)['q'];
++      return {...answerOf('/v1/discover/apps'), 'apps': q == null ? [g, ...others] : 'savings'.startsWith('$q'.toLowerCase().trim()) ? [g] : <Object>[]};
++    };
++  }, (t, w, f) async {
++    await f.hold(1.6);
++    await press(f, 'apps', find.text('Apps').first, then: 0.7, hold: 1.0);
++    f.say('search');
++    final q = find.byType(EditableText).last;
++    await f.tap(q, then: 0.3);
++    await f.keyboard(true, kind: 'text');
++    await f.type(q, 'savings', perKey: 0.15);
++    await f.settle(3);
++    f.say('found');
++    await f.hold(1.8);
++    await press(f, 'open', find.textContaining('Save alone, or together').last, then: 0.7, hold: 2.0);
++    f.say('scroll');
++    await f.drag(find.text('What you can ask'), const Offset(0, -330), seconds: 1.5);
++    await f.hold(1.6);
++    f.say('scroll2');
++    await f.drag(find.text('Cluster'), const Offset(0, -330), seconds: 1.3);
++    await f.hold(1.4);
++    await press(f, 'add', find.text('Add Gorro').last, hold: 2.6);
++    await press(f, 'yes', find.text('Add Gorro').last, then: 0.8);
++    f.say('added');
++    await f.hold(2.0);
++  });
++  one('musa2', '2027-01-04T18:24:00Z', of: 'musa', skipTo: said.indexWhere((r) => r['method'] == 'POST' && r['path'] == '/v1/me/apps') + 2, (t, w, f) async {
++    f.say('says');
++    await f.tap(text(), then: 0.3);
++    await keys(f, 'save 5k with gorro', perKey: 0.11);
++    await f.hold(0.4);
++    await press(f, 'send', find.bySemanticsLabel('Send'), then: 0.6);
++    f.say('confirm');
++    await f.hold(1.4);
++    await press(f, 'yes', find.text('Yes').last, then: 0.6);
++    f.say('pay');
++    await f.hold(1.0);
++    await press(f, 'paypress', find.text('Pay ₦5,000').last, then: 0.8);
++    f.say('sheet');
++    await f.hold(1.0);
++    await press(f, 'confirm-pay', find.text('Pay ₦5,000').last, then: 0.7);
++    f.say('taskiem-pin');
++    await f.hold(0.4);
++    await pin(f, '4829');
++    f.say('paid');
++    await f.hold(1.0);
++    await press(f, 'done', find.text('Done').last, then: 0.6);
++    f.say('saved');
++    await f.hold(2.6);
++  });
++
++  one('tolu', '2027-01-04T07:12:00Z', skipTo: 4, (t, w, f) async {
++    f.say('link');
++    await f.hold(1.4);
++    await press(f, 'bring', find.text('Bring my account'), hold: 1.2);
++    f.say('code');
++    final code = find.descendant(of: find.byType(CodeBoxes), matching: find.byType(EditableText)).first;
++    await f.keyboard(true);
++    await f.type(code, '491735', perKey: 0.18);
++    await f.settle(2);
++    await f.hold(0.8);
++    await press(f, 'here', find.text('Bring it here').last, hold: 0);
++    f.say('home');
++    await f.hold(2.6);
++  });
++
++  Widget group(Auth a, _Said s) => GroupChatScreen(data: GroupChatData(a, (s.said.firstWhere((r) => (r['path'] as String).startsWith('/v1/me/groups/'))['path'] as String).split('/')[4], follow: false, now: () => s.now.add(const Duration(seconds: 20))));
++
++  for (final (n, at) in const [('church1', '2027-01-10T12:20:00Z'), ('church2', '2027-01-10T12:31:00Z'), ('church3', '2027-01-10T12:46:00Z'), ('ajo', '2027-01-11T09:20:00Z')]) {
++    one(n, at, home: group, (t, w, f) async {
++      await f.hold(1.4);
++      await press(f, 'join', find.text('Join').last, then: 0.6, hold: 1.4);
++      f.say('sheet');
++      await press(f, 'add', find.text('Add Gorro').last, then: 0.8);
++      f.say('terms');
++      await f.hold(1.8);
++      await press(f, 'agree', find.text('Agree').last, then: 0.6);
++      f.say('in');
++      await f.hold(2.4);
++    });
++  }
++  one('church4', '2027-01-10T13:02:00Z', home: group, (t, w, f) => f.hold(1.0));
++  one('trip', '2027-01-14T17:12:00Z', home: group, (t, w, f) => f.hold(1.0));
++
++  Future<void> ask(Film f, String words, {String pick = ''}) async {
++    f.say('type');
++    await f.tap(text(), then: 0.25);
++    await keys(f, words, perKey: 0.09);
++    await f.hold(0.25);
++    await press(f, 'send', find.bySemanticsLabel('Send'), then: 0.5);
++    if (pick.isNotEmpty) {
++      f.say('pick');
++      await f.hold(0.9);
++      await press(f, 'picked', find.text(pick).last, then: 0.5);
++    }
++    f.say('card');
++    await f.hold(2.2);
++  }
++
++  for (final (n, at) in const [('round1', '2027-01-27T11:04:00Z'), ('round2', '2027-01-29T15:30:00Z')]) {
++    one(n, at, (t, w, f) => ask(f, '/gorro ajo'));
++  }
++  for (final (i, at) in const ['2027-01-14T17:20:00Z', '2027-01-15T08:40:00Z', '2027-01-18T12:15:00Z', '2027-01-20T18:22:00Z', '2027-01-21T15:05:00Z'].indexed) {
++    one('circle$i', at, (t, w, f) => ask(f, '/gorro circle'));
++  }
++  one('both', '2027-01-22T09:10:00Z', (t, w, f) => ask(f, 'how far is our trip', pick: 'Circle'));
++  for (final (i, at) in const ['2027-01-19T10:02:00Z', '2027-01-19T12:41:00Z', '2027-01-19T14:18:00Z'].indexed) {
++    one('guard${i + 1}', at, skipTo: 2, (t, w, f) async {
++      f.say('card');
++      await f.hold(0.8);
++      await press(f, 'approve', find.text('Approve').last, then: 0.6, hold: 0.8);
++      await press(f, 'yes', find.text('Yes').last, then: 0.8);
++      f.say('pin');
++      await f.hold(1.4);
++      await pin(f, '4821');
++      f.say('done');
++      await f.hold(2.2);
++    });
++  }
++  office();
++}

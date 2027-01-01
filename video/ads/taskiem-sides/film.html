@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>Both Sides of Gorro</title>
+<!-- One frame of the film: window.seek(scene, t) draws it (render.mjs). The 3D is film.js, bundled by render.mjs; the words are here. -->
+<style>
+@font-face{font-family:Geologica;src:url(../taskiem-story/node_modules/@fontsource-variable/geologica/files/geologica-latin-ext-wght-normal.woff2);font-weight:100 900;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Geologica;src:url(../taskiem-story/node_modules/@fontsource-variable/geologica/files/geologica-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Inter;src:url(../../../mobile/assets/fonts/Inter-latin-ext.ttf);font-weight:100 900;unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20C0}
+@font-face{font-family:Inter;src:url(../../../mobile/assets/fonts/Inter-latin.ttf);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Caveat;src:url(../taskiem-story/node_modules/@fontsource/caveat/files/caveat-latin-ext-600-normal.woff2);font-weight:600;unicode-range:U+0100-02FF,U+20A0-20C0}
+@font-face{font-family:Caveat;src:url(../taskiem-story/node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2);font-weight:600;unicode-range:U+0000-00FF,U+2000-206F}
+*{margin:0;box-sizing:border-box}
+html{--w:1920px;--h:1080px}html.tall{--w:1080px;--h:1920px}
+html,body{width:var(--w);height:var(--h);overflow:hidden;background:#040d0a;font-family:Inter;color:#fff}
+.bg,canvas#gl,#ui,#dip{position:absolute;inset:0;width:var(--w);height:var(--h)}
+#hand{background:radial-gradient(60% 70% at 62% 46%,#3a2c1c 0,#1a1610 42%,transparent 76%),#0b0a08}
+#path{background:radial-gradient(70% 80% at 66% 34%,#10392c 0,#0a2119 40%,transparent 78%),#040d0a}
+#pine{background:radial-gradient(90% 70% at 78% 8%,#1f7355 0,#13503d 34%,transparent 72%),linear-gradient(180deg,#0f4536,#0a2f25 55%,#061d17)}
+#night{background:radial-gradient(80% 70% at 74% 12%,#12453a 0,#0b2a2a 40%,transparent 74%),linear-gradient(180deg,#071c20,#040f12)}
+#plum{background:radial-gradient(70% 80% at 64% 36%,#4a1d3c 0,#2a1024 42%,transparent 78%),#0c060b}
+#dawn{background:radial-gradient(80% 80% at 22% 18%,#8a5a3c 0,#4a2a2c 40%,transparent 78%),#140b0c}
+#ui{z-index:1}
+#dip{background:#040d0a;opacity:0;z-index:2}
+#ui>div{position:absolute;white-space:nowrap}
+.h{font-family:Geologica;font-weight:500;letter-spacing:-.035em;line-height:1.1}
+.h .m{display:block;overflow:hidden;padding:.06em .08em .16em 0;margin-bottom:-.16em}
+.h .m>span{display:inline-block}
+.h b,.lime{color:#c8f169;font-weight:500}
+.p{font-weight:400;line-height:1.45;color:#c4d6cc}
+.k{font-weight:500;font-size:28px;color:#c4d6cc;letter-spacing:-.005em}
+.warm{color:#d9c7a8}
+.num{font-family:Geologica;font-weight:500;letter-spacing:-.04em}
+.bar{display:flex;gap:18px;width:1656px;left:132px;top:958px}
+.bar i{flex:1;font-style:normal;font-size:24px;color:#7f9a8d;padding-top:18px;position:relative}
+.bar i:before,.bar i u{content:"";position:absolute;left:0;top:0;height:3px;width:100%;background:#ffffff24;border-radius:2px}
+.bar i u{background:#c8f169}
+.pill{background:#fff;color:#101613;border-radius:60px;padding:0 40px;height:92px;line-height:92px;font-size:36px;box-shadow:0 20px 60px #0008}
+.pill b{font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:42px;margin-right:12px;color:#101613}
+.pill span{color:#5b6a62}
+.cta{background:#c8f169;color:#0d3b2e;font-family:Geologica;font-weight:500;letter-spacing:-.025em;font-size:50px;line-height:116px;padding:0 70px;border-radius:60px}
+.row{width:640px;border-top:1.5px solid #ffffff24;padding:26px 0;display:flex;justify-content:space-between;align-items:baseline;font-size:32px;color:#c4d6cc}
+.row b{font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:50px;color:#fff}
+.tick{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#c8f169;vertical-align:-9px;margin-right:20px}
+.tall #pine{background:radial-gradient(120% 46% at 70% 4%,#1f7355 0,#13503d 40%,transparent 78%),linear-gradient(180deg,#0f4536,#0a2f25 55%,#061d17)}
+.tall #hand{background:radial-gradient(90% 46% at 50% 56%,#3a2c1c 0,#1a1610 44%,transparent 78%),#0b0a08}
+.tall #path{background:radial-gradient(100% 52% at 56% 40%,#10392c 0,#0a2119 42%,transparent 80%),#040d0a}
+.tall .bar{gap:10px;width:900px}.tall .bar i{font-size:23px;padding-top:14px}
+.tall .row{width:896px;padding:22px 0;font-size:36px}.tall .row b{font-size:56px}
+.tag{background:#f2b05c;color:#1b1207;border-radius:40px;padding:0 26px;height:62px;line-height:62px;font-family:Geologica;font-weight:500;letter-spacing:-.03em;font-size:32px;box-shadow:0 12px 40px #0009}
+.tag.on{background:#c8f169;color:#0d3b2e}
+.tag small{font-family:Inter;font-size:24px;font-weight:500;letter-spacing:0;opacity:.72;margin-right:12px}
+.pt{color:#0d3b2e}
+.wm svg{height:64px;width:auto;display:block}
+</style>
+<script>if (window.TALL) document.documentElement.className = "tall"</script>
+<div class="bg" id="hand"></div><div class="bg" id="path"></div><div class="bg" id="pine"></div><div class="bg" id="night"></div><div class="bg" id="plum"></div><div class="bg" id="dawn"></div>
+<canvas id="gl" width="1920" height="1080"></canvas><div id="ui"></div><div id="dip"></div>
+<script src="film.bundle.js"></script>

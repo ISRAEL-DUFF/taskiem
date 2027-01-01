@@ -1,0 +1,147 @@
+{
+ "schema": "wd/v1",
+ "id": "wf_closeTheDay",
+ "version": 1,
+ "name": "Close the day",
+ "description": "Every night: what was paid in against what Gorro recorded. What is missing is checked by finance and waits for a manager's yes, then it is added.",
+ "trigger": {
+  "type": "schedule",
+  "config": {
+   "cron": "0 23 * * *",
+   "timezone": "Africa/Lagos"
+  }
+ },
+ "steps": [
+  {
+   "id": "recorded",
+   "type": "http",
+   "name": "What Gorro recorded",
+   "config": {
+    "method": "GET",
+    "url": "BASE/gorro/deposits"
+   }
+  },
+  {
+   "id": "paid",
+   "type": "http",
+   "name": "What was paid in",
+   "config": {
+    "method": "GET",
+    "url": "BASE/collections/payments"
+   }
+  },
+  {
+   "id": "compare",
+   "type": "transform",
+   "name": "Put them side by side",
+   "needs": [
+    "recorded",
+    "paid"
+   ],
+   "config": {
+    "output": {
+     "checked": "=size(steps.paid.output.body.payments)",
+     "missing": "=steps.paid.output.body.payments.filter(p, !steps.recorded.output.body.deposits.exists(d, d.ref == p.ref))"
+    }
+   }
+  },
+  {
+   "id": "check",
+   "type": "form",
+   "name": "Ask finance to check it",
+   "needs": [
+    "compare"
+   ],
+   "when": "=size(steps.compare.output.missing) > 0",
+   "config": {
+    "title": "A deposit is not in Gorro",
+    "description": "It was paid in, but Gorro has no record of it. Is it really ours?",
+    "to": {
+     "role": "finance"
+    },
+    "schema": {
+     "type": "object",
+     "required": [
+      "ours"
+     ],
+     "properties": {
+      "ours": {
+       "type": "string",
+       "title": "Is it ours?"
+      }
+     }
+    },
+    "timeout": "24h",
+    "on_timeout": "fail"
+   }
+  },
+  {
+   "id": "approve",
+   "type": "approval",
+   "name": "Add this deposit?",
+   "needs": [
+    "check"
+   ],
+   "when": "=steps.check.output.ours.startsWith('Yes')",
+   "config": {
+    "role": "manager",
+    "count": 1,
+    "timeout": "48h",
+    "on_timeout": "reject",
+    "subject": {
+     "customer": "=steps.compare.output.missing[0].customer",
+     "amount_naira": "=double(steps.compare.output.missing[0].amount_kobo) / 100.0",
+     "paid_at": "=steps.compare.output.missing[0].at",
+     "reason": "Paid, but not in Gorro yet"
+    }
+   }
+  },
+  {
+   "id": "add",
+   "type": "http",
+   "name": "Add it in Gorro",
+   "needs": [
+    "approve"
+   ],
+   "when": "=steps.approve.output.decision == 'approved'",
+   "config": {
+    "method": "POST",
+    "class": "idempotent_write",
+    "idempotency_header": "Idempotency-Key",
+    "url": "BASE/gorro/deposits",
+    "body": "=steps.compare.output.missing[0]"
+   }
+  },
+  {
+   "id": "tell_fixed",
+   "type": "connector",
+   "connector": "notify@1",
+   "action": "tell",
+   "name": "Tell the team it balances",
+   "needs": [
+    "add"
+   ],
+   "input": {
+    "to": "role",
+    "message": "='Yesterday balances. ' + string(steps.compare.output.checked) + ' payments checked. 1 was missing, and it is now in Gorro.'",
+    "role": "manager"
+   }
+  },
+  {
+   "id": "tell_clean",
+   "type": "connector",
+   "connector": "notify@1",
+   "action": "tell",
+   "name": "Tell the team all is well",
+   "needs": [
+    "compare"
+   ],
+   "when": "=size(steps.compare.output.missing) == 0",
+   "input": {
+    "to": "role",
+    "message": "='Today balances. ' + string(steps.compare.output.checked) + ' payments checked. Nothing missing.'",
+    "role": "manager"
+   }
+  }
+ ]
+}
