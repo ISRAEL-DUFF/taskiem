@@ -1,0 +1,187 @@
+# Rich screens for workflow apps
+
+Status: **plan, nothing built** (1 January 2027). Checked against `main` at `9b9542652`, the merge of [business apps](business-apps.md) ([0101](../decisions/0101-business-apps.md)). The suggestions in [§10](#10-for-the-founder-to-decide) are not yet decided.
+
+Builds on: [business apps](business-apps.md) and its contract [app/v1](../contracts/app-v1.md), [made tools §7](made-tools.md#7-the-answer) ([0073](../decisions/0073-made-tools.md)), [wd/v1](../contracts/wd-v1.md).
+
+## 1. Summary
+
+A business with no developer should be able to give its customers the same screens as a company with its own system. Today a workflow can answer with three kinds of screen, and a company's system with eight. This plan closes that gap.
+
+The customer's screens are already built. What is missing is a way for a workflow to ask for them, a way to pick them in the builder, and one safety check that workflow answers skip today ([§6](#6-the-safety-check-first)).
+
+## 2. The gap today
+
+| What the customer sees | From an own system | From a workflow |
+| --- | --- | --- |
+| A sentence | Yes | Yes |
+| A card with lines and buttons | Yes, 8 lines and 4 buttons | Yes, 6 lines and 3 buttons |
+| A list | Yes, with a value on each row | Yes, without the value |
+| Steps: done, now, next | Yes | No |
+| People, and what each has done | Yes | No |
+| A progress bar | Yes | No |
+| A home card with up to 4 figures | Yes | No, a plain card instead |
+| Terms, with an **Agree** button | Yes | No |
+| A photo | Yes, from the company's website | No |
+| **Open**, to a longer page | Yes | No |
+| Buttons that call, open a page or share | Yes | No, only buttons that start a command |
+
+`appToolReply` (`api/person_apps.go`) turns a workflow's answer into an app's answer (`bizapps.Answer`). Everything after it is shared: the app card on the phone (`mobile/lib/chat/biz_app_card.dart`) and the web (`web/src/pages/BizAppCard.tsx`), and the picture sent to Telegram and WhatsApp (`engine/appcard`), draw all eight kinds.
+
+## 3. What to build
+
+| New kind | What it is for | Example |
+| --- | --- | --- |
+| `steps` | Where something has reached | A tailor: measured, cutting, first fitting, ready |
+| `people` | Who has done their part | A savings group: who has paid this week, whose turn it is |
+| `progress` | How far along something is | A school: ₦60,000 of ₦100,000 fees paid |
+| `home` | The first card, with up to 4 figures | A salon: next booking, visits this year |
+
+| Addition | What it does |
+| --- | --- |
+| A value on a list's row | The price or amount sits at the right of each row |
+| A photo | One picture on top of the answer, with words for people who cannot see it |
+| Open | A longer page: up to 10 parts, one under another, each any kind of answer |
+| More buttons | Call a number, open a page on the business's own website, or share a card in a chat |
+
+A card also goes from 6 lines and 3 buttons to 8 and 4. `amount` and `lines` both become lines of the app's card, so together they are at most 8.
+
+**Left out on purpose: `terms`.** An own system shows terms in a preview, before the customer says yes. A workflow shows its answer only after it has run, so terms need a new kind of pause in the middle of a run. That is its own piece of work.
+
+## 4. How a business makes one
+
+By picking, in **Use it from chat** (`web/src/pages/UseFromChat.tsx`), where a sentence, a card and a list are picked today. No code.
+
+1. They choose what the workflow answers with: Sentence, Card, List, **Steps**, **People**, **Progress** or **Home**.
+2. They pick which of the workflow's results fills each part. Only results that fit are offered: a list for People, a number for Progress.
+3. For Steps, they type the stages once and pick the result that says which one it is now. Taskiem marks the ones before it done and the ones after it next.
+4. For People, they match their own words to what Taskiem draws: "Paid" is done, "Owing" is late.
+5. They may add a photo, and an Open page.
+6. A picture of the phone beside it changes as they pick. It uses the last test run; with none yet, sample values, and says so.
+7. An answer that is not complete says what is missing, in words, before publishing.
+
+The ready-made starts (`engine/bizapps/startflow.go`) use the new kinds where they fit, so that a salon's first version opens on a proper Home card.
+
+## 5. The contract
+
+Everything is **added** to `tool.answer` in `wd/v1`. Nothing that exists changes meaning, so every workflow made today keeps working. A value is words or an expression over `outputs`, and over `item` inside a list, as now.
+
+| Kind | Fields | Limits |
+| --- | --- | --- |
+| `steps` | `title`; then either `stages` with `now`, or `from` with `item` (`title`, `sub`, `state`) | 1 to 10 steps; `state` is done, now or next |
+| `people` | `title`, `text`, `from`, `item` (`name`, `sub`, `state`, `turn`), `states`, `lines` | 1 to 30 people; `state` is done, waiting, late or no |
+| `progress` | `title`, `text`, `value`, `target`, `money`, `lines` | Both are numbers, in kobo when `money` is true; Taskiem works out the percentage and keeps it from 0 to 100 |
+| `home` | `text`, `tiles` (`label`, `value` or `amount`, `sub`) | 1 to 4 tiles |
+
+| On any kind | Shape | Limits |
+| --- | --- | --- |
+| `photo` | `value`, `words` | One; 2 MB; `words` is required |
+| `full` | `title`, `sub`, `sections` | 1 to 10 sections, each an answer with no `full` of its own; only for a workflow that only reads |
+| `buttons` | Each does one thing: `tool` (with `inputs`), `call`, `link` or `share` | 4; a `link` is on a website the business proved is its own |
+
+A list's `item` also takes `value`, or `amount` in kobo. `people`, `steps` and `home` keep the limits `engine/bizapps` already holds, so the two doors cannot drift apart: use its numbers, do not write them again.
+
+A tailor's order:
+
+```json
+{
+  "type": "steps",
+  "title": "=outputs.item",
+  "stages": ["Measured", "Cutting", "First fitting", "Ready"],
+  "now": "=outputs.stage",
+  "buttons": [{ "label": "Call us", "call": "=outputs.shop_phone" }]
+}
+```
+
+A savings group's week:
+
+```json
+{
+  "type": "people",
+  "title": "=outputs.week",
+  "from": "members",
+  "item": { "name": "=item.name", "state": "=item.status", "turn": "=item.collects" },
+  "states": { "Paid": "done", "Not yet": "waiting", "Owing": "late" }
+}
+```
+
+**When a value does not fit.** A word that is not in `states`, a `now` that is not one of the stages, a target of zero, or more people than fit must never draw a wrong screen. The answer falls back to a plain card: the same title, what fits as lines, and no state made up. The business sees why on the run.
+
+## 6. The safety check, first
+
+When a company's own system answers, `bizapps.ReadReply` refuses words that ask the customer for a PIN, a code, a password, a BVN or a card (`asksForCode`), and hides an account number beside banking words (`holdAccount`). **A workflow's answer does not pass through it**: `appToolReply` builds the answer itself. It must, for every kind of answer, before any new kind is added. This was found by reading the code; start with a test that shows it.
+
+Three things to get right:
+
+- **Words only, for what exists.** `ReadReply` also refuses a card's value over 40 letters and a ninth line. Workflows live today may have those. The check on today's three kinds is for the words; the limits hold for the new kinds, and for the old ones only when a new version is published, in words that say what to shorten.
+- **A run that already did something.** When the answer of a workflow that booked, changed or was paid is refused, the customer is told it was done and that the details cannot be shown. Never that it failed, and never offered again.
+- **Every way out.** `appToolReply` is called from `person_apps.go`, `person_apps_chat.go`, `person_apps_steps.go` and `person_apps_tell.go`. Check inside it, so none is missed. Customers also see a workflow's answer without an app: in a business's chat (`api/tools_customers_door.go`) and its WhatsApp menu (`api/whatsapp_public.go`). Give those the same check.
+
+## 7. Rules that stay
+
+- **Only public outputs are shown to customers.** `wd.PublicOutputs` drops the rest before the answer is drawn. That holds for tiles, people, sections, photos and buttons.
+- **Who is asking comes from the sign-in**, `trigger.customer`, never from what was typed.
+- **Customers cannot start a payout.** No screen or button changes that.
+- **Facts, not designs.** A business chooses what is shown and Taskiem draws it. No colours, fonts or layouts.
+- **A figure is never cut**, since half a figure is another figure.
+- **Loans stay out.** Words that read as a loan's terms are refused from a workflow.
+- **An opened page is not kept in the chat.** Opening it asks the workflow again with the same values.
+- **Nothing an app answered goes to the model.**
+
+## 8. What changes, part by part
+
+| Part | Where | Change |
+| --- | --- | --- |
+| Definition | `schemas/wd-v1.schema.json`, `engine/wd/tool.go`, `sdk/src/wd.ts` | The new kinds and fields |
+| Checks before publishing | `checkAnswer` in `engine/wd/tool.go` | Each value reads an output that exists, of the right type, and public when customers see it |
+| Drawing from results | `DrawAnswer` in `engine/wd/answerdraw.go`; `madeAnswer` in `api/tools_answer.go`; `ToolAnswer` in `api/openapi/openapi.yaml`, then the phone's `api.g.dart` | Steps, people, progress, tiles, sections, and the fallback card |
+| Into an app's answer | `appToolReply` and `appToolButtons` in `api/person_apps.go` | The safety check, then the new kinds and buttons |
+| Open | `openAppFull` in `api/person_apps.go` | Refuses a command answered by a workflow today |
+| Photos | `appPhotoOf` in `api/person_apps.go`, `engine/bizapps/full.go` | Only fetches from a website the business proved. Also serve one the business keeps in Taskiem, with the same cleaning and token |
+| Builder | `web/src/pages/UseFromChat.tsx`, `web/src/lib/toolbuild.ts` | The pickers, the matching of words, the picture beside them |
+| Starts and drafting | `engine/bizapps/startflow.go`, `engine/ai/builder/prompt.go`, `tools/aieval/rules.go` | Use and know the new kinds |
+| In words | `answerKind` in `engine/wdtext`, in every language it speaks | Names for the new kinds |
+| Tests a business writes | `engine/wdtest` | Expect the new kinds |
+| Business's own chat, for customers | `mobile/lib/chat/my_chat_their_tools.dart` | Shows "Done" for a kind it does not know |
+| Staff answers | `mobile/lib/chat/made_tools.dart`, `web/src/pages/MadeToolSheet.tsx`, `toolAnswerWords` in `api/tools_chat.go` | Draw the new kinds, and say them in words in the history. The phone's `answerWords` must match the server's word for word |
+| Pages | `FromTool` in `engine/pages/tools.go` | Only a list or a card can be pinned. Leave so, and keep its message true |
+| Documents | `docs/contracts/wd-v1.md`, `made-tools.md` §7, `business-apps.md`, a new decision record | What was added and why |
+
+**A phone not yet updated.** The app card needs nothing, since it knows all eight. A staff answer, and one in a business's own chat, of a new kind would reach an older phone as an empty card or "Done". The server gives it there as a plain card until that app is new enough to draw it. This comes with S2, not after.
+
+No change to the database is expected: app answers are already kept whole and sealed, whatever their kind.
+
+## 9. Phases and tests
+
+Each phase can be merged by itself and leaves the product working.
+
+| Phase | What | Done when |
+| --- | --- | --- |
+| **S1. The safety check** | [§6](#6-the-safety-check-first) | A workflow that asks a customer for their PIN shows none of those words and its business is told why |
+| **S2. Home, steps, people, progress** | Definition, drawing, the app card, builder, starts, and a plain card everywhere else | A salon opens on a Home card with its figures, made without code |
+| **S3. Photos, Open and more buttons** | The additions of [§3](#3-what-to-build) | A style shows its photo, and a booking opens to its full page |
+| **S4. Everywhere else** | The new kinds drawn in the staff chat and in a business's own chat | Staff see the same steps the customer sees |
+
+Customers can reach the same workflow outside the app, in the business's own chat or its WhatsApp menu, and staff can run it. So S2 includes the plain card of §8 everywhere the new kinds are not drawn yet; S4 replaces it with the real drawing.
+
+- **Two customers, one workflow, every kind.** Nothing of one is ever shown to the other.
+- **An output that is not public** never appears: in a list, a tile, a section or a button.
+- **Values that do not fit.** An unknown word, no stage, a target of zero, an empty list, 31 people, a very long name, a figure in billions.
+- **The same card from both doors.** The same facts from an own system and from a workflow make the same `bizapps.Answer`.
+- **Every workflow made before** draws exactly as it did.
+- **On real screens.** Phone and web, light and dark, large text, and the pictures for Telegram and WhatsApp. Phone screens follow `mobile/CLAUDE.md` and the `mobile-screen` skill.
+
+## 10. For the founder to decide
+
+| Question | Suggestion |
+| --- | --- |
+| Which phases first? | S1 by itself, at once, then S2 |
+| Where may a photo come from? | Photos the business already keeps in Taskiem, as well as its own website. A salon may have no website |
+| Does a published app need approval again when it starts using a new kind of screen? | No. It learns nothing new about the customer, and the safety check runs on every answer |
+| Terms with an **Agree** button for workflows? | Later, as its own piece of work, and never for loans |
+| Do staff get the new screens too? | Yes, in S4 |
+| Is it part of the same paid plan as apps? | Yes, with no extra charge |
+
+## 11. What this is not
+
+Two other limits of workflow apps stay: a form has up to 10 fields, and a running workflow can ask the customer only for a PIN or a payment. Asking one more question in the middle is the natural next plan.
