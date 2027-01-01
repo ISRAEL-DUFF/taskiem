@@ -83,6 +83,12 @@ class TaskiemApi {
     await _t.send('DELETE', '/v1/me/devices/${Uri.encodeComponent(id)}');
   }
 
+  /// Sign out everywhere else (`POST /v1/me/sign-out-others`)
+  Future<SignOutOthersResponse> signOutOthers() async {
+    final j = await _t.send('POST', '/v1/me/sign-out-others');
+    return SignOutOthersResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Your businesses (`GET /v1/me/businesses`)
   Future<ListBusinessesResponse> listBusinesses() async {
     final j = await _t.send('GET', '/v1/me/businesses');
@@ -4322,6 +4328,21 @@ class Phone {
         'platform': platform,
         'signed_in_at': signedInAt.toUtc().toIso8601String(),
         'this': ?this_,
+      };
+}
+
+class SignOutOthersResponse {
+  const SignOutOthersResponse({required this.signedOut});
+
+  /// How many sessions ended
+  final int signedOut;
+
+  factory SignOutOthersResponse.fromJson(Map<String, dynamic> j) => SignOutOthersResponse(
+        signedOut: (j['signed_out'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'signed_out': signedOut,
       };
 }
 
@@ -16256,7 +16277,7 @@ class PutAIPhotoReadingRequest {
 }
 
 class PushDevices {
-  const PushDevices({this.added, required this.browsers, required this.devices, required this.kinds, required this.max, required this.phones, required this.side});
+  const PushDevices({this.added, required this.browsers, required this.devices, required this.kinds, required this.max, required this.phones, required this.side, this.summary});
 
   /// The browser a PUT just added or updated
   final String? added;
@@ -16271,6 +16292,10 @@ class PushDevices {
   /// Whose devices these are, the session's business's or the person's own
   /// (personal session, or side=you)
   final String side;
+  /// True when the person may see this business's money, so a device may also
+  /// take the kind `summary` (the daily money summary, off until turned on); it
+  /// is not one of kinds
+  final bool? summary;
 
   factory PushDevices.fromJson(Map<String, dynamic> j) => PushDevices(
         added: j['added'] == null ? null : j['added'] as String,
@@ -16280,6 +16305,7 @@ class PushDevices {
         max: (j['max'] as num).toInt(),
         phones: j['phones'] as bool,
         side: j['side'] as String,
+        summary: j['summary'] == null ? null : j['summary'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -16290,6 +16316,7 @@ class PushDevices {
         'max': max,
         'phones': phones,
         'side': side,
+        'summary': ?summary,
       };
 }
 
@@ -16334,15 +16361,22 @@ class PushDevice {
 }
 
 class PutPushRequest {
-  const PutPushRequest({this.endpoint, this.keys, this.kind, this.kinds, this.known, this.label, this.platform, this.preview, this.replaces, this.token});
+  const PutPushRequest({this.draws, this.endpoint, this.keys, this.kind, this.kinds, this.known, this.label, this.platform, this.preview, this.replaces, this.token});
 
+  /// What the app can draw itself (docs/spec/chat-push.md, "What a phone
+  /// shows"). 1 on Android, it is sent the data alone, and draws the faces, a
+  /// chat's messages and the buttons; left out, the phone shows a title and
+  /// body.
+  final int? draws;
   final String? endpoint;
   final PutPushRequestKeys? keys;
   final String? kind;
   /// The kinds of notification the device takes; left out, a new device takes
-  /// the defaults (all for owners and admins, all but alerts for others; `you`
-  /// for a person's own device). A business's device never takes `you`, a
-  /// person's own takes nothing else (400)
+  /// the defaults (all but summary for owners and admins, all but alerts and
+  /// summary for others; `you` for a person's own device). `summary` is the
+  /// daily money summary, off until turned on and sent only to those who may
+  /// see the business's money (the answer's summary says so). A business's
+  /// device never takes `you`, a person's own takes nothing else (400)
   final Object? kinds;
   /// Only find this device (a page that lost which one it is); one the server
   /// does not have is not added again (404)
@@ -16358,6 +16392,7 @@ class PutPushRequest {
   final String? token;
 
   factory PutPushRequest.fromJson(Map<String, dynamic> j) => PutPushRequest(
+        draws: j['draws'] == null ? null : (j['draws'] as num).toInt(),
         endpoint: j['endpoint'] == null ? null : j['endpoint'] as String,
         keys: j['keys'] == null ? null : PutPushRequestKeys.fromJson(j['keys'] as Map<String, dynamic>),
         kind: j['kind'] == null ? null : j['kind'] as String,
@@ -16371,6 +16406,7 @@ class PutPushRequest {
       );
 
   Map<String, dynamic> toJson() => {
+        'draws': ?draws,
         'endpoint': ?endpoint,
         'keys': ?keys?.toJson(),
         'kind': ?kind,
@@ -17256,15 +17292,19 @@ class DeleteAccountResponse {
 
 /// Which pushes the person's own devices get.
 class YouNotifications {
-  const YouNotifications({required this.groups, required this.messages, required this.money, required this.offers, required this.people, required this.requests, required this.updates});
+  const YouNotifications({required this.balance, required this.groups, required this.messages, required this.money, required this.offers, required this.people, required this.requests, required this.updates});
 
+  /// A notification of money that came in also says their wallet's balance. Off
+  /// until they turn it on.
+  final bool balance;
   /// A message in one of their groups (push kind group; an invite to a group is
   /// a request, kind group_invite).
   final bool groups;
   /// Someone at a business wrote to them.
   final bool messages;
-  /// Money came into their own Taskiem wallet ("Money in"). How a withdrawal
-  /// ended and a change to their bank account are always told.
+  /// Money came into their own Taskiem wallet, or a payment from it went
+  /// through. One that did not go, how a withdrawal ended and a change to their
+  /// bank account are always told.
   final bool money;
   /// Offers from businesses they said yes to.
   final bool offers;
@@ -17276,6 +17316,7 @@ class YouNotifications {
   final bool updates;
 
   factory YouNotifications.fromJson(Map<String, dynamic> j) => YouNotifications(
+        balance: j['balance'] as bool,
         groups: j['groups'] as bool,
         messages: j['messages'] as bool,
         money: j['money'] as bool,
@@ -17286,6 +17327,7 @@ class YouNotifications {
       );
 
   Map<String, dynamic> toJson() => {
+        'balance': balance,
         'groups': groups,
         'messages': messages,
         'money': money,
@@ -17297,8 +17339,9 @@ class YouNotifications {
 }
 
 class PutMyNotificationsRequest {
-  const PutMyNotificationsRequest({this.groups, this.messages, this.money, this.offers, this.people, this.requests, this.updates});
+  const PutMyNotificationsRequest({this.balance, this.groups, this.messages, this.money, this.offers, this.people, this.requests, this.updates});
 
+  final bool? balance;
   final bool? groups;
   final bool? messages;
   final bool? money;
@@ -17308,6 +17351,7 @@ class PutMyNotificationsRequest {
   final bool? updates;
 
   factory PutMyNotificationsRequest.fromJson(Map<String, dynamic> j) => PutMyNotificationsRequest(
+        balance: j['balance'] == null ? null : j['balance'] as bool,
         groups: j['groups'] == null ? null : j['groups'] as bool,
         messages: j['messages'] == null ? null : j['messages'] as bool,
         money: j['money'] == null ? null : j['money'] as bool,
@@ -17318,6 +17362,7 @@ class PutMyNotificationsRequest {
       );
 
   Map<String, dynamic> toJson() => {
+        'balance': ?balance,
         'groups': ?groups,
         'messages': ?messages,
         'money': ?money,

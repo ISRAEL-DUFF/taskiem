@@ -624,7 +624,7 @@ func (s *Server) groupSend(ctx context.Context, me uuid.UUID, groupID string, d 
 		}
 		// Who is told (§13) is decided after the commit, in one statement
 		// (taskiem_group_push); the words are made here, with the key.
-		owed = &groupPush{group: g.ID, message: id, title: openGroupInfo(key, g.ID, g.sealed).Name, wd: previewOf(d.kind, attachKind(attach), content)}
+		owed = &groupPush{group: g.ID, message: id, title: openGroupInfo(key, g.ID, g.sealed).Name, wd: personSaid(d.kind, attachKind(attach), content)}
 		out, err = s.groupOneMessageTx(ctx, tx, me, g.ID, id)
 		return err
 	})

@@ -18,6 +18,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'auth_test.dart' show FakeServer;
 import 'everyone_test.dart' show personalMe;
+import 'looks.dart';
 import 'support.dart' show loadFonts, snap;
 
 http.Response _json(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -75,8 +76,8 @@ void main() {
       await t.tap(find.text('New prices from 1 February'));
       await settle(t);
       expect(find.textContaining('Yours stays as it is'), findsOneWidget);
-      await snap(t, 'announcement-open-${mode.name}');
-      await t.tap(find.text('Close'));
+      if (mode == TkMode.light) await looks(t, 'announcement-open');
+      await t.tap(find.bySemanticsLabel('Close').last);
       await settle(t);
       expect(posts(server).last, {'closed': true});
       expect(find.text('New prices from 1 February'), findsNothing);
@@ -95,7 +96,7 @@ void main() {
     expect(posts(server), isEmpty, reason: 'told before');
     await t.tap(find.text('New prices from 1 February'));
     await settle(t);
-    await snap(t, 'announcement-link');
+    await looks(t, 'announcement-link');
     await t.tap(find.text('Read more'));
     await settle(t);
     expect(opened, Uri.parse('https://taskiem.test/prices'));

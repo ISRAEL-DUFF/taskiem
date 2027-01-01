@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/webauthn"
 )
 
@@ -387,6 +388,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.proveFirstWay(r.Context(), r, p.UserID, first, "passkey")
+	s.tellAccount(r.Context(), p.UserID, "A passkey was added", whereWhen(r), "It can now sign in as you")
 	writeJSON(w, http.StatusCreated, map[string]any{"id": b64.EncodeToString(cred.ID), "name": name, "synced": cred.BackupEligible})
 }
 
@@ -440,13 +442,10 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 	if !s.proveFactor(w, r, proof, "passkey.remove/"+chi.URLParam(r, "id")) {
 		return
 	}
+	var name string
 	err = s.tx(r, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(r.Context(), `DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2`, id, p.UserID)
-		if err != nil {
+		if err := tx.QueryRow(r.Context(), `DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2 RETURNING name`, id, p.UserID).Scan(&name); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
 		}
 		// The last one gone: "Only sign in with my passkey" off, so no one
 		// is locked out (passkey_rule.go).
@@ -459,6 +458,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, "A passkey was removed", atNow("“"+name+"”"), "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -474,7 +474,12 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	var removed int64
+	var business string
 	err = s.tx(r, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
+			return err
+		}
 		rows, err := tx.Query(r.Context(), `SELECT role FROM memberships WHERE user_id = $1`, user)
 		if err != nil {
 			return err
@@ -508,11 +513,15 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `SELECT taskiem_auth_revoke_sessions($1, NULL)`, user); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "passkey.reset", user.String(), map[string]any{"removed": tag.RowsAffected()})
+		removed = tag.RowsAffected()
+		return auditTx(r, tx, "passkey.reset", user.String(), map[string]any{"removed": removed})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if removed > 0 {
+		s.tellAccount(r.Context(), user, "Your passkeys were removed", atNow("By "+business), "You are signed out everywhere")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -887,6 +896,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user, want
 		if method == "passkey" {
 			s.provedByPasskey(w, r, user, bearer)
 		}
+		s.tellNewSignin(w, r, user, bearer)
 		writeJSON(w, http.StatusOK, out)
 		return
 	case errors.Is(err, errNoMembership), errors.Is(err, errNotMember):
@@ -902,6 +912,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user, want
 	if method == "passkey" {
 		s.provedByPasskey(w, r, user, bearer)
 	}
+	s.tellNewSignin(w, r, user, bearer)
 	out := map[string]any{"tenant_id": sess.tenant, "tenants": sess.tenants, "user_id": user, "personal": false}
 	s.deliverSession(w, bearer, sess.token, out)
 	writeJSON(w, http.StatusOK, out)
@@ -953,5 +964,11 @@ func ResetPasskeys(ctx context.Context, pool *pgxpool.Pool, email, operator stri
 		}
 		return nil
 	})
-	return removed, err
+	if err != nil || removed == 0 {
+		return removed, err
+	}
+	// Told on the phones they had (nothing queued without one).
+	return removed, db.InPersonTx(ctx, pool, user, func(tx pgx.Tx) error {
+		return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{user}, accountPush("Your passkeys were removed", atNow("By Taskiem"), "You are signed out everywhere"))
+	})
 }

@@ -78,6 +78,7 @@ const PAGES = [
   "/settings/links",
   "/settings/links/profile",
   "/settings/customers",
+  "/ratings",
   "/settings/discover",
   "/bills",
   "/trade-orders",
@@ -870,7 +871,19 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("you-photo").getByText("Only you see it.")).toBeVisible();
       await expect(page.getByTestId("you-notify-offers")).not.toBeChecked();
       await expect(page.getByTestId("you-push-on")).toHaveText("Notify me on this browser");
+      await expect(page.getByTestId("you-notify-balance")).not.toBeChecked();
       await check("/you/settings with a photo and notifications");
+      // "Not me" on a new sign-in: everywhere else is signed out, asked first.
+      let out = 0;
+      await page.route("**/v1/me/sign-out-others", (r) => (out++, r.fulfill(json({ signed_out: 2 }))));
+      await page.getByRole("link", { name: "Secure your account" }).click();
+      await expect(page).toHaveURL(/\/you\/settings\/secure$/);
+      await check("/you/settings/secure");
+      await page.getByTestId("secure-sign-out").click();
+      expect(out).toBe(0);
+      await page.getByTestId("confirm-ok").click();
+      await expect(page.getByTestId("secure-account")).toContainText("Only this browser is signed in now.");
+      expect(out).toBe(1);
       await page.goto("/you/settings/privacy");
       await expect(page.getByTestId("privacy-business")).toHaveCount(2);
       await check("/you/settings/privacy");

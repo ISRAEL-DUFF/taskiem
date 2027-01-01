@@ -4,4 +4,7 @@
     <color name="notification">#0D3B2E</color>
     <!-- Behind the launcher icon's mark (mipmap-anydpi-v26/ic_launcher.xml). -->
     <color name="ic_launcher_background">#0D3B2E</color>
+    <!-- Behind a notification's line icon, and the icon (Notes.kt). -->
+    <color name="sign_ground">#E3EFE8</color>
+    <color name="sign_ink">#0D3B2E</color>
 </resources>

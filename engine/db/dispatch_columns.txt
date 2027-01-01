@@ -1708,6 +1708,7 @@ user_devices.first_seen_at
 user_devices.last_signin_at
 user_devices.proved_at
 user_devices.proved_by
+user_devices.told_at
 user_devices.user_id
 user_phones.last_signin_at
 user_phones.number
@@ -2726,3 +2727,17 @@ link_refunds.entry_id
 link_refunds.reason
 link_refunds.amount_kobo
 link_refunds.status
+bills.status
+bills.pay_by
+push_subscriptions.endpoint
+push_subscriptions.endpoint_hash
+push_subscriptions.p256dh
+push_subscriptions.auth
+push_subscriptions.preview
+push_subscriptions.draws
+business_payment_ends.tenant_id
+business_payment_ends.told_at
+due_told.tenant_id
+due_told.what
+due_told.ref
+due_told.due_on

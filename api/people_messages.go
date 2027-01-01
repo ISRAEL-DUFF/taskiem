@@ -480,7 +480,7 @@ func (s *Server) peopleSend(ctx context.Context, me uuid.UUID, chatID string, d 
 			}
 			if !pcMuted {
 				owed = &peoplePush{to: peer, chat: pcID, request: asRequest, title: name,
-					words: previewOf(d.kind, attachKind(attach), content)}
+					words: personSaid(d.kind, attachKind(attach), content)}
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE people_chats SET last_message_at = now(), hidden_at = NULL, empty = false,

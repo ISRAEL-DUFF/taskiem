@@ -740,16 +740,19 @@ type notifySettings struct {
 	// Groups: a message in one of their groups (an invite to a group is a
 	// request: Requests).
 	Groups bool `json:"groups"`
-	// Money: money came into their own Taskiem wallet on You ("₦20,000
-	// came in from Chidi Okeke"). How a withdrawal of theirs ended, and a
-	// change to their bank account, are always told.
+	// Money: money came into their own Taskiem wallet on You, or a payment
+	// from it went through. One that did not go, how a withdrawal of theirs
+	// ended, and a change to their bank account, are always told.
 	Money bool `json:"money"`
+	// Balance: a push of money in also says the wallet's balance (off
+	// until they turn it on: a lock screen is anyone's to read).
+	Balance bool `json:"balance"`
 }
 
 func notifyTx(ctx context.Context, tx pgx.Tx, person uuid.UUID) (notifySettings, error) {
 	n := notifySettings{Messages: true, Updates: true, Offers: true, People: true, Requests: true, Groups: true, Money: true}
-	err := tx.QueryRow(ctx, `SELECT messages, updates, offers, people, requests, groups, money FROM person_notify WHERE person_id = $1`, person).
-		Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money)
+	err := tx.QueryRow(ctx, `SELECT messages, updates, offers, people, requests, groups, money, balance FROM person_notify WHERE person_id = $1`, person).
+		Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money, &n.Balance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -800,7 +803,7 @@ func (s *Server) myNotifications(w http.ResponseWriter, r *http.Request) {
 }
 
 // putMyNotifications is PUT /v1/me/notifications ({messages?, updates?,
-// offers?, people?, requests?, groups?, money?}): the kinds given change. A kind turned off is neither pushed
+// offers?, people?, requests?, groups?, money?, balance?}): the kinds given change. A kind turned off is neither pushed
 // nor sent by SMS.
 func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
@@ -816,6 +819,7 @@ func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 		Requests *bool `json:"requests"`
 		Groups   *bool `json:"groups"`
 		Money    *bool `json:"money"`
+		Balance  *bool `json:"balance"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -823,13 +827,13 @@ func (s *Server) putMyNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	var n notifySettings
 	err = db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `INSERT INTO person_notify (person_id, messages, updates, offers, people, requests, groups, money)
-			VALUES ($1, COALESCE($2, true), COALESCE($3, true), COALESCE($4, true), COALESCE($5, true), COALESCE($6, true), COALESCE($7, true), COALESCE($8, true))
+		return tx.QueryRow(r.Context(), `INSERT INTO person_notify (person_id, messages, updates, offers, people, requests, groups, money, balance)
+			VALUES ($1, COALESCE($2, true), COALESCE($3, true), COALESCE($4, true), COALESCE($5, true), COALESCE($6, true), COALESCE($7, true), COALESCE($8, true), COALESCE($9, false))
 			ON CONFLICT (person_id) DO UPDATE SET messages = COALESCE($2, person_notify.messages), updates = COALESCE($3, person_notify.updates),
 			  offers = COALESCE($4, person_notify.offers), people = COALESCE($5, person_notify.people), requests = COALESCE($6, person_notify.requests),
-			  groups = COALESCE($7, person_notify.groups), money = COALESCE($8, person_notify.money), updated_at = now()
-			RETURNING messages, updates, offers, people, requests, groups, money`, person, req.Messages, req.Updates, req.Offers, req.People, req.Requests, req.Groups, req.Money).
-			Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money)
+			  groups = COALESCE($7, person_notify.groups), money = COALESCE($8, person_notify.money), balance = COALESCE($9, person_notify.balance), updated_at = now()
+			RETURNING messages, updates, offers, people, requests, groups, money, balance`, person, req.Messages, req.Updates, req.Offers, req.People, req.Requests, req.Groups, req.Money, req.Balance).
+			Scan(&n.Messages, &n.Updates, &n.Offers, &n.People, &n.Requests, &n.Groups, &n.Money, &n.Balance)
 	})
 	if err != nil {
 		s.fail(w, r, err)

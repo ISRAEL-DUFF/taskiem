@@ -607,6 +607,7 @@ func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(ctx, p.UserID, "An authenticator app was added", whereWhen(r), "Its codes can confirm it is you")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -714,6 +715,7 @@ func (s *Server) removeTOTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, "Your authenticator app was removed", whereWhen(r), "")
 	w.WriteHeader(http.StatusNoContent)
 }
 

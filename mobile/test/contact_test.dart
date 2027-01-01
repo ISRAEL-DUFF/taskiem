@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
+import 'package:taskiem/chat/attachments.dart' show VoicePlayer;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/thread.dart';
@@ -66,11 +67,12 @@ void main() {
     await t.tap(find.bySemanticsLabel('Pin'));
     await _settle(t);
     await t.pump(const Duration(seconds: 5));
+    await t.scrollUntilVisible(find.text('Archive this chat'), 200);
     await t.tap(find.bySemanticsLabel('Mute notifications'));
     await _settle(t);
     // The toast sits over the row under it until it goes.
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Archive this chat'));
+    await t.tap(find.text('Archive this chat'));
     await _settle(t);
     expect(sent.map((s) => (s.$1, s.$2)), List.filled(3, ('PUT', '/v1/link-chats/$_link')));
     expect(sent.map((s) => s.$3), [
@@ -131,12 +133,42 @@ void main() {
   testWidgets('a starred message: the thread at it, flashed', (t) async {
     final (data, _) = await open(t);
     await contact(t);
-    await t.tap(find.bySemanticsLabel('Starred messages'));
+    await looks(t, 'contact-info');
+    await t.scrollUntilVisible(find.text('Starred messages'), 200);
+    await t.tap(find.text('Starred messages'));
     await t.pumpAndSettle();
-    await t.tap(find.textContaining('Good morning ma'));
+    await looks(t, 'contact-starred');
+    // Back is to Contact info, not out of it.
+    await t.tap(find.bySemanticsLabel('Back to contact info'));
+    await t.pumpAndSettle();
+    expect(find.text('Contact info'), findsOneWidget);
+    await t.tap(find.text('Starred messages'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('Good morning ma').last);
     await _settle(t);
     expect(find.text('Contact info'), findsNothing);
     expect(t.widget<ThreadFlash>(find.byType(ThreadFlash)).id, data.messages!.firstWhere((m) => (m.body ?? '').startsWith('Good morning')).id);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('media and files: the latest here, all behind See all, a voice note played there, a file opened in the chat', (t) async {
+    final (data, _) = await open(t);
+    await contact(t);
+    await t.scrollUntilVisible(find.text('Media and files'), 200);
+    expect(find.bySemanticsLabel(RegExp('open in the chat')), findsNWidgets(3));
+    await t.tap(find.text('See all'));
+    await t.pumpAndSettle();
+    await _settle(t);
+    expect(find.byType(VoicePlayer), findsOneWidget);
+    await looks(t, 'contact-media');
+    await t.tap(find.text('Price list November.pdf'));
+    await _settle(t);
+    // The page's own way out.
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump();
+    expect(find.text('Media and files'), findsNothing);
+    expect(find.text('Contact info'), findsNothing);
+    expect(t.widget<ThreadFlash>(find.byType(ThreadFlash)).id, data.messages!.firstWhere((m) => m.attachment?.name == 'Price list November.pdf').id);
     await t.pump(const Duration(seconds: 2));
   });
 

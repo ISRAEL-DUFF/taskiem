@@ -151,7 +151,8 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('2 sales · 3 purchases'), findsOneWidget);
-      await t.tap(find.bySemanticsLabel('Sales'));
+      await t.scrollUntilVisible(find.text('Sales'), 200);
+      await t.tap(find.text('Sales'));
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('With ismarty'), findsOneWidget);

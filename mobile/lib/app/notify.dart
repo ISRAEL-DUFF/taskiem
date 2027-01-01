@@ -21,6 +21,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
@@ -30,6 +31,13 @@ import 'session.dart';
 /// The kinds of notification a device may take, in the web's order and words.
 const pushKinds = ['business', 'customers', 'orders', 'approvals', 'alerts'];
 
+/// The morning's money: for those who may see the business's money (the
+/// server says), off until turned on.
+const summaryKind = 'summary';
+
+/// What no switch turns off.
+const alwaysTold = 'A payment that did not go, a change to how you sign in or pay, and a change to your work are always told.';
+
 /// The kind of a push on the person's own side (a business wrote to them).
 const youKind = 'you';
 
@@ -38,10 +46,11 @@ const kindWords = {
   'person': ('Chats with people', 'When someone you chat with writes to you'),
   'request': ('Message requests', 'When someone new writes to you first'),
   'business': ('Businesses you work with', 'Messages from linked businesses'),
-  'customers': ('Customers', 'When a customer writes'),
-  'orders': ('Orders and money', 'New orders, bills, payments and reminders'),
+  'customers': ('Customers', 'When a customer writes or rates you'),
+  'orders': ('Orders and money', 'New orders and bookings, bills, and money in or out'),
   'approvals': ('Approvals', 'When something waits for your yes or no'),
   'alerts': ('Alerts', 'Everything else the bell tells you'),
+  summaryKind: ('Daily money summary', 'Every morning: what came in, what went out, and bills due soon'),
 };
 
 enum PushPermission { granted, denied, notAsked }
@@ -75,6 +84,10 @@ abstract class PushPlatform {
   /// "android" or "ios".
   String get platform;
 
+  /// What this app draws of a notification itself (the server's push.Draws):
+  /// 1 on Android (Notes.kt); 0, the phone shows a title and a line.
+  int get draws;
+
   Future<PushPermission> permission();
 
   /// Asks the person (Android 13 and later, iPhones).
@@ -103,6 +116,9 @@ abstract class PushPlatform {
 
   /// Takes the notifications shown off the phone (signing out).
   Future<void> clearShown();
+
+  /// Takes the notification [tag] off the phone: its chat is open.
+  Future<void> seen(String tag);
 }
 
 /// Whether [link] is a path of the app a notification may open (the
@@ -200,6 +216,7 @@ class PhoneNotifications extends ChangeNotifier {
   void show(String tag, Object by) {
     showing = tag;
     _showingBy = by;
+    unawaited(platform?.seen(tag));
   }
 
   /// [by] closes: what it showed, if nothing newer took its place.
@@ -213,6 +230,7 @@ class PhoneNotifications extends ChangeNotifier {
   String? _token;
   int _started = -1;
   final _subs = <StreamSubscription<Object?>>[];
+  AppLifecycleListener? _life;
 
   String get _tenant => '${auth.me?.tenantId ?? ''}';
 
@@ -282,6 +300,13 @@ class PhoneNotifications extends ChangeNotifier {
         ..add(p.opened.listen(_tapped))
         ..add(p.arrived.listen(_arrived))
         ..add(p.tokenChanged.listen((t) => _renew(t)));
+      // Back in the app on a conversation: what came for it meanwhile goes.
+      _life ??= AppLifecycleListener(
+        onResume: () {
+          final tag = showing;
+          if (tag != null) unawaited(p.seen(tag));
+        },
+      );
       final first = await p.openedFrom();
       // A tap for another business switches it: this session's start ends.
       if (first != null) await _tapped(first);
@@ -352,6 +377,7 @@ class PhoneNotifications extends ChangeNotifier {
         kind: 'fcm',
         token: token,
         platform: platform!.platform,
+        draws: platform!.draws,
         kinds: const [youKind],
         label: known ? null : name,
         known: known ? true : null,
@@ -412,6 +438,7 @@ class PhoneNotifications extends ChangeNotifier {
         kind: 'fcm',
         token: token,
         platform: platform!.platform,
+        draws: platform!.draws,
         label: known ? null : name,
         known: known ? true : null,
         replaces: replaces,
@@ -506,7 +533,7 @@ class PhoneNotifications extends ChangeNotifier {
   Future<void> setKind(String kind, bool take) => _run(() async {
     final d = mine;
     if (d == null || personal) return;
-    final kinds = [for (final k in pushKinds) if (k == kind ? take : d.kinds.contains(k)) k];
+    final kinds = [for (final k in [...pushKinds, summaryKind]) if (k == kind ? take : d.kinds.contains(k)) k];
     view = await auth.api.patchPush(id: d.id, body: PatchPushRequest(kinds: kinds));
   });
 
@@ -696,6 +723,7 @@ class PhoneNotifications extends ChangeNotifier {
   @override
   void dispose() {
     auth.removeListener(_authChanged);
+    _life?.dispose();
     for (final s in _subs) {
       s.cancel();
     }

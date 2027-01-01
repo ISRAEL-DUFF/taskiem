@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
@@ -281,14 +282,17 @@ func (s *Server) BillPaymentsTick(ctx context.Context) (int, error) {
 		// Pay from wallet paid: the bill's account number is closed now.
 		s.closeBillTransfers(ctx, tenant)
 		for _, p := range unknown {
-			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
+			amount, link := invoicing.Naira(p.AmountKobo), "/bills/"+p.BillID.String()
+			look := push.Look{Title: amount + " is not confirmed yet", Body: "To " + p.SupplierName + ". Taskiem is checking with the bank. Don’t send it again.", Sign: push.SignNotSent, Always: true,
+				Buttons: []push.Button{{Label: "See bill", Link: link}}}
+			s.tellHoldersWith(withLook(ctx, look), tenant, []string{PermInvoiceManage, PermLinkManage}, billPaymentGroup(p.ID), link,
 				func(l lang.Tag) (string, string) {
 					return tr(l, "bill.unknown_title", "reference", p.Reference), tr(l, "bill.unknown", "supplier", whatsapp.SafeText(p.SupplierName),
 						"reference", p.Reference, "amount", invoicing.Naira(p.AmountKobo))
 				}, nil)
 		}
 		for _, p := range unpaired {
-			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
+			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, billPaymentGroup(p.ID), "/bills/"+p.BillID.String(),
 				func(l lang.Tag) (string, string) {
 					return tr(l, "bill.unpaired_title", "reference", p.Reference), tr(l, "bill.unpaired", "supplier", whatsapp.SafeText(p.SupplierName),
 						"reference", p.Reference, "amount", invoicing.Naira(p.AmountKobo), "token", p.Token)
@@ -587,7 +591,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 // tellBill tells the buyer's people who may pay of a new bill, in the bell
 // and in chat, in the buyer's own scope.
 func (s *Server) tellBill(ctx context.Context, buyer uuid.UUID, b links.Mirror, sent func(channel, addr, id string)) {
-	s.tellHoldersSent(ctx, buyer, []string{PermInvoiceManage, PermLinkManage}, "bill:"+b.Source.String(), "/bills",
+	s.tellHoldersSent(withLook(ctx, billLook(b)), buyer, []string{PermInvoiceManage, PermLinkManage}, "bill:"+b.Source.String(), "/bills",
 		func(l lang.Tag) (string, string) { return billWords(l, b) }, nil, sent)
 }
 
@@ -623,7 +627,7 @@ func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func
 			return err
 		}
 		title, body := words(lang.EN)
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group}); err != nil {
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group, Look: lookOfCtx(ctx)}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
@@ -680,7 +684,7 @@ func (s *Server) tellNotice(ctx context.Context, tenant, from uuid.UUID, n links
 		} else {
 			card = s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
 		}
-		s.tellHoldersSent(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
+		s.tellHoldersSent(withLook(ctx, billNoticeLook(n, from, link)), tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
 			amount := ""
 			if n.AmountKobo != nil {
 				amount = invoicing.Naira(*n.AmountKobo)

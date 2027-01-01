@@ -130,7 +130,7 @@ func TestPushEverywhere(t *testing.T) {
 
 	// A business chat's message: to the owner (chat.trade), with the business,
 	// its kind, the conversation's tag and the icon's count.
-	seller.must(201, "POST", "/v1/link-chats/"+link+"/messages", map[string]any{"text": "Rice is 45k a bag"})
+	seller.must(201, "POST", "/v1/link-chats/"+link+"/messages", map[string]any{"text": "*Rice* is 45k a bag"}) // *bold*, as in WhatsApp: no stars on the phone
 	pushSettle(t, w.srv)
 	got := fb.to(ownerPhone)
 	if len(got) != 1 {
@@ -163,7 +163,7 @@ func TestPushEverywhere(t *testing.T) {
 	}
 	owner := userID(t, buyer).String()
 	bell(owner, "setup", "bill:b1", "/bills", "Bill from Dangote: ₦450,000")
-	bell(owner, "setup", "bill:b1", "/bills", "Bill from Dangote: ₦450,000 (2 times)")
+	bell(owner, "setup", "bill:b1", "/bills", "Bill from *Dangote*: ₦450,000 (2 times)") // words made for chat too
 	bell(owner, "setup", "changes", "/chat?with=taskiem", "You added rice")
 	bell(owner, "run_finished", "finished:x", "/runs", "Payroll finished")
 	pushSettle(t, w.srv)
@@ -171,8 +171,11 @@ func TestPushEverywhere(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("after the bell: %d pushes", len(got))
 	}
-	if ti, _ := wordsOf(got[1]); ti != "Bill from Dangote: ₦450,000 (2 times)" || dataOf(got[1])["kind"] != "orders" || dataOf(got[1])["link"] != "/bills" || dataOf(got[1])["tag"] != "bill:b1" {
+	if ti, _ := wordsOf(got[1]); ti != "Bill from Dangote: ₦450,000 (2 times)" || dataOf(got[1])["kind"] != "orders" || dataOf(got[1])["link"] != "/bills" || dataOf(got[1])["tag"] != "bill:b1@"+tenantID(t, buyer).String() {
 		t.Errorf("a bill's push (the newest of the two): %v %v", got[1]["notification"], dataOf(got[1]))
+	}
+	if l := string(jsonOf(t, buyer.must(200, "GET", "/v1/notifications", nil))); !strings.Contains(l, "Bill from Dangote: ₦450,000 (2 times)") {
+		t.Errorf("the bell shows the chat's marks: %s", l)
 	}
 
 	// Kinds: the owner turns orders off; a bill is then not pushed, and the
@@ -222,9 +225,9 @@ func TestPushEverywhere(t *testing.T) {
 		t.Fatalf("the cashier's phone after a customer wrote twice: %d", len(cg))
 	}
 	t1, b1 := wordsOf(cg[0])
-	// The customer's words and number stay in the sealed chat: not in the
-	// bell, nor the push.
-	if !strings.HasSuffix(t1, " wrote 2 messages") || b1 != "" || strings.Contains(t1, "8031112222") ||
+	// Who wrote and what, opened only as it is sent: the bell and the queue
+	// keep neither (below, and TestPushDrawn).
+	if t1 != "Someone" || b1 != "I want 2 bags" ||
 		dataOf(cg[0])["kind"] != "customers" || !strings.HasPrefix(dataOf(cg[0])["link"].(string), "/chat?with=c-") || dataOf(cg[0])["tag"] != strings.TrimPrefix(dataOf(cg[0])["link"].(string), "/chat?with=") {
 		t.Errorf("a customer's push: %q %q %v", t1, b1, dataOf(cg[0]))
 	}
@@ -233,11 +236,13 @@ func TestPushEverywhere(t *testing.T) {
 	pushSettle(t, w.srv)
 	if cg = fb.to(cashierPhone); len(cg) != 2 {
 		t.Fatalf("a third message: %d", len(cg))
-	} else if ti, b := wordsOf(cg[1]); !strings.HasSuffix(ti, " wrote 3 messages") || b != "" {
+	} else if ti, b := wordsOf(cg[1]); ti != "Someone" || b != "And 3 cartons of oil" {
 		t.Errorf("the third: %q %q", ti, b)
 	}
-	if n := len(cashier.must(200, "GET", "/v1/notifications", nil)["notifications"].([]any)); n != 1 {
-		t.Errorf("the cashier's bell: %d items", n)
+	if bell := cashier.must(200, "GET", "/v1/notifications", nil)["notifications"].([]any); len(bell) != 1 {
+		t.Errorf("the cashier's bell: %d items", len(bell))
+	} else if b := string(jsonOf(t, bell)); !strings.Contains(b, "A customer wrote 3 messages") || strings.Contains(b, "8031112222") || strings.Contains(b, "cartons") {
+		t.Errorf("the bell keeps the customer's name or words: %s", b)
 	}
 	// The icon's count is each person's: the cashier (customers, no linked
 	// businesses' chats) counts the one customer; the owner, who also has
@@ -324,7 +329,7 @@ func TestApprovalInTheBell(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("alice's phone: %d pushes", len(got))
 	}
-	if ti, _ := wordsOf(got[0]); !strings.HasPrefix(ti, "Approval waiting: ") || dataOf(got[0])["kind"] != "approvals" || dataOf(got[0])["link"] != "/approvals" {
+	if ti, body := wordsOf(got[0]); ti != "Something to approve" || !strings.HasSuffix(body, " · asked by Owner") || dataOf(got[0])["kind"] != "approvals" || dataOf(got[0])["link"] != "/approvals" {
 		t.Errorf("the approval's push: %v %v", got[0]["notification"], dataOf(got[0]))
 	}
 	// Someone set aside as not able to decide it is looked at again after

@@ -1,12 +1,14 @@
 // Help from a person at Taskiem (docs/operator-console.md#support-cases;
 // the server's api/support.go), as the web's Help.tsx: what the person
 // asked and how each stands, asking (what it is about, what happened), and
-// one question with what was said, where they write again. Opened from
+// one question as a chat with Taskiem's team, where they write again. Opened from
 // Settings, a notification's or the chat's link (/you/help[/{id}]).
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
@@ -17,16 +19,20 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkQuiet, TkSending, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkQuiet, TkSending, showTkOpenSheet;
 import '../kit/open_settings.dart' show TkNotLoaded;
 import '../kit/page.dart';
+import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'composer.dart' show WordsComposer;
 import 'groups.dart' show pickOneOf;
+import 'link_preview.dart' show LinkedText;
 import 'my_chat.dart' show sayFailure;
-import 'words.dart' show CardTone, clock, dayWords;
+import 'thread.dart';
+import 'words.dart' show CardTone, clock, dayLabel, dayWords;
 
 /// What a question may be about, as the web's.
 const helpTopics = <(String, String)>[
@@ -248,17 +254,23 @@ class HelpCaseScreen extends StatefulWidget {
   State<HelpCaseScreen> createState() => _HelpCaseScreenState();
 }
 
-class _HelpCaseScreenState extends State<HelpCaseScreen> {
+class _HelpCaseScreenState extends State<HelpCaseScreen> with Polling {
   final _text = TextEditingController();
   final _id = SendId();
   SupportCase? _c;
   String? _error, _wrong;
   bool _busy = false;
 
+  /// How many times something was sent: what was asked for before the last
+  /// is older than its answer.
+  int _sent = 0;
+
   @override
   void initState() {
     super.initState();
     _load();
+    // Their answer comes in while it is open.
+    startPolling(const Duration(seconds: 15), () => unawaited(_load()));
   }
 
   @override
@@ -268,24 +280,31 @@ class _HelpCaseScreenState extends State<HelpCaseScreen> {
   }
 
   Future<void> _load() async {
+    final sent = _sent;
     try {
       final c = await widget.auth.api.mySupportCase(id: '${widget.id}');
-      if (mounted) setState(() => (_c = c, _error = null));
+      if (mounted && !_busy && sent == _sent) setState(() => (_c = c, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      // With the question shown, a miss is made good by the next look.
+      if (mounted && _c == null) setState(() => _error = sayFailure(e));
     }
   }
 
   Future<void> _send() async {
     final text = _text.text.trim();
-    if (_busy) return;
-    if (text.isEmpty) return setState(() => _wrong = 'Write your message.');
+    if (_busy || text.isEmpty) return;
+    final was = _text.text;
     setState(() => (_busy = true, _wrong = null));
     try {
       final c = await widget.auth.api.writeSupport(id: '${widget.id}', body: WriteSupportRequest(text: text, clientId: _id.of(text)));
       _id.sent();
-      _text.clear();
-      if (mounted) setState(() => _c = c);
+      _sent++;
+      if (mounted) {
+        // What was typed after it, while it was going, stays.
+        final now = _text.text;
+        _text.text = now.startsWith(was) ? now.substring(was.length).trimLeft() : now;
+        _c = c;
+      }
     } on Object catch (e) {
       _wrong = sayFailure(e);
     }
@@ -293,67 +312,109 @@ class _HelpCaseScreenState extends State<HelpCaseScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
-
-  Widget _page(BuildContext context) {
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final c = _c;
     final now = widget.now();
-    return TkPageScreen(
-      title: 'Question ${widget.id}',
-      backLabel: 'Back to Help',
-      onRefresh: _load,
-      foot: c == null ? null : TkCta(label: _busy ? 'Sending…' : 'Send', onTap: _busy ? null : () => unawaited(_send())),
-      children: [
-        if (_error != null) c == null ? TkNotLoaded('Couldn’t load your question', why: _error!, onTry: _load) : TkErrorBox(_error!),
-        if (c == null && _error == null) const TkLoading(label: 'Loading your question…'),
-        if (c != null) ...[
-          TkQuiet('${helpStands(c, now)}.${c.state == 'closed' ? ' Write below to open it again.' : ''}'),
-          for (final m in c.messages ?? const <SupportCaseMessagesItem>[]) _Said(m, now: now),
-          TkFormGroup(
+    final pad = MediaQuery.paddingOf(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: TkTheme.of(context).mode == TkMode.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Semantics(
+        label: 'Chat with Taskiem support',
+        container: true,
+        explicitChildNodes: true,
+        child: WallpaperBox(
+          ground: t.chatWallpaper,
+          doodle: t.chatDoodle,
+          child: Column(
             children: [
-              TkKitField(
-                label: 'Write again',
-                hint: _never,
-                child: TkTextBox(key: const ValueKey('help-more'), controller: _text, lines: 3, max: _most),
+              ColoredBox(
+                color: t.panel,
+                child: Padding(
+                  padding: EdgeInsets.only(top: pad.top),
+                  child: ChatHeadBar(
+                    onBack: () => Navigator.of(context).maybePop(),
+                    backLabel: 'Back to Help',
+                    // Taskiem's mark, the brand's own file, as its chat's.
+                    avatar: ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 42, height: 42)),
+                    title: 'Taskiem support',
+                    subtitle: 'Question ${widget.id}',
+                  ),
+                ),
               ),
+              Expanded(
+                child: c == null && _error != null
+                    ? TkOpen(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 24, 16, 24), child: TkNotLoaded('Couldn’t load your question', why: _error!, onTry: _load)))
+                    : _thread(t, c, now),
+              ),
+              if (c != null) ...[
+                const _Never(),
+                WordsComposer(key: const ValueKey('help-more'), text: _text, label: 'Message Taskiem support', most: _most, busy: _busy, wrong: _wrong, bottom: pad.bottom, onSend: () => unawaited(_send())),
+              ],
             ],
           ),
-          if (_wrong != null) TkWrong(_wrong!),
-        ],
-      ],
+        ),
+      ),
+    );
+  }
+
+  /// What was said, as any chat; under it, how the question stands.
+  Widget _thread(TkTokens t, SupportCase? c, DateTime now) {
+    final all = c?.messages ?? const <SupportCaseMessagesItem>[];
+    final nextOf = {for (var i = 0; i + 1 < all.length; i++) all[i].id: all[i + 1]};
+    return ThreadView<SupportCaseMessagesItem>(
+      items: c == null ? null : all,
+      of: (id: (m) => m.id, at: (m) => m.at, mine: (m) => m.mine),
+      now: now,
+      tail: c == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Center(
+                child: Semantics(liveRegion: true, child: DayChip(c.state == 'closed' ? 'Closed. Write to open it again.' : helpStands(c, now), margin: false)),
+              ),
+            ),
+      render: (m, prev) {
+        final next = nextOf[m.id];
+        final first = prev == null || prev.mine != m.mine;
+        final last = next == null || next.mine != m.mine || dayLabel(next.at, now) != dayLabel(m.at, now);
+        return Padding(
+          padding: EdgeInsets.only(top: first ? 6 : 0),
+          child: Semantics(
+            container: true,
+            label: m.mine ? 'Your message' : 'Message from Taskiem support',
+            child: BubbleFrame(
+              mine: m.mine,
+              first: first,
+              last: last,
+              inline: false,
+              stamp: Text(clock(m.at), style: tkText(size: 11, lineHeight: 16 / 11, color: m.mine ? t.chatOutMeta : t.muted)),
+              children: [LinkedText(m.text, style: tkText(size: 16, lineHeight: 23 / 16, color: t.text))],
+            ),
+          ),
+        );
+      },
     );
   }
 }
 
-/// One message: who and when, then their words.
-class _Said extends StatelessWidget {
-  const _Said(this.m, {required this.now});
-  final SupportCaseMessagesItem m;
-  final DateTime now;
+/// What must never be written here, over the message box.
+class _Never extends StatelessWidget {
+  const _Never();
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(child: TkIcon(m.mine ? 'b-person' : 'b-chat', size: 22, stroke: 1.8, color: m.mine ? t.muted : TkLook.of(context).accent)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${m.mine ? 'You' : 'Taskiem support'} · ${_when(m.at, now)}', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
-                  const SizedBox(height: 2),
-                  Text(m.text, style: tkText(size: 16, lineHeight: 1.45, color: t.text)),
-                ],
-              ),
-            ),
-          ],
-        ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        children: [
+          TkIcon('b-lock', size: 17, stroke: 1.9, color: t.muted),
+          const SizedBox(width: 10),
+          Expanded(child: Text(_never, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+        ],
       ),
     );
   }

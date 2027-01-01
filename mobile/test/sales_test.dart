@@ -213,8 +213,8 @@ void main() {
       await t.tap(find.text('Contact info'));
       await t.pumpAndSettle();
       await _settle(t);
-      expect(find.bySemanticsLabel('Sales'), findsOneWidget);
-      await t.tap(find.bySemanticsLabel('Sales'));
+      await t.scrollUntilVisible(find.text('Sales'), 200);
+      await t.tap(find.text('Sales'));
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('Purchases from Mama Tunde’s Market'), findsOneWidget);

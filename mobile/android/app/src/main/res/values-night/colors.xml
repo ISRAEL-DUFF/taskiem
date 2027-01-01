@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The mark behind the notification icon, and the buttons' words, light
+         enough to read on a dark shade. -->
+    <color name="notification">#3F8F73</color>
+    <color name="sign_ground">#20372D</color>
+    <color name="sign_ink">#9FD9BF</color>
+</resources>

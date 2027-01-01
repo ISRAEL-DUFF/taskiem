@@ -927,6 +927,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		hash = &h
 	}
 	var user uuid.UUID
+	was := workBefore{}
 	mail := inviteMail{to: req.Email, roles: req.Roles}
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
@@ -972,6 +973,11 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		default:
 			mail.added = "as you usually do"
 		}
+		held, err := heldRolesTx(ctx, tx, p.TenantID, user)
+		if err != nil {
+			return err
+		}
+		was[user] = wasIn{roles: held}
 		for _, role := range req.Roles {
 			if _, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.TenantID, user, role); err != nil {
 				return err
@@ -987,6 +993,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellWork(r.Context(), p.TenantID, p.UserID, was)
 	out := map[string]any{"user_id": user}
 	// Someone already a member was only given a role: no email.
 	if mail.to != "" {

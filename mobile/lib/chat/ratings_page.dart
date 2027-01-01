@@ -38,8 +38,9 @@ const ratingReportReasons = [
 ];
 
 class RatingsPage extends StatefulWidget {
-  const RatingsPage({super.key, required this.auth});
+  const RatingsPage({super.key, required this.auth, this.backLabel = 'Back to Settings'});
   final Auth auth;
+  final String backLabel;
 
   @override
   State<RatingsPage> createState() => _RatingsPageState();
@@ -90,7 +91,7 @@ class _RatingsPageState extends State<RatingsPage> {
     final list = r?.ratings ?? const <BusinessRating>[];
     return TkPageScreen(
       title: 'Ratings',
-      backLabel: 'Back to Settings',
+      backLabel: widget.backLabel,
       description: 'Stars and words from people who ordered or booked through Taskiem. You can’t change or hide a rating, but you can report one that breaks the rules.',
       onRefresh: _load,
       hero: r == null ? null : (list.isEmpty ? const _None() : _Top(avg: r.ratingAvg, count: r.ratingCount)),

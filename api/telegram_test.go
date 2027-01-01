@@ -124,6 +124,10 @@ func TestTelegramLinking(t *testing.T) {
 	w := newTGWorld(t)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
 	const ada, eve = int64(5001), int64(5002)
+	fb := newFakeFirebase(t)
+	w.srv.Push = firebaseSender(t, fb)
+	const phoneToken = "fGx1:APA91bH_ada-telegram-aaaaaaaaaaa"
+	drawsOn(t, phoneSession(t, &waWorld{world: w.world}, "owner@acme.test"), phoneToken)
 
 	info := owner.must(200, "GET", "/v1/me/telegram", nil)
 	if info["enabled"] != true || info["linked"] != false || info["bot_username"] != tgBot {
@@ -153,6 +157,10 @@ func TestTelegramLinking(t *testing.T) {
 	// WhatsApp's *help* reads as bold, with no asterisks left.
 	if strings.Contains(r[0].Text, "*") || len(r[0].Entities) != 1 || r[0].Entities[0].Type != "bold" {
 		t.Errorf("formatting: %q %+v", r[0].Text, r[0].Entities)
+	}
+	pushSettle(t, w.srv)
+	if d := lastDrawn(t, fb, phoneToken); d["title"] != "Telegram was linked" {
+		t.Errorf("told of linking: %v", d)
 	}
 	info = owner.must(200, "GET", "/v1/me/telegram", nil)
 	if info["linked"] != true || info["username"] != "ada_o" {
@@ -196,6 +204,10 @@ func TestTelegramLinking(t *testing.T) {
 	}
 
 	owner.must(204, "DELETE", "/v1/me/telegram", nil)
+	pushSettle(t, w.srv)
+	if d := lastDrawn(t, fb, phoneToken); d["title"] != "Your Telegram was removed" {
+		t.Errorf("told of unlinking: %v", d)
+	}
 	if r := w.say(t, ada, "approvals"); !strings.Contains(r.Text, "not linked") {
 		t.Errorf("after unlinking: %q", r.Text)
 	}

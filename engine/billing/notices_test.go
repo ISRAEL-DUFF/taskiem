@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,6 +57,59 @@ func (w *world) tick(t *testing.T) {
 	t.Helper()
 	if err := w.svc.Tick(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An unpaid plan is in the owners' bell, which pushes it, one item until it
+// is paid: not paid, then paused, then gone.
+func TestAnUnpaidPlanIsInTheBell(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	w.owners(t, tenant, "ada@acme.test")
+	told := func() string {
+		t.Helper()
+		var s *string
+		if err := w.e.DB.Admin.QueryRow(ctx, `SELECT string_agg(n.title || ' | ' || n.body || ' | ' || n.link, '; ') FROM notifications n JOIN users u ON u.id = n.user_id
+			WHERE n.tenant_id = $1 AND n.group_key = 'plan:unpaid' AND n.read_at IS NULL AND u.email = 'ada@acme.test'`, tenant).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	w.tick(t)
+	if got := told(); got != "" {
+		t.Fatalf("on the trial: %q", got)
+	}
+	w.clock.set(w.sub(t, tenant).TrialEnd.Add(time.Minute))
+	w.tick(t)
+	if got := told(); !strings.HasPrefix(got, "Your Taskiem plan was not paid | Pay by ") || !strings.HasSuffix(got, ", or your reports and automations pause. | /settings/billing") {
+		t.Fatalf("not paid: %q", got)
+	}
+	for _, d := range []int{3, 2, 3} {
+		w.clock.add(time.Duration(d) * 24 * time.Hour)
+		w.tick(t)
+	}
+	if got := told(); got != "Your reports and automations are paused | Your Taskiem plan is not paid. Pay it to turn them back on. | /settings/billing" {
+		t.Fatalf("paused: %q", got)
+	}
+	w.checkoutAndPay(t, tenant, "")
+	if got := told(); got != "" {
+		t.Fatalf("paid: %q", got)
+	}
+	// Ended, then a plan chosen again.
+	if _, err := w.svc.Cancel(ctx, tenant, false, "user:u1"); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.set(w.sub(t, tenant).PeriodEnd.Add(time.Minute))
+	w.tick(t)
+	if got := told(); w.sub(t, tenant).Status != billing.StatusCancelled || !strings.HasPrefix(got, "Your Taskiem plan has ended | ") {
+		t.Fatalf("ended: %q", got)
+	}
+	w.checkoutAndPay(t, tenant, "starter")
+	if got := told(); got != "" {
+		t.Fatalf("chosen again: %q", got)
 	}
 }
 

@@ -184,6 +184,7 @@ export function Settings() {
           {(can("order.handle") || can("storefront.manage")) && (
             <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />
           )}
+          {(can("order.handle") || can("storefront.manage")) && <Item testid="settings-ratings" to="/ratings" icon="star" title="Ratings" sub="Stars and words from people who ordered or booked with you." />}
           {me?.roles?.includes("owner") && (
             <Item testid="settings-support-access" to="/support-access" icon="info" title="Taskiem support" sub="When someone at Taskiem asks to look inside your business to help you: say yes or no, see what they opened, and end it." />
           )}

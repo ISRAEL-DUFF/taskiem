@@ -118,13 +118,22 @@ class GroupMediaTile extends StatelessWidget {
         color: TkLook.of(context).soft,
         child: Padding(
           padding: const EdgeInsets.all(6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TkIcon(_icon(a), size: 24, stroke: 1.8, color: TkLook.of(context).icon),
-              const SizedBox(height: 4),
-              Text(groupMediaWords(m), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 12, weight: 550, color: t.text)),
-            ],
+          // At large text a little smaller, not over the square.
+          child: LayoutBuilder(
+            builder: (context, box) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: box.maxWidth,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TkIcon(_icon(a), size: 24, stroke: 1.8, color: TkLook.of(context).icon),
+                    const SizedBox(height: 4),
+                    Text(groupMediaWords(m), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 12, weight: 550, color: t.text)),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       );

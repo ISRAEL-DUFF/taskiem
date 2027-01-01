@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
@@ -76,6 +77,8 @@ type PersonPush struct {
 	// KindMoney (money into the person's own wallet, a payment's end); "" for what is
 	// always told.
 	Kind string
+	// Look is how a phone draws it.
+	Look push.Look
 }
 
 // The kinds of push a person may turn off on You (§7's notifications).
@@ -160,7 +163,7 @@ func (t *Tell) TellAnswered(ctx context.Context, a Answer) error {
 			words = "New message"
 		}
 		sent, err := t.Push.PushPerson(ctx, a.Person, PersonPush{Title: sender.CleanName(name), Body: words,
-			Link: ChatLink(a.Conversation), Tag: "you:" + a.Conversation.String(), Kind: KindOf(a)})
+			Link: ChatLink(a.Conversation), Tag: "you:" + a.Conversation.String(), Kind: KindOf(a), Look: push.Look{Chat: true}})
 		if err != nil {
 			return err
 		}

@@ -95,8 +95,9 @@ export function ChatPush() {
   if (feature !== "on") return null;
   const mine = view?.devices.find((d) => d.id === myDevice());
   // The kinds this person can get at all: business chats for those who
-  // write in them, customers for those who answer customers.
-  const offered = offeredKinds(view?.kinds ?? ALL_KINDS, can);
+  // write in them, customers for those who answer customers, the morning's
+  // money for those who may see it.
+  const offered = offeredKinds(view?.kinds ?? ALL_KINDS, can, view?.summary);
   const on = subscribed && !!mine;
   const others = (view?.devices ?? []).filter((d) => d.id !== mine?.id);
 
@@ -236,6 +237,10 @@ export function ChatPush() {
               </Row>
             ))}
           </Items>
+          <p className="hint" data-testid="chat-push-always">
+            A payment that did not go, a change to how you sign in or
+            pay, and a change to your work are always told.
+          </p>
         </>
       )}
       {others.length > 0 && (

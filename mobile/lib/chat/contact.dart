@@ -1,24 +1,33 @@
-// A conversation's contact info (web/src/pages/ContactInfo.tsx,
-// Conversation.tsx MediaAndFiles; styles.css .chat-info, .info-*), as
-// WhatsApp's, the whole screen on a phone: the picture and name, how we
-// trade, round actions (Search, Pin), what the business says about itself,
-// starred messages, media and files, Mute as a switch, Archive, and the one
-// thing that cannot be undone last, in red.
+// A linked business's contact info, in the app's own look
+// (docs/spec/mobile-app-look.md, "Contact info"), as a group's: the picture
+// and name, how we trade, Search and Pin, what the business says about
+// itself, its sales, starred messages, the latest media and files (all of
+// them behind See all), Mute as a switch, Archive, and what cannot be undone
+// last, in red.
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../api/api.g.dart';
-import '../kit/tap_area.dart';
+import '../kit/forms.dart' show TkSwitch;
 import '../kit/icon.dart';
-import '../kit/kit.dart';
+import '../kit/list.dart' show TkEmpty;
+import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import 'groups.dart' show askSure;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_chats.dart' show TkSoftActions;
+import '../kit/open_settings.dart' show TkEndWords, TkMeet;
+import '../kit/page.dart';
+import '../kit/round_actions.dart' show TkRoundAction;
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
 import 'conversation.dart' show ConversationData, meetAct;
+import 'groups.dart' show askSure;
 import 'meet.dart';
 import 'my_chat.dart' show showReportSheet;
+import 'people.dart' show PersonFace;
 import 'search.dart' show sideRoute;
 import 'words.dart';
 
@@ -49,11 +58,9 @@ class ContactInfoScreen extends StatefulWidget {
 }
 
 class _ContactInfoScreenState extends State<ContactInfoScreen> {
-  bool _starredView = false;
   List<LinkMessage>? _starred;
   LinkCard? _card;
   bool _busy = false;
-  bool _mediaOpen = false;
 
   ConversationData get d => widget.data;
 
@@ -112,593 +119,373 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
 
   void _close() => Navigator.of(context).pop();
 
+  /// To a message of the chat, from here or from a page opened over it.
+  void _jump(String id) {
+    final here = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((r) => r == here)
+      ..pop();
+    widget.onJump(id);
+  }
+
+  @override
+  Widget build(BuildContext context) => TkOpen(
+    child: ListenableBuilder(
+      listenable: Listenable.merge([d.chats, d.sales, d.purchases]),
+      builder: (context, _) => Semantics(container: true, explicitChildNodes: true, label: 'About ${d.current.name}', child: _page(context)),
+    ),
+  );
+
+  Widget _page(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = d.current;
+    final link = d.link;
+    final now = d.chats.now();
+    final manage = d.chats.auth.can('chat.trade');
+    final kept = (d.messages ?? const <LinkMessage>[]).where((m) => m.attachment != null).toList().reversed.toList();
+    // Trading without a connection, and since when.
+    final apart = c.connected == false;
+    final linked = link != null && link.state == 'active';
+    Widget said(String words) => Text(words, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted));
+    return TkPageScreen(
+      title: 'Contact info',
+      backLabel: 'Close contact info',
+      children: [
+        TkMeet(
+          top: 12,
+          face: ChatAvatar(name: c.name, logo: c.logo ? d.chats.logo(c.business) : null, size: 104, letterSize: 34),
+          name: c.name,
+          line: apart ? [notConnected, d.about?.firstWords(now) ?? ''].where((x) => x.isNotEmpty).join(' · ') : (link == null ? '' : roleLine(link.role)),
+          children: [
+            if (linked && link.answeredAt != null) said('Linked ${whenInWords(link.answeredAt!, now)}'),
+            if (c.state != 'active') said(apart ? '$notTaking.' : 'The link has ended.'),
+            Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: TkSoftActions(
+                items: [
+                  TkRoundAction(
+                    label: 'Search',
+                    icon: 'b-search',
+                    onTap: () {
+                      _close();
+                      widget.onSearch();
+                    },
+                  ),
+                  if (manage) TkRoundAction(label: c.pinned ? 'Unpin' : 'Pin', icon: 'pin', onTap: _busy ? null : () => _set({'pinned': !c.pinned}, c.pinned ? 'Unpinned' : 'Pinned')),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (_card case final card? when (card.area ?? '').isNotEmpty || (card.tagline ?? '').isNotEmpty || card.items.isNotEmpty) _About(card),
+        TkPanel(
+          inset: 56,
+          children: [
+            // Once its sales have answered: a row that would only fail is not shown.
+            if (widget.onSales != null && (d.sales.value != null || d.purchases.value != null))
+              TkListRow(title: 'Sales', icon: 'b-bag', trailing: TkEndWords(d.salesWords), onTap: widget.onSales),
+            TkListRow(
+              title: 'Starred messages',
+              icon: 'b-star',
+              trailing: TkEndWords(_starred == null ? '' : '${_starred!.length}'),
+              onTap: switch (_starred) {
+                null => null,
+                final list => () => tkPush<void>(context, _StarredPage(list: list, data: d, onJump: _jump)),
+              },
+            ),
+          ],
+        ),
+        if (kept.isNotEmpty)
+          TkSection(
+            title: 'Media and files',
+            count: kept.length,
+            onSeeAll: () => tkPush<void>(context, _MediaPage(kept: kept, data: d, onJump: _jump)),
+            seeAllLabel: 'See all media and files',
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final side = (box.maxWidth - 3 * 8) / 4;
+                    return Row(
+                      children: [
+                        for (final (i, m) in kept.take(4).indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          _Tile(m: m, data: d, side: side, onTap: () => _jump(m.id)),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        if (manage)
+          TkPanel(
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Mute',
+                sub: 'No notifications for new messages',
+                subLines: 2,
+                icon: 'b-bell',
+                trailing: TkSwitch(label: 'Mute notifications', on: c.muted, onChanged: _busy ? null : (_) => _set({'muted': !c.muted}, c.muted ? 'Unmuted' : 'Muted')),
+              ),
+              TkListRow(title: c.archived ? 'Unarchive this chat' : 'Archive this chat', titleLines: 2, icon: 'archive', chevron: false, onTap: _busy ? null : () => _set({'archived': !c.archived}, c.archived ? 'Unarchived' : 'Archived')),
+              // Not connected: connecting (while no ask stands: its slip in
+              // the chat answers one).
+              if (apart && c.state == 'active' && d.chats.manage) ...[
+                if ((c.connect ?? '').isEmpty) TkListRow(title: 'Connect with ${c.name}', titleLines: 2, icon: 'b-plus', chevron: false, onTap: _busy ? null : () => _meet('Connect')),
+                if (c.connect == 'requested') TkListRow(title: 'Take back your ask to connect', titleLines: 2, icon: 'b-x', chevron: false, onTap: _busy ? null : () => _meet('Withdraw')),
+                if (c.connect == 'asked_us') TkListRow(title: 'Accept and connect with ${c.name}', titleLines: 2, icon: 'b-plus', chevron: false, onTap: _busy ? null : () => _meet('Accept')),
+              ],
+            ],
+          ),
+        if (manage)
+          TkPanel(
+            inset: 56,
+            children: [
+              // Blocking, in End link's place while not connected.
+              if (apart && c.state == 'active' && d.chats.manage) TkListRow(title: 'Block ${c.name}', titleLines: 2, icon: 'b-x-ring', danger: true, onTap: _busy ? null : () => _meet('Block')),
+              TkListRow(title: 'Report ${c.name}', titleLines: 2, icon: 'b-alert', danger: true, onTap: _busy ? null : () => _report(link)),
+              if (linked && !apart && d.chats.manage) TkListRow(title: 'End link with ${link.name}', titleLines: 2, icon: 'unlink', danger: true, onTap: _busy ? null : () => _end(link)),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// What the business says about itself, what it sells and where.
+class _About extends StatelessWidget {
+  const _About(this.card);
+  final LinkCard card;
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final top = MediaQuery.paddingOf(context).top;
-    return ColoredBox(
-      color: t.panel,
-      child: ListenableBuilder(
-        listenable: d.chats,
-        builder: (context, _) {
-          final c = d.current;
-          return Semantics(
-            container: true,
-            scopesRoute: true,
-            namesRoute: true,
-            explicitChildNodes: true,
-            label: _starredView ? 'Starred messages with ${c.name}' : 'About ${c.name}',
+    final quiet = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+    return Semantics(
+      container: true,
+      label: 'About the business',
+      explicitChildNodes: true,
+      child: TkSection(
+        title: 'About',
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: top),
-                _Head(
-                  title: _starredView ? 'Starred messages' : 'Contact info',
-                  back: _starredView,
-                  onTap: _starredView ? () => setState(() => _starredView = false) : _close,
-                ),
-                Expanded(child: _starredView ? _starredList(t) : _info(t)),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _starredList(TkTokens t) {
-    final list = _starred ?? const <LinkMessage>[];
-    final c = d.current;
-    if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text('Nothing starred in this chat. Open a message’s menu and choose Star.', style: tkHint(t)),
-      );
-    }
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final m in list)
-            Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  _close();
-                  widget.onJump(m.id);
-                },
-                child: Container(
-                  // `.info-starred { padding: 10px 16px; gap: 2px }`, a line under it.
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(previewLine(m, c.name), style: tkText(size: 14, color: t.text)),
-                      const SizedBox(height: 2),
-                      Text(whenWords(m.createdAt, d.chats.now()), style: tkHint(t)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _info(TkTokens t) {
-    final c = d.current;
-    final link = d.link;
-    final manage = d.chats.auth.can('chat.trade');
-    final card = _card;
-    final hasCard = card != null && ((card.area ?? '').isNotEmpty || (card.tagline ?? '').isNotEmpty || card.items.isNotEmpty);
-    final kept = (d.messages ?? const <LinkMessage>[]).where((m) => m.attachment != null).toList().reversed.toList();
-    final line = Container(height: 1, color: t.border);
-    Widget hint(String s) => Text(s, textAlign: TextAlign.center, style: tkHint(t));
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // `.info-hero { padding: 20px 16px 16px; gap: 4px }`
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-            child: Column(
-              children: [
-                ChatAvatar(name: c.name, logo: c.logo ? d.chats.logo(c.business) : null, size: 96, letterSize: 36),
-                const SizedBox(height: 12),
-                Text(c.name, textAlign: TextAlign.center, style: tkText(size: 18, weight: 600, color: t.text)),
-                // Trading without a connection, and since when.
-                if (c.connected == false) ...[
-                  const SizedBox(height: 4),
-                  hint([notConnected, d.about?.firstWords(d.chats.now()) ?? ''].where((x) => x.isNotEmpty).join(' · ')),
-                ] else if (link != null) ...[const SizedBox(height: 4), hint(roleLine(link.role))],
-                if (link?.state == 'active' && link?.answeredAt != null) ...[const SizedBox(height: 4), hint('Linked ${whenWords(link!.answeredAt!, d.chats.now())}')],
-                if (c.state != 'active') ...[const SizedBox(height: 4), hint(c.connected == false ? '$notTaking.' : 'The link has ended.')],
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _Round(
-                      icon: 'search',
-                      label: 'Search',
-                      onTap: () {
-                        _close();
-                        widget.onSearch();
-                      },
-                    ),
-                    if (manage) ...[
-                      const SizedBox(width: 22),
-                      _Round(
-                        icon: 'pin',
-                        label: c.pinned ? 'Unpin' : 'Pin',
-                        on: c.pinned,
-                        onTap: _busy ? null : () => _set({'pinned': !c.pinned}, c.pinned ? 'Unpinned' : 'Pinned'),
-                      ),
-                    ],
-                  ],
-                ),
+                if ((card.tagline ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(card.tagline!, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+                if (card.items.isNotEmpty) Text('Sells ${card.items.take(5).map((it) => it.name).join(', ')}', style: quiet),
+                if ((card.area ?? '').isNotEmpty) Text(card.area!, style: quiet),
               ],
             ),
           ),
-          if (hasCard) ...[
-            line,
-            // `.info-section { padding: 12px 16px }`
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Semantics(
-                container: true,
-                label: 'About the business',
-                explicitChildNodes: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('About', style: tkText(size: 13, weight: 500, color: t.muted)),
-                    const SizedBox(height: 6),
-                    if ((card.tagline ?? '').isNotEmpty) ...[Text(card.tagline!, style: tkText(size: 14, color: t.text)), const SizedBox(height: 4)],
-                    if ((card.area ?? '').isNotEmpty) Text(card.area!, style: tkHint(t)),
-                    if (card.items.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final it in card.items.take(5))
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                              decoration: BoxDecoration(color: t.panel2, borderRadius: BorderRadius.circular(999)),
-                              child: Text(it.name, style: tkText(size: 13, color: t.text)),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
-          line,
-          // `.info-section.flush { padding: 4px 0 }`
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.onSales != null)
-                  ListenableBuilder(
-                    listenable: Listenable.merge([d.sales, d.purchases]),
-                    // Once its sales have answered: a row that would only fail is not shown.
-                    builder: (context, _) => d.sales.value == null && d.purchases.value == null ? const SizedBox.shrink() : _Row(
-                      icon: 'bag',
-                      label: 'Sales',
-                      trailing: [_Count(d.salesWords), TkIcon('chevron', size: 22, color: t.muted)],
-                      onTap: widget.onSales,
-                    ),
-                  ),
-                _Row(
-                  icon: 'star',
-                  label: 'Starred messages',
-                  trailing: [_Count(_starred == null ? '' : '${_starred!.length}'), TkIcon('chevron', size: 22, color: t.muted)],
-                  onTap: () => setState(() => _starredView = true),
-                ),
-                if (kept.isNotEmpty) ...[
-                  _Row(
-                    icon: 'image',
-                    label: 'Media and files',
-                    expanded: _mediaOpen,
-                    trailing: [
-                      _Count('${kept.length}'),
-                      AnimatedRotation(
-                        turns: _mediaOpen ? 0.25 : 0,
-                        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 180),
-                        child: TkIcon('chevron', size: 22, color: t.muted),
-                      ),
-                    ],
-                    onTap: () => setState(() => _mediaOpen = !_mediaOpen),
-                  ),
-                  if (_mediaOpen) _MediaAll(kept: kept, data: d) else _Thumbs(photos: kept.where((m) => m.attachment!.kind == 'photo').take(4).toList(), data: d),
-                ],
-              ],
-            ),
-          ),
-          if (manage) ...[
-            line,
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Row(
-                    icon: 'mute',
-                    label: 'Mute notifications',
-                    checked: c.muted,
-                    trailing: [_Switch(on: c.muted)],
-                    onTap: _busy ? null : () => _set({'muted': !c.muted}, c.muted ? 'Unmuted' : 'Muted'),
-                  ),
-                  _Row(
-                    icon: 'archive',
-                    label: c.archived ? 'Unarchive this chat' : 'Archive this chat',
-                    onTap: _busy ? null : () => _set({'archived': !c.archived}, c.archived ? 'Unarchived' : 'Archived'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          // Not connected: connecting (while no ask stands: its slip in the
-          // chat answers one), and blocking, in End link's place.
-          if (manage && c.connected == false && c.state == 'active' && d.chats.manage) ...[
-            line,
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if ((c.connect ?? '').isEmpty) _Row(icon: 'plus', label: 'Connect with ${c.name}', onTap: _busy ? null : () => _meet('Connect')),
-                  if (c.connect == 'requested') _Row(icon: 'close', label: 'Take back your ask to connect', onTap: _busy ? null : () => _meet('Withdraw')),
-                  if (c.connect == 'asked_us') _Row(icon: 'plus', label: 'Accept and connect with ${c.name}', onTap: _busy ? null : () => _meet('Accept')),
-                  _Row(icon: 'b-x-ring', label: 'Block ${c.name}', danger: true, onTap: _busy ? null : () => _meet('Block')),
-                ],
-              ),
-            ),
-          ],
-          if (manage) ...[
-            line,
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Row(icon: 'warn', label: 'Report ${c.name}', danger: true, onTap: _busy ? null : () => _report(link)),
-                  if (link != null && link.state == 'active' && c.connected != false && d.chats.manage)
-                    _Row(icon: 'unlink', label: 'End link with ${link.name}', danger: true, onTap: _busy ? null : () => _end(link)),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 }
 
-/// `.chat-info-head`: Close (or Back), the title; a line under it.
-class _Head extends StatelessWidget {
-  const _Head({required this.title, required this.back, required this.onTap});
-  final String title;
-  final bool back;
+/// The chat's starred messages, whole, each opening the thread at it.
+class _StarredPage extends StatelessWidget {
+  const _StarredPage({required this.list, required this.data, required this.onJump});
+  final List<LinkMessage> list;
+  final ConversationData data;
+  final ValueChanged<String> onJump;
+
+  @override
+  Widget build(BuildContext context) => TkOpen(
+    child: Builder(
+      builder: (context) => TkPageScreen(
+        title: 'Starred messages',
+        backLabel: 'Back to contact info',
+        children: [
+          if (list.isEmpty) const TkEmpty(mark: 'b-star', ring: true, title: 'Nothing starred in this chat', line: 'Open a message’s menu and choose Star.'),
+          if (list.isNotEmpty) TkPanel(inset: 64, children: [for (final m in list) _row(context, m)]),
+        ],
+      ),
+    ),
+  );
+
+  Widget _row(BuildContext context, LinkMessage m) {
+    final t = TkTheme.tokens(context);
+    final c = data.conv;
+    final who = m.kind == 'taskiem' ? 'Taskiem' : (m.mine ? 'You' : c.name);
+    final name = Text(who, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text));
+    final when = Text(whenWords(m.createdAt, data.chats.now()), style: tkText(size: 13, lineHeight: 1.4, color: t.muted));
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onJump(m.id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: switch (who) {
+                    'Taskiem' => ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 46, height: 46)),
+                    _ when m.mine => PersonFace(name: data.chats.auth.me?.tenantName ?? who, transport: data.chats.auth.transport, size: 46),
+                    _ => ChatAvatar(name: c.name, logo: c.logo ? data.chats.logo(c.business) : null, size: 46, letterSize: 17),
+                  },
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // The time at the line's end; under a long name, or
+                      // with large text, a line of its own.
+                      Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, children: [name, when]),
+                      const SizedBox(height: 2),
+                      Text(replyLine(m, c.name), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One item as a square, as a group's (group_media.dart): a photo cropped to
+/// fill it, or its icon and what it is on grey; it opens in the chat.
+class _Tile extends StatelessWidget {
+  const _Tile({required this.m, required this.data, required this.side, required this.onTap});
+  final LinkMessage m;
+  final ConversationData data;
+  final double side;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.border))),
-      child: Row(
-        children: [
-          TapArea(child: Semantics(
-            button: true,
-            label: back ? 'Back to contact info' : 'Close contact info',
-            onTap: onTap,
-            excludeSemantics: true,
-            child: TkPress(
-              onTap: onTap,
-              child: SizedBox(width: 36, height: 40, child: Center(child: TkIcon(back ? 'back' : 'close', size: 18, color: t.text))),
-            ),
-          )),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Semantics(header: true, child: Text(title, style: tkText(size: 16, weight: 600, color: t.text))),
+    final a = m.attachment!;
+    final look = TkLook.of(context);
+    final photo = a.kind == 'photo';
+    final what = photo ? 'Photo' : (a.kind == 'voice' ? 'Voice note' : attachmentLabel(a));
+    return Semantics(
+      button: true,
+      image: photo,
+      label: '$what from ${m.mine ? 'you' : data.conv.name}, open in the chat',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: side,
+            height: side,
+            color: look.soft,
+            child: photo
+                ? ListenableBuilder(
+                    listenable: data.chats.files,
+                    builder: (context, _) => switch (data.chats.files.of(m)) {
+                      final f? => Image.memory(f.bytes, fit: BoxFit.cover, gaplessPlayback: true),
+                      _ => const SizedBox.shrink(),
+                    },
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(6),
+                    // At large text a little smaller, not over the square.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: side - 12,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TkIcon(a.kind == 'voice' ? 'b-mic' : 'b-file', size: 24, stroke: 1.8, color: look.icon),
+                            const SizedBox(height: 4),
+                            Text(what, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tkText(size: 12, weight: 550, color: TkTheme.tokens(context).text)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// `.info-round`: a round icon with its word under it.
-class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.label, this.on = false, this.onTap});
-  final String icon;
-  final String label;
-  final bool on;
-  final VoidCallback? onTap;
+/// Every photo of the chat, three to a row, then every voice note, played
+/// here, and file, the newest first; a photo or a file opens in the chat.
+class _MediaPage extends StatelessWidget {
+  const _MediaPage({required this.kept, required this.data, required this.onJump});
+  final List<LinkMessage> kept;
+  final ConversationData data;
+  final ValueChanged<String> onJump;
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      button: true,
-      toggled: icon == 'pin' ? on : null,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final photos = kept.where((m) => m.attachment!.kind == 'photo').toList();
+    final rest = kept.where((m) => m.attachment!.kind != 'photo').toList();
+    return TkOpen(
+      child: Builder(
+        builder: (context) => TkPageScreen(
+          title: 'Media and files',
+          backLabel: 'Back to contact info',
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: on ? t.tint : t.panel2, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: TkIcon(icon, size: 22, color: on ? t.tintText : t.text),
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: tkText(size: 13, lineHeight: 1.2, color: t.text)),
+            if (photos.isNotEmpty)
+              TkSection(
+                title: 'Photos',
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+                    child: LayoutBuilder(
+                      builder: (context, box) => Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [for (final m in photos) _Tile(m: m, data: data, side: (box.maxWidth - 2 * 6) / 3, onTap: () => onJump(m.id))],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            if (rest.isNotEmpty) TkSection(title: 'Voice notes and files', inset: 56, children: [for (final m in rest) m.attachment!.kind == 'voice' ? _voice(context, m) : _file(m)]),
           ],
         ),
       ),
     );
   }
-}
 
-/// `.info-row`: an icon, the words, and what is on the right; 52 px.
-class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.label, this.trailing = const [], this.danger = false, this.checked, this.expanded, this.onTap});
-  final String icon;
-  final String label;
-  final List<Widget> trailing;
-  final bool danger;
-  final bool? checked;
-  final bool? expanded;
-  final VoidCallback? onTap;
+  String _who(LinkMessage m) => m.mine ? 'You' : data.conv.name;
 
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final ink = danger ? t.danger : t.text;
-    return Semantics(
-      button: checked == null,
-      toggled: checked,
-      expanded: expanded,
-      label: label,
-      enabled: onTap != null,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              TkIcon(icon, size: 22, color: danger ? t.danger : t.muted),
-              const SizedBox(width: 16),
-              Expanded(child: Text(label, style: tkText(size: 15, lineHeight: 1.2, color: ink))),
-              for (final w in trailing) ...[const SizedBox(width: 16), w],
-            ],
-          ),
+  Widget _file(LinkMessage m) => TkListRow(
+    title: attachmentLabel(m.attachment!),
+    titleLines: 2,
+    sub: '${_who(m)} · ${fileSize(m.attachment!.size)}',
+    subLines: 2,
+    icon: 'b-file',
+    trailing: TkEndWords(listTime(m.createdAt, data.chats.now())),
+    semanticsLabel: '${attachmentLabel(m.attachment!)}, ${fileSize(m.attachment!.size)}, from ${m.mine ? 'you' : data.conv.name}, open in the chat',
+    onTap: () => onJump(m.id),
+  );
+
+  Widget _voice(BuildContext context, LinkMessage m) {
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: TkTheme.tokens(context).muted);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            VoicePlayer(m: m, files: data.chats.files, label: m.mine ? 'Your voice note' : 'Voice note from ${data.conv.name}', width: box.maxWidth),
+            const SizedBox(height: 4),
+            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 10, children: [Text(_who(m), style: quiet), Text(whenWords(m.createdAt, data.chats.now()), style: quiet)]),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-/// `.info-count`: 14 px, muted, figures of one width.
-class _Count extends StatelessWidget {
-  const _Count(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Text(text, style: tkText(size: 14, lineHeight: 1.2, color: t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
-  }
-}
-
-/// `.info-switch`: 38 × 22, the knob 18 px; the accent when on.
-class _Switch extends StatelessWidget {
-  const _Switch({required this.on});
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final d = still ? Duration.zero : const Duration(milliseconds: 180);
-    return AnimatedContainer(
-      duration: d,
-      width: 38,
-      height: 22,
-      decoration: BoxDecoration(color: on ? t.accent : t.borderStrong, borderRadius: BorderRadius.circular(999)),
-      child: Stack(
-        children: [
-          AnimatedPositioned(
-            duration: d,
-            top: 2,
-            left: on ? 18 : 2,
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: t.panel,
-                shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 2)],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// `.info-thumbs`: the latest four photos, square, four to a row.
-class _Thumbs extends StatelessWidget {
-  const _Thumbs({required this.photos, required this.data});
-  final List<LinkMessage> photos;
-  final ConversationData data;
-
-  @override
-  Widget build(BuildContext context) {
-    if (photos.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final side = (box.maxWidth - 18) / 4;
-          return Row(
-            children: [
-              for (final m in photos) ...[
-                if (m != photos.first) const SizedBox(width: 6),
-                _Photo(m: m, data: data, width: side, height: side),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// A photo of the conversation, cropped to fill its box, 6 px corners.
-class _Photo extends StatelessWidget {
-  const _Photo({required this.m, required this.data, required this.width, required this.height});
-  final LinkMessage m;
-  final ConversationData data;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final files = data.chats.files;
-    return Semantics(
-      image: true,
-      label: m.mine ? 'Your photo' : 'Photo from ${data.conv.name}',
-      child: ListenableBuilder(
-        listenable: files,
-        builder: (context, _) {
-          final f = files.of(m);
-          return SizedBox(
-            width: width,
-            height: height,
-            child: f == null
-                ? null
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Image.memory(f.bytes, fit: BoxFit.cover, gaplessPlayback: true),
-                  ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// `.info-media-all`: every photo (three to a row, 96 px tall), voice
-/// note and file (each a row of its own), the newest first.
-class _MediaAll extends StatelessWidget {
-  const _MediaAll({required this.kept, required this.data});
-  final List<LinkMessage> kept;
-  final ConversationData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // `repeat(auto-fill, minmax(96px, 1fr))`, 8 px apart.
-          final cols = ((box.maxWidth + 8) / 104).floor().clamp(1, 99);
-          final w = (box.maxWidth - 8 * (cols - 1)) / cols;
-          // Grid placement: a file or a voice note takes a row of its own;
-          // photos fill the rows between.
-          final rows = <Widget>[];
-          var photos = <LinkMessage>[];
-          void flush() {
-            if (photos.isEmpty) return;
-            for (var i = 0; i < photos.length; i += cols) {
-              final run = photos.sublist(i, (i + cols).clamp(0, photos.length));
-              rows.add(
-                SizedBox(
-                  // The picture's 96 px and the line's descent under it.
-                  height: 101.69,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final m in run) ...[if (m != run.first) const SizedBox(width: 8), _Photo(m: m, data: data, width: w, height: 96)],
-                    ],
-                  ),
-                ),
-              );
-            }
-            photos = [];
-          }
-
-          for (final m in kept) {
-            final a = m.attachment!;
-            if (a.kind == 'photo') {
-              photos.add(m);
-              continue;
-            }
-            flush();
-            if (a.kind == 'voice') {
-              rows.add(
-                SizedBox(
-                  height: 59.69,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: VoicePlayer(m: m, files: data.chats.files, label: m.mine ? 'Your voice note' : 'Voice note from ${data.conv.name}', width: box.maxWidth),
-                  ),
-                ),
-              );
-            } else {
-              rows.add(
-                // Shown, not opened from here (it opens in the conversation).
-                Semantics(
-                  label: '${attachmentLabel(a)}, ${fileSize(a.size)}',
-                  excludeSemantics: true,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: t.panel2, borderRadius: BorderRadius.circular(8)),
-                    child: Row(
-                      children: [
-                        TkIcon('file', size: 22, color: t.text),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(attachmentLabel(a), style: tkText(size: 13, weight: 600, color: t.text))),
-                        const SizedBox(width: 8),
-                        Text(fileSize(a.size), style: tkText(size: 13, color: t.muted)),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }
-          }
-          flush();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: 8), rows[i]],
-            ],
-          );
-        },
       ),
     );
   }

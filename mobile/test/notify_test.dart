@@ -66,6 +66,11 @@ class FakeFirebase implements PushPlatform {
   bool cleared = false;
   @override
   Future<void> clearShown() async => cleared = true;
+  @override
+  int get draws => 1;
+  final gone = <String>[];
+  @override
+  Future<void> seen(String tag) async => gone.add(tag);
 }
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -97,11 +102,14 @@ class PushServer extends FakeServer {
   /// The side each push request was for.
   final sides = <String>[];
 
+  /// The person may see the business's money.
+  bool summary = false;
+
   List<Map<String, dynamic>> listOf(String side) => side == 'you' ? youDevices : devices;
 
   Map<String, dynamic> view(String side) => {
     'devices': [for (final d in listOf(side)) Map.of(d)..remove('token')],
-    'max': 10, 'kinds': side == 'you' ? ['you'] : pushKinds, 'browsers': true, 'phones': firebase, 'side': side,
+    'max': 10, 'kinds': side == 'you' ? ['you'] : pushKinds, 'browsers': true, 'phones': firebase, 'side': side, 'summary': summary && side != 'you',
   };
 
   /// /v1/me/push, by side.
@@ -362,6 +370,27 @@ void main() {
     expect(said, ['Cherry']);
   });
 
+  testWidgets('a phone that draws its own says so; opening a conversation, and coming back to it, clears its notification', (t) async {
+    final server = PushServer();
+    final (_, n, fb, _) = await signedIn(server);
+    await n.start();
+    await n.turnOn();
+    expect(server.calls.where((c) => c.method == 'PUT' && c.path == '/v1/me/push').map((c) => c.body!['draws']), [1, 1], reason: 'the business and You');
+    void awayAndBack() {
+      for (final a in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(a);
+      }
+    }
+
+    n.show('abc', fb);
+    expect(fb.gone, ['abc']);
+    awayAndBack();
+    expect(fb.gone, ['abc', 'abc'], reason: 'what came while it was away goes');
+    n.unshow(fb);
+    awayAndBack();
+    expect(fb.gone, hasLength(2), reason: 'nothing open, nothing cleared');
+  });
+
   test('Android’s "Don’t allow" (it may ask again): nothing is turned on, and it is said', () async {
     final server = PushServer();
     final (_, n, _, _) = await signedIn(server, fb: FakeFirebase()..allowed = PushPermission.notAsked);
@@ -556,7 +585,7 @@ void main() {
       t.view.physicalSize = const Size(390, 2400);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final server = PushServer();
+      final server = PushServer()..summary = true;
       late PhoneNotifications n;
       await t.runAsync(() async {
         final (_, nn, _, _) = await signedIn(server);
@@ -573,6 +602,21 @@ void main() {
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }
+      // The morning's money, off until turned on, kept as others change;
+      // and what no switch turns off.
+      expect(find.text(alwaysTold), findsOneWidget);
+      expect(find.text('Daily money summary'), findsOneWidget);
+      expect(n.mine!.kinds, isNot(contains(summaryKind)));
+      await t.runAsync(() async {
+        await n.setKind(summaryKind, true);
+        await n.setKind('approvals', false);
+      });
+      expect(n.mine!.kinds, allOf(contains(summaryKind), isNot(contains('approvals'))));
+      await t.runAsync(() async {
+        await n.setKind(summaryKind, false);
+        await n.setKind('approvals', true);
+      });
+      expect(n.mine!.kinds, pushKinds);
       server.devices.add({'id': 'd90', 'token': 'x', 'kind': 'web', 'platform': 'web', 'label': 'Chrome on Windows', 'preview': true, 'kinds': pushKinds, 'created_at': '2026-11-10T10:00:00Z'});
       server.youDevices.add({'id': 'd91', 'token': 'y', 'kind': 'fcm', 'platform': 'ios', 'label': 'Ada’s iPhone', 'preview': true, 'kinds': ['you'], 'created_at': '2026-11-10T10:00:00Z'});
       await t.runAsync(() async {

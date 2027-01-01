@@ -471,7 +471,16 @@ func TestSecondProofs(t *testing.T) {
 	if st, _ := two.do("POST", "/v1/me/phone/verify", map[string]any{"code": newCode, "old_code": "000000"}); st != 401 {
 		t.Fatalf("a wrong old code: %d", st)
 	}
+	// Whoever's phone is told: the change is.
+	fb := newFakeFirebase(t)
+	w.srv.Push = firebaseSender(t, fb)
+	const phoneToken = "fGx1:APA91bH_ada-number-aaaaaaaaaaaaa"
+	drawsOn(t, two, phoneToken)
 	two.must(200, "POST", "/v1/me/phone/verify", map[string]any{"code": newCode, "old_code": oldCode})
+	pushSettle(t, w.srv)
+	if d := lastDrawn(t, fb, phoneToken); d["title"] != "Your phone number was changed" || d["more"] != "Your other phones are signed out" {
+		t.Fatalf("told: %v", d)
+	}
 	if me := two.must(200, "GET", "/v1/me", nil); me["user"].(map[string]any)["phone"] != newer {
 		t.Fatalf("the phone: %v", me["user"])
 	}

@@ -84,7 +84,7 @@ When a linked supplier sends you an invoice, it arrives as a **bill**: under **B
 
 If a bill is wrong, press **Query this bill** and say why. A queried bill is not paid by itself and not reminded until the supplier settles the query, as it stands or with an amount off.
 
-Your morning summary says **Bills due** when any are due within three days or overdue; *bills due* in chat lists them. When a supplier reminds you of a bill, the reminder comes with **Pay**.
+Your morning summary says **Bills due** when any are due within three days or overdue; *bills due* in chat lists them. Your phone also says so at 9 in the morning: a bill the day before it is due, then once if it is late ([what you are told](on-your-phone.md#what-you-are-told)). When a supplier reminds you of a bill, the reminder comes with **Pay**.
 
 ## Orders from a linked supplier
 

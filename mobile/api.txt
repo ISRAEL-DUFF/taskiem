@@ -16,6 +16,7 @@ me
 logout
 listDevices
 removeDevice
+signOutOthers
 listBusinesses
 switchBusiness
 # Start a business or workflows (taskiem-for-everyone §18)

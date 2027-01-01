@@ -534,7 +534,8 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-info', "Mama Tunde's Market"),
     drive: (t) async {
       await _contact(t);
-      await t.tap(find.bySemanticsLabel('Media and files'));
+      await t.scrollUntilVisible(find.text('See all'), 200);
+      await t.tap(find.text('See all'));
       await _loaded(t);
     },
   ),
@@ -542,7 +543,8 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-info', "Mama Tunde's Market"),
     drive: (t) async {
       await _contact(t);
-      await t.tap(find.bySemanticsLabel('Starred messages'));
+      await t.scrollUntilVisible(find.text('Starred messages'), 200);
+      await t.tap(find.text('Starred messages'));
       await t.pumpAndSettle();
     },
   ),
@@ -620,7 +622,7 @@ final screens = <String, Screen>{
 const appsOwnLook = {
   'chat-bayo', 'chat-deal', 'chat-deal-counter', 'chat-tag', 'chat-tag-hash', 'chat-tagged',
   // The chat in the app's own look (docs/spec/mobile-app-look.md, "The chat").
-  'chat-attach', 'chat-caption', 'chat-delete', 'chat-files', 'chat-files-end', 'chat-head-menu', 'chat-info-media', 'chat-long',
+  'chat-attach', 'chat-caption', 'chat-delete', 'chat-files', 'chat-files-end', 'chat-head-menu', 'chat-info', 'chat-info-media', 'chat-info-starred', 'chat-long',
   'chat-menu', 'chat-order', 'chat-order-review', 'chat-pick', 'chat-product', 'chat-reply', 'chat-sell', 'chat-taskiem',
   'chat-taskiem-approval', 'chat-taskiem-approve', 'chat-taskiem-cards', 'chat-taskiem-page', 'chat-tool-sheet', 'chat-tools', 'chat-tunde',
   'chats', 'chats-customers', 'chats-search', 'chats-starred', 'customer-chidi',

@@ -384,14 +384,6 @@ class ComposerState extends State<Composer> {
   String _shown = '';
   String _kept = '';
 
-  /// The words' most lines: at large text on a short phone fewer, or Send
-  /// would be under the keyboard.
-  int _lines(TextStyle style) {
-    final room = MediaQuery.sizeOf(context).height - KeyboardRoom.heightOf(context);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-    return (room * 0.45 / line).floor().clamp(2, 6);
-  }
-
   /// Delete with nothing typed after the tool: the tool goes, as a word would.
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     final tools = widget.tools;
@@ -759,7 +751,7 @@ class ComposerState extends State<Composer> {
                                 controller: controller,
                                 focusNode: _box,
                                 minLines: 1,
-                                maxLines: finds ? 1 : _lines(style),
+                                maxLines: finds ? 1 : _mostLines(context, style),
                                 maxLength: 4000,
                                 buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                                 textCapitalization: finds ? TextCapitalization.none : TextCapitalization.sentences,
@@ -948,6 +940,124 @@ class ComposerState extends State<Composer> {
       ),
     );
   }
+}
+
+/// The message box where only words are sent (a question to Taskiem's team):
+/// the chat's box with its round Send, no tools, files or voice notes.
+class WordsComposer extends StatefulWidget {
+  const WordsComposer({super.key, required this.text, required this.onSend, required this.bottom, this.label = 'Message', this.most = 4000, this.busy = false, this.wrong});
+  final TextEditingController text;
+  final VoidCallback onSend;
+
+  /// The phone's own inset at the bottom (its gesture bar).
+  final double bottom;
+
+  /// What a screen reader calls the box.
+  final String label;
+
+  /// The most letters it takes.
+  final int most;
+
+  /// Sending: Send waits.
+  final bool busy;
+
+  /// Why it was not sent, in the box's top.
+  final String? wrong;
+
+  @override
+  State<WordsComposer> createState() => _WordsComposerState();
+}
+
+class _WordsComposerState extends State<WordsComposer> {
+  final _box = FocusNode(debugLabel: 'The message box');
+  static const _still = AlwaysStoppedAnimation<double>(0);
+
+  @override
+  void dispose() {
+    _box.dispose();
+    super.dispose();
+  }
+
+  /// Send; with nothing written, the caret in the box.
+  void _send() => widget.text.text.trim().isEmpty ? _box.requestFocus() : widget.onSend();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final style = tkText(size: 15.5, lineHeight: 1.4, color: t.text);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(8, 8, 8, 12 + widget.bottom),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 46),
+              decoration: BoxDecoration(color: boxColor(context), borderRadius: BorderRadius.circular(23), boxShadow: _lift),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  BoxTop(children: [if (widget.wrong case final w?) _Wrong(w, mic: false)]),
+                  TapField(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Semantics(
+                          label: widget.label,
+                          textField: true,
+                          child: TextField(
+                            controller: widget.text,
+                            focusNode: _box,
+                            minLines: 1,
+                            maxLines: _mostLines(context, style),
+                            maxLength: widget.most,
+                            buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                            textCapitalization: TextCapitalization.sentences,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: TextInputAction.newline,
+                            cursorColor: t.text,
+                            showCursor: !TkField.debugHideCaret,
+                            style: style,
+                            decoration: InputDecoration.collapsed(hintText: 'Message', hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          TapArea(
+            child: Semantics(
+              button: true,
+              enabled: !widget.busy,
+              label: widget.busy ? 'Sending…' : 'Send',
+              child: TkPress(
+                onTap: widget.busy ? null : _send,
+                child: AnimatedOpacity(
+                  opacity: widget.busy ? 0.5 : 1,
+                  duration: tkStill(context) ? Duration.zero : const Duration(milliseconds: 160),
+                  child: const _Round(icon: 'arrow-up', held: false, level: _still, slid: _still),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The box's most lines: at large text on a short phone fewer, or Send
+/// would be under the keyboard.
+int _mostLines(BuildContext context, TextStyle style) {
+  final room = MediaQuery.sizeOf(context).height - KeyboardRoom.heightOf(context);
+  final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+  return (room * 0.45 / line).floor().clamp(2, 6);
 }
 
 /// The box's ground: white, and in the dark the paper's, so it shows on

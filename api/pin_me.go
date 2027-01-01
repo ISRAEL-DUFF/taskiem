@@ -248,10 +248,16 @@ func (s *Server) putMePin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	was, err := s.waPinInfo(r.Context(), p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, p.UserID, hashPassword(req.Pin)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, pinSaid(was.Set), whereWhen(r), "")
 	if err := s.auditEverywhere(r.Context(), p.UserID, "pin.set", map[string]any{"via": via, "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return

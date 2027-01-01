@@ -314,6 +314,7 @@ func (s *Server) claimSetAside(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellNewSignin(w, r, *user, req.Bearer)
 	if err := ops.Audit(ctx, s.Store.Pool, "phone-signin", "person.set_aside_claimed", user.String(), map[string]any{"ip": clientIP(r)}); err != nil {
 		s.Logger.Error("an account set aside was taken back: not recorded", "err", err)
 	}

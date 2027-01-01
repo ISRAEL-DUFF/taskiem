@@ -4,6 +4,7 @@ import {
   claimMessage,
   decideNotify,
   notifyLine,
+  unmarked,
   type NotifyInput,
 } from "./chatNotify";
 
@@ -17,6 +18,21 @@ const input = (o: Partial<NotifyInput> = {}): NotifyInput => ({
   permission: "granted",
   now: NOW,
   ...o,
+});
+
+describe("unmarked", () => {
+  it.each([
+    ["*Rivers Foods* ordered 3 bags", "Rivers Foods ordered 3 bags"],
+    ["*_Now_* and ~later~ `INV-1`", "Now and later INV-1"],
+    ["**Paid** (*₦5,000*)", "Paid (₦5,000)"],
+    ["2*3*4, my_file_name, ****1234", "2*3*4, my_file_name, ****1234"],
+    ["*one* *two*", "one two"],
+  ])("%s", (from, to) => expect(unmarked(from)).toBe(to));
+
+  it("goes from a message's line", () =>
+    expect(notifyLine({ kind: "text", body: "*Rice* is back" })).toBe(
+      "Rice is back",
+    ));
 });
 
 describe("notifyLine", () => {

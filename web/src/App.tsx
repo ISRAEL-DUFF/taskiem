@@ -42,7 +42,7 @@ import {
   YouApp,
 } from "./pages/You";
 import { BusinessWalletPage } from "./pages/Wallet";
-import { AccountDeleted } from "./pages/YouAccount";
+import { AccountDeleted, SecurePage } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
 import { HelpCase, HelpPage } from "./pages/Help";
@@ -151,6 +151,7 @@ import { SchoolAccountsPage } from "./pages/SchoolAccounts";
 import { SchoolPaymentsPage } from "./pages/SchoolPayments";
 import { SchoolReceiptsPage } from "./pages/SchoolReceipts";
 import { SchoolDebtorsPage } from "./pages/SchoolDebtors";
+import { RatingsPage } from "./pages/Ratings";
 import { WhoOwesPage } from "./pages/WhoOwes";
 import {
   GateHome,
@@ -994,6 +995,7 @@ function SignedIn() {
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
                     <Route path="/support-access" element={<SupportAccess />} />
                     <Route path="/you/help" element={<HelpPage />} />
+                    <Route path="/you/settings/secure" element={<SecurePage />} />
                     <Route path="/you/help/:id" element={<HelpCase />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
@@ -1295,6 +1297,7 @@ function SignedIn() {
                       path="/settings/customers"
                       element={<CustomerChatSettings />}
                     />
+                    <Route path="/ratings" element={<RatingsPage />} />
                     <Route
                       path="/settings/discover"
                       element={<DiscoverSettings />}

@@ -218,6 +218,7 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 		return
 	default:
 		out["tenants"] = sess.tenants
+		s.tellNewSignin(w, r, user, req.Bearer)
 		s.deliverSession(w, req.Bearer, sess.token, out)
 	}
 	writeJSON(w, http.StatusOK, out)

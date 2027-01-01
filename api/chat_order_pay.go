@@ -129,7 +129,11 @@ func (s *Server) tellToPay(ctx context.Context, t links.Told, x *payTold, link s
 			_, body := say(s.chooseLang(ctx, t.Tenant, webAddr(u), "").Tag)
 			s.keepHistoryAbout(ctx, t.Tenant, u, "web", false, "text", body, nil, historyAbout{PurchaseKind: purchasePay, PurchaseIDs: []uuid.UUID{t.Purchase}})
 		}
-		s.tellPeopleSent(unkept(ctx), t.Tenant, func(pgx.Tx) ([]uuid.UUID, error) { return users, nil }, "order:"+t.Reference+":"+t.Event, link, say, buttons, sent)
+		tellCtx := unkept(ctx)
+		if look, ok := orderLook(words, x.push(orderPush{from: t.From, names: strings.Join(names, ", "), reference: t.Reference, face: t.FromTenant, link: link})); ok {
+			tellCtx = withLook(tellCtx, look)
+		}
+		s.tellPeopleSent(tellCtx, t.Tenant, func(pgx.Tx) ([]uuid.UUID, error) { return users, nil }, "order:"+t.Reference+":"+t.Event, link, say, buttons, sent)
 	}
 	tell(payers, "order.link.to_pay", buttons)
 	words := "order.link.to_pay_asked"

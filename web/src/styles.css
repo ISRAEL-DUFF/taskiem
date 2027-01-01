@@ -1661,6 +1661,12 @@ th { background: var(--panel-2); }
 .hero-tag { font-size: 12px; font-weight: 700; background: var(--brand-dark); color: var(--brand-dark-text); border-radius: 999px; padding: 3px 10px; }
 .hero-amount { font-size: 40px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .hero-sub { margin: 0; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+/* Ratings: the average with its stars; a rating's words. */
+.ratings-hero .oc-stars svg { width: 20px; height: 20px; color: rgba(255, 255, 255, 0.45); }
+.ratings-hero .oc-stars { margin: 2px 0 6px; }
+/* Report is quiet, its word level with the words over it. */
+.rating-report { margin-left: -14px; }
+.rated-words { margin: 6px 0 4px; color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
 .hero-bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); margin-top: 14px; overflow: hidden; }
 .hero-bar span { display: block; height: 100%; border-radius: inherit; background: var(--brand-dark); }
 .hero-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.16); }

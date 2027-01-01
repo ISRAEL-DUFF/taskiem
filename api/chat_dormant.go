@@ -179,6 +179,7 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 			return screen(wrong)
 		}
 		audit("whatsapp.pin.set", map[string]any{"via": "chat"})
+		s.tellAccount(ctx, user, pinSaid(false), atNow("WhatsApp"), "")
 		return finish("done", "Your chat PIN is set. Keep it to yourself: it proves this chat is yours.")
 	}
 	t, err := s.tryPin(ctx, user, pin)

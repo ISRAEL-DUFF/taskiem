@@ -29,6 +29,8 @@ class TaskiemApplication : Application() {
             "orders" to "Orders and money",
             "approvals" to "Approvals",
             "alerts" to "Alerts",
+            // The morning's money, off until turned on in Settings.
+            "summary" to "Daily money summary",
             // A business answering the person's own chat (You).
             "you" to "Chats with businesses",
             // Chats with people (people-chatting §13): a person's message,
@@ -39,12 +41,16 @@ class TaskiemApplication : Application() {
             // mention), and an invite to a group.
             "group" to "Groups",
             "group_invite" to "Invites to groups",
+            // The person's own wallet and sign-ins (Notes.kt): quieted apart
+            // from chats.
+            "money" to "Your money",
+            "security" to "Your account and security",
         )
 
         fun makeChannels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             for ((id, name) in CHANNELS) {
-                val importance = if (id == "alerts") NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
+                val importance = if (id == "alerts" || id == "summary") NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
                 manager.createNotificationChannel(NotificationChannel(id, name, importance).apply { setShowBadge(true) })
             }
         }
@@ -55,10 +61,14 @@ class TaskiemApplication : Application() {
             if (values == null) {
                 edit.clear()
             } else {
-                for (k in listOf("api_key", "app_id", "project_id", "sender_id")) edit.putString(k, values[k])
+                for (k in listOf("api_key", "app_id", "project_id", "sender_id", "server")) edit.putString(k, values[k])
             }
             edit.apply()
         }
+
+        /** The server the app talks to (lib/app/config.dart), once it has been opened. */
+        fun server(context: Context): String? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("server", null)?.trimEnd('/')?.ifEmpty { null }
 
         fun startFirebase(context: Context) {
             try {
