@@ -43,7 +43,7 @@ Numbered S1 to S12 below, left to right, top to bottom.
 
 ### 3.2 iswallet's
 
-iswallet is the founder's own group's company, so these can be asked directly. **W1 to W3 decide the shape of phase 1: no real money is collected before they are answered.**
+Written out for sending in [the letter to iswallet](../integrations/iswallet-questions-2027-01-02-pay-together.md) (not sent yet). iswallet is the founder's own group's company, so these can be asked directly. **W1 to W3 decide the shape of phase 1: no real money is collected before they are answered.**
 
 | # | Question | Why it matters |
 | --- | --- | --- |
@@ -51,8 +51,9 @@ iswallet is the founder's own group's company, so these can be asked directly. *
 | W2 | In law, **whose money** is it while it waits, and how long may it wait? Is a limit on amount or days needed? | It decides the words on S5 and the 7 days of Q5. A lawyer confirms it with iswallet's compliance |
 | W3 | When the person whose identity opened it **leaves the building**, how is it moved to another? | Buildings change caretakers |
 | W4 | What **tier** does the group's wallet start on? | See the limit below |
-| W5 | How much is the electricity **fee**, and is it on the plan or biller (`fee_kobo`)? | Already open in [bills §10](bills-airtime.md). Without it the exact light bought is not known before paying |
-| W6 | Are the bills aggregator's keys set and its **float** funded for electricity? | Airtime and data work. Electricity must be confirmed on a real meter before this ships |
+| W5 | How much will the electricity **fee** be, and will it be on the plan (`fee_kobo`)? | None is charged today; one is coming ([21 December](../integrations/iswallet-answers-2026-12-21-bills.md) §3). The ₦100 drawn is an example. Without it the exact light bought is not known before paying |
+| W6 | Is electricity ready for real customers, and its **float** funded and watched? | Airtime and data work. Electricity must be confirmed on a real meter before this ships |
+| W7 | Does a payment now carry the **token**? | On 21 December it did not: "please don't promise customers an on-screen token". **S8 cannot ship without it** |
 
 **The limit that bites.** A new wallet is `TIER_1`: **₦50,000 in one payment, and in a day**. Bills count towards it, as payouts do; wallet to wallet is held to the one-payment limit only. So each ₦6,000 comes in freely, but a ₦60,000 light bill **could not be bought** from a new group wallet. The next tier is ₦200,000 in one payment and ₦300,000 a day for a person's type of wallet, and ₦500,000 and ₦1,000,000 for a business's type ([iswallet's answers §0.3](../integrations/iswallet-answers-2026-10-05.md)).
 
@@ -153,7 +154,7 @@ A move between states is one statement on the locked row. The last share landing
 
 ### 5.6 Complete: to a meter (S8)
 
-It is bought at once, with no second yes, because the money can only become light on the meter everyone saw. The amount bought is the whole less the fee. The token is on the card, with Copy, for the members; it is sealed in the database as in Bills.
+It is bought at once, with no second yes, because the money can only become light on the meter everyone saw. The amount bought is the whole less the fee. The token is on the card, with Copy, for the members (once iswallet returns it, W7); it is sealed in the database as in Bills.
 
 Shown while it goes: "Buying the light". iswallet settles a waiting purchase within 30 minutes. Refused, and the money returned to the group's wallet: the state is `stuck`, with Try again and Give the money back.
 
@@ -284,7 +285,7 @@ Each is merged by itself behind a switch (`together`, off), and is useful or saf
 
 | Phase | Builds | Done when |
 | --- | --- | --- |
-| **0. Answers** | Q4 and Q6, W1 to W6, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted; electricity has bought a real token on a real meter |
+| **0. Answers** | Q4 and Q6, W1 to W7, a lawyer's word on W2, and the decision written (the next free number in `docs/decisions/`) | The decision is accepted; electricity has bought a real token on a real meter |
 | **1. The group's money** | Kind `group`, the wallet, the ledger, in and back and nothing else | In the sandbox: open, pay in from three wallets, give back. Killed at every step, no kobo is lost or doubled |
 | **2. Light** | Units, S1 to S8, S10, reminders, phone and web | Seven test people in one group buy one real token, and a second bill left short goes back whole |
 | **3. People** | Bank and wallet payees, the quote's photo, two yeses (S9) | A repair is paid, and the asker alone cannot pay themselves |
