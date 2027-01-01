@@ -213,15 +213,31 @@ class AppShareView extends StatelessWidget {
   }
 }
 
+/// What is being asked of the server now: a second press of it asks nothing.
+/// Held only till the answer, never while a sheet or a page is open (one let
+/// go with its session would never end, and the button would stay dead).
+final _going = <String>{};
+
+Future<T> _asking<T>(String key, Future<T> Function() ask) async {
+  _going.add(key);
+  try {
+    return await ask();
+  } finally {
+    _going.remove(key);
+  }
+}
+
 /// A button of an app's card in a chat pressed: added first when they have
 /// not, then asked as them, in their Taskiem chat.
 Future<void> pressAppShare(BuildContext context, Auth auth, {String? chat, String? group, required String message, required int button, DateTime Function()? now}) async {
-  final api = AppsApi(auth);
+  final going = 'press $message $button';
+  if (_going.contains(going)) return;
+  Future<PersonApp?> press() => _asking(going, () => AppsApi(auth).pressShare(chat: chat, group: group, message: message, button: button));
   try {
-    var add = await api.pressShare(chat: chat, group: group, message: message, button: button);
+    var add = await press();
     if (add != null) {
       if (!context.mounted || await addApp(context, auth, add) == null) return;
-      add = await api.pressShare(chat: chat, group: group, message: message, button: button);
+      add = await press();
     }
     if (add == null && context.mounted) await tkPush<void>(context, YouTaskiemScreen(auth: auth, now: now));
   } on Object catch (e) {
@@ -269,8 +285,10 @@ class AppOffer extends StatelessWidget {
 /// Adds the app [handle] of a business from its chat, and shows it in their
 /// Taskiem chat. Whether it is added now.
 Future<bool> addOfferedApp(BuildContext context, Auth auth, String handle, {Prefs? prefs, DateTime Function()? now}) async {
+  final going = 'add $handle';
+  if (_going.contains(going)) return false;
   try {
-    final app = await AppsApi(auth).find(handle);
+    final app = await _asking(going, () => AppsApi(auth).find(handle));
     if (!context.mounted) return false;
     if (!app.added && await addApp(context, auth, app) == null) return false;
     if (context.mounted) unawaited(tkPush<void>(context, YouTaskiemScreen(auth: auth, prefs: prefs, now: now)));

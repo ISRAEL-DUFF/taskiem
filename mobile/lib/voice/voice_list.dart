@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../app/this_year.dart';
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show clock, dayLabel, whenWords;
 import '../kit/filters.dart' show TkAnswers, TkChoiceChips;
@@ -580,7 +581,7 @@ String voiceWhen(DateTime d, DateTime now) => dayLabel(d, now) == 'Today' ? cloc
 
 /// A day's heading: "Today", "Tuesday", "2 November", the year only when it
 /// is not this one.
-String voiceDay(DateTime d, DateTime now) => dayLabel(d, now).replaceFirst(RegExp(' ${now.toLocal().year}\$'), '');
+String voiceDay(DateTime d, DateTime now) => dayLabel(d, now).replaceFirst(RegExp(' ${thisYear(now.toLocal())}\$'), '');
 
 /// One voice note as a row, as drawn: what it became, the words heard (whole
 /// on its own page), the time at its end; under the time who said it when not

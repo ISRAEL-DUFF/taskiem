@@ -70,6 +70,7 @@ app_requests.ended_at
 app_requests.id
 app_requests.input
 app_requests.kind
+app_requests.language
 app_requests.needs
 app_requests.person_id
 app_requests.reads
@@ -77,6 +78,7 @@ app_requests.run_id
 app_requests.state
 app_requests.tenant_id
 app_requests.tries
+app_requests.why
 approval_decisions.run_id
 approvals.run_id
 audit_anchors.anchored_at
@@ -2778,13 +2780,14 @@ link_refunds.entry_id
 link_refunds.reason
 link_refunds.amount_kobo
 link_refunds.status
+app_payments.gave_up_at
 app_payments.id
-app_payments.tenant_id
 app_payments.person_id
 app_payments.state
 app_payments.tell_next_at
+app_payments.tenant_id
 app_payments.told_at
-app_payments.gave_up_at
+app_payments.why
 app_payment_refunds.id
 app_payment_refunds.tenant_id
 app_payment_refunds.state
@@ -2795,6 +2798,11 @@ business_apps.some_share
 business_apps.closes_on
 business_apps.in_chats
 business_apps.on_whatsapp
+business_apps.closed_now_at
+business_apps.licence
+business_apps.look_again
+business_app_versions.decided_at
+business_app_versions.decided_note
 app_customers.closing_told
 app_listings.tenant_id
 app_listings.wanted

@@ -190,7 +190,7 @@ test("finding and adding an app inside Telegram, and a page open too long", asyn
     return r.fulfill(json({ messages: [said(7, HOME)] }));
   });
   await page.route(`**/v1/me/app-cards/${said(7, HOME).id}`, (r) => r.fulfill(json({ message: said(7, HOME) })));
-  await page.route("**/v1/me/apps/gorro/home", (r) => (added ? r.fulfill(json({ card: HOME })) : r.fulfill(json({ error: "You have not added that app." }, 404))));
+  await page.route("**/v1/me/apps/gorro/home", (r) => (added ? r.fulfill(json({ card: HOME })) : r.fulfill(json({ error: "Add this app first." }, 409))));
   await page.goto(`/tg/apps?find=1${opened()}`);
   await expect(page.getByTestId("found-app")).toBeVisible();
   await look(page, "find");

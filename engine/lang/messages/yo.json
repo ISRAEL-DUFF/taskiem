@@ -14895,6 +14895,42 @@
     "wa.app.go_on_here": {
       "text": "Ó ti ṣetán. Yẹ̀ ẹ́ wò kí o sì tẹ PIN rẹ sínú fọ́ọ̀mù.",
       "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Ẹnìkan kọ̀wé sí Taskiem lórí {chat}, láti nọ́mbà fóònù rẹ.\n\nṢé ìwọ ni? Tí o bá sọ pé Bẹ́ẹ̀ ni, ìjíròrò yẹn lè ṣe ohun tí o lè ṣe nínú Taskiem. Sọ Bẹ́ẹ̀ ni nìkan tí ìwọ fúnra rẹ bá kọ̀wé níbẹ̀ báyìí.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Ṣé WhatsApp rẹ nìyí?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Ẹnìkan fẹ́ lo Taskiem rẹ láti WhatsApp. Ṣí Taskiem láti sọ bẹ́ẹ̀ ni tàbí bẹ́ẹ̀ kọ́.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "Ó parí: a ti so nọ́mbà WhatsApp yẹn mọ́ Taskiem rẹ. O lè yọ ọ́ nígbàkigbà lábẹ́ Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "Ó ti pẹ́ jù, tàbí a ti dáhùn rẹ̀. Tún kọ̀wé sí Taskiem lórí WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Àkọọ́lẹ̀ Taskiem rẹ ní nọ́mbà WhatsApp mìíràn tí a so mọ́ ọn. Kọ́kọ́ yọ ọ́: wọlé kí o sì ṣí {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "Passkey ni o fi ń ṣí àkọọ́lẹ̀ rẹ, nítorí náà so WhatsApp láti ibẹ̀: wọlé, ṣí {where}, kí o sì fi nọ́mbà yìí kún un lábẹ́ WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "A ti so nọ́mbà WhatsApp yìí mọ́ àkọọ́lẹ̀ Taskiem mìíràn. Kọ́kọ́ yọ ọ́ níbẹ̀.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "Ìyẹn jọ PIN. A kò lò ó, a kò fi ránṣẹ́ sí ẹnikẹ́ni, a kò sì tọ́jú rẹ̀. A kì í tẹ PIN nínú ìjíròrò: ojú ewé PIN tó ń ṣí nígbà tí a bá nílò rẹ̀ nìkan ni.",
+      "reviewed": false
     }
   }
 }

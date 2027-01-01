@@ -74,6 +74,16 @@ func TestBusinessAppSample(t *testing.T) {
 		t.Fatalf("the check: %s", toJSON(got))
 	}
 	w.live(t)
+	// A test is answered from made-up data, never a real member's.
+	try := func(phone string, want string) {
+		t.Helper()
+		got := w.owner.must(200, "POST", "/v1/app/try", map[string]any{"command": "home", "phone": phone})
+		if s := toJSON(got["answer"]); !strings.Contains(s, want) || strings.Contains(s, "₦40,000") {
+			t.Fatalf("tried for %q: %v", phone, got)
+		}
+	}
+	try("", "₦25,000")
+	try("+2348031234567", "₦25,000")
 
 	tolu, person, _, _ := w.person(t, "+2348031234567")
 	w.pin(t, person)

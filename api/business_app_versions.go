@@ -182,6 +182,7 @@ func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version := 0
+	var doc *bizapps.Document
 	err := s.tx(r, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
@@ -212,6 +213,13 @@ func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 			if err := appGoLiveTx(ctx, tx, p.TenantID, version, p.Actor()); err != nil {
 				return err
 			}
+			if req.To == "everyone" {
+				vs, err := appVersions(ctx, tx, p.TenantID, `state = 'live'`)
+				if err != nil || len(vs) == 0 {
+					return errors.Join(err, errConflict)
+				}
+				doc = vs[0].Doc
+			}
 		}
 		return auditTx(r, tx, "app.rollout", "app", map[string]any{"version": version, "to": req.To})
 	})
@@ -219,7 +227,8 @@ func (s *Server) rollOutBusinessApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if req.To == "everyone" {
+	if doc != nil {
+		s.background(ctx, "app to git", func(ctx context.Context) { s.proposeAppToGit(ctx, p.TenantID, version, doc, p.Actor()) })
 		s.background(ctx, "app rolled out", func(ctx context.Context) {
 			s.tellOwnersGood(ctx, p.TenantID, "Your app changed", fmt.Sprintf("Version %d is with everyone now.", version), "/app")
 		})
@@ -258,6 +267,7 @@ func (s *Server) backBusinessApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var probs []bizapps.Problem
+	var old appVersionRow
 	err := s.tx(r, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, p.TenantID, true)
 		if err != nil {
@@ -277,7 +287,7 @@ func (s *Server) backBusinessApp(w http.ResponseWriter, r *http.Request) {
 		if len(lives) == 0 || len(olds) == 0 {
 			return fmt.Errorf("%w: that version was never live, or is live now", errConflict)
 		}
-		old := olds[0]
+		old = olds[0]
 		if why := appBackWhy(lives[0].Doc, old.Doc); why != "" {
 			return fmt.Errorf("%w: that version has another word, address or PIN key. Write it again and publish", errConflict)
 		}
@@ -325,6 +335,7 @@ func (s *Server) backBusinessApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.background(ctx, "app to git", func(ctx context.Context) { s.proposeAppToGit(ctx, p.TenantID, old.Version, old.Doc, p.Actor()) })
 	s.background(ctx, "app back", func(ctx context.Context) {
 		s.tellOwnersAt(ctx, p.TenantID, "Your app went back", fmt.Sprintf("Version %d answers everyone again.", req.Version), "/app")
 	})
@@ -480,8 +491,8 @@ func (s *Server) appToday() time.Time {
 }
 
 // RunAppClosings closes the apps whose last day is over, and, between 7 am
-// and 9 pm, tells people which close and which do not after all; how many
-// people it told.
+// and 9 pm, tells people which close, which were closed at once and which do
+// not close after all; how many people it told.
 func (s *Server) RunAppClosings(ctx context.Context) (int, error) {
 	today := s.appToday()
 	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_app_closings_over($1)`, today)
@@ -576,7 +587,11 @@ func (s *Server) tellAppClosing(ctx context.Context, d appClosingDue) (bool, err
 	card := newAppCard(a)
 	card.View, card.Help = "staying", &a.Doc.Help
 	title := a.Doc.Name + " is not closing its app"
-	if d.On != nil {
+	switch {
+	case strOr(d.Told) == "closed":
+		card = newAppCard(a).off(a)
+		title = a.Doc.Name + " has closed its app"
+	case d.On != nil:
 		card.View = "closing"
 		title = a.Doc.Name + " closes its app on " + appDay(card.ClosesOn)
 	}

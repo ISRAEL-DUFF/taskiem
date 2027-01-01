@@ -38,7 +38,7 @@ Taskiem-Signature: t=1799229720,v1=<64 hex digits>
 | `customer.name`, `phone`, `phone_verified_at`, `email`, `wallet_account` | Only what you asked to see and the person agreed to. They can take each one back, and may not have it at all, so any of them can be missing: say so with `sorry`. `wallet_account` is an object: `number`, `bank`, `name` |
 | `customer.account` | Your own number for them, once they [brought an account](#an-account-they-already-have) |
 | `turn`, `first`, `pin`, `link` | [More than one turn](#more-than-one-turn) |
-| `mode` | `live`, or `test` for your own tries and our checks. Change nothing real in `test` |
+| `mode` | `live`, or `test` for your own tries and our checks. In `test` change nothing real, and answer with made-up people, never a real one's data |
 
 Read the fields you know and ignore the rest: new ones are added.
 
@@ -48,7 +48,7 @@ Read the fields you know and ignore the rest: new ones are added.
 
 1. Refuse a `t` more than five minutes from now.
 2. Compute the HMAC over the **raw** bytes of the body, before reading the JSON.
-3. Compare in constant time. Answer `401` when none matches.
+3. Compare in constant time. Answer `401` (or `403`) when none matches: any other answer fails **Check and publish**.
 
 ```js
 // Node, with the body as a Buffer
@@ -178,7 +178,7 @@ Anything else is trouble. The person is told in plain words, and you see why und
 | Nothing in time | You did not answer | No |
 | `401`, `403`, another `4xx`, a redirect, or JSON we cannot draw | You sent something we could not show | No |
 
-When it does not answer, answers `5xx`, or answers `401` 5 times one after another, we ask your system once a minute until it answers, and tell your owners once. Another `4xx` does not count: it is a no to one request.
+When it does not answer, answers `5xx`, `408` or `429`, or answers `401` 5 times one after another, we ask your system once a minute until it answers, and tell your owners once. Another `4xx` does not count: it is a no to one request. To one of a workflow that the person paid in, every one of these is asked again for about three hours ([A workflow that asks your system](#a-workflow-that-asks-your-system)).
 
 ## Previews
 
@@ -197,7 +197,7 @@ A command need not be over in one go. Instead of `answer` or `sorry`, send one o
 
 - **Each turn has a number of its own**, so "the same request, the same answer" still holds: `req_…`, `req_…_2`, `req_…_3`. From the second on, `turn` says which and `first` is the number without its turn.
 - **Do nothing until you have what you asked for.** A person may leave: half an hour later the request is over, and you are not told.
-- At most 3 questions, and 12 turns in all.
+- At most 3 questions in all, the same one again counted too; and 12 turns before the yes and 12 after it.
 - In a preview you may send `ask` and `link`. `pin` and `wait` come after the yes.
 
 ### One more question
@@ -276,7 +276,7 @@ Authorization: Bearer <your API key>
 ```
 
 - `204`: it is a new card in their chat, and their phone says that you answered, not what. The same answer again is `204` too, and shown once.
-- `409`: you answered already in another way, the person stopped or removed your app, or `wait` has not reached us yet (try again in a few seconds). `422`: it cannot be shown, with why.
+- `409`: you answered already in another way, the person stopped or removed your app, or `wait` has not reached us yet (try again in a few seconds). `422`: it cannot be shown, with why. `503`: we have it, and could not put it in their chat yet; send the same again after `Retry-After`.
 - After `for` the card says you have not answered; a later answer is still taken for 7 days.
 - When the person presses your `stop` you get `kind` `stopped` with `first`, the number you are to stop. `204` or an answer: it is stopped. `sorry` ("The rider is already on the way."): it is not, and they read why.
 
@@ -338,7 +338,7 @@ The person sees your registered name, the amount and what it is for, over the pr
 - `GET /v1/app/payments/{payment}`: how it stands, and what was sent back.
 - `POST /v1/app/payments/{payment}/refund` with `{"ref": "rf_12", "amount_kobo": 200000}`; without `amount_kobo`, all that is left of it. `ref` is your own number for the refund: the same one again is the same refund. `202`: it goes from your wallet to the person's, with no fee, and the person's card says so. With too little in your wallet it waits, and goes by itself once there is enough. `state` is `due`, `short`, `sent`, or `by_hand` when Taskiem cannot send it (a bank transfer with no account to send to) and you must. `409`: it was not paid, or less than that is left.
 
-A second payment of the same request, and a transfer of less than you asked for, go back to who sent them by themselves: you are not told of them as `paid`. All of them are under **Your app → Payments**.
+A second payment of the same request, and a transfer of less than you asked for, go back by themselves, to the payer's Taskiem wallet: you are not told of them as `paid`. When they have no wallet they are `by_hand`, and you send them back. All of them are under **Your app → Payments**.
 
 ## Messages you start
 
@@ -359,7 +359,7 @@ A second payment of the same request, and a transfer of less than you asked for,
 }
 ```
 
-`id` is your own name for the message, one for each to a person: the same one again is shown once, so send it again when you do not know whether it arrived. `answer` is a text, a card, a list or steps.
+`id` is your own name for the message, one for each to a person: the same one again is shown once, so send it again when you do not know whether it arrived. `answer` is a text, a card, a list or steps, and no other type.
 
 | `kind` | For | When it may go |
 | --- | --- | --- |
@@ -375,8 +375,9 @@ One person gets at most three a day from you, `security` apart. Times are Nigeri
 - `409`: they muted you, have not turned offers on, or the `id` was used for other words. Do not try again.
 - `429`: not now. `Retry-After` says in how many seconds, and the words say why.
 - `422`: it cannot be shown, with why.
+- `503`: we have it, and could not put it in their chat yet. Send the same again after `Retry-After`.
 
-An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), and `for`, how long it may be answered (`1h` to `144h`; 72 hours unless you say). It has no other buttons. The answer comes to your address as a request of kind `event`, with `"event": { "id": "your id", "yes": true }`. Answer it with `answer` or `sorry`, or `204`. When we do not hear from you it comes again under the same number: count it once.
+An `ask` has `yes` and `no`, the words on its two buttons (24 letters at most), and `for`, how long it may be answered (`1h` to `144h`; 72 hours unless you say). It has no other buttons. The answer comes to your address as a request of kind `event`, with `"event": { "id": "your id", "yes": true }`. Answer it with `answer` or `sorry`, or `204`. When we do not hear from you the person is told so and can press the same again, and it comes under the same number: count it once.
 
 ## On WhatsApp and Telegram
 
@@ -411,7 +412,7 @@ An ask comes as `"kind": "call"`: `command` is the word the step asks with, `inp
 {"data": {"balance_kobo": 4500000, "account": "Everyday"}}
 ```
 
-No answer, or a `5xx`, is tried again under the same number. What you answer is kept with the run, as every step's output is: send only what the workflow needs.
+No answer, or a `5xx`, is tried again under the same number. Once the person paid in the workflow, so is a `4xx` or an answer we cannot read, for about three hours; if it still fails, your owners and Taskiem's people are told, since the money is with you. What you answer is kept with the run, as every step's output is: send only what the workflow needs.
 
 ## The document
 
@@ -458,6 +459,6 @@ No answer, or a `5xx`, is tried again under the same number. What you answer is 
 
 ## What is tried before it is published
 
-Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); every list of choices that depends on nothing; a request with a wrong signature, which must get `401`; and the same request twice, which must get the same answer. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
+Every command of your own system on your test address (one that changes something as a preview only; one by workflow is not tried here); every list of choices that depends on nothing; a request with a wrong signature, which must get `401` or `403`; the same request twice, which must get the same answer; and what someone you do not know is shown, which Taskiem's people read when your app waits for them. All are sent with `"mode": "test"`, for a customer you do not know: answer `sorry` or an empty list, not an error and never someone else's data.
 
 What your app says (its name, its lines, its commands) is read too: some words are refused, and some wait for a person at Taskiem ([what is not allowed](../moderation.md#what-is-not-allowed)). Giving a live app another word, another web address or another key for its PIN, and closing it, ask you for a passkey or an authenticator code.

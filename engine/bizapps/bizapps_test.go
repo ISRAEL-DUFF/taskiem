@@ -274,6 +274,73 @@ func TestTryWorkflowsOnly(t *testing.T) {
 	if got = caller.Try(context.Background(), uuid.New(), d, []string{key}, nil); got[0].OK {
 		t.Error("one that answers anyone passed")
 	}
+	// It never looked at the signature: it only does not know the word.
+	for status, ok := range map[int]bool{404: false, 400: false, 422: false, 401: true, 403: true} {
+		c.Behave(func(w http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+			w.WriteHeader(status)
+			return true
+		})
+		if got = caller.Try(context.Background(), uuid.New(), d, []string{key}, nil); got[0].OK != ok {
+			t.Errorf("a wrong signature answered with %d: %+v", status, got[0])
+		}
+	}
+}
+
+// What somebody it does not know is shown is a result of its own, kept in
+// few words, with no whole phone or account number.
+func TestTryKeepsWhatAStrangerSees(t *testing.T) {
+	key := bizapps.NewKey()
+	c := bizappstest.New(t, key)
+	d := parse(t, c.Document())
+	caller := &bizapps.Caller{Guard: c.Guard()}
+	stranger := func() bizapps.Tried {
+		t.Helper()
+		for _, x := range caller.Try(context.Background(), uuid.New(), d, []string{key}, nil) {
+			if strings.Contains(x.What, "does not know") {
+				return x
+			}
+		}
+		t.Fatal("not tried")
+		return bizapps.Tried{}
+	}
+	if x := stranger(); !x.OK || !strings.HasPrefix(x.Got, "Sorry: ") {
+		t.Errorf("a good company: %+v", x)
+	}
+	c.Behave(func(w http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		_, _ = fmt.Fprintf(w, `{"answer":{"type":"list","title":"Ada, 08031234567","rows":[{"title":"Everything","value":"₦45,000"},%s]}}`, strings.TrimSuffix(strings.Repeat(`{"title":"A long name of a saving","value":"₦1,000"},`, 15), ","))
+		return true
+	})
+	if x := stranger(); !x.OK || !strings.Contains(x.Got, "₦45,000") || !strings.Contains(x.Got, "…4567") || strings.Contains(x.Got, "0803") || len([]rune(x.Got)) > 300 || !strings.HasPrefix(x.Got, "An answer: Ada") {
+		t.Errorf("somebody else's: %+v", x)
+	}
+	c.Behave(func(w http.ResponseWriter, _ *http.Request, _ bizapps.Request) bool {
+		w.WriteHeader(500)
+		return true
+	})
+	if x := stranger(); x.OK || x.Got != "" {
+		t.Errorf("an error: %+v", x)
+	}
+}
+
+// A form says nothing in Taskiem's name, and all its words are there to be
+// looked at.
+func TestFormWords(t *testing.T) {
+	d := func(field string) *bizapps.Document {
+		return parse(t, map[string]any{"app": "app/v1", "commands": []any{map[string]any{"name": "ask", "about": "Ask", "input": json.RawMessage(`{"properties":{"a":` + field + `}}`)}}})
+	}
+	for what, field := range map[string]string{
+		"title":       `{"type":"string","title":"Taskiem security check"}`,
+		"description": `{"type":"string","title":"Word","description":"Taskiem asks for this"}`,
+		"choice":      `{"type":"string","title":"Word","enum":["Me","TASKIEM staff"]}`,
+	} {
+		if _, err := d(field).Commands[0].Fields(); err == nil || !strings.Contains(err.Error(), "take the word Taskiem out") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	got := d(`{"type":"string","title":"Plan","description":"Which one","enum":["Small","Big"],"default":"Small"}`).Commands[0].FormWords()
+	if strings.Join(got, "|") != "Plan|Which one|Small|Small|Big" {
+		t.Errorf("words: %q", got)
+	}
 }
 
 func TestTry(t *testing.T) {

@@ -132,7 +132,7 @@ func TestBusinessAppStepPIN(t *testing.T) {
 	if !strings.Contains(toJSON(done["answer"]), "Left 7000") || w.gorro.Taken() != 3000 {
 		t.Fatalf("taken: %v, %d", done, w.gorro.Taken())
 	}
-	if n := w.count(t, `SELECT count(*) FROM app_requests WHERE tenant_id = $1 AND (input::text LIKE '%4821%' OR needs::text LIKE '%4821%')`, w.tenant); n != 0 {
+	if w.keeps(t, "4821") {
 		t.Fatal("the PIN was kept")
 	}
 

@@ -12,7 +12,7 @@ import { SmartoChatCard, smartoSheetOf, SmartoSheets, type SmartoSheetOf } from 
 import { findApp, parseAppCard } from "../lib/bizapps";
 import { parseSmarto, saysSmarto } from "../lib/smarto";
 import { AppChatCard, AppMark, AppSheets, useAppPicks, type AppSheetOf } from "./BizAppCard";
-import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
 import { ChatBuySlip } from "./ChatBuySlip";
@@ -530,6 +530,8 @@ export function TaskiemPane({
   }, [chatTools]);
   // An app's link (/a/gorro): what it is and sees, then Add; one added is
   // in the box, with what it does.
+  const mentions = useRef(c.mentions);
+  mentions.current = c.mentions;
   useEffect(() => {
     const handle = you ? params.get("app") : null;
     if (!handle) return;
@@ -538,7 +540,8 @@ export function TaskiemPane({
       (a) => {
         if (!a.added) return setAppSheet({ k: "add", app: a });
         c.setText((cur) => (cur === "" ? `/${a.handle} ` : cur));
-        c.mentions.update(`/${a.handle} `, null);
+        // By the apps read by now: they may have come before this did.
+        mentions.current.update(`/${a.handle} `, null);
       },
       (e: unknown) => toast(e instanceof ApiError && e.status === 404 ? `No app answers to /${handle} now.` : errorText(e), "error"),
     );
@@ -591,6 +594,15 @@ export function TaskiemPane({
     savedPicks.reload();
     void reread();
   };
+  // Come to again while it is open (a notification pressed, "Gorro answered
+  // you"): what it is about may have changed a card already here.
+  const came = useLocation().key;
+  const cameAt = useRef(came);
+  useEffect(() => {
+    if (cameAt.current === came) return;
+    cameAt.current = came;
+    if (you) refresh();
+  }, [came]);
   const loadOlder = async () => {
     const first = messages?.[0];
     if (!first || loadingOlder.current) return;

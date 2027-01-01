@@ -62,6 +62,7 @@ class PersonApp {
       linkedAt = _at(j['linked_at']),
       pays = j['pays'] == true,
       closesOn = DateTime.tryParse(_s(j['closes_on'])),
+      waits = j['waits'] is int ? j['waits'] as int : 0,
       dayLimitKobo = j['day_limit_kobo'] is int ? j['day_limit_kobo'] as int : 0,
       help = appHelpOf(j['help']);
 
@@ -93,6 +94,10 @@ class PersonApp {
   /// It takes payments, and the most this person lets it be paid in a day.
   final bool pays;
   final int dayLimitKobo;
+
+  /// How many things wait for them there: a question, a PIN, a yes, a
+  /// payment.
+  final int waits;
   final AppHelp help;
 }
 
@@ -108,6 +113,9 @@ String appSeesWords(List<String> sees) {
 String appDay(DateTime day) => calendarDayLabel(day).split(' ').skip(1).take(2).join(' ');
 
 String appStands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.name}', 'closed' => 'Closed by ${a.name}', 'stopped' => 'Paused by Taskiem', _ => '' };
+
+/// That something waits for the person there, in place of what it does.
+String appWaits(PersonApp a) => a.waits < 1 ? '' : a.waits == 1 ? 'Waits for you' : '${a.waits} wait for you';
 
 /// Something asked of an app before (GET …/sent).
 typedef AppSent = ({String title, String state, String trouble, DateTime? at, List<(String, String)> values});
@@ -421,7 +429,7 @@ class AppFormSheet extends StatefulWidget {
 }
 
 class _AppFormSheetState extends State<AppFormSheet> with TkSending {
-  late final _values = FormValues(schemaFields(widget.form), widget.values);
+  late final _values = FormValues(schemaFields(widget.form), widget.values, answers: true);
 
   @override
   void initState() {

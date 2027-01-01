@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, patch } from "../api";
 import { Icon } from "../icons";
-import { appPath, appSentWords, appDay, appStands, appTroubleWords, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
+import { appPath, appSentWords, appDay, appStands, appTroubleWords, appWaits, readApps, type AppCard, type PersonApp } from "../lib/bizapps";
 import { ErrorBox, fmtTime, Item, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { AppMark, AppName, AppReportSheet } from "./BizAppCard";
 import { AppDaySheet } from "./BizAppPay";
@@ -55,7 +55,7 @@ export function YourAppsPage() {
                       <AppName name={a.name} checked={!!a.checked_at} />
                     </span>
                   </span>
-                  <span className="sub">{appStands(a) || `${a.about} · /${a.handle}`}</span>
+                  <span className="sub">{appStands(a) || appWaits(a) || `${a.about} · /${a.handle}`}</span>
                 </span>
                 <Icon name="chevron" className="go" />
               </Link>

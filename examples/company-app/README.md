@@ -15,4 +15,6 @@ A sample to copy: a savings club that answers `/savingsclub` in people's Taskiem
 
 To add `withdraw`: `node -e 'import("./taskiem.mjs").then((t) => console.log(t.newPinKey()))'` makes the pair. Give `priv` to the server as `TASKIEM_PIN_KEY`, and `pub` under **Your app → Connection → Your PIN**.
 
+A test (**Check**, **Try a request**, an example for Discover) comes with `q.test` set. The sample then answers from `tests`, a made-up member's book, and says sorry to anyone else. Keep that in yours: a test must never show a real person's data or change it.
+
 Before real people use it, keep what is in the `Map`s in your database, and the answers too (`store`): after a restart, the same request must still get the same answer.

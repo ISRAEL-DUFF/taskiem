@@ -2,7 +2,7 @@ import { useState } from "react";
 import { get, post, put } from "../api";
 import { Icon } from "../icons";
 import type { BizApp } from "../lib/appmaker";
-import { exampleSays, EXAMPLES_MAX, LINE_MAX, listingStands, searchWords, type AppListing } from "../lib/discoverapps";
+import { exampleSays, EXAMPLES_MAX, LINE_MAX, listingStands, searchWords, ticksAfter, type AppListing } from "../lib/discoverapps";
 import { ErrorBox, Field, Skeleton, useAction, useLoad } from "../ui";
 import { AppExamples, AppTop } from "./DiscoverApps";
 
@@ -30,8 +30,8 @@ function Listing({ a, l, onNow, onTouched, onClean }: { a: BizApp; l: AppListing
   const touch = () => (setDirty(true), onTouched());
   const took = (n: AppListing, mine: boolean) => {
     onNow(n);
+    if (!mine) return setShown((now) => ticksAfter(now, l.draft.shown, n));
     setShown(n.draft.shown);
-    if (!mine) return;
     setKind(n.draft.kind);
     setLine(n.draft.line);
     setWords(n.draft.words.join(", "));

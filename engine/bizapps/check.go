@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +26,9 @@ type Tried struct {
 	OK      bool   `json:"ok"`
 	Problem string `json:"problem,omitempty"`
 	TookMS  int64  `json:"took_ms,omitempty"`
+	// Got is what came back to a customer it does not know, in words, for
+	// Taskiem's people to see that it is nobody's.
+	Got string `json:"got,omitempty"`
 }
 
 // checkAtOnce is how many requests a check has on its way together.
@@ -30,7 +36,7 @@ const checkAtOnce = 4
 
 // Try tries every command the company's system answers, a wrong signature
 // (all there is to try of one that only workflows ask),
-// the same request twice and a customer it cannot know, on the test address
+// the same request twice and what a customer it cannot know is shown, on the test address
 // (the real one when there is none), in the test mode.
 func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, links []string) []Tried {
 	if d.Connection == nil {
@@ -112,7 +118,8 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		t.TookMS = res.Took.Milliseconds()
 		var tr *Trouble
 		switch {
-		case errors.As(err, &tr) && tr.Kind == Refused:
+		case errors.As(err, &tr) && (res.Status == http.StatusUnauthorized || res.Status == http.StatusForbidden):
+			// Another 4xx may only say that it does not know the command.
 			t.OK = true
 		case errors.As(err, &tr) && tr.Kind != Nonsense:
 			t.Problem = "it should answer 401; " + tr.Why
@@ -143,8 +150,25 @@ func (c *Caller) Try(ctx context.Context, tenant uuid.UUID, d *Document, keys, l
 		t.OK = true
 		return t
 	}
+	// Whether figures are somebody's cannot be told from here, so this one
+	// is kept for a person to read (spec §9.7).
+	nobody := func() Tried {
+		t := Tried{What: "Someone your system does not know is shown nobody's details"}
+		cm := first
+		if h, ok := d.HomeCommand(); ok && h.Workflow == "" {
+			cm = h
+		}
+		res, err := c.Do(ctx, call(cm))
+		t.TookMS = res.Took.Milliseconds()
+		if err != nil {
+			t.Problem = said(err)
+			return t
+		}
+		t.OK, t.Got = true, res.Reply.brief()
+		return t
+	}
 	if len(own) > 0 {
-		jobs = append(jobs, same)
+		jobs = append(jobs, same, nobody)
 	}
 	out := make([]Tried, len(jobs))
 	together(len(jobs), func(i int) { out[i] = jobs[i]() })
@@ -163,6 +187,40 @@ func together(n int, do func(i int)) {
 		})
 	}
 	wg.Wait()
+}
+
+// maxGot is how much of an answer is kept with what was tried.
+const maxGot = 300
+
+// longNumber is a number long enough to be a phone's or an account's.
+var longNumber = regexp.MustCompile(`\d{3,}(\d{4})`)
+
+// brief is a reply in a few words, its long numbers by their last four.
+func (r Reply) brief() string {
+	out := "Nothing to show"
+	switch {
+	case r.Link:
+		out = "It asked them to bring their account"
+	case r.Sorry != nil:
+		out = "Sorry: " + r.Sorry.Text
+	case r.Answer != nil:
+		// Its title first: whose it is, most often.
+		says := slices.DeleteFunc(r.Answer.Says(), func(x string) bool { return x == r.Answer.Title })
+		out = "An answer: " + strings.Trim(r.Answer.Title+" · "+strings.Join(says, " · "), " ·")
+	case r.Ask != nil:
+		out = "It asked: " + r.Ask.Text
+	case r.Pin != nil:
+		out = "It asked for a PIN"
+	case r.Pay != nil:
+		out = "It asked to be paid"
+	case r.Wait != nil:
+		out = "It answers later: " + r.Wait.Text
+	}
+	out = longNumber.ReplaceAllString(strings.Join(strings.Fields(out), " "), "…$1")
+	if x := []rune(out); len(x) > maxGot {
+		out = string(x[:maxGot-1]) + "…"
+	}
+	return out
 }
 
 func said(err error) string {

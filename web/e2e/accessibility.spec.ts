@@ -597,9 +597,26 @@ for (const scheme of ["light", "dark"] as const)
       await expect(page.getByTestId("second-proof").getByText(/PIN/)).toHaveCount(0);
       await check("a second proof");
       await page.getByRole("button", { name: "Not now" }).click();
-      await page.goto("/you/settings");
+      // Linked on WhatsApp, not on Telegram; "Account" in a chat's words is here.
+      let linked = true;
+      await page.route("**/v1/me/whatsapp", (r) => {
+        if (r.request().method() === "DELETE") {
+          linked = false;
+          return r.fulfill({ status: 204 });
+        }
+        return r.fulfill(json({ enabled: true, platform_number: "+234 800 000 0001", number: linked ? "+2348031230000" : null, verified_at: linked ? "2026-11-01T10:00:00Z" : null, pin: { set: false }, flows: true, dormant: false }));
+      });
+      await page.route("**/v1/me/telegram", (r) => r.fulfill(json({ enabled: true, linked: false, bot_username: "TaskiemBot", dormant: false })));
+      await page.goto("/account");
+      await expect(page).toHaveURL(/\/you\/settings$/);
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+      const chats = page.getByTestId("you-chats");
+      await expect(chats.getByRole("link", { name: "Open Telegram" })).toHaveAttribute("href", "https://t.me/TaskiemBot");
       await check("/you/settings");
+      await chats.screenshot({ path: `test-results/you-chats-${test.info().title.replace(/\W+/g, "-").slice(0, 40)}.png` });
+      page.once("dialog", (d) => void d.accept());
+      await chats.getByRole("button", { name: "Unlink WhatsApp" }).click();
+      await expect(chats.getByRole("link", { name: "Open WhatsApp" })).toHaveAttribute("href", "https://wa.me/2348000000001?text=apps");
       await page.getByRole("button", { name: "Change number" }).click();
       await expect(page.getByTestId("change-number")).toBeVisible();
       await check("change number");
@@ -802,6 +819,7 @@ for (const scheme of ["light", "dark"] as const)
       await check("reporting a business");
       await page.route(/\/v1\/me\/chats(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0 })));
       await page.route(/\/v1\/me\/conversations(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+      await page.route(/\/v1\/me\/(whatsapp|telegram)$/, (r) => r.fulfill(json({ enabled: false, linked: false, number: null })));
       await page.goto("/you/settings");
       await expect(page.getByTestId("saved-address")).toBeVisible();
       await check("/you/settings with addresses");
@@ -869,6 +887,7 @@ for (const scheme of ["light", "dark"] as const)
       );
       await page.route("**/v1/me/delete", (r) => r.fulfill(json({ error: "You own a business on Taskiem.", owns_business: true, businesses: ["Ada Kitchen", "Ada Prints"] }, 409)));
 
+      await page.route(/\/v1\/me\/(whatsapp|telegram)$/, (r) => r.fulfill(json({ enabled: false, linked: false, number: null })));
       await page.goto("/you/settings");
       await expect(page.getByTestId("you-photo").getByText("Only you see it.")).toBeVisible();
       await expect(page.getByTestId("you-notify-offers")).not.toBeChecked();
@@ -2754,6 +2773,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.goto("/you/settings/limit");
       await expect(page.getByTestId("pay-limit-now")).toContainText("₦20,000");
       await check("the daily limit", "10-daily-limit");
+      await page.route(/\/v1\/me\/(whatsapp|telegram)$/, (r) => r.fulfill(json({ enabled: false, linked: false, number: null })));
       await page.goto("/you/settings");
       await expect(page.getByTestId("you-wallet-settings")).toBeVisible();
       await check("settings with the wallet", "11-settings");

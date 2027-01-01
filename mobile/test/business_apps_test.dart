@@ -312,6 +312,19 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Your apps: what waits for them, in place of what the app does', (t) async {
+    phone(t, 844);
+    final w = AppWorld();
+    w.api.routes['GET /v1/me/apps'] = (_) => {'apps': [{...w.app, 'waits': 2}, {...w.app, 'handle': 'kudi', 'name': 'Kudi', 'waits': 1}, {...w.app, 'handle': 'ada', 'name': 'Ada'}]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: AppsPage(auth: w.api.auth(), now: () => _at)));
+    await settle(t);
+    expect(find.text('2 wait for you'), findsOneWidget);
+    expect(find.text('Waits for you'), findsOneWidget);
+    expect(_says('/ada'), findsOneWidget);
+    expect(_says('/gorro'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('Your apps: one opened, its reminders off, what went to it, reported and removed', (t) async {
     phone(t, 844);
     final w = AppWorld();

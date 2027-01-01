@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../kit/forms.dart' show TkSwitch, errorWords, nairaKobo, nairaText;
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
@@ -62,7 +63,7 @@ String payNowOrders(Map<String, dynamic> g, DateTime now) {
   if (n == 0) return 'No orders yet';
   final at = DateTime.tryParse(_str(g['last_order_at']))?.toUtc().add(const Duration(hours: 1));
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return ['$n ${n == 1 ? 'order' : 'orders'}', if (at != null) 'last on ${at.day} ${months[at.month - 1]}${at.year == now.year ? '' : ' ${at.year}'}'].join(' · ');
+  return ['$n ${n == 1 ? 'order' : 'orders'}', if (at != null) 'last on ${at.day} ${months[at.month - 1]}${at.year == thisYear(now) ? '' : ' ${at.year}'}'].join(' · ');
 }
 
 class PayLaterPage extends StatefulWidget {

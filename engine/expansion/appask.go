@@ -202,28 +202,6 @@ func AppAskClashes(d *wd.Definition) []AskClash {
 	return out
 }
 
-// AppAskLongest is the longest a workflow waits for the person in one step.
-func AppAskLongest(d *wd.Definition) time.Duration {
-	var most time.Duration
-	d.Walk(func(s *wd.Step) {
-		if !asks(s) {
-			return
-		}
-		wait := PinWait
-		if s.Action == "ask_to_pay" {
-			var in map[string]any
-			_ = json.Unmarshal(s.RawInput, &in)
-			d, err := PayWait(in)
-			if err != nil {
-				return
-			}
-			wait = d + PayGrace
-		}
-		most = max(most, wait)
-	})
-	return most
-}
-
 // paidRetry is how an Ask your system step that comes after a payment is
 // tried again, unless it says: the money is with the business, so its
 // system is asked for hours, not seconds.

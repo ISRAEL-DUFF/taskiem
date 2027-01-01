@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkFace;
@@ -68,7 +69,7 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// refs.ts shortDate: "9 Nov", or "9 Nov 2025" in another year.
 String shortDate(DateTime d, DateTime now) {
   final l = d.toLocal();
-  return '${l.day} ${_months[l.month - 1]}${l.year != now.toLocal().year ? ' ${l.year}' : ''}';
+  return '${l.day} ${_months[l.month - 1]}${l.year != thisYear(now.toLocal()) ? ' ${l.year}' : ''}';
 }
 
 /// refs.ts cardPill: where it stands, and its tone.

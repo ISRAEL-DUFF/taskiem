@@ -45,7 +45,7 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 	var card appCard
 	var a *personApp
 	var after time.Time
-	fresh := false
+	fresh, soon := false, false
 	// Whose it is, for the version they have; the rest is read whole below.
 	var whose struct {
 		Customer string `json:"customer"`
@@ -75,10 +75,28 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal([]any{t.Kind, t.Shown, t.Yes, t.No, t.For})
 		sum := sha256.Sum256(body)
 		digest := hex.EncodeToString(sum[:])
-		var was string
-		err = tx.QueryRow(ctx, `SELECT digest FROM app_requests WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3`, tenant, t.Customer, t.ID).Scan(&was)
+		reply := bizapps.Reply{Answer: t.Shown}
+		draw := func(id uuid.UUID, state string, until *time.Time) {
+			card = newAppCard(a)
+			card.Request = &id
+			card.reply(reply)
+			card.View, card.Tell = "told", &appTellOut{Kind: t.Kind, Yes: t.Yes, No: t.No}
+			if t.Kind == bizapps.TellAsk {
+				card.State, card.Until = state, until
+			}
+		}
+		var was, wasState string
+		var wasID uuid.UUID
+		var wasUntil *time.Time
+		var lost, being bool
+		err = tx.QueryRow(ctx, `SELECT digest, id, state, wait_until, `+appNotShown+`, `+appBeingShown+` FROM app_requests WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3`, tenant, t.Customer, t.ID).
+			Scan(&was, &wasID, &wasState, &wasUntil, &lost, &being)
 		switch {
 		case err == nil && was == digest:
+			if soon = lost && being; lost && !being {
+				draw(wasID, wasState, wasUntil) // kept, and never put in their chat
+				fresh = true
+			}
 			return nil
 		case err == nil:
 			return customerSendErr{http.StatusConflict, "You sent them another message with this id. Give each its own."}
@@ -103,21 +121,16 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 			return customerSendErr{http.StatusTooManyRequests, why + " Send it again after " + at.In(lagos()).Format("15:04 on Monday 2 January") + " (Nigerian time)."}
 		}
 		id := uuid.Must(uuid.NewV7())
-		reply := bizapps.Reply{Answer: t.Shown}
 		env, err := s.sealAppBody(ctx, tx, tenant, t.Customer, reply)
 		if err != nil {
 			return err
 		}
 		state, until := "done", (*time.Time)(nil)
-		card = newAppCard(a)
-		card.Request = &id
-		card.reply(reply)
-		card.View, card.Tell = "told", &appTellOut{Kind: t.Kind, Yes: t.Yes, No: t.No}
 		if t.Kind == bizapps.TellAsk {
 			end := t.Until(now)
 			state, until = "asking", &end
-			card.State, card.Until = state, until
 		}
+		draw(id, state, until)
 		_, err = tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, answer, ref, digest, wait_until, created_at, ended_at)
 			VALUES ($1, $2, $3, $4, $5, 'tell', $6, $7, true, $8, $9, $10, $11, $12, CASE WHEN $7 = 'done' THEN $12::timestamptz END)`,
 			id, tenant, who.person, t.Customer, a.Version, t.Kind, state, env, t.ID, digest, until, now)
@@ -139,10 +152,15 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if soon {
+		notShownYet(w)
+		return
+	}
 	if fresh {
-		m, err := s.keepAppCard(context.WithoutCancel(ctx), who, card)
-		if err != nil {
-			s.Logger.Error("apps: a message was kept, but not put in the chat", "request", card.Request, "err", err)
+		m, ok := s.showAppCard(ctx, tenant, who, card)
+		if !ok {
+			notShownYet(w)
+			return
 		}
 		// Other people see phones: never what it is about.
 		s.background(ctx, "app told", func(ctx context.Context) {
@@ -151,6 +169,40 @@ func (s *Server) tellAppPerson(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// appNotShown: a message, or an answer that came later, that was kept and is
+// not in the person's chat; appBeingShown: kept so lately that it is being
+// put there.
+const (
+	appNotShown   = `(shown_at IS NULL)`
+	appBeingShown = `(COALESCE(ended_at, created_at) > now() - interval '20 seconds')`
+)
+
+// showAppCard puts a company's card in the person's chat and keeps that it
+// is there; false when it could not, and the company sends it again.
+func (s *Server) showAppCard(ctx context.Context, tenant uuid.UUID, who appWho, card appCard) (TaskiemMessage, bool) {
+	ctx = context.WithoutCancel(ctx)
+	m, err := s.keepAppCard(ctx, who, card)
+	if err == nil && !m.kept {
+		err = errors.New("the chat did not keep it")
+	}
+	if err == nil {
+		err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE app_requests SET shown_at = now() WHERE id = $1`, card.Request)
+			return err
+		})
+	}
+	if err != nil {
+		s.Logger.Error("apps: a company's card was kept, but not put in the chat", "request", card.Request, "err", err)
+	}
+	return m, err == nil || m.kept
+}
+
+// notShownYet asks a company to send the same again.
+func notShownYet(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "30")
+	writeErr(w, http.StatusServiceUnavailable, "We have this, and could not show it yet. Send the same again in half a minute.")
 }
 
 // appNow is the time a message's limits go by; tests set it.
@@ -309,6 +361,7 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 		return false, err
 	}
 	var a *personApp
+	var failed *appPayRow
 	err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var state string
 		if err := tx.QueryRow(ctx, `SELECT state FROM app_requests WHERE id = $1 FOR UPDATE SKIP LOCKED`, req).Scan(&state); errors.Is(err, pgx.ErrNoRows) || err == nil && state != "working" {
@@ -323,12 +376,16 @@ func (s *Server) tellAppRun(ctx context.Context, tenant, req, run, person uuid.U
 		end := "done"
 		if t != nil {
 			end = "trouble"
+			if failed, err = failedPaidTx(ctx, tx, req); err != nil {
+				return err
+			}
 		}
 		return s.keepAppAnswer(ctx, tx, tenant, &appJob{id: req, cust: bizapps.Customer{ID: customer}}, end, reply, t, 0)
 	})
 	if err != nil || a == nil {
 		return false, err
 	}
+	s.alarmPaidRun(ctx, failed, a.Doc.Name)
 	s.tellYou(ctx, person, a.Doc.Name+" answered you", "Open Taskiem to read it.", "/you/taskiem", "app:"+a.Handle)
 	s.chatRequestLater(ctx, person, tenant, req, "tg.app.answered")
 	return true, nil

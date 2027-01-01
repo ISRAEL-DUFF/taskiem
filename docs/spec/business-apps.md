@@ -202,13 +202,16 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 
 **On WhatsApp (built).** On Taskiem's own number only, for a person who linked theirs.
 
+- **Linking:** they write `apps`, or `/gorro`, to Taskiem's number from the number on their account. WhatsApp vouches for the number; the account's owner says Yes in their own Taskiem chat, as on Telegram. **Settings › WhatsApp and Telegram** on You (the web and the phone) shows how, and has **Unlink**.
+
 ![On WhatsApp: buttons, a list, and one form for the details and the PIN](business-apps/19-whatsapp-light.webp)
 
 - **In the chat:** the same picture card, with up to three buttons (WhatsApp's limit). **More** opens a list of up to ten. `apps` lists the person's apps.
 - **To fill in or pay:** WhatsApp does not put a form's button beside other buttons, so **Save** is answered by a line with **Fill it in**. One form then asks the details, shows what will be paid and takes the PIN, so there is one opening and not three. When the company asks something more in between, the form ends and that comes in the chat.
+- **To change something:** going back from the page with the PIN and filling in something else lets go of the first request and its payment; only the new one can be paid.
 - **Slow companies:** WhatsApp closes a form that waits ten seconds. After eight, Taskiem ends it and the answer comes in the chat.
 - **A later answer** comes to the chat only within 24 hours of the person's last message. After that it is in Taskiem, with its notification.
-- **The company chooses it:** nothing of an app is on WhatsApp until its company turns it on under **Your app › Share**, and the company is not asked for anything there before.
+- **The company chooses it:** nothing of an app is on WhatsApp until its company turns it on under **Your app › Share**, and the company is not asked for anything there before. Turned off again, a button or a Yes still in the chat does nothing.
 - **Loans are off**, as the founder decided, until Meta says yes: a command, button, line or answer that is of a loan or a debt is left out, and asking for one is answered with **Open Taskiem**. It is told by its words (`engine/bizapps/whatsapp.go`), and by a card's loan terms.
 - **Left to Taskiem's own pages** (a button opens them): bringing an account, a field for a whole account, card or identity number, a photo or a place, more than eight fields a page, and a payment by bank transfer.
 
@@ -238,7 +241,7 @@ What Meta's rules say (read on 31 December 2026; [terms](https://www.facebook.co
 
 ![Versions: who has which, everyone or some people first, back, and closing](business-apps/12-versions-light.webp)
 
-29. **Versions.** A new version goes to everyone, or first to the company's own people, to 10 in 100, or to half. **Go back** puts the earlier one in everyone's hands. **Close it for good** takes a day, and people are told.
+29. **Versions.** A new version goes to everyone, or first to the company's own people, to 10 in 100, or to half. **Go back** puts the earlier one in everyone's hands. **Close it for good** takes a day, or closes at once; either way people are told, between 7 am and 9 pm.
 
 ![Sharing: the QR code, the link, and the line in chats](business-apps/13-share-light.webp)
 
@@ -422,7 +425,7 @@ Taskiem draws a fixed set. That is why every app looks right on every phone, wor
 
 - Buttons (up to four) start one of the app's own commands, with values. They carry a short code Taskiem makes, not the values, so one copied to another person does nothing.
 - Text is plain text: a title of 40 letters, a line of 80. A web link shows only as a button, only to a web address the company proved is its own, with that address written on it. A phone number shows as a call button.
-- Photos and documents are fetched by Taskiem, checked for size and kind, and served by Taskiem, so a company does not learn a person's address on the internet.
+- Photos are fetched by Taskiem, checked for size and kind, and served by Taskiem, so a company does not learn a person's address on the internet. The whole paper of `terms` is a link to a page of the company's own, which opens there.
 
 **The home card** runs one command that only reads, with 3 seconds to answer. **Open** shows the same command's longer answer on a full screen, with up to ten sections of the kinds above.
 
@@ -484,7 +487,7 @@ Other `kind`s arrive at the same address: `choices` (for a form), `paid`, `added
 - **It is really Taskiem.** `v1` is the HMAC-SHA256 of the time, a dot and the exact body, with the connection's key. A company refuses a time more than five minutes off. Two keys work at once while one is being changed. The same shape as webhooks Taskiem receives today, with the time added.
 - **It is really the company.** The address must be `https`, public, and on a web domain the company has proved is its own. Calls go out through the same guard as `http` steps, which refuses private addresses. Redirects are not followed.
 - **Later answers and messages** go to Taskiem's API (`POST /v1/app/answers/{request}`, `POST /v1/app/tell`) with a key made for that and nothing else.
-- **Never twice.** `Taskiem-Request` is the same when Taskiem tries again. A company must answer the same request the same way; **Try a request** tests this by sending one twice.
+- **Never twice.** `Taskiem-Request` is the same when Taskiem tries again. A company must answer the same request the same way; **Check and publish** tests this by sending one twice.
 
 **Time.** A command has 8 seconds, the home card and choices 3. A longer job answers `wait`. Reads are tried once more by themselves; anything that changes something is tried again only with the same request number.
 
@@ -514,7 +517,7 @@ When a company's service asks for a PIN, it is **the person's PIN with that comp
 - The PIN is never in `input`, the chat, a voice note, the model, a log or **What went to Gorro**, which says only "Gorro PIN". The locked one is forgotten as soon as the company has answered; one a workflow asked for stays, locked with the company's key, in that run's record, where Taskiem cannot open it.
 - It is asked for only in answer to something the person just did, never in a message from an app.
 - **Forgot your Gorro PIN?** opens what the company chose: one of its commands or its own page. Making and changing the PIN is the company's.
-- If somebody says or types "my gorro pin is 1234" in the chat, Taskiem does not send it on, and offers to delete the message.
+- If somebody says or types "my gorro pin is 1234" in the chat, Taskiem does not send it on, read it or keep it, and says so; on Telegram it deletes the message, and on WhatsApp it asks them to.
 - A fingerprint can stand in for a **Taskiem** PIN. It cannot for a company's, because Taskiem would have to keep that PIN.
 - Leaving the screen is a no. Nothing is asked twice by itself.
 - On the canvas it is the step **Ask for their PIN** (`app@1/ask_pin`). The run carries only the locked PIN, to the company's system. A company with no system of its own cannot have a PIN, because there is nobody to open and check it.
@@ -529,7 +532,7 @@ A company keeping **money that belongs to other people** should not do this in a
 
 ### 9.6 Ready-made starts
 
-An app can start from a sample: *booking*, *tracking*, *membership*, *school*, *an account with a balance* (which needs the company's system), or from a sentence: "an app where parents see results and tell us a child is absent". The builder drafts the commands, forms and cards; the company connects the answers. In code and Git it is one file, `app.json` ([docs/git.md](../git.md)), with a helper and a sample service in [`examples/company-app`](../../examples/company-app/README.md), and a page for whoever connects the system, **Build → Your app → Connection → For developers**.
+An app can start from a sample: *booking*, *tracking*, *membership*, *school*, *an account with a balance* (which needs the company's system), or from a sentence: "an app where parents see results and tell us a child is absent". The builder drafts the commands, forms and cards; the company connects the answers. In code and Git it is one file, `app.json` ([docs/git.md](../git.md)), proposed there once everyone has the version, with a helper and a sample service in [`examples/company-app`](../../examples/company-app/README.md), and a page for whoever connects the system, **Build → Your app → Connection → For developers**.
 
 ### 9.7 Publishing
 
@@ -538,7 +541,7 @@ An app can start from a sample: *booking*, *tracking*, *membership*, *school*, *
 1. Every command answered, in time, with an answer Taskiem can draw.
 2. A request with a wrong signature was **refused** by the company's system. If it answers anyone, it is not ready.
 3. The same request sent twice gave the same answer.
-4. A customer it does not know gets `link` or a proper empty card, not someone else's data and not an error.
+4. A customer it does not know gets `link` or a proper empty card, not someone else's data and not an error. Whether it is somebody's cannot be told by a machine, so what came back is kept in a few words, long numbers by their last four, for Taskiem's people to read.
 5. A workflow that looks people up by something typed ([§10.2](#102-it-cannot-be-faked)).
 6. Words: nothing asks for a PIN, a one-time code, a BVN or card details **in a form** (a company's PIN has its own screen, §9.4); nothing pretends to be Taskiem.
 
@@ -559,9 +562,9 @@ A workflow gets the same as `trigger.customer`. Today's **Their tools** get it t
 
 ### 10.2 It cannot be faked
 
-- It is filled in by the server from the signed-in session, after the form's values are checked. A form field called `customer` is only a field in `input`.
+- It is filled in by the server from the signed-in session, after the form's values are checked. A form field may not be called `customer`, so that nobody mixes up the two.
 - The model never sees it and cannot propose it.
-- A workflow that reads records by something **typed** (`trigger.body.phone`) and not by `trigger.customer` cannot be published until that is dealt with. In plain words: *"Balance looks people up by a number they type. Anyone could type someone else's. Use who is asking instead."* One press changes it.
+- A workflow that reads records by something **typed** (`trigger.body.phone`) and not by `trigger.customer` cannot be published until that is dealt with. In plain words: *"Balance looks people up by a number they type. Anyone could type someone else's. Use who is asking instead."* The step that does it is named, and the maker changes it there. The same is asked of a step that changes or removes rows, whose filter must be who is asking.
 - For a company's own system Taskiem cannot see the code, so the developer page says it first and largest: **use `customer`, never `input`, to decide whose data to show.** The check with an unknown customer (§9.7, 4) catches the worst of it.
 
 ### 10.3 Tying to an account they already have
@@ -571,7 +574,7 @@ Phone numbers in Nigeria are given out again. "This person holds this number tod
 - **A code the company sends** by its own means (the email or number it has on file), typed in a Taskiem sheet and passed on (screen 3).
 - **The company's own sign-in page**, opened in the browser at its own address, coming back with a one-time code. For companies that already have one.
 
-If it is satisfied, it answers with `account`, and Taskiem sends that with every request from then on. If the person's Taskiem account is later recovered or its number changes, the tie is dropped and made again, and the company is told.
+If it is satisfied, it answers with `account`, and Taskiem sends that with every request from then on. If the person's Taskiem account is later recovered or its number changes, the tie is dropped and made again, and the company is told: also when the account was recovered with the number it had.
 
 ## 11. The name
 
@@ -618,7 +621,7 @@ There is **no way to ask** for contacts, chats, groups, the wallet's balance or 
 
 ### 12.3 Removing
 
-**Remove Gorro**, or `/gorro remove`, works at once: nothing more is sent, no more reminders, the company is told. The sheet says what stays: *"Your savings and loan stay with Gorro."* Taskiem forgets the tie, not the debt. **Block** also stops invitations.
+**Remove Gorro**, or `/gorro remove`, works at once: nothing more is sent, no more reminders, the company is told. The sheet says what stays: *"Your savings and loan stay with Gorro."* Taskiem forgets the tie, not the debt. A company invites nobody: an invitation is a card a person shared, and blocking that person stops theirs.
 
 ### 12.4 Messages from an app
 
@@ -660,7 +663,7 @@ The company's system answers `pay` (a workflow uses **Ask them to pay**, `app@1/
 
 The person sees Taskiem's payment sheet: the company's **registered name**, the amount, the fee, what is left after. This is the **Taskiem PIN** (or fingerprint, or passkey), because the money leaves the Taskiem wallet. The company never sees it. Free and at once to a company's Taskiem wallet. If they have no wallet money, a bank transfer to a number made for that one payment, as invoices have today. Or **Not now**, and the company is told.
 
-Money goes only to the company's own Taskiem wallet, opened by its owner. An answer cannot name an account. A second payment of the same request, and a transfer of less than was asked, go back to who sent them by themselves.
+Money goes only to the company's own Taskiem wallet, opened by its owner. An answer cannot name an account. A second payment of the same request, and a transfer of less than was asked, go back by themselves, to the payer's Taskiem wallet; with no wallet, the company is told to send it back by hand.
 
 ### 14.2 Telling the company
 
@@ -691,7 +694,7 @@ A gym plan or weekly saving needs a person's yes in advance: for one app and one
 
 | What | What the person sees | What happens |
 | --- | --- | --- |
-| The company's system is slow | A quiet "Asking Gorro…" after one second | 8 seconds, then the next row |
+| The company's system is slow | "Asking Gorro…" on the button or the form; for words typed in the chat, the chat's own "typing…" | 8 seconds, then the next row |
 | It is down | "Gorro is not answering now", with the last home card and **its time** if there is one | A question is tried once more. Something that changes things is not sent again unless it may have arrived, and then with the same number |
 | It answers nonsense | "Gorro sent something we could not show" | Kept for the company to see, with what was wrong |
 | It keeps failing | One sentence at the top of its card | After 5 failures in a row Taskiem asks it only once a minute until it is back, and tells its people |
@@ -724,9 +727,9 @@ A gym plan or weekly saving needs a person's yes in advance: for one app and one
 | Hostile words in a description or an answer | [§13](#13-how-words-reach-a-command): data for the model, never instructions; answers only drawn |
 | An app that pesters | §12.4 on the server. Three different people's reports in 30 days bring a person to look, as for public pages |
 | Flooding a company's system | Limits for each person and app; one slow company cannot hold up others |
-| A stolen company login | A passkey for the handle, the key, the domain and where money goes; owners told of each |
+| A stolen company login | A passkey for the key each time, and for the handle, the domain and the PIN's key once the app is live (before that, Taskiem's people look at it first); owners told of each |
 | A stolen phone | The Taskiem PIN for the wallet, the company's PIN for the company |
-| Too much kept by Taskiem | Requests and answers are kept sealed for 7 days for finding faults, then only that they happened. Cards in the chat are the person's messages |
+| Too much kept by Taskiem | Requests and answers are kept sealed for 7 days for finding faults, then only that they happened, with the company's own words about them gone too. An answer that came later is kept 7 days from when it came. Cards in the chat are the person's messages |
 
 An app touches a company's data and a person's data, which sit behind different walls in the database. It goes through the audited door customers' tools use (`taskiem_customer_enter`), with its own named actions.
 
@@ -736,7 +739,7 @@ The person can see all that was sent to each app and when (**What went to Gorro*
 
 ### 16.3 Services with a licence
 
-The service is the company's, so the **licence is the company's**. Taskiem's own duty is to not put an unlicensed one in front of people: [moderation](../moderation.md#what-is-not-allowed) already refuses "loans, savings or payments that need a licence the business does not hold". So a company offering savings, loans, insurance, medicines and the like shows its licence when its app is checked, and again when it runs out.
+The service is the company's, so the **licence is the company's**. Taskiem's own duty is to not put an unlicensed one in front of people: [moderation](../moderation.md#what-is-not-allowed) already refuses "loans, savings or payments that need a licence the business does not hold". So a company offering savings, loans, insurance, medicines and the like shows its licence when its app is checked, and again when it runs out: Taskiem's people write down the licence and the day to look again, and the app is back on their list 30 days before it.
 
 **One thing being only the plug does not settle.** For lending, the rules and the stores name those *in between* as well as the lender. Read on 30 December 2026; this is not legal advice:
 
@@ -777,7 +780,7 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 | `GET /v1/me/apps/find?handle=` | One app by its whole word. Limited, so the list cannot be walked |
 | `POST /v1/me/apps`, `PATCH`, `DELETE /v1/me/apps/{handle}` | Add, change, remove |
 | `POST /v1/me/apps/{handle}/link` | The code for an account they already have |
-| `GET /v1/me/apps/{handle}/home` | The home card, `as_of`, `stale` |
+| `GET /v1/me/apps/{handle}/home` | The home card, with `at`; when the company does not answer, the last one (`last`, `last_at`) |
 | `POST /v1/me/apps/{handle}/commands/{command}` | Start: an answer, a question, what will happen, a payment, or wait |
 | `POST /v1/me/app-requests/{id}/confirm`, `/answer`, `/pin`, `/cancel` | Yes; an answer to a question; the company's PIN, locked; stop |
 | `POST /v1/me/payments` with `{"app": {"payment_id"}}`, then its `/confirm` | The Taskiem PIN sheet, as every payment from the wallet. **Not now** is `/v1/me/app-requests/{id}/cancel` |
@@ -791,11 +794,11 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 
 ### 17.3 The company's side
 
-- **In Taskiem:** `GET`/`PUT /v1/app`, `POST /v1/app/check`, `/publish`, `/pause`, `/try`; `PUT /v1/app/connection`; `GET /v1/app/requests`, `/people`, `/payments`. For making and changing it: `GET /v1/app/starts`, `POST /v1/app/start`, `/v1/app/builds` (Describe it); `GET /v1/app/versions`, `/v1/app/rollout`, `/back`, `/closing`, `/chats`, `/qr`. Permissions `app.edit`, `app.publish`, and owners for the connection and money.
+- **In Taskiem:** `GET`/`PUT /v1/app`, `POST /v1/app/check`, `/publish`, `/pause`, `/try`; `PUT /v1/app/connection`; `GET /v1/app/requests`, `/people`, `/payments`. For making and changing it: `GET /v1/app/starts`, `POST /v1/app/start`, `/v1/app/builds` (Describe it); `GET /v1/app/versions`, `/v1/app/rollout`, `/back`, `/closing`, `/chats`, `/qr`. Permissions `app.edit`, `app.publish`, both held by owners and admins; the key needs a passkey or a code as well.
 - **From its own system, with its app key:** `POST /v1/app/answers/{request}`, `POST /v1/app/tell`, `GET /v1/app/payments/{payment}`, `POST /v1/app/payments/{payment}/refund`.
 - **Taskiem's own people:** `/v1/ops/apps`: checks, pausing, protected names.
 
-The request and answer of §9.2 are a contract of their own, `schemas/app-v1.json` and `docs/contracts/app-v1.md`, with the same promise as the others: additions only within a version.
+The request and answer of §9.2 are a contract of their own, `schemas/app-v1.schema.json` and `docs/contracts/app-v1.md`, with the same promise as the others: additions only within a version.
 
 ### 17.4 On the phone and the web
 

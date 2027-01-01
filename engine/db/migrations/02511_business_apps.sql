@@ -242,7 +242,11 @@ BEGIN
   IF v_other IS NOT NULL AND v_other <> p_tenant THEN
     RETURN 'taken';
   END IF;
-  IF v_now.live_at > now() - interval '1 year' AND v_other IS NULL THEN
+  -- A year from the last change, not from when this word first went live: a
+  -- word gone back to has been live before. Words let go are kept a year,
+  -- so one still kept says that there was a change.
+  IF v_now.live_at IS NOT NULL AND v_other IS NULL AND (v_now.live_at > now() - interval '1 year'
+      OR EXISTS (SELECT 1 FROM app_handles h WHERE h.tenant_id = p_tenant AND h.free_at > now())) THEN
     RETURN 'soon';
   END IF;
   IF v_now.fold IS NOT NULL THEN

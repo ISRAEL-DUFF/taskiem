@@ -3,6 +3,8 @@
 // and sections, one app's page with its examples, a search that finds apps,
 // services and products, and the line on a business's page.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/biz_apps.dart' show AddAppSheet;
@@ -159,6 +161,24 @@ void main() {
       await drain(t);
     });
   }
+
+  testWidgets('Add pressed twice asks once', (t) async {
+    phone(t, 2000);
+    final api = discoverApi();
+    final held = Completer<void>();
+    api.routes['GET /v1/me/apps/find'] = (_) => held.future.then((_) => {'app': swiftApp});
+    await _pump(t, DiscoverTab(auth: api.auth(), onOpenChat: nowhere));
+    final add = find.bySemanticsLabel('Add SwiftGo');
+    await t.tap(add);
+    await t.pump();
+    await t.tap(add);
+    await t.pump();
+    held.complete();
+    await settle(t);
+    expect(api.sent('GET', '/v1/me/apps/find'), hasLength(1));
+    expect(find.bySemanticsLabel('Close'), findsOneWidget);
+    await drain(t);
+  });
 
   testWidgets('all of it at large text', (t) async {
     phone(t, 1000);

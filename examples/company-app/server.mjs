@@ -12,13 +12,16 @@ const naira = (n) => "₦" + n.toLocaleString("en-NG");
 
 // Your database. People are found by the phone number Taskiem proved.
 const members = new Map([["+2348031234567", { name: "Tolu", saved: { rent: 40_000, everyday: 10_000 }, pin: "4821", tries: 3, lines: [] }]]);
+// What a test sees, when you press Check or Try a request, and in the
+// examples you make for Discover: a made-up person, and nobody's money.
+const tests = new Map([["cus_test0000000000000000", { name: "Ada", saved: { rent: 25_000, everyday: 5_000 }, pin: "0000", tries: 3, lines: [{ title: "Saved", value: "₦5,000" }] }]]);
 const asked = new Map(); // what we asked to be paid, by our own number for it
 const counted = new Set(); // payments counted already
 
 const goals = [{ value: "rent", label: "Rent" }, { value: "everyday", label: "Everyday" }];
 
 // Whose data: always q.customer, never q.input.
-const member = (q) => members.get(q.customer.phone);
+const member = (q) => (q.test ? tests.get(q.customer.id) : members.get(q.customer.phone));
 const known = (fn) => (q) => {
   const m = member(q);
   return m ? fn(q, m) : sorry("We do not know this phone number yet. Visit us to join.");
@@ -36,7 +39,7 @@ const { listener } = app({
       const pairs = [{ label: "Into", value: goal }, { label: "Now holds", value: naira(m.saved[goal]) }];
       if (q.preview) return card(`Save ${naira(amount)}`, { pairs });
       const ref = `save-${q.request}`;
-      asked.set(ref, { phone: q.customer.phone, goal });
+      if (!q.test) asked.set(ref, { phone: q.customer.phone, goal });
       return pay(amount * 100, `Savings: ${goal}`, ref, card(`Save ${naira(amount)}`, { pairs }));
     }),
     withdraw: known((q, m) => {

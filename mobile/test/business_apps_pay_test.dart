@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/app/route.dart';
+import 'package:taskiem/screens/you_links.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/biz_apps_page.dart';
 import 'package:taskiem/chat/pay_sheet.dart' show PaymentSheet;
@@ -106,6 +108,93 @@ void main() {
     expect(_says('9900112233'), findsOneWidget);
     expect(_says('Send exactly ₦5,000 from your bank.'), findsOneWidget);
     await looks(t, 'app-pay-bank');
+    await drain(t);
+  });
+
+  testWidgets('by bank transfer: looked for while it is seen, when the app comes back, and never given up', (t) async {
+    final w = _World();
+    w.api.routes['POST /v1/me/app-payments/ap1/transfer'] = (_) => {'account_number': '9900112233', 'bank_name': 'Wema Bank', 'account_name': 'Gorro Savings Limited', 'amount_kobo': 500000};
+    await w.open(t);
+    int reads() => w.api.sent('GET', '/v1/me/taskiem-chat').length;
+    Future<void> wait(int seconds) async {
+      await t.pump(Duration(seconds: seconds));
+      await settle(t);
+    }
+
+    var was = reads();
+    await wait(70);
+    expect(reads(), was, reason: 'no number was shown yet');
+    void life(AppLifecycleState s) => t.binding.handleAppLifecycleStateChanged(s);
+    Future<void> away() async {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        life(s);
+      }
+      await t.pump();
+    }
+
+    Future<void> back() async {
+      for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        life(s);
+      }
+      await settle(t);
+    }
+
+    await press(t, find.text('Pay by bank transfer instead'));
+    was = reads();
+    await wait(16);
+    expect(reads(), was + 1);
+    // In their bank's app it waits; back, it looks at once.
+    await away();
+    was = reads();
+    await wait(70);
+    expect(reads(), was);
+    await back();
+    expect(reads(), was + 1);
+
+    // The money came: asked about for as long as the company takes.
+    w.card['state'] = 'telling';
+    w.pay.addAll({'paid_at': '2026-12-29T13:31:00Z', 'how': 'transfer'});
+    await wait(61);
+    expect(_says('Asking Gorro to confirm'), findsOneWidget);
+    for (var i = 0; i < 60; i++) {
+      await wait(16);
+    }
+    was = reads();
+    await wait(61);
+    expect(reads(), was + 1);
+    w.card.addAll({'state': 'paid', 'answer': {'type': 'text', 'text': 'We have your ₦5,000.'}});
+    await wait(61);
+    expect(_says('We have your ₦5,000.'), findsOneWidget);
+    was = reads();
+    await wait(130);
+    expect(reads(), was);
+    await drain(t);
+  });
+
+  testWidgets('money that came for one they declined is said, in place of nothing was paid', (t) async {
+    final w = _World();
+    w.card.addAll({'state': 'declined', 'note': 'It came too late, so ₦5,000 went back to your wallet.'});
+    await w.open(t);
+    expect(_says('You said not now. It came too late, so ₦5,000 went back to your wallet.'), findsOneWidget);
+    expect(_says('Nothing was paid'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('the notification that it answered opens the Taskiem chat, as it stands', (t) async {
+    phone(t, 844);
+    final w = _World();
+    final auth = w.api.auth();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(builder: (context) => Center(child: GestureDetector(onTap: () => openYouPage(context, auth, youRouteOf('/you/taskiem')!, open: (id, {notice, draft = '', tool}) async {}, now: () => _at), child: const Text('Open')))),
+      ),
+    );
+    await settle(t);
+    await press(t, find.text('Open'));
+    expect(find.byType(YouTaskiemScreen), findsOneWidget);
+    expect(find.text('Save money'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
     await drain(t);
   });
 

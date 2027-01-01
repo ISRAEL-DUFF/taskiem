@@ -321,6 +321,11 @@ func (f *startFlow) add() {
 		yes = append(yes, "("+ok+")")
 		why = append(why, "!("+ok+") ? "+words)
 	}
+	if f.t.Whose == WhosePhone {
+		// Without their number the row would be nobody's: not found again,
+		// not counted, and nobody to reach.
+		no("has(trigger.customer.phone)", quoted(unshared))
+	}
 	for _, a := range f.c.Asks {
 		if c, _ := f.t.column(a); c.Type == "date" && slices.Contains(f.c.Free, a) {
 			no("trigger.body."+a+" >= "+today, quoted("That day has passed. Choose another."))

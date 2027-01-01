@@ -150,7 +150,7 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver
-            notifications), Meta when you use Taskiem on WhatsApp, the services that send sign-in codes by text message and email, AI model providers
+            notifications), Meta when you use Taskiem on WhatsApp, Telegram when you use it there, the services that send sign-in codes by text message and email, AI model providers
             (for the help described above), a speech-to-text service when a voice note is turned into words, and each business's own payment
             provider when you pay it.
           </li>

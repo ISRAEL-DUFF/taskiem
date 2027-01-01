@@ -51,6 +51,8 @@ Outbound messages go to `graph.facebook.com` through the egress guard. Sends are
 
 **Link your number.** Under Account > WhatsApp, enter your number with its country code and confirm it is you (passkey, authenticator code or password, as when adding a passkey). Taskiem sends a 6-digit code to that number on WhatsApp: type it on the page, or send it back to Taskiem's number. The code works for 10 minutes; five wrong codes spend it, and at most three codes are sent an hour. A number can be linked to one account, and an account has one number. Unlink it on the same page.
 
+**Linking from the chat.** Someone with a Taskiem account writes `apps`, a company's `/gorro`, or taps **I already use Taskiem**, from the phone number on their account. Their own Taskiem chat then asks "Is that you?"; their **Yes** there links the number, and **No** links nothing. The question lasts as long as a chat link does, and five may be asked an hour. An account held to a passkey links from Account only. A person in no business finds both chats, with Unlink, under **Settings** on You.
+
 **What you can send:**
 
 | Message | What happens |

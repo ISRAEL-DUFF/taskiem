@@ -425,12 +425,12 @@ String _typed(String kind, Object? v) => kind == 'money' ? groupNaira(_shown(v))
 /// The form's values, kept while the sheet is open: typed ones in boxes,
 /// chosen ones as they are.
 class FormValues {
-  FormValues(this.fields, Map<String, dynamic> initial) {
+  FormValues(this.fields, Map<String, dynamic> initial, {this.answers = false}) {
     for (final f in fields) {
       final v = initial[f.name];
       switch (f.kind) {
         case 'yes_no':
-          picked[f.name] = v == true;
+          picked[f.name] = v is bool || !answers ? v == true : null;
         case 'choice' || 'live':
           if (v != null) picked[f.name] = v;
         case 'choices':
@@ -473,6 +473,10 @@ class FormValues {
   }
 
   final List<SchemaField> fields;
+
+  /// A company's form: yes or no is an answer of the person's, not taken as
+  /// no until they turn it on.
+  final bool answers;
   final boxes = <String, TextEditingController>{};
   final picked = <String, Object?>{};
 
@@ -550,7 +554,8 @@ class FormValues {
     if (problem(f) != null) return false;
     if (!f.required) return true;
     return switch (f.kind) {
-      'yes_no' || 'other' => true,
+      'yes_no' => picked[f.name] != null,
+      'other' => true,
       'device' => answered(f),
       'choice' || 'live' => picked[f.name] != null,
       'choices' => (picked[f.name] as List).isNotEmpty,
@@ -565,7 +570,7 @@ class FormValues {
     for (final f in fields) {
       switch (f.kind) {
         case 'yes_no':
-          out[f.name] = picked[f.name] == true;
+          if (picked[f.name] != null) out[f.name] = picked[f.name];
         case 'choice' || 'live':
           if (picked[f.name] != null) out[f.name] = picked[f.name];
         case 'choices':
@@ -628,7 +633,7 @@ class SchemaForm extends StatelessWidget {
     );
   }
 
-  String _label(SchemaField f) => f.required || f.kind == 'yes_no' ? f.label : '${f.label} (optional)';
+  String _label(SchemaField f) => f.required || (f.kind == 'yes_no' && !values.answers) ? f.label : '${f.label} (optional)';
 
   /// A location, a photo or a signature (build-plan-gaps H3), asked as a
   /// form step's are: its why until it is answered, then what it holds;
@@ -686,6 +691,22 @@ class SchemaForm extends StatelessWidget {
     switch (f.kind) {
       case 'live':
         return live!(f);
+      case 'yes_no' when values.answers:
+        final on = values.picked[f.name];
+        return TkKitField(
+          label: _label(f),
+          hint: f.hint,
+          field: false,
+          child: TkSlipBoxes<bool>(
+            label: f.label,
+            choices: const [(true, 'Yes'), (false, 'No')],
+            on: (v) => v == on,
+            onPick: (v) {
+              values.picked[f.name] = v == on && !f.required ? null : v;
+              onChanged();
+            },
+          ),
+        );
       case 'yes_no':
         return TkYesNo(
           f.label,
@@ -770,6 +791,21 @@ class SchemaForm extends StatelessWidget {
         label: _label(f),
         hint: f.hint,
         field: false,
+        // One it can do without is taken back.
+        under: f.required || typed.text.isEmpty
+            ? null
+            : TkWordsLine(
+                TkInWords(
+                  label: 'Clear',
+                  semantics: 'Clear ${f.label}',
+                  size: 15.5,
+                  quiet: true,
+                  onTap: () {
+                    typed.clear();
+                    onChanged();
+                  },
+                ),
+              ),
         child: TkPickBox(
           label: f.label,
           shown: typed.text.isEmpty ? 'Pick a date' : savedDateWords(typed.text),

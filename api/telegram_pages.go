@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/telegram"
 )
@@ -56,6 +57,36 @@ func (s *Server) tgPagePerson(r *http.Request) (*Principal, error) {
 		return nil, err
 	}
 	return &Principal{UserID: user, Permissions: map[string]bool{}, Personal: true, AuthMethod: miniAppMethod}, nil
+}
+
+// errTGPagePays refuses, on a page inside Telegram, any payment but what an
+// app asked for.
+var errTGPagePays = refusePay(http.StatusForbidden, "in_taskiem", "Only what an app asks for is paid here. Open Taskiem to pay this one.")
+
+// tgPagePays holds a page inside Telegram to the payments apps asked for:
+// another of the person's payments is not there.
+func (s *Server) tgPagePays(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v := chi.URLParam(r, "id")
+		if p := principalFrom(r.Context()); p == nil || p.AuthMethod != miniAppMethod || v == "" {
+			h(w, r)
+			return
+		}
+		ofApp := false
+		if id, err := uuid.Parse(v); err == nil {
+			if err := s.tx(r, func(tx pgx.Tx) error {
+				return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM you_pays WHERE payment_id = $1 AND kind = 'app')`, id).Scan(&ofApp)
+			}); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		if !ofApp {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		h(w, r)
+	}
 }
 
 // pinInTelegram says why a payment cannot be confirmed on a page inside

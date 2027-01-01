@@ -310,7 +310,7 @@ func TestWhatsAppAppCompanyPIN(t *testing.T) {
 	if got := w.since(on, before); len(got) != 1 || !strings.Contains(got[0].Text, "1,000") {
 		t.Fatalf("taken out: %s", waBrief(got))
 	}
-	if n := w.count(t, `SELECT count(*) FROM app_requests WHERE input::text LIKE '%4821%' OR asked::text LIKE '%4821%'`); n != 0 {
+	if w.keeps(t, "4821") {
 		t.Fatal("a PIN was kept with a request")
 	}
 }
@@ -492,5 +492,131 @@ func TestWhatsAppAppSlow(t *testing.T) {
 	w.fills(t, form, "DETAILS", map[string]any{"r1": "0"})
 	if got := w.since(on, before); len(got) != 1 || !strings.Contains(got[0].Text, "nothing was sent") {
 		t.Fatalf("late choices: %s", waBrief(got))
+	}
+}
+
+// Back from the page with the PIN, to change the amount: what was asked
+// for first is let go, and the new amount is what is paid.
+func TestWhatsAppAppBack(t *testing.T) {
+	w := newWAApps(t)
+	const on = "+2348031118802"
+	w.twoWay(t, "+2348031118801")
+	_, person, wallet := w.saver(t, on)
+	w.link(t, person, on)
+	w.onWhatsApp(t, true)
+
+	form := w.one(t, on, whatsapptest.Text("/gorro save"))
+	if screen, _ := w.fills(t, form, "DETAILS", map[string]any{"n1": "5000"}); screen != "CHECK" {
+		t.Fatal(screen)
+	}
+	screen, d := w.fills(t, form, "DETAILS", map[string]any{"n1": "2000"})
+	if screen != "CHECK" || !strings.HasPrefix(fmt.Sprint(d["title"]), "₦2,000") {
+		t.Fatalf("changed: %s %v", screen, d["error"])
+	}
+	if n := w.count(t, `SELECT count(*) FROM app_payments WHERE person_id = $1 AND state = 'asked'`, person); n != 1 {
+		t.Fatalf("%d payments still ask", n)
+	}
+	had := w.sv.Balance(wallet)
+	if screen, _ := w.fills(t, form, "CHECK", map[string]any{"pin": fpPin}); screen != "SUCCESS" {
+		t.Fatal(screen)
+	}
+	w.env.Drain(t)
+	w.settle(t)
+	w.round(t)
+	if n := had - w.sv.Balance(wallet); n != 200000 {
+		t.Fatalf("%d left the wallet", n)
+	}
+}
+
+// Its company turned WhatsApp off while a question waited: Yes does
+// nothing there.
+func TestWhatsAppAppOffMeanwhile(t *testing.T) {
+	w := newWAApps(t)
+	const on = "+2348031118902"
+	w.twoWay(t, "+2348031118901")
+	_, person, _ := w.saver(t, on)
+	w.link(t, person, on)
+	w.onWhatsApp(t, true)
+	ask := w.one(t, on, whatsapptest.Text("/gorro rider"))
+	w.onWhatsApp(t, false)
+	w.gorro.Forget()
+	got := w.tap(t, on, ask, "Yes")
+	if !strings.Contains(got.Text, "does not answer on WhatsApp yet") {
+		t.Fatalf("off: %s", waBrief([]whatsapptest.Sent{got}))
+	}
+	if n := w.count(t, `SELECT count(*) FROM app_requests WHERE person_id = $1 AND state = 'waiting'`, person); n != 0 {
+		t.Fatal("it was done all the same")
+	}
+}
+
+// Someone with Taskiem, in no business, whose WhatsApp is not linked:
+// "/gorro" has their own Taskiem ask them, and their Yes links it.
+func TestWhatsAppJoin(t *testing.T) {
+	w := newWAApps(t)
+	const on = "+2348031119001"
+	c := w.twoWay(t, on)
+	w.onWhatsApp(t, true)
+	other, _, _, _ := w.person(t, "+2348031119002")
+	w.srv.WhatsApp = w.wa.wa
+
+	ask := func() string {
+		t.Helper()
+		hasLink(t, w.one(t, on, whatsapptest.Text("/gorro")), "/you/taskiem")
+		id := ""
+		for _, m := range c.must(200, "GET", "/v1/me/taskiem-chat", nil)["messages"].([]any) {
+			x := m.(map[string]any)
+			if text, _ := x["text"].(string); strings.Contains(text, "from your phone number") && len(x["buttons"].([]any)) > 0 {
+				id, _ = x["buttons"].([]any)[0].(map[string]any)["id"].(string)
+			}
+		}
+		if id == "" {
+			t.Fatal("not asked in Taskiem")
+		}
+		return id
+	}
+	says := func(who *client, id string) string {
+		t.Helper()
+		return toJSON(who.must(200, "POST", "/v1/me/taskiem-chat", map[string]any{"reply": id}))
+	}
+	links := func() int { return w.count(t, `SELECT count(*) FROM whatsapp_bindings`) }
+
+	// No, and a No is final for that question.
+	id := ask()
+	if out := says(c, strings.Replace(id, "jw:y:", "jw:n:", 1)); !strings.Contains(out, "Nothing was linked") {
+		t.Fatal(out)
+	}
+	if out := says(c, id); !strings.Contains(out, "too long ago") || links() != 0 {
+		t.Fatalf("yes after no: %s", out)
+	}
+	// Another person's yes is nothing.
+	id = ask()
+	says(other, id)
+	if links() != 0 {
+		t.Fatal("another person's yes linked it")
+	}
+	n := len(w.wa.graph.Sent(on))
+	if out := says(c, id); !strings.Contains(out, "is linked to your Taskiem") {
+		t.Fatal(out)
+	}
+	got := w.since(on, n)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "That is you, *Tolu*") || len(got[0].List) != 1 {
+		t.Fatalf("greeted: %s", waBrief(got))
+	}
+	drawn(t, w.tap(t, on, got[0], "Gorro"))
+	// In no business: other words show the apps, not how to start one.
+	if hi := w.one(t, on, whatsapptest.Text("hello")); len(hi.List) != 1 {
+		t.Fatalf("hello: %s", waBrief([]whatsapptest.Sent{hi}))
+	}
+	// Settings on You: linked there, and unlinked.
+	if b := c.must(200, "GET", "/v1/me/whatsapp", nil); b["number"] != on || b["enabled"] != true {
+		t.Fatalf("settings: %v", b)
+	}
+	c.must(204, "DELETE", "/v1/me/whatsapp", nil)
+	hasLink(t, w.one(t, on, whatsapptest.Text("apps")), "/you/taskiem")
+	// A number no account has is offered nothing of the kind.
+	for _, s := range w.sends(t, "+2348031119099", whatsapptest.Text("/gorro")) {
+		if strings.Contains(s.Text, "Found you") {
+			t.Fatal(s.Text)
+		}
 	}
 }

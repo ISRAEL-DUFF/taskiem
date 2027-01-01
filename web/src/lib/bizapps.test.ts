@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCommands, appInside, appOld, appSeesWords, appSentWords, appStale, appsNamed, appTroubleWords, appTryAgain, isFigure, linkHost, parseAppCard, type PersonApp } from "./bizapps";
+import { appCommands, appInside, appNextLook, appOld, appPace, appPaySays, appSeesWords, appSentWords, appStale, appsNamed, appTroubleWords, appTryAgain, appWaits, isFigure, keepChosen, linkHost, parseAppCard, type PersonApp } from "./bizapps";
 
 const gorro: PersonApp = {
   handle: "gorro",
@@ -64,6 +64,37 @@ describe("business apps", () => {
     // Some of it may have been done: never a button that does it again.
     expect(appTroubleWords({ name: "Gorro", trouble: "unfinished" })).toContain("ask Gorro before you try again");
     expect(appTryAgain({ trouble: "unfinished", command: "book" })).toBe(false);
+  });
+
+  it("says what waits for the person, in place of what the app does", () => {
+    expect([undefined, 0, 1, 2].map((waits) => appWaits({ waits }))).toEqual(["", "", "Waits for you", "2 wait for you"]);
+  });
+
+  it("looks again while a payment may move on, rarer and never given up", () => {
+    const pay = (state: string) => ({ view: "pay", state });
+    expect(appPace(pay("asked"), false)).toBe("");
+    expect(appPace(pay("asked"), true)).toBe("slow");
+    expect(["paying", "telling", "checking"].map((s) => appPace(pay(s), false))).toEqual(["quick", "quick", "quick"]);
+    expect(["later", "paid", "declined"].map((s) => appPace(pay(s), true))).toEqual(["", "", ""]);
+    expect(appPace({ view: "waiting", state: "working" }, false)).toBe("quick");
+    expect([0, 10, 41, 4000].map((n) => appNextLook("quick", n))).toEqual([4000, 15_000, 60_000, 60_000]);
+    expect([0, 20, 4000].map((n) => appNextLook("slow", n))).toEqual([15_000, 60_000, 60_000]);
+  });
+
+  it("says what became of money sent for a payment that is over", () => {
+    const p = { id: "p", amount_kobo: 500_000, for: "Rent", to: "Gorro Ltd", until: "" };
+    const note = "It came too late, so ₦5,000 went back to your wallet.";
+    expect(appPaySays({ name: "Gorro", state: "declined" }, p)).toBe("You said not now. Nothing was paid.");
+    expect(appPaySays({ name: "Gorro", state: "declined", note }, p)).toBe(`You said not now. ${note}`);
+    expect(appPaySays({ name: "Gorro", state: "cancelled", note }, p)).toBe(`Gorro is not asking for this any more. ${note}`);
+  });
+
+  it("clears every list down the line from what changed", () => {
+    const live = { city: ["state"], area: ["city"], street: ["area"], time: [] };
+    const was = { state: "Lagos", city: "Ikeja", area: "Alausa", street: "s1", time: "9" };
+    expect(keepChosen(live, was, { ...was, state: "Oyo" })).toEqual({ state: "Oyo", time: "9" });
+    expect(keepChosen(live, was, { ...was, area: "Opebi" })).toEqual({ state: "Lagos", city: "Ikeja", area: "Opebi", time: "9" });
+    expect(keepChosen(live, was, { ...was, time: "10" })).toEqual({ ...was, time: "10" });
   });
 
   it("says what is seen, and which title is a figure", () => {

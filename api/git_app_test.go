@@ -65,7 +65,12 @@ func TestAppProposedToGit(t *testing.T) {
 	gl.Repo.Commit("main", map[string]string{"README.md": "x"})
 	w.owner.must(200, "PUT", "/v1/git/prod", map[string]any{"provider": "gitlab", "api_url": gl.URL + "/api/v4", "repo": "gorro/flows", "branch": "main",
 		"mode": "platform_led", "auth": map[string]any{"type": "token", "token": "gltok"}})
-	w.live(t)
+	w.owner.must(200, "POST", "/v1/app/publish", nil)
+	w.srv.WaitBackground()
+	if len(gl.Repo.Requests) != 0 {
+		t.Fatalf("proposed while it waits for Taskiem: %+v", gl.Repo.Requests)
+	}
+	w.approve(t)
 	w.srv.WaitBackground()
 	if len(gl.Repo.Requests) != 1 || gl.Repo.Requests[0].Head != "taskiem/app-v1" {
 		t.Fatalf("requests: %+v", gl.Repo.Requests)
@@ -73,5 +78,19 @@ func TestAppProposedToGit(t *testing.T) {
 	var d map[string]any
 	if err := json.Unmarshal([]byte(gl.Repo.Requests[0].Files["flows/app.json"]), &d); err != nil || d["handle"] != "gorro" {
 		t.Fatalf("app.json: %v %v", d, err)
+	}
+	// For some people first: what is in Git is what everyone has.
+	doc := w.gorro.Document()
+	doc["about"] = "Second"
+	w.owner.must(200, "PUT", "/v1/app", map[string]any{"document": doc, "rev": w.owner.must(200, "GET", "/v1/app", nil)["rev"]})
+	w.owner.must(200, "POST", "/v1/app/publish", map[string]any{"to": "half"})
+	w.srv.WaitBackground()
+	if len(gl.Repo.Requests) != 1 {
+		t.Fatalf("for half: %+v", gl.Repo.Requests)
+	}
+	w.owner.must(200, "POST", "/v1/app/rollout", map[string]any{"to": "everyone"})
+	w.srv.WaitBackground()
+	if len(gl.Repo.Requests) != 2 || gl.Repo.Requests[1].Head != "taskiem/app-v2" || !strings.Contains(gl.Repo.Requests[1].Files["flows/app.json"], "Second") {
+		t.Fatalf("for everyone: %+v", gl.Repo.Requests)
 	}
 }

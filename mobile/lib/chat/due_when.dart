@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
+import '../app/this_year.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -55,7 +56,7 @@ String dueShort(Object? on, Object? at, DateTime now) {
     if (days == 0) return 'today$c';
     if (days == 1) return 'tomorrow$c';
   }
-  return '${d.day} ${_mon[d.month - 1]}${d.year == lagos.year ? '' : ' ${d.year}'}$c';
+  return '${d.day} ${_mon[d.month - 1]}${d.year == thisYear(lagos) ? '' : ' ${d.year}'}$c';
 }
 
 /// The time taken first when "A time" is chosen: the close of a day's work.

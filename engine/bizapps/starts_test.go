@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
 
@@ -76,5 +77,43 @@ func TestStartProblems(t *testing.T) {
 	s, _ = bizapps.StartNamed("booking")
 	if ps := s.Fill(map[string][]string{"app_bookings.service": {"Braids", "Braids", " Wash  and set"}}); len(ps) != 0 || strings.Join(s.Tables[0].Columns[0].Choices, "|") != "Braids|Wash and set" {
 		t.Errorf("%+v %+v", ps, s.Tables[0].Columns[0].Choices)
+	}
+}
+
+// Joining without sharing a number would leave a row that is nobody's: it is
+// refused, and nothing is saved.
+func TestStartAddNeedsThePhone(t *testing.T) {
+	for _, s := range bizapps.Starts() {
+		for _, c := range s.Commands {
+			if tbl, _ := s.Table(c.Table); c.Does != bizapps.DoesAdd || tbl.Whose != bizapps.WhosePhone {
+				continue
+			}
+			raw, err := s.Workflow(c, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := wd.Load(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var say struct{ Output struct{ OK, Title string } }
+			if err := json.Unmarshal(d.Step("say").RawConfig, &say); err != nil {
+				t.Fatal(err)
+			}
+			for from, want := range map[string]bool{`{}`: false, `{"phone":"+2348031234567"}`: true} {
+				var who map[string]any
+				_ = json.Unmarshal([]byte(from), &who)
+				act := map[string]any{"trigger": map[string]any{"customer": who, "body": map[string]any{"plan": "Monthly"}}, "run": map[string]any{"id": "0193f0c27a5b", "started_at": "2027-01-01T10:00:00Z"},
+					"steps": map[string]any{"theirs": map[string]any{"output": map[string]any{"rows": []any{}}}}}
+				ok, err := expr.MustNew().EvalBool(say.Output.OK, act)
+				if err != nil || ok != want {
+					t.Errorf("%s %s with %s: %v %v", s.ID, c.Name, from, ok, err)
+				}
+				title, err := expr.MustNew().Eval(say.Output.Title, act)
+				if err != nil || strings.Contains(title.(string), "see your phone number") == want {
+					t.Errorf("%s %s with %s says %v %v", s.ID, c.Name, from, title, err)
+				}
+			}
+		}
 	}
 }

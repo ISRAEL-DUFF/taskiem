@@ -208,6 +208,7 @@ func (s *Server) putAppListing(w http.ResponseWriter, r *http.Request) {
 				return customerSendErr{http.StatusConflict, "That example is not there any more. Make the examples again."}
 			}
 		}
+		was := l.frozen()
 		l.Draft = draft
 		if _, err := tx.Exec(ctx, `INSERT INTO app_listings (tenant_id, wanted, draft, updated_by) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (tenant_id) DO UPDATE SET wanted = $2, draft = $3, updated_at = now(), updated_by = $4`, p.TenantID, in.On, draft, p.Actor()); err != nil {
@@ -222,7 +223,14 @@ func (s *Server) putAppListing(w http.ResponseWriter, r *http.Request) {
 			}
 			sent := l.frozen()
 			if sameListing(&sent, l.Live) {
-				return customerSendErr{http.StatusConflict, "This is what people see already."}
+				if l.Sent == nil && sameListing(&was, l.Live) {
+					return customerSendErr{http.StatusConflict, "This is what people see already."}
+				}
+				// Back to what people see: what was sent waits no more.
+				if _, err := tx.Exec(ctx, `UPDATE app_listings SET sent = NULL WHERE tenant_id = $1`, p.TenantID); err != nil {
+					return err
+				}
+				return auditTx(r, tx, "app.discover_withdraw", "/"+word, nil)
 			}
 			if err := s.listingWordsTx(ctx, tx, p.TenantID, sent); err != nil {
 				return err
@@ -317,6 +325,14 @@ func (s *Server) makeAppExamples(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		// Locked, as writing it is: what somebody saves now is not lost.
+		a, _, err := listedAppTx(ctx, tx, p.TenantID, true)
+		if err != nil {
+			return err
+		}
+		if a.Status == "closed" {
+			return customerSendErr{http.StatusConflict, "This app is closed."}
+		}
 		l, err := loadAppListing(ctx, tx, p.TenantID, d)
 		if err != nil {
 			return err
@@ -330,11 +346,11 @@ func (s *Server) makeAppExamples(w http.ResponseWriter, r *http.Request) {
 				l.Draft.Shown = append(l.Draft.Shown, e.Command)
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO app_listings (tenant_id, draft, examples, updated_by) VALUES ($1, $2, $3, $4)
+		_, err = tx.Exec(ctx, `INSERT INTO app_listings (tenant_id, wanted, draft, examples, updated_by) VALUES ($1, false, $2, $3, $4)
 			ON CONFLICT (tenant_id) DO UPDATE SET draft = $2, examples = $3, updated_at = now(), updated_by = $4`, p.TenantID, l.Draft, got, p.Actor())
 		return err
 	}); err != nil {
-		s.fail(w, r, err)
+		s.personFail(w, r, err)
 		return
 	}
 	s.getAppListing(w, r)

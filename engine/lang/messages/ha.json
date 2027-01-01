@@ -14894,6 +14894,42 @@
     "wa.app.go_on_here": {
       "text": "Ya shirya. Duba shi ka shigar da PIN ɗinka a fom.",
       "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Wani ya rubuta wa Taskiem a {chat}, daga lambar wayarka.\n\nKai ne? Idan ka ce Eh, wannan hirar za ta iya yin abin da kake iya yi a Taskiem. Ka ce Eh kawai idan kai da kanka ka rubuta yanzu.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Wannan WhatsApp ɗinka ne?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Wani yana son amfani da Taskiem ɗinka daga WhatsApp. Buɗe Taskiem ka ce eh ko a'a.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "An gama: an haɗa wannan lambar WhatsApp da Taskiem ɗinka. Kana iya cire ta a kowane lokaci a Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "Lokaci ya wuce, ko kuma an riga an amsa. Sake rubuta wa Taskiem a WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Asusunka na Taskiem yana da wata lambar WhatsApp da aka haɗa. Fara cire ta: shiga ka buɗe {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "Ana buɗe asusunka da passkey, don haka haɗa WhatsApp daga can: shiga, buɗe {where}, ka ƙara wannan lambar a WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "An haɗa wannan lambar WhatsApp da wani asusun Taskiem. Fara cire ta a can.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "Wannan ya yi kama da PIN. Ba mu yi amfani da shi ba, ba mu aika wa kowa ba, ba mu ajiye shi ba. Ba a rubuta PIN a hira: sai a shafin PIN da ke buɗewa idan ana buƙata.",
+      "reviewed": false
     }
   }
 }

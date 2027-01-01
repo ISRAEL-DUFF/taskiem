@@ -83,6 +83,7 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 		ans = &x
 	}
 	paid := false
+	var let []uuid.UUID
 	err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
 		if err := lockAppPayRef(ctx, tx, a.Tenant, j.cust.ID, p.Ref); err != nil {
 			return err
@@ -90,8 +91,16 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE tenant_id = $1 AND customer_id = $2 AND ref = $3 AND state = 'paid')`, a.Tenant, j.cust.ID, p.Ref).Scan(&paid); err != nil || paid {
 			return err
 		}
-		if err := letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, a.Tenant, j.cust.ID, p.Ref); err != nil {
+		var err error
+		if let, err = letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, a.Tenant, j.cust.ID, p.Ref); err != nil {
 			return err
+		}
+		// Let go while it was being asked (the app removed): nothing to pay.
+		var gone bool
+		if err := tx.QueryRow(ctx, `SELECT state = 'cancelled' OR person_id IS NULL FROM app_requests WHERE id = $1 FOR UPDATE`, j.id).Scan(&gone); err != nil {
+			return err
+		} else if gone {
+			return errAppNotAdded
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO app_payments (id, tenant_id, person_id, customer_id, request_id, turn, command, language, ref, what_for, amount_kobo, until)
 			SELECT $1, $2, person_id, $3, id, $4, $5, $6, $7, $8, $9, $10 FROM app_requests WHERE id = $11`,
@@ -105,13 +114,14 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'paying', answer = $4, needs = NULL, needs_at = now(), wait_until = NULL, turn = $2, took_ms = $3, trouble = NULL, why = NULL, ended_at = NULL WHERE id = $1`,
+		_, err = tx.Exec(ctx, `UPDATE app_requests SET state = 'paying', answer = $4, needs = NULL, needs_at = now(), wait_until = NULL, turn = $2, took_ms = $3, trouble = NULL, why = NULL, ended_at = NULL WHERE id = $1`,
 			j.id, j.turn, res.Took.Milliseconds(), body)
 		return err
 	})
 	if err != nil {
 		return card, err
 	}
+	s.wakeLetGo(ctx, a.Tenant, let)
 	if paid {
 		return wrong("it asked to be paid for " + p.Ref + ", which this person has paid. Give each payment a number of its own")
 	}
@@ -132,11 +142,16 @@ func lockAppPayRef(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer, r
 }
 
 // letAppPayGo closes what waits to be paid, where cond says, with the
-// requests they came from.
-func letAppPayGo(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
-	_, err := tx.Exec(ctx, `WITH gone AS (UPDATE app_payments SET state = 'cancelled' WHERE state = 'asked' AND `+cond+` RETURNING request_id)
-		UPDATE app_requests SET state = 'cancelled', ended_at = now() WHERE id IN (SELECT request_id FROM gone) AND state = 'paying'`, args...)
-	return err
+// requests they came from; those a workflow waits for are given, to wake it
+// (wakeLetGo).
+func letAppPayGo(ctx context.Context, tx pgx.Tx, cond string, args ...any) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `WITH gone AS (UPDATE app_payments SET state = 'cancelled' WHERE state = 'asked' AND `+cond+` RETURNING id, request_id, run_id),
+		done AS (UPDATE app_requests SET state = 'cancelled', ended_at = now() WHERE id IN (SELECT request_id FROM gone) AND state = 'paying')
+		SELECT id FROM gone WHERE run_id IS NOT NULL`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 // --- paying it from the wallet (you_pays.go) ---
@@ -343,7 +358,7 @@ func (s *Server) appPaidTx(ctx context.Context, tx pgx.Tx, tenant, id, entry uui
 		return "", err
 	}
 	// Another asked for under the same number since: paid with this one.
-	if err := letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, tenant, y.Customer, y.Ref); err != nil {
+	if _, err := letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, tenant, y.Customer, y.Ref); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE app_requests SET state = 'paying', ended_at = NULL WHERE id = $1 AND state = 'cancelled'`, y.Request); err != nil {

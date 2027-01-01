@@ -3,10 +3,14 @@
 // biz_apps.dart): choices from its own system, terms to agree to, people and
 // how far something is, and its card in a chat between people.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/chat/biz_app_share.dart' show pressAppShare;
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/you_taskiem.dart';
+import 'package:taskiem/kit/mobile.dart' show TkFormSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -122,6 +126,62 @@ void main() {
     expect(find.text('Agree'), findsOneWidget);
     expect(find.text('You repay'), findsOneWidget);
     await looks(t, 'app-terms');
+    await drain(t);
+  });
+
+  testWidgets('yes or no is answered, never taken as no; and a day it can do without is taken back', (t) async {
+    final w = AppWorld();
+    w.api.routes['POST /v1/me/apps/gorro/commands/visit'] = (_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'Booked.'}}));
+    await w.open(t, [
+      appCard('form', {
+        'command': 'visit',
+        'title': 'Book a visit',
+        'values': {'day': '2026-12-31'},
+        'form': {
+          'type': 'object',
+          'required': ['home'],
+          'properties': {
+            'home': {'type': 'boolean', 'title': 'At your home'},
+            'news': {'type': 'boolean', 'title': 'Hear of our offers'},
+            'day': {'type': 'string', 'title': 'Day', 'format': 'date'},
+          },
+        },
+      }),
+    ]);
+    await press(t, find.text('Fill it in'));
+    await looks(t, 'app-form-yes-no');
+    Finder ask(String s) => find.byWidgetPredicate((x) => x is TkFormSheet && x.action == s);
+    expect(t.widget<TkFormSheet>(ask('Go on')).onAction, isNull, reason: 'the yes or no it must have is not chosen');
+    await press(t, find.text('No').first);
+    expect(t.widget<TkFormSheet>(ask('Go on')).onAction, isNotNull);
+    await press(t, find.bySemanticsLabel('Clear Day'));
+    expect(find.text('Pick a date'), findsOneWidget);
+    expect(find.bySemanticsLabel('Clear Day'), findsNothing);
+    await press(t, find.text('Go on'));
+    await settle(t);
+    expect(w.api.body(w.api.sent('POST', '/v1/me/apps/gorro/commands/visit').single), {
+      'input': {'home': false},
+      'form': true,
+    });
+    await drain(t);
+  });
+
+  testWidgets('a button of a shared card pressed twice asks once', (t) async {
+    final w = AppWorld();
+    final held = Completer<void>();
+    w.api.routes['POST /v1/me/app-shares'] = (_) => held.future.then((_) => w.says(appCard('answer', {'answer': {'type': 'text', 'text': 'Joined.'}})));
+    final auth = w.api.auth();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: Builder(builder: (context) => Center(child: GestureDetector(onTap: () => pressAppShare(context, auth, chat: 'pc1', message: 'c1', button: 1, now: () => at), child: const Text('Join'))))));
+    await settle(t);
+    await t.tap(find.text('Join'));
+    await t.pump();
+    await t.tap(find.text('Join'));
+    await t.pump();
+    held.complete();
+    await settle(t);
+    expect(w.api.sent('POST', '/v1/me/app-shares'), hasLength(1));
+    expect(find.byType(YouTaskiemScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
     await drain(t);
   });
 

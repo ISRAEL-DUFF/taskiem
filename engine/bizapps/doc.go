@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -433,6 +434,47 @@ func (c Command) Fields() ([]whatsapp.Field, error) {
 // fieldKeys are what a field may say.
 var fieldKeys = []string{"type", "title", "description", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "x-field", "default", "choices", "choices_after"}
 
+// OurField is the field of a form that speaks in Taskiem's name; "" when
+// none does.
+func OurField(fields []whatsapp.Field) string {
+	for _, f := range fields {
+		if taskiemWord.MatchString(f.Title) || taskiemWord.MatchString(f.Description) {
+			return cmp.Or(f.Title, f.Name)
+		}
+	}
+	return ""
+}
+
+func errOurName(field string) error {
+	return fmt.Errorf("%s: take the word Taskiem out of the form: your app is yours, not Taskiem's.", field) //nolint:revive,staticcheck // a sentence for a person
+}
+
+// FormWords are the words a command's form shows: what each field is called,
+// what is said about it, its choices and what it starts with.
+func (c Command) FormWords() []string {
+	var form struct {
+		Properties map[string]struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Enum        []any  `json:"enum"`
+			Default     any    `json:"default"`
+		} `json:"properties"`
+	}
+	if len(c.Input) == 0 || json.Unmarshal(c.Input, &form) != nil {
+		return nil
+	}
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(form.Properties)) {
+		p := form.Properties[name]
+		for _, v := range append([]any{p.Title, p.Description, p.Default}, p.Enum...) {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
 func fieldProblem(name string, p map[string]json.RawMessage) error {
 	if name == "customer" {
 		return errors.New("A form cannot have a field called customer: Taskiem says who is asking, and nobody types it.") //nolint:revive,staticcheck // a sentence for a person
@@ -462,6 +504,9 @@ func fieldProblem(name string, p map[string]json.RawMessage) error {
 	if AsksSecret(strings.ReplaceAll(name, "_", " ")) || AsksSecret(word("title")) || AsksSecret(word("description")) {
 		return fmt.Errorf("%s: a form cannot ask for a PIN, a password, a one-time code, a BVN, a NIN or a card.", name) //nolint:revive,staticcheck // a sentence for a person
 	}
+	if taskiemWord.MatchString(word("title")) || taskiemWord.MatchString(word("description")) {
+		return errOurName(name)
+	}
 	if e, ok := p["enum"]; ok {
 		var xs []any
 		if json.Unmarshal(e, &xs) != nil || len(xs) == 0 || len(xs) > maxChoices {
@@ -470,6 +515,8 @@ func fieldProblem(name string, p map[string]json.RawMessage) error {
 		for _, x := range xs {
 			if s, ok := x.(string); ok && (s == "" || utf8.RuneCountInString(s) > maxTitle || s != cleanLine(s)) {
 				return fmt.Errorf("%s: each choice is up to %d letters on one line.", name, maxTitle) //nolint:revive,staticcheck // a sentence for a person
+			} else if ok && taskiemWord.MatchString(s) {
+				return errOurName(name)
 			}
 		}
 	}

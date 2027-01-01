@@ -12,7 +12,7 @@
 -- +goose Up
 CREATE TABLE app_listings (
   tenant_id     uuid PRIMARY KEY REFERENCES tenants(id),
-  wanted        boolean NOT NULL DEFAULT true,
+  wanted        boolean NOT NULL DEFAULT false,
   -- What the business is writing: {kind, line, words, shown}.
   draft         jsonb NOT NULL DEFAULT '{}' CHECK (pg_column_size(draft) <= 8192),
   -- What its system answered a customer who is nobody, to choose from.
@@ -66,13 +66,19 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_terms text[];
   v_q tsquery;
+  -- Words that say nothing about an app.
+  v_less CONSTANT text[] := ARRAY['in', 'at', 'the', 'for', 'of', 'and', 'near', 'me', 'who', 'find', 'an', 'to', 'my', 'app', 'apps'];
+  v_all boolean;
 BEGIN
   IF p_person IS NULL OR p_person IS DISTINCT FROM taskiem_person_scope() THEN
     RAISE EXCEPTION 'apps are found by the person signed in' USING ERRCODE = '42501';
   END IF;
   SELECT array_agg(DISTINCT '(' || quote_literal(w) || ':*' || CASE WHEN length(w) > 3 AND w ~ '[^s]s$' THEN ' | ' || quote_literal(left(w, -1)) || ':*' ELSE '' END || ')') INTO v_terms
     FROM regexp_split_to_table(lower(left(COALESCE(p_words, ''), 100)), '[^[:alnum:]]+') w
-   WHERE length(w) >= 2 AND w NOT IN ('in', 'at', 'the', 'for', 'of', 'and', 'near', 'me', 'who', 'find', 'an', 'to', 'my', 'app', 'apps');
+   WHERE length(w) >= 2 AND w <> ALL (v_less);
+  -- "find my app" names none, so it is shown what there is, as no words are.
+  v_all := btrim(COALESCE(p_words, '')) = '' OR v_terms IS NULL AND EXISTS (
+    SELECT 1 FROM regexp_split_to_table(lower(left(p_words, 100)), '[^[:alnum:]]+') w WHERE w = ANY (v_less));
   IF v_terms IS NOT NULL THEN
     v_q := to_tsquery('simple', array_to_string(v_terms[1:8], ' & '));
   END IF;
@@ -94,7 +100,7 @@ BEGIN
       JOIN business_app_versions v ON v.tenant_id = a.tenant_id AND v.version = a.live_version
      WHERE l.wanted AND l.live IS NOT NULL AND (COALESCE(p_kind, '') = '' OR l.live ->> 'kind' = p_kind)
        AND NOT EXISTS (SELECT 1 FROM page_reports r WHERE r.kind = 'app' AND r.tenant_id = l.tenant_id AND r.ip_hash = p_reporter)) x
-   WHERE v_q IS NULL AND btrim(COALESCE(p_words, '')) = '' OR x.words @@ v_q
+   WHERE v_q IS NULL AND v_all OR x.words @@ v_q
    ORDER BY CASE WHEN v_q IS NOT NULL THEN ts_rank(x.words, v_q) END DESC NULLS LAST, x.added DESC, x.known DESC, x.people DESC, lower(x.name), x.handle
    LIMIT LEAST(GREATEST(COALESCE(p_limit, 20), 1), 51) OFFSET LEAST(GREATEST(COALESCE(p_offset, 0), 0), 500);
 END

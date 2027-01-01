@@ -78,7 +78,7 @@ class _AppsPageState extends State<AppsPage> {
               for (final a in apps)
                 TkListRow(
                   title: a.name,
-                  sub: appStands(a).isNotEmpty ? appStands(a) : '${a.about} · /${a.handle}',
+                  sub: [appStands(a), appWaits(a), '${a.about} · /${a.handle}'].firstWhere((s) => s.isNotEmpty),
                   subLines: 2,
                   leading: AppMark(name: a.name, colour: a.colour, size: 40),
                   chevron: false,

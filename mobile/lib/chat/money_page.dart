@@ -22,6 +22,7 @@ import 'package:flutter/widgets.dart';
 import '../app/lock.dart' show stepOut;
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow, errorWords, nairaKobo;
 import '../kit/kit.dart';
@@ -1560,7 +1561,7 @@ String _shortDay(String iso) {
   final d = dateLabel(iso);
   if (d.isEmpty) return '';
   final p = d.split(' ');
-  return '${p[0]} ${p[1].substring(0, 3)}${p[2] == '${DateTime.now().year}' ? '' : ' ${p[2]}'}';
+  return '${p[0]} ${p[1].substring(0, 3)}${p[2] == '${thisYear(DateTime.now())}' ? '' : ' ${p[2]}'}';
 }
 
 /// How a leak was closed, in a sheet: recovered (how much), written off,
@@ -2411,7 +2412,7 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
     final kind = entryKinds.firstWhere((k) => k.$1 == _kind, orElse: () => entryKinds.first);
     final today = _day(_now);
     final day = _date.text.isEmpty ? today : _date.text;
-    final words = dateLabel(day).replaceFirst(RegExp(' ${_now.year}\$'), '');
+    final words = dateLabel(day).replaceFirst(RegExp(' ${thisYear(_now)}\$'), '');
     final dateWords = day == today ? 'Today, $words' : words;
     return TkPageScreen(
       title: 'Cash and expenses',

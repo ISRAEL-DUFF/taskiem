@@ -76,22 +76,9 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 			s.Logger.Error("you: telling payments' ends", "err", err)
 			errs = append(errs, err)
 		}
-		// What a company's workflow did for someone who left the chat.
-		if _, err := s.TellAppRuns(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("apps: telling workflows' ends", "err", err)
-			errs = append(errs, err)
-		}
-		if _, err := s.RetellAppRemovals(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("apps: telling companies who left", "err", err)
-			errs = append(errs, err)
-		}
 		// Companies told of what was paid in their apps, and what they send
 		// back (person_apps_pay.go).
 		if _, err := s.RunAppMoney(ctx); err != nil && ctx.Err() == nil {
-			errs = append(errs, err)
-		}
-		if _, err := s.RunAppClosings(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("apps: closing apps on their day", "err", err)
 			errs = append(errs, err)
 		}
 		// Money staff send back out of wallets nobody holds (ops_returns.go).
@@ -100,6 +87,31 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 			errs = append(errs, err)
 		}
 		s.jobBeat(ctx, jobwatch.Wallets, errs...)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// runAppRounds does what business apps need in the background that is not
+// money, beside the money and never before it: a company that answers slowly
+// holds up nobody's payment.
+func (s *Server) runAppRounds(ctx context.Context) {
+	tick := time.NewTicker(moneyInEvery)
+	defer tick.Stop()
+	for {
+		// What a company's workflow did for someone who left the chat.
+		if _, err := s.TellAppRuns(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("apps: telling workflows' ends", "err", err)
+		}
+		if _, err := s.RetellAppRemovals(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("apps: telling companies who left", "err", err)
+		}
+		if _, err := s.RunAppClosings(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("apps: closing apps on their day", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

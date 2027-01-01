@@ -22,6 +22,7 @@ import '../kit/modal.dart' show openOrSay;
 import '../kit/motion.dart' show tkStill;
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/polling.dart' show appInFront;
 import '../kit/slip.dart';
 import '../kit/tiles.dart';
 import '../theme/look.dart';
@@ -310,8 +311,13 @@ class _AppChatCardState extends State<AppChatCard> {
 
   /// Yes or no pressed, until the card is read again.
   bool? _chose;
+
+  /// The next look at how it stands, how often, and how many there were.
   Timer? _look;
+  String _pace = '';
   int _looks = 0;
+  AppLifecycleListener? _life;
+  bool _front = true;
 
   @override
   void initState() {
@@ -328,20 +334,43 @@ class _AppChatCardState extends State<AppChatCard> {
   @override
   void dispose() {
     _look?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 
-  /// A workflow on its way: looked at again every few seconds, for a while.
+  bool get _toPay => c.view == 'pay' && c.state == 'asked';
+
+  /// What may move on by itself is looked at again while it is seen: quickly
+  /// while something is on its way, slowly while a transfer to the number
+  /// shown may come, rarer the longer it takes; and once when the app comes
+  /// back to the front.
   void _watch() {
-    if (!c.moving) {
+    final pace = c.moving ? 'quick' : _toPay && _bank != null ? 'slow' : '';
+    if (pace != _pace) {
       _look?.cancel();
       _look = null;
-      return;
+      _looks = 0;
+      _pace = pace;
     }
-    if (_look != null || _looks > 40) return;
-    _look = Timer(Duration(seconds: _looks < 10 ? 4 : 15), () async {
-      _looks++;
-      await widget.onChanged();
+    if (c.moving || _toPay) {
+      _life ??= AppLifecycleListener(
+        onStateChange: (s) {
+          final back = !_front && s == AppLifecycleState.resumed;
+          _front = s == AppLifecycleState.resumed;
+          if (back && mounted && (c.moving || _toPay)) unawaited(widget.onChanged());
+        },
+      );
+    }
+    if (pace.isEmpty || _look != null) return;
+    final every = pace == 'quick' ? (_looks < 10 ? 4 : _looks < 40 ? 15 : 60) : (_looks < 20 ? 15 : 60);
+    late final Timer mine;
+    mine = _look = Timer(Duration(seconds: every), () async {
+      // Another page over it, or another app: not seen now.
+      if (appInFront() && ModalRoute.of(context)?.isCurrent != false) {
+        _looks++;
+        await widget.onChanged();
+      }
+      if (_look != mine) return;
       _look = null;
       if (mounted) _watch();
     });
@@ -956,6 +985,7 @@ class _AppChatCardState extends State<AppChatCard> {
   Future<void> _byBank(AppPay p) => _do(() async {
     final got = await _api.payByBank(p.id);
     if (mounted) setState(() => _bank = got);
+    if (mounted) _watch();
     return const [];
   });
 
@@ -1001,7 +1031,7 @@ class _AppChatCardState extends State<AppChatCard> {
         ]),
       );
     }
-    final says = p.says(n, state);
+    final says = p.says(n, state, c.note);
     if (state == 'paid') {
       final all = _live(c.answer?.buttons ?? c.buttons);
       return _slip(

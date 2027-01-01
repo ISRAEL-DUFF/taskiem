@@ -20,6 +20,7 @@ import '../chat/people_find.dart' show OpenPeopleChat, PeopleRequestsScreen;
 import '../chat/people_standing.dart' show YourStandingScreen;
 import '../chat/your_orders.dart' show YourOrderPage, YourOrdersTab, aboutOrderDraft;
 import '../kit/mobile.dart' show tkPush;
+import '../chat/you_taskiem.dart' show YouTaskiemScreen;
 import '../chat/you_wallet.dart' show YouWalletPage;
 
 /// You's tabs, in their order.
@@ -67,6 +68,9 @@ Future<void> openYouPage(
       showTab?.call(youTabChats);
       final question = int.tryParse(r.id);
       await tkPush<void>(context, question == null ? HelpScreen(auth: auth, now: now) : HelpCaseScreen(auth: auth, id: question, now: now));
+    case YouPage.taskiem:
+      showTab?.call(youTabChats);
+      await tkPush<void>(context, YouTaskiemScreen(auth: auth, now: now));
     case YouPage.chats:
       showTab?.call(youTabChats);
     case YouPage.chat:

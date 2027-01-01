@@ -173,6 +173,20 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a yes or no asked on a sheet is chosen first, and no is an answer', (t) async {
+    final w = _World();
+    w.cards.add(w.card('ask', {'ask': {'text': 'May we call you?', 'name': 'call', 'form': {'type': 'object', 'properties': {'call': {'type': 'boolean', 'title': 'Call me'}}, 'required': ['call']}}}));
+    w.on('/v1/me/app-requests/q1/answer', 'answered', () => w.card('answer', {'state': '', 'answer': {'type': 'text', 'text': 'Thank you.'}}));
+    await w.open(t);
+    await press(t, find.text('Answer'));
+    await press(t, find.text('Go on'));
+    expect(w.api.sent('POST', '/v1/me/app-requests/q1/answer'), isEmpty);
+    await press(t, find.descendant(of: find.byType(AppAskSheet), matching: find.text('No')));
+    await press(t, find.text('Go on'));
+    expect(w.api.body(w.api.sent('POST', '/v1/me/app-requests/q1/answer').single), {'value': false});
+    await drain(t);
+  });
+
   testWidgets('an account they have is brought with the company’s code, from the chat', (t) async {
     final w = _World();
     w.cards.add(w.card('link'));

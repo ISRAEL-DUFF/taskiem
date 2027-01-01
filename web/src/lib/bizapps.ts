@@ -49,6 +49,8 @@ export interface PersonApp {
   day_limit_kobo?: number;
   added_at?: string | null;
   closes_on?: string;
+  /** How many things wait for them there: a question, a PIN, a yes, a payment. */
+  waits?: number;
   help?: AppHelp;
 }
 
@@ -265,16 +267,16 @@ export function appPaySteps(c: Pick<AppCard, "name" | "state" | "note">, p: AppP
 }
 
 /** The line under a payment's card. */
-export function appPaySays(c: Pick<AppCard, "name" | "state">, p: AppPay): string {
+export function appPaySays(c: Pick<AppCard, "name" | "state" | "note">, p: AppPay): string {
   switch (c.state) {
     case "paying":
       return "Your payment is on its way.";
     case "paid":
       return `${naira(p.amount_kobo)} paid for ${p.for}${p.back_kobo ? `, ${p.back_kobo >= p.amount_kobo ? "all of it" : naira(p.back_kobo)} sent back` : ""}`;
     case "declined":
-      return "You said not now. Nothing was paid.";
+      return `You said not now. ${c.note || "Nothing was paid."}`;
     case "cancelled":
-      return `${c.name} is not asking for this any more. Nothing was paid.`;
+      return `${c.name} is not asking for this any more. ${c.note || "Nothing was paid."}`;
     case "expired":
       return "The time to pay this is over. Ask again if you still want it.";
     default:
@@ -381,8 +383,35 @@ export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): 
 /** Trouble worth another try. */
 export const appTryAgain = (c: Pick<AppCard, "trouble" | "command">) => !!c.command && ["down", "slow", "refused", "nonsense"].includes(c.trouble ?? "");
 
+/** How soon a card is looked at again: quick while something is on its way,
+ * slow while a transfer to the number shown may come, else not. */
+export type AppPace = "quick" | "slow" | "";
+export const appPace = (c: Pick<AppCard, "view" | "state">, numberShown: boolean): AppPace =>
+  (c.view === "waiting" && c.state === "working") || appPayMoves(c) ? "quick" : numberShown && c.view === "pay" && c.state === "asked" ? "slow" : "";
+/** Until the next look, in ms: rarer the longer it takes, but never given up. */
+export const appNextLook = (pace: Exclude<AppPace, "">, looks: number): number =>
+  pace === "quick" ? (looks < 10 ? 4000 : looks < 40 ? 15_000 : 60_000) : looks < 20 ? 15_000 : 60_000;
+
+/** What a form still holds after a change: a list that depends on what
+ * changed is chosen from again, and so is one that depends on that list. */
+export function keepChosen(live: Record<string, string[]>, was: Record<string, unknown> = {}, next: Record<string, unknown> = {}): Record<string, unknown> {
+  const gone = new Set<string>();
+  for (let more = true; more; ) {
+    more = false;
+    for (const [f, after] of Object.entries(live)) {
+      if (gone.has(f) || !after.some((k) => gone.has(k) || next[k] !== was[k])) continue;
+      gone.add(f);
+      more = true;
+    }
+  }
+  return Object.fromEntries(Object.entries(next).filter(([k, v]) => !gone.has(k) && v !== undefined));
+}
+
 /** What an app is now, when it is not simply live. */
 export const appStands = (a: PersonApp) => ({ paused: `Paused by ${a.name}`, closed: `Closed by ${a.name}`, stopped: "Paused by Taskiem" })[a.status] ?? "";
+
+/** That something waits for the person there, in place of what it does. */
+export const appWaits = (a: Pick<PersonApp, "waits">) => (!a.waits || a.waits < 1 ? "" : a.waits === 1 ? "Waits for you" : `${a.waits} wait for you`);
 
 /** What became of something asked. */
 export function appSentWords(state: string, trouble = ""): string {

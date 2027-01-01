@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,7 +119,7 @@ func (s *Server) payrollScheduleChat(ctx context.Context, c *chat, word, month, 
 		return s.sayReportRefused(ctx, c, s.reportsSays(ctx, c.p, err))
 	}
 	// The month asked for; a month named without a year that has none yet
-	// may be last year's.
+	// may be last year's: all of them, one a pension fund.
 	var found []payrolla.Remittance
 	for _, rm := range list {
 		if scheduleKind(rm.Authority) != kind {
@@ -129,7 +130,7 @@ func (s *Server) payrollScheduleChat(ctx context.Context, c *chat, word, month, 
 			if len(found) == 0 || found[0].Period == rm.Period {
 				found = append(found, rm)
 			}
-		case rm.Period == period, year == "" && len(found) == 0 && len(rm.Period) == 7 && rm.Period[5:] == period[5:]:
+		case rm.Period == period, year == "" && len(rm.Period) == 7 && rm.Period[5:] == period[5:]:
 			if len(found) == 0 || found[0].Period == rm.Period {
 				found = append(found, rm)
 			}
@@ -139,6 +140,10 @@ func (s *Server) payrollScheduleChat(ctx context.Context, c *chat, word, month, 
 	if len(found) == 0 {
 		if period == "" {
 			return c.say(ctx, s, c.t("payroll.schedule.none_any", "kind", title))
+		}
+		if now := time.Now().In(lagos()); year == "" && month != "next" && period > now.Format("2006-01") {
+			// The one that has been, not the one to come.
+			period = strconv.Itoa(now.Year()-1) + period[4:]
 		}
 		return c.say(ctx, s, c.t("payroll.schedule.none", "kind", title, "period", monthWords(period)))
 	}

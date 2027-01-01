@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appSections, exampleSays, listingStands, searchWords, type AppListing, type FoundApp } from "./discoverapps";
+import { appSections, exampleSays, listingStands, searchWords, ticksAfter, type AppListing, type FoundApp } from "./discoverapps";
 
 const app = (handle: string, added = false, known = false): FoundApp => ({ handle, name: handle, line: "", company: "", added, known });
 const listing = (over: Partial<AppListing> = {}): AppListing => ({
@@ -44,5 +44,15 @@ describe("apps in Discover", () => {
     expect(listingStands(listing({ live }))?.words).toBe("People can find your app in Discover.");
     expect(listingStands(listing({ live, changed: true }))?.words).toContain("until you send it");
     expect(listingStands(listing({ live, on: false }))?.words).toContain("out of Discover");
+  });
+
+  it("keeps the ticks not saved when the examples are made again", () => {
+    const ex = (...c: string[]) => c.map((command) => ({ command, title: command, answer: { type: "card" } }));
+    const n = { examples: ex("home", "ride"), draft: { kind: "", line: "", words: [], shown: ["home", "ride"] } };
+    expect(ticksAfter([], [], n)).toEqual(["home", "ride"]);
+    expect(ticksAfter(["ride"], ["home", "ride"], n)).toEqual(["ride"]);
+    expect(ticksAfter(["ride", "gone"], ["home"], n)).toEqual(["ride"]);
+    expect(ticksAfter([], ["home"], n)).toEqual([]);
+    expect(ticksAfter(["gone"], ["home"], n)).toEqual(["home", "ride"]);
   });
 });

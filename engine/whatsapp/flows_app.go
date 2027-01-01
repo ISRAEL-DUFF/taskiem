@@ -3,6 +3,7 @@ package whatsapp
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 )
 
 // A business app's form (docs/spec/business-apps.md §6.7): what a
@@ -63,13 +64,22 @@ type AppField struct {
 	Options []AppOption
 }
 
+// shown is a line of text of a page. WhatsApp takes no blank one, hidden or
+// not: a hidden one holds a dash.
+func shown(s string, n int) string {
+	if strings.TrimSpace(s) == "" {
+		return "-"
+	}
+	return clip(s, n)
+}
+
 // AppForm is the data of DETAILS or MORE. ok is false when the fields do
 // not fit a page.
 func AppForm(title, intro, button, problem string, fields []AppField) (map[string]any, bool) {
 	if len(fields) > AppSlots {
 		return nil, false
 	}
-	d := map[string]any{"title": clip(title, 80), "intro": clip(intro, 1000), "has_intro": intro != "", "button": clip(button, 35), "error": clip(problem, 1000), "has_error": problem != ""}
+	d := map[string]any{"title": clip(title, 80), "intro": shown(intro, 1000), "has_intro": intro != "", "button": clip(button, 35), "error": shown(problem, 1000), "has_error": problem != ""}
 	for i := range AppSlots {
 		for _, k := range appKinds {
 			key := slotKey(k, i)
@@ -140,8 +150,8 @@ type AppCheck struct {
 
 // Data is the page's data, with a problem over the box when there is one.
 func (c AppCheck) Data(problem string) map[string]any {
-	return map[string]any{"title": clip(c.Title, 80), "lines": clip(c.Lines, 1500), "has_lines": c.Lines != "", "label": clip(c.Label, 20), "help": clip(c.Help, 80), "button": clip(c.Button, 35),
-		"digits": strconv.Itoa(c.Digits), "error": clip(problem, 300), "has_error": problem != ""}
+	return map[string]any{"title": clip(c.Title, 80), "lines": shown(c.Lines, 1500), "has_lines": c.Lines != "", "label": clip(c.Label, 20), "help": clip(c.Help, 80), "button": clip(c.Button, 35),
+		"digits": strconv.Itoa(c.Digits), "error": shown(problem, 300), "has_error": problem != ""}
 }
 
 // AppDone is the DONE page's data.

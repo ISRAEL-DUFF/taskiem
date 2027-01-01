@@ -72,8 +72,9 @@ export function memory() {
  *
  * Each is given one thing, `q`: the request, with `q.customer` (who is
  * asking: decide whose data to show by it, and never by `q.input`),
- * `q.input`, `q.preview` (say what would happen and change nothing), and
- * `q.openPin()`. It returns an answer, or nothing.
+ * `q.input`, `q.preview` (say what would happen and change nothing),
+ * `q.test` (Taskiem is trying your app: answer from made-up data, and never
+ * with a real person's or a real change), and `q.openPin()`. It returns an answer, or nothing.
  */
 export function app({ keys, pinKey, store = memory(), commands = {}, calls = {}, choices = {}, on = {} }) {
   const doing = new Map();
@@ -85,7 +86,7 @@ export function app({ keys, pinKey, store = memory(), commands = {}, calls = {},
     if (kept !== undefined) return kept;
     const fn = does(q);
     if (!fn && (q.kind === "command" || q.kind === "call")) return sorry("We do not do that here.");
-    const out = (await fn?.({ ...q, openPin: () => openPin(q.pin, pinKey, q.request) })) ?? null;
+    const out = (await fn?.({ ...q, test: q.mode === "test", openPin: () => openPin(q.pin, pinKey, q.request) })) ?? null;
     await store.set(q.request, out);
     return out;
   }

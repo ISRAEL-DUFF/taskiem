@@ -142,7 +142,8 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     const saved = page.waitForResponse((x) => x.url().endsWith("/v1/app") && x.request().method() === "PUT");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     expect((await saved).status()).toBe(200);
-    await page.getByTestId("app-own-pin").scrollIntoViewIfNeeded();
+    // Drawn again with what was saved, so looked for until it stays.
+    await expect(() => page.getByTestId("app-own-pin").scrollIntoViewIfNeeded({ timeout: 2000 })).toPass();
     await look(page, `own-pin-${at}`);
 
     // Live, with what its system answers given here.
@@ -221,10 +222,11 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(page.getByText("You changed your app since you published it.")).toBeVisible();
     // Publishing says what does not work yet.
     await page.route("**/v1/app/check", (q) =>
-      q.fulfill(json({ ok: false, problems: [], tried: [{ what: "Balance", ok: true, took_ms: 300 }, { what: "A wrong signature is refused", ok: false, problem: "Your system answered a request that was not signed by us." }] })),
+      q.fulfill(json({ ok: false, problems: [], tried: [{ what: "Balance", ok: true, took_ms: 300 }, { what: "A customer it does not know", ok: true, got: "Sorry: We found no account for you." }, { what: "A wrong signature is refused", ok: false, problem: "Your system answered a request that was not signed by us." }] })),
     );
     await page.getByTestId("app-publish").click();
     await expect(page.getByRole("dialog")).toContainText("A wrong signature is refused");
+    await expect(page.getByRole("dialog").getByRole("listitem").filter({ hasText: "A customer it does not know" })).toContainText("What came back: Sorry: We found no account for you.");
     await look(page, `tried-${at}`);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await tab("People");
@@ -313,7 +315,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await page.getByLabel("Its last day").fill("2027-01-31");
     await page.getByRole("button", { name: "Tell people and set the day" }).click();
     await expect(page.getByText("Your app closes at the end of 31 Jan 2027.")).toBeVisible();
-    expect(posts).toEqual([{ to: "some" }, { to: "half", version: 4 }, { version: 2 }, { on: "2027-01-31" }]);
+    expect(posts).toEqual([{ to: "some", rev: 7 }, { to: "half", version: 4 }, { version: 2 }, { on: "2027-01-31" }]);
 
     // Another address for a live app: whom it is for, then who they are, one
     // sheet at a time.

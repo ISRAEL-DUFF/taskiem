@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { patch, post } from "../api";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
-import { appPath, appPayFacts, appPaySays, appPayStamp, appPaySteps, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
+import { appPath, appPayFacts, appPaySays, appPayStamp, appPaySteps, appOld, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
 import { naira, toKobo } from "../lib/invoices";
 import { inTelegram } from "../lib/miniapp";
 import { pageLink } from "../lib/youMoney";
@@ -27,7 +27,7 @@ interface Account {
   expires_at?: string | null;
 }
 
-export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; onNotNow: () => void; onChanged: () => void; call: ReactNode }) {
+export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: ReactNode }) {
   const [account, setAccount] = useState<Account>();
   const [copied, setCopied] = useState("");
   const act = useAction();
@@ -41,7 +41,7 @@ export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: 
     </Link>
   ));
   if (c.state === "asked") {
-    const byBank = () => void act.run(async () => setAccount(await post<Account>(`/v1/me/app-payments/${encodeURIComponent(p.id)}/transfer`)), false);
+    const byBank = () => void act.run(async () => (setAccount(await post<Account>(`/v1/me/app-payments/${encodeURIComponent(p.id)}/transfer`)), onNumber()), false);
     return (
       <>
         {head}
@@ -105,9 +105,9 @@ export function AppPayCard({ c, p, busy, onButton, onNotNow, onChanged, call }: 
     return (
       <>
         {head}
-        {c.answer ? <AppFacts a={c.answer} onButton={onButton} busy={busy} /> : c.sorry && <p className="ba-says">{c.sorry}</p>}
+        {c.answer ? <AppFacts a={c.answer} onButton={appOld(c) ? undefined : onButton} busy={busy} /> : c.sorry && <p className="ba-says">{c.sorry}</p>}
         <p className="ba-sub">{words}</p>
-        <AppButtons all={c.answer?.buttons ?? c.buttons ?? []} onButton={onButton} busy={busy} />
+        <AppButtons all={(c.answer?.buttons ?? c.buttons ?? []).filter((b) => !b.token || !appOld(c))} onButton={onButton} busy={busy} />
         {receipt && <div className="tk-slip-acts ba-one">{receipt}</div>}
       </>
     );

@@ -32,7 +32,13 @@ ALTER TABLE app_requests
   ADD COLUMN wait_until timestamptz,
   ADD COLUMN ref text CHECK (char_length(ref) BETWEEN 1 AND 64),
   ADD COLUMN digest text,
-  ADD COLUMN said boolean;
+  ADD COLUMN said boolean,
+  -- When a message, or an answer that came later, was put in the person's
+  -- chat: one that was kept and is not there is put there when it is sent
+  -- again.
+  ADD COLUMN shown_at timestamptz,
+  -- The language of one who left, for telling the company again.
+  ADD COLUMN language text;
 CREATE UNIQUE INDEX app_requests_ref ON app_requests (tenant_id, customer_id, ref) WHERE ref IS NOT NULL;
 CREATE INDEX app_requests_runs ON app_requests (created_at) WHERE state = 'working' AND run_id IS NOT NULL;
 ALTER TABLE person_apps ADD COLUMN offers boolean NOT NULL DEFAULT false;
@@ -44,7 +50,7 @@ GRANT SELECT (id, tenant_id, needs, asked), UPDATE (needs, asked) ON app_request
 GRANT SELECT (account), UPDATE (account) ON app_customers TO taskiem_dispatch;
 GRANT SELECT (tenant_id, person_id, customer_id, removed_at) ON app_customers TO taskiem_dispatch;
 GRANT SELECT (offers) ON person_apps TO taskiem_dispatch;
-GRANT SELECT (run_id, reads, kind, customer_id, tries, ended_at) ON app_requests TO taskiem_dispatch;
+GRANT SELECT (run_id, reads, kind, customer_id, tries, ended_at, language, why), UPDATE (why) ON app_requests TO taskiem_dispatch;
 
 -- The space a person's own Taskiem chat is in, for the business one of
 -- whose requests was theirs: an answer that comes later is put there.
@@ -89,16 +95,22 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT q.tenant_id, q.id, q.run_id, q.person_id, q.customer_id, q.reads FROM app_requests q
     JOIN runs r ON r.id = q.run_id AND r.tenant_id = q.tenant_id
     JOIN person_apps p ON p.person_id = q.person_id AND p.tenant_id = q.tenant_id
-   WHERE q.state = 'working' AND q.run_id IS NOT NULL AND q.created_at BETWEEN now() - interval '7 days' AND now() - interval '45 seconds'
+   WHERE q.state = 'working' AND q.run_id IS NOT NULL AND q.created_at BETWEEN now() - interval '60 days' AND now() - interval '45 seconds'
      AND r.status IN ('completed', 'failed', 'cancelled')
    ORDER BY q.created_at LIMIT least(greatest(p_limit, 1), 200)
+$$;
+-- When the account of the person in scope was last recovered: what a company
+-- tied to it before is not theirs until they bring it again.
+CREATE FUNCTION taskiem_person_recovered_at(p_person uuid) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT max(r.done_at) FROM account_recoveries r WHERE r.user_id = p_person AND p_person = taskiem_person_scope()
 $$;
 -- People who removed an app whose company did not hear of it, for three
 -- days, each time longer after the last: told again under the same number.
 -- One who added it again meanwhile is not one who left.
-CREATE FUNCTION taskiem_app_removals_untold(p_limit int) RETURNS TABLE (tenant_id uuid, request_id uuid, customer_id text, tries int)
+CREATE FUNCTION taskiem_app_removals_untold(p_limit int) RETURNS TABLE (tenant_id uuid, request_id uuid, customer_id text, tries int, language text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT q.tenant_id, q.id, q.customer_id, q.tries FROM app_requests q
+  SELECT q.tenant_id, q.id, q.customer_id, q.tries, q.language FROM app_requests q
     JOIN app_customers c ON c.tenant_id = q.tenant_id AND c.customer_id = q.customer_id AND c.removed_at IS NOT NULL
    WHERE q.kind = 'removed' AND q.state = 'trouble' AND q.created_at > now() - interval '3 days'
      AND q.ended_at < now() - least(interval '10 minutes' * power(2, least(q.tries, 8) - 1), interval '12 hours')
@@ -108,6 +120,9 @@ $$;
 ALTER FUNCTION taskiem_app_tell_to(uuid, text) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_app_tell_to(uuid, text) TO taskiem_app;
+ALTER FUNCTION taskiem_person_recovered_at(uuid) OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_person_recovered_at(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_person_recovered_at(uuid) TO taskiem_app;
 ALTER FUNCTION taskiem_app_runs_over(int) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_app_runs_over(int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_app_runs_over(int) TO taskiem_app;
@@ -126,7 +141,7 @@ BEGIN
     RAISE EXCEPTION 'a person forgets their own apps only' USING ERRCODE = '42501';
   END IF;
   UPDATE app_requests r SET input = NULL, answer = NULL, needs = NULL, asked = NULL, person_id = NULL,
-    state = CASE WHEN r.state IN ('asking', 'needs', 'waiting') THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
+    state = CASE WHEN r.state IN ('asking', 'needs', 'waiting') OR r.state = 'working' AND r.tries = 0 AND r.run_id IS NULL AND r.kind <> 'removed' THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
   UPDATE app_customers c SET home = NULL, account = NULL, removed_at = COALESCE(c.removed_at, now()) WHERE c.person_id = p_person;
   DELETE FROM person_apps p WHERE p.person_id = p_person;
   GET DIAGNOSTICS n = ROW_COUNT;
@@ -135,8 +150,9 @@ END
 $$;
 CREATE OR REPLACE FUNCTION taskiem_app_sealed_purge() RETURNS bigint
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  WITH r AS (UPDATE app_requests SET input = NULL, answer = NULL, needs = NULL, asked = NULL
-              WHERE created_at < now() - interval '7 days' AND (input IS NOT NULL OR answer IS NOT NULL OR needs IS NOT NULL OR asked IS NOT NULL) RETURNING 1),
+  -- An answer that came later is kept 7 days from when it came.
+  WITH r AS (UPDATE app_requests SET input = NULL, needs = NULL, asked = NULL, why = NULL, answer = CASE WHEN ended_at >= now() - interval '7 days' THEN answer END
+              WHERE created_at < now() - interval '7 days' AND (input IS NOT NULL OR needs IS NOT NULL OR asked IS NOT NULL OR why IS NOT NULL OR answer IS NOT NULL AND COALESCE(ended_at, created_at) < now() - interval '7 days') RETURNING 1),
        c AS (UPDATE app_customers SET home = NULL WHERE home_at < now() - interval '7 days' AND home IS NOT NULL RETURNING 1)
   SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM c)
 $$;
@@ -178,6 +194,7 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
+DROP FUNCTION taskiem_person_recovered_at(uuid);
 DROP FUNCTION taskiem_app_removals_untold(int);
 DROP FUNCTION taskiem_app_runs_over(int);
 DROP FUNCTION taskiem_app_tell_to(uuid, text);
@@ -188,6 +205,6 @@ DELETE FROM app_requests WHERE kind IN ('link', 'stopped', 'unlinked', 'tell', '
 UPDATE app_requests SET state = 'cancelled' WHERE state IN ('needs', 'waiting');
 ALTER TABLE app_customers DROP COLUMN linked_at, DROP COLUMN account;
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_kind_check, DROP CONSTRAINT app_requests_state_check;
-ALTER TABLE app_requests DROP COLUMN said, DROP COLUMN digest, DROP COLUMN ref, DROP COLUMN wait_until, DROP COLUMN needs_at, DROP COLUMN asked, DROP COLUMN needs, DROP COLUMN turn,
+ALTER TABLE app_requests DROP COLUMN language, DROP COLUMN shown_at, DROP COLUMN said, DROP COLUMN digest, DROP COLUMN ref, DROP COLUMN wait_until, DROP COLUMN needs_at, DROP COLUMN asked, DROP COLUMN needs, DROP COLUMN turn,
   ADD CONSTRAINT app_requests_kind_check CHECK (kind IN ('command', 'added', 'removed', 'try')),
   ADD CONSTRAINT app_requests_state_check CHECK (state IN ('asking', 'working', 'done', 'sorry', 'trouble', 'unknown', 'cancelled'));

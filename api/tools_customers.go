@@ -170,11 +170,21 @@ func (s *Server) customerDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.
 }
 
 // doorDefinition is customerDefinition for a tool started outside the
-// business's app: in its chats and on its WhatsApp number.
+// business's app: in its chats and on its WhatsApp number. One a ready-made
+// app was made with is in neither before that app was live.
 func (s *Server) doorDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow) ([]byte, *wd.Definition, error) {
 	def, d, err := s.customerDefinition(ctx, tx, tenant, t)
 	if err == nil && wdcheck.HasAppSteps(d) {
 		return nil, nil, errCustomerApp
+	}
+	if err == nil {
+		var draft bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_apps WHERE tenant_id = $1 AND live_version IS NULL AND $2 = ANY (started))`, tenant, t.Workflow).Scan(&draft); err != nil {
+			return nil, nil, err
+		}
+		if draft {
+			return nil, nil, errCustomerApp
+		}
 	}
 	return def, d, err
 }

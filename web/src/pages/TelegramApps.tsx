@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { Icon } from "../icons";
-import { appPath, appStands, findApp, parseAppCard, readApps, type AppCard } from "../lib/bizapps";
+import { appPath, appStands, appWaits, findApp, parseAppCard, readApps, type AppCard } from "../lib/bizapps";
 import { ChatLook } from "../lib/look";
 import { closeMiniApp, inTelegram, onTelegramBack, openOutside, readMiniApp, startMiniApp, telegramBack, tellTelegram } from "../lib/miniapp";
 import type { TaskiemMessage } from "../lib/taskiemchat";
@@ -153,7 +153,7 @@ function YourApps() {
                       <AppName name={a.name} checked={!!a.checked_at} />
                     </span>
                   </span>
-                  <span className="sub">{appStands(a) || a.about}</span>
+                  <span className="sub">{appStands(a) || appWaits(a) || a.about}</span>
                 </span>
                 <Icon name="chevron" className="go" />
               </Link>
@@ -188,7 +188,7 @@ const readHome = async (handle: string): Promise<Shown> => {
   try {
     return { id: "", c: (await get<{ card: AppCard }>(appPath(handle, "home"))).card };
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 404)) throw e;
+    if (!(e instanceof ApiError && (e.status === 404 || e.status === 409))) throw e;
     // Not theirs yet: what it is, and adding it.
     const app = await findApp(handle);
     return { id: "", c: { view: "add", handle: app.handle, name: app.name, colour: app.colour, app } };
@@ -268,11 +268,14 @@ function Cards({ first, handle }: { first: () => Promise<Shown>; handle?: string
   };
   const again = () => {
     const at = now.current.at(-1);
-    if (!at) return;
-    (at.id ? readCard(at.id) : readHome(at.c.handle)).then(
-      (x) => setAll((was) => was.map((y) => (y.id === x.id ? x : y))),
-      () => undefined,
-    );
+    // Its home is in no chat: reading it asks the company again, so never by
+    // itself, but to add it, which is over once it is theirs.
+    if (!at || (!at.id && at.c.view !== "add")) return;
+    look(at).catch(() => undefined);
+  };
+  const look = async (at: Shown) => {
+    const x = await (at.id ? readCard(at.id) : readHome(at.c.handle));
+    setAll((was) => was.map((y) => (y.id === x.id ? x : y)));
   };
   const back = useCallback(() => {
     setSheet(undefined);
@@ -299,7 +302,7 @@ function Cards({ first, handle }: { first: () => Promise<Shown>; handle?: string
       {top && (
         <>
           <h1 className="sr-only">{top.c.name}</h1>
-          <AppChatCard key={which} card={top.c} onSaid={said} onChanged={again} onSheet={setSheet} />
+          <AppChatCard key={which} card={top.c} onSaid={said} onChanged={again} onSheet={setSheet} onLook={top.id ? undefined : () => look(top)} />
           <ToChat />
         </>
       )}

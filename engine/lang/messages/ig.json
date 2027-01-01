@@ -14894,6 +14894,42 @@
     "wa.app.go_on_here": {
       "text": "Ọ dịla njikere. Lelee ya ma tinye PIN gị na fọm.",
       "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Mmadụ degaara Taskiem na {chat}, site na nọmba ekwentị gị.\n\nỌ bụ gị? Ọ bụrụ na ị kwuo Ee, mkparịta ụka ahụ nwere ike ime ihe ị nwere ike ime na Taskiem. Kwuo Ee naanị ma ọ bụrụ na gị onwe gị dere ebe ahụ ugbu a.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Nke a ọ bụ WhatsApp gị?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Mmadụ chọrọ iji Taskiem gị site na WhatsApp. Mepee Taskiem ka ị kwuo ee ma ọ bụ mba.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "Emechaala: ejikọtala nọmba WhatsApp ahụ na Taskiem gị. Ị nwere ike iwepụ ya oge ọ bụla na Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "Oge agafeela, ma ọ bụ azaala ya. Degara Taskiem na WhatsApp ọzọ.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Akaụntụ Taskiem gị nwere nọmba WhatsApp ọzọ ejikọtara. Buru ụzọ wepụ ya: banye ma mepee {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "A na-eji passkey emepe akaụntụ gị, ya mere jikọọ WhatsApp site ebe ahụ: banye, mepee {where}, ma tinye nọmba a na WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "Ejikọtara nọmba WhatsApp a na akaụntụ Taskiem ọzọ. Buru ụzọ wepụ ya ebe ahụ.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "Nke ahụ yiri PIN. Ejighị anyị ya, ezigaghị anyị ya onye ọ bụla, edebeghịkwa anyị ya. A naghị ede PIN na mkparịta ụka: naanị na ibe PIN na-emepe mgbe achọrọ ya.",
+      "reviewed": false
     }
   }
 }

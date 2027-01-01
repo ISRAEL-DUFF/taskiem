@@ -15,7 +15,7 @@
           "type": "string"
         },
         "error": {
-          "__example__": "",
+          "__example__": "-",
           "type": "string"
         },
         "has_error": {

@@ -61021,7 +61021,7 @@ paths:
       tags:
       - Tools
       summary: 'Try a request'
-      description: 'One request to the business''s test address (its own when it has none), in the mode `test`, for a made-up person: what was sent, what came back, and the card a person would see or why there is none.'
+      description: 'One request to the business''s test address (its own when it has none), in the mode `test`, for a made-up person: what was sent, what came back, and the card a person would see or why there is none. With no test address, a real `phone` is only for those who may see customers'' details (403).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61508,6 +61508,9 @@ paths:
                   - team
                   - ''
                   description: 'Who has it first; everyone when left out.'
+                rev:
+                  type: integer
+                  description: 'The draft you looked at (`rev` of GET /v1/app). 409 when someone has changed it since; whatever the draft is now when left out.'
                 totp:
                   type: string
                   description: 'A code from the authenticator app, for another word, address or PIN key.'
@@ -61562,7 +61565,7 @@ paths:
       tags:
       - Tools
       summary: 'Close your app for good'
-      description: '`handle` is its word, typed to be sure; closing a live app asks for a passkey or an authenticator code (operation `app.close`). The word is kept for 12 months.'
+      description: '`handle` is its word, typed to be sure; closing a live app asks for a passkey or an authenticator code (operation `app.close`). People who have the app are told. The word is kept for 12 months.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -65871,6 +65874,9 @@ components:
           type: string
         took_ms:
           type: integer
+        got:
+          type: string
+          description: 'What came back to a customer the company does not know, in a few words, long numbers by their last four.'
       additionalProperties: false
       required:
       - what
@@ -66422,6 +66428,9 @@ components:
         last_used_at:
           type: string
           format: date-time
+        waits:
+          type: integer
+          description: 'How many of its requests wait for this person: a yes, a question, a PIN, a payment. In the list of their apps only.'
         help:
           type: object
           properties:

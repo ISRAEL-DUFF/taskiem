@@ -71,6 +71,7 @@ import 'forgot_password.dart' show ResetPasswordScreen;
 import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
+import 'settings_more.dart' show YouChatsSection;
 import 'sign_in_way.dart';
 import 'start_something.dart';
 import 'you_links.dart';
@@ -1097,6 +1098,8 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            // Your apps on WhatsApp and Telegram (business-apps.md §6.7).
+            YouChatsSection(auth: auth),
             // As main's Settings: signing out a red row.
             TkSection(
               inset: 56,

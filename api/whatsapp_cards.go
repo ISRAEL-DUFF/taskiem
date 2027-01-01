@@ -385,7 +385,7 @@ func (d waDoor) press(ctx context.Context, c *chat, p *Principal, who appWho, op
 	}
 	switch op {
 	case "a":
-		return true, nil, s.waMyApps(ctx, c, p.UserID)
+		return true, nil, s.waMyApps(ctx, c, p.UserID, "")
 	case "b":
 		// Drawn before the company changed what it does, or typed by hand.
 		b, a, err := s.appButtonOf(ctx, p.UserID, rest)
@@ -445,6 +445,8 @@ func (d waDoor) press(ctx context.Context, c *chat, p *Principal, who appWho, op
 			return true, nil, s.waPayApp(ctx, d.wa, c.addr, p, l, got, k)
 		}
 		return true, nil, d.card(ctx, c.addr, p, l, got, "")
+	case "y", "t", "o", "c":
+		return d.mayGoOn(ctx, c, p, op, rest)
 	case "m", "s", "r", "w":
 	default:
 		return false, nil, nil
@@ -480,6 +482,42 @@ func (d waDoor) press(ctx context.Context, c *chat, p *Principal, who appWho, op
 		return true, nil, s.waPayApp(ctx, d.wa, c.addr, p, l, m, k)
 	}
 	return true, nil, s.waOpenTaskiem(ctx, d.wa, c.addr, l, tr(l, "wa.app.all", "name", whatsapp.SafeText(k.Name)), "/you/taskiem")
+}
+
+// mayGoOn stops a yes or a choice of an app that may not be used here since
+// it was asked; false leaves it to be done.
+func (d waDoor) mayGoOn(ctx context.Context, c *chat, p *Principal, op, rest string) (bool, *appCard, error) {
+	s := d.s
+	id, last, _ := strings.Cut(rest, ":")
+	if op == "y" || op == "t" {
+		if op == "t" {
+			id = last
+		}
+		req, err := uuid.Parse(id)
+		if err != nil {
+			return true, nil, errAppRequestGone
+		}
+		m, err := s.requestCard(ctx, p, req)
+		if err != nil || m == nil {
+			return err != nil, nil, err // not among their last: it says so itself
+		}
+		id = m.ID.String()
+	}
+	_, k, err := s.keptAppCard(ctx, p, id)
+	if err != nil {
+		return true, nil, err
+	}
+	a, err := s.addedApp(ctx, p.UserID, k.Handle)
+	if errors.Is(err, errAppNotAdded) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return true, nil, err
+	}
+	if _, ok := k.forWhatsApp(a); !ok {
+		return true, nil, s.waRefusedHere(c.lang.Tag, k.Name)
+	}
+	return d.gone(ctx, c, a)
 }
 
 // gone answers for an app whose company turned WhatsApp off since.

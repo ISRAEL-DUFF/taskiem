@@ -15,7 +15,7 @@ import {
   appsNamed,
   appOld,
   appOver,
-  appPayMoves,
+  appPace,
   appPersonWords,
   appStale,
   appStands,
@@ -34,6 +34,7 @@ import {
   type PersonApp,
 } from "../lib/bizapps";
 import { clock } from "../lib/linkchat";
+import { useLookAgain } from "../lib/lookagain";
 import { inTelegram } from "../lib/miniapp";
 import type { SuggestionGroup } from "../lib/mentions";
 import type { TaskiemMessage } from "../lib/taskiemchat";
@@ -305,7 +306,7 @@ export function AppHead({ c, big = false, line, end }: { c: Pick<AppCard, "name"
   );
 }
 
-export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: AppCard } & AppActs) {
+export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
   const [busy, setBusy] = useState(false);
   const [removed, setRemoved] = useState(false);
   // Said yes to, before the cards are read again: yes is not offered twice.
@@ -313,24 +314,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
   const [muted, setMuted] = useState(false);
   // Remove it pressed on the card that says it closes: asked first.
   const [leaving, setLeaving] = useState(false);
-  // A workflow on its way: looked at again every few seconds, for a while.
-  const looks = useRef(0);
-  const again = useRef(onChanged);
-  again.current = onChanged;
-  const moving = (c.view === "waiting" && c.state === "working") || appPayMoves(c);
-  useEffect(() => {
-    if (!moving) return;
-    let t = 0;
-    const look = () => {
-      t = window.setTimeout(() => {
-        if (looks.current++ > 40) return;
-        again.current();
-        look();
-      }, looks.current < 10 ? 4000 : 15000);
-    };
-    look();
-    return () => window.clearTimeout(t);
-  }, [moving]);
+  // An account number was shown for its payment: the money may come.
+  const [number, setNumber] = useState(false);
+  const moving = c.view === "waiting" && c.state === "working";
+  const pace = appPace(c, number);
+  const box = useRef<HTMLElement>(null);
+  useLookAgain(box, pace, !!onLook || (!pace && !(c.view === "pay" && c.state === "asked")), onChanged);
   const run = async (f: () => Promise<TaskiemMessage[]>): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
@@ -404,7 +393,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     </Link>
   );
   const frame = (inside: ReactNode) => (
-    <article className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
+    <article ref={box} className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
       {c.view !== "full" && <AppPhoto p={c.answer?.photo} />}
       {inside}
       {appCloses(c) && (
@@ -485,7 +474,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     case "told": {
       const a = c.answer ?? { type: "text", text: c.words };
       const t = c.tell ?? { kind: "" };
-      const stands = !t.yes ? "" : chose ? `You said ${(chose === "yes" ? t.yes : t.no) ?? ""}` : appAskStands(c);
+      const stands = !t.yes ? "" : chose && c.state === "asking" ? `You said ${(chose === "yes" ? t.yes : t.no) ?? ""}` : appAskStands(c);
       return frame(
         <>
           <AppHead c={c} line={appTellLine(t.kind)} />
@@ -505,7 +494,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
               </SlipAct>
             </SlipActs>
           )}
-          {t.yes && c.state === "unknown" && !chose && t.said !== undefined && (
+          {t.yes && c.state === "unknown" && t.said !== undefined && (
             <div className="tk-slip-acts ba-one">
               <SlipAct disabled={busy} onClick={() => void say(!!t.said)}>
                 {busy ? "Sending…" : "Send it again"}
@@ -558,7 +547,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
     case "pay":
       if (c.pay)
         return frame(
-          <AppPayCard c={chose === "no" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNotNow={() => void no()} onChanged={onChanged} call={call(false)} />,
+          <AppPayCard c={chose === "no" && c.state === "asked" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNumber={() => setNumber(true)} onNotNow={() => void no()} onChanged={onChanged} call={call(false)} />,
         );
       return frame(<p className="ba-says">{c.words}</p>);
     case "ask": {
@@ -625,7 +614,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
             </SlipActs>
           ) : (
             <p className="ba-sub" role="status">
-              {c.state === "expired" ? "This waited too long. Ask again if you still want it." : "Done with"}
+              {c.state === "expired" ? "This waited too long. Ask again if you still want it." : c.state === "cancelled" ? "Not now" : "Done"}
             </p>
           )}
         </>,
@@ -677,6 +666,13 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
             <Icon name="clock" />
             {moving ? `${c.name} is working on it` : `${c.name} has answered this`}
           </p>
+          {moving && onLook && (
+            <div className="tk-slip-acts ba-one">
+              <SlipAct disabled={busy} onClick={() => void run(() => onLook().then(() => []))} testid="app-look">
+                {busy ? `Asking ${c.name}…` : "Look again"}
+              </SlipAct>
+            </div>
+          )}
         </>,
       );
     case "unknown": {
@@ -699,10 +695,10 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet }: { card: App
         <>
           <AppHead c={c} line={c.title} />
           <p className="ba-note">
-            <Icon name={settled || chose ? "check" : "clock"} />
-            {settled || chose ? `${c.name} has answered this` : `We do not know yet whether ${c.name} did this. Ask again: it is never done twice.`}
+            <Icon name={settled ? "check" : "clock"} />
+            {settled ? `${c.name} has answered this` : `We do not know yet whether ${c.name} did this. Ask again: it is never done twice.`}
           </p>
-          {!settled && !chose && (
+          {!settled && (
             <div className="tk-slip-acts ba-one">
               <SlipAct disabled={busy} onClick={() => void yes()}>
                 {busy ? "Asking…" : "Ask again"}

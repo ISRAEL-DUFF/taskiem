@@ -316,9 +316,17 @@ func noAppYet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int, error) {
 	return a.Rev, nil
 }
 
-func (s *Server) makeAppStart(r *http.Request, st *bizapps.Start, handle, name string, tables bool, from map[string]any) (appStartMade, error) {
+func (s *Server) makeAppStart(r *http.Request, st *bizapps.Start, handle, name string, tables bool, from map[string]any) (made appStartMade, err error) {
 	ctx, p := r.Context(), principalFrom(r.Context())
-	made := appStartMade{Tables: []bundleTable{}, Tools: []bundleTool{}}
+	made = appStartMade{Tables: []bundleTable{}, Tools: []bundleTool{}}
+	// An app that is not made leaves no tables behind: what was made of it
+	// goes, also when another person started one in the same second.
+	var own []datatables.Table
+	defer func() {
+		if err != nil {
+			s.dropStartTables(r, p, own)
+		}
+	}()
 	inTx := func(fn func(pgx.Tx) error) error {
 		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, fn)
 	}
@@ -363,10 +371,11 @@ func (s *Server) makeAppStart(r *http.Request, st *bizapps.Start, handle, name s
 			if err != nil {
 				return made, errBundle{http.StatusConflict, "The table " + t.Title + " could not be made: " + errorText(s, r, err)}
 			}
+			own = append(own, got)
 			made.Tables[i].ID = got.ID.String()
 		}
 	}
-	err := inTx(func(tx pgx.Tx) error {
+	err = inTx(func(tx pgx.Tx) error {
 		rev, err := noAppYet(ctx, tx, p.TenantID)
 		if err != nil {
 			return err
@@ -377,8 +386,12 @@ func (s *Server) makeAppStart(r *http.Request, st *bizapps.Start, handle, name s
 			}
 		}
 		raw, _ := json.Marshal(st.Document(handle, name, workflows))
-		tag, err := tx.Exec(ctx, `INSERT INTO business_apps (tenant_id, draft, updated_by) VALUES ($1, $2, $3) ON CONFLICT (tenant_id) DO UPDATE
-			SET draft = $2, draft_rev = business_apps.draft_rev + 1, updated_at = now(), updated_by = $3 WHERE business_apps.draft_rev = $4 AND business_apps.status = 'draft'`, p.TenantID, raw, p.Actor(), rev)
+		started := make([]uuid.UUID, 0, len(made.Tools))
+		for _, t := range made.Tools {
+			started = append(started, t.Workflow)
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO business_apps (tenant_id, draft, updated_by, started) VALUES ($1, $2, $3, $5) ON CONFLICT (tenant_id) DO UPDATE
+			SET started = business_apps.started || $5, draft = $2, draft_rev = business_apps.draft_rev + 1, updated_at = now(), updated_by = $3 WHERE business_apps.draft_rev = $4 AND business_apps.status = 'draft'`, p.TenantID, raw, p.Actor(), rev, started)
 		if err != nil {
 			return err
 		}
@@ -396,6 +409,36 @@ func (s *Server) makeAppStart(r *http.Request, st *bizapps.Start, handle, name s
 	}
 	made.Waiting = s.publishAppTools(r, p, made.Tools)
 	return made, nil
+}
+
+// dropStartTables deletes the tables a start made for an app that was not.
+func (s *Server) dropStartTables(r *http.Request, p *Principal, made []datatables.Table) {
+	if len(made) == 0 {
+		return
+	}
+	// Also when whoever asked has gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	defer cancel()
+	svc, err := s.tables()
+	for _, t := range made {
+		if err == nil {
+			if err = svc.Apply(ctx, p.TenantID, p.Actor(), datatables.DropTableChange(t.Name, t.Name)); alreadyGone(err) {
+				err = nil
+			}
+		}
+		if err == nil {
+			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+				if err := datatables.DeleteTable(ctx, tx, t.ID); err != nil {
+					return err
+				}
+				return auditTx(r, tx, "table.delete", t.Name, map[string]any{"table_id": t.ID, "columns": len(t.Columns)})
+			})
+		}
+		if err != nil {
+			s.Logger.Warn("apps: a table of an app that was not made is left", "table", t.Name, "err", err)
+			err = nil
+		}
+	}
 }
 
 // appStartTools makes the workflow of each command as a draft, each tool's

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -338,33 +340,40 @@ func (s *Server) groupCardOf(ctx context.Context, person uuid.UUID, group, messa
 // RetellAppRemovals tells companies that did not hear it that a person
 // removed their app, for three days and under the same number.
 func (s *Server) RetellAppRemovals(ctx context.Context) (int, error) {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, request_id, customer_id FROM taskiem_app_removals_untold(20)`)
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, request_id, customer_id, language FROM taskiem_app_removals_untold(50)`)
 	if err != nil {
 		return 0, err
 	}
 	type gone struct {
 		Tenant, Request uuid.UUID
-		Customer        string
+		Customer, Lang  string
 	}
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gone])
 	if err != nil {
 		return 0, err
 	}
+	// A few together: a company that is slow holds up nobody else's.
+	errs, heard := make([]error, len(list)), make([]bool, len(list))
+	lane := make(chan struct{}, 8)
+	var all sync.WaitGroup
+	for i, g := range list {
+		all.Go(func() {
+			lane <- struct{}{}
+			defer func() { <-lane }()
+			heard[i], errs[i] = s.retellAppRemoval(ctx, g.Tenant, g.Request, g.Customer, g.Lang)
+		})
+	}
+	all.Wait()
 	n := 0
-	var errs []error
-	for _, g := range list {
-		heard, err := s.retellAppRemoval(ctx, g.Tenant, g.Request, g.Customer)
-		if err != nil {
-			errs = append(errs, err)
-		}
-		if heard {
+	for _, h := range heard {
+		if h {
 			n++
 		}
 	}
 	return n, errors.Join(errs...)
 }
 
-func (s *Server) retellAppRemoval(ctx context.Context, tenant, req uuid.UUID, customer string) (bool, error) {
+func (s *Server) retellAppRemoval(ctx context.Context, tenant, req uuid.UUID, customer, language string) (bool, error) {
 	var a *personApp
 	var conn *appConnRow
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
@@ -383,7 +392,7 @@ func (s *Server) retellAppRemoval(ctx context.Context, tenant, req uuid.UUID, cu
 		return false, err
 	}
 	res, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.RequestID(req, false), Timeout: bizapps.CommandTimeout,
-		Request: bizapps.Request{Kind: bizapps.KindRemoved, Customer: bizapps.Customer{ID: customer, Language: "en"}, Channel: "app", Mode: bizapps.ModeLive}}, true)
+		Request: bizapps.Request{Kind: bizapps.KindRemoved, Customer: bizapps.Customer{ID: customer, Language: cmp.Or(language, "en")}, Channel: "app", Mode: bizapps.ModeLive}}, true)
 	if err != nil || t != nil {
 		return false, err
 	}

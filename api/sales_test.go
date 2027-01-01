@@ -574,15 +574,15 @@ func TestReceiptsBackfill(t *testing.T) {
 	last := year - 1
 	w.exec(t, `INSERT INTO customer_invoice_payments (id, tenant_id, invoice_id, amount_kobo, payment_id, how, by, created_at) VALUES
 		($1, $4, $5, 30000, 'old-1', 'manual', 'user:owner', make_timestamptz($7, 6, 1, 10, 0, 0, 'Africa/Lagos')),
-		($2, $4, $5, 20000, 'old-2', 'manual', 'user:owner', make_timestamptz($8, 1, 2, 10, 0, 0, 'Africa/Lagos')),
-		($3, $4, $6, 80000, 'old-3', 'manual', 'user:owner', make_timestamptz($8, 1, 4, 10, 0, 0, 'Africa/Lagos'))`,
+		($2, $4, $5, 20000, 'old-2', 'manual', 'user:owner', make_timestamptz($8, 1, 1, 0, 0, 2, 'Africa/Lagos')),
+		($3, $4, $6, 80000, 'old-3', 'manual', 'user:owner', make_timestamptz($8, 1, 1, 0, 0, 4, 'Africa/Lagos'))`,
 		p1, p2, ps, w.biz, old, school, last, year)
 	w.exec(t, `INSERT INTO customer_invoice_payments (id, tenant_id, invoice_id, amount_kobo, payment_id, how, by, undoes, created_at) VALUES
-		($1, $2, $3, 20000, 'old-2', 'manual', 'user:owner', $4, make_timestamptz($5, 1, 3, 10, 0, 0, 'Africa/Lagos'))`, p2u, w.biz, old, p2, year)
+		($1, $2, $3, 20000, 'old-2', 'manual', 'user:owner', $4, make_timestamptz($5, 1, 1, 0, 0, 3, 'Africa/Lagos'))`, p2u, w.biz, old, p2, year)
 	ref := w.order(t, tolu, chat)
 	ref2 := w.order(t, tolu, chat)
 	w.exec(t, `UPDATE storefront_orders SET status = 'accepted', paid_kobo = 100000, decided_at = now() WHERE tenant_id = $1 AND reference = $2`, w.biz, ref)
-	w.exec(t, `UPDATE storefront_orders SET status = 'paid', paid_kobo = 450000, payment_ref = 'chk_1', paid_at = make_timestamptz($3, 1, 6, 10, 0, 0, 'Africa/Lagos')
+	w.exec(t, `UPDATE storefront_orders SET status = 'paid', paid_kobo = 450000, payment_ref = 'chk_1', paid_at = make_timestamptz($3, 1, 1, 0, 0, 6, 'Africa/Lagos')
 		WHERE tenant_id = $1 AND reference = $2`, w.biz, ref2, year)
 	// Rows whose other rows are not this test's (a money log entry, a
 	// school's term and student), their keys not checked.
@@ -593,7 +593,7 @@ func TestReceiptsBackfill(t *testing.T) {
 	for _, q := range []string{`SET LOCAL session_replication_role = replica`,
 		`INSERT INTO school_term_invoices (tenant_id, term_id, student_id, class_id, invoice_id, created_by) VALUES ('` + w.biz.String() + `', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), '` + school + `', 'test')`,
 		`INSERT INTO storefront_order_payments (id, tenant_id, order_id, entry_id, amount_kobo, how, by, created_at)
-		 SELECT gen_random_uuid(), tenant_id, id, gen_random_uuid(), 100000, 'manual', 'user:owner', make_timestamptz(` + fmt.Sprint(year) + `, 1, 5, 10, 0, 0, 'Africa/Lagos')
+		 SELECT gen_random_uuid(), tenant_id, id, gen_random_uuid(), 100000, 'manual', 'user:owner', make_timestamptz(` + fmt.Sprint(year) + `, 1, 1, 0, 0, 5, 'Africa/Lagos')
 		   FROM storefront_orders WHERE reference = '` + ref + `'`} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)

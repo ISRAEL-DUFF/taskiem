@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
@@ -293,7 +294,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
       chevron: false,
       amountKobo: kobo > 0 ? kobo : null,
       // The year only when it is not this one.
-      amountSub: relativeAge(_str(o['decided_at']).isNotEmpty ? _str(o['decided_at']) : _str(o['created_at']), now).replaceFirst(RegExp(' ${now.year}\$'), ''),
+      amountSub: relativeAge(_str(o['decided_at']).isNotEmpty ? _str(o['decided_at']) : _str(o['created_at']), now).replaceFirst(RegExp(' ${thisYear(now)}\$'), ''),
       onTap: () => unawaited(_pick(o)),
     );
   }

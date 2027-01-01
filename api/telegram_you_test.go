@@ -216,6 +216,14 @@ func TestTelegramJoinByNumber(t *testing.T) {
 	if got := w.shares(t, 7002, "+2348031117001"); len(got) != 1 || !strings.Contains(got[0].Text, "another Telegram linked") {
 		t.Fatalf("a second one: %s", brief(got))
 	}
+	// Settings on You has it, with Unlink.
+	if b := c.must(200, "GET", "/v1/me/telegram", nil); b["linked"] != true {
+		t.Fatalf("settings: %v", b)
+	}
+	c.must(204, "DELETE", "/v1/me/telegram", nil)
+	if n := w.count(t, `SELECT count(*) FROM telegram_bindings`); n != 0 {
+		t.Fatal("still linked")
+	}
 }
 
 // Joining with a code: only someone a code signs in to, in no business.
@@ -336,6 +344,16 @@ func TestTelegramApp(t *testing.T) {
 
 	// The payment, on the page, with the Taskiem PIN; its end in the chat.
 	made := page(201, "POST", "/v1/me/payments", map[string]any{"app": map[string]any{"payment_id": payID(asked)}})["payment"].(map[string]any)
+	// Nothing but what an app asked for is paid there.
+	bank := map[string]any{"account_number": "0123456789", "bank_name": "GTBank", "amount_kobo": 100000}
+	if e := page(403, "POST", "/v1/me/payments", bank); e["code"] != "in_taskiem" {
+		t.Fatalf("a payment to anyone: %v", e)
+	}
+	if own, ok := c.must(201, "POST", "/v1/me/payments", bank)["payment"].(map[string]any); ok {
+		page(404, "GET", "/v1/me/payments/"+own["id"].(string), nil)
+		page(404, "POST", "/v1/me/payments/"+own["id"].(string)+"/confirm", map[string]any{"pin": fpPin})
+		page(404, "POST", "/v1/me/payments/"+own["id"].(string)+"/cancel", nil)
+	}
 	had := w.sv.Balance(wallet)
 	before := len(w.bot.Said(acct))
 	page(202, "POST", "/v1/me/payments/"+made["id"].(string)+"/confirm", map[string]any{"pin": fpPin})

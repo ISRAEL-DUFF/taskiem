@@ -114,7 +114,7 @@ $$;
 -- +goose StatementEnd
 CREATE POLICY person_reads ON app_payments FOR SELECT TO taskiem_app
   USING (person_id = taskiem_person_scope() AND (taskiem_person_business() IS NULL OR tenant_id = taskiem_person_business()));
-GRANT SELECT (id, tenant_id, person_id, state, tell_next_at, told_at, gave_up_at), UPDATE (person_id, state) ON app_payments TO taskiem_dispatch;
+GRANT SELECT (id, tenant_id, person_id, state, tell_next_at, told_at, gave_up_at, why), UPDATE (person_id, state, why) ON app_payments TO taskiem_dispatch;
 GRANT SELECT (id, tenant_id, state, next_at) ON app_payment_refunds TO taskiem_dispatch;
 
 ALTER TABLE app_requests DROP CONSTRAINT app_requests_state_check,
@@ -151,13 +151,23 @@ BEGIN
     RAISE EXCEPTION 'a person forgets their own apps only' USING ERRCODE = '42501';
   END IF;
   UPDATE app_requests r SET input = NULL, answer = NULL, needs = NULL, asked = NULL, person_id = NULL,
-    state = CASE WHEN r.state IN ('asking', 'needs', 'paying', 'waiting') THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
-  UPDATE app_payments y SET person_id = NULL, state = CASE WHEN y.state = 'asked' THEN 'cancelled' ELSE y.state END WHERE y.person_id = p_person;
+    state = CASE WHEN r.state IN ('asking', 'needs', 'paying', 'waiting') OR r.state = 'working' AND r.tries = 0 AND r.run_id IS NULL AND r.kind <> 'removed' THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
+  UPDATE app_payments y SET person_id = NULL, why = CASE WHEN y.told_at IS NULL THEN y.why END, state = CASE WHEN y.state = 'asked' THEN 'cancelled' ELSE y.state END WHERE y.person_id = p_person;
   UPDATE app_customers c SET home = NULL, account = NULL, removed_at = COALESCE(c.removed_at, now()) WHERE c.person_id = p_person;
   DELETE FROM person_apps p WHERE p.person_id = p_person;
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END
+$$;
+CREATE OR REPLACE FUNCTION taskiem_app_sealed_purge() RETURNS bigint
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  -- An answer that came later is kept 7 days from when it came.
+  WITH r AS (UPDATE app_requests SET input = NULL, needs = NULL, asked = NULL, why = NULL, answer = CASE WHEN ended_at >= now() - interval '7 days' THEN answer END
+              WHERE created_at < now() - interval '7 days' AND (input IS NOT NULL OR needs IS NOT NULL OR asked IS NOT NULL OR why IS NOT NULL OR answer IS NOT NULL AND COALESCE(ended_at, created_at) < now() - interval '7 days') RETURNING 1),
+       -- What the company said to a payment, in its own words.
+       y AS (UPDATE app_payments SET why = NULL WHERE why IS NOT NULL AND COALESCE(told_at, gave_up_at) < now() - interval '7 days' RETURNING 1),
+       c AS (UPDATE app_customers SET home = NULL WHERE home_at < now() - interval '7 days' AND home IS NOT NULL RETURNING 1)
+  SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM y) + (SELECT count(*) FROM c)
 $$;
 -- +goose StatementEnd
 ALTER FUNCTION taskiem_app_money_due(int) OWNER TO taskiem_dispatch;
@@ -174,12 +184,20 @@ BEGIN
     RAISE EXCEPTION 'a person forgets their own apps only' USING ERRCODE = '42501';
   END IF;
   UPDATE app_requests r SET input = NULL, answer = NULL, needs = NULL, asked = NULL, person_id = NULL,
-    state = CASE WHEN r.state IN ('asking', 'needs', 'waiting') THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
+    state = CASE WHEN r.state IN ('asking', 'needs', 'waiting') OR r.state = 'working' AND r.tries = 0 AND r.run_id IS NULL AND r.kind <> 'removed' THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
   UPDATE app_customers c SET home = NULL, account = NULL, removed_at = COALESCE(c.removed_at, now()) WHERE c.person_id = p_person;
   DELETE FROM person_apps p WHERE p.person_id = p_person;
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END
+$$;
+CREATE OR REPLACE FUNCTION taskiem_app_sealed_purge() RETURNS bigint
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  -- An answer that came later is kept 7 days from when it came.
+  WITH r AS (UPDATE app_requests SET input = NULL, needs = NULL, asked = NULL, why = NULL, answer = CASE WHEN ended_at >= now() - interval '7 days' THEN answer END
+              WHERE created_at < now() - interval '7 days' AND (input IS NOT NULL OR needs IS NOT NULL OR asked IS NOT NULL OR why IS NOT NULL OR answer IS NOT NULL AND COALESCE(ended_at, created_at) < now() - interval '7 days') RETURNING 1),
+       c AS (UPDATE app_customers SET home = NULL WHERE home_at < now() - interval '7 days' AND home IS NOT NULL RETURNING 1)
+  SELECT (SELECT count(*) FROM r) + (SELECT count(*) FROM c)
 $$;
 -- +goose StatementEnd
 DROP FUNCTION taskiem_app_money_due(int);

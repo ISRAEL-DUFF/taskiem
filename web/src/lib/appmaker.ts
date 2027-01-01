@@ -113,6 +113,8 @@ export interface AppTried {
   ok: boolean;
   problem?: string;
   took_ms?: number;
+  /** What a customer it does not know was shown, in a few words. */
+  got?: string;
 }
 
 /** What POST /v1/app/try did. */
@@ -339,6 +341,12 @@ export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
       return "Waiting for their yes";
     case "paying":
       return "It asked to be paid";
+    case "needs":
+      return "Waiting for more from them";
+    case "waiting":
+      return "Your system said it answers later";
+    case "overdue":
+      return "Your system has not answered by the time it gave";
     case "working":
       return "On its way";
     case "unknown":

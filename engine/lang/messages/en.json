@@ -17103,6 +17103,51 @@
       "text": "It is ready. Check it and enter your PIN in the form.",
       "reviewed": true,
       "context": "WhatsApp, a business app: a company answered after the form was closed"
+    },
+    "wa.join.owner": {
+      "text": "Someone wrote to Taskiem on {chat}, from your phone number.\n\nIs that you? If you say Yes, that chat can do what you can do in Taskiem. Say Yes only if you wrote there yourself just now.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: the person's own Taskiem chat; {chat} like WhatsApp (+234 ••• 802); buttons tg.join.owner_yes and owner_no"
+    },
+    "wa.join.push_title": {
+      "text": "Is this your WhatsApp?",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: a phone's notification"
+    },
+    "wa.join.push": {
+      "text": "Someone wants to use your Taskiem from WhatsApp. Open Taskiem to say yes or no.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: a phone's notification"
+    },
+    "wa.join.owner_done": {
+      "text": "Done: that WhatsApp number is linked to your Taskiem. You can unlink it any time under Account.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: the person's own Taskiem chat, after their Yes"
+    },
+    "wa.join.owner_late": {
+      "text": "That was too long ago, or it was answered already. Write to Taskiem on WhatsApp again.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: the person's own Taskiem chat, after a Yes too late"
+    },
+    "wa.join.has": {
+      "text": "Your Taskiem account has another WhatsApp number linked. Unlink it first: sign in and open {where}.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: {where} is the Account page"
+    },
+    "wa.join.passkey": {
+      "text": "Your account is opened with your passkey, so link WhatsApp from there: sign in, open {where}, and add this number under WhatsApp.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number: {where} is the Account page"
+    },
+    "wa.join.taken": {
+      "text": "This WhatsApp number is linked to another Taskiem account. Unlink it there first.",
+      "reviewed": true,
+      "context": "WhatsApp, linking a number"
+    },
+    "you.pin_typed": {
+      "text": "That looked like a PIN. We did not use it, send it to anyone or keep it. A PIN is never typed in the chat: only on the PIN page that opens when one is needed.",
+      "reviewed": true,
+      "context": "the person's own Taskiem chat, web and phone: a PIN was written in it"
     }
   }
 }

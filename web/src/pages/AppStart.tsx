@@ -19,6 +19,8 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp, waiting?: string) => 
   const [build, setBuild] = useState<AppBuild>();
   /** A start's id, "build" for the one described, or "" for an empty one. */
   const [picked, setPicked] = useState<string>();
+  // What they wrote for it, kept whichever they look at.
+  const [wrote, setWrote] = useState<Wrote>({ name: "", about: "", who: {}, choices: {} });
   const act = useAction();
   const misses = useRef(0);
   useEffect(() => {
@@ -46,6 +48,7 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp, waiting?: string) => 
   if (!s) return starts.error ? <ErrorBox error={starts.error} /> : <Skeleton rows={5} />;
   const drafted = build?.makes && build.problems.length === 0 ? build : undefined;
   const start = s.starts.find((x) => x.id === picked);
+  const one = (picked === "build" ? build?.id : picked) ?? "";
   const makes: AppMakes | undefined = picked === "build" ? drafted?.makes : start;
   return (
     <>
@@ -97,20 +100,28 @@ export function AppBegin({ onMade }: { onMade: (a: BizApp, waiting?: string) => 
           </div>
         </div>
         {picked !== undefined && (makes || picked === "") && (
-          <MakeIt key={picked === "build" ? build?.id : picked} title={picked === "build" ? "Your app" : (start?.title ?? "Empty")} makes={makes} from={picked === "build" ? { build: build?.id } : { start: picked }} onMade={onMade} />
+          <MakeIt key={one} one={one} wrote={wrote} onWrote={(x) => setWrote((w) => ({ ...w, ...x }))} title={picked === "build" ? "Your app" : (start?.title ?? "Empty")} makes={makes} from={picked === "build" ? { build: build?.id } : { start: picked }} onMade={onMade} />
         )}
       </div>
     </>
   );
 }
 
+/** Its name, its word and its line, and for each start who answers and its lists. */
+interface Wrote {
+  name: string;
+  word?: string;
+  about: string;
+  who: Record<string, string>;
+  choices: Record<string, Record<string, string>>;
+}
+
 /** What it makes, who answers it, and its name. */
-function MakeIt({ title, makes: m, from, onMade }: { title: string; makes?: AppMakes; from: { build?: string; start?: string }; onMade: (a: BizApp, waiting?: string) => void }) {
-  const [who, setWho] = useState(m?.system ? "system" : "tables");
-  const [name, setName] = useState("");
-  const [word, setWord] = useState<string>();
-  const [about, setAbout] = useState("");
-  const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries((m?.asks ?? []).map((a) => [choiceKey(a), a.now.join("\n")])));
+function MakeIt({ one, wrote, onWrote, title, makes: m, from, onMade }: { /** Which it is. */ one: string; wrote: Wrote; onWrote: (x: Partial<Wrote>) => void; title: string; makes?: AppMakes; from: { build?: string; start?: string }; onMade: (a: BizApp, waiting?: string) => void }) {
+  const { name, word, about } = wrote;
+  const who = wrote.who[one] ?? (m?.system ? "system" : "tables");
+  const setWho = (x: string) => onWrote({ who: { ...wrote.who, [one]: x } });
+  const choices = wrote.choices[one] ?? Object.fromEntries((m?.asks ?? []).map((a) => [choiceKey(a), a.now.join("\n")]));
   const act = useAction();
   const box = useRef<HTMLElement>(null);
   // Under the choices on a phone: brought to where they look.
@@ -186,18 +197,18 @@ function MakeIt({ title, makes: m, from, onMade }: { title: string; makes?: AppM
         )}
         {m?.asks.map((a) => (
           <Field key={choiceKey(a)} label={a.title} hint="One on each line.">
-            <textarea required rows={3} value={choices[choiceKey(a)] ?? ""} onChange={(e) => setChoices({ ...choices, [choiceKey(a)]: e.target.value })} />
+            <textarea required rows={3} value={choices[choiceKey(a)] ?? ""} onChange={(e) => onWrote({ choices: { ...wrote.choices, [one]: { ...choices, [choiceKey(a)]: e.target.value } } })} />
           </Field>
         ))}
         <Field label="Your app’s name">
-          <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          <input required maxLength={40} value={name} onChange={(e) => onWrote({ name: e.target.value })} />
         </Field>
         <Field label="The word people type after the slash" hint={`They type /${handle || "yourname"}. Small letters and digits, no spaces.`}>
-          <input required maxLength={20} autoCapitalize="none" spellCheck={false} value={handle} onChange={(e) => setWord(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
+          <input required maxLength={20} autoCapitalize="none" spellCheck={false} value={handle} onChange={(e) => onWrote({ word: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, "") })} />
         </Field>
         {!m && (
           <Field label="What it does, in one line">
-            <input required maxLength={120} value={about} onChange={(e) => setAbout(e.target.value)} />
+            <input required maxLength={120} value={about} onChange={(e) => onWrote({ about: e.target.value })} />
           </Field>
         )}
         <ErrorBox error={act.error} />

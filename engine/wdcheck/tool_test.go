@@ -99,3 +99,44 @@ func TestReservedWords(t *testing.T) {
 		t.Error("phrases")
 	}
 }
+
+// Nobody finds another person's row by typing their number, to read it or to
+// change it; what finds the row must say who is asking.
+func TestTypedLookups(t *testing.T) {
+	reg := registry(t)
+	table := func(action, in string) string {
+		return `[{"id":"s","type":"connector","connector":"xenibase@1","action":"` + action + `","connection":"data_tables","input":{"table":"bookings",` + in + `}}]`
+	}
+	const (
+		typed = `{"column":"phone","op":"eq","value":"=trigger.body.phone"}`
+		mine  = `{"column":"customer","op":"eq","value":"=trigger.customer.id"}`
+	)
+	for name, c := range map[string]struct {
+		steps string
+		bad   bool
+	}{
+		"reads by a typed number":               {table("read_rows", `"filters":[`+typed+`]`), true},
+		"reads, and says who is asking":         {table("read_rows", `"filters":[`+typed+`,`+mine+`]`), false},
+		"cancels by a typed number":             {table("update_rows", `"filters":[`+typed+`],"set":{"status":"Cancelled"}`), true},
+		"who is asking only in what is written": {table("update_rows", `"filters":[`+typed+`],"set":{"by":"=trigger.customer.id"}`), true},
+		"theirs, or whoever's number it is":     {table("update_rows", `"filters":[{"any":[`+typed+`,`+mine+`]}],"set":{"status":"x"}`), true},
+		"everyone's but theirs":                 {table("read_rows", `"filters":[`+typed+`,{"column":"customer","op":"neq","value":"=trigger.customer.id"}]`), true},
+		"changes theirs":                        {table("update_rows", `"filters":[`+typed+`,`+mine+`],"set":{"status":"x"}`), false},
+		"deletes by a typed number":             {table("delete_rows", `"key":{"phone":"=trigger.body.phone"}`), true},
+		"deletes by its own number":             {table("delete_rows", `"key":{"ref":"=trigger.body.ref"}`), false},
+		"keeps a typed number in a new row":     {table("insert_rows", `"row":{"phone":"=trigger.body.phone"}`), false},
+		"adds over the row with a typed number": {table("upsert_rows", `"row":{"phone":"=trigger.body.phone","x":1},"on_conflict":["phone"]`), true},
+		"adds over their own":                   {table("upsert_rows", `"row":{"phone":"=trigger.body.phone","customer":"=trigger.customer.id"},"on_conflict":["customer"]`), false},
+		"changes by http":                       {`[{"id":"s","type":"http","config":{"method":"DELETE","class":"idempotent_write","url":"='https://x.example/people/' + trigger.body.phone"}}]`, true},
+		"changes by SQL":                        {`[{"id":"s","type":"connector","connector":"postgres@1","action":"execute","input":{"sql":"UPDATE m SET x = 1 WHERE phone = $1","params":["=trigger.body.phone"]}}]`, true},
+		"adds by SQL":                           {`[{"id":"s","type":"connector","connector":"postgres@1","action":"execute","input":{"sql":"INSERT INTO m (phone) VALUES ($1)","params":["=trigger.body.phone"]}}]`, false},
+	} {
+		_, got, _, err := wdcheck.AppFit(toolDoc(`{"name":"L","command":"look-up","about":"x","for":"customers"}`, c.steps, ""), reg, expansion.Library(templates.Default()))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if (len(got) > 0) != c.bad {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

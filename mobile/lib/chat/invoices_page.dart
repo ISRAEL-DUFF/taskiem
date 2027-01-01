@@ -15,6 +15,7 @@ import '../app/lock.dart' show stepOut;
 import '../app/auth.dart';
 import '../app/pages.dart';
 import '../app/links.dart';
+import '../app/this_year.dart';
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow, errorWords, groupNaira, nairaKobo;
 import '../kit/open.dart';
 import '../kit/open_money.dart';
@@ -86,7 +87,7 @@ const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oc
 String shortDay(String ymd, [DateTime? now]) {
   final d = DateTime.tryParse('${ymd.length >= 10 ? ymd.substring(0, 10) : ymd}T00:00:00Z');
   if (d == null) return '';
-  final year = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 1)).year;
+  final year = thisYear((now ?? DateTime.now()).toUtc().add(const Duration(hours: 1)));
   return '${d.day} ${_mon[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }
 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
 import { SchemaForm } from "../forms/SchemaForm";
@@ -56,7 +56,8 @@ import { Copy } from "./Forms";
 // and what was asked. Nothing of the service is kept here: what a person
 // sees comes from the business's own system each time.
 
-type Save = (d: AppDoc) => Promise<boolean>;
+/** Saved over the draft as it was at rev, the one shown unless said. */
+type Save = (d: AppDoc, rev?: number) => Promise<boolean>;
 
 const UNSAVED = "Leave without saving? Your unsaved changes will be lost.";
 
@@ -88,7 +89,9 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   // A form of this tab holds what is not saved yet.
   const [dirty, setDirty] = useState(false);
   // Someone else changed the app since: what is here cannot be saved on it.
-  const [behind, setBehind] = useState(false);
+  const [behind, setBehind] = useState<"" | "save" | "publish">("");
+  // The command open in its sheet: its place, or -1 for a new one.
+  const [editing, setEditing] = useState<number>();
   // A new key is shown this once: kept over the tabs and a save.
   const [key, setKey] = useState("");
   useLeaveWarning(dirty || !!key, key && !dirty ? "Leave this page? Your new key is not shown again." : UNSAVED);
@@ -96,19 +99,22 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   // Kept in Git: read here, changed there.
   const kept = !!a.git;
   const may = a.can_publish && a.plan_ok;
-  const save: Save = (doc) =>
+  const save: Save = (doc, rev = a.rev) =>
     act.run(async () => {
       try {
-        onNow(await put<BizApp>("/v1/app", { document: doc, rev: a.rev }));
+        onNow(await put<BizApp>("/v1/app", { document: doc, rev }));
         setDirty(false);
-        setBehind(false);
+        setBehind("");
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) setBehind(true);
+        if (e instanceof ApiError && e.status === 409) setBehind("save");
         throw e;
       }
     }, "Saved");
-  // Read again, but never over what is being written here.
-  const refresh = () => get<BizApp>("/v1/app").then((n) => (dirty && n.rev !== a.rev ? undefined : onNow(n)));
+  // Read again, but never over what is being written
+  // here, by when it comes.
+  const held = useRef({ dirty, rev: a.rev });
+  held.current = { dirty, rev: a.rev };
+  const refresh = () => get<BizApp>("/v1/app").then((n) => (held.current.dirty && n.rev !== held.current.rev ? undefined : onNow(n)));
   const publish = (to?: string) =>
     act.run(async () => {
       if (dirty) throw new Error("Save what you changed first, or it is left out.");
@@ -122,11 +128,21 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
         return;
       }
       try {
-        const next = await step.request("change your app’s word or its address", (p) => post<BizApp>("/v1/app/publish", { ...p, ...(to ? { to } : {}) }));
+        const next = await step.request("change your app’s word or its address", (p) => post<BizApp>("/v1/app/publish", { ...p, ...(to ? { to } : {}), rev: a.rev }));
         onNow(next);
+        setBehind("");
         setTo(undefined);
         toast(next.waiting ? "Sent to Taskiem to look at" : to === "team" ? "Your own people have it" : to === "some" ? "Some people have it" : "Published");
       } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          // Not the one shown here any more, or a word they cannot have: the
+          // second is put right on the sheet.
+          const newest = await get<BizApp>("/v1/app").catch(() => undefined);
+          if (newest?.rev !== a.rev) {
+            setTo(undefined);
+            setBehind("publish");
+          }
+        }
         if (!(e instanceof ApiError) || e.body.code !== "app_not_ready") throw e;
         setTo(undefined);
         setChecked({ ok: false, problems: (e.body.problems as AppProblem[] | undefined) ?? [], tried: (e.body.tried as AppTried[] | undefined) ?? [] });
@@ -137,7 +153,32 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
     setDirty(false);
     setParams({ tab: t }, { replace: true });
   };
+  /** Another tab opened: what is not saved here is asked about first. */
+  const leave = (t: string) => (e: MouseEvent) => {
+    if (t === tab) return;
+    if (dirty && !window.confirm(UNSAVED)) return e.preventDefault();
+    setDirty(false);
+  };
   const touched = () => setDirty(true);
+  const newest = behind && (
+    <p>
+      {behind === "save" && "Someone else changed your app while you wrote. "}
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          void act.run(async () => {
+            onNow(await get<BizApp>("/v1/app"));
+            setDirty(false);
+            setBehind("");
+            setEditing(undefined);
+          }, false)
+        }
+      >
+        {behind === "save" ? "See the newest, without what you wrote here" : "See the newest"}
+      </button>
+    </p>
+  );
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
   const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
@@ -162,7 +203,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           {a.live && live !== d.handle && <>. It becomes /{d.handle} once you publish and Taskiem has looked.</>}
         </p>
       </div>
-      <Stands a={a} versions={tab === "versions"} />
+      <Stands a={a} versions={tab === "versions"} onLeave={leave("versions")} />
       {drafts && a.status === "draft" && (
         <div className="am-note" role="status">
           <Icon name="workflows" />
@@ -179,11 +220,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
               key={t}
               to={`?tab=${t}`}
               replace
-              onClick={(e) => {
-                if (t === tab) return;
-                if (dirty && !window.confirm(UNSAVED)) return e.preventDefault();
-                setDirty(false);
-              }}
+              onClick={leave(t)}
               // On a phone the tabs scroll: the one shown is in sight.
               ref={t === tab ? seen : undefined}
               className={t === tab ? "active" : ""} aria-current={t === tab ? "page" : undefined}>
@@ -198,29 +235,13 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           );
         })}
       </nav>
-      {to === undefined && <ErrorBox error={act.error} />}
-      {behind && (
-        <p>
-          Someone else changed your app while you wrote.{" "}
-          <button
-            type="button"
-            className="link"
-            onClick={() =>
-              void act.run(async () => {
-                onNow(await get<BizApp>("/v1/app"));
-                setDirty(false);
-                setBehind(false);
-              }, false)
-            }
-          >
-            See the newest, without what you wrote here
-          </button>
-        </p>
-      )}
+      {/* On the sheet of a command while one is open: the page is under it. */}
+      {to === undefined && editing === undefined && <ErrorBox error={act.error} />}
+      {editing === undefined && newest}
       <div className={wide ? "am-two" : undefined}>
         <div className="am-main">
           {!closed && tab !== "commands" && <ToPutRight problems={tabProblems} />}
-          {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} locked={closed || kept} />}
+          {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} locked={closed || kept} open={editing} onOpen={(i) => (act.clear(), setEditing(i))} wrong={<><ErrorBox error={act.error} />{newest}</>} />}
           {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} />}
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
@@ -251,7 +272,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
 }
 
 /** Where the app stands, when there is something to say. */
-function Stands({ a, versions }: { a: BizApp; versions: boolean }) {
+function Stands({ a, versions, onLeave }: { a: BizApp; versions: boolean; onLeave: (e: MouseEvent) => void }) {
   const note = (icon: string, words: ReactNode, tone = "") => (
     <div className={`am-note ${tone}`} role="status">
       <Icon name={icon} />
@@ -264,8 +285,8 @@ function Stands({ a, versions }: { a: BizApp; versions: boolean }) {
     <>
       {a.waiting && note("clock", <>Taskiem is looking at your app. {waitsWords(a.waiting.why)} We tell you when it is live{a.live ? "; until then people use the version before it." : "."}</>)}
       {a.refused && !a.waiting && note("warn", <>We could not publish the last version{a.refused.note ? `: ${a.refused.note}` : "."} Put it right and publish again.</>, "bad")}
-      {a.closes_on && note("calendar", <>Your app closes at the end of {dateLabel(a.closes_on)}. People who have it are told. <Link to="?tab=versions">Change it</Link></>)}
-      {a.some && !versions && note("members", <>Version {a.some.version} is with {a.some_to === "team" ? "your own people" : a.some_to === "half" ? "half of your people" : "1 in 10 people"} first. <Link to="?tab=versions">See how it is doing</Link></>)}
+      {a.closes_on && note("calendar", <>Your app closes at the end of {dateLabel(a.closes_on)}. People who have it are told. <Link to="?tab=versions" onClick={onLeave}>Change it</Link></>)}
+      {a.some && !versions && note("members", <>Version {a.some.version} is with {a.some_to === "team" ? "your own people" : a.some_to === "half" ? "half of your people" : "1 in 10 people"} first. <Link to="?tab=versions" onClick={onLeave}>See how it is doing</Link></>)}
       {a.status === "paused" && note("info", "Your app is paused. People are told so when they use it.")}
       {a.git && note("workflows", <>Your app is kept in Git. Change <code>{a.git.path}</code> in {a.git.repo} and push: it comes here, and you publish it.</>)}
       {!a.plan_ok && note("info", <>You can make and try your app now. Publishing it needs a paid plan. <Link to="/settings/billing">See plans</Link></>)}
@@ -317,6 +338,7 @@ function CheckedSheet({ c, d, onClose, onGo }: { c: Checked; d: AppDoc; onClose:
                 {t.what}
                 <span className="sr-only">{t.ok ? ", works" : ", does not work"}</span>
                 {t.problem && <span className="ba-row-sub">{t.problem}</span>}
+                {t.got && <span className="ba-row-sub">What came back: {t.got}</span>}
               </span>
             </li>
           ))}
@@ -333,9 +355,10 @@ function CheckedSheet({ c, d, onClose, onGo }: { c: Checked; d: AppDoc; onClose:
 
 // --- commands ---
 
-function CommandsTab({ a, d, save, busy, closed, locked }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; closed: boolean; locked: boolean }) {
-  /** The one open: its place, or -1 for a new one. */
-  const [open, setOpen] = useState<number>();
+function CommandsTab({ a, d, save, busy, closed, locked, open, onOpen: setOpen, wrong }: { a: BizApp; d: AppDoc; save: Save; busy: boolean; closed: boolean; locked: boolean; /** The one open: its place, or -1 for a new one. */ open?: number; onOpen: (i?: number) => void; /** Why it could not be saved. */ wrong: ReactNode }) {
+  const shut = useRef(setOpen);
+  shut.current = setOpen;
+  useEffect(() => () => shut.current(undefined), []);
   const general = a.problems.filter((p) => p.path === "/commands");
   const conn = a.connection;
   const host = d.connection ? /^https:\/\/([^/:]+)/.exec(d.connection.url)?.[1] : undefined;
@@ -346,7 +369,7 @@ function CommandsTab({ a, d, save, busy, closed, locked }: { a: BizApp; d: AppDo
       <ul className="am-commands" aria-label="Commands">
         {d.commands.map((c, i) => {
           const tool = a.tools.find((t) => t.id === c.workflow);
-          const wrong = problemsAt(a.problems, `/commands/${i}`);
+          const faults = problemsAt(a.problems, `/commands/${i}`);
           const reads = readsOnly(c, a.tools);
           return (
             <li key={i} data-testid="app-command" data-name={c.name}>
@@ -354,9 +377,9 @@ function CommandsTab({ a, d, save, busy, closed, locked }: { a: BizApp; d: AppDo
                 <strong>{c.name || "No word yet"}</strong>
                 <span className="am-does">{c.about || c.title}</span>
                 <span className="am-by">{c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
-                <span className={`am-chip ${wrong.length ? "bad" : reads ? "good" : "warn"}`}>{wrong.length ? "To put right" : reads ? "Answers at once" : "Asks yes"}</span>
+                <span className={`am-chip ${faults.length ? "bad" : reads ? "good" : "warn"}`}>{faults.length ? "To put right" : reads ? "Answers at once" : "Asks yes"}</span>
               </button>
-              {!closed && <ToPutRight problems={wrong} />}
+              {!closed && <ToPutRight problems={faults} />}
             </li>
           );
         })}
@@ -382,19 +405,20 @@ function CommandsTab({ a, d, save, busy, closed, locked }: { a: BizApp; d: AppDo
           d={d}
           busy={busy}
           onClose={() => setOpen(undefined)}
-          onSave={async (c) => {
+          wrong={wrong}
+          onSave={async (c, rev) => {
             const commands = open < 0 ? [...d.commands, c] : d.commands.map((x, i) => (i === open ? c : x));
             const old = d.commands[open]?.name;
             // The home card follows a command whose word changed.
             const home = d.home && d.home.command === old ? { command: c.name } : d.home;
-            if (await save({ ...d, commands, home })) setOpen(undefined);
+            if (await save({ ...d, commands, home }, rev)) setOpen(undefined);
           }}
           onRemove={
             open < 0
               ? undefined
-              : async () => {
+              : async (rev) => {
                   const gone = d.commands[open]?.name;
-                  if (await save({ ...d, commands: d.commands.filter((_, i) => i !== open), home: d.home?.command === gone ? undefined : d.home })) setOpen(undefined);
+                  if (await save({ ...d, commands: d.commands.filter((_, i) => i !== open), home: d.home?.command === gone ? undefined : d.home }, rev)) setOpen(undefined);
                 }
           }
         />
@@ -408,6 +432,7 @@ function CommandSheet({
   a,
   d,
   busy,
+  wrong,
   onClose,
   onSave,
   onRemove,
@@ -417,9 +442,14 @@ function CommandSheet({
   d: AppDoc;
   busy: boolean;
   onClose: () => void;
-  onSave: (c: AppDocCommand) => Promise<void>;
-  onRemove?: () => Promise<void>;
+  wrong: ReactNode;
+  onSave: (c: AppDocCommand, rev: number) => Promise<void>;
+  onRemove?: (rev: number) => Promise<void>;
 }) {
+  // What is written here is for the app as it was when this opened: one
+  // changed since (a try that was still on its way reads it again) is never
+  // written over.
+  const [rev] = useState(a.rev);
   const [title, setTitle] = useState(c ? commandLabel(c) : "");
   const [word, setWord] = useState<string | undefined>(c?.name);
   const [about, setAbout] = useState(c?.about ?? "");
@@ -440,13 +470,16 @@ function CommandSheet({
       .split("\n")
       .map((x) => x.trim())
       .filter(Boolean);
-    void onSave({
-      name,
-      title: title.trim(),
-      about: about.trim(),
-      ...(words.length ? { says: words } : {}),
-      ...(by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
-    });
+    void onSave(
+      {
+        name,
+        title: title.trim(),
+        about: about.trim(),
+        ...(words.length ? { says: words } : {}),
+        ...(by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
+      },
+      rev,
+    );
   };
   return (
     <Modal title={c ? commandLabel(c) : "Add a command"} onClose={close} hold={busy}>
@@ -530,6 +563,7 @@ function CommandSheet({
             </fieldset>
           </>
         )}
+        {wrong}
         <div className="row-actions">
           <button className="primary" disabled={busy}>
             Save
@@ -542,7 +576,7 @@ function CommandSheet({
               onClick={() =>
                 void sure
                   .confirm({ title: `Remove ${title || "this command"}?`, body: "People can use it until you publish again.", ok: "Remove", danger: true })
-                  .then((yes) => (yes ? onRemove() : undefined))
+                  .then((yes) => (yes ? onRemove(rev) : undefined))
               }
             >
               Remove
@@ -1007,7 +1041,10 @@ function PaymentsTab({ pays }: { pays: boolean }) {
   const act = useAction();
   type Page = { payments: AppPayment[]; more: boolean; unanswered: number };
   const path = (before = "") => `/v1/app/payments?${open ? "open=1&" : ""}${before ? `before=${encodeURIComponent(before)}` : ""}`;
+  // An older page of the list before this one is not this list's.
+  const turn = useRef(0);
   const first = useLoad(() => {
+    turn.current++;
     setOlder([]);
     setMore(undefined);
     return get<Page>(path());
@@ -1068,7 +1105,9 @@ function PaymentsTab({ pays }: { pays: boolean }) {
           disabled={act.busy}
           onClick={() =>
             void act.run(async () => {
+              const mine = turn.current;
               const p = await get<Page>(path(all[all.length - 1]?.payment));
+              if (mine !== turn.current) return;
               setOlder((o) => [...o, ...p.payments]);
               setMore(p.more);
             }, false)
@@ -1089,7 +1128,10 @@ function ActivityTab({ d }: { d: AppDoc }) {
   const act = useAction();
   const path = (before = "") => `/v1/app/requests?${only ? "troubles=1&" : ""}${before ? `before=${before}` : ""}`;
   type Page = { requests: AppRequest[]; more: boolean };
+  // An older page of the list before this one is not this list's.
+  const turn = useRef(0);
   const first = useLoad(() => {
+    turn.current++;
     setOlder([]);
     setMore(undefined);
     return get<Page>(path());
@@ -1125,7 +1167,9 @@ function ActivityTab({ d }: { d: AppDoc }) {
           disabled={act.busy}
           onClick={() =>
             void act.run(async () => {
+              const mine = turn.current;
               const p = await get<Page>(path(all[all.length - 1]?.id));
+              if (mine !== turn.current) return;
               setOlder((o) => [...o, ...p.requests]);
               setMore(p.more);
             }, false)

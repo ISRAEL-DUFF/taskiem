@@ -132,9 +132,15 @@ func (s *Server) unlinkTelegram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id != 0 {
-		if err := s.tx(r, func(tx pgx.Tx) error {
-			return auditTx(r, tx, "telegram.unlink", p.UserID.String(), map[string]any{"channel": "web"})
-		}); err != nil {
+		if p.Personal {
+			// On You there is no business to write it in: all of theirs.
+			err = s.auditEverywhere(r.Context(), p.UserID, "telegram.unlink", map[string]any{"channel": "web"})
+		} else {
+			err = s.tx(r, func(tx pgx.Tx) error {
+				return auditTx(r, tx, "telegram.unlink", p.UserID.String(), map[string]any{"channel": "web"})
+			})
+		}
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}

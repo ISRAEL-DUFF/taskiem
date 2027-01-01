@@ -131,7 +131,7 @@ func (s *Server) waYou(ctx context.Context, c *chat, user uuid.UUID) (bool, erro
 				return false, err
 			}
 		}
-		return true, s.waMyApps(ctx, c, user)
+		return true, s.waMyApps(ctx, c, user, "")
 	}
 	yours, a, err := s.youWords(ctx, c, user, c.in.Text)
 	switch {
@@ -163,15 +163,15 @@ func (s *Server) waOpenTaskiem(ctx context.Context, wa *whatsapp.Platform, addr 
 }
 
 // waMyApps is "apps": those the person added that answer here, to choose
-// from.
-func (s *Server) waMyApps(ctx context.Context, c *chat, user uuid.UUID) error {
+// from, after what is said first.
+func (s *Server) waMyApps(ctx context.Context, c *chat, user uuid.UUID, first string) error {
 	apps, err := s.personApps(ctx, user)
 	if err != nil {
 		return err
 	}
 	apps = slices.DeleteFunc(apps, func(a personApp) bool { return !a.OnWhatsApp || a.Status != "live" })
 	if len(apps) == 0 {
-		return s.waOpenTaskiem(ctx, c.wa, c.addr, c.lang.Tag, c.t("wa.app.none"), "/you/apps")
+		return s.waOpenTaskiem(ctx, c.wa, c.addr, c.lang.Tag, first+c.t("wa.app.none"), "/you/apps")
 	}
 	l := c.lang.Tag
 	text := tr(l, "wa.app.one")
@@ -182,7 +182,7 @@ func (s *Server) waMyApps(ctx context.Context, c *chat, user uuid.UUID) error {
 	for _, a := range apps[:min(len(apps), whatsapp.MaxListRows)] {
 		rows = append(rows, whatsapp.ListRow{ID: appPrefix + "h:" + a.Handle, Title: whatsapp.SafeText(a.Doc.Name), Description: bizapps.HideNumbers(waAbout(a.Doc.About))})
 	}
-	_, err = c.wa.Send(unkept(ctx), c.addr, whatsapp.Message{Text: text, List: &whatsapp.List{Button: tr(l, "wa.app.choose"), Sections: []whatsapp.ListSection{{Rows: rows}}}})
+	_, err = c.wa.Send(unkept(ctx), c.addr, whatsapp.Message{Text: first + text, List: &whatsapp.List{Button: tr(l, "wa.app.choose"), Sections: []whatsapp.ListSection{{Rows: rows}}}})
 	return err
 }
 

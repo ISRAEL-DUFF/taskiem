@@ -359,6 +359,10 @@ func (r *reader) figure(at, label, s string) string {
 	if held := holdAccount(label + " " + s); held != label+" "+s {
 		return strings.TrimPrefix(held, label+" ")
 	}
+	if asksForCode(label + " " + s) {
+		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
+		return ""
+	}
 	return s
 }
 
@@ -521,16 +525,30 @@ func OnHosts(host string, hosts []string) bool {
 var (
 	webScheme = regexp.MustCompile(`(?i)\bhttps?://`)
 	digitsRe  = regexp.MustCompile(`[0-9](?:[ \-.]?[0-9]){9}`)
-	// asksRe are words that ask a person for a secret. A sentence that
-	// warns ("We never ask for your PIN") is let be.
-	asksRe  = regexp.MustCompile(`(?i)\b(enter|type|send|give|tell|share|reply with|input|provide|confirm|what is|what's)\b[^.!?\n]{0,40}\b(otp|pin|passcode|password|one[- ]time (pass)?code|verification code|cvv|bvn|nin|card (number|details))\b`)
-	warnsRe = regexp.MustCompile(`(?i)\b(never|do not|don't|dont|no one|nobody)\b`)
+	// asksRe are words that ask a person for a secret. Ones a warning is
+	// said of ("Never share your PIN") are let be.
+	asksRe  = regexp.MustCompile(`(?i)^(enter|type|send|give|tell|share|reply with|input|provide|confirm|what is|what's)\b[^.!?\n]{0,40}\b(otp|pin|passcode|password|one[- ]time (pass)?code|verification code|cvv|bvn|nin|card (number|details))\b`)
+	askVerb = regexp.MustCompile(`(?i)\b(enter|type|send|give|tell|share|reply with|input|provide|confirm|what is|what's)\b`)
+	// warnsRe ends right before the asking word: a warning somewhere else in
+	// the sentence ("Do not close this page, enter your PIN") warns of
+	// something else.
+	warnsRe = regexp.MustCompile(`(?i)\b(never|do not|don't|dont|not|no one|nobody|no staff)(\s+(from\s+[\p{L}0-9]+|ever|please|asks?|asked|asking|calls?|text|message|you|anyone|to|should|will|would|can|may|must|us|have|need))*\s*$`)
+	orRe    = regexp.MustCompile(`(?i)\b(or|nor)\s*$`)
 )
 
+var sentences = regexp.MustCompile(`[.!?\n]+`)
+
+// asksForCode reports words that ask a person for a secret.
 func asksForCode(s string) bool {
-	for _, part := range regexp.MustCompile(`[.!?\n]+`).Split(s, -1) {
-		if asksRe.MatchString(part) && !warnsRe.MatchString(part) {
-			return true
+	for _, part := range sentences.Split(strings.ReplaceAll(s, "’", "'"), -1) {
+		warned := false
+		for _, at := range askVerb.FindAllStringIndex(part, -1) {
+			before := part[:at[0]]
+			// "Never share your PIN or tell it to anyone" is one warning.
+			warned = warnsRe.MatchString(before) || warned && orRe.MatchString(before)
+			if !warned && asksRe.MatchString(part[at[0]:]) {
+				return true
+			}
 		}
 	}
 	return false

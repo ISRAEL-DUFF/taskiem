@@ -213,7 +213,7 @@ class AppAskSheet extends StatefulWidget {
 
 class _AppAskSheetState extends State<AppAskSheet> with TkSending {
   AppCardData get c => widget.card;
-  late final _values = FormValues(schemaFields(c.ask!.form), const {});
+  late final _values = FormValues(schemaFields(c.ask!.form), const {}, answers: true);
 
   @override
   void initState() {
@@ -246,7 +246,7 @@ class _AppAskSheetState extends State<AppAskSheet> with TkSending {
     sub: '${c.name} · ${c.title}',
     fit: true,
     action: busy ? 'Asking ${c.name}…' : 'Go on',
-    onAction: busy || !_values.ready ? null : _go,
+    onAction: busy || !_values.ready || _values.input()[c.ask!.name] == null ? null : _go,
     wrong: error,
     children: [
       Padding(

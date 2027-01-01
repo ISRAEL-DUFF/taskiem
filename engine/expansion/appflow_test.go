@@ -3,7 +3,6 @@ package expansion_test
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -44,9 +43,6 @@ func TestAppAskClashes(t *testing.T) {
 		if strings.Join(at, " ") != strings.Join(c.at, " ") {
 			t.Errorf("%s: %v, want %v", name, at, c.at)
 		}
-	}
-	if d := expansion.AppAskLongest(flow(t, ask("pay", "ask_to_pay", ""))); d != 2*time.Hour+expansion.PayGrace {
-		t.Errorf("waits %s", d)
 	}
 }
 

@@ -82,14 +82,11 @@ func (s *Server) tgJoinContact(ctx context.Context, sc *signupChat, c *telegram.
 	if err != nil {
 		return true, err
 	}
-	for _, t := range tenants {
-		h, err := s.passkeyHoldIn(ctx, user, t.ID)
+	if held, err := s.passkeyHeldAny(ctx, user, tenants); held || err != nil {
 		if err != nil {
 			return true, err
 		}
-		if h.held {
-			return true, say(sc.t("tg.join.passkey", "where", s.accountWhere()))
-		}
+		return true, say(sc.t("tg.join.passkey", "where", s.accountWhere()))
 	}
 	if codes && len(tenants) == 0 {
 		// A number unused for long may be someone else's now: no code.
@@ -112,6 +109,17 @@ func (s *Server) tgJoinContact(ctx context.Context, sc *signupChat, c *telegram.
 	return true, s.waSay(ctx, tg, sc.addr, "", sc.t("tg.join.or_code"), whatsapp.Button{ID: tgJoinPrefix + "code", Title: sc.t("tg.join.code_button")})
 }
 
+// passkeyHeldAny is whether one of the person's businesses has them sign in
+// with a passkey: no chat is linked for them but from Account.
+func (s *Server) passkeyHeldAny(ctx context.Context, user uuid.UUID, tenants []tenantRef) (bool, error) {
+	for _, t := range tenants {
+		if h, err := s.passkeyHoldIn(ctx, user, t.ID); h.held || err != nil {
+			return h.held, err
+		}
+	}
+	return false, nil
+}
+
 // tgNoAccount offers what someone whose number has no account can do.
 func (s *Server) tgNoAccount(ctx context.Context, sc *signupChat) error {
 	var rows [][]telegram.InlineButton
@@ -131,18 +139,23 @@ func (s *Server) tgAskOwner(ctx context.Context, sc *signupChat, user uuid.UUID)
 	if err != nil {
 		return err
 	}
+	return s.joinAskOwner(ctx, user, chatLinkWhat("telegram", "", sc.tg.Username), "tg.join.", tgJoinPrefix, token)
+}
+
+// joinAskOwner puts the question to the account's owner, with the words and
+// the button payloads of where it came from.
+func (s *Server) joinAskOwner(ctx context.Context, user uuid.UUID, what, words, prefix, token string) error {
 	space, err := s.moneySpace(ctx, user, true)
 	if err != nil {
 		return err
 	}
 	l := s.chooseLang(ctx, space, webAddr(user), "").Tag
-	what := chatLinkWhat("telegram", "", sc.tg.Username)
 	web := &webChannel{s: s, tenant: space}
-	if _, err := web.Send(withChatTenant(ctx, space), webAddr(user), whatsapp.Message{Tenant: space, Text: tr(l, "tg.join.owner", "chat", whatsapp.SafeText(what)),
-		Buttons: []whatsapp.Button{{ID: tgJoinPrefix + "y:" + token, Title: tr(l, "tg.join.owner_yes")}, {ID: tgJoinPrefix + "n:" + token, Title: tr(l, "tg.join.owner_no")}}}); err != nil {
+	if _, err := web.Send(withChatTenant(ctx, space), webAddr(user), whatsapp.Message{Tenant: space, Text: tr(l, words+"owner", "chat", whatsapp.SafeText(what)),
+		Buttons: []whatsapp.Button{{ID: prefix + "y:" + token, Title: tr(l, "tg.join.owner_yes")}, {ID: prefix + "n:" + token, Title: tr(l, "tg.join.owner_no")}}}); err != nil {
 		return err
 	}
-	s.tellYou(ctx, user, tr(l, "tg.join.push_title"), tr(l, "tg.join.push"), "/you/taskiem", "tg-join")
+	s.tellYou(ctx, user, tr(l, words+"push_title"), tr(l, words+"push"), "/you/taskiem", "chat-join")
 	return nil
 }
 
@@ -152,14 +165,15 @@ func (s *Server) tgJoinToken(ctx context.Context, user uuid.UUID, tgID int64, us
 	return token, err
 }
 
-// tgJoinBind links the Telegram account a token is for: ok, taken (it is
-// another account's), has (the person has another Telegram) or gone.
-func (s *Server) tgJoinBind(ctx context.Context, user uuid.UUID, token, via string) (outcome, addr string, err error) {
+// tgJoinBind links the Telegram account or WhatsApp number (on) a token is
+// for: ok, taken (it is another account's), has (the person has another) or
+// gone.
+func (s *Server) tgJoinBind(ctx context.Context, user uuid.UUID, on, token, via string) (outcome, addr string, err error) {
 	var channel, address string
 	var username *string
 	hash := chatLinkHash(token)
 	err = s.Store.Pool.QueryRow(ctx, `SELECT channel, address, username FROM taskiem_chat_link_take($1, $2)`, hash, user).Scan(&channel, &address, &username)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && channel != "telegram" {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && channel != on {
 		return "gone", "", nil
 	}
 	if err != nil {
@@ -173,16 +187,19 @@ func (s *Server) tgJoinBind(ctx context.Context, user uuid.UUID, token, via stri
 	}
 	what := chatLinkWhat(channel, address, deref(username))
 	if err := s.auditEverywhere(ctx, user, "auth.link", map[string]any{"channel": channel, "chat": what, "via": via}); err != nil {
-		s.Logger.Warn("telegram join: audit", "err", err)
+		s.Logger.Warn("chat join: audit", "err", err)
 	}
 	home, err := s.moneySpace(ctx, user, true)
 	if err != nil {
 		return "", "", err
 	}
-	s.background(ctx, "telegram joined told", func(ctx context.Context) {
+	s.background(ctx, "chat joined told", func(ctx context.Context) {
 		body := "A chat was just linked to your Taskiem account: " + what + ". It can now act as you in chat. For the first 24 hours it cannot send links to sign in on the web or to choose a password.\n\nIf you did not link it, unlink it at once under Account, Linked chats."
 		s.tellPersonBut(ctx, user, home, channel, func(l lang.Tag) string { return tr(l, "door.linked_told", "chat", what) }, "A chat was linked to your Taskiem account", body)
 	})
+	if channel != "telegram" {
+		return "ok", address, nil
+	}
 	id, _ := strconv.ParseInt(address, 10, 64)
 	return "ok", telegram.Address(id), nil
 }
@@ -302,7 +319,7 @@ func (s *Server) tgJoinTry(ctx context.Context, sc *signupChat, st *signupState,
 	if err != nil {
 		return err
 	}
-	done, _, err := s.tgJoinBind(ctx, user, token, "telegram_code")
+	done, _, err := s.tgJoinBind(ctx, user, "telegram", token, "telegram_code")
 	if err != nil {
 		return err
 	}
@@ -315,14 +332,20 @@ func (s *Server) tgJoinTry(ctx context.Context, sc *signupChat, st *signupState,
 	return say("tg.link_taken")
 }
 
-// waTelegramJoin is the owner's Yes or No, in their Taskiem chat.
-func (s *Server) waTelegramJoin(ctx context.Context, c *chat) (bool, error) {
+// waJoined is the owner's Yes or No to a Telegram account or a WhatsApp
+// number, in their Taskiem chat.
+func (s *Server) waJoined(ctx context.Context, c *chat) (bool, error) {
+	on, words := "telegram", "tg.join."
 	what, ours := strings.CutPrefix(c.in.Reply, tgJoinPrefix)
+	if !ours {
+		on, words = "whatsapp", "wa.join."
+		what, ours = strings.CutPrefix(c.in.Reply, waJoinPrefix)
+	}
 	yes, token, ok := strings.Cut(what, ":")
 	if !ours || !ok {
 		return false, nil
 	}
-	if c.ch.Name() != "web" || s.Telegram == nil {
+	if c.ch.Name() != "web" || on == "telegram" && s.Telegram == nil || on == "whatsapp" && s.WhatsApp == nil {
 		// Yes is said in Taskiem itself, never in another chat.
 		return true, c.say(ctx, s, c.t("tg.button_expired"))
 	}
@@ -334,32 +357,41 @@ func (s *Server) waTelegramJoin(ctx context.Context, c *chat) (bool, error) {
 			return true, err
 		}
 		if err == nil {
-			if err := s.auditEverywhere(ctx, c.p.UserID, "auth.link_refused", map[string]any{"channel": channel, "chat": chatLinkWhat(channel, address, deref(username)), "via": "telegram_number"}); err != nil {
+			if err := s.auditEverywhere(ctx, c.p.UserID, "auth.link_refused", map[string]any{"channel": channel, "chat": chatLinkWhat(channel, address, deref(username)), "via": on + "_number"}); err != nil {
 				return true, err
 			}
 		}
 		return true, c.say(ctx, s, c.t("tg.join.refused"))
 	}
-	done, addr, err := s.tgJoinBind(ctx, c.p.UserID, token, "telegram_number")
+	done, addr, err := s.tgJoinBind(ctx, c.p.UserID, on, token, on+"_number")
 	if err != nil {
 		return true, err
 	}
 	switch done {
 	case "ok":
 		user := c.p.UserID
-		s.background(ctx, "telegram joined", func(ctx context.Context) {
+		s.background(ctx, "chat joined", func(ctx context.Context) {
 			if err := s.signupDrop(ctx, addr); err != nil {
-				s.Logger.Warn("telegram join: ending the ask", "err", err)
+				s.Logger.Warn("chat join: ending the ask", "err", err)
+			}
+			if on == "whatsapp" {
+				if err := s.waHello(ctx, addr, user); err != nil {
+					s.Logger.Warn("whatsapp join: greeting", "err", err)
+				}
+				return
 			}
 			if err := s.tgHello(unkept(ctx), s.Telegram, addr, user, s.chooseLang(ctx, uuid.Nil, addr, "").Tag, true); err != nil {
 				s.Logger.Warn("telegram join: greeting", "err", err)
 			}
 		})
-		return true, c.say(ctx, s, c.t("tg.join.owner_done"))
+		return true, c.say(ctx, s, c.t(words+"owner_done"))
 	case "has":
-		return true, c.say(ctx, s, c.t("tg.join.has", "where", s.accountWhere()))
+		return true, c.say(ctx, s, c.t(words+"has", "where", s.accountWhere()))
 	case "taken":
+		if on == "whatsapp" {
+			return true, c.say(ctx, s, c.t("wa.join.taken"))
+		}
 		return true, c.say(ctx, s, c.t("tg.link_taken"))
 	}
-	return true, c.say(ctx, s, c.t("tg.join.owner_late"))
+	return true, c.say(ctx, s, c.t(words+"owner_late"))
 }

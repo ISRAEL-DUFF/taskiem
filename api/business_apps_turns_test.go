@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/db"
 )
 
 // twoWay publishes the app with its commands of more than one turn, and
@@ -70,6 +75,67 @@ func lockFor(t *testing.T, w *appWorld, card map[string]any, pin string) string 
 	return jwe
 }
 
+// anywhere is every table and column that has digits standing alone: a PIN
+// that was written down by something nobody thought of.
+func (w *appWorld) anywhere(t *testing.T, digits string) []string {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := w.env.DB.Admin.Query(ctx, `SELECT c.table_name, c.column_name FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema, table_name)
+		WHERE c.table_schema = 'public' AND b.table_type = 'BASE TABLE' AND c.data_type IN ('text', 'jsonb', 'json', 'ARRAY')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type column struct{ Table, Column string }
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[column])
+	if err != nil || len(list) < 500 {
+		t.Fatalf("%d columns: %v", len(list), err)
+	}
+	by := map[string][]string{}
+	for _, c := range list {
+		by[c.Table] = append(by[c.Table], pgx.Identifier{c.Column}.Sanitize()+`::text`) //nolint:misspell // the name pgx gives it
+	}
+	var found []string
+	for table, cols := range by {
+		if w.count(t, `SELECT count(*) FROM `+pgx.Identifier{table}.Sanitize()+` WHERE concat_ws(' ', `+strings.Join(cols, ", ")+`) ~ $1`, `(^|[^0-9A-Za-z+/=_-])`+digits+`($|[^0-9A-Za-z+/=_-])`) > 0 { //nolint:misspell // the name pgx gives it
+			found = append(found, table)
+		}
+	}
+	return found
+}
+
+// keeps reports whether digits are anywhere in what is kept of requests,
+// what is sealed opened first.
+func (w *appWorld) keeps(t *testing.T, digits string) bool {
+	t.Helper()
+	found, sealed := false, 0
+	if err := db.InTenantTx(context.Background(), w.env.DB.App, []uuid.UUID{w.tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(context.Background(), `SELECT x FROM app_requests, unnest(ARRAY[input, needs, asked, answer]) x WHERE tenant_id = $1 AND x IS NOT NULL`, w.tenant)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowTo[map[string]any])
+		if err != nil {
+			return err
+		}
+		alone := regexp.MustCompile(`\b` + digits + `\b`)
+		for _, env := range list {
+			v, err := w.env.Vault.OpenTx(context.Background(), tx, w.tenant, env)
+			if err != nil {
+				return err
+			}
+			sealed++
+			found = found || alone.MatchString(toJSON(v))
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sealed == 0 {
+		t.Fatal("nothing was kept to look in")
+	}
+	return found
+}
+
 // A withdrawal: which savings, what will happen, yes, the Gorro PIN (wrong
 // once), done once. The PIN is checked by the company, and is nowhere on
 // Taskiem's side.
@@ -124,6 +190,10 @@ func TestBusinessAppAskAndPIN(t *testing.T) {
 	tolu.must(409, "POST", "/v1/me/app-requests/"+id+"/confirm", nil)
 	if w.gorro.Taken() != 5000 {
 		t.Fatal("taken twice")
+	}
+	w.srv.WaitBackground()
+	for _, in := range w.anywhere(t, "4821") {
+		t.Errorf("the PIN is in %s", in)
 	}
 	// Each turn had a number of its own, and said which was the first.
 	seen, ids := w.gorro.Seen()
@@ -307,7 +377,7 @@ func TestBusinessAppBringsAccount(t *testing.T) {
 		t.Fatalf("the one before: %v", s)
 	}
 	askWith(t, tolu, "passbook", nil, "answer")
-	if n := w.count(t, `SELECT count(*) FROM app_requests r WHERE r::text LIKE '%491735%'`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM app_requests r WHERE r::text LIKE '%491735%'`); n != 0 || w.keeps(t, "491735") {
 		t.Fatal("the code was kept")
 	}
 	if n := w.count(t, `SELECT count(*) FROM app_customers c WHERE account IS NOT NULL AND c::text NOT LIKE '%GR4471%'`); n != 1 {

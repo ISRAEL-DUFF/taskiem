@@ -28,11 +28,24 @@ interface OpsApp {
   hosts: string[];
   published_by: string;
   published_at: string;
+  /** What it showed for a service that needs a licence. */
+  licence?: string | null;
+  /** The day to look at it again. */
+  look_again?: string;
+  /** That day is within 30 days, or over. */
+  look_due: boolean;
+  /** Why the last version before this one was refused. */
+  refused_note?: string | null;
+  refused_at?: string | null;
 }
 
-type Act = "approve" | "refuse" | "stop" | "resume";
+type Act = "approve" | "look" | "refuse" | "stop" | "resume";
 
-const decide = (action: Act, tenant: string, version: number, words: string) => withStepUp(`ops.app.${action}`, tenant, `/apps/${tenant}/${action}`, { version, words: words.trim() });
+// Looking again is approving again: the same passkey.
+const decide = (action: Act, tenant: string, version: number, words: string, more?: { licence: string; look_again: string }) =>
+  withStepUp(`ops.app.${action === "look" ? "approve" : action}`, tenant, `/apps/${tenant}/${action}`, { version, words: words.trim(), ...more });
+
+const dayWords = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 export function OpsApps() {
   const [all, setAll] = useState(false);
@@ -42,14 +55,14 @@ export function OpsApps() {
       <h1>Business apps</h1>
       <p className="hint">
         A business’s own /name in people’s Taskiem chat. Before the first version, a new name, word or web address, or something new it asks to see, check that the business is who it says: its registered name, and that the
-        word is its own.
+        word is its own. If its service needs a licence, write down the one it showed you and when to look again.
       </p>
       <label className="inline">
         <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show every app, not only those waiting
       </label>
       <ErrorBox error={error} />
       {!data && !error && <Skeleton rows={3} />}
-      {data?.apps.length === 0 && <div className="empty">{all ? "No business has published an app yet." : "No app is waiting."}</div>}
+      {data?.apps.length === 0 && <div className="empty">{all ? "No business has published an app yet." : "No app is waiting, and none needs another look."}</div>}
       {data?.apps.map((a) => (
         <OneApp key={a.tenant} a={a} onDone={reload} />
       ))}
@@ -61,11 +74,14 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
   const d = a.document;
   const can = useCan();
   const [words, setWords] = useState("");
+  const [licence, setLicence] = useState(a.licence ?? "");
+  const [look, setLook] = useState(a.look_again ?? "");
   const act = useAction();
   const waiting = a.state === "waiting";
+  const again = !waiting && a.look_due;
   const run = (action: Act, done: string) =>
     act.run(async () => {
-      await decide(action, a.tenant, a.version, words);
+      await decide(action, a.tenant, a.version, words, action === "approve" || action === "look" ? { licence: licence.trim(), look_again: look } : undefined);
       setWords("");
       onDone();
     }, done);
@@ -77,6 +93,17 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
       </h2>
       <p>{d.about}</p>
       {waiting && a.why.length > 0 && <p className="hint">{waitsWords(a.why)}</p>}
+      {a.look_due && a.look_again && (
+        <p className="notice" role="note">
+          Needs another look by {dayWords(a.look_again)}
+          {a.licence && `: ${a.licence}`}.
+        </p>
+      )}
+      {a.refused_at && (
+        <p className="hint">
+          Refused before, {fmtTime(a.refused_at)}: {a.refused_note}
+        </p>
+      )}
       {a.stopped_at && (
         <p className="error">
           Stopped {fmtTime(a.stopped_at)}: {a.stopped_note}
@@ -89,6 +116,15 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
         </dd>
         <dt>Checked as</dt>
         <dd>{a.checked_as ? `${a.checked_as}, ${fmtTime(a.checked_at)}` : "Not yet"}</dd>
+        {(a.licence || a.look_again) && (
+          <>
+            <dt>Licence</dt>
+            <dd>
+              {a.licence || "None written down"}
+              {a.look_again && `, look again by ${dayWords(a.look_again)}`}
+            </dd>
+          </>
+        )}
         <dt>Its system</dt>
         <dd>{d.connection?.url ?? "None: workflows answer"}</dd>
         <dt>Websites it proved</dt>
@@ -136,12 +172,23 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
             <li key={i}>
               {t.ok ? "Works" : "Does not work"}: {t.what}
               {t.problem && ` ${t.problem}`}
+              {t.got && <div className="hint">What came back: {t.got}</div>}
             </li>
           ))}
         </ul>
       </details>
       <ErrorBox error={act.error} />
-      <Field label={waiting ? "To approve: its registered name, as you checked it. To refuse or stop: why (the business is told)" : a.stopped_at ? "Note" : "Why it is stopped (the business and its people are told)"}>
+      {(waiting || again) && (
+        <>
+          <Field label="Licence, if its service needs one (say, CBN MFB 1234)">
+            <input value={licence} maxLength={200} onChange={(e) => setLicence(e.target.value)} />
+          </Field>
+          <Field label="Look again by (leave empty when there is no need)">
+            <input type="date" value={look} onChange={(e) => setLook(e.target.value)} />
+          </Field>
+        </>
+      )}
+      <Field label={waiting ? "To approve: its registered name, as you checked it. To refuse or stop: why (the business is told)" : again ? "Its registered name, as you checked it again. To stop it: why (the business and its people are told)" : a.stopped_at ? "Note" : "Why it is stopped (the business and its people are told)"}>
         <input value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} />
       </Field>
       <div className="row-actions">
@@ -154,6 +201,11 @@ function OneApp({ a, onDone }: { a: OpsApp; onDone: () => void }) {
               Refuse with passkey
             </button>
           </>
+        )}
+        {again && (
+          <button className="primary" disabled={act.busy || !words.trim() || look === a.look_again} onClick={() => void run("look", "Looked at again")}>
+            Looked at again, with passkey
+          </button>
         )}
         {a.stopped_at ? (
           <button disabled={act.busy} onClick={() => void run("resume", "App started again")}>

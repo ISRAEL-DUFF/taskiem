@@ -119,3 +119,11 @@ export function listingStands(l: AppListing): { words: string; bad?: boolean } |
   if (!l.open) return { words: `Your app is ready. Discover shows apps once ${l.from} are there.` };
   return { words: l.changed ? "People can find your app. What you changed is not there until you send it." : "People can find your app in Discover." };
 }
+
+/** What is ticked once the examples were made again: what they ticked and
+ * did not save stays, without those no longer there; else as the server has it. */
+export function ticksAfter(now: string[], saved: string[], n: Pick<AppListing, "examples" | "draft">): string[] {
+  const mine = now.length !== saved.length || now.some((c) => !saved.includes(c));
+  const left = now.filter((c) => n.examples.some((e) => e.command === c));
+  return mine && (left.length > 0 || now.length === 0) ? left : n.draft.shown;
+}

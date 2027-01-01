@@ -90,8 +90,8 @@ func ReadTell(raw []byte, doc *Document, links []string) (Tell, error) {
 	t.Shown = reply.Answer
 	r := reader{doc: doc, links: links}
 	switch {
-	case t.Shown.Type == TypeHome:
-		return wrong("a message is a text, a card, a list or steps, not a home card")
+	case !slices.Contains([]string{TypeText, TypeCard, TypeList, TypeSteps}, t.Shown.Type):
+		return wrong("a message is a text, a card, a list or steps, not one of type %s", t.Shown.Type)
 	case t.Kind != TellAsk && (t.Yes != "" || t.No != "" || t.For != ""):
 		return wrong("yes, no and for are for a message of kind ask")
 	case t.Kind == TellAsk:

@@ -737,6 +737,25 @@ func (s *Server) waAppFilled(ctx context.Context, row flowRow, p *Principal, who
 	if len(st.Pages[req.Screen]) == 0 {
 		return waAppNext{}, errAppRequestGone
 	}
+	if st.Command != "" && (st.For == "pin" || st.For == "pay") {
+		// Back from the page with the PIN, to change what was filled in: what
+		// was asked for with it is let go first.
+		var no customerSendErr
+		if err := s.cancelApp(ctx, who, st.Request); err != nil && !errors.As(err, &no) {
+			return waAppNext{}, err
+		} else if err != nil {
+			return waAppNext{}, errAppRequestGone // it was paid, or is over
+		}
+		if y, err := uuid.Parse(st.Payment); err == nil {
+			if err := s.youPaysDrop(ctx, who.space, y, "Changed in WhatsApp."); err != nil {
+				return waAppNext{}, err
+			}
+		}
+		st.For, st.Request, st.Payment, st.Check = "command", "", "", nil
+		if err := s.keepWaApp(ctx, row, *st); err != nil {
+			return waAppNext{}, err
+		}
+	}
 	var card appCard
 	switch st.For {
 	case "answer":

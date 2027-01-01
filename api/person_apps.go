@@ -177,6 +177,9 @@ type appOut struct {
 	AddedAt  *time.Time   `json:"added_at,omitempty"`
 	LastUsed *time.Time   `json:"last_used_at,omitempty"`
 	Help     bizapps.Help `json:"help"`
+	// Waits is how many of its requests wait for the person: a yes, a
+	// question, a PIN, a payment.
+	Waits int `json:"waits,omitempty"`
 }
 
 func (a *personApp) out() appOut {
@@ -361,7 +364,12 @@ func (s *Server) appCustomerTx(ctx context.Context, tx pgx.Tx, who appWho, a *pe
 		Scan(&name, &email, &emailAt, &phone, &phoneAt); err != nil {
 		return c, err
 	}
-	sees := func(what string) bool { return slices.Contains(a.Sees, what) && slices.Contains(a.Doc.Sees, what) }
+	// As it is now: a detail they just took back is not sent.
+	var agreed []string
+	if err := tx.QueryRow(ctx, `SELECT sees FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant).Scan(&agreed); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return c, err
+	}
+	sees := func(what string) bool { return slices.Contains(agreed, what) && slices.Contains(a.Doc.Sees, what) }
 	if sees(bizapps.SeesName) {
 		c.Name = name
 	}
@@ -445,11 +453,13 @@ type appJob struct {
 	turn  int
 	tries int // how often it was sent for real, after the yes
 	asked []appAsked
+	// asks is how many questions they answered: the same one twice is two.
+	asks int
 	// labels are the words of what was chosen from the company's own lists.
 	labels map[string]string
 	pin    string
-	// asks is what a workflow asked, answered now.
-	asks *uuid.UUID
+	// stepAsk is what a workflow asked, answered now.
+	stepAsk *uuid.UUID
 	// needed is what it waited for, sealed as it was kept.
 	needed map[string]any
 }
@@ -866,12 +876,14 @@ func (s *Server) keepAppAnswer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if t != nil {
 		kind, why = t.Kind, cutRunes(t.Why, 500)
 	}
-	_, err = tx.Exec(ctx, `UPDATE app_requests SET state = $2, answer = $3, trouble = $4, why = $5, took_ms = $6, needs = NULL, needs_at = CASE WHEN $2 = 'asking' THEN now() ELSE needs_at END, ended_at = CASE WHEN $2 IN ('asking', 'working') THEN NULL ELSE now() END WHERE id = $1`,
+	// One let go meanwhile (its app removed) stays so; and nothing of a person
+	// who deleted their account is kept after it.
+	_, err = tx.Exec(ctx, `UPDATE app_requests SET state = $2, answer = CASE WHEN person_id IS NOT NULL OR kind = 'try' THEN $3::jsonb END, trouble = $4, why = $5, took_ms = $6, needs = NULL, needs_at = CASE WHEN $2 = 'asking' THEN now() ELSE needs_at END, ended_at = CASE WHEN $2 IN ('asking', 'working') THEN NULL ELSE now() END WHERE id = $1 AND state <> 'cancelled'`,
 		j.id, state, body, kind, why, took.Milliseconds())
 	if err != nil || !j.home || state != "done" || body == nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE app_customers SET home = $3, home_at = now() WHERE tenant_id = $1 AND customer_id = $2`, tenant, j.cust.ID, body)
+	_, err = tx.Exec(ctx, `UPDATE app_customers SET home = $3, home_at = now() WHERE tenant_id = $1 AND customer_id = $2 AND removed_at IS NULL`, tenant, j.cust.ID, body)
 	return err
 }
 
@@ -1182,19 +1194,24 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 			// Its values went after 7 days; asking anew could do it twice.
 			return customerSendErr{http.StatusConflict, "This was too long ago to ask about here. Ask " + a.Doc.Name + " itself whether it was done."}
 		}
-		if state != "asking" && version != a.Version && c.Workflow == "" {
-			// Only the system that was asked knows the number.
-			if then, err := appVersions(ctx, tx, a.Tenant, fmt.Sprintf(`version = %d`, version)); err != nil {
+		if state != "asking" && version != a.Version {
+			// Only who was asked knows the number: the same system, or the same
+			// workflow.
+			then, err := appVersions(ctx, tx, a.Tenant, fmt.Sprintf(`version = %d`, version))
+			if err != nil {
 				return err
-			} else if len(then) > 0 && then[0].Doc.Host() != a.Doc.Host() {
-				return changed
+			}
+			if len(then) > 0 {
+				if was, ok := then[0].Doc.Command(command); !ok || was.Workflow != c.Workflow || c.Workflow == "" && then[0].Doc.Host() != a.Doc.Host() {
+					return changed
+				}
 			}
 		}
 		if in == nil {
 			return errAppRequestGone
 		}
 		j.input = in
-		if j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked); state != "asking" {
+		if s.openAppAsked(ctx, tx, a.Tenant, asked, j); state != "asking" {
 			j.turn = turn // about that same turn again, never a new one
 		}
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
@@ -1275,9 +1292,33 @@ func (s *Server) listMyApps(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	person := principalFrom(r.Context()).UserID
+	waits := map[uuid.UUID]int{}
+	if err := db.InPersonTx(r.Context(), s.Store.Pool, person, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT tenant_id, count(*) FROM app_requests WHERE person_id = $1 AND created_at > now() - interval '8 days' AND state IN ('asking', 'needs', 'paying')
+			AND `+appStateNow+` IN ('asking', 'needs', 'paying') AND (state <> 'paying' OR EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id AND y.state = 'asked')) GROUP BY tenant_id`, person)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t uuid.UUID
+			var n int
+			if err := rows.Scan(&t, &n); err != nil {
+				return err
+			}
+			waits[t] = n
+		}
+		return rows.Err()
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := []appOut{}
 	for i := range apps {
-		out = append(out, apps[i].out())
+		o := apps[i].out()
+		o.Waits = waits[apps[i].Tenant]
+		out = append(out, o)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apps": out})
 }
@@ -1417,12 +1458,13 @@ func (s *Server) addMyApp(w http.ResponseWriter, r *http.Request) {
 	var cust bizapps.Customer
 	var conn *appConnRow
 	err = s.appDoorTx(ctx, who.person, a.Tenant, "app.add", map[string]any{"sees": sees}, func(tx pgx.Tx) error {
-		var err error
-		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
+		// Pressed twice, one of them added it: the company is told once.
+		if err := tx.QueryRow(ctx, `INSERT INTO person_apps (person_id, tenant_id, sees, words, reminders) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (person_id, tenant_id) DO UPDATE SET sees = $3, words = $4, reminders = $5 RETURNING xmax = 0`, who.person, a.Tenant, sees, appSeesWords(a, sees), a.Reminders).Scan(&fresh); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO person_apps (person_id, tenant_id, sees, words, reminders) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (person_id, tenant_id) DO UPDATE SET sees = $3, words = $4, reminders = $5`, who.person, a.Tenant, sees, appSeesWords(a, sees), a.Reminders); err != nil {
+		var err error
+		if cust, err = s.appCustomerTx(ctx, tx, who, a, account); err != nil {
 			return err
 		}
 		// What they are shown as they add it, a day it closes among it, they
@@ -1461,11 +1503,23 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 // is kept beside it, so that they see that it was told; uuid.Nil for one
 // who deleted their account.
 func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, conn *appConnRow, kind string, cust bizapps.Customer) {
+	s.tellAppAs(ctx, uuid.Must(uuid.NewV7()), person, a, conn, kind, cust)
+}
+
+// keepAppGone writes down that a company is to be told a person left, before
+// it is: whatever happens to this server, the round tells it
+// (RetellAppRemovals).
+func keepAppGone(ctx context.Context, tx pgx.Tx, id, person uuid.UUID, a *personApp, cust bizapps.Customer) error {
+	_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, state, reads, trouble, why, tries, language, ended_at) VALUES ($1, $2, $3, $4, $5, $6, 'trouble', true, $7, 'it is being told', 1, $8, now())`,
+		id, a.Tenant, uuidOrNil(person), cust.ID, a.Version, bizapps.KindRemoved, bizapps.Down, cust.Language)
+	return err
+}
+
+func (s *Server) tellAppAs(ctx context.Context, id, person uuid.UUID, a *personApp, conn *appConnRow, kind string, cust bizapps.Customer) {
 	if conn == nil || a.Doc.Connection == nil {
 		return
 	}
 	s.background(ctx, "app "+kind, func(ctx context.Context) {
-		id := uuid.Must(uuid.NewV7())
 		res, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.RequestID(id, false), Timeout: bizapps.CommandTimeout,
 			Request: bizapps.Request{Kind: kind, Customer: cust, Channel: "app", Mode: bizapps.ModeLive}}, true)
 		if err != nil {
@@ -1478,7 +1532,8 @@ func (s *Server) tellApp(ctx context.Context, person uuid.UUID, a *personApp, co
 			state, tk, why = "trouble", t.Kind, cutRunes(t.Why, 500)
 		}
 		if err := s.tenantTx(ctx, a.Tenant, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, state, reads, trouble, why, took_ms, tries, ended_at) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, 1, now())`,
+			_, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, state, reads, trouble, why, took_ms, tries, ended_at) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, 1, now())
+				ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, trouble = EXCLUDED.trouble, why = EXCLUDED.why, took_ms = EXCLUDED.took_ms, ended_at = now() WHERE app_requests.state <> 'done'`,
 				id, a.Tenant, uuidOrNil(person), cust.ID, a.Version, kind, state, tk, why, res.Took.Milliseconds())
 			return err
 		}); err != nil {
@@ -1523,11 +1578,23 @@ func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 		a.DayLimit = *req.DayLimit
 	}
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE person_apps SET sees = $3, reminders = $4, words = CASE WHEN $5 THEN $6 ELSE words END, offers = $7, day_limit_kobo = $8 WHERE person_id = $1 AND tenant_id = $2`,
-			person, a.Tenant, a.Sees, a.Reminders, req.Sees != nil, appSeesWords(a, a.Sees), a.Offers, a.DayLimit)
+		// Only what was sent: another setting changed at the same moment is
+		// not put back as it was.
+		var sees []string
+		var words *string
+		if req.Sees != nil {
+			w := appSeesWords(a, a.Sees)
+			sees, words = a.Sees, &w
+		}
+		err := tx.QueryRow(ctx, `UPDATE person_apps SET sees = COALESCE($3, sees), reminders = COALESCE($4, reminders), words = COALESCE($5, words), offers = COALESCE($6, offers), day_limit_kobo = COALESCE($7, day_limit_kobo)
+			WHERE person_id = $1 AND tenant_id = $2 RETURNING sees, reminders, offers, day_limit_kobo`, person, a.Tenant, sees, req.Reminders, words, req.Offers, req.DayLimit).
+			Scan(&a.Sees, &a.Reminders, &a.Offers, &a.DayLimit)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errAppNotAdded
+		}
 		return err
 	}); err != nil {
-		s.fail(w, r, err)
+		s.personFail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"app": a.out()})
@@ -1538,6 +1605,8 @@ func (s *Server) patchMyApp(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 	var cust bizapps.Customer
 	var conn *appConnRow
+	var let []uuid.UUID
+	tells, id := a.Doc.On.Removed && a.Status != "stopped", uuid.Must(uuid.NewV7())
 	err := s.appDoorTx(ctx, who.person, a.Tenant, "app.remove", nil, func(tx pgx.Tx) error {
 		var err error
 		if cust.ID, err = s.Vault.CustomerID(ctx, tx, a.Tenant, who.person); err != nil {
@@ -1548,20 +1617,34 @@ func (s *Server) dropApp(ctx context.Context, who appWho, a *personApp) error {
 			return err
 		}
 		for _, q := range []string{
-			`UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE person_id = $1 AND tenant_id = $2 AND state IN ('asking', 'needs', 'waiting')`,
+			`UPDATE app_requests SET state = 'cancelled', needs = NULL, ended_at = now() WHERE person_id = $1 AND tenant_id = $2 AND (state IN ('asking', 'needs', 'waiting') OR state = 'working' AND tries = 0 AND run_id IS NULL AND kind <> 'removed')`,
 			`UPDATE app_customers SET removed_at = now(), home = NULL, account = NULL, linked_at = NULL WHERE person_id = $1 AND tenant_id = $2`,
-			`DELETE FROM person_apps WHERE person_id = $1 AND tenant_id = $2`,
 		} {
 			if _, err := tx.Exec(ctx, q, who.person, a.Tenant); err != nil {
 				return err
 			}
 		}
-		return letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)
+		if let, err = letAppPayGo(ctx, tx, `person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM person_apps WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant)
+		if err != nil {
+			return err
+		}
+		// Removed on two devices at once: the company is told once.
+		if tells = tells && tag.RowsAffected() > 0 && conn != nil && a.Doc.Connection != nil; !tells {
+			return nil
+		}
+		return keepAppGone(ctx, tx, id, who.person, a, cust)
 	})
-	if err == nil && a.Doc.On.Removed && a.Status != "stopped" {
-		s.tellApp(ctx, who.person, a, conn, bizapps.KindRemoved, cust)
+	if err != nil {
+		return err
 	}
-	return err
+	s.wakeLetGo(ctx, a.Tenant, let)
+	if tells {
+		s.tellAppAs(ctx, id, who.person, a, conn, bizapps.KindRemoved, cust)
+	}
+	return nil
 }
 
 // leavingApps are what tells each company that asked to hear that a person
@@ -1574,12 +1657,16 @@ func (s *Server) leavingApps(ctx context.Context, person uuid.UUID) []func(conte
 		return nil
 	}
 	var out []func(context.Context)
+	said := lang.EN
+	if space, err := s.moneySpaceOf(ctx, person); err == nil && space != uuid.Nil {
+		said = s.chooseLang(ctx, space, webAddr(person), "").Tag
+	}
 	for i := range apps {
 		a := &apps[i]
 		if !a.Doc.On.Removed || a.Status == "stopped" {
 			continue
 		}
-		var cust bizapps.Customer
+		cust := bizapps.Customer{Language: string(said)}
 		var conn *appConnRow
 		if err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error {
 			var err error
@@ -1592,7 +1679,16 @@ func (s *Server) leavingApps(ctx context.Context, person uuid.UUID) []func(conte
 			s.Logger.Warn("apps: readying what a company is told", "err", err)
 			continue
 		}
-		out = append(out, func(ctx context.Context) { s.tellApp(ctx, uuid.Nil, a, conn, bizapps.KindRemoved, cust) })
+		if conn == nil || a.Doc.Connection == nil {
+			continue
+		}
+		out = append(out, func(ctx context.Context) {
+			id := uuid.Must(uuid.NewV7())
+			if err := s.tenantTx(context.WithoutCancel(ctx), a.Tenant, func(tx pgx.Tx) error { return keepAppGone(ctx, tx, id, uuid.Nil, a, cust) }); err != nil {
+				s.Logger.Warn("apps: keeping that a company is to be told who left", "err", err)
+			}
+			s.tellAppAs(ctx, id, uuid.Nil, a, conn, bizapps.KindRemoved, cust)
+		})
 	}
 	return out
 }
@@ -1750,8 +1846,9 @@ func (s *Server) sentToMyApp(w http.ResponseWriter, r *http.Request) {
 					}
 					fields, forms[g.Command] = j.fields, j.fields
 				}
-				asked, labels := s.openAppAsked(ctx, tx, a.Tenant, g.asked)
-				g.Values = append(appPairs(fields, in, labels), askedPairs(asked)...)
+				j := &appJob{}
+				s.openAppAsked(ctx, tx, a.Tenant, g.asked, j)
+				g.Values = append(appPairs(fields, in, j.labels), askedPairs(j.asked)...)
 			}
 			out = append(out, g.sent)
 		}

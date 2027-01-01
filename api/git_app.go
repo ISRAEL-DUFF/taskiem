@@ -101,8 +101,9 @@ func appInGit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (path, repo stri
 	return path, repo, err
 }
 
-// proposeAppToGit opens a request with app.json for a published version, in
-// each repository that follows Taskiem.
+// proposeAppToGit opens a request with app.json for a version everyone has
+// now (published, approved, given to all or gone back to), in each
+// repository that follows Taskiem: what is there is what answers people.
 func (s *Server) proposeAppToGit(ctx context.Context, tenant uuid.UUID, version int, d *bizapps.Document, actor string) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -141,8 +142,8 @@ func (s *Server) proposeAppToGit(ctx context.Context, tenant uuid.UUID, version 
 		prov, err := s.provider(ctx, tenant, c)
 		var u string
 		if err == nil {
-			u, err = prov.Propose(ctx, fmt.Sprintf("taskiem/app-v%d", version), fmt.Sprintf("Publish /%s v%d", d.Handle, version),
-				fmt.Sprintf("Published in Taskiem by %s.\n\n- App: /%s\n- Version: %d\n\nTaskiem is the source of truth for this environment (platform-led); merging records the change in Git.", actor, d.Handle, version),
+			u, err = prov.Propose(ctx, fmt.Sprintf("taskiem/app-v%d", version), fmt.Sprintf("/%s v%d is live", d.Handle, version),
+				fmt.Sprintf("Live in Taskiem for everyone, by %s.\n\n- App: /%s\n- Version: %d\n\nTaskiem is the source of truth for this environment (platform-led); merging records the change in Git.", actor, d.Handle, version),
 				[]gitprovider.File{{Path: file, Content: append(doc, '\n')}})
 		}
 		if err != nil {

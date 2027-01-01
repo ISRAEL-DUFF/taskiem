@@ -11,7 +11,8 @@ import { FieldText } from "./FieldText";
 import { SavedFill } from "../pages/SavedFill";
 import { placeAddressFit } from "../lib/saved";
 import { toolSavedKind } from "../lib/toolsaved";
-import { deviceKindOf, type FieldSchema } from "../lib/forms";
+import { deviceKindOf, formatNaira, parseNaira, type FieldSchema } from "../lib/forms";
+import { isLong, isNaira, personSchema } from "../lib/personform";
 import { DeviceField } from "./DeviceField";
 
 interface Props {
@@ -30,7 +31,8 @@ interface Props {
   person?: boolean;
 }
 
-export function SchemaForm({ schema, value, onChange, expressions = true, sources, saved = false, person = false }: Props) {
+export function SchemaForm({ schema: given, value, onChange, expressions = true, sources, saved = false, person = false }: Props) {
+  const schema = person ? personSchema(given) : given;
   const props = schema?.properties;
   if (!props) {
     return <JsonInput value={value} onChange={(v) => onChange(v as Record<string, unknown> | undefined)} />;
@@ -143,6 +145,10 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
     );
   } else if (kind === "json") {
     input = <JsonInput value={value} onChange={onChange} rows={3} />;
+  } else if (person && isNaira(schema)) {
+    input = <NairaInput label={String(title)} value={value} onChange={onChange} />;
+  } else if (person && isLong(schema)) {
+    input = <textarea rows={3} maxLength={schema.maxLength} aria-label={String(title)} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
   } else if (person) {
     const words = kind === "string";
     input = (
@@ -208,6 +214,29 @@ function SchemaField({ name, schema, required, value, onChange, expressions, sou
         </button>
       )}
       {schema.description && <div className="hint">{schema.description}</div>}
+    </div>
+  );
+}
+
+/** An amount, typed as it is written: 4,500. */
+function NairaInput({ label, value, onChange }: { label: string; value: unknown; onChange: (v: unknown) => void }) {
+  const [text, setText] = useState(() => (typeof value === "number" ? formatNaira(value, false) : ""));
+  return (
+    <div className="money-input">
+      <span aria-hidden="true">₦</span>
+      <input
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={`${label}, in naira`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = parseNaira(e.target.value);
+          // What is no amount goes as typed: the server says so in words.
+          onChange(n === undefined || !Number.isNaN(n) ? n : e.target.value);
+        }}
+        onBlur={() => typeof value === "number" && setText(formatNaira(value, false))}
+      />
     </div>
   );
 }

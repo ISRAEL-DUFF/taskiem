@@ -1,6 +1,7 @@
 package wdcheck_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -21,5 +22,30 @@ func TestNotesKeptBalance(t *testing.T) {
 		if n := wdcheck.Notes([]byte(d), reg, nil); len(n) != 0 {
 			t.Errorf("said for nothing: %v", n)
 		}
+	}
+}
+
+// Two asks one after the other need the time of both.
+func TestAppWaitsAddUp(t *testing.T) {
+	reg := registry(t)
+	check := func(timeout, needs string) string {
+		t.Helper()
+		doc := fmt.Sprintf(`{"schema":"wd/v1","id":"wf_w","version":1,"name":"W","trigger":{"type":"manual"},"settings":{"timeout":%q},
+			"tool":{"name":"W","command":"take-out","about":"x","for":"customers"},"steps":[
+			{"id":"pin","type":"connector","connector":"app@1","action":"ask_pin","input":{"for":"X"}},
+			{"id":"pay","type":"connector","connector":"app@1","action":"ask_to_pay","input":{"amount_kobo":100000,"for":"X","ref":"a"},"needs":[%s]}]}`, timeout, needs)
+		var out []string
+		for _, p := range wdcheck.Check([]byte(doc), reg) {
+			if p.Path == "/settings/timeout" {
+				out = append(out, p.Message)
+			}
+		}
+		return strings.Join(out, "; ")
+	}
+	if got := check("45m", `"pin"`); got == "" {
+		t.Error("45 minutes for a PIN and then a payment, of half an hour each")
+	}
+	if got := check("70m", `"pin"`); got != "" {
+		t.Errorf("long enough: %s", got)
 	}
 }

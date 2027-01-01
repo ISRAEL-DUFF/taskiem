@@ -27,6 +27,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/this_year.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show TkMoneyField, TkSwitch, nairaKobo;
 import '../kit/filters.dart' show TkChoiceChips;
@@ -1682,6 +1683,6 @@ String ratingDay(String date, {DateTime? now}) {
   final d = DateTime.tryParse(date);
   if (d == null) return date;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final year = (now ?? marketNow()).year;
+  final year = thisYear(now ?? marketNow());
   return '${d.day} ${months[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }

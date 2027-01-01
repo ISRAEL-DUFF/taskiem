@@ -124,6 +124,11 @@ func loadBusinessApp(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lock bool
 		q += ` FOR UPDATE`
 	}
 	err := tx.QueryRow(ctx, q, tenant).Scan(&a.Draft, &a.Rev, &a.Status, &a.Live, &a.CheckedAt, &a.CheckedAs, &a.StoppedAt, &a.StoppedNote, &a.UpdatedAt, &a.Some, &a.SomeShare, &a.SomeAt, &a.ClosesOn, &a.InChats, &a.OnWhatsApp)
+	if err == nil && a.Rev == 0 && a.Live == nil {
+		// Let go before it was ever live: only its record is kept
+		// (forgetAppTx), so there is no app.
+		err = pgx.ErrNoRows
+	}
 	return a, err
 }
 
@@ -240,7 +245,9 @@ type appFit struct {
 	// secret is the field of its form that asks for a PIN, a password or
 	// the like, which no app may.
 	secret string
-	steps  wdcheck.AppSteps
+	// ours is the field that speaks in Taskiem's name.
+	ours  string
+	steps wdcheck.AppSteps
 }
 
 func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte) (appFit, error) {
@@ -262,7 +269,7 @@ func (s *Server) appToolFit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t 
 	}
 	if d, err := s.definitionFor(t.Workflow, t.Version, def); err == nil && d.RawInputs != nil {
 		if fields, err := whatsapp.ToolFields(d.RawInputs.Schema, d.RawTypes); err == nil {
-			f.secret = bizapps.SecretField(fields)
+			f.secret, f.ours = bizapps.SecretField(fields), bizapps.OurField(fields)
 		}
 	}
 	s.appFits.Store(key, f)
@@ -296,6 +303,9 @@ func (s *Server) appTools(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]a
 			}
 			x.Reads, x.steps = fit.reads, fit.steps
 			typed := fit.typed
+			if fit.ours != "" {
+				x.Problem = fmt.Sprintf("%s has Taskiem in its form, at %q. Take it out: your app is yours, not Taskiem's.", t.Name, fit.ours)
+			}
 			if fit.secret != "" {
 				x.Problem = fmt.Sprintf("%s asks for %q. No app may ask for a PIN, a password, a one-time code, a BVN, a NIN or a card.", t.Name, fit.secret)
 			}
@@ -713,9 +723,13 @@ type appChecked struct {
 	Tried    []bizapps.Tried   `json:"tried"`
 }
 
+// errAppChanged: what was looked at is not what is written now.
+var errAppChanged = fmt.Errorf("%w: someone changed the app since you opened it. Look at it again, then publish", errConflict)
+
 // checkApp looks at the draft and, when nothing is wrong with it, tries
-// everything on the company's system (spec §9.7).
-func (s *Server) checkApp(ctx context.Context, p *Principal) (appChecked, *bizapps.Document, int, []string, error) {
+// everything on the company's system (spec §9.7). want is the draft that was
+// looked at, 0 for whatever it is now.
+func (s *Server) checkApp(ctx context.Context, p *Principal, want int) (appChecked, *bizapps.Document, int, []string, error) {
 	out := appChecked{Problems: []bizapps.Problem{}, Tried: []bizapps.Tried{}}
 	var d *bizapps.Document
 	var conn *appConnRow
@@ -729,7 +743,9 @@ func (s *Server) checkApp(ctx context.Context, p *Principal) (appChecked, *bizap
 		if a.Status == "closed" {
 			return fmt.Errorf("%w: this app is closed", errConflict)
 		}
-		rev = a.Rev
+		if rev = a.Rev; want != 0 && rev != want {
+			return errAppChanged
+		}
 		if d, err = bizapps.Parse(a.Draft); err != nil {
 			return err
 		}
@@ -778,7 +794,7 @@ func (s *Server) checkBusinessApp(w http.ResponseWriter, r *http.Request) {
 	if s.appCheckLimited(w, p.TenantID) {
 		return
 	}
-	out, _, _, _, err := s.checkApp(r.Context(), p) //nolint:dogsled // only the result is shown
+	out, _, _, _, err := s.checkApp(r.Context(), p, 0) //nolint:dogsled // only the result is shown
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -875,6 +891,9 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		stepUpProof
 		// To: everyone (also when left out), half, some (one in ten) or team.
 		To string `json:"to"`
+		// Rev is the draft whoever presses it has looked at: refused when it
+		// is another by now.
+		Rev int `json:"rev"`
 	}
 	if err := decodeOptional(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -887,10 +906,15 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 	}
 	// Another word, another address for people's details to go to, or
 	// another key that opens their PINs, is confirmed by the person changing it.
-	if live, moves, err := s.appMoves(ctx, p.TenantID); err != nil {
+	now, moves, err := s.appMoves(ctx, p.TenantID)
+	if err == nil && req.Rev != 0 && now != req.Rev {
+		err = errAppChanged
+	}
+	if err != nil {
 		s.fail(w, r, err)
 		return
-	} else if live && moves {
+	}
+	if moves {
 		if _, ok := s.personStepUp(w, r, req.stepUpProof, appMoveOp, p.TenantID.String(), "changes to your app's word, its address or its PIN's key", "changing your app's word, its address or its PIN's key"); !ok {
 			return
 		}
@@ -898,7 +922,7 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 	if s.appCheckLimited(w, p.TenantID) {
 		return
 	}
-	got, d, rev, hosts, err := s.checkApp(ctx, p)
+	got, d, rev, hosts, err := s.checkApp(ctx, p, now)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -928,6 +952,11 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(lives) > 0 {
 			live = lives[0].Doc
+		}
+		if live != nil && !moves && appMoved(d, live) {
+			// Another version went live meanwhile, and beside that one this
+			// is to be confirmed.
+			return errAppChanged
 		}
 		if share != nil && live == nil {
 			return fmt.Errorf("%w: your first version goes to everyone", errConflict)
@@ -984,7 +1013,9 @@ func (s *Server) publishBusinessApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.background(ctx, "app to git", func(ctx context.Context) { s.proposeAppToGit(ctx, p.TenantID, version, d, p.Actor()) })
+	if len(why) == 0 && share == nil {
+		s.background(ctx, "app to git", func(ctx context.Context) { s.proposeAppToGit(ctx, p.TenantID, version, d, p.Actor()) })
+	}
 	s.background(ctx, "app published", func(ctx context.Context) {
 		if len(why) > 0 {
 			s.tellOwnersAt(ctx, p.TenantID, "Your app is waiting for Taskiem", "/"+d.Handle+" was sent to be checked. We tell you when it is live.", "/app")
@@ -1008,12 +1039,12 @@ func (s *Server) liveAppDoc(ctx context.Context, tenant uuid.UUID) (*bizapps.Doc
 	return out, err
 }
 
-// appMoves reports whether there is a live app, and whether the draft gives
-// it another word or sends people's details to another address.
-func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bool, err error) {
+// appMoves is the draft as it is now, and whether it gives a live app another
+// word or sends people's details to another address.
+func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (rev int, moves bool, err error) {
 	old, err := s.liveAppDoc(ctx, tenant)
-	if err != nil || old == nil {
-		return false, false, err
+	if err != nil {
+		return 0, false, err
 	}
 	err = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		a, err := loadBusinessApp(ctx, tx, tenant, false)
@@ -1021,14 +1052,17 @@ func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bo
 			return err
 		}
 		d, err := bizapps.Parse(a.Draft)
-		if err != nil {
-			return err
-		}
-		moves = d.Handle != old.Handle || d.Connection != nil && d.Host() != old.Host() ||
-			d.Pin != nil && (old.Pin == nil || old.Pin.Key != d.Pin.Key)
-		return nil
+		rev, moves = a.Rev, err == nil && old != nil && appMoved(d, old)
+		return err
 	})
-	return true, moves, err
+	return rev, moves, err
+}
+
+// appMoved reports whether a document has another word, address or PIN key
+// than the live one.
+func appMoved(d, live *bizapps.Document) bool {
+	return d.Handle != live.Handle || d.Connection != nil && d.Host() != live.Host() ||
+		d.Pin != nil && (live.Pin == nil || live.Pin.Key != d.Pin.Key)
 }
 
 // appWords are what an app says to people, for the check on words
@@ -1036,6 +1070,9 @@ func (s *Server) appMoves(ctx context.Context, tenant uuid.UUID) (live, moves bo
 func appWords(d, live *bizapps.Document) []moderation.Text {
 	of := func(d *bizapps.Document) []moderation.Text {
 		out := []moderation.Text{{Field: "name", Text: d.Name}, {Field: "about", Text: d.About}}
+		if d.Help.Hours != "" {
+			out = append(out, moderation.Text{Field: "hours", Text: d.Help.Hours})
+		}
 		if d.Pin != nil {
 			out = append(out, moderation.Text{Field: "pin", Text: d.Pin.Why})
 		}
@@ -1043,6 +1080,9 @@ func appWords(d, live *bizapps.Document) []moderation.Text {
 			out = append(out, moderation.Text{Field: c.Name, Text: c.Label()}, moderation.Text{Field: c.Name, Text: c.About})
 			for _, say := range c.Says {
 				out = append(out, moderation.Text{Field: c.Name, Text: say})
+			}
+			for _, w := range c.FormWords() {
+				out = append(out, moderation.Text{Field: c.Name, Text: w})
 			}
 		}
 		return out
@@ -1144,17 +1184,18 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: write the app's word, %s, to close it", errConflict, d.Handle)
 		}
 		if a.Live == nil {
-			// Never live: nobody has it, so it simply goes.
-			for _, q := range []string{`DELETE FROM app_listings WHERE tenant_id = $1`, `DELETE FROM business_app_versions WHERE tenant_id = $1`, `DELETE FROM app_connections WHERE tenant_id = $1`, `DELETE FROM business_apps WHERE tenant_id = $1`} {
-				if _, err := tx.Exec(ctx, q, p.TenantID); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.Exec(ctx, `SELECT taskiem_app_handle_mark($1, false)`, p.TenantID); err != nil {
+			if err := forgetAppTx(ctx, tx, p.TenantID, p.Actor()); err != nil {
 				return err
 			}
-		} else if err := closeAppTx(ctx, tx, p.TenantID, p.Actor()); err != nil {
-			return err
+		} else {
+			if err := closeAppTx(ctx, tx, p.TenantID, p.Actor()); err != nil {
+				return err
+			}
+			// Whoever has it is told by the round that tells of a day
+			// (RunAppClosings), so a server that stops now loses nobody.
+			if _, err := tx.Exec(ctx, `UPDATE business_apps SET closed_now_at = now() WHERE tenant_id = $1`, p.TenantID); err != nil {
+				return err
+			}
 		}
 		return auditTx(r, tx, "app.close", "/"+d.Handle, nil)
 	})
@@ -1164,15 +1205,48 @@ func (s *Server) closeBusinessApp(w http.ResponseWriter, r *http.Request) {
 	}
 	if live != nil {
 		s.background(ctx, "app closed", func(ctx context.Context) {
-			s.tellOwnersAt(ctx, p.TenantID, "Your app is closed", "/"+live.Handle+" answers nobody any more.", "/app")
+			s.tellOwnersAt(ctx, p.TenantID, "Your app is closed", "/"+live.Handle+" answers nobody any more. People who have it are told.", "/app")
 		})
 	}
 	s.getBusinessApp(w, r)
 }
 
+// forgetAppTx lets an app that was never live go: nobody has it. What
+// Taskiem's people decided about it (stopped, or a version refused) stays,
+// and so does which workflows a start made, for they are in no chat until
+// an app of theirs was live.
+func forgetAppTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by string) error {
+	var keep bool
+	if err := tx.QueryRow(ctx, `SELECT stopped_at IS NOT NULL OR started <> '{}' OR EXISTS (SELECT 1 FROM business_app_versions v WHERE v.tenant_id = a.tenant_id AND v.state = 'refused')
+		FROM business_apps a WHERE tenant_id = $1`, tenant).Scan(&keep); err != nil {
+		return err
+	}
+	qs := []string{`DELETE FROM app_listings WHERE tenant_id = $1`, `DELETE FROM app_connections WHERE tenant_id = $1`, `SELECT taskiem_app_handle_mark($1, false)`}
+	if keep {
+		qs = append(qs, `UPDATE business_app_versions SET state = 'withdrawn' WHERE tenant_id = $1 AND state = 'waiting'`)
+	} else {
+		qs = append(qs, `DELETE FROM business_app_versions WHERE tenant_id = $1`, `DELETE FROM business_apps WHERE tenant_id = $1`)
+	}
+	for _, q := range qs {
+		if _, err := tx.Exec(ctx, q, tenant); err != nil {
+			return err
+		}
+	}
+	if !keep {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE business_apps SET draft = '{}', draft_rev = 0, git_path = NULL, updated_at = now(), updated_by = $2 WHERE tenant_id = $1`, tenant, by)
+	return err
+}
+
+// testPhone is the made-up person's a try is for, unless another is typed.
+const testPhone = "+2348000000000"
+
 // tryBusinessApp is POST /v1/app/try {command, input, preview, phone}:
 // one request to the company's test address (the real one when there is
-// none), in the test mode, and everything that went and came back.
+// none), in the test mode, and everything that went and came back. A real
+// person's phone typed with no test address asks the company's real system
+// about them, so that is for those who may see customers' details.
 func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
 	var req struct {
@@ -1238,6 +1312,11 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "The values do not fit the form.", "problems": probs})
 		return
 	}
+	phone := cmp.Or(strings.TrimSpace(req.Phone), testPhone)
+	if phone != testPhone && d.Connection.TestURL == "" && slices.Contains(d.Sees, bizapps.SeesPhone) && !p.Can(PermPIIReveal) {
+		writeErr(w, http.StatusForbidden, "With no test address, this asks your real system about a real person. Leave the phone number empty, add a test address, or ask someone who may see customers' details.")
+		return
+	}
 	keys, err := s.appKeys(ctx, p.TenantID, conn)
 	if err != nil {
 		s.fail(w, r, err)
@@ -1250,7 +1329,7 @@ func (s *Server) tryBusinessApp(w http.ResponseWriter, r *http.Request) {
 		who.Name = cmp.Or(strings.TrimSpace(req.Name), "Test Person")
 	}
 	if slices.Contains(d.Sees, bizapps.SeesPhone) {
-		who.Phone = cmp.Or(strings.TrimSpace(req.Phone), "+2348000000000")
+		who.Phone = phone
 	}
 	q := bizapps.Call{Tenant: p.TenantID, URL: address, Keys: keys, ID: bizapps.RequestID(id, preview), Doc: d, Links: hosts, Timeout: bizapps.CommandTimeout,
 		Request: bizapps.Request{Kind: bizapps.KindCommand, Command: c.Name, Input: req.Input, Preview: preview, Full: req.Full && c.AnswersAtOnce, Customer: who, Channel: "app", Mode: bizapps.ModeTest}}

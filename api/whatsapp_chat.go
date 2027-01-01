@@ -653,6 +653,16 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 			if tg, ok := ch.(*telegram.Platform); ok {
 				return s.tgTalkAll(ctx, c, tg, user)
 			}
+			// In no business, with apps that answer here: those.
+			if c.wa != nil {
+				apps, err := s.personApps(ctx, user)
+				if err != nil {
+					return err
+				}
+				if slices.ContainsFunc(apps, func(a personApp) bool { return a.OnWhatsApp && a.Status == "live" }) {
+					return s.waMyApps(ctx, c, user, "")
+				}
+			}
 			if s.signupOn(ch) {
 				return s.waSay(ctx, ch, number, "", c.t("signup.no_org"), whatsapp.Button{ID: "su:start", Title: c.t("signup.button_start")},
 					whatsapp.Button{ID: "su:no", Title: c.t("signup.button_no")})
@@ -941,6 +951,13 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	// or button that starts one.
 	sc := &signupChat{ch: wa, addr: number, lang: l}
 	if !guest {
+		// "/gorro", or "I already use Taskiem", from the number of an
+		// account (whatsapp_join.go).
+		if !wa.Own() && (in.Reply == "su:have" || in.Reply == "" && waAppWord.MatchString(text)) {
+			if done, err := s.waJoin(ctx, wa, sc); done || err != nil {
+				return err
+			}
+		}
 		if done, err := s.chatSignupMessage(ctx, sc, text, in.Reply); done || err != nil {
 			return err
 		}
@@ -986,6 +1003,11 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	}
 	if s.signupOn(wa) {
 		return s.signupOffer(ctx, sc, text)
+	}
+	if !wa.Own() {
+		if done, err := s.waJoin(ctx, wa, sc); done || err != nil {
+			return err
+		}
 	}
 	where := "Account"
 	if s.PublicURL != "" {

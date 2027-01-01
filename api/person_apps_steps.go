@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +19,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/bizapps"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/expansion"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
 // Business apps, what a workflow that answers a command does on the way
@@ -53,6 +56,8 @@ type appRunFor struct {
 	a               *personApp
 	// within: the run is of a workflow another one uses.
 	within bool
+	// paid: they paid in it, so what it asks the company is asked for hours.
+	paid bool
 	// left: they paid, and have the app no more, or it is not live. What
 	// was paid for is still asked of the company, for the person it knows by
 	// its own number and no more (as tellAppPaid does).
@@ -111,6 +116,7 @@ func (s *Server) appRunRequest(ctx context.Context, c app.Call) (*appRunFor, err
 		if err := tx.QueryRow(ctx, `SELECT taskiem_app_request_space($1, $2), EXISTS (SELECT 1 FROM app_payments WHERE request_id = $2 AND tenant_id = $1 AND state = 'paid')`, c.Tenant, req).Scan(&space, &paid); err != nil || !paid || c.Action != "call" {
 			return err
 		}
+		f.paid = true
 		was, err = liveAppTx(ctx, tx, c.Tenant, f.customer)
 		return err
 	})
@@ -240,9 +246,11 @@ func (s *Server) appStepCall(ctx context.Context, c app.Call, f *appRunFor) (map
 		return nil, err
 	}
 	switch {
-	case t != nil && (t.Kind == bizapps.Refused || t.Kind == bizapps.Nonsense):
+	case t != nil && !f.paid && (t.Kind == bizapps.Refused || t.Kind == bizapps.Nonsense):
 		return nil, appStepErr("your system could not be asked for %s: %s", ask, t.Why)
 	case t != nil:
+		// Once they paid, whatever it answers is asked again (paidRetry): a
+		// key being changed, or a minute of a bad answer, loses nobody's money.
 		return nil, fmt.Errorf("your system could not be asked for %s: %s: %w", ask, t.Why, effects.ErrRetryable)
 	case res.Reply.Sorry != nil:
 		return map[string]any{"ok": false, "data": map[string]any{}, "sorry": res.Reply.Sorry.Text}, nil
@@ -266,14 +274,15 @@ func orEmpty(m map[string]any) map[string]any {
 // appRunBusyTx says why a run may not ask the person something now; its
 // request is locked.
 func appRunBusyTx(ctx context.Context, tx pgx.Tx, req uuid.UUID) (turn int, err error) {
-	var state string
+	var state, now string
 	var paid bool
-	if err := tx.QueryRow(ctx, `SELECT state, turn, EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = q.id) FROM app_requests q WHERE id = $1 FOR UPDATE`, req).Scan(&state, &turn, &paid); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT state, `+appStateNow+`, turn, EXISTS (SELECT 1 FROM app_payments y WHERE y.request_id = app_requests.id) FROM app_requests WHERE id = $1 FOR UPDATE`, req).Scan(&state, &now, &turn, &paid); err != nil {
 		return 0, err
 	}
 	switch {
 	case paid:
 		return 0, appStepErr("the person was asked to pay already, and after that a workflow asks them for nothing else")
+	case state == "needs" && now == "expired": // they never answered the last one
 	case state != "working":
 		return 0, appStepErr("the person is being asked something else, or stopped waiting")
 	}
@@ -328,7 +337,7 @@ func (s *Server) resumeAppRun(ctx context.Context, a *personApp, j *appJob, card
 		err = errAppRequestGone
 	}
 	if err == nil {
-		err = s.wakeAppRun(ctx, a.Tenant, expansion.SignalPinGiven, j.asks.String(), map[string]any{"given": true, "pin": j.pin})
+		err = s.wakeAppRun(ctx, a.Tenant, expansion.SignalPinGiven, j.stepAsk.String(), map[string]any{"given": true, "pin": j.pin})
 	}
 	if err != nil {
 		// It never heard: the PIN may be given again.
@@ -372,6 +381,7 @@ func (s *Server) appStepPay(ctx context.Context, c app.Call, f *appRunFor) (map[
 		return nil, appStepErr("your business has no Taskiem wallet to be paid into; open one under Receive money")
 	}
 	id := appStepID(c.Key)
+	var let []uuid.UUID
 	err = s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
 		if err := lockAppPayRef(ctx, tx, c.Tenant, f.customer, ref); err != nil {
 			return err
@@ -387,7 +397,7 @@ func (s *Server) appStepPay(ctx context.Context, c app.Call, f *appRunFor) (map[
 		if err != nil {
 			return err
 		}
-		if err := letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, c.Tenant, f.customer, ref); err != nil {
+		if let, err = letAppPayGo(ctx, tx, `tenant_id = $1 AND customer_id = $2 AND ref = $3`, c.Tenant, f.customer, ref); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO app_payments (id, tenant_id, person_id, customer_id, request_id, run_id, turn, command, language, ref, what_for, amount_kobo, until)
@@ -401,6 +411,7 @@ func (s *Server) appStepPay(ctx context.Context, c app.Call, f *appRunFor) (map[
 	if err != nil {
 		return nil, err
 	}
+	s.wakeLetGo(ctx, c.Tenant, let)
 	return s.appStepPayment(ctx, app.Call{Tenant: c.Tenant, Input: map[string]any{"payment": bizapps.PaymentID(id)}})
 }
 
@@ -476,13 +487,58 @@ func (s *Server) endAppRun(ctx context.Context, y appPayRow) (string, error) {
 	if t != nil {
 		end = "trouble"
 	}
-	return end, s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
+	var failed *appPayRow
+	err = s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
 		var state string
 		if err := tx.QueryRow(ctx, `SELECT state FROM app_requests WHERE id = $1 FOR UPDATE`, y.Request).Scan(&state); err != nil || state != "working" {
 			return err
 		}
+		if t != nil {
+			failed = &y
+		}
 		return s.keepAppAnswer(ctx, tx, y.Tenant, &appJob{id: y.Request, cust: bizapps.Customer{ID: y.Customer}}, end, reply, t, 0)
 	})
+	if err == nil {
+		s.alarmPaidRun(ctx, failed, "")
+	}
+	return end, err
+}
+
+// failedPaidTx is the payment made in a request whose workflow did not
+// finish; nil when nothing was paid.
+func failedPaidTx(ctx context.Context, tx pgx.Tx, req uuid.UUID) (*appPayRow, error) {
+	y, err := scanAppPay(tx.QueryRow(ctx, `SELECT `+appPayCols+` FROM app_payments WHERE request_id = $1 AND state = 'paid' ORDER BY paid_at DESC LIMIT 1`, req))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // nothing was paid
+	}
+	return &y, err
+}
+
+// alarmPaidRun tells the business, and Taskiem's people, that a workflow
+// stopped after the person paid: the money came, and nobody knows that
+// anything was given for it.
+func (s *Server) alarmPaidRun(ctx context.Context, y *appPayRow, name string) {
+	if y == nil || y.Paid == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: y.ID.String(), Tenant: &y.Tenant, AmountKobo: y.Paid,
+		Detail: map[string]string{"app": cmp.Or(name, "The company"), "payment": bizapps.PaymentID(y.ID), "company_ref": y.Ref, "why": "the workflow they paid in stopped before it finished"}}); err != nil {
+		s.Logger.Error("apps: a workflow stopped after a payment, and the alarm was not kept", "payment", y.ID, "err", err)
+	}
+	s.background(ctx, "app paid run failed", func(ctx context.Context) {
+		s.tellOwnersAt(ctx, y.Tenant, "A payment in your app needs you", fmt.Sprintf("%s for %s (%s) is in your wallet, and the workflow that takes it from there stopped. Give them what they paid for, or send the money back.", invoicing.Naira(*y.Paid), y.For, y.Ref), "/app?tab=payments")
+	})
+}
+
+// wakeLetGo tells workflows that wait for payments let go that they will
+// not come.
+func (s *Server) wakeLetGo(ctx context.Context, tenant uuid.UUID, payments []uuid.UUID) {
+	for _, id := range payments {
+		if err := s.wakeAppRun(ctx, tenant, expansion.SignalPaid, bizapps.PaymentID(id), map[string]any{"paid": false}); err != nil {
+			s.Logger.Warn("apps: a workflow was not told its payment was let go; it stops waiting by itself", "payment", id, "err", err)
+		}
+	}
 }
 
 // appRunLate reports money that came for a payment a workflow asked for

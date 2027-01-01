@@ -62,12 +62,13 @@ class AppPay {
     ];
   }
 
-  /// The line under it.
-  String says(String name, String state) => switch (state) {
+  /// The line under it; [note] is what became of money that came for one that
+  /// is over.
+  String says(String name, String state, [String note = '']) => switch (state) {
     'paying' => 'Your payment is on its way.',
     'paid' => '$amount paid for $what${backKobo == 0 ? '' : ', ${backKobo >= amountKobo ? 'all of it' : naira(backKobo)} sent back'}',
-    'declined' => 'You said not now. Nothing was paid.',
-    'cancelled' => '$name is not asking for this any more. Nothing was paid.',
+    'declined' => 'You said not now. ${note.isEmpty ? 'Nothing was paid.' : note}',
+    'cancelled' => '$name is not asking for this any more. ${note.isEmpty ? 'Nothing was paid.' : note}',
     'expired' => 'The time to pay this is over. Ask again if you still want it.',
     _ => backKobo == 0 ? '' : '${naira(backKobo)} was sent back.',
   };

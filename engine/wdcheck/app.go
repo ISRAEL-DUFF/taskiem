@@ -3,6 +3,7 @@ package wdcheck
 import (
 	"encoding/json"
 	"regexp"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/expansion"
@@ -54,12 +55,63 @@ func appFlowProblems(def *wd.Definition) []Problem {
 	for _, c := range expansion.AppAskClashes(def) {
 		out = append(out, pr("/steps/"+c.Step, c.Message))
 	}
-	if most := expansion.AppAskLongest(def); most > 0 && def.Settings.Timeout != "" {
-		if d, err := wd.ParseDuration(def.Settings.Timeout); err == nil && d < most {
+	if all := appWaits(def.Steps); all > 0 && def.Settings.Timeout != "" {
+		if d, err := wd.ParseDuration(def.Settings.Timeout); err == nil && d < all {
 			out = append(out, pr("/settings/timeout", "the workflow is stopped before the person has had the time to answer or pay; give it longer than its steps wait"))
 		}
 	}
 	return out
+}
+
+// appWaits is the longest the steps of one list, one after another, wait for
+// the person: two asks of half an hour each are an hour.
+func appWaits(list []*wd.Step) time.Duration {
+	byID, done := map[string]*wd.Step{}, map[*wd.Step]time.Duration{}
+	for _, st := range list {
+		byID[st.ID] = st
+	}
+	var until func(st *wd.Step) time.Duration
+	until = func(st *wd.Step) time.Duration {
+		if d, ok := done[st]; ok {
+			return d
+		}
+		done[st] = 0 // steps that wait for each other are refused elsewhere
+		var before time.Duration
+		for _, n := range st.Needs {
+			if b := byID[n]; b != nil {
+				before = max(before, until(b))
+			}
+		}
+		own := askWait(st)
+		for _, sub := range st.Children() {
+			own = max(own, appWaits(sub))
+		}
+		done[st] = before + own
+		return done[st]
+	}
+	var most time.Duration
+	for _, st := range list {
+		most = max(most, until(st))
+	}
+	return most
+}
+
+// askWait is how long one step waits for the person.
+func askWait(st *wd.Step) time.Duration {
+	if st.Connector != appConnector {
+		return 0
+	}
+	switch st.Action {
+	case "ask_pin":
+		return expansion.PinWait
+	case "ask_to_pay":
+		var in map[string]any
+		_ = json.Unmarshal(st.RawInput, &in)
+		if d, err := expansion.PayWait(in); err == nil {
+			return d + expansion.PayGrace
+		}
+	}
+	return 0
 }
 
 // appStepProblems are why a step of the business's app cannot be where it

@@ -15228,6 +15228,42 @@
     "wa.app.go_on_here": {
       "text": "E don ready. Check am and put your PIN inside the form.",
       "reviewed": false
+    },
+    "wa.join.owner": {
+      "text": "Somebody write Taskiem for {chat}, from your phone number.\n\nNa you? If you say Yes, that chat fit do wetin you fit do for Taskiem. Say Yes only if na you write there just now.",
+      "reviewed": false
+    },
+    "wa.join.push_title": {
+      "text": "Na your WhatsApp be this?",
+      "reviewed": false
+    },
+    "wa.join.push": {
+      "text": "Somebody wan use your Taskiem from WhatsApp. Open Taskiem make you talk yes or no.",
+      "reviewed": false
+    },
+    "wa.join.owner_done": {
+      "text": "E don do: that WhatsApp number don join your Taskiem. You fit remove am anytime for Account.",
+      "reviewed": false
+    },
+    "wa.join.owner_late": {
+      "text": "E don tey, or person don answer am already. Write Taskiem for WhatsApp again.",
+      "reviewed": false
+    },
+    "wa.join.has": {
+      "text": "Your Taskiem account get another WhatsApp number wey join am. Remove am first: sign in and open {where}.",
+      "reviewed": false
+    },
+    "wa.join.passkey": {
+      "text": "Na passkey you dey use open your account, so join WhatsApp from there: sign in, open {where}, and add this number under WhatsApp.",
+      "reviewed": false
+    },
+    "wa.join.taken": {
+      "text": "This WhatsApp number don join another Taskiem account. Remove am there first.",
+      "reviewed": false
+    },
+    "you.pin_typed": {
+      "text": "That one look like PIN. We no use am, we no send am to anybody, we no keep am. You no dey type PIN inside chat: only for the PIN page wey dey open when e need am.",
+      "reviewed": false
     }
   }
 }

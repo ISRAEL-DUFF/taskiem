@@ -64,6 +64,10 @@ func TestAppInDiscover(t *testing.T) {
 	w.gorro.Forget()
 	out := w.owner.must(200, "POST", "/v1/app/listing/examples", nil)
 	ex := toJSON(out["examples"])
+	// Made with words still a draft: not sent, and not asked for.
+	if w.count(t, `SELECT count(*) FROM app_listings WHERE tenant_id = $1 AND sent IS NULL`, w.tenant) != 1 {
+		t.Fatal("sent by making examples")
+	}
 	if !strings.Contains(ex, "Your Gorro") || !strings.Contains(ex, "₦45,000") || strings.Contains(ex, `"buttons"`) || strings.Contains(ex, `"photo"`) || strings.Contains(ex, `"open"`) || strings.Contains(ex, `"move"`) {
 		t.Fatalf("examples: %s", ex)
 	}
@@ -99,12 +103,12 @@ func TestAppInDiscover(t *testing.T) {
 	w.owner.must(409, "PUT", "/v1/app/listing", body) // what people see already
 
 	// Found: by its words, by one near them, by kind; never by others.
-	for _, q := range []map[string]any{nil, {"q": "esusu"}, {"q": "savings"}, {"q": "gorro ajo"}, {"kind": "money"}} {
+	for _, q := range []map[string]any{nil, {"q": "find my app"}, {"q": "esusu"}, {"q": "savings"}, {"q": "gorro ajo"}, {"kind": "money"}} {
 		if got := appsFound(t, tolu, q); !strings.Contains(got, `"line":"Savings, loans and Ajo"`) || !strings.Contains(got, `"added":false`) || !strings.Contains(got, `"known":false`) || strings.Contains(got, w.tenant.String()) {
 			t.Fatalf("%v: %s", q, got)
 		}
 	}
-	for _, q := range []map[string]any{{"q": "plumber"}, {"q": "the"}, {"q": "'; drop"}, {"kind": "health"}} {
+	for _, q := range []map[string]any{{"q": "plumber"}, {"q": "x"}, {"q": "'; drop"}, {"kind": "health"}} {
 		if got := appsFound(t, tolu, q); strings.Contains(got, "Gorro") {
 			t.Fatalf("%v: %s", q, got)
 		}
@@ -131,6 +135,17 @@ func TestAppInDiscover(t *testing.T) {
 	if got := appsFound(t, tolu, nil); !strings.Contains(got, "Savings, loans and Ajo") {
 		t.Fatalf("a change before it was looked at: %s", got)
 	}
+	// Written back to what people see: what was sent waits no more.
+	body["line"] = "Savings, loans and Ajo"
+	if out := w.owner.must(200, "PUT", "/v1/app/listing", body); out["waiting"] != false {
+		t.Fatalf("taken back: %v", out)
+	}
+	if got := toJSON(w.ops.must(200, "GET", "/v1/ops/app-listings?waiting=1", nil)["listings"]); strings.Contains(got, "Save and borrow") {
+		t.Fatalf("it still waits: %s", got)
+	}
+	w.owner.must(409, "PUT", "/v1/app/listing", body)
+	body["line"] = "Save and borrow"
+	w.owner.must(200, "PUT", "/v1/app/listing", body)
 	w.decideListing(t, "approve", "")
 	if got := appsFound(t, tolu, nil); !strings.Contains(got, "Save and borrow") {
 		t.Fatalf("the change: %s", got)

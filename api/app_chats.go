@@ -190,8 +190,18 @@ var (
 )
 
 func (s *Server) pinGuard(ctx context.Context, c *chat, d youDoor, user uuid.UUID) (bool, error) {
+	request, typed, err := s.pinTyped(ctx, c, user)
+	if err != nil || !typed {
+		return false, err
+	}
+	return true, d.typedPIN(ctx, c, request)
+}
+
+// pinTyped reports whether a message is a PIN, and the request of an app's
+// it may be for.
+func (s *Server) pinTyped(ctx context.Context, c *chat, user uuid.UUID) (uuid.UUID, bool, error) {
 	if c.in.Type != "text" || c.in.Reply != "" {
-		return false, nil
+		return uuid.Nil, false, nil
 	}
 	raw := cmp.Or(c.raw, c.in.Text)
 	named := false
@@ -200,26 +210,23 @@ func (s *Server) pinGuard(ctx context.Context, c *chat, d youDoor, user uuid.UUI
 		if whose := lang.Fold(m[1]); whose == "" || whose == "taskiem" || whose == "my" {
 			named = true
 		} else if apps, err := s.personApps(ctx, user); err != nil {
-			return false, err
+			return uuid.Nil, false, err
 		} else {
 			named = slices.ContainsFunc(apps, func(a personApp) bool { return a.Handle == whose || lang.Fold(a.Doc.Name) == whose })
 		}
 	}
 	if !named && !pinAlone.MatchString(raw) {
-		return false, nil
+		return uuid.Nil, false, nil
 	}
 	if !named {
 		// A number alone: only when nothing asked for a number, and a PIN is
 		// what the person was last asked for.
 		if busy, err := s.chatBusy(ctx, c, user); busy || err != nil {
-			return false, err
+			return uuid.Nil, false, err
 		}
 	}
 	request, waits, err := s.pinWaits(ctx, user)
-	if err != nil || !named && !waits {
-		return false, err
-	}
-	return true, d.typedPIN(ctx, c, request)
+	return request, err == nil && (named || waits), err
 }
 
 // pinWaits reports whether a page that asks for a PIN waits for the

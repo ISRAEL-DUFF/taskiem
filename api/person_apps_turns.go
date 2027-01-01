@@ -129,18 +129,20 @@ func (s *Server) openSealed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, en
 type appAskedSealed struct {
 	Asked  []appAsked        `json:"asked"`
 	Labels map[string]string `json:"labels,omitempty"`
+	Count  int               `json:"count,omitempty"`
 }
 
-func (s *Server) openAppAsked(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env map[string]any) ([]appAsked, map[string]string) {
+// openAppAsked puts on the job what the person added on the way.
+func (s *Server) openAppAsked(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env map[string]any, j *appJob) {
 	var out appAskedSealed
 	s.openSealed(ctx, tx, tenant, env, &out)
-	return out.Asked, out.Labels
+	j.asked, j.labels, j.asks = out.Asked, out.Labels, max(out.Count, len(out.Asked))
 }
 
 // appTurnTooMany says why a reply that goes on may not; "" when it may.
 func appTurnTooMany(j *appJob, r bizapps.Reply) string {
 	switch {
-	case r.Ask != nil && len(j.asked) >= bizapps.MaxAsks:
+	case r.Ask != nil && j.asks >= bizapps.MaxAsks:
 		return fmt.Sprintf("it asked for more than %d things; put what a command always needs on its form", bizapps.MaxAsks)
 	case r.Wait == nil && j.turn >= bizapps.MaxTurns:
 		return fmt.Sprintf("it went on for more than %d turns", bizapps.MaxTurns)
@@ -180,7 +182,11 @@ func (s *Server) keepNeedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, j 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE app_requests SET state = $2, needs = $3, needs_at = now(), wait_until = $4, turn = $5, took_ms = $6, trouble = NULL, why = NULL, ended_at = NULL WHERE id = $1`,
+	// The app removed meanwhile: nobody waits for it.
+	_, err = tx.Exec(ctx, `UPDATE app_requests r SET state = CASE WHEN g.gone THEN 'cancelled' ELSE $2 END, needs = CASE WHEN NOT g.gone THEN $3::jsonb END, needs_at = now(), wait_until = $4, turn = $5, took_ms = $6, trouble = NULL, why = NULL,
+			ended_at = CASE WHEN g.gone THEN now() END
+		FROM (SELECT r.person_id IS NULL OR EXISTS (SELECT 1 FROM app_customers c WHERE c.tenant_id = r.tenant_id AND c.customer_id = r.customer_id AND c.removed_at IS NOT NULL) AS gone FROM app_requests r WHERE r.id = $1) g
+		WHERE r.id = $1 AND r.state <> 'cancelled'`,
 		j.id, state, body, until, max(j.turn, 1), took.Milliseconds())
 	return err
 }
@@ -241,7 +247,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 		}
 		reads := j.reads
 		j.cmd, j.input, j.needed = c, values, needs
-		j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked)
+		s.openAppAsked(ctx, tx, a.Tenant, asked, j)
 		if err := s.appFormTx(ctx, tx, a, j); errors.Is(err, errAppCommandGone) || err == nil && len(j.probs) > 0 {
 			return customerSendErr{http.StatusConflict, a.Doc.Name + " changed since. Ask again."}
 		} else if err != nil {
@@ -258,7 +264,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 		if j.conn, err = loadAppConn(ctx, tx, a.Tenant); err != nil {
 			return err
 		}
-		body, err := s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, appAskedSealed{Asked: nonNil(j.asked), Labels: j.labels})
+		body, err := s.sealAppBody(ctx, tx, a.Tenant, j.cust.ID, appAskedSealed{Asked: nonNil(j.asked), Labels: j.labels, Count: j.asks})
 		if err != nil {
 			return err
 		}
@@ -273,7 +279,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 		return card, err
 	}
 	card.Values = j.input
-	if j.asks != nil {
+	if j.stepAsk != nil {
 		return s.resumeAppRun(ctx, a, j, card)
 	}
 	if !j.reads && j.tries == 0 {
@@ -312,6 +318,7 @@ func (s *Server) answerApp(ctx context.Context, who appWho, id string, value any
 		}
 		j.asked = append(slices.DeleteFunc(j.asked, func(x appAsked) bool { return x.Name == n.Ask.Field.Name }),
 			appAsked{Name: n.Ask.Field.Name, Value: value, Ask: n.Ask.Text, Said: cutRunes(n.Ask.Field.Said(value), 200)})
+		j.asks++
 		return nil
 	})
 }
@@ -344,7 +351,7 @@ func (s *Server) pinApp(ctx context.Context, who appWho, id string, lock func(ke
 		}
 		number := bizapps.TurnID(j.id, false, j.turn+1)
 		if n.Run != nil {
-			number, j.asks = bizapps.RequestID(*n.Run, false), n.Run
+			number, j.stepAsk = bizapps.RequestID(*n.Run, false), n.Run
 		}
 		locked, err := lock(a.Doc.Pin.Key, number)
 		if err != nil || bizapps.CheckPIN(locked, a.Doc.Pin.Key, number) != nil {
@@ -365,21 +372,22 @@ type appTie struct {
 }
 
 // appTieTx is the company's own number for the person: "" when they brought
-// none, or have another phone number now (numbers are given out again), and
-// then the company is told, once.
+// none, or have another phone number now (numbers are given out again), or
+// had their account recovered since; then the company is told, once.
 func (s *Server) appTieTx(ctx context.Context, tx pgx.Tx, who appWho, a *personApp, cust bizapps.Customer, phone string) (string, error) {
 	var env map[string]any
-	if err := tx.QueryRow(ctx, `SELECT account FROM app_customers WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant).Scan(&env); errors.Is(err, pgx.ErrNoRows) || err == nil && env == nil {
+	var recovered bool
+	if err := tx.QueryRow(ctx, `SELECT account, COALESCE(taskiem_person_recovered_at($1) > linked_at, false) FROM app_customers WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant).Scan(&env, &recovered); errors.Is(err, pgx.ErrNoRows) || err == nil && env == nil {
 		return "", nil
 	} else if err != nil {
 		return "", err
 	}
 	var tie appTie
-	if s.openSealed(ctx, tx, a.Tenant, env, &tie) && tie.Phone == phone {
+	if s.openSealed(ctx, tx, a.Tenant, env, &tie) && tie.Phone == phone && !recovered {
 		return tie.Account, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE app_customers SET account = NULL, linked_at = NULL WHERE person_id = $1 AND tenant_id = $2`, who.person, a.Tenant); err != nil {
-		return "", err
+	if tag, err := tx.Exec(ctx, `UPDATE app_customers SET account = NULL, linked_at = NULL WHERE person_id = $1 AND tenant_id = $2 AND account IS NOT NULL`, who.person, a.Tenant); err != nil || tag.RowsAffected() == 0 {
+		return "", err // let go by another request, which tells it
 	}
 	conn, err := loadAppConn(ctx, tx, a.Tenant)
 	if err != nil {
@@ -462,7 +470,7 @@ func (s *Server) linkFromTx(ctx context.Context, tx pgx.Tx, who appWho, a *perso
 	}
 	j.cmd, _ = a.Doc.Command(command)
 	j.input, _ = s.openAppBody(ctx, tx, a.Tenant, in).(map[string]any)
-	j.asked, j.labels = s.openAppAsked(ctx, tx, a.Tenant, asked)
+	s.openAppAsked(ctx, tx, a.Tenant, asked, j)
 	return nil
 }
 
@@ -648,8 +656,27 @@ func (s *Server) stopApp(ctx context.Context, who appWho, a *personApp, req uuid
 	}); err != nil {
 		return err
 	}
-	res, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.RequestID(uuid.Must(uuid.NewV7()), false), Timeout: bizapps.CommandTimeout,
+	id := uuid.Must(uuid.NewV7())
+	res, t, err := s.sendApp(ctx, a, conn, bizapps.Call{ID: bizapps.RequestID(id, false), Timeout: bizapps.CommandTimeout,
 		Request: bizapps.Request{Kind: bizapps.KindStopped, Command: command, First: bizapps.TurnID(req, false, turn), Customer: cust, Channel: "app", Mode: bizapps.ModeLive}}, true)
+	if err == nil && conn != nil {
+		// The company sees it in its Activity, as all that is sent to it.
+		if err := s.tenantTx(context.WithoutCancel(ctx), a.Tenant, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `INSERT INTO app_requests (id, tenant_id, person_id, customer_id, version, kind, command, state, reads, tries) VALUES ($1, $2, $3, $4, $5, $6, $7, 'working', true, 1)`,
+				id, a.Tenant, who.person, cust.ID, a.Version, bizapps.KindStopped, command); err != nil {
+				return err
+			}
+			end := "done"
+			if t != nil {
+				end = "trouble"
+			} else if res.Reply.Sorry != nil {
+				end = "sorry"
+			}
+			return s.keepAppAnswer(ctx, tx, a.Tenant, &appJob{id: id, cust: cust}, end, res.Reply, t, res.Took)
+		}); err != nil {
+			s.Logger.Warn("apps: keeping that a person stopped waiting", "err", err)
+		}
+	}
 	switch {
 	case err != nil:
 		return err
@@ -683,7 +710,7 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	}
 	var a personApp
 	var person, space *uuid.UUID
-	card, fresh, paid := appCard{}, false, false
+	card, fresh, paid, soon := appCard{}, false, false, false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var whose string
 		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT customer_id FROM app_requests WHERE id = $1 AND tenant_id = $2), '')`, id, tenant).Scan(&whose); err != nil {
@@ -706,9 +733,9 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		var state, command, cust string
 		var until *time.Time
 		var env map[string]any
-		var reads bool
-		if err := tx.QueryRow(ctx, `SELECT state, command, COALESCE(customer_id, ''), wait_until, answer, person_id, reads FROM app_requests WHERE id = $1 AND tenant_id = $2 AND kind = 'command' FOR UPDATE`, id, tenant).
-			Scan(&state, &command, &cust, &until, &env, &person, &reads); err != nil {
+		var reads, lost bool
+		if err := tx.QueryRow(ctx, `SELECT state, command, COALESCE(customer_id, ''), wait_until, answer, person_id, reads, `+appNotShown+`, `+appBeingShown+` FROM app_requests WHERE id = $1 AND tenant_id = $2 AND kind = 'command' FOR UPDATE`, id, tenant).
+			Scan(&state, &command, &cust, &until, &env, &person, &reads, &lost, &soon); err != nil {
 			return err
 		}
 		// Of one that was paid: the card of the payment says it, and the
@@ -716,13 +743,18 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid')`, id, tenant).Scan(&paid); err != nil {
 			return err
 		}
+		again := false
 		switch {
 		case paid && state == "paying":
 		case state == "cancelled" || person == nil:
 			return customerSendErr{http.StatusConflict, "They stopped waiting, or removed your app."}
 		case (state == "done" || state == "sorry") && (until != nil || paid):
 			if was := s.openAppReply(ctx, tx, tenant, env); was != nil && string(was.Canonical()) == string(reply.Canonical()) {
-				return nil
+				if soon = soon && lost && !paid; soon || !lost || paid {
+					return nil
+				}
+				again = true // kept, and never put in their chat
+				break
 			}
 			return customerSendErr{http.StatusConflict, "You answered this one already, and not the same way."}
 		case state != "waiting":
@@ -739,8 +771,11 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		if reply.Sorry != nil {
 			end = "sorry"
 		}
-		if err := s.keepAppAnswer(ctx, tx, tenant, j, end, reply, nil, 0); err != nil {
-			return err
+		soon = false
+		if !again {
+			if err := s.keepAppAnswer(ctx, tx, tenant, j, end, reply, nil, 0); err != nil {
+				return err
+			}
 		}
 		if paid {
 			if _, err := tx.Exec(ctx, `UPDATE app_payments SET told_at = now(), why = NULL WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid' AND told_at IS NULL`, id, tenant); err != nil {
@@ -765,13 +800,18 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if soon {
+		notShownYet(w)
+		return
+	}
 	if fresh && space != nil {
 		who := appWho{person: *person, space: *space}
 		var m TaskiemMessage
 		if !paid {
-			var err error
-			if m, err = s.keepAppCard(context.WithoutCancel(ctx), who, card); err != nil {
-				s.Logger.Error("apps: a later answer was kept, but not put in the chat", "request", id, "err", err)
+			var ok bool
+			if m, ok = s.showAppCard(ctx, tenant, who, card); !ok {
+				notShownYet(w)
+				return
 			}
 		}
 		// Other people see phones: never what it is about.
