@@ -139,7 +139,11 @@ func (s *Server) agreeAgreement(w http.ResponseWriter, r *http.Request) {
 // be given now: to it, or to its new price when there is one. done: it was
 // given already.
 func (s *Server) agreeReady(ctx context.Context, p *Principal, id string, price int64) (g agreementRow, a *personApp, done bool, err error) {
-	g, a, err = s.myAgreement(ctx, appInsideOr(ctx), id)
+	person := p.UserID // from WhatsApp or Telegram nobody is signed in on ctx
+	if in := appInsideOf(ctx); in != nil {
+		person = in.space
+	}
+	g, a, err = s.myAgreement(ctx, person, id)
 	switch {
 	case err != nil:
 	case price > 0 && (g.State != "active" || g.Price == nil):

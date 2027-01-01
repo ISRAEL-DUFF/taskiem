@@ -48,7 +48,7 @@ func appInsideOf(ctx context.Context) *appInside {
 	return in
 }
 
-// appPersonOf is the customer a request is for: the business, inside one;
+// appInsideOr is the customer a request is for: the business, inside one;
 // else the person signed in.
 func appInsideOr(ctx context.Context) uuid.UUID {
 	if in := appInsideOf(ctx); in != nil {

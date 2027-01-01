@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -338,8 +339,13 @@ func TestTelegramApp(t *testing.T) {
 	if n := len(w.bot.Calls("deleteMessage")) - gone; n != 2 {
 		t.Fatalf("%d deleted", n)
 	}
-	if all := toJSON(c.must(200, "GET", "/v1/me/taskiem-chat", nil)); strings.Contains(all, "4829") {
-		t.Fatal("a PIN was kept")
+	// On its own, not as digits of an id or of a time.
+	pin := regexp.MustCompile(`(^|[^0-9a-f.-])4829([^0-9a-f-]|$)`)
+	if !pin.MatchString(`{"text":"my gorro pin is 4829"}`) || !pin.MatchString(`"4829"`) {
+		t.Fatal("a PIN would not be seen")
+	}
+	if at := pin.FindString(toJSON(c.must(200, "GET", "/v1/me/taskiem-chat", nil))); at != "" {
+		t.Fatalf("a PIN was kept: %q", at)
 	}
 
 	// The payment, on the page, with the Taskiem PIN; its end in the chat.
