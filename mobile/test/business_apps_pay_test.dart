@@ -208,6 +208,24 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('a company not receiving payments: nothing is charged, and it is tried again', (t) async {
+    final w = _World();
+    w.card
+      ..['state'] = 'held'
+      ..remove('answer');
+    await w.open(t);
+    expect(_says('Gorro isn’t receiving payments right now.'), findsOneWidget);
+    expect(_says('You have not been charged.'), findsOneWidget);
+    expect(find.textContaining('Pay ₦'), findsNothing);
+    await looks(t, 'app-pay-held');
+    await press(t, find.text('Try again'));
+    expect(_says('Still not receiving payments at'), findsOneWidget);
+    w.card['state'] = 'asked';
+    await press(t, find.text('Try again'));
+    expect(find.text('Pay ₦5,000'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('its answer is on the same card; and part of it sent back is said', (t) async {
     final w = _World()
       ..paid('paid', {'type': 'progress', 'title': '₦5,000', 'sub': 'Saved for Rent', 'state': {'text': 'Saved', 'tone': 'good'}, 'progress': {'value': '₦45,000', 'target': '₦100,000', 'percent': 45}, 'buttons': [{'label': 'See my savings', 'token': 'q9.0'}]})

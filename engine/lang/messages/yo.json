@@ -14927,6 +14927,18 @@
     "you.pin_typed": {
       "text": "Ìyẹn jọ PIN. A kò lò ó, a kò fi ránṣẹ́ sí ẹnikẹ́ni, a kò sì tọ́jú rẹ̀. A kì í tẹ PIN nínú ìjíròrò: ojú ewé PIN tó ń ṣí nígbà tí a bá nílò rẹ̀ nìkan ni.",
       "reviewed": false
+    },
+    "you.pays.app_held": {
+      "text": "{app} kò gba owó lọ́wọ́lọ́wọ́ báyìí. A kò yọ owó kankan lọ́wọ́ rẹ.",
+      "reviewed": false
+    },
+    "tg.app.held": {
+      "text": "{name} kò gba owó lọ́wọ́lọ́wọ́ báyìí. A kò yọ owó kankan lọ́wọ́ rẹ.",
+      "reviewed": false
+    },
+    "tg.app.not_receiving": {
+      "text": "A kò gba owó lọ́wọ́lọ́wọ́ báyìí.",
+      "reviewed": false
     }
   }
 }

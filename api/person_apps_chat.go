@@ -67,7 +67,8 @@ type appCard struct {
 	// about here again), cancelled or expired.
 	State string `json:"state,omitempty"`
 	// Trouble: down, slow, refused, nonsense, gone (the command), paused,
-	// closed or stopped (by Taskiem, with why in Note). A form's Note is
+	// closed, stopped (by Taskiem, with why in Note) or unheard (stopped, for
+	// it confirmed no payment for a week). A form's Note is
 	// what did not fit in it.
 	Trouble string          `json:"trouble,omitempty"`
 	Note    string          `json:"note,omitempty"`
@@ -86,7 +87,7 @@ type appCard struct {
 	// started (person_apps_tell.go). Its State and Until are an ask's.
 	Tell *appTellOut `json:"tell,omitempty"`
 	// Pay is a payment it asked for, of view pay (person_apps_pay.go). Its
-	// State: asked, paying (on its way), telling, checking (the company has
+	// State: asked, held (the company is not receiving payments now), paying (on its way), telling, checking (the company has
 	// not said it has it yet), later (it answers later), paid, untold (it
 	// never said), declined, cancelled or expired.
 	Pay *appPayOut `json:"pay,omitempty"`
@@ -98,6 +99,9 @@ type appCard struct {
 	// business said so. View closing says that by itself, and staying that it
 	// does not close after all.
 	ClosesOn string `json:"closes_on,omitempty"`
+	// NotReceiving, of its home card: nobody can pay in it now, and the rest
+	// of it works.
+	NotReceiving bool `json:"not_receiving,omitempty"`
 	// Words is the same in words, for an app too old to draw it.
 	Words string `json:"words"`
 }
@@ -250,12 +254,17 @@ func (c *appCard) inWords() string {
 			out = append(out, c.Name+" has closed its app.")
 		case "stopped":
 			out = append(out, "Taskiem has paused "+c.Name+". "+c.Note)
+		case "unheard":
+			out = append(out, c.Name+" has not confirmed payments for a week, so we stopped its app.", "What you have there stays with "+c.Name+". Talk to them about your money.")
 		case "gone":
 			out = append(out, c.Name+" cannot do that now.")
 		case appUnfinished:
 			out = append(out, c.Name+" did not finish this. Some of it may have been done: ask "+c.Name+" before you try again.")
 		default:
 			out = append(out, c.Name+" is not answering now.")
+		}
+		for _, p := range c.Pairs {
+			out = append(out, p.Label+": "+p.Value+".")
 		}
 	case "form":
 		out = append(out, cmp.Or(c.Note, "It needs a few details first."), "Update Taskiem to fill them in.")
@@ -273,6 +282,9 @@ func (c *appCard) inWords() string {
 		out = append(out, "Update Taskiem to bring your "+c.Name+" account here.")
 	default:
 		out = append(out, "Update Taskiem to use "+c.Name+" here.")
+	}
+	if c.NotReceiving {
+		out = append(out, "Not receiving payments right now.")
 	}
 	return strings.TrimSpace(c.Name + "\n" + strings.Join(out, "\n"))
 }
@@ -299,9 +311,11 @@ func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (Tas
 }
 
 // fillAppDays has the cards of an app say the day it closes as it is now:
-// one set since, moved, or let go.
+// one set since, moved, or let go; and a home card, that payments are
+// received again.
 func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
 	var days map[string]string
+	var held map[string]bool
 	for i := range msgs {
 		m := &msgs[i]
 		var c appCard
@@ -313,14 +327,18 @@ func (s *Server) fillAppDays(ctx context.Context, p *Principal, msgs []TaskiemMe
 			if err != nil {
 				return err
 			}
-			days = map[string]string{}
+			days, held = map[string]string{}, map[string]bool{}
 			for j := range apps {
-				days[apps[j].Handle] = apps[j].closes()
+				days[apps[j].Handle], held[apps[j].Handle] = apps[j].closes(), apps[j].Held
 			}
 		}
 		day, has := days[c.Handle]
-		if !has || day == c.ClosesOn || c.View == "staying" {
+		again := has && c.NotReceiving && !held[c.Handle]
+		if !has || (day == c.ClosesOn || c.View == "staying") && !again {
 			continue
+		}
+		if c.NotReceiving = c.NotReceiving && !again; c.View == "staying" {
+			day = c.ClosesOn
 		}
 		if c.ClosesOn = day; day == "" && c.View == "closing" {
 			c.View = "staying"
@@ -610,7 +628,7 @@ func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error)
 	card := newAppCard(a)
 	if !a.Added {
 		if a.Status != "live" {
-			return true, s.sayApp(ctx, c, card.off(a), nil)
+			return true, s.sayApp(ctx, c, s.offApp(ctx, c.p.UserID, a, card), nil)
 		}
 		o := a.out()
 		card.View, card.App = "add", &o
@@ -631,7 +649,7 @@ func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error)
 		return true, s.sayApp(ctx, c, card, nil)
 	}
 	if a.Status != "live" {
-		return true, s.sayApp(ctx, c, card.off(a), nil)
+		return true, s.sayApp(ctx, c, s.offApp(ctx, c.p.UserID, a, card), nil)
 	}
 	if cm, ok := a.Doc.Command(word); ok {
 		return true, s.waAppWords(ctx, c, a, cm, more)

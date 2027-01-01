@@ -211,7 +211,7 @@ func (s *Server) resumeApp(ctx context.Context, who appWho, id string, give func
 	}
 	card := newAppCard(a)
 	if a.Status != "live" {
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	}
 	if !s.appUseAllowed(who, a) {
 		return card, errAppBusy
@@ -423,7 +423,7 @@ func (s *Server) startAppLink(ctx context.Context, who appWho, a *personApp, the
 	card := newAppCard(a)
 	switch {
 	case a.Status != "live":
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	case !a.Doc.Accounts:
 		return card, customerSendErr{http.StatusConflict, a.Doc.Name + " has no accounts to bring here."}
 	case !s.limiter("app-link:"+who.person.String()+"/"+a.Tenant.String(), appLinkEvery, 4).Allow():
@@ -581,7 +581,7 @@ func (s *Server) codeApp(ctx context.Context, who appWho, id, code string) (appC
 	card := newAppCard(a)
 	switch {
 	case a.Status != "live":
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	case !bizapps.GoodCode(code):
 		return card, customerSendErr{http.StatusUnprocessableEntity, "Type the code " + a.Doc.Name + " sent you."}
 	case !s.appUseAllowed(who, a):
@@ -720,7 +720,12 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if a = *v; a.Status == "stopped" {
+		a = *v
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid')`, id, tenant).Scan(&paid); err != nil {
+			return err
+		}
+		// Of a stopped app, only that it has a payment is heard.
+		if a.Status == "stopped" && !paid {
 			return customerSendErr{http.StatusConflict, "Taskiem stopped your app, so nothing of it is shown."}
 		}
 		reply, err := bizapps.ReadReply(raw, a.Doc, a.Links)
@@ -738,11 +743,8 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 			Scan(&state, &command, &cust, &until, &env, &person, &reads, &lost, &soon); err != nil {
 			return err
 		}
-		// Of one that was paid: the card of the payment says it, and the
+		// Of one that was paid, the card of the payment says it, and the
 		// payment is answered for.
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app_payments WHERE request_id = $1 AND tenant_id = $2 AND state = 'paid')`, id, tenant).Scan(&paid); err != nil {
-			return err
-		}
 		again := false
 		switch {
 		case paid && state == "paying":
@@ -803,6 +805,9 @@ func (s *Server) answerAppLater(w http.ResponseWriter, r *http.Request) {
 	if soon {
 		notShownYet(w)
 		return
+	}
+	if fresh && paid {
+		s.background(ctx, "app answered for a payment", func(ctx context.Context) { s.appHeard(ctx, tenant) })
 	}
 	if fresh && space != nil {
 		who := appWho{person: *person, space: *space}

@@ -14926,6 +14926,18 @@
     "you.pin_typed": {
       "text": "Nke ahụ yiri PIN. Ejighị anyị ya, ezigaghị anyị ya onye ọ bụla, edebeghịkwa anyị ya. A naghị ede PIN na mkparịta ụka: naanị na ibe PIN na-emepe mgbe achọrọ ya.",
       "reviewed": false
+    },
+    "you.pays.app_held": {
+      "text": "{app} anaghị anata ịkwụ ụgwọ ugbu a. Ewepụtaghị gị ego ọ bụla.",
+      "reviewed": false
+    },
+    "tg.app.held": {
+      "text": "{name} anaghị anata ịkwụ ụgwọ ugbu a. Ewepụtaghị gị ego ọ bụla.",
+      "reviewed": false
+    },
+    "tg.app.not_receiving": {
+      "text": "A naghị anata ịkwụ ụgwọ ugbu a.",
+      "reviewed": false
     }
   }
 }

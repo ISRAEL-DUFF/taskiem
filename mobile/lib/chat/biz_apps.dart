@@ -62,6 +62,7 @@ class PersonApp {
       linkedAt = _at(j['linked_at']),
       pays = j['pays'] == true,
       closesOn = DateTime.tryParse(_s(j['closes_on'])),
+      notReceiving = j['not_receiving'] == true,
       waits = j['waits'] is int ? j['waits'] as int : 0,
       dayLimitKobo = j['day_limit_kobo'] is int ? j['day_limit_kobo'] as int : 0,
       help = appHelpOf(j['help']);
@@ -90,6 +91,9 @@ class PersonApp {
 
   /// The last day it answers, once its company said so.
   final DateTime? closesOn;
+
+  /// Nobody can pay in it now; the rest of it works.
+  final bool notReceiving;
 
   /// It takes payments, and the most this person lets it be paid in a day.
   final bool pays;
@@ -334,6 +338,7 @@ class _AddAppSheetState extends State<AddAppSheet> with TkSending {
         TkSection(
           title: 'Good to know',
           children: [
+            if (a.notReceiving) const TkListRow(title: 'Not receiving payments right now', titleLines: 2, sub: 'Everything else works', icon: 'b-clock', chevron: false),
             if (a.closesOn case final day?) TkListRow(title: 'Closes on ${appDay(day)}', titleLines: 2, sub: 'You can use it until then', icon: 'b-clock', chevron: false),
             TkListRow(title: '$n runs this, not Taskiem', titleLines: 2, sub: 'What you have there is with $n', subLines: 2, icon: 'b-store', chevron: false),
             TkListRow(

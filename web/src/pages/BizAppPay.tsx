@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { appPath, appPayFacts, appPaySays, appPayStamp, appPaySteps, appOld, type AppButton, type AppCard, type AppPay, type PersonApp } from "../lib/bizapps";
 import { naira, toKobo } from "../lib/invoices";
+import { clock } from "../lib/linkchat";
 import { inTelegram } from "../lib/miniapp";
 import { pageLink } from "../lib/youMoney";
 import { ErrorBox, useAction } from "../ui";
@@ -27,9 +28,11 @@ interface Account {
   expires_at?: string | null;
 }
 
-export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: ReactNode }) {
+export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged, call }: { c: AppCard; p: AppPay; busy: boolean; onButton: (b: AppButton) => void; /** An account number is shown. */ onNumber: () => void; onNotNow: () => void; onChanged: () => void; call: (quiet: boolean) => ReactNode }) {
   const [account, setAccount] = useState<Account>();
   const [copied, setCopied] = useState("");
+  /** When it was tried again, and the company still took no payments. */
+  const [tried, setTried] = useState("");
   const act = useAction();
   const amount = naira(p.amount_kobo);
   // One stamp: the company's own word, when its answer has one.
@@ -99,6 +102,56 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
       </>
     );
   }
+  if (c.state === "held")
+    return (
+      <>
+        {head}
+        <p className="ba-note" role="status">
+          <Icon name="clock" />
+          <span>
+            {c.name} isn’t receiving payments right now. <span className="ba-plain">You have not been charged.</span>
+          </span>
+        </p>
+        <Pairs
+          pairs={[
+            { label: "You wanted to pay", value: amount },
+            { label: "For", value: p.for },
+          ]}
+        />
+        {tried && (
+          <p className="ba-sub" role="status">
+            Still not receiving payments at {clock(tried)}.
+          </p>
+        )}
+        <div className={`tk-slip-acts${call(true) ? "" : " ba-one"}`}>
+          {call(true)}
+          <SlipAct disabled={busy} what={`: ${amount} to ${c.name}`} onClick={() => (setTried(new Date().toISOString()), onChanged())} testid="app-pay-retry">
+            Try again
+          </SlipAct>
+        </div>
+      </>
+    );
+  if (c.state === "checking")
+    return (
+      <>
+        {head}
+        <div className="ba-title">
+          <span className="ba-figure">{amount}</span>
+        </div>
+        <p className="ba-sub">You paid, for {p.for}</p>
+        <p className="ba-note" role="status">
+          <Icon name="clock" />
+          <span className="ba-plain">{c.name} has your money and has not confirmed it yet. We keep asking. You will not pay twice.</span>
+        </p>
+        {p.back_kobo ? <p className="ba-sub">{naira(p.back_kobo)} was sent back.</p> : null}
+        {(receipt || call(false)) && (
+          <div className={`tk-slip-acts${receipt && call(false) ? "" : " ba-one"}`}>
+            {receipt}
+            {call(false)}
+          </div>
+        )}
+      </>
+    );
   const words = appPaySays(c, p);
   // Said by the company, once it has it.
   if (c.state === "paid")
@@ -127,10 +180,10 @@ export function AppPayCard({ c, p, busy, onButton, onNumber, onNotNow, onChanged
         </p>
       )}
       {c.state === "expired" && c.note && <p className="ba-sub">{c.note}</p>}
-      {(receipt || (steps.length > 0 && call)) && (
-        <div className={`tk-slip-acts${receipt && steps.length > 0 && c.state !== "telling" && call ? "" : " ba-one"}`}>
+      {(receipt || (steps.length > 0 && call(false))) && (
+        <div className={`tk-slip-acts${receipt && steps.length > 0 && c.state !== "telling" && call(false) ? "" : " ba-one"}`}>
           {receipt}
-          {steps.length > 0 && c.state !== "telling" && call}
+          {steps.length > 0 && c.state !== "telling" && call(false)}
         </div>
       )}
     </>

@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). Not built yet: loans on WhatsApp (they wait for Meta), a yes in advance for repeated payments, and apps inside a business.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). **Holding payments off** for a company that does not answer for them is built ([§14.2](#142-telling-the-company)). Not built yet: loans on WhatsApp (they wait for Meta), a yes in advance for repeated payments, and apps inside a business.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -667,14 +667,25 @@ Money goes only to the company's own Taskiem wallet, opened by its owner. An ans
 
 ### 14.2 Telling the company
 
-Taskiem sends `{"kind": "paid", "ref": "sv_201", "payment": "pay_71c…", "amount_kobo": 500000}` until the company's system says it has it: at once, then further and further apart for 24 hours, always with the same payment number.
+Taskiem sends `{"kind": "paid", "ref": "sv_201", "payment": "pay_71c…", "amount_kobo": 500000}` until the company's system says it has it: at once, then further and further apart for 30 days, always with the same payment number.
 
 | | The person sees |
 | --- | --- |
 | It answers | Its card: **Saved** |
 | It has not answered after a minute | **Checking**: you paid, Gorro has been paid, Gorro has not said it is saved. You will not pay twice |
 | 15 minutes | The same. The company's people are alerted |
-| 24 hours | The person is told to talk to Gorro, with the receipt. Taskiem's people are told, and can stop the app. Nothing stops it by itself |
+| 24 hours | The same: "Gorro has your money and has not confirmed it yet. We keep asking", with the receipt and **Call Gorro**. Taskiem's people are told. New payments are held off |
+| A week with no answer at all | Gorro's app has stopped. What was paid and not confirmed is on its card, with Gorro's phone number |
+
+**Holding payments off.** One payment unanswered for 24 hours, or three from at least two people for an hour, and nobody else can pay: "Gorro isn't receiving payments right now. You have not been charged." The rest of the app works. The company is told at once and each day, and can press **Ask it again now** under Your app → Payments. Once all are answered (an answer, or all of it sent back), payments open by themselves. Each answer starts the week again. After a week with none, the app stops, and only Taskiem's people open it again. Payments a workflow asked for are held off like the others, but do not start it: no system of the company is asked about those.
+
+![A payment held off, one being asked about, the home card, and an app that stopped](business-apps/20-not-receiving-light.webp)
+
+*In dark: [20-not-receiving-dark.webp](business-apps/20-not-receiving-dark.webp).*
+
+![Your app, Payments: what its system has not confirmed, and until when](business-apps/21-not-receiving-company-light.webp)
+
+*In dark: [21-not-receiving-company-dark.webp](business-apps/21-not-receiving-company-dark.webp).*
 
 One request is one payment, whatever is pressed twice. A company can send it back with `POST /v1/app/payments/{payment}/refund`, from its own wallet; with too little there, it waits and goes by itself later. All its payments, and those it has not answered, are under **Your app → Payments**.
 
@@ -835,7 +846,6 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | Part of the plan | Now | Comes with |
 | --- | --- | --- |
 | A company's own sign-in page as the way to bring an account ([§10.3](#103-tying-to-an-account-they-already-have)) | A code the company sends | When a company asks for it |
-| Pausing by itself a company that keeps not answering for payments ([§14.2](#142-telling-the-company)) | Its people are told after 15 minutes, Taskiem's after a day, and they can stop it | When it is seen to happen |
 | Apps in `evals/understanding` | Tests against the stand-in model | When the founder asks for the real one |
 
 Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answered. No phase waits for that.

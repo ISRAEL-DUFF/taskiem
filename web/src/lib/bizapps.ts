@@ -49,6 +49,8 @@ export interface PersonApp {
   day_limit_kobo?: number;
   added_at?: string | null;
   closes_on?: string;
+  /** Nobody can pay in it now; the rest of it works. */
+  not_receiving?: boolean;
   /** How many things wait for them there: a question, a PIN, a yes, a payment. */
   waits?: number;
   help?: AppHelp;
@@ -193,7 +195,7 @@ export interface AppCard {
   pin?: AppPin;
   /** The code the company sent, to bring an account. */
   code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
-  /** Of view pay. Its state: asked, paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
+  /** Of view pay. Its state: asked, held (the company is not receiving payments now), paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
   pay?: AppPay;
   /** Of waiting for a later answer, with the company's word for giving up. */
   until?: string;
@@ -202,6 +204,8 @@ export interface AppCard {
   tell?: { kind: string; yes?: string; no?: string; said?: boolean };
   /** The last day the app answers (2027-01-31), once its company said so. */
   closes_on?: string;
+  /** Of its home card: nobody can pay in it now; the rest of it works. */
+  not_receiving?: boolean;
   /** Of view full: never kept in the chat. */
   full?: AppFull;
   words?: string;
@@ -249,16 +253,14 @@ export const appPayFacts = (p: AppPay, said: boolean): { label: string; value: s
 
 /** Where a payment made has got to. */
 export function appPaySteps(c: Pick<AppCard, "name" | "state" | "note">, p: AppPay): NonNullable<AppAnswer["steps"]> {
-  if (!["telling", "checking", "later", "untold"].includes(c.state ?? "")) return [];
+  if (!["telling", "later", "untold"].includes(c.state ?? "")) return [];
   const at = p.paid_at ? clock(p.paid_at) : "";
   const last =
     c.state === "later"
       ? { title: c.note || `${c.name} is working on it`, sub: "We tell you when it answers.", state: "now" }
       : c.state === "untold"
-        ? { title: `${c.name} has not said it has it`, sub: `We asked for a day. Your money is with ${c.name}: talk to it, with your receipt.`, state: "now" }
-        : c.state === "checking"
-          ? { title: `${c.name} has not said it has it yet`, sub: "We keep asking. You will not pay twice.", state: "now" }
-          : { title: `Asking ${c.name} to confirm`, state: "now" };
+        ? { title: `${c.name} has not said it has it`, sub: `It has not answered us. Your money is with ${c.name}: talk to it, with your receipt.`, state: "now" }
+        : { title: `Asking ${c.name} to confirm`, state: "now" };
   return [
     { title: "You paid", sub: [at, p.how === "transfer" ? "By bank transfer" : "From your wallet"].filter(Boolean).join(" · "), state: "done" },
     { title: `${c.name} has been paid`, sub: at || undefined, state: "done" },
@@ -373,6 +375,8 @@ export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): 
       return `${c.name} has paused its app.`;
     case "closed":
       return `${c.name} has closed its app.`;
+    case "unheard":
+      return `${c.name} has not confirmed payments for a week, so we stopped its app.`;
     case "stopped":
       return `Taskiem has paused ${c.name}.${c.note ? ` ${c.note}` : ""}`;
     default:

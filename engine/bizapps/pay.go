@@ -103,9 +103,19 @@ const (
 	PayChecking = time.Minute
 	// PayAlert: the company's own people are told.
 	PayAlert = 15 * time.Minute
-	// PayTellFor: the person is sent to the company, and Taskiem's people
-	// are told.
-	PayTellFor = 24 * time.Hour
+	// PayLate: the person is told, and Taskiem's people; and the company is
+	// paid nothing more in its app until it answers.
+	PayLate = 24 * time.Hour
+	// PayHoldMany payments of PayHoldPeople people at least, each not
+	// answered for PayHoldAfter, hold it as one that is late does.
+	PayHoldMany   = 3
+	PayHoldPeople = 2
+	PayHoldAfter  = time.Hour
+	// PayStopAfter: held for so long with no answer to any, its app stops
+	// (taskiem_app_unheard_stop has the same week).
+	PayStopAfter = 7 * 24 * time.Hour
+	// PayTellFor: it is not told of a payment any more.
+	PayTellFor = 30 * 24 * time.Hour
 )
 
 // PayTellAfter is how long to wait before a company is told again, after

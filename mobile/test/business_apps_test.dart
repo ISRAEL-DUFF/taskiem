@@ -276,6 +276,20 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('not receiving payments is on its home card, and one stopped for it says what was paid', (t) async {
+    final w = AppWorld();
+    await w.open(t, [
+      appCard('answer', {'command': 'balance', 'title': 'Balance', 'answer': _home, 'not_receiving': true}),
+      appCard('trouble', {'trouble': 'unheard', 'help': {'phone': '+2348031234567'}, 'pairs': [{'label': 'Phone', 'value': '+2348031234567'}, {'label': 'Paid, not confirmed', 'value': '₦5,000'}]}),
+    ]);
+    expect(_says('Not receiving payments right now'), findsOneWidget);
+    expect(_says('Gorro has not confirmed payments for a week, so we stopped its app.'), findsOneWidget);
+    expect(_says('Paid, not confirmed'), findsOneWidget);
+    expect(find.text('My receipts'), findsOneWidget);
+    await looks(t, 'app-not-receiving');
+    await drain(t);
+  });
+
   testWidgets('a link to an app: added from its sheet, or its commands ready in the box', (t) async {
     phone(t, 844);
     final w = AppWorld(added: false);

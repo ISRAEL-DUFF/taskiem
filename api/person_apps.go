@@ -135,6 +135,9 @@ type personApp struct {
 	// OnWhatsApp: its business lets Taskiem give its answers there. Known
 	// of the person's own apps only.
 	OnWhatsApp bool
+	// Held: nobody pays in it now, for it has not answered for what was paid
+	// (person_apps_hold.go).
+	Held bool
 }
 
 // appCommandOut is a command as a person sees it.
@@ -177,6 +180,8 @@ type appOut struct {
 	AddedAt  *time.Time   `json:"added_at,omitempty"`
 	LastUsed *time.Time   `json:"last_used_at,omitempty"`
 	Help     bizapps.Help `json:"help"`
+	// NotReceiving: nobody can pay in it now; the rest of it works.
+	NotReceiving bool `json:"not_receiving,omitempty"`
 	// Waits is how many of its requests wait for the person: a yes, a
 	// question, a PIN, a payment.
 	Waits int `json:"waits,omitempty"`
@@ -184,7 +189,7 @@ type appOut struct {
 
 func (a *personApp) out() appOut {
 	o := appOut{Handle: a.Handle, Name: a.Doc.Name, About: a.Doc.About, Colour: a.Doc.Colour, Company: cmp.Or(strOr(a.CheckedAs), a.Business), CheckedAt: a.CheckedAt, Status: a.Status, ClosesOn: a.closes(),
-		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help}
+		Note: strOr(a.Note), Commands: a.commands(), Asks: nonNil(a.Doc.Sees), Sees: nonNil(a.Sees), Added: a.Added, Accounts: a.Doc.Accounts, Reminders: a.Reminders, Offers: a.Offers, LastUsed: a.LastUsed, Help: a.Doc.Help, NotReceiving: a.Held && a.Status == "live"}
 	if a.Added {
 		o.AddedAt = &a.AddedAt
 		if a.Doc.Pays {
@@ -216,7 +221,7 @@ func (a *personApp) commands() []appCommandOut {
 func scanPersonApp(row pgx.CollectableRow) (personApp, error) {
 	a := personApp{Added: true}
 	var doc []byte
-	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed, &a.OnWhatsApp); err != nil {
+	if err := row.Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Sees, &a.Reminders, &a.AddedAt, &a.LastUsed, &a.OnWhatsApp, &a.Held); err != nil {
 		return a, err
 	}
 	var err error
@@ -276,8 +281,8 @@ func (s *Server) findApp(ctx context.Context, person uuid.UUID, handle string) (
 	var a personApp
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		var doc []byte
-		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links, closes_on FROM taskiem_app_find($1)`, handle).
-			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn)
+		err := tx.QueryRow(ctx, `SELECT tenant_id, handle, business, checked_as, checked_at, status, stopped_note, version, document, links, closes_on, pay_held FROM taskiem_app_find($1)`, handle).
+			Scan(&a.Tenant, &a.Handle, &a.Business, &a.CheckedAs, &a.CheckedAt, &a.Status, &a.Note, &a.Version, &doc, &a.Links, &a.ClosesOn, &a.Held)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoApp
 		}
@@ -593,7 +598,7 @@ func (s *Server) askAppAs(ctx context.Context, who appWho, a *personApp, command
 func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, command string, input map[string]any, labels map[string]string, full bool) (appCard, error) {
 	card := newAppCard(a)
 	if a.Status != "live" {
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	}
 	c, ok := a.Doc.Command(command)
 	if !ok {
@@ -607,6 +612,7 @@ func (s *Server) askAppHow(ctx context.Context, who appWho, a *personApp, comman
 	}
 	card.Command, card.Title, card.Values = c.Name, c.Label(), input
 	j := &appJob{id: uuid.Must(uuid.NewV7()), cmd: c, input: input, labels: appLabels(c, input, labels), full: full, home: !full && a.Doc.Home != nil && a.Doc.Home.Command == c.Name}
+	card.NotReceiving = j.home && a.Held
 	account, err := s.appWalletAccount(ctx, who, a)
 	if err != nil {
 		return card, err
@@ -1142,7 +1148,7 @@ func (s *Server) confirmApp(ctx context.Context, who appWho, id string) (appCard
 	}
 	card := newAppCard(a)
 	if a.Status != "live" {
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	}
 	if !s.appUseAllowed(who, a) {
 		return card, errAppBusy
@@ -1493,9 +1499,11 @@ func (s *Server) openApp(ctx context.Context, who appWho, a *personApp) (appCard
 		return s.askApp(ctx, who, a, a.Doc.Home.Command, nil)
 	}
 	if a.Status != "live" {
-		return newAppCard(a).off(a), nil
+		return s.offApp(ctx, who.person, a, newAppCard(a)), nil
 	}
-	return newAppCard(a).pick(a, nil), nil
+	card := newAppCard(a)
+	card.NotReceiving = a.Held
+	return card.pick(a, nil), nil
 }
 
 // tellApp tells the company's system that a person added or removed its

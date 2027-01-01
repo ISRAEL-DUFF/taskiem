@@ -39,6 +39,7 @@ import { inTelegram } from "../lib/miniapp";
 import type { SuggestionGroup } from "../lib/mentions";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
+import { pageLink } from "../lib/youMoney";
 import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { AppFormSheet } from "./BizAppForm";
@@ -396,6 +397,12 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     <article ref={box} className="tk-approval tk-slip ba-card" aria-label={`${c.name}${c.title ? `, ${c.title}` : ""}`} data-testid="app-card" data-view={c.view} data-state={c.state}>
       {c.view !== "full" && <AppPhoto p={c.answer?.photo} />}
       {inside}
+      {c.not_receiving && (
+        <p className="ba-closes" data-testid="app-not-receiving">
+          <Icon name="clock" />
+          Not receiving payments right now
+        </p>
+      )}
       {appCloses(c) && (
         <p className="ba-closes">
           <Icon name="clock" />
@@ -547,7 +554,7 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     case "pay":
       if (c.pay)
         return frame(
-          <AppPayCard c={chose === "no" && c.state === "asked" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNumber={() => setNumber(true)} onNotNow={() => void no()} onChanged={onChanged} call={call(false)} />,
+          <AppPayCard c={chose === "no" && c.state === "asked" ? { ...c, state: "declined" } : c} p={c.pay} busy={busy} onButton={press} onNumber={() => setNumber(true)} onNotNow={() => void no()} onChanged={onChanged} call={call} />,
         );
       return frame(<p className="ba-says">{c.words}</p>);
     case "ask": {
@@ -710,20 +717,32 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
     }
     case "trouble": {
       const retry = appTryAgain(c);
+      const unheard = c.trouble === "unheard";
       const when = c.last_at ? whenWords(c.last_at) : "";
       return frame(
         <>
-          <AppHead c={c} />
+          <AppHead c={c} line={unheard ? "Stopped by Taskiem" : undefined} />
           <p className="ba-note">
-            <Icon name="clock" />
+            <Icon name={unheard ? "lock" : "clock"} />
             <span>
               {appTroubleWords(c)}
               {c.last && when && ` What you see below is from ${when}.`}
             </span>
           </p>
           {c.last && <AppFacts a={c.last} />}
-          {(retry || h.phone || h.email) && (
-            <div className={`tk-slip-acts${retry && (h.phone || h.email) ? "" : " ba-one"}`}>
+          {unheard && (
+            <>
+              <p className="ba-sub">What you have there stays with {c.name}. Talk to them about your money.</p>
+              <Pairs pairs={c.pairs ?? []} />
+            </>
+          )}
+          {(retry || unheard || h.phone || h.email) && (
+            <div className={`tk-slip-acts${(retry || unheard) && (h.phone || h.email) ? "" : " ba-one"}`}>
+              {unheard && (
+                <Link className="tk-slip-act quiet" to={pageLink("/payments")}>
+                  My receipts
+                </Link>
+              )}
               {call(retry)}
               {retry && (
                 <SlipAct disabled={busy} onClick={() => ask(c.handle, c.command ?? "", c.values)}>
@@ -929,6 +948,7 @@ export function AppAbout({ app: a, reminders, onReminders }: { app: PersonApp; r
       {row("approvals", a.checked_at ? "Checked by Taskiem" : "Who runs it", a.company)}
       {row("members", `What ${a.name} will see`, appSeesWords(a.asks))}
       {row("eye-off", `What ${a.name} never sees`, "Your chats, contacts and wallet balance, or anything you do with anyone else")}
+      {a.not_receiving && row("clock", "Not receiving payments right now", "Everything else works")}
       {a.closes_on && row("clock", `Closes on ${appDay(a.closes_on)}`, "You can use it until then")}
       {row("storefront", `${a.name} runs this, not Taskiem`, `What you have there is with ${a.name}`)}
       <li>

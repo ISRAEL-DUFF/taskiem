@@ -665,6 +665,9 @@ func (k *doorCard) caption() string {
 	if c.View == "pay" && c.Pay != nil {
 		return whatsapp.SafeText(invoicing.Naira(c.Pay.AmountKobo) + " · " + c.Pay.For)
 	}
+	if c.NotReceiving {
+		return k.t("tg.app.not_receiving")
+	}
 	if c.Answer == nil || k.home() {
 		return ""
 	}
@@ -716,6 +719,9 @@ func (k *doorCard) words() string {
 	case "told":
 		return whatsapp.SafeText(c.Answer.Words())
 	case "pay":
+		if c.State == "held" {
+			return k.t("tg.app.held", "name", name)
+		}
 		if c.State == "asked" {
 			return k.t("tg.app.asks_pay", "amount", invoicing.Naira(c.Pay.AmountKobo), "for", whatsapp.SafeText(c.Pay.For), "name", name)
 		}

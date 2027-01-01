@@ -93,6 +93,8 @@ export interface BizApp {
   /** People may use it in Taskiem's chat on WhatsApp. */
   on_whatsapp?: boolean;
   connection?: AppConnection;
+  /** Nobody can pay in it until its system answers for what was paid. */
+  not_receiving?: { since: string; unanswered: number; stops_at?: string };
   checked_as?: string | null;
   checked_at?: string | null;
   stopped_at?: string | null;

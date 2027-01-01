@@ -2827,3 +2827,7 @@ due_told.tenant_id
 due_told.what
 due_told.ref
 due_told.due_on
+business_apps.pay_held_at
+business_apps.pay_heard_at
+business_apps.pay_look_at
+app_payments.run_id

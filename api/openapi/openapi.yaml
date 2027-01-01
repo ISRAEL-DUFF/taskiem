@@ -61299,6 +61299,35 @@ paths:
                 - unanswered
         default:
           $ref: '#/components/responses/Error'
+  /v1/app/payments/ask:
+    post:
+      operationId: askBusinessAppPayments
+      tags:
+      - Tools
+      summary: 'Ask your system again about payments it has not confirmed'
+      description: 'Asks it now about every payment it has not answered for, rather than when the next time is due. Once it has answered for all of them, people can pay in the app again. 429 when it was asked a moment ago.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'It was asked'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [asked]
+                properties:
+                  asked:
+                    type: integer
+                    description: 'How many payments it had not answered for.'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/app/payments/{payment}:
     get:
       operationId: getAppPayment
@@ -66159,6 +66188,22 @@ components:
         on_whatsapp:
           type: boolean
           description: 'people may use it in Taskiem''s chat on WhatsApp'
+        not_receiving:
+          type: object
+          description: 'Nobody can pay in the app until its system answers for what was paid.'
+          required: [since, unanswered]
+          additionalProperties: false
+          properties:
+            since:
+              type: string
+              format: date-time
+            unanswered:
+              type: integer
+              description: 'how many payments its system has not answered for'
+            stops_at:
+              type: string
+              format: date-time
+              description: 'when the app stops if it answers for none of them; not there once it stopped'
         git:
           type: object
           description: 'where the app is written, when a Git repository leads it: PUT /v1/app is then refused'
@@ -66470,6 +66515,9 @@ components:
         closes_on:
           type: string
           description: 'The last day it answers (2027-01-31), once its business said so.'
+        not_receiving:
+          type: boolean
+          description: 'Nobody can pay in it now: its system has not confirmed what was paid. The rest of it works.'
         note:
           type: string
         commands:

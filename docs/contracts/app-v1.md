@@ -325,9 +325,18 @@ The person sees your registered name, the amount and what it is for, over the pr
 ```
 
 - Do what was paid for, and answer as any command: `answer` or `sorry`. What you say takes the place of the payment on the same card. `wait` is a later answer: we have your word that you have the payment. `204` is "I have it, nothing to add".
-- **Until you answer we tell you again**, after 15 seconds, then further and further apart, for 24 hours, always with the same `request` and `payment`. Count a `payment` once, and give the same answer again.
+- **Until you answer we tell you again**, after 15 seconds, then further and further apart, for 30 days, always with the same `request` and `payment`. Count a `payment` once, and give the same answer again.
 - `amount_kobo` is what came: a bank transfer can bring more than you asked for.
-- After a minute the person's card says **Checking**, after 15 minutes your own people are told, and after 24 hours the person is sent to you with their receipt and Taskiem's people are told.
+- After a minute the person's card says **Checking**, after 15 minutes your own people are told, and after 24 hours Taskiem's people are told. The person always has their receipt and a way to call you.
+- Any of these is your answer to a payment: `answer`, `sorry`, `wait`, `204`, or sending **all** of it back.
+
+**When your system does not answer**, we hold off new payments, so that nobody else pays into silence. It starts once one payment has waited 24 hours, or three from at least two people have waited an hour. Payments a [workflow](#a-workflow-that-asks-your-system) asked for do not start it.
+
+| When | What happens |
+| --- | --- |
+| Payments held off | Who tries to pay sees "Gorro isn't receiving payments right now. You have not been charged." Everything else in your app works. You are told, and again each day |
+| You answer for all of them | Payments open again by themselves. **Your app → Payments → Ask it again now** (`POST /v1/app/payments/ask`) asks your system at once |
+| A week with no answer at all | Your app stops. People keep their receipts and your phone number. Taskiem's people reach you, and open it again once your system answers |
 - `"late": true`: it came after `wait`, or after the person said not now (a bank transfer can). Take it, or send it back.
 - `customer` has the id and your own `account` for them only. A payment is told to you even if they removed your app since.
 

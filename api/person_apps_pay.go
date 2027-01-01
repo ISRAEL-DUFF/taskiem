@@ -126,6 +126,9 @@ func (s *Server) askToPay(ctx context.Context, a *personApp, j *appJob, res biza
 		return wrong("it asked to be paid for " + p.Ref + ", which this person has paid. Give each payment a number of its own")
 	}
 	card.View, card.State, card.Turn, card.Answer, card.Help = "pay", "asked", 0, ans, &a.Doc.Help
+	if a.Held {
+		card.State = "held"
+	}
 	card.Pay = a.payOut(id, p.AmountKobo, p.For, until)
 	return card, nil
 }
@@ -209,6 +212,8 @@ func (s *Server) youPaysAppOf(ctx context.Context, person uuid.UUID, in youPaysA
 		return t, refusePays(http.StatusConflict, "closed", "you.pays.app_over", "app", a.Doc.Name)
 	case a.Status != "live":
 		return t, refusePays(http.StatusConflict, "area_off", "you.pays.app_off", "app", a.Doc.Name)
+	case a.Held:
+		return t, refusePays(http.StatusConflict, "area_off", "you.pays.app_held", "app", a.Doc.Name)
 	}
 	t.business, t.title = &tenant, clipRunes(what+", "+a.Doc.Name, 200)
 	t.note = clipRunes(t.title, 80)
@@ -286,20 +291,22 @@ type appPayRow struct {
 	ToldAt   *time.Time
 	Alerted  *time.Time
 	GaveUp   *time.Time
-	Why      *string
-	Created  time.Time
+	// LateAt: the person and Taskiem's people were told it is not answered.
+	LateAt  *time.Time
+	Why     *string
+	Created time.Time
 	// Run is the workflow that asked for it, when one did
 	// (person_apps_steps.go).
 	Run *uuid.UUID
 }
 
 const appPayCols = `id, tenant_id, person_id, customer_id, request_id, turn, command, language, ref, what_for, amount_kobo, state, until, paid_at, paid_kobo, paid_how, entry_id, late,
-	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at, run_id`
+	tell_tries, tell_next_at, told_at, alerted_at, gave_up_at, why, created_at, run_id, late_at`
 
 func scanAppPay(row pgx.Row) (appPayRow, error) {
 	var y appPayRow
 	err := row.Scan(&y.ID, &y.Tenant, &y.Person, &y.Customer, &y.Request, &y.Turn, &y.Command, &y.Language, &y.Ref, &y.For, &y.Amount, &y.State, &y.Until, &y.PaidAt, &y.Paid, &y.How, &y.Entry, &y.Late,
-		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created, &y.Run)
+		&y.Tries, &y.NextAt, &y.ToldAt, &y.Alerted, &y.GaveUp, &y.Why, &y.Created, &y.Run, &y.LateAt)
 	return y, err
 }
 
@@ -436,9 +443,12 @@ func (s *Server) RunAppMoney(ctx context.Context) (int, error) {
 		go func() {
 			lane <- struct{}{}
 			defer func() { <-lane; done <- struct{}{} }()
-			if d.What == "tell" {
+			switch d.What {
+			case "tell":
 				errs[i] = s.tellAppPaid(ctx, d.Tenant, d.ID)
-			} else {
+			case "hold":
+				errs[i] = s.lookAppHold(ctx, d.Tenant)
+			default:
 				errs[i] = s.sendAppRefund(ctx, d.Tenant, d.ID)
 			}
 			if errs[i] != nil {
@@ -550,6 +560,7 @@ func (s *Server) appPaidTold(ctx context.Context, y appPayRow, a *personApp, res
 	}); err != nil || !first {
 		return err
 	}
+	s.appHeard(ctx, y.Tenant)
 	// They were told it was being checked, or paid by transfer from another
 	// app and went away: told now.
 	if y.Person != nil && (deref(y.How) == "transfer" || time.Since(*y.PaidAt) > bizapps.PayChecking) {
@@ -584,12 +595,12 @@ func (s *Server) keepAppPaidAnswer(ctx context.Context, tx pgx.Tx, y appPayRow, 
 
 // appPaidUntold has a payment told again later; and, as it goes on, the
 // company's own people, then the person and Taskiem's, told that it was not
-// answered (§14.2).
+// answered, and payments to it held (§14.2; person_apps_hold.go).
 func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t *bizapps.Trouble) error {
 	since := time.Since(*y.PaidAt)
-	alert, over := since >= bizapps.PayAlert && y.Alerted == nil, since >= bizapps.PayTellFor
+	alert, late, over := since >= bizapps.PayAlert && y.Alerted == nil, since >= bizapps.PayLate && y.LateAt == nil, since >= bizapps.PayTellFor
 	next := time.Now().Add(bizapps.PayTellAfter(y.Tries + 1))
-	for _, by := range []time.Duration{bizapps.PayAlert, bizapps.PayTellFor} {
+	for _, by := range []time.Duration{bizapps.PayAlert, bizapps.PayHoldAfter, bizapps.PayLate, bizapps.PayTellFor} {
 		if at := y.PaidAt.Add(by); at.After(time.Now()) && at.Before(next) {
 			next = at
 		}
@@ -598,8 +609,8 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 	if a != nil {
 		name = a.Doc.Name
 	}
-	if over {
-		// Before it is given up, so that a server stopped in between raises it
+	if late {
+		// Before it is written that they were told, so that a server stopped in between raises it
 		// the next time (one alarm a payment).
 		if err := moneywatch.Raise(ctx, s.Store.Pool, moneywatch.Alarm{Kind: moneywatch.AppUntold, Ref: y.ID.String(), Tenant: &y.Tenant, AmountKobo: y.Paid,
 			Detail: map[string]string{"app": name, "payment": bizapps.PaymentID(y.ID), "company_ref": y.Ref, "why": cutRunes(t.Why, 200)}}); err != nil {
@@ -608,8 +619,8 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 	}
 	mine := false
 	if err := s.tenantTx(ctx, y.Tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE app_payments SET tell_next_at = $2, why = $3, alerted_at = CASE WHEN $4 THEN now() ELSE alerted_at END, gave_up_at = CASE WHEN $5 THEN now() END WHERE id = $1 AND told_at IS NULL AND gave_up_at IS NULL`,
-			y.ID, next, cutRunes(t.Why, 500), alert, over)
+		tag, err := tx.Exec(ctx, `UPDATE app_payments SET tell_next_at = $2, why = $3, alerted_at = CASE WHEN $4 THEN now() ELSE alerted_at END, gave_up_at = CASE WHEN $5 THEN now() END, late_at = CASE WHEN $6 THEN now() ELSE late_at END WHERE id = $1 AND told_at IS NULL AND gave_up_at IS NULL`,
+			y.ID, next, cutRunes(t.Why, 500), alert, over, late)
 		mine = err == nil && tag.RowsAffected() > 0
 		return err
 	}); err != nil || !mine {
@@ -619,11 +630,13 @@ func (s *Server) appPaidUntold(ctx context.Context, y appPayRow, a *personApp, t
 	if alert {
 		s.tellOwnersAt(ctx, y.Tenant, "A payment in your app is not answered", fmt.Sprintf("%s for %s (%s) is in your wallet, and your system has not said it has it: %s. We keep asking.", amount, y.For, y.Ref, t.Why), "/app?tab=payments")
 	}
-	if !over {
-		return nil
+	if since >= bizapps.PayHoldAfter {
+		if err := s.lookAppHold(ctx, y.Tenant); err != nil {
+			return err
+		}
 	}
-	if y.Person != nil {
-		s.tellYou(ctx, *y.Person, name+" has not answered about your payment", "It has your money. Open Taskiem for your receipt, and talk to "+name+".", "/you/taskiem", "app-pay:"+y.ID.String())
+	if late && y.Person != nil {
+		s.tellYou(ctx, *y.Person, name+" has not confirmed your payment", "It has your money, and we keep asking it. Open Taskiem for your receipt, or talk to "+name+".", "/you/taskiem", "app-pay:"+y.ID.String())
 		s.chatRequestLater(ctx, *y.Person, y.Tenant, y.Request, "")
 	}
 	return nil
@@ -817,6 +830,8 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		return ended, err
 	}
 	wallet, looked := false, false
+	// Whose apps are not paid now, once one is asked.
+	var held map[uuid.UUID]bool
 	for _, c := range cards {
 		x, ok := now[c.Pay.ID]
 		m := own[youAppKey(c.Pay.ID)]
@@ -842,6 +857,20 @@ func (s *Server) fillAppPays(ctx context.Context, p *Principal, cards []*appCard
 		case time.Now().After(x.Until), x.Run != nil && s.appPayRunOver(ctx, x.appPayRow):
 			c.State = "expired"
 		default:
+			if held == nil {
+				apps, err := s.personApps(ctx, p.UserID)
+				if err != nil {
+					return ended, err
+				}
+				held = map[uuid.UUID]bool{}
+				for i := range apps {
+					held[apps[i].Tenant] = apps[i].Held
+				}
+			}
+			if held[x.Tenant] {
+				c.State = "held"
+				continue
+			}
 			if c.State = "asked"; !looked {
 				wallet, looked = s.youWalletReady(ctx, p.UserID), true
 			}
@@ -962,9 +991,13 @@ func (c *appCard) appPayWords() []string {
 			out = append(out, c.Answer.Words())
 		}
 		return append(out, "Update Taskiem to pay it.")
+	case "held":
+		return []string{c.Name + " isn’t receiving payments right now. You have not been charged.", "You wanted to pay " + amount + " for " + c.Pay.For + "."}
 	case "paying":
 		return []string{"Your payment of " + amount + " is on its way."}
-	case "telling", "checking", "later":
+	case "checking":
+		return []string{"You paid " + amount + " for " + c.Pay.For + ".", c.Name + " has your money and has not confirmed it yet. We keep asking. You will not pay twice."}
+	case "telling", "later":
 		return []string{"You paid " + amount + " for " + c.Pay.For + ".", cmp.Or(c.Note, "We are asking "+c.Name+" to confirm it. You will not pay twice.")}
 	case "paid":
 		out := []string{"You paid " + amount + " for " + c.Pay.For + "."}

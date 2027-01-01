@@ -15259,6 +15259,18 @@
     "you.pin_typed": {
       "text": "That one look like PIN. We no use am, we no send am to anybody, we no keep am. You no dey type PIN inside chat: only for the PIN page wey dey open when e need am.",
       "reviewed": false
+    },
+    "you.pays.app_held": {
+      "text": "{app} no dey collect payment now. We never comot any money from you.",
+      "reviewed": false
+    },
+    "tg.app.held": {
+      "text": "{name} no dey collect payment now. We never comot any money from you.",
+      "reviewed": false
+    },
+    "tg.app.not_receiving": {
+      "text": "No payment dey enter now.",
+      "reviewed": false
     }
   }
 }

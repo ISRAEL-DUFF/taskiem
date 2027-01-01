@@ -17143,6 +17143,21 @@
       "text": "That looked like a PIN. We did not use it, send it to anyone or keep it. A PIN is never typed in the chat: only on the PIN page that opens when one is needed.",
       "reviewed": true,
       "context": "the person's own Taskiem chat, web and phone: a PIN was written in it"
+    },
+    "you.pays.app_held": {
+      "text": "{app} isn't receiving payments right now. You have not been charged.",
+      "reviewed": true,
+      "context": "On You, paying what a company's app asked for: its system has not confirmed earlier payments; app is the app's name"
+    },
+    "tg.app.held": {
+      "text": "{name} isn't receiving payments right now. You have not been charged.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, a business app's card: a payment it asked for cannot be made now"
+    },
+    "tg.app.not_receiving": {
+      "text": "Not receiving payments right now.",
+      "reviewed": true,
+      "context": "Telegram and WhatsApp, under a business app's home card: nobody can pay in it now; the rest of it works"
     }
   }
 }

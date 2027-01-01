@@ -48,15 +48,14 @@ class AppPay {
 
   /// Where it has got to once it is paid, until the company answers.
   List<({String title, String sub, String state})> steps(String name, String state, String note) {
-    if (!const ['telling', 'checking', 'later', 'untold'].contains(state)) return const [];
+    if (!const ['telling', 'later', 'untold'].contains(state)) return const [];
     final at = paidAt == null ? '' : clock(paidAt!);
     return [
       (title: 'You paid', sub: [if (at.isNotEmpty) at, byBank ? 'By bank transfer' : 'From your wallet'].join(' · '), state: 'done'),
       (title: '$name has been paid', sub: at, state: 'done'),
       switch (state) {
         'later' => (title: note.isEmpty ? '$name is working on it' : note, sub: 'We tell you when it answers.', state: 'now'),
-        'untold' => (title: '$name has not said it has it', sub: 'We asked for a day. Your money is with $name: talk to it, with your receipt.', state: 'now'),
-        'checking' => (title: '$name has not said it has it yet', sub: 'We keep asking. You will not pay twice.', state: 'now'),
+        'untold' => (title: '$name has not said it has it', sub: 'It has not answered us. Your money is with $name: talk to it, with your receipt.', state: 'now'),
         _ => (title: 'Asking $name to confirm', sub: '', state: 'now'),
       },
     ];

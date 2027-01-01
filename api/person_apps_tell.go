@@ -240,7 +240,7 @@ func (s *Server) sayAppAsk(ctx context.Context, who appWho, id string, yes bool)
 	card := newAppCard(a)
 	switch {
 	case a.Status != "live":
-		return card.off(a), nil
+		return s.offApp(ctx, who.person, a, card), nil
 	case !s.appUseAllowed(who, a):
 		return card, errAppBusy
 	}

@@ -35,7 +35,7 @@ import 'biz_app_turns.dart';
 import 'biz_apps_page.dart' show AppPage;
 import 'my_chat.dart' show sayFailure;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
-import 'payments_page.dart' show openPayment;
+import 'payments_page.dart' show SentPaymentsPage, openPayment;
 import 'people_cards.dart' show shareWithPeople;
 import 'words.dart' show clock, dayInWords;
 
@@ -213,11 +213,15 @@ class AppCardData {
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
       closesOn = DateTime.tryParse(_s(j['closes_on'])),
+      notReceiving = j['not_receiving'] == true,
       full = _map(j['full']) == null ? null : AppFull(_map(j['full'])!),
       words = _s(j['words']);
 
   /// The last day the app answers, once its company said so.
   final DateTime? closesOn;
+
+  /// Of its home card: nobody can pay in it now; the rest of it works.
+  final bool notReceiving;
   final AppFull? full;
 
   /// Its last day is known, and has not gone by.
@@ -233,6 +237,7 @@ class AppCardData {
     'gone' => '$name cannot do that now.',
     'paused' => '$name has paused its app.',
     'closed' => '$name has closed its app.',
+    'unheard' => '$name has not confirmed payments for a week, so we stopped its app.',
     'stopped' => 'Taskiem has paused $name.${note.isEmpty ? '' : ' $note'}',
     _ => '$name is not answering now.',
   };
@@ -337,6 +342,15 @@ class _AppChatCardState extends State<AppChatCard> {
     _life?.dispose();
     super.dispose();
   }
+
+  /// When a payment held off was tried again.
+  DateTime? _triedAt;
+
+  /// Looks whether the company receives payments again.
+  void _payAgain() => unawaited(() async {
+    await widget.onChanged();
+    if (mounted) setState(() => _triedAt = widget.now());
+  }());
 
   bool get _toPay => c.view == 'pay' && c.state == 'asked';
 
@@ -655,10 +669,16 @@ class _AppChatCardState extends State<AppChatCard> {
             child: TkSlipSays('b-clock', 'Closes on ${c.closeDay}', ink: warn, iconInk: warn, size: 14.5),
           )
         : null;
+    final held = c.notReceiving
+        ? Padding(
+            padding: under == null && closes == null ? const EdgeInsets.only(bottom: 10) : const EdgeInsets.only(top: 10),
+            child: TkSlipSays('b-clock', 'Not receiving payments right now', ink: warn, iconInk: warn, size: 14.5),
+          )
+        : null;
     return TkSlip(
       over: photo == null || photo.token.isEmpty ? null : AppPhoto(auth: widget.auth, photo: photo),
-      under: under ?? closes,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, if (under != null) ?closes]),
+      under: under ?? closes ?? held,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...children, if (under != null || closes != null) ?held, if (under != null) ?closes]),
     );
   }
 
@@ -1031,6 +1051,24 @@ class _AppChatCardState extends State<AppChatCard> {
         ]),
       );
     }
+    if (state == 'held') {
+      final warn = TkPaperLook.of(context).warn;
+      return _slip(
+        [
+          ...head,
+          const SizedBox(height: 9),
+          TkSlipSays('b-clock', '$n isn’t receiving payments right now.', iconInk: warn, bold: true, size: 15),
+          const TkSlipSmall('You have not been charged.', size: 14.5),
+          _pairs([('You wanted to pay', p.amount), ('For', p.what)]),
+          if (_triedAt case final at?) _overLine('Still not receiving payments at ${clock(at)}.'),
+        ],
+        const [],
+        foot: TkSlipAnswers([
+          if (h.phone.isNotEmpty) slipAnswer('Call $n', _call(h.phone), quiet: true) else if (h.email.isNotEmpty) slipAnswer('Email $n', _email(h.email), quiet: true),
+          slipAnswer('Try again', _tap(_payAgain), said: 'Try again: ${p.amount} to $n'),
+        ]),
+      );
+    }
     final says = p.says(n, state, c.note);
     if (state == 'paid') {
       final all = _live(c.answer?.buttons ?? c.buttons);
@@ -1047,7 +1085,7 @@ class _AppChatCardState extends State<AppChatCard> {
       );
     }
     final steps = p.steps(n, state, c.note);
-    final talk = steps.isEmpty || state == 'telling'
+    final talk = steps.isEmpty && state != 'checking' || state == 'telling'
         ? null
         : h.phone.isNotEmpty
         ? slipAnswer('Call $n', _call(h.phone))
@@ -1058,7 +1096,8 @@ class _AppChatCardState extends State<AppChatCard> {
       [
         ...head,
         figure,
-        TkSlipSmall('For ${p.what}', size: 14.5),
+        TkSlipSmall(state == 'checking' ? 'You paid, for ${p.what}' : 'For ${p.what}', size: 14.5),
+        if (state == 'checking') TkSlipSays('b-clock', '$n has your money and has not confirmed it yet. We keep asking. You will not pay twice.', iconInk: TkPaperLook.of(context).warn, size: 15),
         if (steps.isNotEmpty) ..._steps(steps),
         if (says.isNotEmpty) _overLine(says),
         if (state == 'expired' && c.note.isNotEmpty) _overLine(c.note),
@@ -1171,17 +1210,23 @@ class _AppChatCardState extends State<AppChatCard> {
     final words = c.troubleWords;
     final again = const {'down', 'slow', 'refused', 'nonsense'}.contains(c.trouble) && c.command.isNotEmpty;
     final h = c.help;
+    final unheard = c.trouble == 'unheard';
     final answers = [
+      if (unheard) slipAnswer('My receipts', _tap(() => unawaited(tkPush<void>(context, SentPaymentsPage(auth: widget.auth.you)))), quiet: true),
       if (h.phone.isNotEmpty) slipAnswer('Call ${c.name}', _call(h.phone), quiet: again),
       if (h.phone.isEmpty && h.email.isNotEmpty) slipAnswer('Email ${c.name}', _email(h.email), quiet: again),
       if (again) slipAnswer(_busy ? 'Trying…' : 'Try again', _tap(() => unawaited(_do(() => _api.ask(c.handle, c.command, c.values))))),
     ];
     return _slip(
       [
-        ..._head(),
+        ..._head(line: unheard ? 'Stopped by Taskiem' : ''),
         const SizedBox(height: 9),
-        TkSlipSays('b-clock', '$words${last != null && when.isNotEmpty ? ' What you see below is from $when.' : ''}', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
+        TkSlipSays(unheard ? 'b-lock' : 'b-clock', '$words${last != null && when.isNotEmpty ? ' What you see below is from $when.' : ''}', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
         // The figures of the last home card, as lines: not a card of today.
+        if (unheard) ...[
+          TkSlipSmall('What you have there stays with ${c.name}. Talk to them about your money.', size: 14.5),
+          if (c.pairs.isNotEmpty) _pairs(c.pairs),
+        ],
         if (last != null && last.tiles.isNotEmpty) _pairs([for (final x in last.tiles) (x.label, x.sub.isEmpty ? x.value : '${x.value}, ${x.sub}'), ...last.pairs]) else if (last != null) ..._body(last),
       ],
       const [],

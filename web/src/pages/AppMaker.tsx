@@ -182,6 +182,8 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
   const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
+  // What people see of it, beside the payments it has not answered for.
+  const heldPay = tab === "payments" && !!a.not_receiving;
   return (
     <>
       {step.modal}
@@ -204,6 +206,14 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
         </p>
       </div>
       <Stands a={a} versions={tab === "versions"} onLeave={leave("versions")} />
+      {a.not_receiving && !a.stopped_at && tab !== "payments" && (
+        <div className="am-note bad" role="status">
+          <Icon name="clock" />
+          <p>
+            Your app is not receiving payments: your system has not confirmed {a.not_receiving.unanswered === 1 ? "one" : a.not_receiving.unanswered}. <Link to="?tab=payments" onClick={leave("payments")}>See why</Link>
+          </p>
+        </div>
+      )}
       {drafts && a.status === "draft" && (
         <div className="am-note" role="status">
           <Icon name="workflows" />
@@ -238,7 +248,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
       {/* On the sheet of a command while one is open: the page is under it. */}
       {to === undefined && editing === undefined && <ErrorBox error={act.error} />}
       {editing === undefined && newest}
-      <div className={wide ? "am-two" : undefined}>
+      <div className={wide || heldPay ? "am-two" : undefined}>
         <div className="am-main">
           {!closed && tab !== "commands" && <ToPutRight problems={tabProblems} />}
           {tab === "commands" && <CommandsTab a={a} d={d} save={save} busy={act.busy} closed={closed} locked={closed || kept} open={editing} onOpen={(i) => (act.clear(), setEditing(i))} wrong={<><ErrorBox error={act.error} />{newest}</>} />}
@@ -248,10 +258,11 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           {tab === "share" && <ShareTab a={a} onNow={onNow} />}
           {tab === "discover" && <DiscoverListingTab a={a} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "people" && <PeopleTab />}
-          {tab === "payments" && <PaymentsTab pays={!!d.pays} />}
+          {tab === "payments" && <PaymentsTab pays={!!d.pays} a={a} onLook={() => void refresh().catch(() => undefined)} />}
           {tab === "versions" && <VersionsTab key={`${a.live?.version}-${a.some?.version}-${a.some_to}-${a.waiting?.version}`} a={a} onNow={onNow} />}
           {tab === "activity" && <ActivityTab d={d} />}
         </div>
+        {heldPay && <NotReceivingSeen d={d} />}
         {wide && <TryIt a={a} d={d} raw={tab === "connection"} onTried={() => void refresh().catch(() => undefined)} />}
       </div>
       {/* Not under the sheet that confirms it is them: both would hold the keyboard. */}
@@ -1034,8 +1045,31 @@ function PeopleTab() {
 // --- activity ---
 
 /** What people paid in the app, and what their payments still wait for. */
-function PaymentsTab({ pays }: { pays: boolean }) {
-  const [open, setOpen] = useState(false);
+/** "Friday 8 January". */
+const stopDay = (at: string) => new Date(at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+/** What people see while the app is not receiving payments. */
+function NotReceivingSeen({ d }: { d: AppDoc }) {
+  return (
+    <aside className="am-try" aria-labelledby="am-held-h">
+      <h2 id="am-held-h">What people see when they try to pay</h2>
+      <article className="tk-approval tk-slip ba-card">
+        <AppHead c={{ name: d.name, colour: d.colour ?? "" }} />
+        <p className="ba-note">
+          <Icon name="clock" />
+          <span>
+            {d.name} isn’t receiving payments right now. <span className="ba-plain">You have not been charged.</span>
+          </span>
+        </p>
+      </article>
+      <p className="hint">Everything else in your app still works.</p>
+    </aside>
+  );
+}
+
+function PaymentsTab({ pays, a, onLook }: { pays: boolean; a: BizApp; onLook: () => void }) {
+  const held = a.not_receiving;
+  const [open, setOpen] = useState(!!held);
   const [older, setOlder] = useState<AppPayment[]>([]);
   const [more, setMore] = useState<boolean>();
   const act = useAction();
@@ -1051,9 +1085,42 @@ function PaymentsTab({ pays }: { pays: boolean }) {
   }, [open]);
   const all = [...(first.data?.payments ?? []), ...older];
   const waiting = first.data?.unanswered ?? 0;
+  const askAgain = () =>
+    void act.run(async () => {
+      await post<{ asked: number }>("/v1/app/payments/ask");
+      const p = await get<Page>(path());
+      toast(p.unanswered === 0 ? "Your system confirmed them all." : p.unanswered < waiting ? `Your system confirmed ${waiting - p.unanswered}. ${p.unanswered} still wait.` : "Your system still does not confirm them.", p.unanswered < waiting ? "success" : "error");
+      onLook();
+      first.reload();
+    }, false);
   return (
     <>
+      {held && (
+        <div className="am-note bad" role="status" data-testid="app-held">
+          <Icon name="clock" />
+          <div>
+            <h2>Your app is not receiving payments</h2>
+            <p>
+              Your system has not confirmed {held.unanswered === 1 ? "1 payment" : `${held.unanswered} payments`}. The money is in your wallet.{" "}
+              {held.stops_at ? `Payments open again by themselves once ${held.unanswered === 1 ? "it is" : `all ${held.unanswered} are`} confirmed.` : "Your app is stopped: answer for them, and talk to us to open it again."}
+            </p>
+            {held.stops_at && (
+              <p>
+                <strong>If we hear nothing by {stopDay(held.stops_at)}, your app stops.</strong>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       {waiting > 0 && (
+        <div className="am-waiting">
+          <h2>Waiting for your system</h2>
+          <button type="button" className="primary" disabled={act.busy} onClick={askAgain} data-testid="app-ask-again">
+            {act.busy ? "Asking…" : "Ask it again now"}
+          </button>
+        </div>
+      )}
+      {waiting > 0 && !held && (
         <p className="notice" data-testid="app-unanswered">
           {waiting === 1 ? "One payment was" : `${waiting} payments were`} made and your system has not said it has {waiting === 1 ? "it" : "them"}. The money is in your wallet; the {waiting === 1 ? "person waits" : "people wait"} for your answer.
         </p>
@@ -1086,7 +1153,12 @@ function PaymentsTab({ pays }: { pays: boolean }) {
                     <div className="sub">
                       Your number: <code>{p.ref}</code>
                     </div>
-                    {paid && !p.answered_at && p.why && <div className="sub">{p.why}</div>}
+                    {paid && !p.answered_at && p.tries > 0 && (
+                      <div className="sub">
+                        Asked {p.tries === 1 ? "once" : `${p.tries} times`}
+                        {p.why && `. ${p.why}`}
+                      </div>
+                    )}
                     {p.refunds.map((r) => (
                       <div key={r.ref} className="sub">
                         {appRefundWords(r, naira(r.amount_kobo))}
