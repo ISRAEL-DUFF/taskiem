@@ -37,12 +37,19 @@ const AREAS = [
   ['settings', 'Settings', 'Your account, your plan and how your business is set up'],
 ];
 
+// --public <address>: the site people find, with its list of pages for search engines, and without
+// the guides of features that are off (docs/help/public.json). --site: where taskiem.ng is.
+const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? '' : process.argv[i + 1] ?? '' };
+const PUBLIC = arg('public').replace(/\/$/, ''), SITE = arg('site') || 'https://www.taskiem.ng';
+const off = new Set(JSON.parse(readFileSync(join(root, 'docs/help/public.json'), 'utf8')).off);
 const pages = [], byId = new Map();
+rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'p'), { recursive: true });
 for (const [area] of AREAS) for (const f of readdirSync(join(root, 'docs/help', area)).filter(f => f.endsWith('.md'))) {
   const [, front, body] = readFileSync(join(root, 'docs/help', area, f), 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const get = k => front.match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1] ?? '', list = k => get(k).replace(/^\[|\]$/g, '').split(',').map(x => x.trim()).filter(Boolean);
   const p = { id: get('id'), area, title: get('title'), called: list('also_called'), who: list('for'), can: list('who_can_change'), see: list('who_can_see'), on: list('on'), file: get('id').replace('/', '-') + '.html', s: {} };
   for (const part of body.split(/^## /m).slice(1)) { const i = part.indexOf('\n'); p.s[part.slice(0, i).trim()] = part.slice(i + 1).trim() }
+  if (PUBLIC && (off.has(p.id) || off.has(area))) continue;
   pages.push(p); byId.set(p.id, p);
 }
 
@@ -112,7 +119,7 @@ const names = a => { const n = a.map(x => ROLE[x] ?? x.replaceAll('_', ' ')); re
 
 const guide = read('guide.html'), top = read('top.html'), foot = read('foot.html'), word = readFileSync(join(root, 'docs/brand/relay/wordmark-reversed.svg'), 'utf8');
 const fill = (t, o) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => o[k] ?? '');
-const shared = { top: '', foot: foot.replace('{{word}}', () => word.slice(word.indexOf('<svg'))) };
+const shared = { top: '', foot: (PUBLIC ? foot.replace(/A private draft[^.]*\. /, '') : foot).replace('{{site}}', SITE).replace('{{word}}', () => word.slice(word.indexOf('<svg'))) };
 
 pages.forEach((p, n) => {
   const S = p.s, [hero, map = {}] = pics[p.id] ?? [];
@@ -151,6 +158,17 @@ pages.forEach((p, n) => {
 const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'voice', 'people', 'you', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'schools', 'building', 'settings'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
+writeFileSync(join(out, '404.html'), fill(read('404.html'), { ...shared, top }));
+if (PUBLIC) {
+  const at = f => `${PUBLIC}/${f.replace(/(index)?\.html$/, '')}`;
+  for (const f of ['index.html', ...pages.map(p => p.file)]) {
+    const h = readFileSync(join(out, f), 'utf8').replace(/\n<meta name="claude:search"[^>]*>/, ''), title = h.match(/<title>(.*?)<\/title>/)[1], desc = h.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+    writeFileSync(join(out, f), h.replace('<link rel="preconnect"', () => `<link rel="canonical" href="${at(f)}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${PUBLIC}/share.png"><meta property="og:url" content="${at(f)}"><meta name="twitter:card" content="summary_large_image">\n<link rel="preconnect"`));
+  }
+  writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['index.html', ...pages.map(p => p.file)].map(f => `<url><loc>${at(f)}</loc></url>`).join('\n')}\n</urlset>\n`);
+  writeFileSync(join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${PUBLIC}/sitemap.xml\n`);
+  copyFileSync(join(here, '../share.png'), join(out, 'share.png'));
+}
 writeFileSync(join(out, 'style.css'), read('style.css'));
 writeFileSync(join(out, 'app.js'), read('app.js'));
 writeFileSync(join(out, 'search.js'), 'window.HELP=' + JSON.stringify({ pages: pages.map(p => [p.title, p.file, AREAS.find(a => a[0] === p.area)[1]]), rows: index }) + ';\n');

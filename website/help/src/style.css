@@ -115,3 +115,5 @@ dl{margin:0}dl>div{display:grid;grid-template-columns:minmax(0,10.500em) minmax(
 @media(max-width:420px){.top nav a{display:none}}
 @media print{.show,.top,.foot,.seg{display:none}.s{display:block!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.lost{padding:clamp(150px,24svh,240px) 24px clamp(90px,12vw,160px);max-width:44rem;margin:auto;text-align:center}.lost h1{font-size:clamp(36px,5vw,64px)}.lost .lead{margin-top:22px}.foot a{color:inherit}
+.gone .top,.gone .top a:first-child{color:var(--ink)}.gone .top a:first-child circle{fill:var(--go)}

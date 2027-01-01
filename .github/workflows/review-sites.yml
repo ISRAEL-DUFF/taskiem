@@ -1,0 +1,64 @@
+name: review-sites
+
+# The new website and the help site, for reviewers before they go public
+# (website/review/README.md): built on a push that changes them and put on two
+# Vercel projects of their own, each behind a review code. Never taskiem.ng,
+# which website.yml publishes from main.
+on:
+  push:
+    branches: [claude/bold-cerf-sk4ior]
+    paths:
+      - website/review/**
+      - website/help/**
+      - website/help-sample/src/stage.js
+      - website/experiment-3/v7/**
+      - docs/help/**
+      - docs/brand/relay/**
+      - .github/workflows/review-sites.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-sites-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review-sites:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build both sites
+        run: |
+          (cd website/help/src && npm ci)
+          (cd website/experiment-3/v7/src && npm ci)
+          node website/review/build.mjs
+      - name: Publish to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::The VERCEL_TOKEN secret is not open to this branch."
+            exit 1
+          fi
+          for site in website help; do
+            npx --yes vercel@65.9.0 deploy "website/review/dist/$site" --prod --yes \
+              --project "taskiem-$site-review" --create-if-missing \
+              --token "$VERCEL_TOKEN"
+          done
+      - name: Neither opens without the review code
+        run: |
+          for site in website help; do
+            for path in / /index.html /style.css /stage.js /contact /middleware.js; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://taskiem-$site-review.vercel.app$path")
+              echo "$site $path $code"
+              [ "$code" = 401 ] || { echo "::error::$site$path answered $code, not 401."; exit 1; }
+            done
+          done

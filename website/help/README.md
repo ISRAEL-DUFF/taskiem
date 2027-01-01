@@ -14,3 +14,5 @@ It writes `dist/` (not committed): a home page, one page for each guide in `docs
 - `AREAS` in `src/build.mjs` lists the areas whose pages are all written. Add an area there when its pages are.
 
 It is a private draft. It goes public when the founder says so, with only the guides whose features are on for customers.
+
+Reviewers read it on a private address: [website/review](../review/README.md). The public one is built with `node build.mjs --public https://help.taskiem.ng`, which leaves out what `docs/help/public.json` says is off and adds the list of pages for search engines and the picture shown when a link is shared (`share.png`).
