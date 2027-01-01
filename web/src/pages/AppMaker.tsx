@@ -44,6 +44,7 @@ import { ErrorBox, errorText, Field, fmtTime, Items, Modal, PageHeader, Row, Ske
 import { AppButtons, AppFacts, AppHead, AppMark } from "./BizAppCard";
 import { AppBegin } from "./AppStart";
 import { DiscoverListingTab } from "./AppDiscover";
+import { PlansTab } from "./AppPlans";
 import { ShareTab } from "./AppShare";
 import { PublishTo, VersionsTab } from "./AppVersions";
 import { SlipAct } from "./ChatBuySlip";
@@ -181,7 +182,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
   );
   const live = a.live?.handle ?? d.handle;
   const tabProblems = a.problems.filter((p) => problemTab(p.path) === tab);
-  const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && !closed;
+  const wide = tab !== "share" && tab !== "discover" && tab !== "people" && tab !== "payments" && tab !== "versions" && tab !== "activity" && tab !== "plans" && !closed;
   // What people see of it, beside the payments it has not answered for.
   const heldPay = tab === "payments" && !!a.not_receiving;
   return (
@@ -255,6 +256,7 @@ function Maker({ a, doc: d, onNow, drafts }: { a: BizApp; doc: AppDoc; onNow: (a
           {tab === "home" && <HomeTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} />}
           {tab === "connection" && <ConnectionTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} newKey={key} onKey={setKey} onTouched={touched} />}
           {tab === "trust" && <TrustTab key={a.rev} a={a} d={d} save={save} busy={act.busy || kept} onNow={onNow} onTouched={touched} />}
+          {tab === "plans" && <PlansTab key={a.rev} a={a} d={d} save={save} busy={act.busy} locked={closed || kept} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "share" && <ShareTab a={a} onNow={onNow} />}
           {tab === "discover" && <DiscoverListingTab a={a} onTouched={touched} onClean={() => setDirty(false)} />}
           {tab === "people" && <PeopleTab />}
@@ -387,8 +389,8 @@ function CommandsTab({ a, d, save, busy, closed, locked, open, onOpen: setOpen, 
               <button type="button" disabled={locked} onClick={() => setOpen(i)}>
                 <strong>{c.name || "No word yet"}</strong>
                 <span className="am-does">{c.about || c.title}</span>
-                <span className="am-by">{c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
-                <span className={`am-chip ${faults.length ? "bad" : reads ? "good" : "warn"}`}>{faults.length ? "To put right" : reads ? "Answers at once" : "Asks yes"}</span>
+                <span className="am-by">{c.plan ? "A repeated payment" : c.workflow ? (tool?.name ?? "A workflow") : "Your system"}</span>
+                <span className={`am-chip ${faults.length ? "bad" : reads ? "good" : "warn"}`}>{faults.length ? "To put right" : reads ? "Answers at once" : c.plan ? "Asks their PIN" : "Asks yes"}</span>
               </button>
               {!closed && <ToPutRight problems={faults} />}
             </li>
@@ -465,7 +467,7 @@ function CommandSheet({
   const [word, setWord] = useState<string | undefined>(c?.name);
   const [about, setAbout] = useState(c?.about ?? "");
   const [says, setSays] = useState((c?.says ?? []).join("\n"));
-  const [by, setBy] = useState(c?.workflow ?? "");
+  const [by, setBy] = useState(c?.plan ? `plan:${c.plan}` : (c?.workflow ?? ""));
   const [reads, setReads] = useState(c?.answers_at_once ?? false);
   const [fields, setFields] = useState(() => formFields(c?.input));
   const sure = useConfirm();
@@ -474,6 +476,7 @@ function CommandSheet({
   const close = () => (touched && !window.confirm(UNSAVED) ? undefined : onClose());
   const name = word ?? commandNameFrom(title);
   const tool = a.tools.find((t) => t.id === by);
+  const plan = by.startsWith("plan:") ? by.slice(5) : "";
   const set = (key: number, x: Partial<(typeof fields)[number]>) => setFields((fs) => fs.map((f) => (f.key === key ? { ...f, ...x } : f)));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -487,7 +490,7 @@ function CommandSheet({
         title: title.trim(),
         about: about.trim(),
         ...(words.length ? { says: words } : {}),
-        ...(by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
+        ...(plan ? { plan } : by ? { workflow: by } : { input: formInput(fields, !!a.live), ...(reads ? { answers_at_once: true } : {}) }),
       },
       rev,
     );
@@ -516,11 +519,16 @@ function CommandSheet({
                 {t.name} (a workflow)
               </option>
             ))}
-            {by && !tool && <option value={by}>A workflow that is gone</option>}
+            {(d.plans ?? []).map((p) => (
+              <option key={p.name} value={`plan:${p.name}`}>
+                {p.for || p.name} (a repeated payment)
+              </option>
+            ))}
+            {by && !tool && !d.plans?.some((p) => p.name === plan) && <option value={by}>{plan ? "A repeated payment" : "A workflow"} that is gone</option>}
           </select>
         </Field>
         {by ? (
-          <p className="hint">{tool?.problem ?? (tool?.reads ? "It only reads, so it is answered at once." : "It does something, so people are asked for a yes first. Its questions are the workflow’s own.")}</p>
+          <p className="hint">{plan ? "People are shown what they agree to, and agree with their Taskiem PIN." : tool?.problem ?? (tool?.reads ? "It only reads, so it is answered at once." : "It does something, so people are asked for a yes first. Its questions are the workflow’s own.")}</p>
         ) : (
           <>
             <label className="inline">
@@ -1328,7 +1336,7 @@ const seen = (el: HTMLElement | null) => {
 
 /** What a person would see, asked of the business's test system. */
 function TryIt({ a, d, raw, onTried }: { a: BizApp; d: AppDoc; raw: boolean; onTried: () => void }) {
-  const own = d.commands.filter((c) => !c.workflow && c.name);
+  const own = d.commands.filter((c) => !c.workflow && !c.plan && c.name);
   const first = own.find((c) => c.name === d.home?.command) ?? own[0];
   const [pick, setPick] = useState<string>();
   const [input, setInput] = useState<Record<string, unknown>>();

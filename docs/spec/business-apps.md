@@ -1,6 +1,6 @@
 # Business apps: a company's own /name in the chat
 
-Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). **Holding payments off** for a company that does not answer for them is built ([§14.2](#142-telling-the-company)). Not built yet: loans on WhatsApp (they wait for Meta), a yes in advance for repeated payments, and apps inside a business.
+Status: **phase A1 built** ([§18](#18-phases); the contract for developers is [app/v1](../contracts/app-v1.md)). **A2 is built**: one more question, the company's own PIN, later answers, bringing an account, messages an app starts with their limits, choices from the company's system, `people`, `progress` and `terms`, and a card shared in a chat. **A3 is built**: paying a company from the Taskiem wallet or by bank transfer, telling it until it answers, and sending money back. **A4 is built**: ready-made starts and Describe it, versions to some people first and back with one press, a closing day, the app's steps in a workflow, `app.json` in Git, the page for developers with a helper and a sample service, a photo on a card, a card opened full, and the QR code, the link's page, **Add** in a chat and the tiles. **Of A5, Discover, Telegram and WhatsApp are built** ([§6.7](#67-on-whatsapp-and-telegram), [§6.10](#610-how-people-find-an-app)). **Holding payments off** for a company that does not answer for them is built ([§14.2](#142-telling-the-company)). **Repeated payments**, agreed to once, are built ([§14.5](#145-paying-again-and-again)). Not built yet: loans on WhatsApp (they wait for Meta), and apps inside a business.
 
 The founder's idea, in the founder's words: workflow builders should be able to "add UIs to their workflow" and "connect their workflow to the mobile app's chat tools so they work with their own tools directly from the chat", as "a namespace in the chat, similar to how we have taskiem: let's say the fintech name is gorro, then when a user types '/gorro' we should have stuffs work similar to how smarto works today."
 
@@ -699,7 +699,39 @@ The company sends it itself, from its bank or its Taskiem wallet, to the account
 
 ### 14.5 Paying again and again
 
-A gym plan or weekly saving needs a person's yes in advance: for one app and one purpose, a most each time, how often, and an end date within 12 months, stopped with one press. It is left for a later phase and is not offered for repaying loans.
+A gym plan, or a school's fees each term. The person agrees **once**, with their Taskiem PIN, to one company and one purpose: how much, how often, until when (12 months at most). Later payments go by themselves, without the PIN, and only inside what was agreed.
+
+| The company chooses | Who starts a payment | The amount |
+| --- | --- | --- |
+| **Taskiem, on a fixed date** | Taskiem. It suits a company with no system | Always the same |
+| **Your system asks** | The company, each time | Up to the most the person agreed to |
+
+On a fixed date, the day is the one each person joined (the 31st becomes the last day of a shorter month, then goes back), or one day for everyone, with the first payment in full or only for the days left.
+
+![Agreeing: a fixed date, a smaller first payment, and the PIN](business-apps/22-repeated-agree-light.webp)
+
+*In dark: [22-repeated-agree-dark.webp](business-apps/22-repeated-agree-dark.webp).*
+
+| | What happens |
+| --- | --- |
+| The day before each one | The person is told, with what is in their wallet. They can skip that one |
+| Too little money | Tried for two days, then both are told. Never part of it |
+| A higher price | Each person is asked, at least a week before. With no yes, the payments end when the new price starts. A lower one needs no yes |
+| Stop | One press, under **Repeated payments**. Removing the app stops them too. It stops the money only: "Your plan at FitZone may end too. Ask them." |
+| The company is [not receiving payments](#142-telling-the-company) | They wait |
+| Asking too much, twice in one period, too early or after the end | Refused, and nothing is taken |
+
+![After agreeing: the day before, paid, not paid, a new price, and the list](business-apps/23-repeated-after-light.webp)
+
+*In dark: [23-repeated-after-dark.webp](business-apps/23-repeated-after-dark.webp).*
+
+The limits of [§14.3](#143-limits) count these too. Only the Taskiem wallet pays them, and never a loan. On Telegram the yes is given on the page that opens, on WhatsApp in its form; the PIN is never in a chat. The company makes its plans, and sees who agreed, under **Your app → Repeated payments**.
+
+![Your app, Repeated payments: who starts each one, the day, and what a person sees](business-apps/24-repeated-company-light.webp)
+
+*In dark: [24-repeated-company-dark.webp](business-apps/24-repeated-company-dark.webp).*
+
+**Before this is turned on for everyone**, the wallet's provider and a lawyer confirm that a later payment may go without the PIN.
 
 ## 15. When things go wrong
 
@@ -839,7 +871,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | **A2. A two-way line** (built) | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** (built) | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** (built) | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
-| **A5. Further** | Apps in Discover (built: §6.10); Telegram with its own buttons, pictures and pages (built: §6.7); the same on WhatsApp, without loans (built: §6.7); yes in advance for repeated payments; apps inside a business | | M |
+| **A5. Further** | Apps in Discover (built: §6.10); Telegram with its own buttons, pictures and pages (built: §6.7); the same on WhatsApp, without loans (built: §6.7); yes in advance for repeated payments (built: [§14.5](#145-paying-again-and-again)); apps inside a business | | M |
 
 **What A1 to A4 leave for later:**
 

@@ -1,3 +1,4 @@
+import type { AppAgreement, AppRepeatMoment } from "./apprepeat";
 import { naira } from "./invoices";
 import { clock } from "./linkchat";
 import { get } from "../api";
@@ -197,6 +198,9 @@ export interface AppCard {
   code?: { sent_to?: string; digits: number; pairs?: { label: string; value: string }[]; wrong?: boolean; tries_left?: number };
   /** Of view pay. Its state: asked, held (the company is not receiving payments now), paying, telling, checking, later, paid, untold, declined, cancelled or expired. */
   pay?: AppPay;
+  /** Of views agree and repeat: what they are asked to agree to, or agreed; and what a repeat card was sent for. */
+  agree?: AppAgreement;
+  repeat?: AppRepeatMoment;
   /** Of waiting for a later answer, with the company's word for giving up. */
   until?: string;
   stop?: string;

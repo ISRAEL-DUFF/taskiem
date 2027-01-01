@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -103,31 +105,22 @@ func (s *Server) agreementScope(w http.ResponseWriter, r *http.Request, person u
 	return stepUpScope(payOpConfirm, want)
 }
 
-// agreeAgreement is POST /v1/me/app-agreements/{id}/agree {pin | passkey}:
+// agreeAgreement is POST /v1/me/app-agreements/{id}/agree {pin | fingerprint | passkey}:
 // their yes. With neither, 403 says how to confirm it.
 func (s *Server) agreeAgreement(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
-	var in confirmIn
+	var in agreeIn
 	if err := decodeOptional(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	g, a, err := s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
-	if err == nil {
-		switch {
-		case g.State == "active":
-			s.sayAgreement(w, r, g.ID) // pressed twice
-			return
-		case g.State != "asked":
-			err = errAgreedBefore
-		case s.appNow().After(g.Until):
-			err = refusePays(http.StatusConflict, "closed", "you.pays.app_over", "app", g.App)
-		default:
-			err = s.agreeable(ctx, p, a, g.App, g.most(), g.FirstPayment(dayOf(s.appNow())))
-		}
-	}
+	g, a, done, err := s.agreeReady(ctx, p, chi.URLParam(r, "id"), 0)
 	if err != nil {
 		s.repeatFail(w, r, err)
+		return
+	}
+	if done { // pressed twice
+		s.sayAgreement(w, r, g.ID)
 		return
 	}
 	method, ok := s.agreeProof(w, r, agreeTarget(g.ID), g.most(), in)
@@ -138,27 +131,57 @@ func (s *Server) agreeAgreement(w http.ResponseWriter, r *http.Request) {
 		s.repeatFail(w, r, err)
 		return
 	}
+	s.agreedOnPage(ctx, g.Tenant, g.ID)
 	s.sayAgreement(w, r, g.ID)
+}
+
+// agreeReady is the repeated payment a yes is for, and whether that yes may
+// be given now: to it, or to its new price when there is one. done: it was
+// given already.
+func (s *Server) agreeReady(ctx context.Context, p *Principal, id string, price int64) (g agreementRow, a *personApp, done bool, err error) {
+	g, a, err = s.myAgreement(ctx, p.UserID, id)
+	switch {
+	case err != nil:
+	case price > 0 && (g.State != "active" || g.Price == nil):
+		err = errAgreedBefore
+	case price > 0 && *g.Price != price:
+		err = refusePay(http.StatusConflict, "changed", "The new price changed: look at it again.")
+	case price > 0 && g.PriceOK != nil && *g.PriceOK, price == 0 && g.State == "active":
+		done = true
+	case price > 0:
+		err = s.agreeable(ctx, p, a, g.App, price, 0)
+	case g.State != "asked":
+		err = errAgreedBefore
+	case s.appNow().After(g.Until):
+		err = refusePays(http.StatusConflict, "closed", "you.pays.app_over", "app", g.App)
+	default:
+		err = s.agreeable(ctx, p, a, g.App, g.most(), g.FirstPayment(dayOf(s.appNow())))
+	}
+	return g, a, done, err
 }
 
 // declineAgreement is POST /v1/me/app-agreements/{id}/decline: not now.
 func (s *Server) declineAgreement(w http.ResponseWriter, r *http.Request) {
-	ctx, person := r.Context(), principalFrom(r.Context()).UserID
-	g, _, err := s.myAgreement(ctx, person, chi.URLParam(r, "id"))
-	if err == nil {
-		err = s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
-			tag, err := tx.Exec(ctx, `UPDATE app_agreements SET state = 'declined' WHERE id = $1 AND person_id = $2 AND state IN ('asked', 'declined')`, g.ID, person)
-			if err == nil && tag.RowsAffected() == 0 {
-				return errAgreedBefore
-			}
-			return err
-		})
-	}
-	if err != nil {
+	ctx, id := r.Context(), chi.URLParam(r, "id")
+	if err := s.declineOf(ctx, principalFrom(ctx).UserID, id); err != nil {
 		s.repeatFail(w, r, err)
 		return
 	}
-	s.sayAgreement(w, r, g.ID)
+	s.sayAgreement(w, r, uuid.MustParse(id))
+}
+
+func (s *Server) declineOf(ctx context.Context, person uuid.UUID, id string) error {
+	g, _, err := s.myAgreement(ctx, person, id)
+	if err != nil {
+		return err
+	}
+	return s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE app_agreements SET state = 'declined' WHERE id = $1 AND person_id = $2 AND state IN ('asked', 'declined')`, g.ID, person)
+		if err == nil && tag.RowsAffected() == 0 {
+			return errAgreedBefore
+		}
+		return err
+	})
 }
 
 // stopAgreement is POST /v1/me/app-agreements/{id}/stop: nothing more is
@@ -183,12 +206,12 @@ func (s *Server) stopAgreement(w http.ResponseWriter, r *http.Request) {
 }
 
 // priceAgreement is POST /v1/me/app-agreements/{id}/price {agree,
-// amount_kobo, pin | passkey}: their answer to a new price, the one they
+// amount_kobo, pin | fingerprint | passkey}: their answer to a new price, the one they
 // were shown.
 func (s *Server) priceAgreement(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), principalFrom(r.Context())
 	var in struct {
-		confirmIn
+		agreeIn
 		Agree      bool  `json:"agree"`
 		AmountKobo int64 `json:"amount_kobo"`
 	}
@@ -196,50 +219,141 @@ func (s *Server) priceAgreement(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	g, a, err := s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
-	switch {
-	case err != nil:
-	case g.State != "active" || g.Price == nil:
-		err = errAgreedBefore
-	case *g.Price != in.AmountKobo:
-		err = refusePay(http.StatusConflict, "changed", "The new price changed: look at it again.")
-	case g.PriceOK != nil && *g.PriceOK == in.Agree:
-		s.sayAgreement(w, r, g.ID)
+	if in.Agree && in.AmountKobo <= 0 {
+		s.repeatFail(w, r, refusePay(http.StatusConflict, "changed", "The new price changed: look at it again."))
 		return
-	case g.PriceOK != nil && *g.PriceOK:
-		err = errAgreedBefore // stopping the payments is how to go back on it
-	case in.Agree:
-		err = s.agreeable(ctx, p, a, g.App, *g.Price, 0)
+	}
+	var g agreementRow
+	var err error
+	done := false
+	if in.Agree {
+		g, _, done, err = s.agreeReady(ctx, p, chi.URLParam(r, "id"), in.AmountKobo)
+	} else {
+		g, _, err = s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
 	}
 	if err != nil {
 		s.repeatFail(w, r, err)
 		return
 	}
-	if in.Agree {
-		if _, ok := s.agreeProof(w, r, priceTarget(g.ID, *g.Price), *g.Price, in.confirmIn); !ok {
+	if in.Agree && !done {
+		if _, ok := s.agreeProof(w, r, priceTarget(g.ID, in.AmountKobo), in.AmountKobo, in.agreeIn); !ok {
 			return
 		}
 	}
+	if !done {
+		if err := s.answerPrice(ctx, p.UserID, &g, in.AmountKobo, in.Agree); err != nil {
+			s.repeatFail(w, r, err)
+			return
+		}
+		s.agreedOnPage(ctx, g.Tenant, g.ID)
+	}
+	s.sayAgreement(w, r, g.ID)
+}
+
+// answerPrice keeps their answer to a new price: a yes that was proved, or
+// a no, which they may still change to a yes until it starts.
+func (s *Server) answerPrice(ctx context.Context, person uuid.UUID, g *agreementRow, amount int64, yes bool) error {
+	switch {
+	case g.State != "active" || g.Price == nil:
+		return errAgreedBefore
+	case *g.Price != amount:
+		return refusePay(http.StatusConflict, "changed", "The new price changed: look at it again.")
+	case g.PriceOK != nil && *g.PriceOK == yes:
+		return nil
+	case g.PriceOK != nil && *g.PriceOK:
+		return errAgreedBefore // stopping the payments is how to go back on it
+	}
 	if err := s.tenantTx(ctx, g.Tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE app_agreements SET price_ok = $3 WHERE id = $1 AND person_id = $2 AND state = 'active' AND price_kobo = $4`, g.ID, p.UserID, in.Agree, in.AmountKobo)
+		tag, err := tx.Exec(ctx, `UPDATE app_agreements SET price_ok = $3 WHERE id = $1 AND person_id = $2 AND state = 'active' AND price_kobo = $4`, g.ID, person, yes, amount)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return errAgreedBefore
 		}
-		if !in.Agree {
+		if !yes {
 			return nil
 		}
-		return sayAgreementTx(ctx, tx, &g, bizapps.AgreedPrice, "", &repeatRow{Amount: *g.Price, On: *g.PriceFrom})
+		return sayAgreementTx(ctx, tx, g, bizapps.AgreedPrice, "", &repeatRow{Amount: *g.Price, On: *g.PriceFrom})
 	}); err != nil {
+		return err
+	}
+	if yes {
+		s.background(ctx, "app price agreed", func(ctx context.Context) { s.tellAgreements(ctx, g.Tenant, g.ID) })
+	}
+	return nil
+}
+
+// fingerprintTarget is what a fingerprint's words are bound to: that yes
+// (agreeTarget, priceTarget), as one id.
+func fingerprintTarget(target string) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("taskiem:"+target))
+}
+
+// agreeFingerprintFits refuses what the fingerprint may not confirm now.
+func (s *Server) agreeFingerprintFits(ctx context.Context, p *Principal, amount int64) (int64, error) {
+	if err := fingerprintPayer(p); err != nil {
+		return 0, err
+	}
+	var today int64
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&today); err != nil {
+		return 0, err
+	}
+	return youFingerprintFits(amount, today)
+}
+
+// agreementChallenge is POST /v1/me/app-agreements/{id}/fingerprint
+// {key_id, price_kobo?}: the words for that phone's key to sign, to agree to
+// it, or to the new price it was shown; good once, for two minutes.
+func (s *Server) agreementChallenge(w http.ResponseWriter, r *http.Request) {
+	ctx, p := r.Context(), principalFrom(r.Context())
+	var in struct {
+		KeyID     uuid.UUID `json:"key_id"`
+		PriceKobo int64     `json:"price_kobo"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	g, _, err := s.myAgreement(ctx, p.UserID, chi.URLParam(r, "id"))
+	target, amount := "", int64(0)
+	switch {
+	case err != nil:
+	case in.PriceKobo == 0 && g.State == "asked":
+		target, amount = agreeTarget(g.ID), g.most()
+	case in.PriceKobo == 0 || g.State != "active" || g.Price == nil:
+		err = errAgreedBefore
+	case *g.Price != in.PriceKobo:
+		err = refusePay(http.StatusConflict, "changed", "The new price changed: look at it again.")
+	default:
+		target, amount = priceTarget(g.ID, in.PriceKobo), in.PriceKobo
+	}
+	var left int64
+	if err == nil {
+		left, err = s.agreeFingerprintFits(ctx, p, amount)
+	}
+	if err != nil {
 		s.repeatFail(w, r, err)
 		return
 	}
-	if in.Agree {
-		s.background(ctx, "app price agreed", func(ctx context.Context) { s.tellAgreements(ctx, g.Tenant, g.ID) })
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		s.fail(w, r, err)
+		return
 	}
-	s.sayAgreement(w, r, g.ID)
+	id := fingerprintTarget(target)
+	words := youFingerprintWords(id, amount, nonce)
+	hash := sha256.Sum256([]byte(words))
+	var ok bool
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, p.UserID, in.KeyID, id, hash[:], fpChallengeTTL.String()).Scan(&ok); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !ok {
+		s.payFail(w, r, errNoFingerprint)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"challenge": words, "expires_in": int(fpChallengeTTL.Seconds()), "limit_kobo": left})
 }
 
 // skipRepeat is POST /v1/me/app-agreement-payments/{id}/skip: that payment

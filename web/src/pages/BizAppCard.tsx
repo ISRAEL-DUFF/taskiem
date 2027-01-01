@@ -44,6 +44,7 @@ import { ErrorBox, errorText, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 import { AppFormSheet } from "./BizAppForm";
 import { AppPayCard } from "./BizAppPay";
+import { AddMoneySheet, AgreeSheet, AppAgreeCard, type AgreeAsk } from "./BizAppRepeat";
 import { AppAskSheet, AppCodeSheet, AppPinSheet, appCardOf, bringAccount, requestPath } from "./BizAppTurns";
 import { SlipAct, SlipActs } from "./ChatBuySlip";
 import { ShareCardSheet } from "./ForwardSheet";
@@ -84,7 +85,7 @@ function whenWords(at: string): string {
 
 const said = (m: { messages: TaskiemMessage[] }) => m.messages;
 
-export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code" | "full"; card: AppCard } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
+export type AppSheetOf = { k: "add"; app: PersonApp } | { k: "form" | "ask" | "pin" | "code" | "full"; card: AppCard } | { k: "agree"; ask: AgreeAsk } | { k: "money" } | { k: "share"; name: string; token: string } | { k: "report"; app: Pick<PersonApp, "handle" | "name"> };
 
 export interface AppActs {
   /** What the server answered, for the conversation. */
@@ -307,7 +308,13 @@ export function AppHead({ c, big = false, line, end }: { c: Pick<AppCard, "name"
   );
 }
 
-export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
+export function AppChatCard(p: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
+  const c = p.card;
+  if (c.agree && (c.view === "agree" || (c.view === "repeat" && c.repeat))) return <AppAgreeCard c={c} g={c.agree} r={c.view === "repeat" ? c.repeat : undefined} onChanged={p.onChanged} onSheet={p.onSheet} />;
+  return <AppCardOf {...p} />;
+}
+
+function AppCardOf({ card: c, onSaid, onChanged, onSheet, onLook }: { card: AppCard; /** In no chat: looking asks the company again, so only when pressed. */ onLook?: () => Promise<void> } & AppActs) {
   const [busy, setBusy] = useState(false);
   const [removed, setRemoved] = useState(false);
   // Said yes to, before the cards are read again: yes is not offered twice.
@@ -859,6 +866,8 @@ export function AppChatCard({ card: c, onSaid, onChanged, onSheet, onLook }: { c
 /** The sheet over the chat: Add, a command's form, or Report. */
 export function AppSheets({ sheet, onSheet, onSaid, onChanged }: { sheet: AppSheetOf; onSheet: (s: AppSheetOf | undefined) => void; onSaid: (m: TaskiemMessage[]) => void; onChanged: () => void }) {
   const close = () => onSheet(undefined);
+  if (sheet.k === "agree") return <AgreeSheet ask={sheet.ask} onClose={close} onDone={onChanged} />;
+  if (sheet.k === "money") return <AddMoneySheet onClose={close} />;
   if (sheet.k === "share") return <ShareCardSheet card={{ type: "app", app: sheet.token }} sub={`${sheet.name} will not see your chats.`} onClose={close} />;
   if (sheet.k === "report") return <AppReportSheet app={sheet.app} onClose={close} />;
   if (sheet.k === "ask") return <AppAskSheet card={sheet.card} onClose={close} onSaid={onSaid} onChanged={onChanged} />;

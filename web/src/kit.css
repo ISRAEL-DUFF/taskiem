@@ -1613,6 +1613,26 @@ body:has(.tg-page) { background: var(--panel); }
 .da-one h2 { margin: 26px 0 2px; font-size: 18px; }
 .da-line { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .da-line > svg { flex: none; width: 22px; height: 22px; color: var(--muted); }
+.am-plans button { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; }
+.am-form.am-plan { max-width: none; gap: 20px; align-content: start; }
+.am-plan .am-back { justify-self: start; min-height: 44px; margin-bottom: -12px; border: 0; box-shadow: none; }
+.am-plan-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.am-plan-top h2 { margin: 0 0 2px; overflow-wrap: anywhere; }
+.am-plan-top button { flex: none; }
+.am-form fieldset.am-two-ways { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.am-two-ways label { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 44px; margin: 0; padding: 13px 15px; border-radius: 14px; background: var(--panel-2); font-weight: 400; cursor: pointer; }
+.am-two-ways label:has(:checked) { background: color-mix(in srgb, var(--ok) 15%, var(--panel)); }
+.am-two-ways label:has(:focus-visible) { box-shadow: var(--ring); }
+.am-two-ways strong { font-weight: 650; }
+.am-two-ways label:has(:checked) .ba-row-sub { color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
+.am-two-ways svg { flex: none; width: 19px; height: 19px; margin-top: 2px; color: var(--ok); }
+.am-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.am-typed { justify-self: end; margin: 0 0 8px; padding: 6px 11px; border-radius: 12px; background: var(--chat-out); color: var(--text); font-size: 15px; }
+.am-number { overflow-wrap: anywhere; }
+.ba-good svg { color: var(--ok); }
+.ba-later svg { color: var(--ok); }
+.ba-plan .ba-figure { font-size: 30px; }
+.ba-plan > h2 { margin-top: 24px; }
 .am-main .row-actions + .hint { margin-top: 10px; }
 .am-disc-on strong { font-size: 20px; }
 .am-kinds { margin: 20px 0; padding: 0; border: 0; }

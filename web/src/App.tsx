@@ -1013,6 +1013,7 @@ function SignedIn() {
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
                     <Route path="/you/apps/*" element={<AppsOnYou />} />
+                    <Route path="/you/repeated-payments/*" element={<AppsOnYou />} />
                     <Route path="/a/:handle" element={<AppsOnYou />} />
                     <Route path="/support-access" element={<SupportAccess />} />
                     <Route path="/you/help" element={<HelpPage />} />

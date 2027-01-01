@@ -155,7 +155,10 @@ class BillPayHead extends StatelessWidget {
 /// button for the passkey, the fingerprint beside it where this phone has
 /// it. Answers the way chosen, or cancelled.
 class BillProofSheet extends StatelessWidget {
-  const BillProofSheet({super.key, required this.title, required this.line, required this.head, required this.passkey, required this.fingerprint});
+  const BillProofSheet({super.key, required this.title, required this.line, required this.head, required this.passkey, required this.fingerprint, this.does = 'Pay'});
+
+  /// What its button does.
+  final String does;
   final String title, line;
   final Widget head;
   final bool passkey, fingerprint;
@@ -163,7 +166,7 @@ class BillProofSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TkSheet(
     title: title,
-    sub: line,
+    sub: line.isEmpty ? null : line,
     fit: true,
     body: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -173,12 +176,12 @@ class BillProofSheet extends StatelessWidget {
         children: [
           head,
           const SizedBox(height: 16),
-          if (fingerprint) TkCta(label: 'Pay with fingerprint', icon: 'fingerprint', waits: false, onTap: () => Navigator.of(context).pop(PinOutcome.fingerprint)),
+          if (fingerprint) TkCta(label: '$does with fingerprint', icon: 'fingerprint', waits: false, onTap: () => Navigator.of(context).pop(PinOutcome.fingerprint)),
           if (fingerprint && passkey) const SizedBox(height: 4),
           if (passkey)
             fingerprint
                 ? TkTextButton(label: 'Use passkey', onTap: () => Navigator.of(context).pop(PinOutcome.passkey))
-                : TkCta(label: 'Pay with passkey', waits: false, onTap: () => Navigator.of(context).pop(PinOutcome.passkey)),
+                : TkCta(label: '$does with passkey', waits: false, onTap: () => Navigator.of(context).pop(PinOutcome.passkey)),
         ],
       ),
     ),

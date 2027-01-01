@@ -63517,7 +63517,7 @@ paths:
       tags:
       - Account
       summary: 'Agree to a repeated payment'
-      description: 'The person''s yes, with their PIN or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`).'
+      description: 'The person''s yes, with their PIN, their fingerprint (…/fingerprint first) or a passkey asked for `money.pay` on `agreement:{id}`; with neither, 403 `step_up` says how. It starts today and its first payment goes now. The most one payment may be is held to the PIN''s limits. 409 when it is over, the app is not receiving payments, one payment is more than the person lets the app be paid in a day (`app_day_limit`), or the wallet has too little for the first (`short`).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -63538,6 +63538,18 @@ paths:
               properties:
                 passkey:
                   type: object
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
                 totp:
                   type: string
                 pin:
@@ -63633,7 +63645,7 @@ paths:
       tags:
       - Account
       summary: 'Answer a new price'
-      description: '`amount_kobo` is the new price the person was shown (409 `changed` when it is another now). Agreeing takes their PIN, or a passkey asked for `money.pay` on `agreement:{id}:price:{amount_kobo}`. Not agreeing ends the payments the day before the new price starts.'
+      description: '`amount_kobo` is the new price the person was shown (409 `changed` when it is another now). Agreeing takes their PIN, their fingerprint or a passkey asked for `money.pay` on `agreement:{id}:price:{amount_kobo}`. Not agreeing ends the payments the day before the new price starts.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -63656,6 +63668,18 @@ paths:
               properties:
                 passkey:
                   type: object
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
                 totp:
                   type: string
                 pin:
@@ -63683,6 +63707,58 @@ paths:
                 properties:
                   agreement:
                     $ref: '#/components/schemas/AppAgreement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-agreements/{id}/fingerprint:
+    post:
+      operationId: appAgreementFingerprint
+      tags:
+      - Account
+      summary: 'A fingerprint challenge for one yes'
+      description: 'The words for that phone''s key to sign, to agree to the repeated payment or, with `price_kobo`, to its new price: good once, for two minutes, and for nothing else. 403 `fingerprint_limit` over what the fingerprint may confirm, `no_fingerprint` for a key that is not the person''s.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                price_kobo:
+                  type: integer
+                  format: int64
+      responses:
+        '200':
+          description: The words to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
+                    format: int64
         default:
           $ref: '#/components/responses/Error'
   /v1/me/app-agreement-payments/{id}/skip:
@@ -66936,6 +67012,9 @@ components:
           type: string
         app:
           type: string
+        colour:
+          type: string
+          description: 'Its mark''s, while the person still has the app'
         for:
           type: string
         to:
@@ -66981,7 +67060,7 @@ components:
           format: date-time
         agreed_with:
           type: string
-          enum: [pin, passkey]
+          enum: [pin, passkey, fingerprint]
         paid_kobo:
           type: integer
         paid_times:

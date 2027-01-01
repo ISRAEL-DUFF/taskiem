@@ -164,6 +164,19 @@ func (k *tgCardOf) rows(ctx context.Context) [][]telegram.InlineButton {
 			out = append(out, []telegram.InlineButton{k.tap(cutRunes(x.Label, 40), "c:"+k.m.ID.String()+":"+strconv.Itoa(i))})
 		}
 		return pairUp(out)
+	case "agree", "repeat":
+		var out [][]telegram.InlineButton
+		for _, x := range k.agreeActs() {
+			switch x.op {
+			case actAgree, actAdd, actReceipt:
+				out = append(out, k.page(x.words, k.here()))
+			case actPlan:
+				out = append(out, k.page(x.words, "/tg/plan/"+c.Agree.ID.String()))
+			default:
+				out = append(out, []telegram.InlineButton{k.tap(x.words, x.op+":"+k.m.ID.String())})
+			}
+		}
+		return pairUp(out)
 	case "told":
 		out := k.company(ctx, true)
 		if c.Tell != nil && c.Tell.Yes != "" && c.State == "asking" {

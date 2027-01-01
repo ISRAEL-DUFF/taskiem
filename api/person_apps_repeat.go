@@ -18,7 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 )
 
-// Business apps, repeated payments (docs/spec/business-apps.md §14.7;
+// Business apps, repeated payments (docs/spec/business-apps.md §14.5;
 // docs/contracts/app-v1.md, "Repeated payments"). A company asks a person to
 // agree once; each later payment goes from their Taskiem wallet by itself:
 // on its date, when Taskiem starts it, or when the company's system asks
@@ -175,7 +175,9 @@ type appAgreeOut struct {
 	ID     uuid.UUID `json:"id"`
 	Handle string    `json:"handle"`
 	App    string    `json:"app"`
-	For    string    `json:"for"`
+	// Colour is its mark's, while they still have the app.
+	Colour string `json:"colour,omitempty"`
+	For    string `json:"for"`
 	// To is the company's registered name.
 	To string `json:"to"`
 	// By: date (Taskiem starts each payment) or ask (the company asks for
@@ -395,14 +397,17 @@ func (s *Server) agreementsOf(ctx context.Context, person uuid.UUID, all bool, c
 		return nil, nil, err
 	}
 	off := map[uuid.UUID]bool{} // not receiving, or answering nobody
+	colour := map[uuid.UUID]string{}
 	for i := range apps {
 		off[apps[i].Tenant] = apps[i].Held || apps[i].Status != "live"
+		colour[apps[i].Tenant] = apps[i].Doc.Colour
 	}
 	out := make([]*appAgreeOut, 0, len(list))
 	for i := range list {
 		g := &list[i]
 		o := g.out(now)
 		g.shows(o, paid[g.ID], now, all)
+		o.Colour = colour[g.Tenant]
 		switch is, has := off[g.Tenant]; {
 		case o.State == "asked" && !has:
 			o.State = "cancelled"
@@ -588,10 +593,28 @@ func (s *Server) walletHas(ctx context.Context, space uuid.UUID) (int64, bool, e
 	return n, ok, nil
 }
 
+// agreeIn is how a yes to a repeated payment is confirmed: as a payment is,
+// or with the phone's signature of the words agreementChallenge gave it.
+type agreeIn struct {
+	confirmIn
+	Fingerprint *youFingerprintIn `json:"fingerprint"`
+}
+
 // agreeProof holds a yes to the person's PIN, within the PIN's own limits,
-// or their passkey. It answers the request itself when it is not given yet.
-func (s *Server) agreeProof(w http.ResponseWriter, r *http.Request, target string, amount int64, in confirmIn) (string, bool) {
+// their fingerprint, within its own, or their passkey. It answers the request itself when it is not given yet.
+func (s *Server) agreeProof(w http.ResponseWriter, r *http.Request, target string, amount int64, in agreeIn) (string, bool) {
 	ctx, p := r.Context(), principalFrom(r.Context())
+	if in.Fingerprint != nil {
+		_, err := s.agreeFingerprintFits(ctx, p, amount)
+		if err == nil {
+			err = s.youFingerprintProof(ctx, p, youProofIn{Fingerprint: in.Fingerprint, target: fingerprintTarget(target)}, amount)
+		}
+		if err != nil {
+			s.payFail(w, r, err)
+			return "", false
+		}
+		return payStepUpFingerprint, true
+	}
 	if in.Pin != "" && (in.Passkey != nil || in.TOTP != "") {
 		writeErr(w, http.StatusBadRequest, "confirm with a passkey or a PIN, not both")
 		return "", false
@@ -599,19 +622,13 @@ func (s *Server) agreeProof(w http.ResponseWriter, r *http.Request, target strin
 	var left int64
 	var why map[string]any
 	if in.Passkey == nil {
-		_, err := s.pinForPay(ctx, p.UserID)
-		if err == nil {
-			err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
-				today, err := pinPaidTodayTx(ctx, tx, p.UserID)
-				if err != nil {
-					return err
-				}
-				left, err = pinFits(payment{AmountKobo: amount}, "", today)
-				return err
-			})
-		}
+		var err error
+		left, err = s.agreePinFits(ctx, p, amount)
 		var pr payRefused
 		switch {
+		case p.AuthMethod == miniAppMethod && errors.As(err, &pr):
+			s.payFail(w, r, refusePay(http.StatusForbidden, "in_taskiem", pinInTelegram(pr.code, pr.msg)))
+			return "", false
 		case err == nil && in.Pin != "":
 			if err := s.pinRight(r, p, in.Pin, target); err != nil {
 				s.payFail(w, r, err)
@@ -639,6 +656,23 @@ func (s *Server) agreeProof(w http.ResponseWriter, r *http.Request, target strin
 		}
 	}
 	return s.payPasskey(w, r, stepUpProof{TOTP: in.TOTP, Passkey: in.Passkey}, payOpConfirm, target, "Payments", "paying", why)
+}
+
+// agreePinFits is what the person's PIN may still pay today, when it may say
+// yes to this much.
+func (s *Server) agreePinFits(ctx context.Context, p *Principal, amount int64) (left int64, err error) {
+	if _, err := s.pinForPay(ctx, p.UserID); err != nil {
+		return 0, err
+	}
+	err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
+		today, err := pinPaidTodayTx(ctx, tx, p.UserID)
+		if err != nil {
+			return err
+		}
+		left, err = pinFits(payment{AmountKobo: amount}, "", today)
+		return err
+	})
+	return left, err
 }
 
 // agreeTo is the person's yes, once proved: it starts today, and its first

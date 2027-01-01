@@ -13,7 +13,7 @@ import (
 )
 
 // Repeated payments (docs/contracts/app-v1.md, "Repeated payments"; spec
-// §14.7): a person agrees once, with their Taskiem PIN, to payments that
+// §14.5): a person agrees once, with their Taskiem PIN, to payments that
 // come again, and each later one goes by itself within what they agreed.
 // Each company chooses who starts a payment: Taskiem, on its date, always
 // the same amount; or the company's own system, which asks each time, up to

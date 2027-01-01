@@ -349,6 +349,84 @@ The person sees your registered name, the amount and what it is for, over the pr
 
 A second payment of the same request, and a transfer of less than you asked for, go back by themselves, to the payer's Taskiem wallet: you are not told of them as `paid`. When they have no wallet they are `by_hand`, and you send them back. All of them are under **Your app → Payments**.
 
+## Repeated payments
+
+A person agrees once, with their Taskiem PIN, and each later payment comes to your wallet by itself: a gym's monthly plan, a school's fees each term. They are told the day before each one, can skip one, and can stop at any time. You need `"pays": true`. A loan cannot be paid back this way.
+
+**Who starts each payment** is yours to choose, for each thing you offer:
+
+| `by` | Who starts it | The amount |
+| --- | --- | --- |
+| `date` | Taskiem, on its date. Your system does nothing | The same every time |
+| `ask` | Your system [asks for each one](#asking-for-a-payment) | It can change, up to the most they agreed to |
+
+Make them under **Your app → Repeated payments**, or in the document:
+
+```json
+{"plans": [{"name": "monthly", "for": "Monthly plan", "by": "date", "amount_kobo": 1500000, "every": "month", "months": 12, "day": 1, "first": "days_left"}],
+ "commands": [{"name": "join", "title": "Join", "about": "₦15,000 every month", "plan": "monthly"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Yours, 2 to 24 small letters, digits or dashes |
+| `for` | What it is for, up to 40 letters |
+| `amount_kobo` | Each payment; of `ask`, the most one may be |
+| `every` | `week`, `month` or `term` (three months) |
+| `months` | For how long, 1 to 12. After that they agree again |
+| `day` | The day everyone pays on: 1 to 31 of the month (31 is the last day of a shorter one), or 1 (Monday) to 7 of the week. Left out, it is the day each person joined |
+| `first` | With `day`, what joining between two of those days costs: `full`, or only the `days_left` |
+| `first_kobo` | The payment made as they agree, when it is not worked out from the above. Of `ask`, nothing is paid then unless you say it |
+
+A command with `plan` shows it with nothing asked of your system. To decide for each person, answer any command with `agree`:
+
+```json
+{"agree": {"plan": "monthly", "ref": "m-204", "amount_kobo": 1200000, "wait": "1h"}}
+```
+
+`ref` is your own number for what they join, up to 50 letters. What you give beside `plan` takes the place of the plan's own; without `plan`, give all of it. `wait` is how long they have to agree, as for [a payment](#being-paid).
+
+### What you are told
+
+Each payment comes as any other, kind [`paid`](#being-paid), with `agreement` and `on` (its day) beside `ref`. The `ref` is the one you asked with, or, of a date, yours for what they joined and the day: `m-204:2027-02-01`. Answer it as any payment.
+
+The rest comes as kind `agreement`. Answer `204`; until you do, we tell you again:
+
+```text
+{"v":1,"request":"req_…","kind":"agreement","customer":{"id":"cus_8f2k6m1qzt4w7hbn3xpd"},
+ "agreement":{"id":"agr_0193f0c27a5b7c3e9d1f2a4b6c8d0e1f","ref":"m-204","plan":"monthly","what":"agreed","amount_kobo":1500000,"last":"2027-12-01","at":"2027-01-15T09:02:00Z"}, …}
+```
+
+| `what` | Meaning |
+| --- | --- |
+| `agreed` | They agreed. Keep `id`: you ask for payments with it |
+| `skipped`, `not_skipped` | They skipped the payment of `on`, or put it back |
+| `unpaid` | The payment of `on` was not made, and we stopped trying. `why` is `no_money` or `not_possible` |
+| `new_price` | They agreed to your new price, from `on` |
+| `ended` | Nothing more comes. `why`: `stopped` (they did), `removed` (they removed your app), `new_price` (they did not agree to it), `finished`, `company` (you did), or `closed` |
+
+With too little in the wallet, we try for two days, then tell you both. Part of an amount is never taken. While you are [not receiving payments](#being-paid), these wait too.
+
+### Asking for a payment
+
+Only for `ask`. Use the key of [later answers](#an-answer-that-comes-later):
+
+```text
+POST /v1/app/collect
+{"agreement": "agr_0193f0c2…", "amount_kobo": 1350000, "ref": "inv-88", "for": "February", "on": "2027-02-15"}
+```
+
+- `on` is from tomorrow to 14 days ahead; tomorrow when you leave it out. `for` is optional.
+- The same `ref` again is the same payment, and answers how it stands: `planned`, `told`, `paying`, `unpaid` (we are trying again), `paid`, `skipped`, `missed` or `cancelled`.
+- `409`, in words, and nothing is taken: more than they agreed to, a second one in the same week, month or term, one they skipped, too early, or after the end.
+- A workflow does the same with **Ask for one of their repeated payments** (`app@1/collect`).
+
+### Changing the price, and ending
+
+- `POST /v1/app/agreements/price` with `{"plan": "monthly", "amount_kobo": 1800000, "from": "2027-05-01", "why": "Two new trainers"}`, or one `agreement` in place of `plan`; at least 7 days ahead. Each person is asked. Those who do not agree pay the old price until then, and their payments end. A lower price needs no yes. Changing the plan itself changes it only for who joins after.
+- `POST /v1/app/agreements/{agreement}/end` ends one; the person is told.
+- `GET /v1/app/agreements` lists them, 50 at a time (`status`, `before`), and `GET /v1/app/agreements/{agreement}` is one with its payments. They are also under **Your app → Repeated payments**.
+
 ## Messages you start
 
 `POST https://app.taskiem.ng/v1/app/tell`, with the same key as later answers, writes to one person who added your app. It comes as your card in their Taskiem chat, and their phone says "Gorro has a message for you", never what it is about.
@@ -413,6 +491,8 @@ A workflow asks the person one thing at a time, and never in a loop. If it has a
 
 An **Ask your system** step after a payment is tried again for about three hours when your system does not answer, unless you set the step's retries yourself, and also when the person removed your app meanwhile: then `customer` has your `id` for them and the account they brought, and nothing they shared before. Every try has the same request number, so know a repeat by it.
 
+A fourth step, **Ask for one of their repeated payments** (`app@1/collect`), is for any workflow of yours, such as one that runs each night: it is [the same call](#asking-for-a-payment).
+
 After the person said not now, or the time was over, the card says that, and not what the workflow says after.
 
 An ask comes as `"kind": "call"`: `command` is the word the step asks with, `input` what it asked with, `first` the number of the command the person gave, and `pin` the locked PIN when the step has one (`apv` is this request's number). Answer in 8 seconds with data for the workflow, not with a card, or with `sorry`, or `204` for nothing to say:
@@ -464,6 +544,8 @@ No answer, or a `5xx`, is tried again under the same number. Once the person pai
 | `pin` | Only if your system checks a PIN of its own: `why`, `digits` (4 to 8), `key` (public, never the private half), and `forgot`: one of your commands, or an `https` page |
 | `accounts` | People may have an account with you already, and bring it |
 | `pays` | It may ask people to [pay](#being-paid), into the business's own Taskiem wallet |
+| `plans` | Up to 12 [repeated payments](#repeated-payments) people can agree to |
+| `commands[].plan` | The name of one of `plans`, in place of an answer from your system |
 | `help` | A phone number or an email people can reach you by |
 
 ## What is tried before it is published

@@ -1,5 +1,6 @@
 import type { JSONSchema } from "../api";
 import type { AppAnswer, AppFull, AppCard, AppHelp } from "./bizapps";
+import type { AppPlan } from "./apprepeat";
 import type { PinKey } from "./lockpin";
 
 // Your app (docs/spec/business-apps.md §8, §9.7): a business's own /name in
@@ -15,6 +16,8 @@ export interface AppDocCommand {
   input?: JSONSchema;
   answers_at_once?: boolean;
   workflow?: string;
+  /** The repeated payment it offers, in place of an answer. */
+  plan?: string;
 }
 
 /** The document, app/v1 (engine/bizapps/doc.go). */
@@ -34,6 +37,8 @@ export interface AppDoc {
   accounts?: boolean;
   /** It may ask people to pay, into the business's own Taskiem wallet. */
   pays?: boolean;
+  /** The repeated payments it offers. */
+  plans?: AppPlan[];
   on?: { added?: boolean; removed?: boolean };
   help?: AppHelp;
 }
@@ -182,12 +187,13 @@ export function appPaymentWords(p: AppPayment): string {
 export const appRefundWords = (r: AppPayment["refunds"][number], amount: string) =>
   ({ sent: `${amount} sent back`, due: `${amount} on its way back`, short: `${amount} waits: your wallet has too little`, by_hand: `${amount} to send back yourself` })[r.state] ?? amount;
 
-export const APP_TABS = ["commands", "home", "connection", "trust", "share", "discover", "people", "payments", "versions", "activity"] as const;
+export const APP_TABS = ["commands", "home", "connection", "plans", "trust", "share", "discover", "people", "payments", "versions", "activity"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 export const APP_TAB_WORDS: Record<AppTab, string> = {
   commands: "Commands",
   home: "Home card",
   connection: "Connection",
+  plans: "Repeated payments",
   trust: "Who and trust",
   share: "Share",
   discover: "In Discover",
@@ -202,6 +208,7 @@ export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t ===
 export function problemTab(path: string): AppTab {
   if (path.startsWith("/commands")) return "commands";
   if (path.startsWith("/home")) return "home";
+  if (path.startsWith("/plans")) return "plans";
   if (/^\/(connection|pin|accounts|pays)/.test(path)) return "connection";
   return "trust";
 }
@@ -233,7 +240,7 @@ export const commandNameFrom = (title: string) =>
     .slice(0, 24);
 
 /** Whether a command only reads, so it is answered without a yes first. */
-export const readsOnly = (c: AppDocCommand, tools: AppTool[]) => (c.workflow ? !!tools.find((t) => t.id === c.workflow)?.reads : !!c.answers_at_once);
+export const readsOnly = (c: AppDocCommand, tools: AppTool[]) => (c.plan ? false : c.workflow ? !!tools.find((t) => t.id === c.workflow)?.reads : !!c.answers_at_once);
 
 /** The commands that may be the home card: they only read, and need nothing. */
 export const homeChoices = (d: AppDoc, tools: AppTool[]) => d.commands.filter((c) => readsOnly(c, tools) && !c.input?.required?.length);

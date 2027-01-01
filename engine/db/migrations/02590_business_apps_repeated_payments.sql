@@ -1,4 +1,4 @@
--- Business apps, repeated payments (docs/spec/business-apps.md §14.7;
+-- Business apps, repeated payments (docs/spec/business-apps.md §14.5;
 -- docs/contracts/app-v1.md, "Repeated payments"): a person agrees once, with
 -- their Taskiem PIN, and each later payment goes by itself from their
 -- Taskiem wallet, never over what they agreed, never before they were told a
@@ -47,7 +47,7 @@ CREATE TABLE app_agreements (
   until         timestamptz NOT NULL,
   -- Once agreed: the day it started, and the last day it is for.
   agreed_at     timestamptz,
-  agreed_with   text CHECK (agreed_with IN ('pin', 'passkey')),
+  agreed_with   text CHECK (agreed_with IN ('pin', 'passkey', 'fingerprint')),
   joined_on     date,
   ends_on       date,
   -- When the round is to end it, when no payment of it does.

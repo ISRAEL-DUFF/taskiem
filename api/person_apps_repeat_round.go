@@ -120,7 +120,12 @@ func (s *Server) noticeRepeat(ctx context.Context, g *agreementRow, d *repeatRow
 		}
 	}
 	if g.By == bizapps.ByDate {
-		d.Amount = g.on(d.On) // a price agreed to since it was made ready
+		if n := g.on(d.On); n != d.Amount { // a price agreed to since it was made ready
+			d.Amount = n
+			if err := s.setRepeat(ctx, d, `amount_kobo = $3`, n); err != nil {
+				return err
+			}
+		}
 	}
 	pay := dayAt(d.On, repeatHour)
 	if day := now.Add(bizapps.RepeatNotice); day.After(pay) {
@@ -619,6 +624,9 @@ func (s *Server) fillAgreements(ctx context.Context, person uuid.UUID, cards []*
 	return nil
 }
 
+// agreeUpdate is what an app too old to show the card says of it.
+const agreeUpdate = "Update Taskiem to agree to it."
+
 // agreeWords is a card of a repeated payment in words.
 func (c *appCard) agreeWords() []string {
 	g := c.Agree
@@ -637,7 +645,12 @@ func (c *appCard) agreeWords() []string {
 		}
 		switch g.State {
 		case "asked":
-			return append(out, "Update Taskiem to agree to it.")
+			if g.By == bizapps.ByAsk {
+				out = append(out, c.Name+" asks for each payment. We refuse more than "+invoicing.Naira(g.AmountKobo)+".")
+			} else {
+				out = append(out, "We tell you a day before each one. You can skip one, or stop at any time.")
+			}
+			return append(out, agreeUpdate)
 		case "held":
 			return append(out, c.Name+" isn’t receiving payments right now.")
 		case "agreed":

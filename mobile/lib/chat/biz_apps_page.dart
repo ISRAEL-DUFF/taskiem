@@ -23,6 +23,7 @@ import '../kit/page.dart';
 import '../theme/theme.dart';
 import 'biz_app_turns.dart';
 import 'biz_app_pay.dart' show AppDaySheet;
+import 'biz_app_repeat.dart' show AgreementsPage;
 import 'biz_apps.dart';
 import 'groups.dart' show askSure;
 import 'my_chat.dart' show sayFailure;
@@ -295,6 +296,14 @@ class _AppPageState extends State<AppPage> {
                   sub: '${naira(a.dayLimitKobo)}, from your wallet',
                   icon: 'b-wallet',
                   onTap: _busy ? null : () => unawaited(_day(a)),
+                ),
+              if (a.pays)
+                TkListRow(
+                  title: 'Repeated payments',
+                  sub: 'What you agreed to pay again and again',
+                  subLines: 2,
+                  icon: 'b-calendar',
+                  onTap: () => tkPush<void>(context, AgreementsPage(auth: widget.auth, now: widget.now)),
                 ),
               TkListRow(
                 title: 'What went to ${a.name}',

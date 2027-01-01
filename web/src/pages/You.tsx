@@ -15,6 +15,7 @@ import { Discover, DiscoverBusiness } from "./Discover";
 import { DiscoverAppPage, DiscoverAppsPage } from "./DiscoverApps";
 import { PersonChatList, PersonChatPage, StartChat } from "./PersonChats";
 import { BlockedPage, ContactsPage, PayoutPage, PeoplePrivacyPage, PersonLinkPage, RequestsPage, YouPeopleSettings } from "./People";
+import { AgreementPage, AgreementsPage } from "./BizAppRepeat";
 import { AppLinkOnYou, AppSentPage, YourAppPage, YourAppsCard, YourAppsPage } from "./YourApps";
 import { PeopleChatPage } from "./PeopleChat";
 import { HelpCard, HelpCase, HelpPage } from "./Help";
@@ -158,6 +159,8 @@ export function YouApp() {
           <Route path="/you/pay" element={<YouMoneyAuth><PaymentsPage /></YouMoneyAuth>} />
           <Route path="/you/payments/:id" element={<YouMoneyAuth><YouPaymentRoute /></YouMoneyAuth>} />
           <Route path="/you/taskiem" element={<YouMoneyAuth><YouTaskiem /></YouMoneyAuth>} />
+          <Route path="/you/repeated-payments" element={<AgreementsPage />} />
+          <Route path="/you/repeated-payments/:id" element={<AgreementPage />} />
           <Route path="/you/apps" element={<YourAppsPage />} />
           <Route path="/you/apps/:handle" element={<YourAppPage />} />
           <Route path="/you/apps/:handle/sent" element={<AppSentPage />} />

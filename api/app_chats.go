@@ -239,8 +239,13 @@ func (s *Server) pinWaits(ctx context.Context, user uuid.UUID) (uuid.UUID, bool,
 	}
 	var needs []need
 	var pays uuid.UUID
+	agrees := false
 	if err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT request_id FROM app_payments WHERE person_id = $1 AND state = 'asked' AND until > now() ORDER BY created_at DESC LIMIT 1`, user).Scan(&pays); err == nil || !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var err error
+		if agrees, err = pinWaitsAgree(ctx, tx, user); err != nil || agrees {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id, tenant_id, needs FROM app_requests WHERE person_id = $1 AND state = 'needs' AND needs_at > now() - $2::interval ORDER BY needs_at DESC`, user, appAskFor.String())
@@ -252,7 +257,7 @@ func (s *Server) pinWaits(ctx context.Context, user uuid.UUID) (uuid.UUID, bool,
 			return n, r.Scan(&n.id, &n.tenant, &n.env)
 		})
 		return err
-	}); err != nil || pays != uuid.Nil {
+	}); err != nil || pays != uuid.Nil || agrees {
 		return pays, err == nil, err
 	}
 	for _, n := range needs {
@@ -361,6 +366,18 @@ func (s *Server) youPressed(ctx context.Context, c *chat, d youDoor, p *Principa
 		return nil, err
 	}
 	switch op {
+	case actNo, actSkip, actUndo:
+		if _, err := s.agreePress(ctx, p, k, op); err != nil {
+			var pr payRefused
+			if errors.As(err, &pr) {
+				err = customerSendErr{pr.status, youPaysSay(who.lang, pr)}
+			}
+			return nil, err
+		}
+		if m, _, err = s.keptAppCard(ctx, p, id); err != nil {
+			return nil, err
+		}
+		return nil, d.card(ctx, c.addr, p, c.lang.Tag, m, "")
 	case "l": // as it stands now
 		return nil, d.card(ctx, c.addr, p, c.lang.Tag, m, "")
 	case "o":
@@ -516,6 +533,11 @@ func (s *Server) chatRequestLater(ctx context.Context, person, tenant, request u
 // requestCard is the latest card of a request in the person's chat, among
 // their last ones; nil when it is not there.
 func (s *Server) requestCard(ctx context.Context, p *Principal, request uuid.UUID) (*TaskiemMessage, error) {
+	return s.lastAppCard(ctx, p, func(c appCard) bool { return c.Request != nil && *c.Request == request })
+}
+
+// lastAppCard is the latest card like that among the person's last ones.
+func (s *Server) lastAppCard(ctx context.Context, p *Principal, like func(appCard) bool) (*TaskiemMessage, error) {
 	var out *TaskiemMessage
 	err := s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+taskiemCols+` FROM chat_history WHERE tenant_id = $1 AND user_id = $2 AND kind = 'app' AND expires_at > now() ORDER BY created_at DESC, id DESC LIMIT 60`, p.TenantID, p.UserID)
@@ -524,7 +546,7 @@ func (s *Server) requestCard(ctx context.Context, p *Principal, request uuid.UUI
 		}
 		got, err := s.taskiemRowsTx(ctx, tx, p, rows)
 		for i := range got {
-			if c, ok := readAppCard(got[i]); ok && c.Request != nil && *c.Request == request {
+			if c, ok := readAppCard(got[i]); ok && like(c) {
 				out = &got[i]
 				break
 			}
@@ -640,6 +662,10 @@ func (k *doorCard) picture(ctx context.Context) ([]byte, error) {
 		default:
 			return nil, nil // how it stands is said
 		}
+	case "agree", "repeat":
+		if !k.agreePicture(&x) {
+			return nil, nil
+		}
 	default:
 		return nil, nil
 	}
@@ -664,6 +690,9 @@ func (k *doorCard) caption() string {
 	c := k.c
 	if c.View == "pay" && c.Pay != nil {
 		return whatsapp.SafeText(invoicing.Naira(c.Pay.AmountKobo) + " · " + c.Pay.For)
+	}
+	if c.Agree != nil && (c.View == "agree" || c.View == "repeat" && c.Repeat != nil) {
+		return k.agreeCaption()
 	}
 	if c.NotReceiving {
 		return k.t("tg.app.not_receiving")
@@ -725,6 +754,9 @@ func (k *doorCard) words() string {
 		if c.State == "asked" {
 			return k.t("tg.app.asks_pay", "amount", invoicing.Naira(c.Pay.AmountKobo), "for", whatsapp.SafeText(c.Pay.For), "name", name)
 		}
+	case "agree", "repeat":
+		out := slices.DeleteFunc(c.agreeWords(), func(w string) bool { return w == agreeUpdate })
+		return whatsapp.SafeText(strings.Join(out, "\n"))
 	case "help":
 		out := []string{plainHelp(c.Help)}
 		if out[0] == "" {

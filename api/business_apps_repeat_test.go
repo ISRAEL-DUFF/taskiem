@@ -22,7 +22,13 @@ type repeatWorld struct {
 
 func newRepeatWorld(t *testing.T) *repeatWorld {
 	t.Helper()
-	w := &repeatWorld{appWorld: newAppWorld(t)}
+	return repeatOn(newAppWorld(t))
+}
+
+// repeatOn is that world on a clock of the test's own, with a Gorro that
+// asks for repeated payments.
+func repeatOn(y *appWorld) *repeatWorld {
+	w := &repeatWorld{appWorld: y}
 	lagos, _ := time.LoadLocation("Africa/Lagos")
 	// The 15th of the month after next: in the future, so nothing that goes
 	// by the real time is over.
@@ -586,5 +592,37 @@ func TestBusinessAppRepeatTold(t *testing.T) {
 	w.due(t)
 	if got := w.whats(); !slices.Equal(got, []string{"agreed", "ended stopped"}) {
 		t.Fatalf("in order: %v", got)
+	}
+}
+
+// Agreed to with the phone's fingerprint: its words are good for that yes,
+// once, and within the fingerprint's limits.
+func TestBusinessAppRepeatFingerprint(t *testing.T) {
+	w := newRepeatWorld(t)
+	w.twoWay(t, "+2348031118041")
+	tolu, _, wallet := w.saver(t, "+2348031118042")
+	k := newPhoneKey(t)
+	key := tolu.must(201, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"pin": fpPin}))["device"].(map[string]any)["id"].(string)
+	w.agree = &bizapps.AgreeAsk{Ref: "member-1", RepeatTerms: monthly(300_000)}
+	had := w.sv.Balance(wallet)
+	id := agreeID(askWith(t, tolu, "save", map[string]any{"amount": 10}, "agree"))
+	at := "/v1/me/app-agreements/" + id
+	sign := func(words string) map[string]any {
+		return map[string]any{"fingerprint": map[string]any{"key_id": key, "challenge": words, "signature": k.sign(t, words)}}
+	}
+	tolu.must(403, "POST", at+"/fingerprint", map[string]any{"key_id": "0198f000-0000-7000-8000-000000000000"})
+	tolu.must(409, "POST", at+"/fingerprint", map[string]any{"key_id": key, "price_kobo": 1})
+	words := tolu.must(200, "POST", at+"/fingerprint", map[string]any{"key_id": key})["challenge"].(string)
+	if out := tolu.must(403, "POST", at+"/agree", sign(words+"x")); out["code"] != "fingerprint_expired" {
+		t.Fatalf("other words: %v", out)
+	}
+	words = tolu.must(200, "POST", at+"/fingerprint", map[string]any{"key_id": key})["challenge"].(string)
+	g := tolu.must(200, "POST", at+"/agree", sign(words))["agreement"].(map[string]any)
+	if g["state"] != "agreed" || g["agreed_with"] != "fingerprint" {
+		t.Fatalf("agreed: %v", g)
+	}
+	w.due(t)
+	if d := had - w.sv.Balance(wallet); d != 300_000 {
+		t.Fatalf("the first payment: %d left", d)
 	}
 }

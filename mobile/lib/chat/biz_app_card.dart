@@ -30,6 +30,7 @@ import '../theme/theme.dart';
 import 'biz_apps.dart';
 import 'biz_app_full.dart';
 import 'biz_app_pay.dart';
+import 'biz_app_repeat.dart';
 import 'biz_app_share.dart';
 import 'biz_app_turns.dart';
 import 'biz_apps_page.dart' show AppPage;
@@ -209,6 +210,8 @@ class AppCardData {
       pin = _map(j['pin']) == null ? null : AppPin(_map(j['pin'])!),
       code = _map(j['code']) == null ? null : AppCode(_map(j['code'])!),
       tell = _map(j['tell']) == null ? null : AppTell(_map(j['tell'])!),
+      agree = _map(j['agree']) == null ? null : AppAgreement(_map(j['agree'])!),
+      repeat = _map(j['repeat']) == null ? null : AppRepeatMoment(_map(j['repeat'])!),
       pay = _map(j['pay']) == null ? null : AppPay(_map(j['pay'])!),
       until = DateTime.tryParse(_s(j['until'])),
       stop = _s(j['stop']),
@@ -243,6 +246,11 @@ class AppCardData {
   };
 
   final AppPay? pay;
+
+  /// A repeated payment (biz_app_repeat.dart): asked to agree to it, or what
+  /// became of it.
+  final AppAgreement? agree;
+  final AppRepeatMoment? repeat;
   final AppAsk? ask;
   final AppPin? pin;
   final AppCode? code;
@@ -275,7 +283,7 @@ class AppCardData {
   final PersonApp? app;
 
   /// Still being done: read again until it is not.
-  bool get moving => (view == 'waiting' && state == 'working') || (view == 'pay' && AppPay.moves(state));
+  bool get moving => (view == 'waiting' && state == 'working') || (view == 'pay' && AppPay.moves(state)) || (view == 'agree' && agree?.first?.state == 'paying') || (view == 'repeat' && repeat?.payment?.state == 'paying');
 
   static AppCardData? parse(String text) {
     try {
@@ -555,6 +563,7 @@ class _AppChatCardState extends State<AppChatCard> {
     if (c.view == 'section' && c.answer != null) return _section(c.answer!);
     if (c.view == 'foot') return _buttons(c.buttons);
     if (_removed) return TkSlipDone(c.name, 'removed');
+    if (c.agree case final g? when c.view == 'agree' || c.repeat != null) return AppAgreeCard(auth: widget.auth, card: c, agreement: g, now: widget.now, onChanged: widget.onChanged);
     final paper = switch (c.view) {
       'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!), if (c.stale(widget.now())) _from()], _live(c.answer!.buttons), open: c.answer!.open && !c.old(widget.now())),
       'told' when c.answer != null && c.tell != null => _told(),
@@ -633,30 +642,15 @@ class _AppChatCardState extends State<AppChatCard> {
 
   /// Whose answer it is: large with a line under the name on a home card and
   /// where something is asked, small over an answer. [end]: beside it.
-  List<Widget> _head({bool home = false, bool big = false, String line = '', Widget? end}) {
-    final t = TkTheme.tokens(context);
-    final large = home || big;
-    return [
-      Row(
-        children: [
-          AppMark(name: c.name, colour: c.colour, size: large ? 42 : 26),
-          SizedBox(width: large ? 11 : 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppName(c.name, style: tkText(size: large ? 17 : 14.5, weight: 650, lineHeight: 1.3, color: t.text)),
-                if (line.isNotEmpty) Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                if (home && c.answer!.title.isNotEmpty) Text(c.answer!.title, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-              ],
-            ),
-          ),
-          if (home) ...[const SizedBox(width: 10), TkSlipWord(slipAnswer('Open', _open, said: 'Open ${c.name}'))],
-          if (end != null) ...[const SizedBox(width: 10), end],
-        ],
-      ),
-    ];
-  }
+  List<Widget> _head({bool home = false, bool big = false, String line = '', Widget? end}) => [
+    AppHead(
+      name: c.name,
+      colour: c.colour,
+      big: home || big,
+      lines: [line, if (home) c.answer!.title],
+      end: end ?? (home ? TkSlipWord(slipAnswer('Open', _open, said: 'Open ${c.name}')) : null),
+    ),
+  ];
 
   /// [open]: it has a longer answer, before its own buttons.
   Widget _slip(List<Widget> children, List<AppButton> buttons, {Widget? foot, bool open = false}) {
@@ -1315,9 +1309,43 @@ class AppPhoto extends StatelessWidget {
   );
 }
 
+/// Whose card it is: an app's mark and name, [lines] under it, and what is
+/// beside it.
+class AppHead extends StatelessWidget {
+  const AppHead({super.key, required this.name, required this.colour, this.big = false, this.lines = const [], this.end});
+  final String name, colour;
+  final bool big;
+  final List<String> lines;
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Row(
+      children: [
+        AppMark(name: name, colour: colour, size: big ? 42 : 26),
+        SizedBox(width: big ? 11 : 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppName(name, style: tkText(size: big ? 17 : 14.5, weight: 650, lineHeight: 1.3, color: t.text)),
+              for (final x in lines) if (x.isNotEmpty) Text(x, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            ],
+          ),
+        ),
+        if (end != null) ...[const SizedBox(width: 10), end!],
+      ],
+    );
+  }
+}
+
 /// What a company says, a label and its value to a line.
 class AppPairs extends StatelessWidget {
-  const AppPairs(this.pairs, {super.key, this.big = false});
+  const AppPairs(this.pairs, {super.key, this.big = false, this.short = false});
+
+  /// Short labels: the value has most of the line.
+  final bool short;
 
   /// What terms are about: what they get, and what they give.
   final bool big;
@@ -1337,7 +1365,11 @@ class AppPairs extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Flexible(flex: 4, child: Text(label, style: tkText(size: big ? 16 : 14.8, lineHeight: 1.32, color: t.muted))),
+                  // A short label is as wide as its words, unless they are large.
+                  if (short && MediaQuery.textScalerOf(context).scale(10) < 13)
+                    Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))
+                  else
+                    Flexible(flex: 4, child: Text(label, style: tkText(size: big ? 16 : 14.8, lineHeight: 1.32, color: t.muted))),
                   const SizedBox(width: 14),
                   Flexible(
                     flex: 6,

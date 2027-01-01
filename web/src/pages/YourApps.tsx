@@ -22,6 +22,7 @@ export function YourAppsCard() {
       <h2 id="you-apps-h">Your apps</h2>
       <Items label="Your apps">
         <Item to="/you/apps" icon="storefront" title="Your apps" sub="Companies you use from your Taskiem chat, and what each one sees." testid="you-apps-row" />
+        <Item to="/you/repeated-payments" icon="calendar" title="Repeated payments" sub="What you agreed to pay companies every month, and how to stop it." testid="you-repeats-row" />
       </Items>
     </section>
   );
@@ -202,6 +203,7 @@ export function YourAppPage() {
                   </button>
                 </Row>
               )}
+              {a.pays && <Item to="/you/repeated-payments" icon="calendar" title="Repeated payments" sub="What you agreed to pay again and again" />}
               <Item to={`/you/apps/${encodeURIComponent(a.handle)}/sent`} icon="file" title={`What went to ${a.name}`} sub="The last things asked, and when" />
               {a.accounts && (
                 <Row

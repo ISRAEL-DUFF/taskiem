@@ -20,6 +20,7 @@ import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_app_card.dart' show AppCardData;
+import 'biz_app_repeat.dart' show AppAgreement;
 import 'discover.dart' show discoverReportReasons;
 import 'groups.dart' show pickOneOf;
 import 'made_tools.dart' show FormValues, SchemaField, SchemaForm, schemaFields;
@@ -164,6 +165,20 @@ class AppsApi {
     final j = await _send('POST', '/v1/me/app-payments/${Uri.encodeComponent(payment)}/transfer');
     return (number: _s(j['account_number']), bank: _s(j['bank_name']), name: _s(j['account_name']));
   }
+
+  // Repeated payments (biz_app_repeat.dart).
+  Future<List<AppAgreement>> agreements() async => [for (final a in _maps((await _send('GET', '/v1/me/app-agreements'))['agreements'])) AppAgreement(a)];
+  static AppAgreement _agreement(Map<String, dynamic> j) => AppAgreement((j['agreement']! as Map).cast<String, dynamic>());
+  static String _agreed(String id, [String what = '']) => '/v1/me/app-agreements/${Uri.encodeComponent(id)}$what';
+  Future<AppAgreement> agreement(String id) async => _agreement(await _send('GET', _agreed(id)));
+  Future<AppAgreement> agree(String id, Map<String, dynamic> proof) async => _agreement(await _send('POST', _agreed(id, '/agree'), body: proof));
+  Future<AppAgreement> dontAgree(String id) async => _agreement(await _send('POST', _agreed(id, '/decline')));
+  Future<AppAgreement> stopAgreement(String id) async => _agreement(await _send('POST', _agreed(id, '/stop')));
+  Future<AppAgreement> newPrice(String id, int kobo, {required bool agree, Map<String, dynamic> proof = const {}}) async =>
+      _agreement(await _send('POST', _agreed(id, '/price'), body: {'agree': agree, 'amount_kobo': kobo, ...proof}));
+
+  /// One payment of it not taken, or put back.
+  Future<AppAgreement> skip(String payment, bool on) async => _agreement(await _send('POST', '/v1/me/app-agreement-payments/${Uri.encodeComponent(payment)}/${on ? 'skip' : 'unskip'}'));
 
   Future<PersonApp> setOffers(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'offers': on}));
 
